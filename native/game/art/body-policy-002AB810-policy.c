@@ -59,7 +59,7 @@ extern s32 D_801CE8FC;
 extern int func_0029EAFC(struct SceneActor *, u8, u8);
 extern s32 battle_actor_secondary_class_is_10_25_or_123(void *actor);
 extern void *resource_alloc(unsigned int size);
-extern void func_00023780(void *destination, s32 size);
+extern void bzero(void *destination, s32 size);
 extern void *func_0002CD70(void *record, s32 arg1, unsigned int arg2);
 extern f32 func_001FF7EC(s16 x, s16 z);
 
@@ -110,7 +110,7 @@ static __inline__ void initialize_body(SceneBody *record, s32 state,
         } else {
             initialize_fields(record, state, flip, descriptor, fill_size, scene_word);
         }
-        func_00023780((u8 *)record + 0x10, 0x10);
+        bzero((u8 *)record + 0x10, 0x10);
     } while (0);
 }
 
@@ -156,7 +156,7 @@ s32 func_002AB810(s32 *slots, BattleRosterRecord *actor, s32 actor_index, s32 fl
                 first_body_slot = slot;
             }
             record = g_cutscene_scene_manager->actors[slot] = resource_alloc(0x150);
-            func_00023780(record, 0x150);
+            bzero(record, 0x150);
             if (i == 1 && kind == 2) {
                 record->slot.value = slot & 0xFF;
                 state = 0x3C;

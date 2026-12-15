@@ -1,3 +1,7 @@
+/*
+ * Advance the battle command meter with time steps and damage points.
+ * Each new charge at the 260-point threshold starts a 20-tick countdown.
+ */
 #include "game/battle_scene.h"
 
 typedef struct {

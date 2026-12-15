@@ -100,7 +100,7 @@ void SceneSeekController::planCommand(int word) {
 void SceneSeekController::schedule() {
     // Yield to queued input and paint events between slices. A replaced request
     // cannot advance the new scene even if its old timeout has already posted.
-    QTimer::singleShot(1, this,
+    QTimer::singleShot(0, this,
                        [this, generation = generation_] { continueSeek(generation, false); });
 }
 

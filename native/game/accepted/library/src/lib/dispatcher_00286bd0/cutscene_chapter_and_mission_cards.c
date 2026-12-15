@@ -30,8 +30,8 @@ extern BootMatrixSlot *D_801969B0;
 extern CombatDrawVertex *D_80197178;
 
 void bzero(void *buffer, s32 bytes);
-s32 func_0002CBCC(void);
-void *func_00070F30(u32 size);
+s32 rand(void);
+void *resource_alloc(u32 size);
 void cutscene_script_load(s32 scenario, s32 mode);
 s32 func_00284288(void);
 void *resource_dma_read(void *buffer, u32 key);
@@ -305,11 +305,11 @@ void cutscene_chapter_card_draw_images(void)
  */
 void cutscene_chapter_card_start_fade(void)
 {
-    unsigned char *state = *(unsigned char **)0x8023DE20;
+    ChapterCard *card = D_8023DE20;
 
-    *(signed short *)(state + 0x52) = 0x55;
-    *(signed short *)(state + 0x48) = 0;
-    *(signed short *)(state + 0x3E) = 3;
+    card->revealTicks[1] = 0x55;
+    card->alpha[1] = 0;
+    card->fadeStep[1] = 3;
 }
 
 /*
@@ -440,7 +440,7 @@ void cutscene_chapter_card_update_reveal(void)
                     image = updated->secondary[slot];
                     stride = cutscene_image_row_bytes(image->field03, image->width);
 
-                    func_80080998(image, D_8023DE20->images[slot], stride * image->height + 8);
+                    memcpy_aligned(image, D_8023DE20->images[slot], stride * image->height + 8);
                     return;
                 }
             }
@@ -536,7 +536,7 @@ void cutscene_chapter_card_update_reveal(void)
                     for (pixel = 0; pixel < band; ++pixel) {
                         s32 coverage = *maskPixels;
                         /* Each band byte advances the shared random state once. */
-                        s32 chance = func_0002CBCC() % 90;
+                        s32 chance = rand() % 90;
 
                         /*
                          * Square the remainder modulo 90, scale the mask by that
@@ -589,14 +589,14 @@ void cutscene_chapter_card_scene_init(void)
     ChapterCard *card;
     TitleImageHeader *image;
 
-    g_cutscene_scene_manager = func_00070F30(0x1CB8);
+    g_cutscene_scene_manager = resource_alloc(0x1CB8);
     bzero(g_cutscene_scene_manager, 0x1CB8);
     cutscene_script_load(D_8022A994, 0);
     firstSecondary = 0;
     D_8022A990 = 0;
     /* The first script pass precedes card allocation. Card commands need the later state. */
     func_00284288();
-    D_8023DE20 = func_00070F30(0x5C);
+    D_8023DE20 = resource_alloc(0x5C);
     bzero(D_8023DE20, 0x5C);
 
     /* Requests 0x431 through 0x434 use consecutive triples. 0x435 takes keys 13 to 16. */

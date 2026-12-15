@@ -93,7 +93,7 @@ DayNightRuntimeBuild buildDayNightRuntime(const DayNightTransforms &model, quint
 
     const QMap<QString, quint32> worldSymbols{
         {"soldier_rank", 0x8016B0F4u},
-        {"func_8016F11C", 0x8016F11Cu},
+        {"character_init_stats_to_level", 0x8016F11Cu},
         {"g_legion_records", 0x801969B8u},
         {"g_player_character_records", 0x80193BC0u},
         {"g_player_soldier_pool", 0x80190F80u},

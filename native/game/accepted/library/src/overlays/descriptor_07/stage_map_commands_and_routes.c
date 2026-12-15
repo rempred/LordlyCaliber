@@ -14,11 +14,13 @@
  * the point limit requires updating all four layouts and the consumers of field_20.
  */
 #include "common/bcopy.h"
+#include "game/stage_map_camera_pointer.h"
+#include "game/dialogue_inserts.h"
 #include "common/syncprintf.h"
 #include "common/types.h"
 #include "game/army_records.h"
 #include "game/dialog134.h"
-#include "game/map_unit.h"
+#include "game/stage_map_region_timer.h"
 #include "game/runtime_unit_source.h"
 #include "game/stage_map_camera.h"
 #include "game/stage_map_command_data.h"
@@ -31,18 +33,17 @@
 #include "game/stage_map_site.h"
 #include "game/unit_cleanup.h"
 #include "game/unit_record_lookup.h"
+#include "game/stage_map_command_handlers.h"
+#include "game/character_template.h"
+#include "game/stage_map_parameters.h"
 
 typedef struct {
     u16 map_id;
     u8 pad02[6];
     float field_08, field_0C;
     u8 pad10[4];
-    float speed;
+    float zoom_speed;
 } MapZoom;
-
-typedef float f32;
-
-typedef struct Q7Unit Q7Unit;
 
 typedef struct { f32 value; } CoordinateWord;
 
@@ -71,9 +72,32 @@ typedef struct {
 
 typedef struct { s32 slot; } MapSelection;
 
-typedef struct { u32 words[0x2580 / 4]; } UnitBank;
+typedef struct { MapUnit records[50]; } UnitBank;
 
-typedef struct { u32 words[0x2e0 / 4]; } MapState;
+typedef struct {
+    u8 byte_00;
+    u8 pad_01[3];
+    float floats_04[5];
+    u32 words_18[2];
+    u32 runtime_20[2];
+    float floats_28[10];
+    u32 words_50[10];
+    u8 bytes_78[17];
+    u8 rows_89[16][10];
+    u8 pad_129;
+} SuspendStageState;
+
+/* These fields also have individual symbols. Reading the snapshot here keeps
+ * the route copy and the subsequent cursor and slot reads separate in KMC. */
+typedef struct {
+    u8 pad_00[0x38];
+    f32 cursor_x, cursor_y, cursor_z;
+    u8 pad_44[0x2C];
+    s32 selected_slot;
+    u8 pad_74[0x26C];
+} MapState;
+
+typedef char MapState_size[(sizeof(MapState) == 0x2E0) ? 1 : -1];
 
 typedef struct { u32 words[0x58 / 4]; } CameraState;
 
@@ -94,11 +118,17 @@ typedef struct {
 } MenuChoice;
 
 typedef struct {
-    u8 pad00[0x28];
+    u8 pad_00[0x28];
     struct { f32 x, y, z; } points[3];
+    u8 pad_4C[0x0C];
+    s32 cells[3];
+    u8 pad_64[0x59];
+    u8 tags[3];
 } UnitWaypoints;
 
-#define UNIT_WAYPOINTS(u) (((UnitWaypoints *)(u))->points)
+typedef char UnitWaypoints_size[(sizeof(UnitWaypoints) == sizeof(MapUnit)) ? 1 : -1];
+
+#define UNIT_ROUTE(u) ((UnitWaypoints *)(u))
 
 /*
  * Two signed result slots let the editor wait for a route reply or a separate list
@@ -106,7 +136,8 @@ typedef struct {
  */
 typedef struct { signed short primary : 8, secondary : 8; } States;
 
-extern MapZoom *D_801AB850;
+extern void *D_801AB850;
+#define D_801AB850 ((MapZoom *)D_801AB850)
 extern u8 D_801F365D;
 extern u8 D_801F105F[];
 extern u8 D_801F105A;
@@ -151,7 +182,6 @@ extern u8 D_800E9C16;
 extern s32 D_801F36C4[];
 extern f32 D_801F0DA0;
 extern f32 D_801F0DA4;
-extern void *D_8018F500;
 extern u8 D_801971F2[];
 extern u8 D_80193BD1[];
 extern u8 D_801F1077[];
@@ -167,25 +197,325 @@ extern u8 D_800E7AC3;
 static const double D_801EE410;
 static const char D_801EE418[32];
 
+/* Stage records have a twelve byte stride. The final halfword is read by stage events. */
+StageMapParameters D_801E7E10[67] = {
+    { { 0, 0, 0 }, { 4, 6 }, 56, 36, 17, 3, 0, 0 },
+    { { 0, 1, 0 }, { 4, 2 }, 8, 5, 17, 4, 0, 500 },
+    { { 0, 2, 0 }, { 4, 2 }, 6, 3, 19, 5, 0, 600 },
+    { { 1, 1, 0 }, { 4, 2 }, 4, 2, 19, 6, 0, 1050 },
+    { { 1, 2, 0 }, { 4, 2 }, 13, 9, 19, 7, 0, 1250 },
+    { { 1, 3, 0 }, { 4, 2 }, 3, 1, 19, 8, 0, 1700 },
+    { { 1, 4, 0 }, { 4, 2 }, 7, 4, 17, 9, 0, 1500 },
+    { { 1, 5, 0 }, { 1, 5 }, 12, 8, 17, 10, 0, 1750 },
+    { { 1, 6, 0 }, { 1, 5 }, 10, 7, 19, 11, 0, 2000 },
+    { { 1, 7, 0 }, { 1, 5 }, 9, 6, 17, 12, 0, 2250 },
+    { { 0, 0, 0 }, { 0, 0 }, 0, 0, 0, 0, 0, 0 },
+    { { 2, 1, 0 }, { 1, 2 }, 5, 2, 17, 13, 0, 2700 },
+    { { 2, 2, 0 }, { 1, 5 }, 14, 9, 17, 14, 0, 3000 },
+    { { 2, 3, 0 }, { 1, 5 }, 29, 19, 17, 15, 0, 3000 },
+    { { 2, 4, 0 }, { 1, 5 }, 26, 17, 17, 16, 0, 3250 },
+    { { 2, 5, 1 }, { 1, 5 }, 27, 18, 20, 17, 0, 3500 },
+    { { 2, 5, 2 }, { 1, 5 }, 28, 18, 20, 17, 0, 3500 },
+    { { 2, 6, 0 }, { 1, 5 }, 30, 20, 19, 18, 0, 3750 },
+    { { 2, 7, 0 }, { 1, 3 }, 31, 21, 19, 19, 0, 4000 },
+    { { 2, 8, 0 }, { 1, 7 }, 33, 23, 19, 20, 0, 4450 },
+    { { 2, 9, 1 }, { 1, 5 }, 54, 35, 19, 21, 0, 4500 },
+    { { 2, 9, 2 }, { 1, 5 }, 55, 35, 19, 21, 0, 4500 },
+    { { 0, 0, 0 }, { 0, 0 }, 0, 0, 0, 0, 0, 0 },
+    { { 3, 1, 0 }, { 1, 5 }, 11, 7, 21, 22, 0, 4500 },
+    { { 3, 2, 0 }, { 1, 3 }, 15, 10, 21, 23, 0, 4500 },
+    { { 3, 3, 0 }, { 1, 5 }, 18, 12, 21, 24, 0, 4750 },
+    { { 3, 4, 0 }, { 1, 5 }, 21, 14, 21, 25, 0, 5000 },
+    { { 3, 5, 0 }, { 1, 5 }, 39, 26, 21, 26, 0, 5120 },
+    { { 3, 6, 1 }, { 1, 5 }, 22, 15, 21, 27, 0, 5250 },
+    { { 3, 6, 2 }, { 1, 5 }, 23, 15, 23, 27, 0, 5250 },
+    { { 3, 7, 1 }, { 1, 7 }, 24, 16, 19, 28, 0, 5870 },
+    { { 3, 8, 0 }, { 1, 3 }, 19, 13, 19, 29, 0, 5370 },
+    { { 3, 9, 0 }, { 1, 7 }, 20, 13, 19, 30, 0, 5500 },
+    { { 3, 10, 1 }, { 1, 6 }, 17, 11, 19, 31, 0, 5620 },
+    { { 3, 7, 2 }, { 1, 7 }, 25, 16, 19, 28, 0, 5870 },
+    { { 0, 0, 0 }, { 0, 0 }, 0, 0, 0, 0, 0, 0 },
+    { { 4, 1, 0 }, { 1, 3 }, 16, 10, 18, 32, 0, 5620 },
+    { { 4, 2, 1 }, { 1, 5 }, 50, 32, 18, 33, 0, 6050 },
+    { { 4, 2, 2 }, { 1, 5 }, 51, 32, 18, 33, 0, 6050 },
+    { { 4, 3, 0 }, { 1, 5 }, 59, 39, 24, 0, 0, 6870 },
+    { { 4, 4, 1 }, { 1, 3 }, 46, 30, 18, 34, 0, 6000 },
+    { { 4, 5, 1 }, { 1, 7 }, 42, 28, 18, 35, 0, 6120 },
+    { { 4, 6, 1 }, { 1, 3 }, 48, 31, 18, 36, 0, 6250 },
+    { { 4, 7, 1 }, { 1, 5 }, 37, 25, 18, 37, 0, 6370 },
+    { { 4, 8, 0 }, { 1, 7 }, 35, 24, 18, 38, 0, 6500 },
+    { { 4, 9, 1 }, { 1, 5 }, 44, 29, 18, 39, 0, 6620 },
+    { { 4, 9, 2 }, { 1, 5 }, 45, 29, 18, 39, 0, 7000 },
+    { { 4, 10, 1 }, { 1, 5 }, 57, 37, 24, 0, 0, 7750 },
+    { { 4, 10, 3 }, { 1, 5 }, 57, 37, 24, 0, 0, 7750 },
+    { { 4, 11, 0 }, { 1, 3 }, 40, 27, 18, 40, 0, 6750 },
+    { { 4, 12, 0 }, { 1, 3 }, 32, 22, 18, 41, 0, 6870 },
+    { { 4, 13, 0 }, { 1, 3 }, 58, 38, 24, 0, 0, 7870 },
+    { { 4, 14, 1 }, { 1, 3 }, 34, 23, 18, 42, 0, 7120 },
+    { { 4, 14, 2 }, { 1, 3 }, 34, 23, 18, 42, 0, 7120 },
+    { { 4, 14, 4 }, { 1, 7 }, 34, 23, 25, 43, 0, 7120 },
+    { { 4, 4, 2 }, { 1, 3 }, 47, 30, 18, 34, 0, 6250 },
+    { { 4, 5, 2 }, { 1, 7 }, 43, 28, 18, 35, 0, 6370 },
+    { { 4, 6, 2 }, { 1, 3 }, 49, 31, 18, 36, 0, 6500 },
+    { { 4, 7, 2 }, { 1, 5 }, 38, 25, 18, 37, 0, 6620 },
+    { { 4, 15, 0 }, { 1, 2 }, 41, 33, 18, 44, 0, 7120 },
+    { { 4, 10, 2 }, { 1, 5 }, 57, 37, 24, 0, 0, 7750 },
+    { { 4, 10, 4 }, { 1, 5 }, 57, 37, 24, 0, 0, 7750 },
+    { { 0, 0, 0 }, { 0, 0 }, 0, 0, 0, 0, 0, 0 },
+    { { 9, 1, 1 }, { 0, 6 }, 52, 34, 17, 45, 0, 5000 },
+    { { 9, 1, 2 }, { 0, 6 }, 53, 34, 18, 46, 0, 5000 },
+    { { 9, 1, 3 }, { 0, 6 }, 52, 34, 17, 47, 0, 5000 },
+    { { 9, 1, 4 }, { 0, 6 }, 53, 34, 18, 48, 0, 5000 },
+};
+
+u8 D_801E8134[268] = {
+    26, 2, 229, 253, 2, 20, 253, 237, 38, 2, 217, 253,
+    25, 2, 230, 253, 2, 54, 253, 201, 2, 2, 253, 253,
+    32, 2, 223, 253, 2, 2, 253, 253, 2, 42, 253, 213,
+    2, 7, 253, 248, 0, 0, 0, 0, 25, 2, 230, 253,
+    2, 54, 253, 201, 2, 4, 253, 251, 2, 51, 253, 204,
+    42, 2, 213, 253, 42, 2, 213, 253, 26, 2, 229, 253,
+    2, 11, 253, 243, 2, 55, 253, 200, 20, 2, 235, 253,
+    20, 2, 235, 253, 0, 0, 0, 0, 2, 42, 253, 213,
+    2, 2, 253, 253, 68, 2, 186, 253, 2, 2, 253, 253,
+    27, 2, 228, 253, 2, 2, 253, 253, 2, 2, 253, 253,
+    2, 2, 253, 253, 2, 7, 253, 248, 2, 7, 253, 248,
+    2, 49, 253, 206, 2, 2, 253, 253, 0, 0, 0, 0,
+    2, 2, 253, 253, 3, 2, 252, 253, 3, 2, 252, 253,
+    28, 2, 227, 253, 2, 55, 253, 200, 10, 2, 245, 253,
+    2, 11, 253, 244, 2, 4, 253, 251, 2, 58, 253, 197,
+    27, 2, 228, 253, 27, 2, 228, 253, 2, 14, 253, 241,
+    2, 14, 253, 241, 2, 6, 253, 249, 2, 2, 253, 253,
+    2, 18, 253, 237, 2, 55, 253, 200, 2, 55, 253, 200,
+    2, 55, 253, 200, 2, 55, 253, 200, 10, 2, 245, 253,
+    2, 11, 253, 244, 2, 4, 253, 251, 27, 2, 228, 253,
+    2, 14, 253, 241, 2, 14, 253, 241, 0, 0, 0, 0,
+    2, 10, 253, 245, 2, 10, 253, 245, 2, 10, 253, 245,
+    2, 10, 253, 245,
+};
+
+u8 D_801E8240[804] = {
+    50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50,
+    42, 75, 42, 30, 60, 65, 60, 42, 62, 65, 62, 48,
+    43, 85, 43, 35, 60, 70, 60, 46, 75, 70, 75, 51,
+    49, 113, 49, 38, 76, 87, 76, 58, 98, 87, 98, 71,
+    32, 69, 32, 32, 60, 61, 60, 43, 70, 62, 70, 50,
+    58, 134, 58, 48, 95, 97, 95, 62, 111, 97, 111, 76,
+    28, 77, 28, 29, 52, 55, 52, 36, 62, 55, 62, 43,
+    58, 116, 58, 51, 88, 99, 88, 66, 110, 99, 110, 77,
+    30, 86, 30, 28, 57, 63, 57, 37, 69, 63, 69, 44,
+    42, 141, 42, 49, 90, 104, 90, 62, 126, 104, 126, 78,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    49, 113, 49, 38, 76, 87, 76, 58, 98, 87, 98, 71,
+    32, 69, 32, 32, 60, 61, 60, 43, 70, 62, 70, 50,
+    50, 134, 50, 50, 94, 97, 94, 63, 113, 97, 113, 77,
+    38, 93, 38, 36, 64, 66, 64, 45, 77, 66, 77, 51,
+    31, 82, 31, 31, 60, 67, 60, 41, 72, 67, 67, 48,
+    31, 82, 31, 31, 60, 67, 60, 41, 72, 67, 67, 48,
+    34, 74, 34, 25, 50, 60, 50, 37, 57, 60, 57, 44,
+    48, 122, 48, 47, 95, 95, 95, 63, 114, 95, 114, 77,
+    30, 79, 30, 25, 46, 59, 46, 38, 59, 59, 59, 46,
+    37, 87, 37, 33, 50, 67, 50, 46, 65, 67, 65, 50,
+    37, 87, 37, 33, 50, 67, 50, 46, 65, 67, 65, 50,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    30, 86, 30, 28, 57, 63, 57, 37, 69, 63, 69, 44,
+    35, 79, 35, 31, 55, 60, 55, 39, 60, 60, 60, 47,
+    31, 75, 31, 26, 48, 62, 48, 38, 60, 62, 60, 44,
+    40, 97, 40, 36, 65, 70, 65, 45, 79, 70, 79, 56,
+    33, 81, 33, 28, 57, 59, 57, 37, 68, 59, 68, 47,
+    38, 92, 38, 34, 67, 74, 67, 47, 75, 74, 75, 55,
+    38, 92, 38, 34, 67, 74, 67, 47, 75, 74, 75, 55,
+    49, 126, 49, 49, 86, 96, 86, 66, 103, 96, 103, 76,
+    47, 121, 47, 47, 85, 92, 85, 59, 100, 92, 100, 70,
+    47, 121, 47, 47, 85, 92, 85, 59, 100, 92, 100, 70,
+    28, 80, 28, 29, 60, 64, 60, 38, 70, 64, 70, 47,
+    49, 126, 49, 49, 86, 96, 86, 66, 103, 96, 103, 76,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    35, 79, 35, 31, 55, 60, 55, 39, 60, 60, 60, 47,
+    52, 125, 52, 48, 92, 96, 92, 61, 108, 96, 108, 78,
+    52, 125, 52, 48, 92, 96, 92, 61, 108, 96, 108, 78,
+    39, 78, 39, 36, 68, 65, 68, 48, 83, 65, 83, 54,
+    27, 66, 27, 24, 46, 53, 46, 34, 56, 53, 56, 41,
+    30, 70, 30, 26, 44, 57, 44, 35, 53, 57, 53, 43,
+    31, 77, 31, 27, 51, 59, 51, 36, 58, 59, 58, 44,
+    58, 134, 58, 49, 98, 106, 98, 68, 117, 106, 117, 80,
+    30, 73, 30, 23, 48, 54, 48, 36, 57, 54, 57, 44,
+    48, 118, 48, 45, 78, 90, 78, 54, 92, 90, 92, 67,
+    48, 118, 48, 45, 78, 90, 78, 54, 92, 90, 92, 67,
+    23, 53, 23, 24, 42, 45, 42, 34, 57, 45, 57, 37,
+    23, 53, 23, 24, 42, 45, 42, 34, 57, 45, 57, 37,
+    36, 75, 36, 27, 58, 55, 58, 37, 67, 55, 67, 45,
+    55, 149, 55, 54, 95, 109, 95, 71, 113, 109, 113, 82,
+    26, 74, 26, 32, 52, 53, 52, 39, 63, 53, 63, 49,
+    30, 79, 30, 25, 46, 59, 46, 38, 59, 59, 59, 46,
+    30, 79, 30, 25, 46, 59, 46, 38, 59, 59, 59, 46,
+    30, 79, 30, 25, 46, 59, 46, 38, 59, 59, 59, 46,
+    27, 66, 27, 24, 46, 53, 46, 34, 56, 53, 56, 41,
+    30, 70, 30, 26, 44, 57, 44, 35, 53, 57, 53, 43,
+    31, 77, 31, 27, 51, 59, 51, 36, 58, 59, 58, 44,
+    58, 134, 58, 49, 98, 106, 98, 68, 117, 106, 117, 80,
+    39, 94, 39, 30, 66, 75, 66, 46, 75, 75, 75, 67,
+    23, 53, 23, 24, 42, 45, 42, 34, 57, 45, 57, 37,
+    23, 53, 23, 24, 42, 45, 42, 34, 57, 45, 57, 37,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    43, 97, 43, 35, 76, 75, 76, 48, 87, 75, 87, 59,
+    43, 97, 43, 35, 76, 75, 76, 48, 87, 75, 87, 59,
+    43, 97, 43, 35, 76, 75, 76, 48, 87, 75, 87, 59,
+    43, 97, 43, 35, 76, 75, 76, 48, 87, 75, 87, 59,
+};
+u8 D_801E8564[28] = "\201H\201H\201H\201H\201H\201H\201H\201H";
+
+/* Four spawn variants select matching placement and character rows. */
+StageMapSpawn D_801E8580[4] = {
+    { 80, 3, 4, 4, 196, 98, 8, 11 },
+    { 80, 2, 8, 4, 227, 113, 8, 13 },
+    { 80, 2, 6, 4, 196, 98, 8, 12 },
+    { 80, 3, 10, 4, 227, 113, 8, 14 },
+};
+
+/* The assembler aligns halfwords even inside packed initializers. Keep the 35 byte template stride. */
+u8 D_801E85A0[4][sizeof(CharacterTemplate)] = {
+    {
+        54, 1, 0, 0, 0, 0, 2,
+        55, 0, 0, 64, 0, 0, 7, 0, 0,
+        55, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    },
+    {
+        54, 1, 0, 0, 0, 0, 5,
+        53, 0, 0, 2, 0, 0, 7, 8, 0,
+        53, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    },
+    {
+        116, 2, 0, 0, 0, 0, 8,
+        53, 0, 0, 0, 0, 0, 7, 9, 0,
+        55, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    },
+    {
+        49, 2, 0, 0, 0, 0, 2,
+        55, 0, 0, 0, 0, 0, 8, 0, 0,
+        54, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    },
+};
+
+float D_801E862C[16] = {
+    0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f,
+    8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f,
+};
+static u32 s_padding_801E866C = 0;
+s32 D_801E8670 = 90;
+static u32 s_padding_801E8674[3] = { 0 };
+u8 D_801E8680 = 0;
+static u32 s_padding_801E8684[3] = { 0 };
+
+/* Command numbers index the complete action table. The lists below end at -1. */
+static MenuEntry D_801E8690[42] = {
+    { 0, 0, 0, -1, -1, 0, stage_map_cmd_start_deployment_selection, 0, 0x00001046 },
+    { 1, 0, 0, -1, -1, 1, stage_map_cmd_request_exit_2, 16, 0x000D1047 },
+    { 2, 0, 0, -1, -1, 2, stage_map_cmd_open_inventory_items, 32, 0x001A1048 },
+    { 3, 0, 0, -1, -1, 3, stage_map_cmd_open_options_panel, 48, 0x0027104A },
+    { 4, 0, 0, -1, -1, 4, stage_map_cmd_start_site_overview, 288, 0x00DD104D },
+    { 5, 0, 0, -1, -1, 5, stage_map_cmd_prompt_stage_exit, 272, 0x00D0104C },
+    { 6, 0, 0, -1, -1, 5, stage_map_cmd_prompt_stage_exit, 256, 0x00C3104B },
+    { 7, 0, 0, 1, -1, 35, 0, 304, 0x00EA104E },
+    { 8, 1, 1, -1, 0, 6, stage_map_cmd_begin_waypoint_edit, 64, 0x0034103C },
+    { 9, 1, 1, -1, 0, 7, stage_map_cmd_begin_facing_selection, 224, 0x009C103E },
+    { 10, 1, 1, -1, 0, 8, stage_map_cmd_view_remaining_waypoints, 352, 0x0111104F },
+    { 11, 1, 1, -1, 0, 10, stage_map_cmd_prompt_unit_withdrawal, 240, 0x00B61044 },
+    { 12, 0, 0, -1, -1, 11, stage_map_cmd_enter_camp, 80, 0x00411040 },
+    { 13, 0, 0, -1, -1, 12, stage_map_cmd_exit_camp, 96, 0x00751040 },
+    { 14, 0, 0, 2, -1, 36, 0, 112, 0x004E1002 },
+    { 15, 1, 2, -1, 0, 13, stage_map_cmd_open_squad_strategy_menu, 176, 0x008F100D },
+    { 16, 1, 2, -1, 0, 14, stage_map_cmd_open_squad_formation_editor, 160, 0x0082100B },
+    { 17, 1, 2, -1, 0, 15, stage_map_cmd_open_squad_items, 32, 0x001A1042 },
+    { 18, 1, 2, -1, 0, 16, stage_map_cmd_open_squad_leader_selection, 464, 0x016C1051 },
+    { 19, 0, 0, 3, -1, 37, 0, 128, 0x005B1004 },
+    { 20, 1, 3, 4, 0, 38, 0, 192, 0x00821011 },
+    { 21, 1, 3, -1, 0, 17, stage_map_cmd_open_legion_slot_order, 208, 0x00A91012 },
+    { 22, 0, 0, 5, -1, 39, 0, 368, 0x011E1052 },
+    { 23, 1, 5, -1, 0, 18, stage_map_cmd_request_site_event, 384, 0x012B1053 },
+    { 24, 1, 5, -1, 0, 19, stage_map_cmd_open_unit_site_panel, 480, 0x01791054 },
+    { 25, 1, 5, -1, 0, 20, stage_map_cmd_open_site_shop, 320, 0x00F71055 },
+    { 26, 1, 5, -1, 0, 21, stage_map_cmd_request_unit_exit_5, 336, 0x01041056 },
+    { 27, 2, 6, -1, 0, -1, 0, 400, 0x01381002 },
+    { 28, 1, 5, -1, 0, 22, stage_map_cmd_open_site_member_exchange, 416, 0x01451057 },
+    { 29, 1, 5, -1, 0, 24, stage_map_cmd_open_site_item_exchange, 432, 0x01521058 },
+    { 30, 1, 5, -1, 0, 23, stage_map_cmd_open_site_legion_editor, 208, 0x015F1059 },
+    { 31, 2, 4, -1, 3, 27, stage_map_cmd_select_legion_formation, 0, 0x00002007 },
+    { 32, 2, 4, -1, 3, 28, stage_map_cmd_select_legion_formation, 0, 0x00002008 },
+    { 33, 2, 4, -1, 3, 29, stage_map_cmd_select_legion_formation, 0, 0x00002009 },
+    { 34, 2, 4, -1, 3, 30, stage_map_cmd_select_legion_formation, 0, 0x0000200A },
+    { 35, 2, 4, -1, 3, 31, stage_map_cmd_select_legion_formation, 0, 0x0000200B },
+    { 36, 2, 4, -1, 3, 32, stage_map_cmd_select_legion_formation, 0, 0x0000200C },
+    { 37, 2, 4, -1, 3, 33, stage_map_cmd_select_legion_formation, 0, 0x0000200D },
+    { 38, 2, 4, -1, 3, 34, stage_map_cmd_select_legion_formation, 0, 0x0000200E },
+    { 39, 0, 0, -1, -1, 25, stage_map_cmd_open_squad_member_panels, 144, 0x00681043 },
+    { 40, -1, -1, -1, -1, -1, 0, 0, 0 },
+    { 41, 0, 0, -1, -1, 26, stage_map_cmd_open_six_slot_timer_panel, 448, 0x0138105B },
+};
+
+static MenuEntry D_801E8C78[1] = {
+    { 42, 1, 1, -1, 0, 9, stage_map_cmd_open_unit_order_settings, 496, 0x01861050 },
+};
+
+static s32 D_801E8C9C[13] = {
+    7, 8, 9, 10, 12, 14, 15, 16, 17, 18, 39, 40,
+    -1,
+};
+static s32 D_801E8CD0[9] = { 13, 14, 15, 16, 17, 18, 39, 40, -1 };
+static s32 D_801E8CF4[8] = { 14, 15, 16, 17, 18, 39, 40, -1 };
+
+static s32 D_801E8D14[24] = {
+    7, 8, 9, 10, 12, 14, 19, 15, 16, 17, 18, 20,
+    21, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, -1,
+};
+
+static s32 D_801E8D74[20] = {
+    13, 14, 19, 15, 16, 17, 18, 20, 21, 31, 32, 33,
+    34, 35, 36, 37, 38, 39, 40, -1,
+};
+
+static s32 D_801E8DC4[14] = {
+    7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 39,
+    40, -1,
+};
+
+static s32 D_801E8DFC[25] = {
+    7, 8, 9, 10, 11, 12, 14, 19, 15, 16, 17, 18,
+    20, 21, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+    -1,
+};
+
+static MenuEntry D_801E8E60[9] = {
+    { 0, 0, 0, -1, -1, 0, 0, 0, 0x20070000 },
+    { 1, 0, 0, -1, -1, 0, 0, 0, 0x20080000 },
+    { 2, 0, 0, -1, -1, 0, 0, 0, 0x20090000 },
+    { 3, 0, 0, -1, -1, 0, 0, 0, 0x200A0000 },
+    { 4, 0, 0, -1, -1, 0, 0, 0, 0x200B0000 },
+    { 5, 0, 0, -1, -1, 0, 0, 0, 0x200C0000 },
+    { 6, 0, 0, -1, -1, 0, 0, 0, 0x200D0000 },
+    { 7, 0, 0, -1, -1, 0, 0, 0, 0x200E0000 },
+    { -1, -1, -1, -1, -1, 0, 0, 0, 0 },
+};
+static s32 D_801E8FA4[9] = { 0, 1, 2, 41, 3, 4, 6, 40, -1 };
+static s32 D_801E8FC8[9] = { 0, 1, 2, 41, 3, 4, 5, 40, -1 };
+static s32 D_801E8FEC[8] = { 0, 1, 2, 41, 3, 5, 40, -1 };
+u8 D_801E900C = 0;
+u32 D_801E9010 = 0;
+
+/* Cursor transitions store a frame count followed by that many tile indices. */
+s32 D_801E9014[5] = { 4, 3, 4, 5, 37 };
+s32 D_801E9028[4] = { 3, 0, 1, 2 };
+s32 D_801E9038[7] = { 6, 20, 21, 22, 23, 24, 27 };
+s32 D_801E9054[5] = { 4, 5, 4, 3, 39 };
+s32 D_801E9068[4] = { 3, 11, 10, 9 };
+s32 D_801E9078[5] = { 4, 2, 1, 0, 39 };
+s32 D_801E908C[5] = { 4, 9, 10, 11, 37 };
+s32 D_801E90A0[6] = { 5, 24, 23, 22, 21, 20 };
+s32 D_801E90B8[6] = { 5, 16, 17, 18, 19, 27 };
+s32 D_801E90D0[5] = { 4, 19, 18, 17, 16 };
+
 extern MenuEntry D_801F3A70[];
-extern MenuEntry D_801E8690[];
-extern MenuEntry D_801E8C78[];
-extern MenuEntry D_801E89F0[];
-extern MenuEntry D_801E89A8[];
-extern MenuEntry D_801E8A80[];
-extern MenuEntry D_801E8840[];
-extern MenuEntry D_801E8864[];
-extern MenuEntry D_801E8E60[];
-extern s32 D_801E8CD0[];
-extern s32 D_801E8D14[];
-extern s32 D_801E8D74[];
-extern s32 D_801E8DC4[];
-extern s32 D_801E8DFC[];
-extern s32 D_801E8CF4[];
-extern s32 D_801E8FC8[];
-extern s32 D_801E8FA4[];
-extern s32 D_801E8FEC[];
-extern s32 D_801E8C9C[];
+
 extern u8 D_801F0FE1[];
 extern u8 D_80210219;
 extern u8 D_80214EB8[];
@@ -213,23 +543,20 @@ static s32 D_801F0B14;
 static s32 D_801F0B18;
 
 extern u8 D_801969BA[][11];
-extern u8 D_80213780[];
+extern u8 D_80213780;
 extern MapBounds D_801F0D98;
 extern u8 D_801969B9[][11];
 extern s32 D_801F1070;
 extern s32 D_801951A8;
 extern MapRecord D_801951C8[];
-extern UnitBank D_801910F0;
-extern UnitBank g_map_unit_pool;
-extern MapState D_801936E8;
+extern MapUnit suspend_records_801910F0[50];
+extern MapUnit g_map_unit_pool[50];
+extern SuspendStageState suspend_state_801936E8;
 extern MapState D_801F0D90;
 extern CameraState D_80193B60;
-extern CameraState *D_8018F58C;
 extern s32 D_801F0CA4;
-extern void *D_8018F504;
-extern void *D_8018F508;
 extern u8 D_801F0E10;
-extern char D_801EE460[];
+extern const char D_801EE460[];
 extern s16 D_801F36D0;
 extern s32 D_801F0DE0[];
 extern s8 D_801F3680;
@@ -256,14 +583,12 @@ extern void stage_site_dispatch_with_owner_faction(s32);
 extern void os_inval_icache(void *, s32);
 extern void os_inval_dcache(void *, s32);
 extern void func_0002de50(u32, u8 *, u32);
-extern void memset_00023780(void *, s32);
-extern void func_0013A3D8(Q7Unit *, s32);
-extern int func_801DD280(u32);
-extern int func_801DD208(void);
-extern f32 hypotf(f32, f32);
+extern int func_001319C0(u32);
+extern int func_00131948(void);
+extern f32 func_0002CB80(f32, f32);
 extern s32 stage_is_id_3f_to_42(void);
 extern s32 func_0005c110(s32);
-extern s32 func_801DD244(void);
+extern s32 func_00131984(void);
 extern void func_0005c090(s32, s32);
 extern void stage_map_open_command_menu(u8, s32 *, u8, u8);
 extern s32 func_00131660(void);
@@ -278,8 +603,8 @@ extern void func_001495D4(void);
 extern void map_unit_clear_opposing_pursuit_and_event_slot(struct RuntimeUnit *);
 extern void *resource_free(void *);
 extern void stage_prepare_battle_clash(s32, s32);
-extern s32 func_0004813c(s32);
-extern void func_80214F80(void);
+extern s32 func_0004813C(s32);
+extern void stage_map_init_clash_preview_once(void);
 extern s32 func_000f7e5c(s32, u8);
 extern void stage_map_open_deployment_list(void);
 extern s32 func_00108AA0(f32, f32, s32);
@@ -319,8 +644,8 @@ void stage_map_update_idle_input_and_units(void)
         else D_801F365D |= 2;
         func_0015DF10(0x2d6);
     }
-    /* Require zoom speed zero and no lock for menu, cursor and list actions. */
-    if (D_801AB850->speed == 0.0f && !D_801F3610) {
+    /* Require zero zoom_speed and no lock for menu, cursor and list actions. */
+    if (D_801AB850->zoom_speed == 0.0f && !D_801F3610) {
         if (*D_800C4BDC & D_801F0CA0[11]) {
             D_801F0DE0[0] = 3;
             D_801F0FE0 = 0;
@@ -423,7 +748,7 @@ void stage_map_handle_unit_or_site_selection(void)
     MapUnit *unit;
 
     if (D_801F0DF8[0] >= 2) {
-        if (D_80213780[0]) {
+        if (D_80213780) {
             switch (D_80213781) {
             case 0xff:
                 D_801F3658 = -1;
@@ -461,7 +786,7 @@ void stage_map_handle_unit_or_site_selection(void)
         func_0002de50((u32)overlay_a_dma_rom_start, overlay_a_dma_text_start,
             (u32)overlay_a_dma_rom_end - (u32)overlay_a_dma_rom_start);
         if (&overlay_a_bss_start[0] != &overlay_a_bss_end[0])
-            memset_00023780(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
+            bzero(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
         stage_site_dispatch_with_owner_faction((u16)D_801F0BA8[0]);
         D_801F0DF0 = 0;
         D_801F0DE0[0] = 10;
@@ -474,7 +799,7 @@ void stage_map_handle_unit_or_site_selection(void)
             func_0002de50((u32)overlay_188b60_dma_rom_start, overlay_188b60_dma_text_start,
                 (u32)overlay_188b60_dma_rom_end - (u32)overlay_188b60_dma_rom_start);
             if (&overlay_188b60_bss_start[0] != &overlay_188b60_bss_end[0])
-                memset_00023780(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
+                bzero(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
             D_801F0DE0[0] = 20;
             D_801F365D |= 1;
         }
@@ -496,8 +821,6 @@ void stage_map_handle_unit_or_site_selection(void)
         D_801F365D |= 1;
     }
 }
-
-#define FIELD(p, type, offset) (*(type *)((u32)(p) + (offset)))
 
 /* === Route targets under the cursor === */
 /*
@@ -532,9 +855,8 @@ void stage_map_resolve_route_target_after_camera(void)
     if (D_801F105E[0] == 0 && (first_index = D_801F0BA8[0]) != -1) {
         f32 scaled0, scaled1;
         u8 byte_state;
-        u32 point_index, byte_index;
         selected = first_index;
-        func_0012EA80_row(first_index, point);
+        func_0012EA80(first_index, point);
         /*
          * Choosing the occupied site as the first point clears the order. A legion also
          * saves the selected slot and row.
@@ -551,18 +873,14 @@ void stage_map_resolve_route_target_after_camera(void)
         scaled0 = (point[2] - D_801F0D9C[0]) * 64.0f / (D_801F0DA4 - D_801F0D9C[0]);
         scaled1 = (point[0] - D_801F0D98.min_x) * 64.0f / (D_801F0DA0 - D_801F0D98.min_x);
         D_801F36C4[unit->field_20] = ((s32)scaled0 << 6) + (s32)scaled1;
-        byte_index = unit->field_20;
         /*
          * Site tags store the low byte of site - 128. The site flag 0x200 replaces unit
          * target bit 4.
          */
-        unit->bytes_bb[2 + byte_index] = selected - 128;
-        point_index = unit->field_20;
-        UNIT_WAYPOINTS(unit)[point_index].x = point[0];
-        point_index = unit->field_20;
-        UNIT_WAYPOINTS(unit)[point_index].y = point[1];
-        point_index = unit->field_20;
-        UNIT_WAYPOINTS(unit)[point_index].z = point[2];
+        UNIT_ROUTE(unit)->tags[unit->field_20] = selected - 128;
+        UNIT_ROUTE(unit)->points[unit->field_20].x = point[0];
+        UNIT_ROUTE(unit)->points[unit->field_20].y = point[1];
+        UNIT_ROUTE(unit)->points[unit->field_20].z = point[2];
         ++unit->field_20;
         byte_state = D_801F365D;
         word_work = ~4;
@@ -578,108 +896,100 @@ void stage_map_resolve_route_target_after_camera(void)
     point[0] = other->pos[0];
     point[1] = other->pos[1];
     point[2] = other->pos[2];
-    if (*initial_pointer != D_801F3658)
-        goto append_other;
-    if (unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)
-        goto legion_follower;
-    /*
-     * Selecting the same solo unit can yield a timed region action. Zero just clears
-     * its route.
-     */
-    selected = (u8)func_801E5730(unit);
-    if (selected == 0)
-        goto reset_unit;
-    /*
-     * This camera path clears the route before either dialog. Mode 2 uses channel zero
-     * in state 45, mode 1 uses state 9. Both defer registration to action 14.
-     */
-    stage_map_clear_selected_unit_route(0);
-    if (D_800E9C16 == 2) {
-        u32 source_byte;
-        D_801F0DE0[0] = 45;
-        D_801F0DE8[0] = 0;
-        D_801F36D0 = 366;
-        D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
-        D_801F3680 = 14;
-        D_801F365D |= 1;
-        source_byte = unit->squad_index;
-        D_801F0E04 = selected;
-        D_801F0E00.slot = source_byte;
-        stage_map_clear_all_unit_paths();
-        word_work = func_801DCF90(unit);
+    if (*initial_pointer == D_801F3658) {
+        if (!(unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)) {
+            /*
+             * Selecting the same solo unit can yield a timed region action. Zero just clears
+             * its route.
+             */
+            selected = (u8)func_00139E70(unit);
+            if (selected != 0) {
+                /*
+                 * This camera path clears the route before either dialog. Mode 2 uses channel zero
+                 * in state 45, mode 1 uses state 9. Both defer registration to action 14.
+                 */
+                stage_map_clear_selected_unit_route(0);
+                if (D_800E9C16 == 2) {
+                    u32 source_byte;
+                    D_801F0DE0[0] = 45;
+                    D_801F0DE8[0] = 0;
+                    D_801F36D0 = 366;
+                    D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
+                    D_801F3680 = 14;
+                    D_801F365D |= 1;
+                    source_byte = unit->squad_index;
+                    D_801F0E04 = selected;
+                    D_801F0E00.slot = source_byte;
+                    stage_map_clear_all_unit_paths();
+                    word_work = func_001316D0(unit);
+                    /*
+                     * Use the squad's first member ID from a 25 byte row to select a byte in a 56
+                     * byte character row.
+                     */
+                    func_000ec838(0, (u16)((u16)D_801F36D0 + word_work), 160, 120, 160, 50,
+                                 D_80193BD1[D_801971F2[unit->squad_index * 25] * 56], 0, 0);
+                    return;
+                }
+                if (D_800E9C16 == 1) {
+                    u32 source_byte;
+                    D_801F0DE0[0] = 9;
+                    D_801F0DE8[0] = 0;
+                    D_801F36D0 = 44;
+                    D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
+                    D_801F3680 = 14;
+                    D_801F3674 = 2;
+                    D_801F365D |= 1;
+                    source_byte = unit->squad_index;
+                    D_801F0E04 = selected;
+                    D_801F0E00.slot = source_byte;
+                    return;
+                }
+                /*
+                 * Immediate registration reads the low byte of the unit argument at +0x7C. The
+                 * dialogs instead save the returned code in D_801F0E04.
+                 */
+                func_0013A3D8(unit, (u8)unit->words_7c[0]);
+                func_001072B8(unit);
+                unit->bytes_90[0] = 0;
+                unit->bytes_90[2] = 0;
+                unit->bytes_90[1] = 0;
+                unit->words_7c[2] = -1;
+                unit->words_7c[1] = -1;
+                unit->flags &= ~0x800000;
+                return;
+            }
+        reset_unit:
+            stage_map_clear_selected_unit_route(0);
+            return;
+        }
+    legion_follower:
         /*
-         * Use the squad's first member ID from a 25 byte row to select a byte in a 56
-         * byte character row.
+         * Preserve the unit index and legion row before route clearing drops the current
+         * selection.
          */
-        func_000ec838(0, (u16)((u16)D_801F36D0 + word_work), 160, 120, 160, 50,
-                     D_80193BD1[D_801971F2[unit->squad_index * 25] * 56], 0, 0);
-        return;
-    }
-    if (D_800E9C16 == 1) {
-        u32 source_byte;
-        D_801F0DE0[0] = 9;
-        D_801F0DE8[0] = 0;
-        D_801F36D0 = 44;
-        D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
-        D_801F3680 = 14;
-        D_801F3674 = 2;
+        unit->bytes_b4[1] = 0xFF;
         D_801F365D |= 1;
-        source_byte = unit->squad_index;
-        D_801F0E04 = selected;
-        D_801F0E00.slot = source_byte;
+        D_801F0E00.slot = D_801F3658;
+        D_801F0E04 = func_0012E968(unit);
+        stage_map_clear_selected_unit_route(0);
         return;
     }
-    /*
-     * Immediate registration reads the low byte of the unit argument at +0x7C. The
-     * dialogs instead save the returned code in D_801F0E04.
-     */
-    func_0013A3D8((Q7Unit *)unit, ((u8 *)&unit->words_7c[0])[3]);
-    func_001072B8(unit);
-    unit->bytes_90[0] = 0;
-    unit->bytes_90[2] = 0;
-    unit->bytes_90[1] = 0;
-    unit->words_7c[2] = -1;
-    unit->words_7c[1] = -1;
-    unit->flags &= ~0x800000;
-    return;
 
-reset_unit:
-    stage_map_clear_selected_unit_route(0);
-    return;
-
-legion_follower:
-    /*
-     * Preserve the unit index and legion row before route clearing drops the current
-     * selection.
-     */
-    unit->bytes_b4[1] = 0xFF;
-    D_801F365D |= 1;
-    D_801F0E00.slot = D_801F3658;
-    D_801F0E04 = func_0012E968(unit);
-    stage_map_clear_selected_unit_route(0);
-    return;
-
-append_other:
     {
         f32 scaled0, scaled1;
         u32 byte_state;
         s32 picked;
-        u32 point_index, byte_index;
         scaled0 = (other->pos[2] - D_801F0D9C[0]) * 64.0f / (D_801F0DA4 - D_801F0D9C[0]);
         scaled1 = (other->pos[0] - D_801F0D98.min_x) * 64.0f / (D_801F0DA0 - D_801F0D98.min_x);
         D_801F36C4[unit->field_20] = ((s32)scaled0 << 6) + (s32)scaled1;
-        point_index = unit->field_20;
-        UNIT_WAYPOINTS(unit)[point_index].x = point[0];
-        point_index = unit->field_20;
-        UNIT_WAYPOINTS(unit)[point_index].y = point[1];
-        point_index = unit->field_20;
-        UNIT_WAYPOINTS(unit)[point_index].z = point[2];
-        byte_index = unit->field_20;
+        UNIT_ROUTE(unit)->points[unit->field_20].x = point[0];
+        UNIT_ROUTE(unit)->points[unit->field_20].y = point[1];
+        UNIT_ROUTE(unit)->points[unit->field_20].z = point[2];
         /*
          * A unit waypoint stores 0x40 plus the index as a tag and the unmodified index
          * at +0x80.
          */
-        unit->bytes_bb[2 + byte_index] = *D_801F0BB0[0] + 64;
+        UNIT_ROUTE(unit)->tags[unit->field_20] = *D_801F0BB0[0] + 64;
         ++unit->field_20;
         byte_state = D_801F365D;
         picked = *D_801F0BB0[0];
@@ -690,7 +1000,6 @@ append_other:
     }
 }
 
-#define TERRAIN FIELD(unit, u8, 0xBD + unit->field_20)
 #define GRID(value, low, high, extent) (((value) - (low)) * (extent) / ((high) - (low)))
 /* The camera call passes the third coordinate in an integer argument register. */
 #define CURSOR_COMPONENT(symbol) (((CoordinateWord *)&(symbol))->value)
@@ -711,7 +1020,6 @@ void stage_map_handle_route_cursor_selection(void)
     f32 location[4];
 
     if (D_801F0DF8[0] == 0) {
-        u32 point_offset;
         f32 row, column;
         u8 *indices, first, second;
         u8 **layers, *primary, *alternate, *cell, *terrain;
@@ -724,12 +1032,12 @@ void stage_map_handle_route_cursor_selection(void)
          * 12 bytes.
          */
         D_801F36C4[unit->field_20] = D_801F0DF4;
-        point_offset = unit->field_20 * 12;
-        FIELD(unit, f32, 0x28 + point_offset) = (*(float *)0x801F0DC8u);
-        point_offset = unit->field_20 * 12;
-        FIELD(unit, f32, 0x30 + point_offset) = (*(float *)0x801F0DD0u);
-        point_offset = unit->field_20 * 12;
-        FIELD(unit, f32, 0x2C + point_offset) = (*(float *)0x801F0DCCu);
+        UNIT_ROUTE(unit)->points[unit->field_20].x = D_801F0D90.cursor_x;
+        UNIT_ROUTE(unit)->points[unit->field_20].z = D_801F0D90.cursor_z;
+        /* Keep the final store ahead of the cursor reload for projection in KMC. */
+        do {
+            UNIT_ROUTE(unit)->points[unit->field_20].y = D_801F0D90.cursor_y;
+        } while (0);
         /*
          * Project XZ again on the 256 grid. The resource selectors at +0x32 and +0x33
          * pick the fine and coarse tile maps.
@@ -743,23 +1051,24 @@ void stage_map_handle_route_cursor_selection(void)
         primary = layers[first];
         alternate = layers[second];
         cell = primary + (((u32)(s32)row << 8) + (s32)column);
-        terrain = (u8 *)unit + unit->field_20 + 0xBD;
+        /* KMC adds the index before the displacement of the final three tags. */
+        terrain = (u8 *)unit + unit->field_20 + (sizeof(MapUnit) - sizeof(UNIT_ROUTE(unit)->tags));
         /*
-         * func_801DD280 selects the coarse cell for fine tiles 0, 2, 8, 16 through 19
+         * func_001319C0 selects the coarse cell for fine tiles 0, 2, 8, 16 through 19
          * and 23. Otherwise keep the fine tile.
          */
-        *terrain = func_801DD280(*cell) ? alternate[D_801F0DF4] : *cell;
+        *terrain = func_001319C0(*cell) ? alternate[D_801F0DF4] : *cell;
         if (D_801F0BA8[0] != -1) {
-            func_0012EA80_row(D_801F0BA8[0], location);
+            func_0012EA80(D_801F0BA8[0], location);
             /*
              * A site strictly within one quarter of D_801F3A38 forces tag 15. Only the
              * no site path substitutes 11 or 3 for 15.
              */
-            if (hypotf(D_801F0DC8 - location[0], D_801F0DD0 - location[2]) <
+            if (func_0002CB80(D_801F0DC8 - location[0], D_801F0DD0 - location[2]) <
                 D_801F3A38 * D_801EE410)
-                TERRAIN = 15;
-        } else if (TERRAIN == 15) {
-            TERRAIN = func_801DD208() ? 11 : 3;
+                UNIT_ROUTE(unit)->tags[unit->field_20] = 15;
+        } else if (UNIT_ROUTE(unit)->tags[unit->field_20] == 15) {
+            UNIT_ROUTE(unit)->tags[unit->field_20] = func_00131948() ? 11 : 3;
         }
         ++unit->field_20;
         /* A ground point clears both target flags even when its terrain tag is 15. */
@@ -779,7 +1088,7 @@ void stage_map_handle_route_cursor_selection(void)
                       CURSOR_COMPONENT(D_801F0DD0), D_8018F58C, 24);
         return;
     }
-    if (!D_80213780[0])
+    if (!D_80213780)
         return;
     switch (D_80213781) {
     case 255:
@@ -795,80 +1104,74 @@ void stage_map_handle_route_cursor_selection(void)
     point[0] = other->pos[0];
     point[1] = other->pos[1];
     point[2] = other->pos[2];
-    if (D_80213782 != D_801F3658)
-        goto append_other;
-    if (unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)
-        goto legion_follower;
-    /*
-     * For self selection from the chooser, a valid timed action goes directly to
-     * presentation or registration. Zero and legion selections use the route reset
-     * paths.
-     */
-    selected = (u8)func_801E5730(unit);
-    if (selected == 0)
-        goto reset_unit;
-    if (D_800E9C16 == 2) {
-        u32 source_byte;
-        D_801F0DE0[0] = 45;
-        D_801F0DE8[0] = 0;
-        D_801F36D0 = 366;
-        D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
-        D_801F3680 = 14;
+    if (D_80213782 == D_801F3658) {
+        if (!(unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)) {
+            /*
+             * For self selection from the chooser, a valid timed action goes directly to
+             * presentation or registration. Zero and legion selections use the route reset
+             * paths.
+             */
+            selected = (u8)func_00139E70(unit);
+            if (selected != 0) {
+                if (D_800E9C16 == 2) {
+                    u32 source_byte;
+                    D_801F0DE0[0] = 45;
+                    D_801F0DE8[0] = 0;
+                    D_801F36D0 = 366;
+                    D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
+                    D_801F3680 = 14;
+                    D_801F365D |= 1;
+                    source_byte = unit->squad_index;
+                    D_801F0E04 = selected;
+                    D_801F0E00.slot = source_byte;
+                    stage_map_clear_all_unit_paths();
+                    dialog_offset = func_001316D0(unit);
+                    func_000ec838(0, (u16)((u16)D_801F36D0 + dialog_offset), 160, 120, 160, 50,
+                                 D_80193BD1[D_801971F2[unit->squad_index * 25] * 56], 0, 0);
+                    return;
+                }
+                if (D_800E9C16 == 1) {
+                    u32 source_byte;
+                    D_801F0DE0[0] = 9;
+                    D_801F0DE8[0] = 0;
+                    D_801F36D0 = 44;
+                    D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
+                    D_801F3680 = 14;
+                    D_801F3674 = 2;
+                    D_801F365D |= 1;
+                    source_byte = unit->squad_index;
+                    D_801F0E04 = selected;
+                    D_801F0E00.slot = source_byte;
+                    return;
+                }
+                /*
+                 * Read the stored request argument for the immediate action, then clear path data
+                 * and both target indices.
+                 */
+                func_0013A3D8(unit, (u8)unit->words_7c[0]);
+                func_001072B8(unit);
+                unit->bytes_90[0] = 0;
+                unit->bytes_90[2] = 0;
+                unit->bytes_90[1] = 0;
+                unit->words_7c[2] = -1;
+                unit->words_7c[1] = -1;
+                unit->flags &= ~0x800000;
+                return;
+            }
+            stage_map_clear_selected_unit_route(0);
+            return;
+        }
+        unit->bytes_b4[1] = 0xFF;
         D_801F365D |= 1;
-        source_byte = unit->squad_index;
-        D_801F0E04 = selected;
-        D_801F0E00.slot = source_byte;
-        stage_map_clear_all_unit_paths();
-        dialog_offset = func_801DCF90(unit);
-        func_000ec838(0, (u16)((u16)D_801F36D0 + dialog_offset), 160, 120, 160, 50,
-                     D_80193BD1[D_801971F2[unit->squad_index * 25] * 56], 0, 0);
+        D_801F0E00.slot = D_801F3658;
+        D_801F0E04 = func_0012E968(unit);
+        stage_map_clear_selected_unit_route(0);
         return;
     }
-    if (D_800E9C16 == 1) {
-        u32 source_byte;
-        D_801F0DE0[0] = 9;
-        D_801F0DE8[0] = 0;
-        D_801F36D0 = 44;
-        D_8018F500 = map_unit_get_squad_leader_or_first_member(unit);
-        D_801F3680 = 14;
-        D_801F3674 = 2;
-        D_801F365D |= 1;
-        source_byte = unit->squad_index;
-        D_801F0E04 = selected;
-        D_801F0E00.slot = source_byte;
-        return;
-    }
-    /*
-     * Read the stored request argument for the immediate action, then clear path data
-     * and both target indices.
-     */
-    func_0013A3D8((Q7Unit *)unit, ((u8 *)&unit->words_7c[0])[3]);
-    func_001072B8(unit);
-    unit->bytes_90[0] = 0;
-    unit->bytes_90[2] = 0;
-    unit->bytes_90[1] = 0;
-    unit->words_7c[2] = -1;
-    unit->words_7c[1] = -1;
-    unit->flags &= ~0x800000;
-    return;
 
-reset_unit:
-    stage_map_clear_selected_unit_route(0);
-    return;
-
-legion_follower:
-    unit->bytes_b4[1] = 0xFF;
-    D_801F365D |= 1;
-    D_801F0E00.slot = D_801F3658;
-    D_801F0E04 = func_0012E968(unit);
-    stage_map_clear_selected_unit_route(0);
-    return;
-
-append_other:
     {
         f32 grid_row, grid_column;
         s32 picked;
-        u32 coordinate_offset, byte_index;
 
         /*
          * A different unit supplies both the coarse cell and a snapshot of its
@@ -877,18 +1180,14 @@ append_other:
         grid_row = GRID(other->pos[2], D_801F0D9C[0], D_801F0DA4, 64.0f);
         grid_column = GRID(other->pos[0], D_801F0D98.min_x, D_801F0DA0, 64.0f);
         D_801F36C4[unit->field_20] = ((u32)(s32)grid_row << 6) + (s32)grid_column;
-        coordinate_offset = unit->field_20 * 12;
-        FIELD(unit, f32, 0x28 + coordinate_offset) = point[0];
-        coordinate_offset = unit->field_20 * 12;
-        FIELD(unit, f32, 0x2C + coordinate_offset) = point[1];
-        coordinate_offset = unit->field_20 * 12;
-        FIELD(unit, f32, 0x30 + coordinate_offset) = point[2];
-        byte_index = unit->field_20;
+        UNIT_ROUTE(unit)->points[unit->field_20].x = point[0];
+        UNIT_ROUTE(unit)->points[unit->field_20].y = point[1];
+        UNIT_ROUTE(unit)->points[unit->field_20].z = point[2];
         /*
          * Set explicit targeting and focus the new endpoint. Reset the hit count before
          * the camera callback so it does not append again.
          */
-        unit->bytes_bb[2 + byte_index] = ((struct { u8 id; } *)&D_80213782)->id + 64;
+        UNIT_ROUTE(unit)->tags[unit->field_20] = ((struct { u8 id; } *)&D_80213782)->id + 64;
         ++unit->field_20;
         picked = D_80213782;
         clear_mask = ~0x200u;
@@ -903,10 +1202,10 @@ append_other:
         D_801F0DE0[0] = 1;
         D_801F0DE8[0] = 3;
         {
-            u32 last_point_offset = (unit->field_20 - 1) * 12;
-            stage_map_begin_camera_action(FIELD(unit, f32, 0x28 + last_point_offset),
-                          FIELD(unit, f32, 0x2C + last_point_offset),
-                          FIELD(unit, f32, 0x30 + last_point_offset), camera, 24);
+            u32 last_point_index = unit->field_20 - 1;
+            stage_map_begin_camera_action(UNIT_ROUTE(unit)->points[last_point_index].x,
+                          UNIT_ROUTE(unit)->points[last_point_index].y,
+                          UNIT_ROUTE(unit)->points[last_point_index].z, camera, 24);
         }
     }
     D_801F0DF8[0] = 0;
@@ -956,7 +1255,7 @@ s32 stage_map_update_unit_command_menu(void)
     s32 selected_second_command = 2;
     /* This work value holds the command, then the matching-unit flags. */
     s32 command_flags;
-    MenuEntry *standard = D_801E89A8;
+    MenuEntry *standard = &D_801E8690[22];
     s32 *commands = 0;
     MapUnit *unit;
     s32 input_index, adjustment, location;
@@ -1058,13 +1357,13 @@ s32 stage_map_update_unit_command_menu(void)
             }
             if (location != -1 && !(unit->flags & MAP_UNIT_FLAG_CLASH_ALT)) {
                 /*
-                 * When func_801DD244 succeeds, a site lacking both ownership bits 2 and
+                 * When func_00131984 succeeds, a site lacking both ownership bits 2 and
                  * 4 gets a disabled row. Missing a companion below uses the same row
                  * and sets flag 30.
                  */
-                if (func_801DD244() && !(LOCATION_FLAGS & 6)) {
+                if (func_00131984() && !(LOCATION_FLAGS & 6)) {
 disabled_entry:
-                    COPY_ENTRY(D_801E89F0);
+                    COPY_ENTRY(&D_801E8690[24]);
                     ENTRY.field0C = -1;
                     ENTRY.index = input_index + adjustment;
                     ENTRY.kind = 0;
@@ -1098,7 +1397,7 @@ disabled_entry:
                             }
                         }
                     }
-                    if (func_801DD244() && !command_flags) {
+                    if (func_00131984() && !command_flags) {
                         func_0005c090(30, 1);
                         goto disabled_entry;
                     } else {
@@ -1107,7 +1406,7 @@ disabled_entry:
                          * then site bit 0x100 takes priority over 0x200.
                          */
                         APPEND_ENTRY(standard);
-                        if (!func_801DD244()) APPEND_ENTRY(&standard[1]);
+                        if (!func_00131984()) APPEND_ENTRY(&standard[1]);
                         COPY_ENTRY(&standard[2]);
                         ENTRY.index = input_index + adjustment;
                         ++adjustment;
@@ -1116,14 +1415,14 @@ disabled_entry:
                         if (command_flags) {
                             s32 first_slot = input_index + adjustment;
                             s32 next_slot;
-                            bcopy(D_801E8A80, &D_801F3A70[first_slot], sizeof(ENTRY));
+                            bcopy(&D_801E8690[28], &D_801F3A70[first_slot], sizeof(ENTRY));
                             ++adjustment;
                             next_slot = input_index + adjustment;
                             D_801F3A70[first_slot].index = first_slot;
-                            bcopy(&D_801E8A80[1], &D_801F3A70[next_slot], sizeof(ENTRY));
+                            bcopy(&D_801E8690[29], &D_801F3A70[next_slot], sizeof(ENTRY));
                             D_801F3A70[next_slot].index = next_slot;
                             ++adjustment;
-                            if (command_flags & 4) APPEND_ENTRY(&D_801E8A80[2]);
+                            if (command_flags & 4) APPEND_ENTRY(&D_801E8690[30]);
                         }
                     }
                 }
@@ -1137,8 +1436,8 @@ disabled_entry:
              * revisiting the same command.
              */
             if (func_0012DA10(unit) && !func_0012DA9C(unit)) {
-                if (unit->flags & MAP_UNIT_FLAG_CLASH_ALT) COPY_ENTRY(D_801E8864);
-                else COPY_ENTRY(D_801E8840);
+                if (unit->flags & MAP_UNIT_FLAG_CLASH_ALT) COPY_ENTRY(&D_801E8690[13]);
+                else COPY_ENTRY(&D_801E8690[12]);
                 ENTRY.index = input_index + adjustment;
                 ++adjustment;
                 --input_index;
@@ -1208,11 +1507,11 @@ s32 stage_map_update_main_command_menu(void)
             do {
                 /*
                  * Command 0x29 needs at least one event flag from 5 through 10. This
-                 * project's memcpy takes the source first. Copy only admitted rows and
+                 * project's bcopy takes the source first. Copy only admitted rows and
                  * preserve the -1 marker.
                  */
                 if (list[pos] != 0x29 || func_00131660()) {
-                    memcpy(&D_801E8690[list[pos]], &D_801F3A70[count], sizeof(MenuEntry));
+                    bcopy(&D_801E8690[list[pos]], &D_801F3A70[count], sizeof(MenuEntry));
                     D_801F3A70[count].index = count;
                     if (D_801F3A70[count].kind == -1)
                         D_801F3A70[count].index = -1;
@@ -1244,11 +1543,6 @@ s32 stage_map_update_main_command_menu(void)
 }
 
 /* === Committing and clearing orders === */
-/* The retail code addresses all four map bounds from the z minimum. */
-#define MIN_X (*(float *)((u32)D_801F0D9C - sizeof(float)))
-#define MIN_Z D_801F0D9C[0]
-#define MAX_X D_801F0D9C[1]
-#define MAX_Z D_801F0D9C[2]
 
 /*
  * Strip site mode 0x200 at commit. Keep explicit target +0x80 only if unit target flag
@@ -1285,7 +1579,7 @@ void stage_map_commit_selected_unit_route(s32 restore)
     MapUnit *unit = g_map_unit_ptrs[D_801F3658];
     s32 i;
     u32 flags;
-    /* Additional stack space in the retail frame. */
+    /* Additional stack storage in the retail frame. */
     volatile u8 frame_padding[16];
     u8 previous;
     u32 masked;
@@ -1319,12 +1613,16 @@ void stage_map_commit_selected_unit_route(s32 restore)
     D_801F36C4[0] = D_801F36C8 = D_801F36CC = -1;
     unit->word_24 = 1;
     for (i = 0; i < unit->field_20; i++) {
-        u8 *cell = (u8 *)unit + i * 4;
-        u8 *point = (u8 *)unit + i * 12;
-
-        s32 row = (s32)((*(float *)(point + 0x30) - MIN_Z) * 64.0f / (MAX_Z - MIN_Z));
-        s32 col = (s32)((*(float *)(point + 0x28) - MIN_X) * 64.0f / (MAX_X - MIN_X));
-        *(s32 *)(cell + 0x58) = row * 64 + col;
+        /* Advance the cell base separately so KMC preserves the two loop strides. */
+        UnitWaypoints *cell = (UnitWaypoints *)((s32 *)unit + i);
+        UnitWaypoints *route = (UnitWaypoints *)unit;
+        /* Retail references all four bounds relative to the Z minimum. */
+        s32 row = (s32)((route->points[i].z - D_801F0D9C[0]) * 64.0f /
+                        (D_801F0D9C[2] - D_801F0D9C[0]));
+        float x = route->points[i].x;
+        float min_x = *(float *)((u32)D_801F0D9C - sizeof(float));
+        s32 col = (s32)((x - min_x) * 64.0f / (D_801F0D9C[1] - min_x));
+        cell->cells[0] = row * 64 + col;
     }
     /*
      * func_00106F34 checks all three slots. For cost 0xFFFF it tries flat offsets -65,
@@ -1522,7 +1820,6 @@ static void func_0011DA44(s32 *state)
  * The selection word is shared by map handlers. A type 2 list entry uses the low seven
  * bits to look up the first squad of the legion.
  */
-#define MAP_SELECTED_SLOT_ADDRESS ((s32 *)0x801F0E00u)
 #define UNIT_ID(arg) D_801969BA[(arg) & 0x7F][0]
 #define SELECT_UNIT(id) g_map_unit_ptrs[map_unit_index_below_limit_or_minus_one(id)]
 #define PROJECT(scale) { \
@@ -1552,12 +1849,11 @@ void stage_map_apply_route_list_selection(s32 *pending)
     u8 *indices;
     u32 first, second;
     u8 **layers, *primary, *alternate, *cell, *unit_cell;
-    u32 point_offset;
     s32 slot;
     u8 id;
     int terrain;
 
-    request = D_80213780;
+    request = &D_80213780;
     if (!request[0])
         return;
     D_801F0DE0[0] = 1;
@@ -1614,17 +1910,14 @@ void stage_map_apply_route_list_selection(s32 *pending)
          * tags.
          */
         D_801F36C4[unit->field_20] = CELL_INDEX(6);
-        point_offset = unit->field_20 * 12;
-        *(float *)((u32)unit + point_offset + 0x28) = x;
-        point_offset = unit->field_20 * 12;
-        *(float *)((u32)unit + point_offset + 0x2C) = y;
-        point_offset = unit->field_20 * 12;
-        *(float *)((u32)unit + point_offset + 0x30) = z;
+        UNIT_ROUTE(unit)->points[unit->field_20].x = x;
+        UNIT_ROUTE(unit)->points[unit->field_20].y = y;
+        UNIT_ROUTE(unit)->points[unit->field_20].z = z;
         /*
          * Start with the resolved slot in D_801F0E00. The same local becomes a terrain
          * or target tag.
          */
-        terrain = *MAP_SELECTED_SLOT_ADDRESS;
+        terrain = D_801F0D90.selected_slot;
         if (terrain >= 0) {
             int use_location_flag = 0;
             MapUnit *selected_unit;
@@ -1644,7 +1937,7 @@ void stage_map_apply_route_list_selection(s32 *pending)
                     float column, row;
                     PROJECT(256.0f);
                     cell = primary + CELL_INDEX(8);
-                    terrain = func_801DD280(*cell) ? alternate[D_801F36C4[unit->field_20]] : *cell;
+                    terrain = func_001319C0(*cell) ? alternate[D_801F36C4[unit->field_20]] : *cell;
                     /*
                      * In other modes an occupied site overrides the tile. Mode 0
                      * encodes the site ID, while the other case uses 15.
@@ -1659,7 +1952,7 @@ void stage_map_apply_route_list_selection(s32 *pending)
                     if (use_location)
                         unit->flags = (unit->flags & ~4) | 0x200;
                 }
-                unit->bytes_bb[2 + (unit->field_20)] = terrain;
+                UNIT_ROUTE(unit)->tags[unit->field_20] = terrain;
             } else {
                 float column, row;
                 selected_unit = other;
@@ -1669,7 +1962,7 @@ void stage_map_apply_route_list_selection(s32 *pending)
                  */
                 PROJECT(256.0f);
                 unit_cell = primary + CELL_INDEX(8);
-                unit->bytes_bb[2 + (unit->field_20)] = func_801DD280(*unit_cell)
+                UNIT_ROUTE(unit)->tags[unit->field_20] = func_001319C0(*unit_cell)
                     ? alternate[D_801F36C4[unit->field_20]] : *unit_cell;
                 if (selected_unit->location != -1) {
                     terrain = 15;
@@ -1677,7 +1970,7 @@ void stage_map_apply_route_list_selection(s32 *pending)
                         terrain = selected_unit->location - 0x80;
                         use_location_flag = 1;
                     }
-                    unit->bytes_bb[2 + (unit->field_20)] = terrain;
+                    UNIT_ROUTE(unit)->tags[unit->field_20] = terrain;
                 }
                 unit->flags &= ~4;
                 unit->flags &= ~0x200;
@@ -1692,7 +1985,7 @@ void stage_map_apply_route_list_selection(s32 *pending)
             terrain = 15;
             if (!D_801F105E[0])
                 terrain = request[2] - 0x80;
-            unit->bytes_bb[2 + (unit->field_20)] = terrain;
+            UNIT_ROUTE(unit)->tags[unit->field_20] = terrain;
             unit->flags = (unit->flags & ~4) | 0x200;
         }
         unit->field_20++;
@@ -1778,22 +2071,23 @@ void stage_map_save_and_clear_runtime_state(void)
         }
     }
     func_001495D4();
-    memset_00023780(&D_801910F0, sizeof(D_801910F0));
-    memset_00023780(&D_801936E8, sizeof(D_801936E8));
-    memset_00023780(&D_801951A8, sizeof(D_801951A8));
-    memset_00023780(&D_80193B60, sizeof(D_80193B60));
+    bzero(&suspend_records_801910F0, sizeof(suspend_records_801910F0));
+    bzero(&suspend_state_801936E8, sizeof(MapState));
+    bzero(&D_801951A8, sizeof(D_801951A8));
+    bzero(&D_80193B60, sizeof(D_80193B60));
     /*
      * Save 0x2580 bytes for all 50 units, 0x2E0 for map state and 0x58 for the camera.
      * The active scan bound is a separate word.
      */
-    D_801910F0 = g_map_unit_pool;
-    D_801936E8 = D_801F0D90;
+    *(UnitBank *)suspend_records_801910F0 = *(UnitBank *)g_map_unit_pool;
+    /* The runtime snapshot includes the tables following the saved stage prefix. */
+    *(MapState *)&suspend_state_801936E8 = D_801F0D90;
     D_801951A8 = g_map_unit_active_count;
-    D_80193B60 = *D_8018F58C;
-    memset_00023780(&g_map_unit_pool, sizeof(g_map_unit_pool));
-    memset_00023780(&D_801F0D90, sizeof(D_801F0D90));
-    memset_00023780(&g_map_unit_active_count, sizeof(g_map_unit_active_count));
-    memset_00023780(D_8018F58C, sizeof(*D_8018F58C));
+    D_80193B60 = *((CameraState *)D_8018F58C);
+    bzero(&g_map_unit_pool, sizeof(g_map_unit_pool));
+    bzero(&D_801F0D90, sizeof(D_801F0D90));
+    bzero(&g_map_unit_active_count, sizeof(g_map_unit_active_count));
+    bzero(D_8018F58C, sizeof(*((CameraState *)D_8018F58C)));
     D_80186FF0 = 1;
     func_0005c090(0x24, 0);
 }
@@ -1829,14 +2123,14 @@ s32 stage_map_update_clash_dialog(void)
         if (func_000ec9ec(0) & 1) {
             result = 1;
             *state = 0;
-            if (func_0004813c(8)) {
+            if (func_0004813C(8)) {
                 D_80186FF0 = 1;
                 D_801F0DE0[0] = 0;
                 D_801F365D &= ~1;
                 result = 3;
             }
         }
-    } else if (func_801DD2B0(unit) || D_801F0CA4 == 0x2E || !func_0012DA10(unit) ||
+    } else if (func_001319F0(unit) || D_801F0CA4 == 0x2E || !func_0012DA10(unit) ||
                func_0012DA9C(unit)) {
         u8 choice;
         choice = stage_map_update_message_dialog(D_801F36D0, first, second, third, 2, -1);
@@ -1848,7 +2142,7 @@ s32 stage_map_update_clash_dialog(void)
         if ((choice == 1) | (choice == 3)) {
             *state = 0;
             result = 1;
-            if (func_0004813c(8)) {
+            if (func_0004813C(8)) {
                 D_80186FF0 = 1;
                 D_801F0DE0[0] = 0;
                 *state = 0;
@@ -1859,14 +2153,13 @@ s32 stage_map_update_clash_dialog(void)
     } else {
         result = 0;
         /*
-         * The remaining path updates the loaded overlay before polling the same
-         * channel.
+         * Initialize the clash preview once before polling channel zero.
          */
-        func_80214F80();
+        stage_map_init_clash_preview_once();
         if (func_000ec9ec(0) & 1) {
             result = 1;
             *state = 0;
-            if (func_0004813c(8)) {
+            if (func_0004813C(8)) {
                 D_80186FF0 = 1;
                 D_801F0DE0[0] = 0;
                 *state = 0;
@@ -1882,10 +2175,6 @@ s32 stage_map_update_clash_dialog(void)
 #define DIALOG_FIELDS(unit) ((UnitDialogFields *)(unit))
 #define FLAGS(u) ((u)->flags)
 #define LINKS(u) ((u)->word_78)
-/* Both expressions address the selection word eight bytes after the command.
- * Keeping the two offsets distinct lets KMC share the command's base register. */
-#define INITIAL_SELECTION(state) (((DialogStateWord *)(~(~(u32)(state) - 1U) + 7U))->value)
-#define REOPENED_SELECTION(state) (((DialogStateWord *)(-(-(u32)(state) - 8U)))->value)
 #define CLOSE_DIALOG() \
     { \
         *dialog_active = 0; \
@@ -2019,7 +2308,9 @@ s32 stage_map_handle_command_dialog_response(void)
             D_801F3680 = -1;
             ((DialogStateWord *)state)->value = 0;
             D_801F3658 = -1;
-            INITIAL_SELECTION(state) = 0;
+            /* Both stores clear state[2]. Distinct address expressions keep KMC
+             * from materializing a separate relocation for the selection. */
+            ((DialogStateWord *)(~(~(u32)state - 1U) + 7U))->value = 0;
             D_801F365D &= ~1;
             /*
              * Dialog 0x33 releases the active request. IDs 8 and 9 reopen the main menu
@@ -2029,7 +2320,7 @@ s32 stage_map_handle_command_dialog_response(void)
                 D_801F0DFC = 0;
             if ((u16)(D_801F36D0 - 8) < 2U) {
                 state[0] = 3;
-                REOPENED_SELECTION(state) = 0;
+                ((DialogStateWord *)(-(-(u32)state - 8U)))->value = 0;
                 D_801F365D |= 1;
                 D_801F0FE0 = 0;
             }
@@ -2259,7 +2550,7 @@ s32 stage_map_handle_command_dialog_response(void)
                 ((MenuChoice *)&D_801F0FE0)->value = 1;
                 if ((MENU_UNIT()->flags) & 0x40) {
                     menu_choice = 2;
-                    goto save_menu_choice;
+                    D_801F0FE0 = menu_choice;
                 }
             }
             break;
@@ -2317,7 +2608,7 @@ s32 stage_map_handle_command_dialog_response(void)
                 D_801F3658 = -1;
                 *dialog_active = 0;
                 D_801F365D &= ~1;
-                func_0013A3D8((struct Q7Unit *)unit, D_801F0E07);
+                func_0013A3D8(unit, D_801F0E07);
                 D_801F0DE0[0] = 0;
                 func_001072B8(unit);
                 unit->bytes_90[0] = 0;
@@ -2335,9 +2626,6 @@ s32 stage_map_handle_command_dialog_response(void)
                 D_801F0FE0 = 2;
             }
             break;
-        save_menu_choice:
-            D_801F0FE0 = menu_choice;
-            break;
         case 100:
             break;
         }
@@ -2347,9 +2635,6 @@ s32 stage_map_handle_command_dialog_response(void)
 }
 
 /* === Route editor input === */
-/* KMC folds base + 1 into a separate absolute store. Subtracting the byte
- * offset from the unsigned negative address keeps the pair in one base register. */
-#define SECOND_STATE(pair) (*(s8 *)(-(-(u32)(pair) - 1U)))
 
 /*
  * Update the selected unit's draft route in state 1. Finish pending replies before new
@@ -2369,18 +2654,19 @@ void stage_map_update_route_editor(void)
     secondary_state = states->secondary;
     /*
      * The primary reply wins if both signed bytes are set. Preserve the other byte
-     * across the handler.
+     * across the handler. KMC needs the negated address form to store the
+     * second byte through the same base register as the first.
      */
     if (primary_state) {
         func_0011DA44(&primary_state);
         states->primary = primary_state;
-        SECOND_STATE(states) = secondary_state;
+        *(s8 *)(-(-(u32)states - 1U)) = secondary_state;
         return;
     }
     if (secondary_state) {
         stage_map_apply_route_list_selection(&secondary_state);
         states->primary = primary_state;
-        SECOND_STATE(states) = secondary_state;
+        *(s8 *)(-(-(u32)states - 1U)) = secondary_state;
         return;
     }
     /*
@@ -2411,7 +2697,7 @@ void stage_map_update_route_editor(void)
         D_801F0DE8[0] = 3;
     } else if (target == 99 && D_801F105E[0] == 1) {
         D_801F0DE8[0] = 1;
-    } else if (D_801F36CC != -1 || ((*(u32 *)&g_map_unit_ptrs[D_801F3658]->flags) & 0x204) == 4) {
+    } else if (D_801F36CC != -1 || (g_map_unit_ptrs[D_801F3658]->flags & 0x204) == 4) {
         /*
          * A full third cell or a unit target without site mode also forces
          * confirmation.
@@ -2445,7 +2731,7 @@ void stage_map_update_route_editor(void)
                 D_801F1074 = -1;
             }
             D_801F0DE8[0] = 0;
-            stage_map_begin_camera_action(unit->pos[0], unit->pos[1], (*(f32 *)&unit->pos[2]), D_8018F58C, 0);
+            stage_map_begin_camera_action(unit->pos[0], unit->pos[1], unit->pos[2], D_8018F58C, 0);
         }
         func_0015DF10(1);
     } else if (*D_800C4BDC & D_801F0CA0[0]) {
@@ -2460,10 +2746,10 @@ void stage_map_update_route_editor(void)
                  * discard pending arrival.
                  */
                 if (func_0005c110(31) && (*D_800E8108 & D_801F0CA0[11])) {
-                    unit->pos[0] = UNIT_WAYPOINTS(unit)[unit->field_20 - 1].x;
-                    unit->pos[1] = UNIT_WAYPOINTS(unit)[unit->field_20 - 1].y;
-                    (*(f32 *)&unit->pos[2]) = UNIT_WAYPOINTS(unit)[unit->field_20 - 1].z;
-                    unit->map_cell = ((s32)(((*(f32 *)&unit->pos[2]) - D_801F0D9C[0]) * 64.0f / (D_801F0DA4 - D_801F0D9C[0])) << 6)
+                    unit->pos[0] = UNIT_ROUTE(unit)->points[unit->field_20 - 1].x;
+                    unit->pos[1] = UNIT_ROUTE(unit)->points[unit->field_20 - 1].y;
+                    unit->pos[2] = UNIT_ROUTE(unit)->points[unit->field_20 - 1].z;
+                    unit->map_cell = ((s32)((unit->pos[2] - D_801F0D9C[0]) * 64.0f / (D_801F0DA4 - D_801F0D9C[0])) << 6)
                                          + (s32)((unit->pos[0] - D_801F0D98.min_x) * 64.0f / (D_801F0DA0 - D_801F0D98.min_x));
                     stage_map_commit_selected_unit_route(0);
                     func_0010746C(unit);
@@ -2491,7 +2777,7 @@ void stage_map_update_route_editor(void)
                  * paths store selection_code while immediate registration reads the low
                  * byte at +0x7C.
                  */
-                selection_code = (u8)func_801E5730(unit);
+                selection_code = (u8)func_00139E70(unit);
                 if (selection_code) {
                     if (D_800E9C16 == 2) {
                         D_801F0DE0[0] = 45;
@@ -2503,7 +2789,7 @@ void stage_map_update_route_editor(void)
                         D_801F0E00.slot = unit->squad_index;
                         D_801F0E04 = selection_code;
                         stage_map_clear_all_unit_paths();
-                        func_000ec838(0, (u16)((u16)D_801F36D0 + func_801DCF90(unit)), 160, 120, 160, 50,
+                        func_000ec838(0, (u16)((u16)D_801F36D0 + func_001316D0(unit)), 160, 120, 160, 50,
                                      D_80193BD1[D_801971F2[unit->squad_index * 25] * 56], 0, 0);
                     } else if (D_800E9C16 == 1) {
                         D_801F0DE0[0] = 9;
@@ -2516,7 +2802,7 @@ void stage_map_update_route_editor(void)
                         D_801F0E00.slot = unit->squad_index;
                         D_801F0E04 = selection_code;
                     } else {
-                        func_0013A3D8((struct Q7Unit *)unit, ((u8 *)&unit->words_7c[0])[3]);
+                        func_0013A3D8(unit, (u8)unit->words_7c[0]);
                         func_001072B8(unit);
                         unit->bytes_90[0] = 0;
                         unit->bytes_90[2] = 0;
@@ -2563,7 +2849,7 @@ void stage_map_update_route_editor(void)
                 for (i = 0; ; ++i) {
                     s32 index = (*D_801F0BB0)[i];
                     if (index == -1) break;
-                    if (!((*(s32 *)&g_map_unit_ptrs[index]->flags) & 8)) ++count;
+                    if (!(g_map_unit_ptrs[index]->flags & 8)) ++count;
                 }
             } else {
                 count = 0;

@@ -61,8 +61,6 @@ typedef struct {
     s16 mode_one_page_offset;
 } SelectionState;
 
-extern SelectionState *D_80213778;
-
 s32 stage_map_resolve_selection_line(s8 mode, s32 line, void *pages, void *records, void *unused, void *rows);
 u8 stage_map_build_first_pool_display_rows(SelectionDisplayRow *rows, u8 first, u8 count);
 u8 stage_map_build_second_pool_display_rows(SelectionDisplayRow *rows, u8 first, u8 count, u8 selected);

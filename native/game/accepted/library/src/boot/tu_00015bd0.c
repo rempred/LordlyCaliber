@@ -36,7 +36,7 @@ int ai_set_next_buffer(void *buffer, unsigned int bytes);
 void func_00015734(void);
 s32 func_00016074(u32 samples);
 Acmd *func_00018c40(Acmd *commands, s32 *count, s16 *samples, s32 queued_samples);
-u32 osVirtualToPhysical(void *address);
+u32 os_virtual_to_physical(void *address);
 
 void func_00015d08(void *unused);
 
@@ -59,8 +59,8 @@ void func_00015bd0(MusConfig *config, s32 vsyncs_per_second, s32 fx_type)
         D_800B1A64[i].ptr = func_00015edc(frame_size * 4);
     }
     D_800B1A60 = func_00015edc(0x2000);
-    osCreateThread(&D_800B18B0, 3, func_00015d08, 0, D_800B1A60 + 0x2000, config->thread_priority);
-    osStartThread(&D_800B18B0);
+    func_00024C60(&D_800B18B0, 3, func_00015d08, 0, D_800B1A60 + 0x2000, config->thread_priority);
+    func_00024e20(&D_800B18B0);
 }
 
 void func_00015d08(void *unused)
@@ -89,7 +89,7 @@ void func_00015d08(void *unused)
         }
         output = &D_800B1A64[buffer_index];
         output->len = func_00016074(queued_samples);
-        end = func_00018c40(D_800B1A68, &command_count, (s16 *)osVirtualToPhysical(output->ptr), output->len);
+        end = func_00018c40(D_800B1A68, &command_count, (s16 *)os_virtual_to_physical(output->ptr), output->len);
         if (command_count) {
             task.size = (end - D_800B1A68) * sizeof(Acmd);
             D_800A9B8C->send(&task);

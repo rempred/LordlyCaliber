@@ -13,7 +13,10 @@
  */
 
 #include "game/army_records.h"
+#include "game/stage_map_options.h"
+#include "game/dialogue_inserts.h"
 #include "game/camera_f63_view.h"
+#include "game/character_record.h"
 #include "game/map_unit.h"
 #include "game/runtime_unit_source.h"
 #include "game/sound_channel.h"
@@ -21,13 +24,12 @@
 #include "game/stage_map_commands.h"
 #include "game/stage_map_dialog_calls.h"
 #include "game/stage_map_site.h"
+#include "game/stage_site.h"
 #include "game/unit_cleanup.h"
 #include "game/unit_record_lookup.h"
 
 struct RuntimeUnit;
 struct DeploymentUnit;
-
-typedef float f32;
 
 typedef double f64;
 
@@ -81,13 +83,14 @@ extern f32 D_801F3668;
 extern f32 D_801F366C;
 
 /* Action 0x0F compares a relative heading in turns against these bounds. */
-static const f64 unit_distance_bounds[] = { 0.375, 0.625 };
+static const f64 unit_distance_bounds[2];
 
 extern s32 D_801F0DE8;
 extern s32 D_801F0DEC;
 extern s32 D_801F0DF0;
 extern s32 D_801F0DFC;
 extern s32 D_801F0E00;
+extern u16 D_801F0E02;
 extern s32 D_801F0E04;
 extern u16 D_801F0FE4[];
 extern u8 D_801F1024[];
@@ -100,8 +103,7 @@ extern s8 D_801F3674;
 extern volatile s8 D_801F3680;
 extern u16 D_801F36A2;
 extern u16 D_801F36D0;
-extern void *D_8018F500;
-extern s32 D_8018F504;
+extern u8 D_8018F53C;
 extern u8 D_801951B0[];
 extern void *D_801AB850;
 extern s32 D_801F3A30;
@@ -112,10 +114,8 @@ extern f32 D_801F0DA4;
 extern u8 D_801969B9[];
 extern u8 D_801969BA[];
 extern u8 D_80196A38[];
-extern u8 D_8018F520[];
-extern u8 D_8018F481;
 extern u8 D_800E9C16;
-extern SoundChannel g_func_0015DF10_match;
+extern SoundChannel D_800EB240;
 extern u8 overlay_a_icache_text_start[];
 extern u8 overlay_a_icache_data_start[];
 extern u8 overlay_a_dcache_data_start[];
@@ -153,7 +153,7 @@ extern u8 overlay_17f9c0_dma_text_start[];
 extern u8 overlay_17f9c0_bss_start[];
 extern u8 overlay_17f9c0_bss_end[];
 
-extern float hypotf(float, float);
+extern float func_0002CB80(float, float);
 extern float __builtin_sqrtf(float);
 extern u32 func_00022e60(void);
 extern void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
@@ -173,10 +173,42 @@ extern void stage_site_dispatch_with_owner_faction(s32);
 extern void stage_map_open_item_panel(int);
 extern void func_00147BDC(void *);
 extern void func_0015DF10(u32 value);
-extern void func_800EA604(SoundChannel *channel, s32 id);
-extern void memset_00023780(void *, s32);
+extern void func_0003fb94(SoundChannel *channel, s32 id);
+extern void bzero(void *, int);
 extern void os_inval_dcache(void *, s32);
 extern void os_inval_icache(void *, s32);
+
+/* Four controller layouts, each indexed by button. */
+static u16 s_button_masks[4][16] = {
+    {
+        0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
+        0x0000, 0x0000, 0x0020, 0x0010, 0x0008, 0x0004, 0x0002, 0x0001,
+    },
+    {
+        0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
+        0x0000, 0x0000, 0x0020, 0x0010, 0x0008, 0x0004, 0x0002, 0x0001,
+    },
+    {
+        0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
+        0x0000, 0x0000, 0x0020, 0x0010, 0x0008, 0x0004, 0x0002, 0x0001,
+    },
+    {
+        0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
+        0x0000, 0x0000, 0x0020, 0x0010, 0x0008, 0x0004, 0x0002, 0x0001,
+    },
+};
+
+void *D_801E7DE4[4] = {
+    s_button_masks[0], s_button_masks[1], s_button_masks[2], s_button_masks[3],
+};
+s32 D_801E7DF4 = 0;
+s32 D_801E7DF8 = 10;
+u8 D_801E7DFC = 0;
+u8 D_801E7DFD = 0;
+s32 D_801E7E00 = 0;
+u8 D_801E7E04 = 0;
+u8 D_801E7E05 = 0;
+static u32 s_padding_801E7E08[2] = { 0 };
 
 /* === Scripted camera and cursor travel === */
 
@@ -233,9 +265,9 @@ void stage_map_begin_camera_action(float x, float y, float z, void *view, int mo
     D_801F0CA4 = mode;
 
     /* Both distances include Y after the initial XZ calculation. */
-    saved_distance = hypotf(point[0] - D_801F3664[0], point[2] - D_801F3664[2]);
+    saved_distance = func_0002CB80(point[0] - D_801F3664[0], point[2] - D_801F3664[2]);
     saved_distance = MAGNITUDE(__builtin_sqrtf(SQUARE(saved_distance) + SQUARE(point[1] - D_801F3664[1])));
-    horizontal = hypotf(x - origin_x, z - origin_z);
+    horizontal = func_0002CB80(x - origin_x, z - origin_z);
     horizontal = MAGNITUDE(__builtin_sqrtf(SQUARE(horizontal) + SQUARE(y - origin_y)));
     view_distance = horizontal;
 
@@ -331,9 +363,12 @@ static __inline__ s32 *prepare_case02_overlay(s32 *word, s32 value)
     if (&overlay_a_bss_start[0] == &overlay_a_bss_end[0]) {
         return word;
     }
-    memset_00023780(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
+    bzero(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
     return word;
 }
+
+#define FIRST_MEMBER_PRIMARY_CLASS(squad_index) \
+    (g_player_character_records[g_squad_records[(squad_index)].members[0]].record.primary_class_id)
 
 /*
  * Advance transform and project the saved cursor on every call. Return
@@ -426,7 +461,6 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
     register s32 case11_updated_offset;
     void *case11_result;
     s32 case11_integer_word;
-    s32 case11_field_address;
     register s32 case11_record_index;
     register s32 case11_site_index;
     register s32 case11_initial_offset;
@@ -644,7 +678,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
     projected_target[3] = transformed_z;
 
     if (dispatch_result != 1) {
-        goto return_result;
+        return dispatch_result;
     }
 
     /* === Arrival actions === */
@@ -652,9 +686,6 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
     dispatch_action = D_801F0CA4;
     D_801F3610 = 0;
     D_801F3600 = 0;
-    if (dispatch_action >= 0x34U) {
-        goto return_result;
-    }
     switch (dispatch_action) {
     /*
      * Actions 0 and 0x2F reopen page 1. The return from route viewing
@@ -676,7 +707,8 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
             D_801F0FE0 = unit_submode ? 2 : 3;
         }
         set_flag_byte = D_801F365D | 1;
-        goto store_set_flags;
+        D_801F365D = set_flag_byte;
+        break;
     /* Action 1 opens the unit menu at page and choice zero. */
     case 0x01:
         selected_record_index = D_801F3658;
@@ -687,7 +719,11 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         active_flag_byte = D_801F365D;
         D_801F0FDF = 0;
         D_801F0FE0 = 0;
-        goto clear_state_words;
+        D_801F0DEC = 0;
+        D_801F0DF0 = 0;
+        active_flag_byte |= 1;
+        D_801F365D = active_flag_byte;
+        break;
     /*
      * D_801F3A30 encodes sites as 100 plus the site index. Values
      * below 100 address map units directly.
@@ -700,7 +736,9 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
             D_801F0DF0 = 0;
             D_801F0DE0 = 0xA;
             active_flag_byte = D_801F365D;
-            goto set_active_flag;
+            active_flag_byte |= 1;
+            D_801F365D = active_flag_byte;
+            break;
         }
         current_object = g_map_unit_ptrs[case02_target_index];
         state_base = &D_801F0DE0;
@@ -719,31 +757,35 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
             func_0002de50((u32)overlay_188b60_dma_rom_start, overlay_188b60_dma_text_start,
                 (u32)overlay_188b60_dma_rom_end - (u32)overlay_188b60_dma_rom_start);
             if (&overlay_188b60_bss_start[0] != &overlay_188b60_bss_end[0]) {
-                memset_00023780(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
+                bzero(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
             }
             stage_map_clear_all_unit_paths();
             set_flag_byte = D_801F365D;
 
             state_value = 0x14;
             *state_base = state_value;
-            goto set_flag_bit;
+            set_flag_byte |= 1;
+            D_801F365D = set_flag_byte;
+            break;
         }
         slot_index = 0;
         /* Only a nonanchor follower skips the eight timed slots here. */
         if ((current_object->flags & 0xC0) == 0x40) {
             cleared_flag_byte = D_801F365D & 0xFE;
-            goto store_cleared_flags;
+            D_801F365D = cleared_flag_byte;
+            break;
         }
         squad_search = squad_index;
-    scan_squad_slots:
-        if (D_801F1039[slot_index] == squad_search) {
-            goto check_slot_index;
-        }
-        slot_index += 1;
-        if (slot_index < 8) {
-            goto scan_squad_slots;
-        }
-    check_slot_index:
+        do {
+            s8 slot;
+            do {
+                slot = D_801F1039[slot_index];
+            } while (0);
+            if (slot == squad_search) {
+                break;
+            }
+            slot_index += 1;
+        } while (slot_index < 8);
         if (slot_index == 8) {
             break;
         }
@@ -837,7 +879,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
             child_loop_end = child_record_list + 5;
             child_record_index = child_record_byte | 4;
             D_801969B9[child_record_offset] = child_record_index;
-        position_next_member:
+        position_next_follower:
             child_unit_index = *child_member_cursor;
             if (child_unit_index != 0xFF) {
                 current_object = record_table[child_unit_index];
@@ -873,7 +915,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
             }
             child_member_cursor += 1;
             if ((s32) child_member_cursor < (s32) child_loop_end) {
-                goto position_next_member;
+                goto position_next_follower;
             }
         }
         /*
@@ -921,7 +963,10 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F36D0 = 0x16EU;
         D_801F3680 = 0xE;
         D_801F365D = (u8) (D_801F365D | 1);
-        goto show_unit_dialog;
+        stage_map_clear_all_unit_paths();
+        func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+            FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+        break;
     case 0x11:
         /*
          * Request 0x40 takes a site for the player. D_801F0E00 selects
@@ -940,19 +985,13 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
 
         D_8018F500 = case11_result;
         /*
-         * The dialog uses the full site row. The flags at 0x801951CC
+         * The dialog uses the full site row. The flags in g_stage_site_records
          * are 0x1C bytes into that row, with the same 0x24 stride.
          */
-        case11_initial_offset = case11_record_index * 0x24;
-        /* The same actual record byte address is consumed directly by its
-         * existing word store; the later loaded-word/message lifetime is separate. */
-        D_8018F504 = (s32)(D_801951B0 + case11_initial_offset);
-        /* Keep the address phase separate from the loaded flag/message values.
-         * This compiler retains a death USE for the eliminated address; sharing
-         * its local with the later values removes the corresponding frame home. */
-        case11_field_address = (s32)0x80190000U;
-        case11_field_address += case11_initial_offset;
-        case11_integer_word = *(u16 *)(case11_field_address + 0x51CC);
+        case11_initial_offset = case11_record_index * sizeof(StageSiteRecord);
+        /* Byte offsets keep KMC from moving the flag reads ahead of the dialog stores. */
+        D_8018F504 = (u8 *)(D_801951B0 + case11_initial_offset);
+        case11_integer_word = *(u16 *)((u32)g_stage_site_records + case11_initial_offset);
         /* Only a site previously carrying 0x04 can start with text 0x10. */
         case11_integer_word &= 4;
         /* Each path writes its selected message before the argument-read join. */
@@ -983,11 +1022,11 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
             D_801F36D0 = case11_integer_word;
         }
         stage_map_clear_all_unit_paths();
-        func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-            ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[current_object->squad_index * 0x19] * 0x38], 0, 0);
+        func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+            FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
         case11_record_index = ((Func0010DDB4LateIndexWord *)&D_801F0E04)->value;
         D_801F0DE0 = 0x2D;
-        case11_site_offset = case11_record_index * 0x24;
+        case11_site_offset = case11_record_index * sizeof(StageSiteRecord);
         /*
          * The two messages lead to the same ownership writes. Clear
          * 0x04 here and set 0x02 below. These flags alone cannot separate
@@ -996,12 +1035,11 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
          * calls stage_site_penalize_chaos_frame for a clamped loss of 2
          * unless the rate is 0xFF.
          */
-        (*(s16 *)((s8 *)((case11_site_offset + 0x80190000)) + (0x51CC))) = (s16) ((*(u16 *)((s8 *)((case11_site_offset + 0x80190000)) + (0x51CC))) & 0xFFFB);
+        *(u16 *)((u32)g_stage_site_records + case11_site_offset) &= 0xFFFB;
         case11_index = D_801F0E04;
 
-        case11_updated_offset = case11_index * 0x24;
-
-        case11_index = *(u16 *)((s8 *)((case11_updated_offset + 0x80190000)) + (0x51CC));
+        case11_updated_offset = case11_index * sizeof(StageSiteRecord);
+        case11_index = *(u16 *)((u32)g_stage_site_records + case11_updated_offset);
         /* Reuse the completed record-index lifetime for the real byte-reset
          * value; the two halfword updates still use their existing working local. */
         case11_record_index = -1;
@@ -1023,7 +1061,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
          * and skips the grant on stage 0x36.
          */
         case11_index |= 2;
-        (*(s16 *)((s8 *)((case11_updated_offset + 0x80190000)) + (0x51CC))) = (s16) case11_index;
+        *(u16 *)((u32)g_stage_site_records + case11_updated_offset) = case11_index;
         break;
     case 0x0c:
         /* Consume request 0x02 and select base message 0x42. */
@@ -1046,8 +1084,8 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
          * Add the unit text offset modulo 65536. The nested lookup uses
          * the first member in a 0x19 byte squad and a 0x38 byte character.
          */
-        func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-            ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[current_object->squad_index * 0x19] * 0x38], 0, 0);
+        func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+            FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
         shared_message_state = 0x2D;
 
         D_801F0DE0 = shared_message_state;
@@ -1082,14 +1120,15 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         func_0002de50((u32)overlay_a_dma_rom_start, overlay_a_dma_text_start,
             (u32)overlay_a_dma_rom_end - (u32)overlay_a_dma_rom_start);
         if (&overlay_a_bss_start[0] != &overlay_a_bss_end[0]) {
-            memset_00023780(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
+            bzero(overlay_a_bss_start, overlay_a_bss_end - overlay_a_bss_start);
         }
         /* Action 0x16 takes the site directly from the low half of argument one. */
-        stage_site_dispatch_with_owner_faction(*(u16 *)0x801F0E02);
+        stage_site_dispatch_with_owner_faction(D_801F0E02);
         next_map_state = 0xA;
         D_801F0DE0 = next_map_state;
         set_flag_byte = D_801F365D | 1;
-        goto store_set_flags;
+        D_801F365D = set_flag_byte;
+        break;
     case 0x17:
         /*
          * Action 0x17 takes a unit index. For squads below 30 it checks
@@ -1100,52 +1139,48 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F3658 = case17_unit_index;
         case17_selector_or_flags = current_object->squad_index;
         case17_index_or_flags = 0;
-        if (case17_selector_or_flags < 0x1EU) {
-            goto scan_selected_slots;
+        if (case17_selector_or_flags >= 0x1EU) {
+            os_inval_icache(overlay_188b60_icache_text_start, overlay_188b60_icache_data_start - overlay_188b60_icache_text_start);
+            os_inval_dcache(overlay_188b60_dcache_data_start, overlay_188b60_dcache_bss_start - overlay_188b60_dcache_data_start);
+            func_0002de50((u32)overlay_188b60_dma_rom_start, overlay_188b60_dma_text_start,
+                (u32)overlay_188b60_dma_rom_end - (u32)overlay_188b60_dma_rom_start);
+            if (&overlay_188b60_bss_start[0] != &overlay_188b60_bss_end[0]) {
+                bzero(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
+            }
+            case17_index_or_flags = D_801F365D;
+            state_value = 0x14;
+            D_801F0DE0 = state_value;
+            case17_index_or_flags |= 1;
+            D_801F365D = (u8) case17_index_or_flags;
+            break;
         }
-        os_inval_icache(overlay_188b60_icache_text_start, overlay_188b60_icache_data_start - overlay_188b60_icache_text_start);
-        os_inval_dcache(overlay_188b60_dcache_data_start, overlay_188b60_dcache_bss_start - overlay_188b60_dcache_data_start);
-        func_0002de50((u32)overlay_188b60_dma_rom_start, overlay_188b60_dma_text_start,
-            (u32)overlay_188b60_dma_rom_end - (u32)overlay_188b60_dma_rom_start);
-        if (&overlay_188b60_bss_start[0] != &overlay_188b60_bss_end[0]) {
-            memset_00023780(overlay_188b60_bss_start, overlay_188b60_bss_end - overlay_188b60_bss_start);
-        }
-        case17_index_or_flags = D_801F365D;
-        state_value = 0x14;
-        D_801F0DE0 = state_value;
-        case17_index_or_flags |= 1;
-        D_801F365D = (u8) case17_index_or_flags;
-
-        break;
-    scan_selected_slots:
+    scan_next_timed_slot:
         if (D_801F1039[case17_index_or_flags] == case17_selector_or_flags) {
-            goto check_selected_slot;
+            goto finish_timed_slot_search;
         }
         case17_index_or_flags += 1;
         if (case17_index_or_flags < 8) {
-            goto scan_selected_slots;
+            goto scan_next_timed_slot;
         }
-    check_selected_slot:
-        if (case17_index_or_flags == 8) {
-            goto squad_slot_missing;
-        }
+    finish_timed_slot_search:
+        if (case17_index_or_flags != 8) {
     squad_slot_found:
-        /* Either selection path can report a timed slot with message 0x76. */
-        case17_selector_or_flags = D_801F365D;
-        case17_state_or_value = 9;
-        D_801F0DE0 = case17_state_or_value;
-        case17_state_or_value = -1;
-        D_801F3680 = case17_state_or_value;
-        case17_state_or_value = 0x76;
-        D_801F36D0 = case17_state_or_value;
-        case17_state_or_value = 1;
-        D_801F3674 = case17_state_or_value;
-        case17_selector_or_flags |= 1;
-        D_801F365D = (u8) case17_selector_or_flags;
+            /* Either selection path can report a timed slot with message 0x76. */
+            case17_selector_or_flags = D_801F365D;
+            case17_state_or_value = 9;
+            D_801F0DE0 = case17_state_or_value;
+            case17_state_or_value = -1;
+            D_801F3680 = case17_state_or_value;
+            case17_state_or_value = 0x76;
+            D_801F36D0 = case17_state_or_value;
+            case17_state_or_value = 1;
+            D_801F3674 = case17_state_or_value;
+            case17_selector_or_flags |= 1;
+            D_801F365D = (u8) case17_selector_or_flags;
 
-        func_0015DF10(9);
-        break;
-    squad_slot_missing:
+            func_0015DF10(9);
+            break;
+        }
         case17_state_or_value = 4;
         D_801F0DE0 = case17_state_or_value;
 
@@ -1153,12 +1188,10 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F0FE0 = 0;
         D_801F0FDF = 0;
         active_flag_byte = D_801F365D;
-    clear_state_words:
 
         D_801F0DEC = 0;
         D_801F0DF0 = 0;
 
-    set_active_flag:
         active_flag_byte |= 1;
         D_801F365D = active_flag_byte;
         break;
@@ -1171,7 +1204,8 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         next_map_state = 1;
         D_801F0DE0 = next_map_state;
         cleared_flag_byte = D_801F365D & 0xFE;
-        goto store_cleared_flags;
+        D_801F365D = cleared_flag_byte;
+        break;
     /* === Battle clashes and table encounters === */
 
     case 0x0f:
@@ -1205,48 +1239,47 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
          * Use message 5 on a positive query, an unavailable first
          * character or petrification. This skips the heading and roll.
          */
-        if (func_801DD2B0(current_object) != 0 || func_0012DA10(current_object) == 0 ||
+        if (func_001319F0(current_object) != 0 || func_0012DA10(current_object) == 0 ||
             func_0012DA9C(current_object) != 0) {
             D_801F36D0 = 5U;
-            goto set_state_11;
-        }
-        /*
-         * Despite its local name, unit_distance is a relative heading
-         * wrapped into [0, 1). The interval [0.375, 0.625) selects a
-         * message after contact has already been established.
-         */
-        unit_distance = map_unit_relative_heading_to_unit(current_object, (void *)case0f_secondary_word);
-        case0f_secondary_word = 0;
-        if ((unit_distance_bounds[0] <= (f64) unit_distance) &&
-            ((f64) unit_distance < unit_distance_bounds[1])) {
-            case0f_secondary_word = 2;
-        }
-        /* Each selected arm performs the same one halfword message write.
-         * No message value stays live across another predicate or the helper. */
-        /*
-         * Camp takes priority over heading. Only the last branch uses
-         * a signed remainder modulo 100 with a strict cutoff of 21.
-         */
-        if (*(s32 *)current_object & 0x20000) {
-            D_801F36D0 = 0x21D;
-        } else if (case0f_secondary_word != 0) {
-            D_801F36D0 = 0x236;
         } else {
-            message_roll = (s32)func_00022e60();
-            message_roll %= 100;
-            if (message_roll < 0x15) {
-                D_801F36D0 = 0x204;
-            } else {
-                D_801F36D0 = 0x1EB;
+            /*
+             * Despite its local name, unit_distance is a relative heading
+             * wrapped into [0, 1). The interval [0.375, 0.625) selects a
+             * message after contact has already been established.
+             */
+            unit_distance = map_unit_relative_heading_to_unit(current_object, (void *)case0f_secondary_word);
+            case0f_secondary_word = 0;
+            if ((unit_distance_bounds[0] <= (f64) unit_distance) &&
+                ((f64) unit_distance < unit_distance_bounds[1])) {
+                case0f_secondary_word = 2;
             }
+            /* Each selected arm performs the same one halfword message write.
+             * No message value stays live across another predicate or the helper. */
+            /*
+             * Camp takes priority over heading. Only the last branch uses
+             * a signed remainder modulo 100 with a strict cutoff of 21.
+             */
+            if (*(s32 *)current_object & 0x20000) {
+                D_801F36D0 = 0x21D;
+            } else if (case0f_secondary_word != 0) {
+                D_801F36D0 = 0x236;
+            } else {
+                message_roll = (s32)func_00022e60();
+                message_roll %= 100;
+                if (message_roll < 0x15) {
+                    D_801F36D0 = 0x204;
+                } else {
+                    D_801F36D0 = 0x1EB;
+                }
+            }
+            stage_map_clear_all_unit_paths();
+            func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+                FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+            D_8018F53C = 1;
         }
-        stage_map_clear_all_unit_paths();
-        func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-            ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[current_object->squad_index * 0x19] * 0x38], 0, 0);
-        *(s8 *)0x8018F53C = 1;
         /* Fall through. */
     case 0x2e:
-    set_state_11:
         /*
          * Both actions enter state 0x11. Only action 0x2E has a table
          * entry in place of a second map unit.
@@ -1264,41 +1297,36 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         current_object = *(MapUnit **)((s32)g_map_unit_ptrs + case2e_record_index * 4);
         D_801F3680 = -1;
         D_801F365D = (u8) (case2e_flags | 1);
-        if (case2e_mode != 0x2E) {
-            goto check_current_unit;
-        }
-        D_8018F500 = map_unit_get_squad_leader_or_first_member(current_object);
-        /*
-         * func_0013C060 supplies 0x100 plus the encounter ID. On its
-         * ordinary roll path, the unsigned remainder modulo 72000 must
-         * be at most 10, or 50 with flag 0x11. A later tile weight test
-         * doubles the weight for equipment 0xF2.
-         */
-        case2e_index = D_801F0E04;
-        case2e_index -= 0x100;
+        if (case2e_mode == 0x2E) {
+            D_8018F500 = map_unit_get_squad_leader_or_first_member(current_object);
+            /*
+             * func_0013C060 supplies 0x100 plus the encounter ID. On its
+             * ordinary roll path, the unsigned remainder modulo 72000 must
+             * be at most 10, or 50 with flag 0x11. A later tile weight test
+             * doubles the weight for equipment 0xF2.
+             */
+            case2e_index = D_801F0E04;
+            case2e_index -= 0x100;
 
-        /* Read the word at 0x80187C14 plus 0x48 per decoded ID. */
-        D_8018F504 = (s32) (*(s32 *)((s8 *)(((case2e_index * 0x48) + 0x80180000)) + (0x7C14)));
-        if (*(u8 *)0x800E9C16 == 2 && func_0012DA10(current_object) != 0 && func_0012DA9C(current_object) == 0) {
-            D_801F36D0 = 0x1B9U;
-            stage_map_clear_all_unit_paths();
-            func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-                ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[current_object->squad_index * 0x19] * 0x38], 0, 0);
-        } else {
-            D_801F36D0 = 0x32U;
-        }
-        goto load_overlay_17f9c0;
-    check_current_unit:
-        if (func_801DD2B0(current_object) == 0 && func_0012DA10(current_object) != 0) {
+            /* Read the name pointer after storing the selected character. */
+            D_8018F504 = (u8 *)*(const u8 **)((u32)g_class_records + case2e_index * sizeof(CharacterClassRecord));
+            if (D_800E9C16 == 2 && func_0012DA10(current_object) != 0 && func_0012DA9C(current_object) == 0) {
+                D_801F36D0 = 0x1B9U;
+                stage_map_clear_all_unit_paths();
+                func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+                    FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+            } else {
+                D_801F36D0 = 0x32U;
+            }
+        } else if (func_001319F0(current_object) == 0 && func_0012DA10(current_object) != 0) {
             func_0012DA9C(current_object);
         }
-    load_overlay_17f9c0:
         os_inval_icache(overlay_17f9c0_icache_text_start, overlay_17f9c0_icache_data_start - overlay_17f9c0_icache_text_start);
         os_inval_dcache(overlay_17f9c0_dcache_data_start, overlay_17f9c0_dcache_bss_start - overlay_17f9c0_dcache_data_start);
         func_0002de50((u32)overlay_17f9c0_dma_rom_start, overlay_17f9c0_dma_text_start,
             (u32)overlay_17f9c0_dma_rom_end - (u32)overlay_17f9c0_dma_rom_start);
         if (&overlay_17f9c0_bss_start[0] != &overlay_17f9c0_bss_end[0]) {
-            memset_00023780(overlay_17f9c0_bss_start, overlay_17f9c0_bss_end - overlay_17f9c0_bss_start);
+            bzero(overlay_17f9c0_bss_start, overlay_17f9c0_bss_end - overlay_17f9c0_bss_start);
         }
         /*
          * Camp sets bytes +0xB8 and +0xB9. Flag 0x1000 clears itself
@@ -1338,7 +1366,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F0DE0 = 0x2D;
 
         D_801F36D0 = 0x8D;
-        goto shared_timer_stored;
+        goto set_default_dialog_timer;
     case 0x1b:
         current_object = g_map_unit_ptrs[D_801F0E00];
         *(s32 *)&current_object->word_78 &= ~0x800;
@@ -1347,7 +1375,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F0DE0 = 0x2D;
 
         D_801F36D0 = 0xA6;
-        goto shared_timer_stored;
+        goto set_default_dialog_timer;
     case 0x1e:
         /*
          * Automatic camp entry consumes 0x2000. The fatigue handler can
@@ -1363,55 +1391,53 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         case1e_units = g_map_unit_ptrs;
 
         case1e_lookup_unit = current_object;
-        if (case1e_unit_flags & MAP_UNIT_FLAG_LEGION_FOLLOWER) {
-            goto flag_legion_members;
+        if (!(case1e_unit_flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)) {
+            *(s32 *)&current_object->flags = (s32) (case1e_unit_flags | 0x20000);
+        } else {
+            case1e_record_index = func_0012E968(current_object);
+            member_address = case1e_record_index * 0xB;
+
+            member_index_or_flags = (s32)g_legion_records;
+
+            legion_record = (u8 *)(member_address + member_index_or_flags);
+            member_slot = 0;
+            empty_member = 0xFF;
+            case1e_members = case1e_units;
+            member_mask = 0x20000;
+
+            /* LegionRecord.squads begins at +2 and uses 0xFF for vacant slots. */
+            do {
+                /* One real address computation per iteration, including entry and
+                 * backedges; do not peel the zero-counter first iteration in source. */
+                member_index_or_flags = (s32)(legion_record + member_slot);
+                member_index_or_flags = *(u8 *)(member_index_or_flags + 2);
+                member_slot += 1;
+                if (member_index_or_flags != empty_member) {
+                    member_address = (s32)case1e_members[member_index_or_flags];
+                    member_index_or_flags = *(s32 *)member_address;
+                    member_index_or_flags |= member_mask;
+                    *(s32 *)member_address = member_index_or_flags;
+                }
+            } while (member_slot < 5);
+            /*
+             * Use slot zero for the legion dialog record. The HP and status
+             * tests below still examine the unit that requested camp.
+             */
+            case1e_lookup_unit = g_map_unit_ptrs[*(u8 *)(legion_record + 2)];
         }
-        *(s32 *)&current_object->flags = (s32) (case1e_unit_flags | 0x20000);
-        goto lookup_unit_record;
-    flag_legion_members:
-        case1e_record_index = func_0012E968(current_object);
-        member_address = case1e_record_index * 0xB;
-
-        member_index_or_flags = (s32)g_legion_records;
-
-        legion_record = (u8 *)(member_address + member_index_or_flags);
-        member_slot = 0;
-        empty_member = 0xFF;
-        case1e_members = case1e_units;
-        member_mask = 0x20000;
-
-        /* LegionRecord.squads begins at +2 and uses 0xFF for vacant slots. */
-        do {
-            /* One real address computation per iteration, including entry and
-             * backedges; do not peel the zero-counter first iteration in source. */
-            member_index_or_flags = (s32)(legion_record + member_slot);
-            member_index_or_flags = *(u8 *)(member_index_or_flags + 2);
-            member_slot += 1;
-            if (member_index_or_flags != empty_member) {
-                member_address = (s32)case1e_members[member_index_or_flags];
-                member_index_or_flags = *(s32 *)member_address;
-                member_index_or_flags |= member_mask;
-                *(s32 *)member_address = member_index_or_flags;
-            }
-        } while (member_slot < 5);
-        /*
-         * Use slot zero for the legion dialog record. The HP and status
-         * tests below still examine the unit that requested camp.
-         */
-        case1e_lookup_unit = g_map_unit_ptrs[*(u8 *)(legion_record + 2)];
-    lookup_unit_record:
         D_8018F500 = map_unit_get_squad_leader_or_first_member(case1e_lookup_unit);
-        if (func_0012DA10(current_object) == 0 || func_0012DA9C(current_object) != 0) {
-            goto select_message_11;
+        if (func_0012DA10(current_object) != 0 && func_0012DA9C(current_object) == 0) {
+            if (*(s32 *)&current_object->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER) {
+                current_object = g_map_unit_ptrs[D_801969BA[func_0012E968(current_object) * 0xB]];
+            }
+            D_801F0DE0 = 0x2D;
+            D_801F3680 = -1;
+            D_801F36D0 = 0xBFU;
+            stage_map_clear_all_unit_paths();
+            func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+                FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+            break;
         }
-        if (*(s32 *)&current_object->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER) {
-            current_object = g_map_unit_ptrs[D_801969BA[func_0012E968(current_object) * 0xB]];
-        }
-        D_801F0DE0 = 0x2D;
-        D_801F3680 = -1;
-        D_801F36D0 = 0xBFU;
-        goto show_unit_dialog;
-    select_message_11:
         D_801F0DE0 = 9;
         dialog_message_id = 0x11;
         goto store_fallback_message;
@@ -1437,7 +1463,8 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
 
         D_801F0DFC = 0;
 
-        D_8018F500 = map_unit_get_squad_leader_or_first_member(*(s32 **)(0x801F0CB0 + (unit_offset_or_flags * 4)));
+        D_8018F500 = map_unit_get_squad_leader_or_first_member(
+            *(MapUnit **)((u32)g_map_unit_ptrs + unit_offset_or_flags * sizeof(MapUnit *)));
         stage_map_clear_all_unit_paths();
         /* Reuse the finished mask lifetime for the existing header clear. */
         case1f_mask_work = ~0x20000;
@@ -1446,14 +1473,15 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
          * As on entry, the first character test changes the dialog only.
          * The camp flag has already changed even on the fallback path.
          */
-        if (func_0012DA10(current_object) == 0 || func_0012DA9C(current_object) != 0) {
-            goto select_message_12;
+        if (func_0012DA10(current_object) != 0 && func_0012DA9C(current_object) == 0) {
+            D_801F0DE0 = 0x2D;
+            D_801F3680 = -1;
+            D_801F36D0 = 0xD8U;
+            stage_map_clear_all_unit_paths();
+            func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+                FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+            break;
         }
-        D_801F0DE0 = 0x2D;
-        D_801F3680 = -1;
-        D_801F36D0 = 0xD8U;
-        goto show_unit_dialog;
-    select_message_12:
         D_801F0DE0 = 9;
         dialog_message_id = 0x12;
         goto store_fallback_message;
@@ -1467,17 +1495,19 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_8018F500 = map_unit_get_squad_leader_or_first_member(current_object);
         D_801F3658 = (s32) (D_801F0E00);
         dialog_state_or_timer = func_0012DA10(current_object);
-        if (dialog_state_or_timer == 0) {
-            fallback_state_or_timer = 9;
-            goto select_message_1a;
+        if (dialog_state_or_timer != 0) {
+            dialog_state_or_timer = 0x2D;
+            D_801F0DE0 = dialog_state_or_timer;
+            dialog_state_or_timer = 0x10A;
+            D_801F36D0 = dialog_state_or_timer;
+            dialog_state_or_timer = 5;
+            D_801F3680 = dialog_state_or_timer;
+            stage_map_clear_all_unit_paths();
+            func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+                FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+            break;
         }
-        dialog_state_or_timer = 0x2D;
-        D_801F0DE0 = dialog_state_or_timer;
-        dialog_state_or_timer = 0x10A;
-        D_801F36D0 = dialog_state_or_timer;
-        dialog_state_or_timer = 5;
-        goto store_dialog_timer;
-    select_message_1a:
+        fallback_state_or_timer = 9;
         D_801F0DE0 = fallback_state_or_timer;
         fallback_state_or_timer = 0x1A;
         D_801F36D0 = fallback_state_or_timer;
@@ -1520,15 +1550,15 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         if (case22_object_flags != 0) {
             D_801F36D0 = 0xF1;
             D_8018F500 = map_unit_get_squad_leader_or_first_member(case22_table[D_801969BA[func_0012E968(current_object) * 0xB]]);
-            case22_unit_id = (*(u8 *)((s8 *)(((func_0012E968(current_object) * 0xB) + 0x80190000)) + (0x69BA)));
+            case22_unit_id = D_801969BA[func_0012E968(current_object) * 0xB];
         } else {
             D_801F36D0 = 0x155;
             D_8018F500 = map_unit_get_squad_leader_or_first_member(current_object);
             case22_unit_id = current_object->squad_index;
         }
         stage_map_clear_all_unit_paths();
-        func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-            ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[case22_unit_id * 0x19] * 0x38], 0, 0);
+        func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+            FIRST_MEMBER_PRIMARY_CLASS(case22_unit_id), 0, 0);
         /*
          * An anchor disables the row and clears membership for every
          * occupied slot. A departing follower shifts later IDs left and
@@ -1563,7 +1593,8 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F0DE0 = 0;
 
         dispatch_result = 0x23;
-        goto clear_state_de8;
+        D_801F0DE8 = 0;
+        break;
     case 0x25:
         /*
          * Consume 0x40000 after soldier loss. First character petrification
@@ -1590,8 +1621,8 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         }
         D_801F36D0 = case25_dialog_id;
         stage_map_clear_all_unit_paths();
-        func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-            ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[current_object->squad_index * 0x19] * 0x38], 0, 0);
+        func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+            FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
         /*
          * Compare occupied legion slots 1 through 4 with soldier IDs
          * at least 100 in anchor member slots 1 through 4. Remove excess
@@ -1608,7 +1639,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         if (func_0012DA10(current_object) != 0 && func_0012DA9C(current_object) == 0) {
             D_801F0DE0 = 0x2D;
             D_801F36D0 = 0x13C;
-            goto shared_timer_stored;
+            goto set_default_dialog_timer;
         }
         D_801F0DE0 = 9;
         dialog_message_id = 0x21;
@@ -1629,22 +1660,18 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         *(s32 *)&current_object->word_78 &= 0xFDFFFFFF;
         D_801F0DFC = 0;
         D_8018F500 = map_unit_get_squad_leader_or_first_member(current_object);
-        if (func_0012DA10(current_object) == 0 || func_0012DA9C(current_object) != 0) {
-            goto select_message_79;
+        if (func_0012DA10(current_object) != 0 && func_0012DA9C(current_object) == 0) {
+            D_801F0DE0 = 0x2D;
+            D_801F36D0 = 0x24F;
+    set_default_dialog_timer:
+            dialog_state_or_timer = -1;
+            D_801F3680 = dialog_state_or_timer;
+            /* Shared state 0x2D dialog. Move from (160, 120) to (160, 50). */
+            stage_map_clear_all_unit_paths();
+            func_000ec838(0, (D_801F36D0 + func_001316D0(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
+                FIRST_MEMBER_PRIMARY_CLASS(current_object->squad_index), 0, 0);
+            break;
         }
-        D_801F0DE0 = 0x2D;
-        D_801F36D0 = 0x24F;
-    shared_timer_stored:
-        dialog_state_or_timer = -1;
-    store_dialog_timer:
-        D_801F3680 = dialog_state_or_timer;
-    show_unit_dialog:
-        /* Shared state 0x2D dialog. Move from (160, 120) to (160, 50). */
-        stage_map_clear_all_unit_paths();
-        func_000ec838(0, (D_801F36D0 + func_801DCF90(current_object)) & 0xFFFF, 0xA0, 0x78, 0xA0, 0x32,
-            ((u8 *)0x80193BD1)[((u8 *)0x801971F2)[current_object->squad_index * 0x19] * 0x38], 0, 0);
-        break;
-    select_message_79:
         D_801F0DE0 = 9;
         case32_flags = (*(s32 *)&current_object->flags);
 
@@ -1704,11 +1731,16 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         func_0002de50((u32)overlay_b_dma_rom_start, overlay_b_dma_text_start,
             (u32)overlay_b_dma_rom_end - (u32)overlay_b_dma_rom_start);
         if (&overlay_b_bss_start[0] != &overlay_b_bss_end[0]) {
-            memset_00023780(overlay_b_bss_start, overlay_b_bss_end - overlay_b_bss_start);
+            bzero(overlay_b_bss_start, overlay_b_bss_end - overlay_b_bss_start);
         }
         set_flag_byte = D_801F365D;
         next_map_state = 0x1C;
-        goto set_map_state;
+        D_801F0DE0 = next_map_state;
+        next_map_state = -1;
+        D_801F0DE8 = next_map_state;
+        set_flag_byte |= 1;
+        D_801F365D = set_flag_byte;
+        break;
     case 0x2a: {
         register s32 case2a_mode;
         register s32 case2a_expected;
@@ -1718,7 +1750,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         register s32 case2a_call;
 
         /*
-         * The producer checks ESET bits at 0x801F0EBA for mask 8 on
+         * The producer checks ESET bits in D_801F0EBA for mask 8 on
          * stage 0x0D and site zero for bit 2 on stage 0x11. Mark the
          * corresponding stage flag before handing off to state 0x1D.
          */
@@ -1730,33 +1762,30 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         } else {
             func_0005c090(0xF, 1);
         }
-        case2a_flag_byte = D_8018F520;
+        case2a_flag_byte = MAP_OPTIONS;
         case2a_flags = *case2a_flag_byte;
-        case2a_arg = &g_func_0015DF10_match;
+        case2a_arg = &D_800EB240;
         case2a_call = 0x28A;
 
-        *(s8 *)0x8018F56C = 1;
-        *(s8 *)0x8018F56D = 1;
-        *(s32 *)0x8018F568 = 0;
+        D_8018F56C = 1;
+        D_8018F56D = 1;
+        D_8018F568 = 0;
         D_801F0DE0 = 0x1D;
 
         case2a_flags |= 6;
         *case2a_flag_byte = case2a_flags;
-        func_800EA604(case2a_arg, case2a_call);
+        func_0003fb94(case2a_arg, case2a_call);
         break;
     }
     case 0x2c:
         /* Timed region arrival and defeat share the hidden, locked cursor setup. */
         set_flag_byte = D_801F365D;
         next_map_state = 0x1F;
-    set_map_state:
         D_801F0DE0 = next_map_state;
         next_map_state = -1;
         D_801F0DE8 = next_map_state;
 
-    set_flag_bit:
         set_flag_byte |= 1;
-    store_set_flags:
         D_801F365D = set_flag_byte;
 
         break;
@@ -1793,7 +1822,7 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
          * code. The other path opens the item panel immediately.
          */
         if (index_or_event_byte == final_record_index && func_0012DA10(current_object) != 0 &&
-            func_801DD2B0(current_object) == 0 && func_0012DA9C(current_object) == 0) {
+            func_001319F0(current_object) == 0 && func_0012DA9C(current_object) == 0) {
             D_801F0E00 = current_object->squad_index;
             final_record = map_unit_get_squad_leader_or_first_member(current_object);
             flags_or_event_bit = D_801F0E04;
@@ -1847,23 +1876,23 @@ s32 func_0010DDB4(Func0010DDB4Transform *transform) {
         D_801F0DE8 = 0;
         D_801F0DFC = 0;
         cleared_flag_byte = D_801F365D & 0xFE;
-        goto store_cleared_flags;
+        D_801F365D = cleared_flag_byte;
+        break;
     case 0x31:
         D_801F0DE0 = 0;
         D_801F0DE8 = 0;
         cleared_flag_byte = D_801F365D & 0xFE;
-    store_cleared_flags:
         D_801F365D = cleared_flag_byte;
         break;
     case 0x33:
         /* Action 0x33 enters state 0x31 and shares the cursor reset with 0x23. */
         D_801F0DE0 = 0x31;
-    clear_state_de8:
         D_801F0DE8 = 0;
         break;
     default:
         break;
     }
-return_result:
     return dispatch_result;
 }
+
+static const f64 unit_distance_bounds[2] = { 0.375, 0.625 };

@@ -1,5 +1,6 @@
 #ifndef OB64_OVL08_MARKER_H
 #define OB64_OVL08_MARKER_H
+#include "common/bcopy.h"
 #include "game/ovl08_class_selection.h"
 #include "game/ovl08_resource_slots.h"
 
@@ -52,7 +53,6 @@ extern u8 *D_801FCD2C[];
 extern s16 D_801FDA58, D_801FDA68, D_801FDA6A;
 extern void *D_801FDA5C, *D_801FDA50;
 extern void *resource_alloc(u32 size);
-extern void memset_00023780(void *dest, s32 count);
 extern s32 func_00145210(s32 index, s32 mode);
 extern s32 func_00145280(s32 class_id);
 extern s32 func_00145EB0(float angle);

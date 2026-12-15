@@ -2,8 +2,8 @@
 extern OSPiHandle __CartRomHandle;
 extern OSPiHandle *__osPiTable;
 extern int D_800AA430;
-extern void __osPiGetAccess(void);
-extern void __osPiRelAccess(void);
+extern void func_0001c6c4(void);
+extern void func_0001c730(void);
 extern void bzero(void *memory, int bytes);
 extern unsigned int __osDisableInt(void);
 extern void __osRestoreInt(unsigned int mask);
@@ -11,9 +11,9 @@ extern void __osRestoreInt(unsigned int mask);
 OSPiHandle *func_0001c130(void)
 {
     unsigned int latency, pageSize, releaseDuration, pulse, config, mask;
-    __osPiGetAccess();
+    func_0001c6c4();
     if (!D_800AA430) {
-        __osPiRelAccess();
+        func_0001c730();
         return &__CartRomHandle;
     }
     /* The early return keeps initialization separate from handle reuse. */
@@ -46,6 +46,6 @@ OSPiHandle *func_0001c130(void)
     __CartRomHandle.next = __osPiTable;
     __osPiTable = &__CartRomHandle;
     __osRestoreInt(mask);
-    __osPiRelAccess();
+    func_0001c730();
     return &__CartRomHandle;
 }

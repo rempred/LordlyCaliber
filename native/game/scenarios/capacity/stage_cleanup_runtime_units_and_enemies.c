@@ -13,7 +13,7 @@ extern u16 D_801953F4[120];
 extern u8 D_801974DE[];
 extern u8 D_801969B9[];
 extern void *resource_free(void *resource);
-extern void memset_00023780(void *destination, s32 bytes);
+extern void bzero(void *destination, s32 bytes);
 
 void stage_cleanup_runtime_units_and_enemies(void)
 {
@@ -33,7 +33,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
         if (fieldA8 != 0) {
             resource_free(fieldA8);
         }
-        memset_00023780(unit, 0xC0);
+        bzero(unit, 0xC0);
     }
 
     lc_enemy_clear_members();
@@ -42,7 +42,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
     {
         u8 *rows25 = D_801974DE;
         for (; index < LC_TOTAL_SOURCES; index++) {
-            memset_00023780(rows25, 25);
+            bzero(rows25, 25);
             rows25 += 25;
         }
     }
@@ -52,7 +52,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
     offset = 0;
     for (; index < 10; index++, offset += 11) {
         if (D_801969B9[offset] & 0x80) {
-            memset_00023780(last_record, 11);
+            bzero(last_record, 11);
         }
         last_record++;
     }

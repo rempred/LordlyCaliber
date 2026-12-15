@@ -13,7 +13,7 @@ typedef struct { u8 bytes[52]; } MemberRecord52;
 extern MemberRecord52 g_scenario_character_records[];
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
-extern void func_80093380(void *destination, s32 bytes);
+extern void bzero(void *destination, s32 bytes);
 
 /* Clear a source's 0x34-byte characters and reset its runtime unit. */
 void stage_clear_scenario_squad(s32 source_index)
@@ -29,7 +29,7 @@ void stage_clear_scenario_squad(s32 source_index)
                 lc_enemy_release(member_index);
             }
         }
-        func_80093380(source_record, 25);
+        bzero(source_record, 25);
     }
     source_record->flags = 0x80;
     func_0010746C(unit);

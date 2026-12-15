@@ -18,15 +18,36 @@ typedef struct { u8 values[4]; } LoaderFrameOrder;
 
 typedef struct { u8 values[10]; } NodeList;
 
+const double D_801A8190 = 0.6;
+const double D_801A8198 = 0.4;
+const char D_801A81A0[4] = "";
+const char D_801A81A4[4] = "\201F";
+const char D_801A81A8[4] = "%s";
+const char D_801A81AC[16] = "\016%s\020cScene %d\017";
+const char D_801A81BC[8] = "\016%s\017";
+static const u16 s_digit_text[10][2] = {
+    { 0x824F, 0x0000 }, { 0x8250, 0x0000 }, { 0x8251, 0x0000 },
+    { 0x8252, 0x0000 }, { 0x8253, 0x0000 }, { 0x8254, 0x0000 },
+    { 0x8255, 0x0000 }, { 0x8256, 0x0000 }, { 0x8257, 0x0000 },
+    { 0x8258, 0x0000 },
+};
+static const DigitTable D_801A81EC = { {
+    (void *)s_digit_text[0], (void *)s_digit_text[1], (void *)s_digit_text[2],
+    (void *)s_digit_text[3], (void *)s_digit_text[4], (void *)s_digit_text[5],
+    (void *)s_digit_text[6], (void *)s_digit_text[7], (void *)s_digit_text[8],
+    (void *)s_digit_text[9],
+} };
+static const LoaderFrameOrder D_801A8214 = { { 0, 1, 0, 2 } };
+static const NodeList D_801A8218 = { { 7, 11, 17, 18, 20, 22, 27, 31, 36, 39 } };
+static const LoaderFrameOrder D_801A8224 = { { 1, 1, 2, 2 } };
+const u8 D_801A8228 = 0;
+static const u8 s_frame_padding[4] = { 0 };
+
 extern u8 D_80196A32;
 extern u8 D_80196A33;
-extern u8 D_801A7887[];
+extern u8 D_801A7888[];
 extern u8 D_801A78D4[];
-extern u8 *D_801A7894[];
-extern const DigitTable D_801A81EC;
-extern const LoaderFrameOrder D_801A8214;
-extern const NodeList D_801A8218;
-extern const LoaderFrameOrder D_801A8224;
+extern u8 *D_801A7898[];
 extern u8 D_80196A86[];
 extern u8 D_80196A93[];
 extern u16 D_801A70B0[][14];
@@ -100,7 +121,7 @@ void world_map_draw_calendar_date(s32 x, s32 y)
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     world_map_load_paletted_tile(D_80197AF8->buffer04 + 0x200, D_80197AF8->buffer04 + 0x11C8, 0x90, 0x18, 0);
     world_map_draw_tile(x, y, 12);
-    world_map_draw_font_text(x + D_801A7887[D_80196A32], y + 3, D_801A7894[D_80196A32]);
+    world_map_draw_font_text(x + D_801A7888[D_80196A32 - 1], y + 3, D_801A7898[D_80196A32 - 1]);
     world_map_load_paletted_tile(D_801A78D4, D_80197AF8->buffer28, 0x50, 0x11, 0);
     /* The units position stays fixed at x + 119 for single and double digit days. */
     world_map_draw_small_digits(x + 112, y + 6, D_80196A33, -2);

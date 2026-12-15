@@ -10,7 +10,7 @@ extern unsigned short lc_enemy_soldier_max_hp;
 
 extern u8 D_801936AC, D_801936E0, D_801936A7;
 extern u16 D_801953F2;
-void memset_00023780(void *destination, int count);
+void bzero(void *destination, int count);
 
 extern void lc_capacity_neutral_construct(void);
 void func_0023B048(void)

@@ -13,6 +13,7 @@
  */
 
 #include "common/types.h"
+#include "game/battle_clash.h"
 #include "game/army_org.h"
 #include "game/army_org_class_panel_draw.h"
 #include "game/army_org_draw_calls.h"
@@ -60,23 +61,48 @@ typedef struct {
     SpriteTable *portraits[4];
 } DetailWorkspace;
 
-extern u8 D_80193BC0_copy[];
-extern u8 D_801EF890[];
-extern u8 D_801EEEEC[];
-extern void *const D_801EE4EC[];
+extern const u8 D_801EF890[];
+extern const u8 D_801EEEEC[];
+extern void *D_801EE4EC[];
+static const s8 D_801EE4F0[][2] = {
+    { 0, -5 }, { -2, -2 }, { -2, -2 }, { -1, -6 }, { 3, -2 }, { -4, -3 },
+    { 7, -2 }, { -2, -4 }, { -3, -4 }, { -2, -4 }, { -1, -1 }, { 1, -3 },
+    { -1, -4 }, { -1, -1 }, { 4, -2 }, { -5, -2 }, { 2, -4 }, { 1, -3 },
+    { 3, -2 }, { 2, -2 }, { 0, -1 }, { 7, -2 }, { -3, -3 }, { -3, -4 },
+    { 2, -3 }, { -1, -1 }, { 0, -3 }, { -2, -4 }, { -1, -1 }, { 4, -1 },
+    { 2, -4 }, { 1, -3 }, { 0, -2 }, { -1, -2 }, { 0, -3 }, { 1, 0 },
+    { 1, 0 }, { -3, -2 }, { 0, -5 }, { 0, -5 }, { 0, -5 }, { -1, -6 },
+    { 0, -5 }, { 0, -1 }, { -2, -7 }, { -2, -7 }, { 1, -1 }, { 0, 0 },
+    { -2, -3 }, { -2, -4 }, { 0, 0 }, { 0, -1 }, { 0, -2 }, { 3, 0 },
+    { -5, -4 }, { 1, -5 }, { -7, -9 }, { -7, -9 }, { -7, -9 }, { -7, -9 },
+    { -7, -10 }, { -7, -10 }, { -4, 4 }, { -4, 4 }, { -1, -2 }, { -2, 3 },
+    { -3, 2 }, { -5, 2 }, { -1, 4 }, { -1, 4 }, { 1, 0 }, { 1, 0 },
+    { 2, -2 }, { 2, -2 }, { -2, -8 }, { -2, -8 }, { 0, -1 }, { -1, 7 },
+    { -1, 7 }, { -1, 7 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 3, -2 },
+    { 3, -2 }, { 4, -2 }, { 4, -2 }, { 0, -1 }, { 0, -3 }, { 0, 0 },
+    { 0, 0 }, { 0, -2 }, { -1, -1 }, { 0, 0 }, { 3, -2 }, { -1, -6 },
+    { 0, -3 }, { 2, -3 }, { 2, -2 }, { 2, -2 }, { 1, -2 }, { 1, -2 },
+    { 2, -1 }, { -1, -3 }, { 0, -2 }, { 0, -2 }, { 0, -2 }, { 3, -3 },
+    { 3, -3 }, { 3, -3 }, { 3, -2 }, { 3, -2 }, { 2, -2 }, { 0, 0 },
+    { 0, -2 }, { 0, 0 }, { -3, -4 }, { -4, -3 }, { 3, -2 }, { -1, -4 },
+    { 0, -5 }, { 2, -4 }, { 2, -3 }, { 0, -1 }, { 0, 0 }, { 0, 0 },
+    { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },
+    { 0, 0 }, { 0, 0 }, { 11, 17 }, { 8, -17 }, { -1, -4 }, { -4, -3 },
+    { -3, -4 }, { 4, -2 }, { 1, -3 }, { -2, -4 }, { -4, -3 }, { 3, -2 },
+    { -1, -1 }, { -1, -1 }, { 2, -4 }, { -2, -4 }, { -3, -3 }, { 0, -3 },
+    { -3, -3 }, { 0, -1 }, { 2, -4 }, { 3, -2 }, { -2, -4 }, { 2, -3 },
+    { -1, -1 }, { 0, -1 }, { 0, 0 }, { 3, -2 }, { 7, -2 }, { 3, -2 },
+};
+
 extern u16 g_player_soldier_hp_table[];
-extern u8 D_801EEEF8[];
-extern u8 D_801EEF0C[];
-extern u8 D_80190F80[];
+extern const u8 D_801EEEF8[];
+extern const u8 D_801EEF0C[];
 extern u8 D_80190F81;
-extern u16 D_801EE388[];
-extern u8 D_801EE370[];
+
 extern void *D_801EE4E8;
-extern s8 D_801EE4F0[][2];
 extern s32 D_801EEF50[];
 extern u8 D_06005A70[];
 
-void D_80179034(void *, int, int);
 u16 army_org_find_squad_slot_in_legion(u16 m);
 void army_org_draw_movement_type_icon(u8 k, s32 x, s32 y);
 u8 func_000c1578(u16 squad, u16 slot);
@@ -154,7 +180,11 @@ void army_org_draw_legion_slot_summary(s32 unused, s32 window_address, u8 k)
         army_org_draw_legion_formation_marker(x + 0x6E, y + 4, ARMY_ORG_WORKSPACE->legions[ARMY_ORG_WORKSPACE->squads[sq].legion].field_07, r);
     }
     /* The leader is a cell index. Its member ID selects a 56 byte player record. */
-    D_80179034((signed char *)&D_80193BC0_copy[ARMY_ORG_WORKSPACE->squads[sq].members[ARMY_ORG_WORKSPACE->squads[sq].leader] * 56], x + 4, y + 0xC);
+    {
+        u8 cell = ARMY_ORG_WORKSPACE->squads[sq].leader;
+        u8 leader = ARMY_ORG_WORKSPACE->squads[sq].members[cell];
+        func_0004ef34(g_player_character_records[leader].record.name, x + 4, y + 0xC);
+    }
 }
 
 /* === Compact panel fields === */
@@ -223,7 +253,7 @@ static inline void draw_element(s32 x, s32 y, s32 element)
     ArmyOrgPanelAssets *assets = ARMY_ORG_PANEL_ASSETS;
 
     cmd->first = 0xDE000000;
-    cmd->second = (u32)D_801EE868;
+    cmd->second = (u32)D_801EE7E8.squad;
     g_display_list_cursor = cmd + 1;
     army_org_load_4bit_panel_texture(assets->palette + ((element << 5) + 0x1E0),
                   assets->image + ((element << 7) + 0x1868), 16, 80, 2);
@@ -260,7 +290,7 @@ void army_org_draw_formation_member_panel(s32 unused, s32 window_address, u8 lay
     s32 primary, secondary;
     CharacterRecord *character;
     s32 slot, row;
-    void *attack_name = D_801EF890;
+    void *attack_name = (void *)D_801EF890;
     s32 extra = 0;
     u8 *state;
     s32 alpha = panel_alpha(window, layer);
@@ -330,11 +360,11 @@ void army_org_draw_formation_member_panel(s32 unused, s32 window_address, u8 lay
     /* Zero is the pool entry. There is no individual attack or HP display here. */
     if (member == 0) {
         load_panel_numbers();
-        func_0004ef34(D_801EE4EC[0], x + 16, y + 14);
+        func_0004ef34(((void *const *)D_801EE4EC)[0], x + 16, y + 14);
         return;
     }
     if (member >= PLAYER_CHARACTER_TABLE_COUNT) {
-        func_0004ef34(D_801EEEEC, x + 40, y + 12);
+        func_0004ef34((void *)D_801EEEEC, x + 40, y + 12);
     } else {
         func_0004ef34(character, x + 40, y + 12);
     }
@@ -454,7 +484,7 @@ void army_org_draw_formation_target_panel(s32 unused, s32 window_address, u8 lay
     s32 primary, secondary;
     CharacterRecord *character;
     s32 slot, row;
-    void *attack_name = D_801EF890;
+    void *attack_name = (void *)D_801EF890;
     s32 extra = 0;
     u8 attack;
     u8 *state;
@@ -491,15 +521,15 @@ void army_org_draw_formation_target_panel(s32 unused, s32 window_address, u8 lay
              */
             if (((ArmyOrgSelection *)g_army_org_workspace)->formation_slot ==
                  ARMY_ORG_WORKSPACE->squads[((ArmyOrgSelection *)g_army_org_workspace)->squad].leader) {
-                func_0004ef34(D_801EEEF8, x + 4, y + 8);
-                func_0004ef34(D_801EEF0C, x + 21, y + 28);
+                func_0004ef34((void *)D_801EEEF8, x + 4, y + 8);
+                func_0004ef34((void *)D_801EEF0C, x + 21, y + 28);
             } else if (member < PLAYER_CHARACTER_TABLE_COUNT) {
-                func_0004ef34(D_801EEEF8, x + 4, y + 16);
+                func_0004ef34((void *)D_801EEEF8, x + 4, y + 16);
             } else {
-                func_0004ef34(D_801EE4EC[0], x + 10, y + 16);
+                func_0004ef34(((void *const *)D_801EE4EC)[0], x + 10, y + 16);
             }
         } else {
-            func_0004ef34(D_801EEEF8, x + 4, y + 16);
+            func_0004ef34((void *)D_801EEEF8, x + 4, y + 16);
         }
         return;
     }
@@ -600,7 +630,7 @@ void army_org_draw_formation_target_panel(s32 unused, s32 window_address, u8 lay
     if (slot < ARMY_ORG_SQUAD_FORMATION_SLOTS)
         func_0004ef34(attack_name, x + 24, y + 30);
     if (member >= PLAYER_CHARACTER_TABLE_COUNT) {
-        func_0004ef34(D_801EEEEC, x + 40, y + 12);
+        func_0004ef34((void *)D_801EEEEC, x + 40, y + 12);
     } else {
         func_0004ef34(character->name, x + 40, y + 12);
     }
@@ -663,7 +693,7 @@ static inline void draw_member_icon(s32 x, s32 y)
 {
     ArmyOrgPanelAssets *assets;
 
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     assets = ARMY_ORG_PANEL_ASSETS;
     army_org_load_4bit_panel_texture(assets->palette + 0x3C0, assets->image + 0x3248, 32, 40, 2);
     army_org_draw_panel_icon(x, y, 0x12);
@@ -705,10 +735,10 @@ static inline void draw_detail_marker(s32 x, s32 y, u8 *window_bytes, u8 layer)
          * offset.
          */
         if (ws->marker_slots[ws->marker_slot - 1].flag != 0) {
-            anim_shift = D_801EE370[(u16)(ws->anim_frame % 9)];
+            anim_shift = data_000dadd0.animation[(u16)(ws->anim_frame % 9)];
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060059E8);
         } else {
-            s32 shift = D_801EE370[(u16)(ws->anim_frame % 9)];
+            s32 shift = data_000dadd0.animation[(u16)(ws->anim_frame % 9)];
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06005A70);
             anim_shift = -shift;
         }
@@ -745,7 +775,7 @@ static inline void draw_detail_marker(s32 x, s32 y, u8 *window_bytes, u8 layer)
                 offset_idx = (post_ws->marker_slot - 1) * 2;
                 icon_dx = D_801EEF50[offset_idx];
                 icon_dy = D_801EEF50[offset_idx + 1];
-                army_org_load_4bit_panel_texture(post_ws->palette + D_801EE388[0], post_ws->image + 0x8F0, 16, 16, 2);
+                army_org_load_4bit_panel_texture(post_ws->palette + data_000dadd0.palettes.panel_offset, post_ws->image + 0x8F0, 16, 16, 2);
                 army_org_draw_panel_icon(marker_x + icon_dx, marker_y + icon_dy, 0x3F);
             }
         }
@@ -830,7 +860,7 @@ void army_org_draw_member_detail_panel(s32 unused, s32 window_address, u8 layer)
             s32 top = y + 4;
             army_org_draw_signed_digits(x + 8, top, (s32)D_80190F81, 3);
             army_org_draw_panel_icon(x + 0x20, top, 7);
-            army_org_draw_signed_digits(x + 0x2A, top, (s32)*D_80190F80, 3);
+            army_org_draw_signed_digits(x + 0x2A, top, (s32)g_player_soldier_pool.total_count, 3);
         }
         if (character_member) {
             s32 top;
@@ -913,7 +943,7 @@ void army_org_draw_member_detail_panel(s32 unused, s32 window_address, u8 layer)
                             }
                         }
                     }
-                    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+                    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
                     COMBAT_DRAW_PAIR(0xE3001201, 0x2000);
                     army_org_load_4bit_panel_texture(DETAIL_WS->palette + 0x20, DETAIL_WS->image + 0x80, 48, 48, 2);
                     army_org_draw_panel_icon(x + 0x70, y + 0x44, 0x1D);
@@ -1022,7 +1052,7 @@ void army_org_draw_member_stats_and_portraits(s32 unused, s32 window_address, u8
             CombatDrawCommand *cmd = g_display_list_cursor;
             DetailWorkspace *ws = DETAIL_WS;
             cmd->first = 0xDE000000;
-            cmd->second = (u32)D_801EE868;
+            cmd->second = (u32)D_801EE7E8.squad;
             g_display_list_cursor = cmd + 1;
             army_org_load_4bit_panel_texture(ws->palette + 0x3C0, ws->image + 0x3248, 32, 40, 2);
             army_org_draw_panel_icon(left + 0xEE, top + 0x26, 0x12);
@@ -1058,7 +1088,7 @@ void army_org_draw_member_stats_and_portraits(s32 unused, s32 window_address, u8
             if (class_id != 0) {
                 DetailWorkspace *ws = DETAIL_WS;
                 if (ws->face_images[panel_index] != 0) {
-                    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+                    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
                     army_org_load_8bit_panel_texture(ws->face_palettes[panel_index], ws->face_images[panel_index], 40, 48);
                     army_org_draw_panel_icon(left + 4, top + 0x20, 0x1C);
                     /*
@@ -1118,7 +1148,7 @@ void army_org_draw_member_stats_and_portraits(s32 unused, s32 window_address, u8
                         CombatDrawCommand *cmd = g_display_list_cursor;
                         DetailWorkspace *cur = DETAIL_WS;
                         cmd->first = 0xDE000000;
-                        cmd->second = (u32)D_801EE868;
+                        cmd->second = (u32)D_801EE7E8.squad;
                         g_display_list_cursor = cmd + 1;
                         army_org_load_4bit_panel_texture(cur->palette + 0x20, cur->image + 0x80, 48, 46, 2);
                         army_org_draw_panel_icon(left + 0x70, top + 0x52, 0x1D);

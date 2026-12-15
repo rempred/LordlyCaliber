@@ -14,10 +14,6 @@ extern const char D_800ADD98[];
 extern const char D_800ADDCC[];
 extern const char D_800ADE1C[];
 
-extern void func_80093380(void *, u32);
-
-static void func_00001D50_body(ArenaNode *node);
-static s32 resource_find_arena_index(void *pointer);
 static ArenaNode *func_00002274(ArenaNode *root, u32 bytes);
 
 void resource_arena_init(void *start, u32 size)
@@ -32,14 +28,14 @@ void resource_arena_init(void *start, u32 size)
     start = (void *)(((u32)start + 15) & mask);
     end = raw_end & mask;
     arena->base = (ArenaNode *)start;
-    func_80093380(start, 0x20);
+    bzero(start, 0x20);
     D_800AEDB0[0].base->next = (ArenaNode *)end;
     D_800AEDB0[0].base->available = end - (u32)start - 0x20;
     /* Retain the root address. A direct field store becomes a longer
      * symbol-relative sequence in this compiler. */
     root = &arena->root;
     *root = 0;
-    func_00001DE8(root, arena->base);
+    resource_tree_insert_find(root, arena->base);
     D_800C4818 = 0;
     arena_count = 1;
     arena_mode = 3;
@@ -57,7 +53,7 @@ s32 resource_arena_register(u32 start, u32 size)
     ArenaNode *end_pointer;
 
     if (arena_count >= 4) {
-        func_80093540(D_800ADD00, start, size);
+        func_00023940(D_800ADD00, start, size);
         for (;;) {}
     }
     end = (start + end) & -16;
@@ -71,8 +67,8 @@ s32 resource_arena_register(u32 start, u32 size)
         do {
             if ((start >= (u32)*base_cursor && start < (u32)*end_cursor) ||
                 ((u32)*base_cursor < end && end <= (u32)*end_cursor)) {
-                func_80093540(D_800ADD38, start, end);
-                func_80093540(D_800ADD70, i, *base_cursor, *end_cursor);
+                func_00023940(D_800ADD38, start, end);
+                func_00023940(D_800ADD70, i, *base_cursor, *end_cursor);
                 for (;;) {}
             }
             end_cursor += 3;
@@ -81,11 +77,11 @@ s32 resource_arena_register(u32 start, u32 size)
         } while (i < arena_count);
     }
     D_800AEDB0[arena_count].base = (ArenaNode *)start;
-    func_80093380((void *)start, 0x20);
+    bzero((void *)start, 0x20);
     D_800AEDB0[arena_count].base->next = (ArenaNode *)end;
     D_800AEDB0[arena_count].base->available = end - start - 0x20;
     D_800AEDB0[arena_count].root = 0;
-    func_00001DE8(&D_800AEDB0[arena_count].root,
+    resource_tree_insert_find(&D_800AEDB0[arena_count].root,
                  D_800AEDB0[arena_count].base);
     n = arena_count;
     /* Capture the old slot before changing the local count. This keeps the
@@ -100,7 +96,7 @@ s32 resource_arena_register(u32 start, u32 size)
     return slot;
 }
 
-static void func_00001314(void)
+void func_00001314(void)
 {
     arena_count = 1;
     arena_mode = 3;
@@ -133,7 +129,7 @@ void *resource_alloc(u32 requested)
     if (scanned < iterations) {
         needed = aligned + 0x20;
         do {
-            node = func_00001E3C(D_800AEDB0[index].root, needed);
+            node = func_00001E3C_body(D_800AEDB0[index].root, needed);
             if (node != 0) {
                 anchor = (u8 *)node + node->used;
                 allocated = (ArenaNode *)(anchor + sizeof(ArenaNode));
@@ -142,12 +138,12 @@ void *resource_alloc(u32 requested)
                 if ((u32)allocated->next < (u32)D_800AEDB0[index].end)
                     allocated->next->prev = allocated;
                 allocated->prev = node;
-                func_00001D50(node);
+                func_00001D50_body(node);
                 node->available = 0;
                 allocated->used = aligned;
                 allocated->available = (u32)allocated->next - (u32)allocated - needed;
                 if (allocated->available >= 0x21)
-                    func_00001DE8(&D_800AEDB0[index].root, allocated);
+                    resource_tree_insert_find(&D_800AEDB0[index].root, allocated);
                 return anchor + 0x40;
             }
             /* Keep this update on the miss path in C. GCC schedules it into
@@ -186,7 +182,7 @@ void *resource_alloc_alt_scan(u32 requested)
     if (scanned < iterations) {
         needed = aligned + 0x20;
         do {
-            node = func_00001E3C(D_800AEDB0[index].root, needed);
+            node = func_00001E3C_body(D_800AEDB0[index].root, needed);
             if (node != 0) {
                 anchor = (u8 *)node + node->used;
                 allocated = (ArenaNode *)(anchor + sizeof(ArenaNode));
@@ -195,12 +191,12 @@ void *resource_alloc_alt_scan(u32 requested)
                 if ((u32)allocated->next < (u32)D_800AEDB0[index].end)
                     allocated->next->prev = allocated;
                 allocated->prev = node;
-                func_00001D50(node);
+                func_00001D50_body(node);
                 node->available = 0;
                 allocated->used = aligned;
                 allocated->available = (u32)allocated->next - (u32)allocated - needed;
                 if (allocated->available >= 0x21)
-                    func_00001DE8(&D_800AEDB0[index].root, allocated);
+                    resource_tree_insert_find(&D_800AEDB0[index].root, allocated);
                 return anchor + 0x40;
             }
             /* Keep this update on the miss path in C. GCC schedules it into
@@ -226,7 +222,7 @@ void *resource_alloc_mode1_wrapper(u32 requested)
 void *resource_free(void *pointer)
 {
     /* The original validates before testing for a null pointer. */
-    s32 index = func_00001F9C(pointer);
+    s32 index = resource_find_arena_index(pointer);
     ArenaNode *node;
     ArenaNode *header;
     u8 *used_end;
@@ -236,25 +232,25 @@ void *resource_free(void *pointer)
         /* This local is reused for the predecessor after unlinking. */
         node = header;
         if (header->available >= 0x21) {
-            func_00001D50(node);
+            func_00001D50_body(node);
         }
         header->prev->next = header->next;
         if ((u32)header->next < (u32)D_800AEDB0[index].end)
             header->next->prev = header->prev;
         node = header->prev;
         if (node->available >= 0x21) {
-            func_00001D50(node);
+            func_00001D50_body(node);
         }
         /* Pointer arithmetic preserves the retail addition operand order. */
         used_end = (u8 *)node + (node->used + sizeof(ArenaNode));
         node->available = (u32)node->next - (u32)used_end;
         if (node->available >= 0x21)
-            func_00001DE8(&D_800AEDB0[index].root, node);
+            resource_tree_insert_find(&D_800AEDB0[index].root, node);
         header->next = 0;
         header->prev = 0;
         D_800C4818++;
         if (D_800C4818 > 0x3FFFF) {
-            func_00001E74();
+            resource_rebuild_free_trees();
             D_800C4818 = 0;
         }
     }
@@ -358,7 +354,7 @@ u8 *resource_realloc(u8 *pointer, u32 requested)
     s32 delta;
 
     if (requested == 0) {
-        index = func_00001F9C(pointer);
+        index = resource_find_arena_index(pointer);
         if (pointer != 0) {
             header = (ArenaNode *)pointer - 1;
             node = header;
@@ -371,12 +367,12 @@ u8 *resource_realloc(u8 *pointer, u32 requested)
             node->available = (u32)node->next -
                 (u32)((u8 *)node + (node->used + sizeof(ArenaNode)));
             if (node->available >= 0x21)
-                func_00001DE8(&D_800AEDB0[index].root, node);
+                resource_tree_insert_find(&D_800AEDB0[index].root, node);
             header->next = 0;
             header->prev = 0;
             D_800C4818++;
             if (D_800C4818 > 0x3FFFF) {
-                func_00001E74();
+                resource_rebuild_free_trees();
                 D_800C4818 = 0;
             }
         }
@@ -396,15 +392,15 @@ u8 *resource_realloc(u8 *pointer, u32 requested)
         header->available = (u32)header->next -
             (u32)((u8 *)header + (requested + 0x20));
         if (header->available >= 0x21) {
-            index = func_00001F9C(header);
-            func_00001DE8(&D_800AEDB0[index].root, header);
+            index = resource_find_arena_index(header);
+            resource_tree_insert_find(&D_800AEDB0[index].root, header);
         }
     } else if (delta > 0) {
         replacement = resource_alloc(requested);
         /* Retail calls the copy before releasing the old allocation, with
          * the original payload size and no additional allocation-failure test. */
-        func_00023460(pointer, replacement, header->used);
-        index = func_00001F9C(pointer);
+        bcopy(pointer, replacement, header->used);
+        index = resource_find_arena_index(pointer);
         node = header;
         if (header->available >= 0x21) func_00001D50_body(node);
         header->prev->next = header->next;
@@ -415,12 +411,12 @@ u8 *resource_realloc(u8 *pointer, u32 requested)
         node->available = (u32)node->next -
             (u32)((u8 *)node + (node->used + sizeof(ArenaNode)));
         if (node->available >= 0x21)
-            func_00001DE8(&D_800AEDB0[index].root, node);
+            resource_tree_insert_find(&D_800AEDB0[index].root, node);
         header->next = 0;
         header->prev = 0;
         D_800C4818++;
         if (D_800C4818 > 0x3FFFF) {
-            func_00001E74();
+            resource_rebuild_free_trees();
             D_800C4818 = 0;
         }
         return replacement;
@@ -428,7 +424,7 @@ u8 *resource_realloc(u8 *pointer, u32 requested)
     return pointer;
 }
 
-static void func_00001D50_body(ArenaNode *node)
+void func_00001D50_body(ArenaNode *node)
 {
     ArenaNode *cursor;
     if (node->left == 0) {
@@ -452,7 +448,7 @@ static void func_00001D50_body(ArenaNode *node)
     }
 }
 
-static void resource_tree_insert_find(ArenaNode **slot, ArenaNode *node)
+void resource_tree_insert_find(ArenaNode **slot, ArenaNode *node)
 {
     ArenaNode *root = *slot;
     if (root == 0) {
@@ -470,7 +466,7 @@ static void resource_tree_insert_find(ArenaNode **slot, ArenaNode *node)
     }
 }
 
-static ArenaNode *func_00001E3C_body(ArenaNode *root, u32 bytes)
+ArenaNode *func_00001E3C_body(ArenaNode *root, u32 bytes)
 {
     ArenaNode *fit = 0;
     while (root != 0) {
@@ -484,7 +480,7 @@ static ArenaNode *func_00001E3C_body(ArenaNode *root, u32 bytes)
     return fit;
 }
 
-static void resource_rebuild_free_trees(void)
+void resource_rebuild_free_trees(void)
 {
     u16 mode = arena_mode;
     s32 index = (mode >> 1) & 1;
@@ -528,7 +524,7 @@ static void resource_rebuild_free_trees(void)
                         } else {
                             slot = &root->right;
                         }
-                        func_00001DE8(slot, node);
+                        resource_tree_insert_find(slot, node);
                     }
                 }
                 node = node->next;
@@ -541,7 +537,7 @@ static void resource_rebuild_free_trees(void)
     }
 }
 
-static s32 resource_find_arena_index(void *pointer)
+s32 resource_find_arena_index(void *pointer)
 {
     s32 index;
     for (index = 0; index < arena_count; ++index) {
@@ -633,7 +629,7 @@ void *resource_alloc_tree_scan(u32 requested)
                         } else {
                             slot = &root->right;
                         }
-                        func_00001DE8(slot, node);
+                        resource_tree_insert_find(slot, node);
                     }
                 }
                 return (u8 *)(allocated + 1);

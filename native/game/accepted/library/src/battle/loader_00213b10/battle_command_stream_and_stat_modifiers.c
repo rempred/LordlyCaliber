@@ -6,7 +6,7 @@
  * delay. A cursor counts bytes from commands[0], while an insertion time counts from the
  * start of playback. func_0021EBBC consumes this format.
  *
- * Keep the size table at 0x801E5C70, the variable lengths for 0x16 and 0x38, the payload
+ * Keep the size table D_801E5C70, the variable lengths for 0x16 and 0x38, the payload
  * switch in func_0021CBC4 and the playback reader in step when editing a command. A 255
  * unit gap already needs a separate wait record.
  *
@@ -24,8 +24,6 @@
 #include "game/battle_scene.h"
 #include "game/character_record.h"
 
-#define COMMAND_STREAM (*(BattleCommandStream **)0x801CE8C0)
-
 enum {
     PLAYER_SQUAD_LIMIT = 30,
     CHARACTER_TABLE_CAPACITY = 100,
@@ -33,15 +31,17 @@ enum {
     LUCK_MAX = 100
 };
 
-extern u8 D_801E6AE0[];
-extern u8 D_801E6B08[];
+extern u8 D_801E5C70[];
+static const char D_801E6AE0[40] = "AddTimeTable:!!!!\226\242\222m\202\314\226\275\227\337!!!!!(%d)\n";
+static const char D_801E6B08[24] = "\202\240\202\352\201H\202\250\202\251\202\265\202\242\202\274\201I\201I\201H\n";
+
 /* The leading double in the shared pool is 0.1. */
 extern const double float_00229ef8;
 
-u32 func_801D96A0(u32);
+u32 battle_command_next_offset(u32);
 s32 battle_roster_find_actor_index(void *);
-void func_001CD01C(void *, void *, s32);
-void func_801D98F4(int, int, void *, int, int, int, int, int, int);
+void battle_copy_bytes_backward(u8 *dst, u8 *src, s32 bytes);
+void func_0021CBC4(int, int, void *, int, int, int, int, int, int);
 
 /* === Command offsets and playback time === */
 /*
@@ -56,33 +56,30 @@ u32 battle_command_next_offset(u32 offset)
     u8 *scan_base;
     u8 type;
 
-    context = COMMAND_STREAM;
-    if (offset >= (u32)context->length) {
-        goto fail;
-    }
-    /* The pointer still includes the 0x10 bytes preceding commands. */
-    record = (u8 *)((u32)context + offset);
-    type = record[0x10];
-    /* Byte 3 excludes four leading bytes for 0x16 and includes them for 0x38. */
-    if (type == 0x16) {
-        offset += record[0x13] + 4;
-    } else if (type == 0x38) {
-        offset += record[0x13];
-    } else if (type == 0) {
-        scan_base = (u8 *)context;
-        do {
-            offset++;
-        } while (*(u8 *)((u32)scan_base + offset + 0x10) == 0);
-        return offset;
-    } else {
-        offset += ((u8 *)0x801E5C70)[type];
-    }
+    context = g_battle_command_stream;
+    if (offset < (u32)context->length) {
+        /* The pointer still includes the 0x10 bytes preceding commands. */
+        record = (u8 *)context + offset;
+        type = record[0x10];
+        /* Byte 3 excludes four leading bytes for 0x16 and includes them for 0x38. */
+        if (type == 0x16) {
+            offset += record[0x13] + 4;
+        } else if (type == 0x38) {
+            offset += record[0x13];
+        } else if (type == 0) {
+            scan_base = (u8 *)context;
+            do {
+                offset++;
+            } while (*(u8 *)((u32)scan_base + offset + 0x10) == 0);
+            return offset;
+        } else {
+            offset += D_801E5C70[type];
+        }
 
-    if (offset < (u32)COMMAND_STREAM->length) {
-        return offset;
+        if (offset < (u32)g_battle_command_stream->length) {
+            return offset;
+        }
     }
-
-fail:
     return -1;
 }
 
@@ -92,25 +89,17 @@ fail:
  */
 u32 battle_command_previous_offset(s32 target)
 {
-    volatile u32 stack_gap[2];
-    u32 cursor;
-    u32 previous;
-    u32 result;
+    u32 cursor = 0;
+    u32 previous = -1;
 
-    previous = -1;
-    cursor = 0;
-    if ((u32)COMMAND_STREAM->length != 0) {
-        do {
-            result = previous;
-            if (cursor == target) {
-                return result;
-            }
-            previous = cursor;
-            cursor = func_801D96A0(cursor);
-        } while (cursor < (u32)COMMAND_STREAM->length);
+    while (cursor < (u32)g_battle_command_stream->length) {
+        if (cursor == target) {
+            break;
+        }
+        previous = cursor;
+        cursor = battle_command_next_offset(cursor);
     }
-    result = previous;
-    return result;
+    return previous;
 }
 
 /*
@@ -119,59 +108,35 @@ u32 battle_command_previous_offset(s32 target)
  */
 u32 battle_command_offset_at_time(u32 remaining)
 {
-    volatile u32 stack_gap[2];
     BattleCommandStream *context;
-    BattleCommandStream *base;
     u32 cursor;
     u32 amount;
     u32 type;
-    u32 type_16;
-    u32 type_38;
 
-    context = COMMAND_STREAM;
+    context = g_battle_command_stream;
     cursor = 0;
-    if ((u32)context->length == 0) {
-        goto done;
+    while (cursor < (u32)context->length) {
+        amount = context->commands[cursor + 2];
+        /* A delay equal to the time left puts the cursor on this record. */
+        if (amount >= remaining) {
+            break;
+        }
+        type = context->commands[cursor];
+        remaining -= amount;
+        switch (type) {
+        case 0x16:
+            cursor += context->commands[cursor + 3] + 4;
+            break;
+        case 0x38:
+            cursor += context->commands[cursor + 3];
+            break;
+        default:
+            /* Unlike the next offset helper, this walk uses the table for opcode zero. */
+            cursor += D_801E5C70[g_battle_command_stream->commands[cursor]];
+            break;
+        }
+        context = g_battle_command_stream;
     }
-    type_16 = 0x16;
-    type_38 = 0x38;
-    base = context;
-
-loop:
-    amount = context->commands[cursor + 2];
-    /* A delay equal to the time left puts the cursor on this record. */
-    if (amount >= remaining) {
-        goto done;
-    }
-    type = context->commands[cursor];
-    remaining -= amount;
-    if (type == type_16) {
-        goto type_16_record;
-    }
-    if (type == type_38) {
-        goto type_38_record;
-    }
-    goto regular_record;
-
-type_16_record:
-    cursor += context->commands[cursor + 3] + 4;
-    goto next_record;
-
-type_38_record:
-    cursor += context->commands[cursor + 3];
-    goto next_record;
-
-/* Unlike the next offset helper, this walk uses the table for opcode zero. */
-regular_record:
-    cursor += ((u8 *)0x801E5C70)[base->commands[cursor]];
-
-next_record:
-    context = COMMAND_STREAM;
-    if (cursor < (u32)context->length) {
-        goto loop;
-    }
-
-done:
     return cursor;
 }
 
@@ -181,32 +146,27 @@ done:
  */
 void battle_command_seek_time(u32 remaining)
 {
-    volatile u32 stack_gap[2];
     BattleCommandStream *context;
     BattleCommandStream *output_context;
     s32 consumed;
     u32 cursor;
     u32 amount;
 
-    context = COMMAND_STREAM;
+    context = g_battle_command_stream;
     consumed = 0;
     cursor = 0;
-    if ((u32)context->length == 0) {
-        goto done;
-    }
-    do {
+    while (cursor < (u32)context->length) {
         amount = context->commands[cursor + 2];
         if (amount >= remaining) {
-            goto done;
+            break;
         }
         remaining -= amount;
         consumed += amount;
-        cursor = func_801D96A0(cursor);
-        context = COMMAND_STREAM;
-    } while (cursor < (u32)context->length);
+        cursor = battle_command_next_offset(cursor);
+        context = g_battle_command_stream;
+    }
 
-done:
-    output_context = COMMAND_STREAM;
+    output_context = g_battle_command_stream;
     /* The two parts still add to the requested time even after the last record. */
     output_context->time = consumed + remaining;
     output_context->elapsed = remaining;
@@ -222,7 +182,7 @@ done:
  * The opcode selects the actor and payload words to store. Callers must leave room in the
  * stream.
  */
-static void func_0021CBC4(
+void func_0021CBC4(
     s32 command,
     s32 delay,
     void *actor,
@@ -233,7 +193,6 @@ static void func_0021CBC4(
     s32 payload4,
     s32 payload5)
 {
-    volatile u8 stack_pad[8];
     s32 *list_a_ptr;
     s32 *list_b_ptr;
     s32 *list_c_ptr;
@@ -259,64 +218,52 @@ static void func_0021CBC4(
 
     delay_rem = delay;
     stream_entries = g_battle_command_stream->commands;
-    if (command == 0x16) {
-        goto type_16_size;
+    switch (command) {
+    case 0x16:
+        /*
+         * For 0x16 reserve 8 + source count + twice the target count before delay padding. The
+         * three lists each end with 0xFF.
+         */
+        cmd_size = 5;
+        scan_ptr = (s32 *)payload1 + 1;
+        if (*(s32 *)payload1 != -1) {
+            do {
+                cmd_size += 1;
+            } while (*scan_ptr++ != -1);
+        }
+        cmd_size += 1;
+        list_b_size = 0;
+        scan_ptr = (s32 *)payload2 + 1;
+        if (*(s32 *)payload2 != -1) {
+            do {
+                list_b_size += 1;
+            } while (*scan_ptr++ != -1);
+        }
+        /* One extra byte per list terminates the targets and their parallel flags. */
+        list_b_size += 1;
+        cmd_size += list_b_size * 2;
+        break;
+    case 0x38:
+        /* Opcode 0x38 supplies its own total size, including the header and size byte. */
+        cmd_size = payload0;
+        break;
+    default:
+        cmd_size = D_801E5C70[command];
+        break;
     }
-    /* Opcode 0x38 supplies its own total size, including the header and size byte. */
-    cmd_size = payload0;
-    if (command == 0x38) {
-        goto size_done;
-    }
-    goto regular_size;
 
-type_16_size:
-    /*
-     * For 0x16 reserve 8 + source count + twice the target count before delay padding. The
-     * three lists each end with 0xFF.
-     */
-    cmd_size = 5;
-    scan_ptr = (s32 *)payload1 + 1;
-    if (*(s32 *)payload1 != -1) {
-        do {
-            cmd_size += 1;
-        } while (*scan_ptr++ != -1);
-    }
-    cmd_size += 1;
-    list_b_size = 0;
-    scan_ptr = (s32 *)payload2 + 1;
-    if (*(s32 *)payload2 != -1) {
-        do {
-            list_b_size += 1;
-        } while (*scan_ptr++ != -1);
-    }
-    /* One extra byte per list terminates the targets and their parallel flags. */
-    list_b_size += 1;
-    cmd_size += list_b_size * 2;
-    goto size_done;
-
-regular_size:
-    cmd_size = ((u8 *)0x801E5C70)[command];
-
-size_done:
     write_offset = 0;
-    if ((u32)g_battle_command_stream->length == 0) {
-        goto set_to_end;
+    while (write_offset < (u32)g_battle_command_stream->length) {
+        entry_ptr = (u8 *)(write_offset + (u32)stream_entries);
+        existing_delay = entry_ptr[2];
+        /* Consume equal delays too, preserving insertion order among simultaneous events. */
+        if (delay_rem < (s32)existing_delay) {
+            break;
+        }
+        delay_rem -= existing_delay;
+        write_offset = battle_command_next_offset(write_offset);
     }
-scan_delays:
-    entry_ptr = (u8 *)(write_offset + (u32)stream_entries);
-    existing_delay = entry_ptr[2];
-    /* Consume equal delays too, preserving insertion order among simultaneous events. */
-    if (delay_rem < (s32)existing_delay) {
-        goto check_cursor;
-    }
-    delay_rem -= existing_delay;
-    write_offset = func_801D96A0(write_offset);
-    if (write_offset < (u32)g_battle_command_stream->length) {
-        goto scan_delays;
-    }
-check_cursor:
     if (write_offset >= (u32)g_battle_command_stream->length) {
-set_to_end:
         write_offset = g_battle_command_stream->length;
     }
     /* Every complete 255 units costs three bytes. A gap of 510 leaves zero on the event. */
@@ -325,7 +272,7 @@ set_to_end:
         cmd_size += (delay_rem / 255) * 3;
     }
     insert_pos = stream_entries + write_offset;
-    func_001CD01C(
+    battle_copy_bytes_backward(
         insert_pos + cmd_size,
         insert_pos,
         (u32)g_battle_command_stream->length - write_offset);
@@ -522,7 +469,7 @@ set_to_end:
         break;
     default:
         /* An unsupported command stops here after reporting its ID. */
-        func_00093540((const char *)D_801E6AE0, command);
+        func_00023940(D_801E6AE0, command);
         for (;;) {
         }
     }
@@ -534,7 +481,7 @@ set_to_end:
     if (write_offset < (u32)g_battle_command_stream->length) {
         entry_ptr = (u8 *)(write_offset + (u32)stream_entries);
         if (*(volatile u8 *)(entry_ptr + 2) < delay_rem) {
-            func_00093540((const char *)D_801E6B08);
+            func_00023940(D_801E6B08);
             for (;;) {
             }
         }
@@ -547,49 +494,49 @@ set_to_end:
 /* Insert at time delay with a null actor and all payload words zero, as for 0x41. */
 void battle_command_insert_without_actor(int command, int delay)
 {
-    func_801D98F4(command, delay, 0, 0, 0, 0, 0, 0, 0);
+    func_0021CBC4(command, delay, 0, 0, 0, 0, 0, 0, 0);
 }
 
 /* Supply just the actor at time delay, as for 0x1C when spending an action. */
 void battle_command_insert_actor_only(int command, int delay, void *actor)
 {
-    func_801D98F4(command, delay, actor, 0, 0, 0, 0, 0, 0);
+    func_0021CBC4(command, delay, actor, 0, 0, 0, 0, 0, 0);
 }
 
 /* Supply one word at time delay. Group end 0x20 takes its group here and ignores actor. */
 void battle_command_insert_1_payload_word(int command, int delay, void *actor, int payload0)
 {
-    func_801D98F4(command, delay, actor, payload0, 0, 0, 0, 0, 0);
+    func_0021CBC4(command, delay, actor, payload0, 0, 0, 0, 0, 0);
 }
 
 /* Forward two words at time delay, for example the actor mask and selector of 0x1D. */
 void battle_command_insert_2_payload_words(int command, int delay, void *actor, int payload0, int payload1)
 {
-    func_801D98F4(command, delay, actor, payload0, payload1, 0, 0, 0, 0);
+    func_0021CBC4(command, delay, actor, payload0, payload1, 0, 0, 0, 0);
 }
 
 /* Forward three words at time delay. Healing 0x18 takes a mask and two amount bytes. */
 void battle_command_insert_3_payload_words(int command, int delay, void *actor, int payload0, int payload1, int payload2)
 {
-    func_801D98F4(command, delay, actor, payload0, payload1, payload2, 0, 0, 0);
+    func_0021CBC4(command, delay, actor, payload0, payload1, payload2, 0, 0, 0);
 }
 
 /* Forward four words at time delay. In 0x16 the mode precedes three list addresses. */
 void battle_command_insert_4_payload_words(int command, int delay, void *actor, int payload0, int payload1, int payload2, int payload3)
 {
-    func_801D98F4(command, delay, actor, payload0, payload1, payload2, payload3, 0, 0);
+    func_0021CBC4(command, delay, actor, payload0, payload1, payload2, payload3, 0, 0);
 }
 
 /* Forward five words at time delay with the sixth set to zero. The opcode sets the size. */
 void battle_command_insert_5_payload_words(int command, int delay, void *actor, int payload0, int payload1, int payload2, int payload3, int payload4)
 {
-    func_801D98F4(command, delay, actor, payload0, payload1, payload2, payload3, payload4, 0);
+    func_0021CBC4(command, delay, actor, payload0, payload1, payload2, payload3, payload4, 0);
 }
 
 /* Forward all six words at time delay, including the final extra byte for 0x1F. */
 void battle_command_insert_6_payload_words(int command, int delay, void *actor, int payload0, int payload1, int payload2, int payload3, int payload4, int payload5)
 {
-    func_801D98F4(command, delay, actor, payload0, payload1, payload2, payload3, payload4, payload5);
+    func_0021CBC4(command, delay, actor, payload0, payload1, payload2, payload3, payload4, payload5);
 }
 
 /* === Command removal === */
@@ -603,8 +550,6 @@ void func_0021D374(u32 offset)
     BattleCommandStream *context;
     BattleCommandStream *final_context;
     BattleCommandStream *initial_context;
-    BattleCommandStream *regular_context;
-    u8 *regular_record;
     u8 *record;
     u32 adjustment;
     u32 cursor;
@@ -618,28 +563,18 @@ void func_0021D374(u32 offset)
      * Save the tag at +1 within the record. The delay at +2 is left out of this adjustment.
      */
     adjustment = record[0x11];
-    if (type == 0x16) {
-        goto type_16;
+    switch (type) {
+    case 0x16:
+        size = record[0x13] + 4;
+        break;
+    case 0x38:
+        size = record[0x13];
+        break;
+    default:
+        size = D_801E5C70[g_battle_command_stream->commands[offset]];
+        break;
     }
-    if (type == 0x38) {
-        goto type_38;
-    }
-    goto regular;
 
-type_16:
-    size = record[0x13] + 4;
-    goto shift;
-
-type_38:
-    size = record[0x13];
-    goto shift;
-
-regular:
-    regular_context = g_battle_command_stream;
-    regular_record = (u8 *)regular_context + offset;
-    size = ((u8 *)0x801E5C70)[regular_record[0x10]];
-
-shift:
     context = g_battle_command_stream;
     cursor = offset;
     if (offset < (u32)context->length - size) {

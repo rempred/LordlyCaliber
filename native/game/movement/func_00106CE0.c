@@ -36,8 +36,8 @@ typedef struct CleanupObject {
 } CleanupObject;
 
 
-extern void *func_000016C4(void *allocation);
-extern void func_001C6C04(void *object);
+extern void *resource_free(void *allocation);
+extern void func_0011B344(void *object);
 
 extern f64 D_801EE090;
 
@@ -161,13 +161,13 @@ f32 func_00106E48(MapUnit *unit, f32 field08, f32 field10)
     return result + result;
 }
 
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u16 D_801F36D8[];
 
 void func_00106F34(MapUnit *unit)
 {
     s32 recordIndex;
-    u8 *map = *(u8 **)(D_800E7A90 + D_800E7A90[0x33] * 4);
+    u8 *map = *(u8 **)(g_scenario_resource_containers + g_scenario_resource_containers[0x33] * 4);
     u16 *row = (u16 *)((u32)D_801F36D8 + (unit->unit_kind << 6));
 
     /* Indexed record views keep GCC from rebasing the cursor to field 58.
@@ -200,13 +200,13 @@ void func_00106F34(MapUnit *unit)
     } while ((s32)((u8 *)unit + (recordIndex << 2)) < (s32)((u8 *)unit + 0x0C));
 }
 
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u16 D_801F36D8[];
 
 void func_001070F4(MapUnit *unit)
 {
     s32 recordIndex;
-    u8 *map = *(u8 **)(D_800E7A90 + D_800E7A90[0x33] * 4);
+    u8 *map = *(u8 **)(g_scenario_resource_containers + g_scenario_resource_containers[0x33] * 4);
     u16 *row = (u16 *)((u32)D_801F36D8 + (unit->unit_kind << 6));
 
     recordIndex = 3;
@@ -239,72 +239,72 @@ void func_001070F4(MapUnit *unit)
     } while (recordIndex < 4);
 }
 
-extern void *func_000016C4(void *allocation);
-extern void func_001C6C04(void *object);
+extern void *resource_free(void *allocation);
+extern void func_0011B344(void *object);
 
 void func_001072B8(void *object)
 {
     if (FIELD(object, CleanupResource *, 0xA0) != 0) {
         if (FIELD(object, CleanupResource *, 0xA0)->field_1C != 0) {
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_1C);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_1C);
             FIELD(object, CleanupResource *, 0xA0)->field_1C = 0;
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_20);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_20);
             FIELD(object, CleanupResource *, 0xA0)->field_20 = 0;
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_24);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_24);
             FIELD(object, CleanupResource *, 0xA0)->field_24 = 0;
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_30);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_30);
             FIELD(object, CleanupResource *, 0xA0)->field_30 = 0;
             if (FIELD(object, CleanupResource *, 0xA0)->field_3C != 0) {
-                func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_3C);
+                resource_free(FIELD(object, CleanupResource *, 0xA0)->field_3C);
                 FIELD(object, CleanupResource *, 0xA0)->field_3C = 0;
             }
         }
-        func_000016C4(FIELD(object, CleanupResource *, 0xA0));
+        resource_free(FIELD(object, CleanupResource *, 0xA0));
         FIELD(object, CleanupResource *, 0xA0) = 0;
     }
     if (FIELD(object, void *, 0x68) != 0) {
-        func_000016C4(FIELD(object, void *, 0x68));
+        resource_free(FIELD(object, void *, 0x68));
         FIELD(object, void *, 0x68) = 0;
     }
-    func_001C6C04(object);
+    func_0011B344(object);
     FIELD(object, s32, 0x88) = 0;
 }
 
-extern void *func_000016C4(void *allocation);
-extern void func_001C6C04(void *object);
+extern void *resource_free(void *allocation);
+extern void func_0011B344(void *object);
 
 void func_0010738C(CleanupObject *object)
 {
     if (object->field_A4 == 0) {
         if (object->field_A0 != 0) {
             if (object->field_A0->field_1C != 0) {
-                func_000016C4(object->field_A0->field_1C);
+                resource_free(object->field_A0->field_1C);
                 object->field_A0->field_1C = 0;
-                func_000016C4(object->field_A0->field_20);
+                resource_free(object->field_A0->field_20);
                 object->field_A0->field_20 = 0;
-                func_000016C4(object->field_A0->field_24);
+                resource_free(object->field_A0->field_24);
                 object->field_A0->field_24 = 0;
-                func_000016C4(object->field_A0->field_30);
+                resource_free(object->field_A0->field_30);
                 object->field_A0->field_30 = 0;
                 if (object->field_A0->field_3C != 0) {
-                    func_000016C4(object->field_A0->field_3C);
+                    resource_free(object->field_A0->field_3C);
                     object->field_A0->field_3C = 0;
                 }
             }
-            func_000016C4(object->field_A0);
+            resource_free(object->field_A0);
             object->field_A0 = 0;
         }
         if (object->field_68 != 0) {
-            func_000016C4(object->field_68);
+            resource_free(object->field_68);
             object->field_68 = 0;
         }
-        func_001C6C04(object);
+        func_0011B344(object);
         object->field_88 = 0;
     }
 }
 
-extern void *func_000016C4(void *allocation);
-extern void func_001C6C04(void *object);
+extern void *resource_free(void *allocation);
+extern void func_0011B344(void *object);
 
 void func_0010746C(void *object)
 {
@@ -315,31 +315,31 @@ void func_0010746C(void *object)
     FIELD(object, u32, 0x00) &= ~0x200u;
     if (FIELD(object, CleanupResource *, 0xA0) != 0) {
         if (FIELD(object, CleanupResource *, 0xA0)->field_1C != 0) {
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_1C);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_1C);
             FIELD(object, CleanupResource *, 0xA0)->field_1C = 0;
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_20);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_20);
             FIELD(object, CleanupResource *, 0xA0)->field_20 = 0;
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_24);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_24);
             FIELD(object, CleanupResource *, 0xA0)->field_24 = 0;
-            func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_30);
+            resource_free(FIELD(object, CleanupResource *, 0xA0)->field_30);
             FIELD(object, CleanupResource *, 0xA0)->field_30 = 0;
             if (FIELD(object, CleanupResource *, 0xA0)->field_3C != 0) {
-                func_000016C4(FIELD(object, CleanupResource *, 0xA0)->field_3C);
+                resource_free(FIELD(object, CleanupResource *, 0xA0)->field_3C);
                 FIELD(object, CleanupResource *, 0xA0)->field_3C = 0;
             }
         }
-        func_000016C4(FIELD(object, CleanupResource *, 0xA0));
+        resource_free(FIELD(object, CleanupResource *, 0xA0));
         FIELD(object, CleanupResource *, 0xA0) = 0;
     }
     if (FIELD(object, void *, 0x68) != 0) {
-        func_000016C4(FIELD(object, void *, 0x68));
+        resource_free(FIELD(object, void *, 0x68));
         FIELD(object, void *, 0x68) = 0;
     }
-    func_001C6C04(object);
+    func_0011B344(object);
     FIELD(object, s32, 0x88) = 0;
 }
 
-extern s32 D_801F367C;
+extern s32 g_map_unit_active_count;
 extern u8 D_8018F481;
 extern u8 D_801F0DE0[];
 
@@ -347,7 +347,7 @@ void func_0010756C(void)
 {
     s32 index;
 
-    for (index = 0; index < D_801F367C; index++) {
+    for (index = 0; index < g_map_unit_active_count; index++) {
         MapUnit *unit = g_map_unit_ptrs[index];
         u32 flags = unit->flags;
 
@@ -378,7 +378,7 @@ void func_0010756C(void)
 }
 
 extern f64 D_801EE098;
-extern f32 func_8009CFE0(f32 first, f32 second);
+extern f32 func_0002d3e0(f32 first, f32 second);
 
 void func_0010766C(MapUnit *unit)
 {
@@ -410,7 +410,7 @@ void func_0010766C(MapUnit *unit)
             {
             f32 first = unit->pos[2] - RECORD_FIELD(target, f32, 0x10);
             f32 second = RECORD_FIELD(target, f32, 0x08) - unit->pos[0];
-            f32 angle = (f32)((f64)func_8009CFE0(first, second) / D_801EE098);
+            f32 angle = (f32)((f64)func_0002d3e0(first, second) / D_801EE098);
 
             while (angle < 0.0f)
                 angle += 1.0f;

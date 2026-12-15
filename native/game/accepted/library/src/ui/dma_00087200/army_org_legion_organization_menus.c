@@ -73,6 +73,8 @@ typedef struct {
     s32 page_index;
 } LegionMenuView;
 
+static const u8 s_legion_menu_padding[8] = { 0 };
+
 extern u8 D_801939D4;
 extern u8 D_801939D5;
 extern u8 D_801939D6;
@@ -118,7 +120,6 @@ void army_org_transition_window_callback(u8 *window, ArmyOrgWindowCallback pendi
 void army_org_get_selection_panel_bounds(s16 *x, s16 *y, s16 *w, s16 *h);
 void army_org_close_window_by_id(s32 id);
 void army_org_mark_squad_members_in_legion(u8 squad);
-void bzero(void *p, s32 n);
 
 static void army_org_commit_legion(u16 legion);
 static u8 func_000da66c(void);
@@ -455,7 +456,7 @@ void army_org_update_legion_creation_menu(void)
 /* Copy the selected row in menu to preview row 10. This project passes the source first. */
 static inline void copy_legion(u8 *menu)
 {
-    memcpy(&LEGION(menu), &PREVIEW_LEGION(menu), sizeof(ArmyOrgLegion));
+    bcopy(&LEGION(menu), &PREVIEW_LEGION(menu), sizeof(ArmyOrgLegion));
 }
 
 /* Restore list input and step back one phase from the destination cursor. */
@@ -559,7 +560,7 @@ void army_org_update_legion_assignment_menu(void)
         MENU(list)->field_15A = MENU(saved)->field_13A;
         MENU(list)->field_154 = MENU(list)->field_158 = MENU(saved)->field_134;
         /* Start the preview from the full selected record, including count and capacity. */
-        memcpy(&LEGION(list), &PREVIEW_LEGION(list), sizeof(ArmyOrgLegion));
+        bcopy(&LEGION(list), &PREVIEW_LEGION(list), sizeof(ArmyOrgLegion));
         MENU(WORK)->field_136 = 36;
         func_000BA2C0(0, 3);
         display = WORK;
@@ -628,7 +629,7 @@ void army_org_update_legion_assignment_menu(void)
             u16 restored_top;
 
             /* Back copies the latest preview into the selected row and finalizes it before closing. */
-            memcpy(&PREVIEW_LEGION(WORK), &LEGION(WORK), sizeof(ArmyOrgLegion));
+            bcopy(&PREVIEW_LEGION(WORK), &LEGION(WORK), sizeof(ArmyOrgLegion));
             func_000da964(LEGION_ID(WORK));
             army_org_clear_squad_flags(0x80, 0);
             func_000da730();
@@ -1106,33 +1107,28 @@ static inline u8 update_preview(u8 *legion, u8 *menu)
 {
     u8 *preview, *slot;
     u8 squad, leader, invalid;
+
     preview = (u8 *)&PREVIEW_LEGION(menu);
-    memcpy(legion, preview, sizeof(ArmyOrgLegion));
+    bcopy(legion, preview, sizeof(ArmyOrgLegion));
     /* Offset the row by the selected slot, then SQUAD_SLOT adds the two header bytes. */
     slot = &preview[SLOT(WORK)];
     squad = SQUAD_SLOT(slot, 0);
     SQUAD_SLOT(slot, 0) = SQUAD_SLOT(preview, SAVED_SLOT(WORK));
     SQUAD_SLOT(preview, SAVED_SLOT(WORK)) = squad;
+
     leader = PREVIEW_LEGION(menu).squads[0];
     invalid = 0;
-    if (leader != ARMY_ORG_EMPTY_SLOT && (u8)army_org_squad_leader_has_legion_leadership(leader))
-        goto check_columns;
-    invalid = 1;
-    goto store_missing;
-check_columns:
-    /* A gap at 1 forbids an occupant at 3. The same dependency holds for 2 and 4. */
-    if (PREVIEW_LEGION(menu).squads[1] == ARMY_ORG_EMPTY_SLOT &&
-        PREVIEW_LEGION(menu).squads[3] != ARMY_ORG_EMPTY_SLOT)
-        goto add_missing;
-    {
-        u8 slot = PREVIEW_LEGION(menu).squads[2];
-        if (slot == ARMY_ORG_EMPTY_SLOT && PREVIEW_LEGION(menu).squads[4] != slot)
-            goto add_missing;
+    if (leader == ARMY_ORG_EMPTY_SLOT || !(u8)army_org_squad_leader_has_legion_leadership(leader)) {
+        invalid = 1;
+    } else {
+        /* A gap at 1 forbids an occupant at 3. The same dependency holds for 2 and 4. */
+        if ((PREVIEW_LEGION(menu).squads[1] == ARMY_ORG_EMPTY_SLOT &&
+             PREVIEW_LEGION(menu).squads[3] != ARMY_ORG_EMPTY_SLOT) ||
+            (PREVIEW_LEGION(menu).squads[2] == ARMY_ORG_EMPTY_SLOT &&
+             PREVIEW_LEGION(menu).squads[4] != ARMY_ORG_EMPTY_SLOT)) {
+            invalid++;
+        }
     }
-    goto store_missing;
-add_missing:
-    invalid += 1;
-store_missing:
     return invalid;
 }
 
@@ -1172,7 +1168,6 @@ void army_org_update_legion_slot_swap_menu(void)
     u8 inspect_id;
     u8 selected_squad;
     u8 previous_mode;
-    u8 middle_squad;
     u8 *highlight_row;
     u8 *legion_rows;
     u8 *legion;
@@ -1295,48 +1290,48 @@ void army_org_update_legion_slot_swap_menu(void)
             army_org_push_menu_state(next_menu, next_page, 0U);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto check_squad_cancel;
-        }
-        cursor = SLOT(WORK);
-        legion_rows = WORK + (LEGION_ID(WORK) * sizeof(ArmyOrgLegion));
-        /* At this row stride, +0x10D5 holds flags and +0x10D6 starts the five squad IDs. */
-        if ((legion_rows + cursor)[0x10D6] == ARMY_ORG_EMPTY_SLOT) {
-            army_org_play_sound_effect(7);
+        if (D_800E8100 & 0x8000) {
+            cursor = SLOT(WORK);
+            legion_rows = WORK + (LEGION_ID(WORK) * sizeof(ArmyOrgLegion));
+            /* At this row stride, +0x10D5 holds flags and +0x10D6 starts the five squad IDs. */
+            if ((legion_rows + cursor)[0x10D6] == ARMY_ORG_EMPTY_SLOT) {
+                army_org_play_sound_effect(7);
+                return;
+            }
+            if (legion_rows[0x10D5] & ARMY_ORG_FLAG_LOCKED) {
+                army_org_show_message(0x4005E);
+                return;
+            }
+            /* Check a protected commander both when leaving slot zero and when moving into it. */
+            if (cursor == 0 && army_org_squad_has_protected_leader(legion_rows[0x10D6])) {
+                army_org_show_message(0x40049);
+                return;
+            }
+            army_org_play_sound_effect(6);
+            {
+                u8 *menu = WORK;
+                current_legion = LEGION_ID(menu);
+                legion = (u8 *)&((ArmyOrgWorkspace *)menu)->legions[current_legion];
+                position = SLOT(menu);
+                /* Save the slot number for the exchange. Mark the squad itself at row offset 1. */
+                SAVED_SLOT(menu) = position;
+                selected_squad = SQUAD_SLOT(legion, position);
+            }
+            if (selected_squad != ARMY_ORG_EMPTY_SLOT) {
+                highlight = WORK + (selected_squad * sizeof(ArmyOrgSquad));
+                highlight[0x117D] |= 0x80;
+            }
+            window = army_org_find_window(0);
+            army_org_transition_window_callback(window, func_000A0DAC,
+                0x18, SH(window, 0x12), 0x9A, (s16)(WORD(window, 0x10) + 0x30));
+            army_org_open_animated_window(2U, 0xAU, army_org_draw_legion_slot_summary,
+                0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x44);
+            army_org_set_direction_cursor(0, 0, 0);
+            WORK[0xA2] = 1;
+            WORK[0x9A] = 1;
+            PHASE(WORK)++;
             return;
         }
-        if (legion_rows[0x10D5] & ARMY_ORG_FLAG_LOCKED) {
-            army_org_show_message(0x4005E);
-            return;
-        }
-        /* Check a protected commander both when leaving slot zero and when moving into it. */
-        if (cursor == 0 && army_org_squad_has_protected_leader(legion_rows[0x10D6])) {
-            army_org_show_message(0x40049);
-            return;
-        }
-        army_org_play_sound_effect(6);
-        {
-            u8 *menu = WORK;
-            current_legion = LEGION_ID(menu);
-            legion = (u8 *)&((ArmyOrgWorkspace *)menu)->legions[current_legion];
-            position = SLOT(menu);
-            /* Save the slot number for the exchange. Mark the squad itself at row offset 1. */
-            SAVED_SLOT(menu) = position;
-            selected_squad = SQUAD_SLOT(legion, position);
-        }
-        if (selected_squad != ARMY_ORG_EMPTY_SLOT) {
-            highlight = WORK + (selected_squad * sizeof(ArmyOrgSquad));
-            highlight[0x117D] |= 0x80;
-        }
-        window = army_org_find_window(0);
-        army_org_transition_window_callback(window, func_000A0DAC, 0x18, SH(window, 0x12), 0x9A, (s16)(WORD(window, 0x10) + 0x30));
-        army_org_open_animated_window(2U, 0xAU, army_org_draw_legion_slot_summary, 0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x44);
-        army_org_set_direction_cursor(0, 0, 0);
-        WORK[0xA2] = 1;
-        WORK[0x9A] = 1;
-        PHASE(WORK)++;
-        return;
-    check_squad_cancel:
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
             {
@@ -1369,105 +1364,83 @@ void army_org_update_legion_slot_swap_menu(void)
         changed = 0;
         current_legion = LEGION_ID(WORK);
         legion = (u8 *)&ARMY_ORG_WORKSPACE->legions[current_legion];
-        if (!(D_800E8100 & 0x8000)) {
-            goto check_swap_cancel;
-        }
-        target_slot = SLOT(WORK);
-        if (SAVED_SLOT(WORK) == target_slot) {
-            army_org_play_sound_effect(7);
-            goto refresh_preview;
-        }
-        if (target_slot == 0 && army_org_squad_has_protected_leader(ARMY_ORG_WORKSPACE->legions[current_legion].squads[0])) {
-            army_org_show_message(0x40049);
-            goto refresh_preview;
-        }
-        /* Rebuild the proposed layout from the active row for the confirmation checks. */
-        preview_menu = WORK;
-        preview = (u8 *)&PREVIEW_LEGION(preview_menu);
-        source_squad = SQUAD_SLOT(legion, SAVED_SLOT(preview_menu));
-        memcpy(legion, preview, sizeof(ArmyOrgLegion));
-        preview_slot = &preview[SLOT(WORK)];
-        swap_squad = SQUAD_SLOT(preview_slot, 0);
-        SQUAD_SLOT(preview_slot, 0) = SQUAD_SLOT(preview, SAVED_SLOT(WORK));
-        SQUAD_SLOT(preview, SAVED_SLOT(WORK)) = swap_squad;
-        /* Here leader is the squad ID in slot zero. Its own leader must qualify to command. */
-        leader = PREVIEW_LEGION(preview_menu).squads[0];
-        if (leader == ARMY_ORG_EMPTY_SLOT) {
-            army_org_show_message(0x40043);
-            goto refresh_preview;
-        }
-        if (!((u8)army_org_squad_leader_has_legion_leadership(leader))) {
-            army_org_show_message(0x4003A);
-            goto refresh_preview;
-        }
-        /* Repeat both support checks from update_preview so a failure can select its message. */
-        if (PREVIEW_LEGION(preview_menu).squads[1] == ARMY_ORG_EMPTY_SLOT &&
-            PREVIEW_LEGION(preview_menu).squads[3] != ARMY_ORG_EMPTY_SLOT) {
-            goto invalid_formation;
-        }
-        middle_squad = PREVIEW_LEGION(preview_menu).squads[2];
-        if (middle_squad == ARMY_ORG_EMPTY_SLOT &&
-            PREVIEW_LEGION(preview_menu).squads[4] != middle_squad) {
-        invalid_formation:
-            army_org_show_message(0x40008);
-            goto refresh_preview;
-        }
-        /* Byte 2 holds the proposed commander. Ask with 0x4001B if its capacity falls short. */
-        if ((army_org_count_squad_soldier_slots(preview[2]) + 1) < (s32)((ArmyOrgLegion *)legion)->count) {
-            PHASE(WORK)++;
-            army_org_show_message(0x4001B);
-            goto refresh_preview;
-        }
-        {
-            u8 *menu;
-            u8 *squad;
-            s32 member = source_squad;
-            if (member != ARMY_ORG_EMPTY_SLOT) {
-                menu = WORK;
-                squad = menu + member * sizeof(ArmyOrgSquad);
-                squad[0x117D] &= 0x7F;
+        if (D_800E8100 & 0x8000) {
+            target_slot = SLOT(WORK);
+            if (SAVED_SLOT(WORK) == target_slot) {
+                army_org_play_sound_effect(7);
+            } else if (target_slot == 0 &&
+                       army_org_squad_has_protected_leader(ARMY_ORG_WORKSPACE->legions[current_legion].squads[0])) {
+                army_org_show_message(0x40049);
+            } else {
+                /* Rebuild the proposed layout from the active row for the confirmation checks. */
+                preview_menu = WORK;
+                preview = (u8 *)&PREVIEW_LEGION(preview_menu);
+                source_squad = SQUAD_SLOT(legion, SAVED_SLOT(preview_menu));
+                bcopy(legion, preview, sizeof(ArmyOrgLegion));
+                preview_slot = &preview[SLOT(WORK)];
+                swap_squad = SQUAD_SLOT(preview_slot, 0);
+                SQUAD_SLOT(preview_slot, 0) = SQUAD_SLOT(preview, SAVED_SLOT(WORK));
+                SQUAD_SLOT(preview, SAVED_SLOT(WORK)) = swap_squad;
+
+                /* Here leader is the squad ID in slot zero. Its own leader must qualify to command. */
+                leader = PREVIEW_LEGION(preview_menu).squads[0];
+                if (leader == ARMY_ORG_EMPTY_SLOT) {
+                    army_org_show_message(0x40043);
+                } else if (!(u8)army_org_squad_leader_has_legion_leadership(leader)) {
+                    army_org_show_message(0x4003A);
+                } else if ((PREVIEW_LEGION(preview_menu).squads[1] == ARMY_ORG_EMPTY_SLOT &&
+                            PREVIEW_LEGION(preview_menu).squads[3] != ARMY_ORG_EMPTY_SLOT) ||
+                           (PREVIEW_LEGION(preview_menu).squads[2] == ARMY_ORG_EMPTY_SLOT &&
+                            PREVIEW_LEGION(preview_menu).squads[4] != ARMY_ORG_EMPTY_SLOT)) {
+                    /* Repeat both support checks from update_preview so a failure can select its message. */
+                    army_org_show_message(0x40008);
+                } else if (army_org_count_squad_soldier_slots(preview[2]) + 1 <
+                           (s32)((ArmyOrgLegion *)legion)->count) {
+                    /* Byte 2 holds the proposed commander. Ask with 0x4001B if its capacity falls short. */
+                    PHASE(WORK)++;
+                    army_org_show_message(0x4001B);
+                } else {
+                    if (source_squad != ARMY_ORG_EMPTY_SLOT) {
+                        ARMY_ORG_WORKSPACE->squads[source_squad].flags &= 0x7F;
+                    }
+                    if (SLOT(WORK) != SAVED_SLOT(WORK)) {
+                        army_org_play_sound_effect(0);
+                        /* Apply the two slot writes and derive capacity from the resulting commander. */
+                        legion_slot = legion + SLOT(WORK);
+                        displaced = SQUAD_SLOT(legion_slot, 0);
+                        SQUAD_SLOT(legion_slot, 0) = SQUAD_SLOT(legion, SAVED_SLOT(WORK));
+                        SQUAD_SLOT(legion, SAVED_SLOT(WORK)) = displaced;
+                        changed++;
+                        ((ArmyOrgLegion *)legion)->capacity =
+                            (s8)(army_org_count_squad_soldier_slots(((ArmyOrgLegion *)legion)->squads[0]) + 1);
+                        army_org_set_direction_cursor(0x20, 0xB4, 1);
+                        WORK[0x9A] = 0;
+                        PHASE(WORK)--;
+                    }
+                }
             }
+        } else if (D_800E8100 & 0x4000) {
+            army_org_play_sound_effect(1);
+            WORK[0x9A] = 0;
+            /* Back clears the source highlight and closes the comparison without exchanging slots. */
+            source_squad = SQUAD_SLOT(legion, SAVED_SLOT(WORK));
+            if (source_squad != ARMY_ORG_EMPTY_SLOT) {
+                cancel_row = WORK + (source_squad * sizeof(ArmyOrgSquad));
+                cancel_row[0x117D] &= 0x7F;
+            }
+            window = army_org_find_window(0);
+            army_org_get_selection_panel_bounds(&cancel_x, &cancel_y, &cancel_w, &cancel_h);
+            army_org_close_window_by_id(2);
+            army_org_transition_window_callback(window, army_org_draw_selection_summary,
+                cancel_x, cancel_y, cancel_w, cancel_h);
+            army_org_set_direction_cursor(0x20, 0xB4, 1);
+            WORK[0x9A] = 0;
+            PHASE(WORK)--;
+            army_org_push_menu_state(10, 0, 0);
+        } else {
+            army_org_move_legion_slot_cursor(current_legion);
         }
-        if (SLOT(WORK) == SAVED_SLOT(WORK)) {
-            goto refresh_preview;
-        }
-        army_org_play_sound_effect(0);
-        /* Apply the two slot writes and derive capacity from the resulting commander. */
-        legion_slot = legion + SLOT(WORK);
-        displaced = SQUAD_SLOT(legion_slot, 0);
-        SQUAD_SLOT(legion_slot, 0) = SQUAD_SLOT(legion, SAVED_SLOT(WORK));
-        SQUAD_SLOT(legion, SAVED_SLOT(WORK)) = displaced;
-        changed++;
-        ((ArmyOrgLegion *)legion)->capacity =
-            (s8)(army_org_count_squad_soldier_slots(((ArmyOrgLegion *)legion)->squads[0]) + 1);
-        army_org_set_direction_cursor(0x20, 0xB4, 1);
-        WORK[0x9A] = 0;
-        PHASE(WORK)--;
-        goto refresh_preview;
-    check_swap_cancel:
-        if (!(D_800E8100 & 0x4000)) {
-            goto move_swap_cursor;
-        }
-        army_org_play_sound_effect(1);
-        WORK[0x9A] = 0;
-        /* Back clears the source highlight and closes the comparison without exchanging slots. */
-        source_squad = SQUAD_SLOT(legion, SAVED_SLOT(WORK));
-        if (source_squad != ARMY_ORG_EMPTY_SLOT) {
-            cancel_row = WORK + (source_squad * sizeof(ArmyOrgSquad));
-            cancel_row[0x117D] &= 0x7F;
-        }
-        window = army_org_find_window(0);
-        army_org_get_selection_panel_bounds(&cancel_x, &cancel_y, &cancel_w, &cancel_h);
-        army_org_close_window_by_id(2);
-        army_org_transition_window_callback(window, army_org_draw_selection_summary, cancel_x, cancel_y, cancel_w, cancel_h);
-        army_org_set_direction_cursor(0x20, 0xB4, 1);
-        WORK[0x9A] = 0;
-        PHASE(WORK)--;
-        army_org_push_menu_state(10, 0, 0);
-        goto refresh_preview;
-    move_swap_cursor:
-        army_org_move_legion_slot_cursor(current_legion);
-    refresh_preview:
+
         status_menu = WORK;
         if (PHASE(status_menu) == 6) {
             /* While choosing a destination, +0xA2 mirrors the structural preview failure. */
@@ -1480,45 +1453,45 @@ void army_org_update_legion_slot_swap_menu(void)
         window = army_org_find_window(0);
         army_org_get_selection_panel_bounds(&finish_x, &finish_y, &finish_w, &finish_h);
         army_org_close_window_by_id(2);
-        army_org_transition_window_callback(window, army_org_draw_selection_summary, finish_x, finish_y, finish_w, finish_h);
+        army_org_transition_window_callback(window, army_org_draw_selection_summary,
+            finish_x, finish_y, finish_w, finish_h);
         next_menu = 0xA;
         next_page = 0;
         army_org_push_menu_state(next_menu, next_page, 0U);
         return;
     case 7:
         /* Declining the reduction returns to destination selection with the source still saved. */
-        if (WORK[0x9B] != 0) {
-            goto previous_phase;
+        if (WORK[0x9B] == 0) {
+            legion = WORK + ((LEGION_ID(WORK) * sizeof(ArmyOrgLegion)) +
+                             ARMY_ORG_OFFSETOF(ArmyOrgWorkspace, legions));
+            source_squad = SQUAD_SLOT(legion, SAVED_SLOT(WORK));
+            destination_squad = SQUAD_SLOT(legion, SLOT(WORK));
+            old_squad = source_squad;
+            if (old_squad != ARMY_ORG_EMPTY_SLOT) {
+                commit_row = WORK + (old_squad * sizeof(ArmyOrgSquad));
+                commit_row[0x117D] &= 0x7F;
+            }
+            SQUAD_SLOT(legion, SLOT(WORK)) = source_squad;
+            SQUAD_SLOT(legion, SAVED_SLOT(WORK)) = destination_squad;
+            /*
+             * This first capacity uses the old destination. The trim helper
+             * recomputes it from the actual new slot zero before dropping squads.
+             * Refresh both derived bytes after any removals.
+             */
+            ((ArmyOrgLegion *)legion)->capacity = (s8)(army_org_count_squad_soldier_slots(destination_squad) + 1);
+            army_org_trim_legion_to_commander_capacity(legion);
+            ((ArmyOrgLegion *)legion)->field_0B = army_org_calc_legion_field_0b(LEGION_ID(WORK));
+            ((ArmyOrgLegion *)legion)->field_0A = func_000bd26c(LEGION_ID(WORK));
+            window = army_org_find_window(0);
+            army_org_get_selection_panel_bounds(&confirm_x, &confirm_y, &confirm_w, &confirm_h);
+            army_org_close_window_by_id(2);
+            army_org_transition_window_callback(window, army_org_draw_selection_summary,
+                confirm_x, confirm_y, confirm_w, confirm_h);
+            WORK[0x609] = 3;
+            PHASE(WORK) -= 2;
+            army_org_push_menu_state(10, 0, 0);
+            return;
         }
-        legion = WORK + ((LEGION_ID(WORK) * sizeof(ArmyOrgLegion)) +
-                         ARMY_ORG_OFFSETOF(ArmyOrgWorkspace, legions));
-        source_squad = SQUAD_SLOT(legion, SAVED_SLOT(WORK));
-        destination_squad = SQUAD_SLOT(legion, SLOT(WORK));
-        old_squad = source_squad;
-        if (old_squad != ARMY_ORG_EMPTY_SLOT) {
-            commit_row = WORK + (old_squad * sizeof(ArmyOrgSquad));
-            commit_row[0x117D] &= 0x7F;
-        }
-        SQUAD_SLOT(legion, SLOT(WORK)) = source_squad;
-        SQUAD_SLOT(legion, SAVED_SLOT(WORK)) = destination_squad;
-        /*
-         * This first capacity uses the old destination. The trim helper
-         * recomputes it from the actual new slot zero before dropping squads.
-         * Refresh both derived bytes after any removals.
-         */
-        ((ArmyOrgLegion *)legion)->capacity = (s8)(army_org_count_squad_soldier_slots(destination_squad) + 1);
-        army_org_trim_legion_to_commander_capacity(legion);
-        ((ArmyOrgLegion *)legion)->field_0B = army_org_calc_legion_field_0b(LEGION_ID(WORK));
-        ((ArmyOrgLegion *)legion)->field_0A = func_000bd26c(LEGION_ID(WORK));
-        window = army_org_find_window(0);
-        army_org_get_selection_panel_bounds(&confirm_x, &confirm_y, &confirm_w, &confirm_h);
-        army_org_close_window_by_id(2);
-        army_org_transition_window_callback(window, army_org_draw_selection_summary, confirm_x, confirm_y, confirm_w, confirm_h);
-        WORK[0x609] = 3;
-        PHASE(WORK) -= 2;
-        army_org_push_menu_state(10, 0, 0);
-        return;
-    previous_phase:
         PHASE(WORK) = phase - 1;
         return;
     case 99:

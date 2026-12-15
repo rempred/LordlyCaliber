@@ -3,20 +3,20 @@
 #include "common/audio_filter.h"
 
 extern L4Synth *alGlobals;
-extern void *alHeapDBAlloc(void *, int, void *, int, int);
-extern void alSaveNew(L4Save *);
-extern void alAuxBusNew(L4Bus *, L4Filter **, int);
-extern void alMainBusNew(L4Bus *, L4Filter **, int);
-extern void *alSynAllocFX(L4Synth *, short, void *, void *);
-extern int alMainBusParam(L4Bus *, int, L4Filter *);
-extern void alLoadNew(L4Load *, L4DmaConstructor, void *);
-extern void alLoadParam(void *, int, void *);
-extern void alResampleNew(L4Resample *, void *);
-extern int alResampleParam(L4Filter *, int, void *);
-extern void alEnvmixerNew(L4Envelope *, void *);
-extern int alEnvmixerParam(void *, int, void *);
-extern int alAuxBusParam(L4Bus *, int, L4Filter *);
-extern int alSaveParam(L4Save *, int, void *);
+extern void *bump_alloc(void *, int, void *, int, int);
+extern void func_0001d1d8(L4Save *);
+extern void func_0001d120(L4Bus *, L4Filter **, int);
+extern void func_0001d17c(L4Bus *, L4Filter **, int);
+extern void *func_00020370(L4Synth *, short, void *, void *);
+extern int func_0001ec50(L4Bus *, int, L4Filter *);
+extern void func_0001cfe4(L4Load *, L4DmaConstructor, void *);
+extern void func_0001da00(void *, int, void *);
+extern void func_0001d094(L4Resample *, void *);
+extern int func_0001ee6c(L4Filter *, int, void *);
+extern void func_0001cf2c(L4Envelope *, void *);
+extern int func_0001e340(void *, int, void *);
+extern int func_0001de0c(L4Bus *, int, L4Filter *);
+extern int func_0001fb78(L4Save *, int, void *);
 int func_00020308(L4Synth *, L4Client **);
 int func_00020274(L4Synth *, int);
 void func_000201e0(L4Synth *);
@@ -36,43 +36,43 @@ void func_0001fd20(L4Synth *s, L4Config *config)
     s->outputRate = config->outputRate;
     s->maxBlock = 160;
     s->dmaConstructor = config->dmaConstructor;
-    save = alHeapDBAlloc(0, 0, heap, 1, 28);
-    alSaveNew(save);
+    save = bump_alloc(0, 0, heap, 1, 28);
+    func_0001d1d8(save);
     s->save = save;
-    s->slots = alHeapDBAlloc(0, 0, heap, 1, 76);
+    s->slots = bump_alloc(0, 0, heap, 1, 76);
     s->field40 = 1;
-    alAuxBusNew(&s->slots->bus, alHeapDBAlloc(0, 0, heap, config->maxVoices, 4), config->maxVoices);
-    s->mainBus = alHeapDBAlloc(0, 0, heap, 1, 32);
-    alMainBusNew(s->mainBus, alHeapDBAlloc(0, 0, heap, config->maxVoices, 4), config->maxVoices);
+    func_0001d120(&s->slots->bus, bump_alloc(0, 0, heap, config->maxVoices, 4), config->maxVoices);
+    s->mainBus = bump_alloc(0, 0, heap, 1, 32);
+    func_0001d17c(s->mainBus, bump_alloc(0, 0, heap, config->maxVoices, 4), config->maxVoices);
     if (config->fxType)
-        alSynAllocFX(s, 0, config, heap);
+        func_00020370(s, 0, config, heap);
     else
-        alMainBusParam(s->mainBus, 2, &s->slots->bus.filter);
+        func_0001ec50(s->mainBus, 2, &s->slots->bus.filter);
     s->freeVoices.next = 0;
     s->freeVoices.prev = 0;
     s->lameVoices.next = 0;
     s->lameVoices.prev = 0;
     s->allocatedVoices.next = 0;
     s->allocatedVoices.prev = 0;
-    voices = alHeapDBAlloc(0, 0, heap, config->maxVoices, sizeof(L4Voice));
+    voices = bump_alloc(0, 0, heap, config->maxVoices, sizeof(L4Voice));
     for (i = 0; i < config->maxVoices; i++) {
         L4Voice *voice = &voices[i];
         L4Load *load = &voice->load;
         L4Resample *resample = &voice->resample;
         L4Envelope *env = &voice->env;
-        alLink(&voice->link, &s->freeVoices);
+        list_insert_head(&voice->link, &s->freeVoices);
         voice->field08 = 0;
-        alLoadNew(load, (L4DmaConstructor)s->dmaConstructor, heap);
-        alLoadParam(load, 1, 0);
-        alResampleNew(resample, heap);
-        alResampleParam(&resample->filter, 1, &load->filter);
-        alEnvmixerNew(env, heap);
-        alEnvmixerParam(env, 1, &resample->filter);
-        alAuxBusParam(&s->slots->bus, 2, &env->filter);
+        func_0001cfe4(load, (L4DmaConstructor)s->dmaConstructor, heap);
+        func_0001da00(load, 1, 0);
+        func_0001d094(resample, heap);
+        func_0001ee6c(&resample->filter, 1, &load->filter);
+        func_0001cf2c(env, heap);
+        func_0001e340(env, 1, &resample->filter);
+        func_0001de0c(&s->slots->bus, 2, &env->filter);
         voice->filter = &env->filter;
     }
-    alSaveParam(save, 1, &s->mainBus->filter);
-    params = alHeapDBAlloc(0, 0, heap, config->maxParams, sizeof(L4Param));
+    func_0001fb78(save, 1, &s->mainBus->filter);
+    params = bump_alloc(0, 0, heap, config->maxParams, sizeof(L4Param));
     s->freeParams = 0;
     for (i = 0; i < config->maxParams; i++) {
         params[i].next = s->freeParams;
@@ -146,15 +146,15 @@ void func_000201e0(L4Synth *s)
 {
     L4Link *voice;
     while ((voice = s->lameVoices.next) != 0) {
-        alUnlink(voice);
-        alLink(voice, &s->freeVoices);
+        list_unlink(voice);
+        list_insert_head(voice, &s->freeVoices);
     }
 }
 
 void func_00020234(L4Synth *s, L4Voice *voice)
 {
-    alUnlink(&voice->link);
-    alLink(&voice->link, &s->lameVoices);
+    list_unlink(&voice->link);
+    list_insert_head(&voice->link, &s->lameVoices);
 }
 
 int func_00020274(L4Synth *s, int usecs)

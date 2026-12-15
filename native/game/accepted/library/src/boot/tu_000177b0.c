@@ -7,7 +7,7 @@ typedef struct {
 extern const double D_800AE5A0;
 
 Acmd *func_00017090(N_PVoice *voice, s16 *offset, s32 samples, Acmd *commands);
-u32 osVirtualToPhysical(void *address);
+u32 os_virtual_to_physical(void *address);
 void func_000174d8(void *filter, s32 paramID, void *param);
 
 Acmd *func_000177b0(N_PVoice *voice, s16 *output, Acmd *commands)
@@ -34,7 +34,7 @@ Acmd *func_000177b0(N_PVoice *voice, s16 *output, Acmd *commands)
         commands = func_00017090(voice, &offset, samples, commands);
         encoded_pitch = (u16)(s32)(voice->rs_ratio * 32768.0f);
         packet = commands++;
-        packet->w0 = 0x05000000 | (osVirtualToPhysical(voice->rs_state) & 0xFFFFFF);
+        packet->w0 = 0x05000000 | (os_virtual_to_physical(voice->rs_state) & 0xFFFFFF);
         packet->w1 = ((u32)voice->rs_first << 30) | ((u32)encoded_pitch << 14) | ((offset & 0xFFF) << 2);
         voice->rs_first = 0;
     }

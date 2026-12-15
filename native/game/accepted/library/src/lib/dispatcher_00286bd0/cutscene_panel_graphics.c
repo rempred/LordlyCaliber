@@ -27,7 +27,7 @@ typedef struct {
     u8 *palette;
 } PanelTextures;
 
-u8 *D_80227A18(s32 id, s32 n);
+void *cutscene_load_archive_entry(s32 id, s32 n);
 u8 func_00042c30(void);
 void cutscene_panel_emit_setup_list(void);
 
@@ -35,7 +35,7 @@ void cutscene_panel_emit_setup_list(void);
 
 /* Return archive entry 8 and store the address of its palette in payload_end. */
 u8 *cutscene_panel_load_resource(u8 **payload_end) {
-    u8 *resource = D_80227A18(0x18855FE, 8);
+    u8 *resource = cutscene_load_archive_entry(0x18855FE, 8);
     TitleImageHeader *image = (TitleImageHeader *)resource;
     /* The pixel array starts eight bytes into the resource. Row padding counts toward its size. */
     *payload_end = image->pixels + (u32)cutscene_image_row_bytes(image->field03, image->width) * image->height;

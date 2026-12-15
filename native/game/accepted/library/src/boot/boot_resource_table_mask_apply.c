@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/types.h"
 
 typedef struct {
@@ -19,7 +20,6 @@ extern u8 D_80243DB0[];
 extern void os_inval_icache(void *start, s32 bytes);
 extern void os_inval_dcache(void *start, s32 bytes);
 extern void func_0002de50(u32 source, u8 *destination, u32 bytes);
-extern void func_00023780(void *start, u32 bytes);
 extern s32 resource_arena_register(u32 start, u32 bytes);
 static u32 func_00006830(u32 mask);
 
@@ -39,13 +39,13 @@ void func_000065E4(u32 mask)
                          D_800A83C0[id].field_24 - D_800A83C0[id].field_20);
             func_0002de50(D_800A83C0[id].field_08, (u8 *)D_800A83C0[id].field_00,
                          D_800A83C0[id].field_0C - D_800A83C0[id].field_08);
-            func_00023780((void *)D_800A83C0[id].field_10,
+            bzero((void *)D_800A83C0[id].field_10,
                          D_800A83C0[id].field_14 - D_800A83C0[id].field_10);
         }
     }
 }
 
-static void func_00006724(u32 mask)
+void func_00006724(u32 mask)
 {
     u8 group;
     u8 i;

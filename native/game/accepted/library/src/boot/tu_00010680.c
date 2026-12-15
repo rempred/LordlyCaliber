@@ -28,7 +28,7 @@ u32 char_to_glyph_index(u8 letter);
 
 void set_dl_cursor(int value)
 {
-    *(int *)0x800B17B0 = value;
+    D_800B17B0 = (Gfx **)value;
 }
 
 void text_render_begin(void)

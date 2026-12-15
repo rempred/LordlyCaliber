@@ -12,7 +12,6 @@ typedef struct {
 } Rec149;
 
 Rec149 *func_0014A7D8(u8 kind, s32 key);
-Rec149 *D_801F95F8(u8 kind, s32 key);
 extern void (*D_801FD1E4[])(Rec149 *entry);
 void func_00149DB0(Rec149 *entry);
 void func_00149A80(Rec149 *entry);

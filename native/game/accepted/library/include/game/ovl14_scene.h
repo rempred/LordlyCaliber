@@ -16,11 +16,4 @@ int func_00282F58(void);
 void func_0029DA44(int unused);
 void battle_scene_reset_actor_actions(int unused);
 
-/* Existing linked spellings for the same slot callbacks. */
-void resource_80225A1C(int slot);
-void resource_802260F0(int slot);
-void D_80226190(int slot);
-void D_802263C4(int slot);
-void D_802267DC(int slot);
-
 #endif

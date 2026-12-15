@@ -128,14 +128,13 @@ void func_0004a150(u16 id, s32 x0, s32 y0, s32 x1, s32 y1);
 Panel *panel_find_by_id(u16 id);
 Panel *func_0005526c(u16 id);
 Panel *panel_list_get_tail(void);
-void panel_destroy(Panel *panel);
+void panel_destroy(Panel *n);
 void func_00052484(Panel *panel, s32 index);
 void func_000535d0(void *window, u8 firstRow, u8 visibleRows, u8 lastRow,
                    s32 x, s32 top, s32 bottom);
 void panel_list_draw(void);
 void func_0005a0f4(void);
 void panel_set_rect_vertices(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
-void D_80180B1C(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
 
 void cutscene_panel_open(s32 slot, s32 preset);
 void cutscene_panel_free_slot(s32 slot);

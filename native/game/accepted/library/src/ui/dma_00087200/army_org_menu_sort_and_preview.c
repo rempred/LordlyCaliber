@@ -31,6 +31,12 @@ typedef struct SortName {
     u8 key;
 } SortName;
 
+/* Both banks store the sorting key in the last byte of each eight-byte label. */
+typedef struct {
+    SortName *equipment;
+    SortName *items;
+} SortNames;
+
 typedef struct {
     u8 reserved_00[0x20];
     u16 *palette_20, *palette_24, *palette_28;
@@ -45,6 +51,8 @@ typedef struct {
     u8 flags;
     u8 reserved_A1[0x5E9 - 0xA1];
     u8 class_id;
+    u8 reserved_5EA[0x1E24 - 0x5EA];
+    SortNames *sort_names;
 } MenuAssets;
 
 #define MENU_ASSETS ((MenuAssets *)g_army_org_workspace)
@@ -52,10 +60,11 @@ typedef struct {
 typedef float f32;
 
 extern u8 D_800E9C0A[];
+extern const ItemRecord D_8018E6CC[];
 extern s32 D_801939DC[];
 extern u8 g_character_roster_order[];
 
-u8 *D_801CC464(void);
+u8 *army_org_find_last_occupied_window(void);
 u8 class_get_leadership(s32 primary, s32 secondary);
 void army_org_get_character_class_ids(s32 table, s32 character, u8 *primary, u8 *secondary);
 u16 army_org_calc_preview_physical_defense(u8 table_mode, u8 character);
@@ -64,8 +73,6 @@ s32 army_org_calc_member_row_attack_total(ArmyOrgSquad *squad, u8 member, u8 row
 void *resource_free(void *resource);
 u16 army_org_count_soldiers_from_hp(u8 member);
 
-/* At 0x1E24, table 0 supplies equipment keys and table 1 item keys. Each key is byte 7. */
-#define SORT_NAMES (*(SortName ***)(g_army_org_workspace + 0x1E24))
 /* Soldier previews use classes (1, 1), no weapon and a count derived from group HP. */
 #define READ_SOLDIER_PREVIEW(member_id, out_secondary, out_primary, out_weapon, out_count,   \
                              out_status)                                                     \
@@ -86,7 +93,7 @@ u16 army_org_count_soldiers_from_hp(u8 member);
 s32 army_org_check_menu_input_mask_0x10(void) {
     s32 pressed = 0;
     if (D_800E9C0A[0xE] == 0) {
-        ArmyOrgWindow *window = (ArmyOrgWindow *)D_801CC464();
+        ArmyOrgWindow *window = (ArmyOrgWindow *)army_org_find_last_occupied_window();
         if ((window == 0 || window->type == 0) &&
             (D_800E79B0 & 0x10) && !(MENU_ASSETS->flags & 0x80)) {
             pressed = 1;
@@ -99,7 +106,7 @@ s32 army_org_check_menu_input_mask_0x10(void) {
 s32 army_org_check_menu_input_mask_0x2020(void) {
     s32 pressed = 0;
     if (D_800E9C0A[0xD] == 0) {
-        ArmyOrgWindow *window = (ArmyOrgWindow *)D_801CC464();
+        ArmyOrgWindow *window = (ArmyOrgWindow *)army_org_find_last_occupied_window();
         if ((window == 0 || window->type == 0) &&
             (D_800E79B0 & 0x2020) && !(MENU_ASSETS->flags & 0x80)) {
             pressed = 1;
@@ -225,7 +232,7 @@ s32 army_org_get_selection_message(u8 selection)
         if (equipment) {
             D_801939DC[0] = equipment;
             /* This is the listed price. The sale menu shifts it right by two per item. */
-            D_801939DC[1] = ITEM_TABLE[equipment].price;
+            D_801939DC[1] = ((ItemRecord *)D_8018E6CC)[equipment].price;
             result = 0x15002F;
         } else {
             result = 0x150026;
@@ -273,7 +280,7 @@ s32 army_org_get_selection_message(u8 selection)
         D_801939DC[0] = equipment;
         D_801939DC[1] = equipment_get_price(equipment);
         /* Equipment flag 0x80 selects the third argument independently of price. */
-        D_801939DC[2] = g_equipment_table[equipment].flags & 0x80 ? 0x6D : 0x6C;
+        D_801939DC[2] = ((EquipmentRecord *)g_equipment_table)[equipment].flags & 0x80 ? 0x6D : 0x6C;
         result = 0x150042;
         break;
     case 28:
@@ -637,7 +644,8 @@ void army_org_sort_inventory_entries(void)
                         break;
                     case 5:
                     default:
-                        comparison = SORT_NAMES[0][second_id].key - SORT_NAMES[0][first_id].key;
+                        comparison = MENU_ASSETS->sort_names->equipment[second_id].key -
+                                     MENU_ASSETS->sort_names->equipment[first_id].key;
                         break;
                     }
                     key++;
@@ -648,12 +656,12 @@ void army_org_sort_inventory_entries(void)
                 if (comparison < 0) {
                     InventoryEntry swap;
                     /*
-                     * This project's memcpy takes the source first. Swap the ID
+                     * This project's bcopy takes the source first. Swap the ID
                      * and both counts together, leaving the list indices fixed.
                      */
-                    memcpy(&g_equipment_inventory[first_index], &swap, sizeof(swap));
-                    memcpy(&g_equipment_inventory[second_index], &g_equipment_inventory[first_index], sizeof(swap));
-                    memcpy(&swap, &g_equipment_inventory[second_index], sizeof(swap));
+                    bcopy(&g_equipment_inventory[first_index], &swap, sizeof(swap));
+                    bcopy(&g_equipment_inventory[second_index], &g_equipment_inventory[first_index], sizeof(swap));
+                    bcopy(&swap, &g_equipment_inventory[second_index], sizeof(swap));
                     first_id = second_id;
                 }
             }
@@ -672,7 +680,7 @@ void army_org_sort_inventory_entries(void)
                     switch (sort_key) {
                     case 0:
                         /* Item key 0 uses the byte at +4 in ItemRecord. */
-                        comparison = ITEM_TABLE[second_id].field_04[0] - ITEM_TABLE[first_id].field_04[0];
+                        comparison = D_8018E6CC[second_id].field_04[0] - D_8018E6CC[first_id].field_04[0];
                         break;
                     case 1:
                     case 2:
@@ -688,12 +696,13 @@ void army_org_sort_inventory_entries(void)
                         comparison = g_item_inventory[second_index].field03 - g_item_inventory[first_index].field03;
                         break;
                     case 4:
-                        comparison = ITEM_TABLE[second_id].price - ITEM_TABLE[first_id].price;
+                        comparison = D_8018E6CC[second_id].price - D_8018E6CC[first_id].price;
                         break;
                     case 5:
                     default:
                         /* Use the item name key from table 1 instead of equipment table 0. */
-                        comparison = SORT_NAMES[1][second_id].key - SORT_NAMES[1][first_id].key;
+                        comparison = MENU_ASSETS->sort_names->items[second_id].key -
+                                     MENU_ASSETS->sort_names->items[first_id].key;
                         break;
                     }
                     key++;
@@ -703,9 +712,9 @@ void army_org_sort_inventory_entries(void)
                 }
                 if (comparison < 0) {
                     ScenarioInventory swap;
-                    memcpy(&g_item_inventory[first_index], &swap, sizeof(swap));
-                    memcpy(&g_item_inventory[second_index], &g_item_inventory[first_index], sizeof(swap));
-                    memcpy(&swap, &g_item_inventory[second_index], sizeof(swap));
+                    bcopy(&g_item_inventory[first_index], &swap, sizeof(swap));
+                    bcopy(&g_item_inventory[second_index], &g_item_inventory[first_index], sizeof(swap));
+                    bcopy(&swap, &g_item_inventory[second_index], sizeof(swap));
                     first_id = second_id;
                 }
             }
@@ -735,7 +744,7 @@ void army_org_load_class_sprite(s32 resource_index, s32 grayscale)
         ((MenuAssets *)early_data)->resources[active_index] = 0;
     }
 
-    resource = class_load_sprite(resource_index & 0xFF, *(u8 *)0x801939D3, &loaded_pixels);
+    resource = class_load_sprite(resource_index & 0xFF, D_801939D3, &loaded_pixels);
     data = g_army_org_workspace;
     active_index = ((ArmyOrgSpritePreview *)data)->active;
     ((MenuAssets *)data)->resources[active_index] = resource;

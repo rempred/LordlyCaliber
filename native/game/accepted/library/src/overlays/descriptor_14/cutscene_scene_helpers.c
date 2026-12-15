@@ -7,8 +7,10 @@
  * For a panel edit, keep the slot number separate from the content key.
  * For a fade, supply a positive signed halfword duration and byte colors.
  * The fade slot in cutscene_scene_slots.c owns interpolation and release.
- * Its SceneFade view names the color and alpha bytes used below.
+ * CutsceneFadeState holds the color and alpha bytes used below.
  */
+#include "common/bcopy.h"
+#include "game/cutscene_launch_buffers.h"
 #include "common/ob64_runtime_strings.h"
 #include "game/actor_queries.h"
 #include "game/battle_clash.h"
@@ -20,61 +22,72 @@
 #include "game/cutscene_panels.h"
 #include "game/cutscene_scene.h"
 
-extern u8 D_8022A921[][2];
-void memset_00023780(void *buffer, int bytes);
+extern u8 D_8018FC19;
+extern u8 D_8022A980;
 
-/* Offsets +4 through +6 are RGB. Bytes +8, +9 and +0x0A are current, target and start alpha. */
-typedef struct {
-    s16 remaining;
-    s16 duration;
-    u8 field_04;
-    u8 field_05;
-    u8 field_06;
-    u8 state;
-    u8 field_08;
-    u8 field_09;
-    u8 field_0A;
-    u8 field_0B;
-} CutsceneFadeState;
-
-extern CharacterRecord D_80195560_copy[];
-extern CharacterRecord56 D_80193BC0_copy[];
 extern char *g_unique_character_names[];
-extern CutsceneFadeState *g_cutscene_fade_state;
 extern ResourceArchiveTemplate D_8022ABA8;
 extern s8 D_8022AC00[];
 
+static const s8 D_8022A800[20] = ", the Astral Knight";
+static const s8 D_8022A814[12] = " the Beast";
+static const s8 s_suffix_8022A820[12] = " the Beast";
+static const s8 s_suffix_8022A82C[16] = " the Steadfast";
+static const s8 D_8022A83C[16] = " the Valiant";
+static const s8 D_8022A84C[16] = " of the Wind";
+static const s8 D_8022A85C[4] = "";
+static const s8 D_8022A860[4] = "";
+static const s8 D_8022A864[16] = " the Warlock";
+static const s8 D_8022A874[4] = "";
+static const s8 D_8022A878[20] = " the Iron Hammer";
+static const s8 D_8022A88C[4] = "";
+static const s8 D_8022A890[4] = "";
+static const s8 D_8022A894[20] = " the Disillusioned";
+
+extern s8 D_8022ABB8[];
+
 /*
- * Rows correspond by index to the two byte class entries in D_8022A921.
+ * Rows correspond by index to the two byte class entries in table_002868F0.
  * Keep the 0xFF terminator in that table and a suffix for each usable row.
  */
-static s8 *name_suffixes[] = {
-    (s8 *)0x8022ABB8, (s8 *)0x8022ABB8, (s8 *)0x8022ABB8, (s8 *)0x8022ABB8,
-    (s8 *)0x8022A800, (s8 *)0x8022A814, (s8 *)0x8022A820, (s8 *)0x8022A82C,
-    (s8 *)0x8022A83C, (s8 *)0x8022A84C, (s8 *)0x8022A85C, (s8 *)0x8022A860,
-    (s8 *)0x8022A864, (s8 *)0x8022A874, (s8 *)0x8022ABB8, (s8 *)0x8022A878,
-    (s8 *)0x8022ABB8, (s8 *)0x8022A88C, (s8 *)0x8022A890, (s8 *)0x8022ABB8,
-    (s8 *)0x8022ABB8, (s8 *)0x8022A894,
+static const s8 *name_suffixes[] = {
+    D_8022ABB8, D_8022ABB8, D_8022ABB8, D_8022ABB8,
+    D_8022A800, D_8022A814, s_suffix_8022A820, s_suffix_8022A82C,
+    D_8022A83C, D_8022A84C, D_8022A85C, D_8022A860,
+    D_8022A864, D_8022A874, D_8022ABB8, D_8022A878,
+    D_8022ABB8, D_8022A88C, D_8022A890, D_8022ABB8,
+    D_8022ABB8, D_8022A894,
+};
+
+typedef struct StoryOverride {
+    u8 profile;
+    u8 artKey;
+} StoryOverride;
+
+StoryOverride table_002868F0[] = {
+    { 2, 84 }, { 2, 85 }, { 5, 86 }, { 5, 87 }, { 4, 94 },
+    { 2, 95 }, { 2, 96 }, { 1, 97 }, { 1, 88 }, { 0, 89 },
+    { 2, 90 }, { 3, 91 }, { 0, 92 }, { 2, 93 }, { 1, 117 },
+    { 1, 118 }, { 3, 119 }, { 5, 120 }, { 1, 121 }, { 4, 122 },
+    { 0, 123 }, { 1, 124 }, { 255, 255 }, { 0, 0 },
 };
 
 static s8 D_8022AC40[0x40];
 
 void *resource_free(void *);
-void *func_00001330(unsigned int size);
-void bzero(void *p, s32 n);
+void *resource_alloc(unsigned int size);
 void cutscene_dispatch_scene_request(s32 a, s32 b);
-u32 D_8009DAF4(u32 handle);
-void *D_8009DBB8(void *dst, u32 handle);
+u32 resource_read_header_size(u32 handle);
+void *resource_dma_read(void *dst, u32 handle);
 u32 func_0000ABE0(const u8 *p);
 void *resource_alloc_tree_scan(u32);
-void *func_000016C4(void *ptr);
-u32 func_0000A510(u8 *dst, const u8 *src);
+u32 boot_lzss_decompress(u8 *dst, const u8 *src);
 
 /* === Scene mode and dispatch status === */
 /* Set the mode byte tested by VM handlers, including the mode 2 battle commands. */
 void cutscene_set_scene_mode(signed char value)
 {
-    *(signed char *)0x8018FC19 = value;
+    D_8018FC19 = value;
 }
 
 /*
@@ -83,7 +96,7 @@ void cutscene_set_scene_mode(signed char value)
  */
 unsigned char cutscene_get_dispatch_state_byte(void)
 {
-    return *(unsigned char *)0x8022A980;
+    return D_8022A980;
 }
 
 /* === Panel status and ownership === */
@@ -169,13 +182,13 @@ void cutscene_panel_free_slot(s32 slot)
 void *cutscene_find_character_by_class(s32 primary_class_id) {
     s32 character_index;
     for (character_index = 0; character_index < 100; character_index++) {
-        if (D_80195560_copy[character_index].primary_class_id == primary_class_id) {
-            return &D_80195560_copy[character_index];
+        if (g_scenario_character_records[character_index].primary_class_id == primary_class_id) {
+            return &g_scenario_character_records[character_index];
         }
     }
     for (character_index = 0; character_index < 100; character_index++) {
-        if (D_80193BC0_copy[character_index].record.primary_class_id == primary_class_id) {
-            return &D_80193BC0_copy[character_index];
+        if (g_player_character_records[character_index].record.primary_class_id == primary_class_id) {
+            return &g_player_character_records[character_index];
         }
     }
     /* Use the class ID itself as the index. There is no upper bound test here. */
@@ -194,7 +207,7 @@ void *cutscene_find_character_by_class(s32 primary_class_id) {
 void cutscene_fade_start(s32 duration, s32 field_04, s32 field_05, s32 field_06, s32 field_0A, s32 field_09) {
     CutsceneFadeState *fade;
     if (g_cutscene_fade_state == 0) {
-        g_cutscene_fade_state = func_00001330(sizeof(*fade));
+        g_cutscene_fade_state = resource_alloc(sizeof(*fade));
         bzero(g_cutscene_fade_state, sizeof(*fade));
         /* Scene -2 registers the fade. Resource -1 keeps the current script ID. */
         cutscene_dispatch_scene_request(-2, -1);
@@ -209,17 +222,17 @@ void cutscene_fade_start(s32 duration, s32 field_04, s32 field_05, s32 field_06,
     fade = g_cutscene_fade_state;
     /* Duration narrows before it is copied to remaining. Nonpositive values skip stepping. */
     fade->duration = duration;
-    fade->field_04 = field_04;
-    fade->field_05 = field_05;
-    fade->field_06 = field_06;
-    fade->field_09 = field_09;
+    fade->red = field_04;
+    fade->green = field_05;
+    fade->blue = field_06;
+    fade->target = field_09;
     fade->remaining = fade->duration;
     if (field_0A != -1) {
-        fade->field_0A = field_0A;
-        fade->field_08 = field_0A;
+        fade->start = field_0A;
+        fade->alpha = field_0A;
     } else {
         /* A newly cleared block starts at alpha zero. */
-        fade->field_0A = fade->field_08;
+        fade->start = fade->alpha;
     }
 }
 
@@ -248,16 +261,16 @@ int cutscene_fade_get_remaining(void) {
  * The returned buffer survives both the directory and raw data buffers.
  */
 void *cutscene_load_archive_entry(s32 archive_id, s32 index) {
-    void *out = resource_alloc_tree_scan(D_8009DAF4(archive_id));
+    void *out = resource_alloc_tree_scan(resource_read_header_size(archive_id));
     s32 entry_id;
     s32 size;
     u8 *raw;
-    D_8009DBB8(out, archive_id);
+    resource_dma_read(out, archive_id);
     entry_id = ((s32 *)out)[index];
-    size = D_8009DAF4(entry_id);
-    func_000016C4(out);
+    size = resource_read_header_size(entry_id);
+    resource_free(out);
     raw = resource_alloc_tree_scan(size);
-    D_8009DBB8(raw, entry_id);
+    resource_dma_read(raw, entry_id);
     /*
      * Only bytes 2 through 4 select the archive loader. Copy its templates
      * locally so the input buffer and returned request belong to this call.
@@ -271,10 +284,10 @@ void *cutscene_load_archive_entry(s32 archive_id, s32 index) {
         out = request.buffer;
     } else {
         /* The other path sizes the destination from the raw entry before decoding. */
-        out = func_00001330(func_0000ABE0(raw));
-        func_0000A510(out, raw);
+        out = resource_alloc(func_0000ABE0(raw));
+        boot_lzss_decompress(out, raw);
     }
-    func_000016C4(raw);
+    resource_free(raw);
     return out;
 }
 
@@ -284,7 +297,7 @@ void *cutscene_load_archive_entry(s32 archive_id, s32 index) {
  * An already nonzero gate is left unchanged.
  */
 void cutscene_enable_script_only_update(void) {
-    CutsceneSceneManager *state = *(CutsceneSceneManager **)0x8022A974;
+    CutsceneSceneManager *state = g_cutscene_scene_manager;
 
     if (state->field_1CB1 == 0) {
         state->field_1CB1 = 1U;
@@ -293,7 +306,7 @@ void cutscene_enable_script_only_update(void) {
 
 /* Clear the manager gate so the next func_002A0680 pass can run the full update. */
 void cutscene_disable_script_only_update(void) {
-    CutsceneSceneManager *state = *(CutsceneSceneManager **)0x8022A974;
+    CutsceneSceneManager *state = g_cutscene_scene_manager;
 
     if (state->field_1CB1 != 0) {
         state->field_1CB1 = 0U;
@@ -326,11 +339,11 @@ s8 *cutscene_actor_format_name(int slot)
      * The roster supplies the class for suffix matching and the member
      * index for the player name. Keep the entire result within 0x40 bytes.
      */
-    memset_00023780(D_8022AC00, 0x40);
+    bzero(D_8022AC00, 0x40);
     strcpy_0002c950((unsigned char *)D_8022AC00, g_player_character_records[record->member_index].record.name);
     /* Append every matching suffix, including repeated class rows. */
-    for (index = 0; D_8022A921[index][0] != 0xFF; index++) {
-        if (D_8022A921[index][0] == record->primary_class_id.word) {
+    for (index = 0; table_002868F0[index].artKey != 0xFF; index++) {
+        if (table_002868F0[index].artKey == record->primary_class_id.word) {
             strcat_0002ca20((unsigned char *)D_8022AC00, (const unsigned char *)name_suffixes[index]);
         }
     }
@@ -351,11 +364,11 @@ s8 *cutscene_format_leader_name(void)
     if (classId == 0) {
         return 0;
     }
-    memset_00023780(D_8022AC40, 0x40);
+    bzero(D_8022AC40, 0x40);
     strcpy_0002c950((unsigned char *)D_8022AC40, g_player_character_records[memberIndex].record.name);
     /* Only the first matching suffix is appended here. */
-    for (index = 0; D_8022A921[index][0] != 0xFF; index++) {
-        if (D_8022A921[index][0] == classId) {
+    for (index = 0; table_002868F0[index].artKey != 0xFF; index++) {
+        if (table_002868F0[index].artKey == classId) {
             strcat_0002ca20((unsigned char *)D_8022AC40, (const unsigned char *)name_suffixes[index]);
             break;
         }

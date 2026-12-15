@@ -2,6 +2,7 @@
 #include "common/mus_channel.h"
 #include "common/mus_config.h"
 #include "common/mus_voice.h"
+#include "game/mus_task_message.h"
 #include "game/sound_mix_calls.h"
 
 typedef struct {
@@ -52,7 +53,10 @@ typedef struct {
 } MusCommand;
 
 extern const double D_800AE410;
+extern MusTaskCallbacks *D_800A9B8C;
 extern s32 D_800B1818;
+extern u16 D_800B181C;
+extern u16 D_800B181E;
 extern void *D_800B1828;
 extern MusBank *D_800B182C;
 
@@ -190,10 +194,10 @@ void func_0001163c(MusConfig *config) {
 
 void func_000118c4(int flags, int volume) {
     if (flags & 1) {
-        *(signed short *)0x800B181C = volume;
+        D_800B181C = volume;
     }
     if (flags & 2) {
-        *(signed short *)0x800B181E = volume;
+        D_800B181E = volume;
     }
 }
 
@@ -540,7 +544,7 @@ void func_00012218(MusBank *bank) {
 
 int func_0001223c(void)
 {
-    return *(int *)0x800B182C;
+    return (int)D_800B182C;
 }
 
 s32 func_00012248(s32 handle) {
@@ -621,17 +625,17 @@ int func_00012400(void *state)
 
 void func_00012408(int value)
 {
-    *(int *)0x800B1838 = value;
+    D_800B1838 = (MusFxBank *)value;
 }
 
 void func_00012414(int value)
 {
-    *(int *)0x800B183C = value;
+    D_800B183C = (MusFxBank *)value;
 }
 
 int func_00012420(void)
 {
-    return *(int *)0x800B1838;
+    return (int)D_800B1838;
 }
 
 void func_0001242c(void *state, int value)
@@ -646,7 +650,7 @@ int func_00012434(void *state)
 
 void func_0001243c(int value)
 {
-    *(int *)0x800A9B8C = value;
+    D_800A9B8C = (MusTaskCallbacks *)value;
 }
 
 s32 func_00012448(s32 handle) {
@@ -687,5 +691,5 @@ s32 func_000124ac(s32 handle) {
 
 void func_00012524(int value)
 {
-    *(int *)0x800B1840 = value;
+    D_800B1840 = value;
 }

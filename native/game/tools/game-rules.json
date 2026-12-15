@@ -11,7 +11,7 @@
       "size": 224,
       "address": 2148976668,
       "sha256": "b5979315520597d9514fd9501644cb7072cf78ad3276b94cc884824731c57f36",
-      "headers": [{"name": "common/types.h", "source": "accepted/library/include/common/types.h", "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"}, {"name": "game/clock420.h", "source": "accepted/library/include/game/clock420.h", "sha256": "c6df73639a4bd6d5822fe4585c878ce626ee74f852d3e7d63e68c79d7685d395"}],
+      "headers": [{"name": "common/types.h", "source": "accepted/library/include/common/types.h", "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"}, {"name": "game/clock420.h", "source": "accepted/library/include/game/clock420.h", "sha256": "5ab1f48282ef3ecf725b9a3c10f6654180447d20df2c419b908be974d4dec57a"}],
       "symbols": {"g_stage_clock": 2149149228, "calendar_increment_day": 2148976060, "lc_clock_pacing": 2148976893, "calendar_increment_clock_second": 2148975912}
     }
   },

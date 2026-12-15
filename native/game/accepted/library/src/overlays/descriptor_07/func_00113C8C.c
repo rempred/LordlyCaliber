@@ -1,3 +1,8 @@
+/*
+ * Build the stage map selection ring from 32 textured quads.
+ * Place and fade it along the selected MapUnit's heading or repeat
+ * the draw for each occupied LegionRecord slot.
+ */
 #include "common/types.h"
 #include "common/syncprintf.h"
 #include "common/matrix_float.h"
@@ -22,7 +27,8 @@ typedef struct MatrixBuffers {
 extern void *D_801F0CAC;
 extern int D_801F3658;
 extern float D_801F39A4, D_801F3A38, D_801EAC58, D_801EB2F0[];
-extern u8 D_801EB928[], D_801EC130[];
+extern u16 D_801EB928[];
+extern u8 D_801EC130[];
 extern CombatDrawCommand D_801EABF0[], D_801EAC40[];
 extern u16 D_800C4BCA, D_800E79E0, D_800C4BE4;
 extern MatrixBuffers *g_active_frame_buffers;
@@ -34,7 +40,7 @@ extern const double D_801EE378, D_801EE380, D_801EE388, D_801EE390, D_801EE398;
 float func_00020bf0(float angle);
 float sinf(float angle);
 void guTranslateF(float matrix[4][4], float x, float y, float z);
-void func_00028F60(float matrix[4][4], float x, float y, float z);
+void guScaleF(float matrix[4][4], float x, float y, float z);
 void guMtxCatF(float left[4][4], float right[4][4], float result[4][4]);
 void guMtxF2L(float matrix[4][4], void *fixed);
 int map_unit_index_below_limit_or_minus_one(int index);
@@ -96,7 +102,7 @@ int map_unit_index_below_limit_or_minus_one(int index);
     guTranslateF(transform, center_x, 0.0f, center_z); \
     guMtxCatF(rotation, transform, transform); \
     scale = D_801F3A38 * D_801EB2F0[selected->unit_kind] / D_801F39A4 * (D_801F39A4 / 1.45f); \
-    func_00028F60(scaling, scale * 0.001f, 1.0f, scale * 0.001f); \
+    guScaleF(scaling, scale * 0.001f, 1.0f, scale * 0.001f); \
     guMtxCatF(scaling, transform, transform); \
     guMtxF2L(transform, g_active_frame_buffers->matrices[D_800C4BE4]); \
     COMBAT_DRAW_PAIR(0xDA380003, (u32)g_active_frame_buffers->matrices[D_800C4BE4++] - 0x80000000u); \

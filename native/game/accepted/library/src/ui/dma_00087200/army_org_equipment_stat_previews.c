@@ -30,13 +30,20 @@ typedef struct PreviewStatMultipliers {
 } PreviewStatMultipliers;
 
 /* The first two entries of this data owner are three-float preview multiplier sets. */
-extern PreviewStatMultipliers data_000dc600[];
+
+const PreviewStatMultipliers data_000dc600[] = {
+    { { 1.05f, 1.0f, 0.95f } },
+    { { 0.95f, 1.0f, 1.05f } },
+};
+const double D_801EFBB8 = 3.141592;
+const double D_801EFBC0 = 180.0;
+const double D_801EFBC8 = 0.66;
 
 /* These paired class queries supply the two attack and two defense coefficients in order. */
-u8 D_8016D2FC(s32 primary_class_id, s32 secondary_class_id);
-u8 D_8016D350(s32 primary_class_id, s32 secondary_class_id);
-u8 D_8016D3A4(s32 primary_class_id, s32 secondary_class_id);
-u8 D_8016D3F8(s32 primary_class_id, s32 secondary_class_id);
+u8 class_get_physical_attack_coefficient(s32 primary_class_id, s32 secondary_class_id);
+u8 class_get_magic_attack_coefficient(s32 primary_class_id, s32 secondary_class_id);
+u8 class_get_physical_defense_coefficient(s32 primary_class_id, s32 secondary_class_id);
+u8 class_get_magic_defense_coefficient(s32 primary_class_id, s32 secondary_class_id);
 
 /* === Character table reads === */
 /*
@@ -135,7 +142,7 @@ s16 army_org_sum_class_equipment_stat_bonus(s32 table_mode, s32 character_index,
     /* Subtract one entry so slot 1 selects the first of four default getters. */
     equipment_selector_base = (u32)g_army_org_default_equipment_getters - sizeof(EquipmentSelector);
     stat_index &= 0xFF;
-    adjustment_base = table_000dbcd0.stat;
+    adjustment_base = table_000dbcd0;
     adjustment_table = &adjustment_base[stat_index];
 
     do {
@@ -218,7 +225,7 @@ s16 army_org_sum_preview_stat_bonus(s32 table_mode, s32 character_index, s32 sta
     scenario_offset = original_index * sizeof(CharacterRecord);
     equipment_selector_base = (u32)g_army_org_default_equipment_getters - sizeof(EquipmentSelector);
     adjustment_index = stat_index & 0xFF;
-    adjustment_base = table_000dbcd0.stat;
+    adjustment_base = table_000dbcd0;
     adjustment_table = &adjustment_base[adjustment_index];
     *primary_class_out = primary_value;
     class_ids[1] = checked_character->secondary_class_id;
@@ -325,7 +332,7 @@ s16 army_org_sum_preview_resistance_bonus(s32 table_mode, s32 character_index, s
     scenario_offset = original_index * sizeof(CharacterRecord);
     equipment_selector_base = (u32)g_army_org_default_equipment_getters - sizeof(EquipmentSelector);
     adjustment_index = stat_index & 0xFF;
-    adjustment_base = table_000dbcd0.alternate;
+    adjustment_base = D_801EF2B0;
     adjustment_table = &adjustment_base[adjustment_index];
     *primary_class_out = primary_value;
     class_ids[1] = checked_character->secondary_class_id;
@@ -419,7 +426,7 @@ u16 army_org_calc_preview_dexterity_attack_power(u8 table_mode, u8 character_ind
     equipment_adjustment = army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_STRENGTH_ADJUSTMENT);
     /* All three attacks narrow to u16 here and again after the row multiplier. */
-    unscaled = (D_8016D2FC(primary_class_id, secondary_class_id) + equipment_adjustment)
+    unscaled = (class_get_physical_attack_coefficient(primary_class_id, secondary_class_id) + equipment_adjustment)
         / 20.0f * (dexterity + 50.0f) / 50.0f * (vitality + 100.0f) / 100.0f;
     return unscaled * multipliers.values[(u8)multiplier_index];
 }
@@ -462,7 +469,7 @@ u16 army_org_calc_preview_physical_attack_power(u8 table_mode, u8 character_inde
     equipment_adjustment = army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_STRENGTH_ADJUSTMENT);
     /* Each 50 strength or 100 adjusted dexterity adds one to its respective factor. */
-    unscaled = (D_8016D2FC(primary_class_id, secondary_class_id) + equipment_adjustment)
+    unscaled = (class_get_physical_attack_coefficient(primary_class_id, secondary_class_id) + equipment_adjustment)
         / 20.0f * (strength + 50.0f) / 50.0f * (dexterity + 100.0f) / 100.0f;
     return unscaled * multipliers.values[(u8)multiplier_index];
 }
@@ -503,7 +510,7 @@ u16 army_org_calc_preview_magic_attack_power(u8 table_mode, u8 character_index, 
         selected_mode, selected_index, EQUIPMENT_MENTALITY_ADJUSTMENT);
     equipment_adjustment = army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_INTELLIGENCE_ADJUSTMENT);
-    unscaled = (D_8016D350(primary_class_id, secondary_class_id) + equipment_adjustment)
+    unscaled = (class_get_magic_attack_coefficient(primary_class_id, secondary_class_id) + equipment_adjustment)
         / 20.0f * (intelligence + 50.0f) / 50.0f * (mentality + 100.0f) / 100.0f;
     /* Row scaling applies to the integer intermediate, before the caller counts attacks. */
     return unscaled * multipliers.values[(u8)multiplier_index];
@@ -544,7 +551,7 @@ u16 army_org_calc_preview_physical_defense(u8 table_mode, u8 character_index)
         selected_mode, selected_index, EQUIPMENT_VITALITY_ADJUSTMENT);
     strength = character->strength + army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_STRENGTH_ADJUSTMENT);
-    class_coefficient = D_8016D3A4(primary_class_id, secondary_class_id);
+    class_coefficient = class_get_physical_defense_coefficient(primary_class_id, secondary_class_id);
     equipment_adjustment = army_org_sum_preview_resistance_bonus(
         selected_mode, selected_index, EQUIPMENT_CLASS_ADJUSTMENT);
 
@@ -594,7 +601,7 @@ u16 army_org_calc_preview_magic_defense(u8 table_mode, u8 character_index)
         selected_mode, selected_index, EQUIPMENT_MENTALITY_ADJUSTMENT);
     intelligence = character->intelligence + army_org_sum_preview_stat_bonus(
         selected_mode, selected_index, EQUIPMENT_INTELLIGENCE_ADJUSTMENT);
-    class_coefficient = D_8016D3F8(primary_class_id, secondary_class_id);
+    class_coefficient = class_get_magic_defense_coefficient(primary_class_id, secondary_class_id);
     /* EQUIPMENT_CLASS_ADJUSTMENT selects alternate callback zero for both defenses. */
     equipment_adjustment = army_org_sum_preview_resistance_bonus(
         selected_mode, selected_index, EQUIPMENT_CLASS_ADJUSTMENT);

@@ -9,7 +9,7 @@
       "address": 2149077256,
       "retailSha256": "c368a1c61cfcd6302ede2fdf6614b222a608583dda769c2d09abf76ca03e295d",
       "originalSource": "src/engine/mission_suspend_payload.c",
-      "originalSha256": "5CF1A0CEC4CF16DEB8118529E714D27A5A2643F4335EFD22B790960B56DA91C3",
+      "originalSha256": "23CBE29FBFDEA68CD57D5E85E46D35CF2AC472C4FEADC43A31E5E7CD520D5172",
       "adaptedSource": "game/scenarios/capacity-suspend-load.c",
       "adaptedSha256": "b43ab73f831681e970eff568e0b8c4032e018704ddd6dbe066cdefa7378578fd",
       "symbols": {
@@ -1287,7 +1287,7 @@
       "address": 2149079396,
       "retailSha256": "30947eb04966deb4ce7d287f1c0a160b3d8a5d8273b5de851078a608d5a678c4",
       "originalSource": "src/engine/mission_suspend_payload.c",
-      "originalSha256": "5CF1A0CEC4CF16DEB8118529E714D27A5A2643F4335EFD22B790960B56DA91C3",
+      "originalSha256": "23CBE29FBFDEA68CD57D5E85E46D35CF2AC472C4FEADC43A31E5E7CD520D5172",
       "adaptedSource": "game/scenarios/capacity-suspend-save.c",
       "adaptedSha256": "12e5e1413840bdee7255e7a241a1a38586e039222c4ac34c2be7c30cd38bfba1",
       "symbols": {

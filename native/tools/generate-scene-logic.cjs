@@ -7,6 +7,7 @@ if (m.g.tuId !== 'tu_00283df0' || m.symbol !== 'func_00284288') throw Error('Dir
 const owner={name:m.symbol,parts:m.text,address:m.text[0].address,sourceSha256:m.g.sourceSha256};
 let source = require('./lib/capacity-patches.cjs').project(m.text[0].start);
 function replace(from,to){if(source.split(from).length!==2)throw Error('Director adaptation boundary changed');source=source.replace(from,to);}
+source=source.replace('calls D_80227B80.', 'calls cutscene_disable_script_only_update.');
 replace('s32 func_00284288(void) {',
 `int lc_scene_flag_get(int id);
 void lc_scene_flag_set(int id,int unused,int value);

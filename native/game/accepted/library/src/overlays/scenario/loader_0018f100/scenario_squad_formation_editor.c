@@ -41,7 +41,6 @@ s32 D_8021B2B8;
 
 extern Panel *D_8021B174;
 extern u8 D_80210219;
-extern ScenarioCharacter D_80193BC0_copy[];
 extern s32 D_801F3658;
 extern s32 D_801ED5B0;
 extern u8 D_8021B290[];
@@ -50,9 +49,9 @@ extern u8 D_8021B330[];
 extern s32 D_801F3678;
 extern u8 D_8021B178[];
 extern u8 D_8021B180[];
-extern u8 D_802113D8[];
-extern u8 D_802110B0[];
-extern u8 D_801EB1D0[];
+extern const u16 D_802113D8[];
+extern const u8 D_802110B0[];
+#include "game/stage_map_tile_setup.h"
 extern u8 D_80193BD1[][56];
 extern u8 D_80193BD2[][56];
 extern u8 D_80193BD3[][56];
@@ -75,10 +74,10 @@ extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 extern u16 *D_801F0CA0;
 
-unsigned char D_8016DE1C(int, int);
+unsigned char class_get_unit_size(int, int);
 void bzero(void *p, s32 n);
-void D_8017C384(struct Panel *);
-void D_8020CDA0(s32 se);
+void func_00052284(struct Panel *);
+void func_0015DF10(u32 value);
 u8 class_get_item_capacity(s32, s32);
 s32 class_get_row_attack_id(s32, s32, s32);
 char *attack_get_name(s32 attack);
@@ -88,8 +87,6 @@ u8 attack_resolve_effective_category(u8 *attacks, s32 primary, s32 secondary, s3
 void stage_map_draw_hp_pair(s32 x, s32 y, u16 value, u16 maximum);
 void stage_map_draw_element_icon(s32 x, s32 y, s32 element);
 void stage_map_draw_attack_count(s32 x, s32 y, s32 value);
-void func_00052284(Panel *panel);
-void func_0015DF10(u32 value);
 
 static void func_0018FA38(void);
 void scenario_open_formation_target_panel(void);
@@ -140,8 +137,8 @@ void scenario_init_squad_formation_editor(void) {
             if (member >= 100) {
                 D_8021B299[position] = 1;
             } else {
-                D_8021B299[position] = D_8016DE1C(D_80193BC0_copy[member].primary_class_id,
-                                                 D_80193BC0_copy[member].secondary_class_id);
+                D_8021B299[position] = class_get_unit_size(g_player_character_records[member].primary_class_id,
+                                                 g_player_character_records[member].secondary_class_id);
             }
         }
     }
@@ -165,10 +162,10 @@ void scenario_init_squad_formation_editor(void) {
 void scenario_close_formation_panels(void) {
     s32 pad[4];
     if (D_8021B170 != 0) {
-        D_8017C384(D_8021B170);
+        func_00052284(D_8021B170);
     }
     if (D_8021B2AC != -1) {
-        D_8017C384(D_8021B174);
+        func_00052284(D_8021B174);
     }
     D_8021B2A4 = 0;
     D_80210219 = 0x11;
@@ -230,7 +227,7 @@ static void func_0018F5B8(void) {
         D_8021B2B4 = D_8021B290[D_801ED5B0];
         scenario_open_formation_target_panel();
     } else if (D_8021B2AC != selected_slot) {
-        D_8017C384(D_8021B174);
+        func_00052284(D_8021B174);
         D_8021B2AC = selected_slot;
     }
     if (D_8021B2A4 == 0) {
@@ -245,13 +242,13 @@ static void func_0018F5B8(void) {
         {
             if (D_801F0B9C == -1) {
                 if (D_8021B290[D_801ED5B0] == 0) {
-                    D_8020CDA0(9);
+                    func_0015DF10(9);
                     D_8021B2A4 = 0;
                     return;
                 } else {
                     D_801F0B9C = D_801ED5B0;
                     D_8021B2A4 = 0;
-                    D_8020CDA0(6);
+                    func_0015DF10(6);
                     func_0018F474();
                     return;
                 }
@@ -297,10 +294,10 @@ static void func_0018F5B8(void) {
                     D_8021B299[D_801ED5B0] = D_8021B299[D_801F0B9C];
                     D_8021B299[D_801F0B9C] = 0;
                 }
-                D_8020CDA0(0);
+                func_0015DF10(0);
                 D_801F0B9C = -1;
             } else {
-                D_8020CDA0(9);
+                func_0015DF10(9);
                 flags = D_8021B330[D_801ED5B0];
                 /*
                  * The lowest set bit selects the dialog. Spacing (0x38) takes priority over
@@ -326,7 +323,7 @@ static void func_0018F5B8(void) {
     } else {
         D_8021B2A4 = -100;
     }
-    D_8020CDA0(1);
+    func_0015DF10(1);
 }
 
 /* === Formation cards === */
@@ -334,7 +331,7 @@ static void func_0018F5B8(void) {
 static void func_0018FA38(void) {
     if (D_8021B170 == 0) {
         D_8021B170 =
-            D_8017BFB0(0, 0, func_0018FB30, 0x18, 0x14, 0x20, 0x1C, 0x18, 0x14, 0x9A, 0x40);
+            func_00051eb0(0, 0, func_0018FB30, 0x18, 0x14, 0x20, 0x1C, 0x18, 0x14, 0x9A, 0x40);
     }
 }
 
@@ -345,7 +342,7 @@ static void func_0018FA38(void) {
 void scenario_open_formation_target_panel(void) {
     if (D_8021B2AC == -1) {
         D_8021B2AC = D_8021B2B4;
-        D_8021B174 = D_8017BFB0(0, 0, func_0018FB30, 0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x40);
+        D_8021B174 = func_00051eb0(0, 0, func_0018FB30, 0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x40);
     }
 }
 
@@ -585,7 +582,7 @@ attack_bar:
     } else {
         DRAW_EMPTY_CARD(panel, page, x, y);
     }
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EB1D0);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)&D_801EB1D0);
     /* Show one indicator for a legal move to an empty cell and two for a legal swap. */
     if (D_801F0B9C != -1 && D_8021B330[D_801ED5B0] == 0) {
         s32 left, edge;

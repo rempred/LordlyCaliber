@@ -13,6 +13,7 @@
  */
 
 #include "common/bcopy.h"
+#include "game/boot_archive_record.h"
 #include "game/boot_mode_message_fields.h"
 #include "game/combat_draw_commands.h"
 #include "game/descriptor_15_frame.h"
@@ -48,30 +49,572 @@ typedef struct {
 } Descriptor15Sequence;
 
 typedef struct {
-    u8 *text;
+    const char *text;
     u8 kind;
     u8 pad05[3];
     s32 delay;
 } Descriptor15Cue;
 
-extern u8 D_80190CA0[];
+/* Credits use offsets into this string pool in reverse display order. */
+static const char s_credit_by[12] = "      by";
+static const char s_credit_presented[12] = "Presented";
+static const char s_credit_planning_and_development[24] = "Planning & Development";
+static const char s_credit_makoto_tokugawa[16] = "Makoto Tokugawa";
+static const char s_credit_producer[12] = "Producer";
+static const char s_credit_takayuki_yasumitsu[20] = "Takayuki Yasumitsu";
+static const char s_credit_assistant_producer[20] = "Assistant Producer";
+static const char s_credit_yuichi_ishibashi[20] = "Yuichi Ishibashi";
+static const char s_credit_jyosuke_kaji[16] = "Jyosuke Kaji";
+static const char s_credit_yoshinori_maru[16] = "Yoshinori Maru";
+static const char s_credit_nobuhiro_kunishima[20] = "Nobuhiro Kunishima";
+static const char s_credit_takuji_hotta[16] = "Takuji Hotta";
+static const char s_credit_special_thanks[16] = "Special Thanks";
+static const char s_credit_mario_club[12] = "MarioClub";
+static const char s_credit_h_nakao[8] = "H.Nakao";
+static const char s_credit_y_saegusa[12] = "Y.Saegusa";
+static const char s_credit_t_ohno[8] = "T.Ohno";
+static const char s_credit_k_kashiwara[12] = "K.Kashiwara";
+static const char s_credit_s_saijyo[12] = "S.Saijyo";
+static const char s_credit_m_moriguchi[12] = "M.Moriguchi";
+static const char s_credit_n_seino[8] = "N.Seino";
+static const char s_credit_m_saito[8] = "M.Saito";
+static const char s_credit_h_tsuyama[12] = "H.Tsuyama";
+static const char s_credit_k_yokota[12] = "K.Yokota";
+static const char s_credit_n_arata[8] = "N.Arata";
+static const char s_credit_t_tsuchiya[12] = "T.Tsuchiya";
+static const char s_credit_y_sudo[8] = "Y.Sudo";
+static const char s_credit_bug_check[12] = "Bug Check";
+static const char s_credit_yayoi_kito[12] = "Yayoi Kito";
+static const char s_credit_manual_edit[12] = "Manual Edit";
+static const char s_credit_george_kurokawa[16] = "GEORGE Kurokawa";
+static const char s_credit_title_logo_design[20] = "Title Logo Design";
+static const char s_credit_toshiaki_kato[16] = "Toshiaki Kato";
+static const char s_credit_character_illustration[24] = "Character Illustration";
+static const char s_credit_hitoshi_sakimoto[20] = "Hitoshi Sakimoto";
+static const char s_credit_hayato_matsuo[16] = "Hayato Matsuo";
+static const char s_credit_masaharu_iwata[16] = "Masaharu Iwata";
+static const char s_credit_music_composer[16] = "Music Composer";
+static const char s_credit_toshiaki_imai[16] = "Toshiaki Imai";
+static const char s_credit_sound_director[16] = "Sound Director";
+static const char s_credit_kiyoshi_akimoto[16] = "Kiyoshi Akimoto";
+static const char s_credit_hiroto_kondou[16] = "Hiroto Kondou";
+static const char s_credit_kenichi_irie[16] = "Kenichi Irie";
+static const char s_credit_assistant_designer[20] = "Assistant Designer";
+static const char s_credit_masayuki_fujiki[16] = "Masayuki Fujiki";
+static const char s_credit_naoki_katayose[16] = "Naoki Katayose";
+static const char s_credit_yukiko_wada[12] = "Yukiko Wada";
+static const char s_credit_effect_design[16] = "Effect Design";
+static const char s_credit_yuki_mizoguchi[16] = "Yuki Mizoguchi";
+static const char s_credit_chiho_kawase[16] = "Chiho Kawase";
+static const char s_credit_teruhito_anbo[16] = "Teruhito Anbo";
+static const char s_credit_bg_design[12] = "BG Design";
+static const char s_credit_kazue_kondou[16] = "Kazue Kondou";
+static const char s_credit_kouji_kameyama[16] = "Kouji Kameyama";
+static const char s_credit_hiroshi_seki[16] = "Hiroshi Seki";
+static const char s_credit_nobuhisa_enomoto[20] = "Nobuhisa Enomoto";
+static const char s_credit_nozomu_nishiiri[16] = "Nozomu Nishiiri";
+static const char s_credit_character_model[16] = "Character Model";
+static const char s_credit_satomi_hongo[16] = "Satomi Hongo";
+static const char s_credit_ikumi_hachirou[16] = "Ikumi Hachirou";
+static const char s_credit_tomoyuki_kunugi[16] = "Tomoyuki Kunugi";
+static const char s_credit_kazutaka_matsuda[20] = "Kazutaka Matsuda";
+static const char s_credit_character_graphic[20] = "Character Graphic";
+static const char s_credit_kouji_takino[16] = "Kouji Takino";
+static const char s_credit_chief_designer[16] = "Chief Designer";
+static const char s_credit_takayuki_ishii[16] = "Takayuki Ishii";
+static const char s_credit_cg_technical_support[24] = "CG Technical Support";
+static const char s_credit_motohiko_suzuki[16] = "Motohiko Suzuki";
+static const char s_credit_syu_kamiyama[16] = "Syu Kamiyama";
+static const char s_credit_assistant_programmer[24] = "Assistant Programmer";
+static const char s_credit_shinichi_fujisawa[20] = "Shinichi Fujisawa";
+static const char s_credit_saichi_mima[12] = "Saichi Mima";
+static const char s_credit_effect_program[16] = "Effect Program";
+static const char s_credit_yuichi_murasawa[16] = "Yuichi Murasawa";
+static const char s_credit_fieldmap_program[20] = "Fieldmap Program";
+static const char s_credit_katsumi_ohno[16] = "Katsumi Ohno";
+static const char s_credit_event_program[16] = "Event Program";
+static const char s_credit_katsuyuki_ito[16] = "Katsuyuki Ito";
+static const char s_credit_battle_program[16] = "Battle Program";
+static const char s_credit_nobuo_morioka[16] = "Nobuo Morioka";
+static const char s_credit_worldmap_program[20] = "Worldmap Program";
+static const char s_credit_masaaki_kitagawa[20] = "Masaaki Kitagawa";
+static const char s_credit_system_program[16] = "System Program";
+static const char s_credit_junichi_hokada[16] = "Junichi Hokada";
+static const char s_credit_satoshi_uchida[16] = "Satoshi Uchida";
+static const char s_credit_assistant[16] = "   Assistant";
+static const char s_credit_mizue_tanaka[16] = "Mizue Tanaka";
+static const char s_credit_event_make[12] = "Event Make";
+static const char s_credit_tomokazu_momota[16] = "Tomokazu Momota";
+static const char s_credit_planner[8] = "Planner";
+static const char s_credit_kazuhiro_kataoka[20] = "Kazuhiro Kataoka";
+static const char s_credit_assistant_director[20] = "Assistant Director";
+static const char s_credit_tatsuya_azeyagi[16] = "Tatsuya Azeyagi";
+static const char s_credit_development_staff[20] = "Development staff";
+static const char s_credit_sayaka_fujita[16] = "Sayaka Fujita";
+static const char s_credit_miharu_ishigaki[16] = "Miharu Ishigaki";
+static const char s_credit_mayumi_sugawara[16] = "Mayumi Sugawara";
+static const char s_credit_yuko_tanisako[16] = "Yuko Tanisako";
+static const char s_credit_graphics_designer[20] = "Graphics Designer";
+static const char s_credit_tsutomu_takano[16] = "Tsutomu Takano";
+static const char s_credit_programmer[12] = "Programmer";
+static const char s_credit_iki_yasumoto[16] = "Iki Yasumoto";
+static const char s_credit_director[12] = "Director";
+static const char s_credit_space[4] = " ";
+static const char s_credit_dual_corporation[20] = "DUAL Corporation";
+static const char s_credit_wally_olson[12] = "Wally Olson";
+static const char s_credit_brian_uy[12] = "Brian Uy";
+static const char s_credit_game_testers[16] = "Game Testers";
+static const char s_credit_colin_totman[16] = "Colin Totman";
+static const char s_credit_senior_localization_editor[28] = "Senior Localization Editor";
+static const char s_credit_kayoko_dietsche[16] = "Kayoko Dietsche";
+static const char s_credit_eric_frey[12] = "Eric Frey";
+static const char s_credit_naomi_saito[12] = "Naomi Saito";
+static const char s_credit_yasutaka_asakura[20] = "Yasutaka Asakura";
+static const char s_credit_translators[12] = "Translators";
+static const char s_credit_yu_namba[12] = "Yu Namba";
+static const char s_credit_project_leader[16] = "Project Leader";
+static const char s_credit_gail_salamanca[16] = "Gail Salamanca";
+static const char s_credit_product_specialist[20] = "Product Specialist";
+static const char s_credit_sonoko_saito[16] = "Sonoko Saito";
+static const char s_credit_international_coordinator[28] = "International Coordinator";
+static const char s_credit_glenn_wissner[16] = "Glenn Wissner";
+static const char s_credit_product_manager[16] = "Product Manager";
+static const char s_credit_john_yamamoto[16] = "John Yamamoto";
+static const char s_credit_executive_producer[20] = "Executive Producer";
+static const char s_credit_atlus_usa_inc[20] = "Atlus U.S.A., Inc.";
+static const char s_credit_localization_staff[20] = "Localization Staff";
+static const char s_credit_ogre_battle_3[16] = "Ogre Battle 3";
+
+/* Save menu palette, setup lists and viewport. */
+u16 D_801B8BF0[] = {
+    0x0000, 0x43F5, 0x4BAB, 0x8389, 0x8BCF, 0x0000, 0x0000, 0x0000,
+    0x0000, 0x95B9, 0x7CDD, 0x6C9B, 0x74DD, 0x0000, 0x0000, 0x0000,
+    0x0000, 0xFFFF, 0xBE79, 0x75AD, 0x766F, 0x0000, 0x0000, 0x0000,
+};
+CombatDrawCommand D_801B8C20[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xE200001C, 0x00504240 },
+    { 0xE3001001, 0x00008000 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B8C50[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFDF6FB },
+    { 0xE200001C, 0x005041C8 },
+    { 0xDF000000, 0x00000000 },
+};
+u8 D_801B8C78[] = { 0x08, 0x09, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00 };
+CombatDrawCommand D_801B8C80[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200405 },
+    { 0xFCFFFFFF, 0xFFFCF279 },
+    { 0xE3001801, 0x000000C0 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE2001E01, 0x00000000 },
+    { 0xE3001201, 0x00003000 },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xFA000000, 0x000000FF },
+    { 0xDF000000, 0x00000000 },
+};
+s16 D_801B8CF0[] = { 640, 480, 511, 4, 640, 480, 511, 4 };
+
+/* Each cue has a text pointer, a kind byte, and a delay in frames. */
+static Descriptor15Cue D_801B8D00[] = {
+    { s_credit_ogre_battle_3, 6, { 0 }, 0 },
+    { s_credit_localization_staff, 1, { 0 }, 34 },
+    { s_credit_atlus_usa_inc, 1, { 0 }, 34 },
+    { s_credit_executive_producer, 1, { 0 }, 68 },
+    { s_credit_john_yamamoto, 2, { 0 }, 17 },
+    { s_credit_product_manager, 1, { 0 }, 68 },
+    { s_credit_glenn_wissner, 2, { 0 }, 17 },
+    { s_credit_international_coordinator, 1, { 0 }, 68 },
+    { s_credit_sonoko_saito, 2, { 0 }, 17 },
+    { s_credit_product_specialist, 1, { 0 }, 68 },
+    { s_credit_gail_salamanca, 2, { 0 }, 17 },
+    { s_credit_project_leader, 1, { 0 }, 68 },
+    { s_credit_yu_namba, 2, { 0 }, 17 },
+    { s_credit_translators, 1, { 0 }, 68 },
+    { s_credit_yu_namba, 2, { 0 }, 17 },
+    { s_credit_yasutaka_asakura, 2, { 0 }, 17 },
+    { s_credit_naomi_saito, 2, { 0 }, 17 },
+    { s_credit_eric_frey, 2, { 0 }, 17 },
+    { s_credit_kayoko_dietsche, 2, { 0 }, 17 },
+    { s_credit_senior_localization_editor, 1, { 0 }, 68 },
+    { s_credit_colin_totman, 2, { 0 }, 17 },
+    { s_credit_game_testers, 1, { 0 }, 68 },
+    { s_credit_gail_salamanca, 2, { 0 }, 17 },
+    { s_credit_yu_namba, 2, { 0 }, 17 },
+    { s_credit_colin_totman, 2, { 0 }, 17 },
+    { s_credit_brian_uy, 2, { 0 }, 17 },
+    { s_credit_wally_olson, 2, { 0 }, 17 },
+    { 0, 7, { 0 }, 229 },
+    { s_credit_dual_corporation, 1, { 0 }, 0 },
+    { s_credit_space, 2, { 0 }, 17 },
+    { s_credit_director, 1, { 0 }, 17 },
+    { s_credit_iki_yasumoto, 2, { 0 }, 17 },
+    { s_credit_programmer, 1, { 0 }, 51 },
+    { s_credit_tsutomu_takano, 2, { 0 }, 17 },
+    { s_credit_graphics_designer, 1, { 0 }, 51 },
+    { s_credit_yuko_tanisako, 2, { 0 }, 17 },
+    { s_credit_mayumi_sugawara, 2, { 0 }, 17 },
+    { s_credit_miharu_ishigaki, 2, { 0 }, 17 },
+    { s_credit_sayaka_fujita, 2, { 0 }, 17 },
+    { 0, 7, { 0 }, 229 },
+    { s_credit_development_staff, 1, { 0 }, 0 },
+    { s_credit_space, 2, { 0 }, 17 },
+    { s_credit_director, 1, { 0 }, 34 },
+    { s_credit_tatsuya_azeyagi, 2, { 0 }, 17 },
+    { s_credit_assistant_director, 1, { 0 }, 119 },
+    { s_credit_kazuhiro_kataoka, 2, { 0 }, 17 },
+    { s_credit_planner, 1, { 0 }, 85 },
+    { s_credit_tomokazu_momota, 2, { 0 }, 17 },
+    { s_credit_event_make, 1, { 0 }, 51 },
+    { s_credit_mizue_tanaka, 2, { 0 }, 17 },
+    { s_credit_event_make, 1, { 0 }, 51 },
+    { s_credit_assistant, 1, { 0 }, 13 },
+    { s_credit_satoshi_uchida, 2, { 0 }, 17 },
+    { s_credit_junichi_hokada, 2, { 0 }, 17 },
+    { 0, 7, { 0 }, 229 },
+    { s_credit_system_program, 1, { 0 }, 0 },
+    { s_credit_masaaki_kitagawa, 2, { 0 }, 17 },
+    { s_credit_worldmap_program, 1, { 0 }, 51 },
+    { s_credit_nobuo_morioka, 2, { 0 }, 17 },
+    { s_credit_battle_program, 1, { 0 }, 51 },
+    { s_credit_katsuyuki_ito, 2, { 0 }, 17 },
+    { s_credit_event_program, 1, { 0 }, 51 },
+    { s_credit_katsumi_ohno, 2, { 0 }, 17 },
+    { s_credit_fieldmap_program, 1, { 0 }, 51 },
+    { s_credit_yuichi_murasawa, 2, { 0 }, 17 },
+    { s_credit_effect_program, 1, { 0 }, 51 },
+    { s_credit_saichi_mima, 2, { 0 }, 17 },
+    { s_credit_shinichi_fujisawa, 2, { 0 }, 17 },
+    { s_credit_assistant_programmer, 1, { 0 }, 59 },
+    { s_credit_syu_kamiyama, 2, { 0 }, 17 },
+    { s_credit_motohiko_suzuki, 2, { 0 }, 17 },
+    { s_credit_cg_technical_support, 1, { 0 }, 119 },
+    { s_credit_takayuki_ishii, 2, { 0 }, 17 },
+    { s_credit_chief_designer, 1, { 0 }, 144 },
+    { s_credit_kouji_takino, 2, { 0 }, 17 },
+    { s_credit_character_graphic, 1, { 0 }, 119 },
+    { s_credit_kazutaka_matsuda, 2, { 0 }, 17 },
+    { s_credit_tomoyuki_kunugi, 2, { 0 }, 17 },
+    { s_credit_character_graphic, 1, { 0 }, 59 },
+    { s_credit_assistant, 1, { 0 }, 13 },
+    { s_credit_ikumi_hachirou, 2, { 0 }, 17 },
+    { s_credit_satomi_hongo, 2, { 0 }, 17 },
+    { s_credit_character_model, 1, { 0 }, 68 },
+    { s_credit_nozomu_nishiiri, 2, { 0 }, 17 },
+    { s_credit_nobuhisa_enomoto, 2, { 0 }, 17 },
+    { s_credit_hiroshi_seki, 2, { 0 }, 17 },
+    { s_credit_kouji_kameyama, 2, { 0 }, 17 },
+    { s_credit_character_model, 1, { 0 }, 85 },
+    { s_credit_assistant, 1, { 0 }, 13 },
+    { s_credit_kazue_kondou, 2, { 0 }, 17 },
+    { s_credit_bg_design, 1, { 0 }, 51 },
+    { s_credit_teruhito_anbo, 2, { 0 }, 17 },
+    { s_credit_chiho_kawase, 2, { 0 }, 17 },
+    { s_credit_bg_design, 1, { 0 }, 59 },
+    { s_credit_assistant, 1, { 0 }, 13 },
+    { s_credit_yuki_mizoguchi, 2, { 0 }, 17 },
+    { s_credit_effect_design, 1, { 0 }, 51 },
+    { s_credit_yukiko_wada, 2, { 0 }, 17 },
+    { s_credit_naoki_katayose, 2, { 0 }, 17 },
+    { s_credit_masayuki_fujiki, 2, { 0 }, 17 },
+    { s_credit_assistant_designer, 1, { 0 }, 76 },
+    { s_credit_kenichi_irie, 2, { 0 }, 17 },
+    { s_credit_hiroto_kondou, 2, { 0 }, 17 },
+    { s_credit_kiyoshi_akimoto, 2, { 0 }, 17 },
+    { s_credit_sound_director, 1, { 0 }, 144 },
+    { s_credit_toshiaki_imai, 2, { 0 }, 17 },
+    { s_credit_music_composer, 1, { 0 }, 51 },
+    { s_credit_masaharu_iwata, 2, { 0 }, 17 },
+    { s_credit_hayato_matsuo, 2, { 0 }, 17 },
+    { s_credit_hitoshi_sakimoto, 2, { 0 }, 17 },
+    { s_credit_character_illustration, 1, { 0 }, 110 },
+    { s_credit_toshiaki_kato, 2, { 0 }, 17 },
+    { s_credit_title_logo_design, 1, { 0 }, 85 },
+    { s_credit_george_kurokawa, 2, { 0 }, 17 },
+    { s_credit_manual_edit, 1, { 0 }, 51 },
+    { s_credit_yayoi_kito, 2, { 0 }, 17 },
+    { s_credit_bug_check, 1, { 0 }, 102 },
+    { s_credit_y_sudo, 2, { 0 }, 17 },
+    { s_credit_t_tsuchiya, 2, { 0 }, 17 },
+    { s_credit_n_arata, 2, { 0 }, 17 },
+    { s_credit_k_yokota, 2, { 0 }, 17 },
+    { s_credit_h_tsuyama, 2, { 0 }, 17 },
+    { s_credit_m_saito, 2, { 0 }, 17 },
+    { s_credit_n_seino, 2, { 0 }, 17 },
+    { s_credit_m_moriguchi, 2, { 0 }, 17 },
+    { s_credit_s_saijyo, 2, { 0 }, 17 },
+    { s_credit_k_kashiwara, 2, { 0 }, 17 },
+    { s_credit_t_ohno, 2, { 0 }, 17 },
+    { s_credit_y_saegusa, 2, { 0 }, 17 },
+    { s_credit_h_nakao, 2, { 0 }, 17 },
+    { s_credit_mario_club, 5, { 0 }, 25 },
+    { s_credit_special_thanks, 1, { 0 }, 93 },
+    { s_credit_takuji_hotta, 2, { 0 }, 17 },
+    { s_credit_nobuhiro_kunishima, 2, { 0 }, 17 },
+    { s_credit_yoshinori_maru, 2, { 0 }, 17 },
+    { s_credit_jyosuke_kaji, 2, { 0 }, 17 },
+    { s_credit_yuichi_ishibashi, 2, { 0 }, 17 },
+    { s_credit_assistant_producer, 1, { 0 }, 93 },
+    { s_credit_takayuki_yasumitsu, 2, { 0 }, 17 },
+    { s_credit_producer, 1, { 0 }, 85 },
+    { s_credit_makoto_tokugawa, 2, { 0 }, 17 },
+    { 0, 0, { 0 }, 0 },
+    { s_credit_planning_and_development, 1, { 0 }, 0 },
+    { 0, 3, { 0 }, 0 },
+    { s_credit_presented, 1, { 0 }, 0 },
+    { s_credit_by, 1, { 0 }, 0 },
+    { 0, 4, { 0 }, 0 },
+    { 0, 0, { 0 }, 0 },
+};
+
+/* The final four bytes include the terminator used by the glyph loop. */
+u8 D_801B93F0[60] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.3&,";
+
+
+/* Signed glyph insets, slide durations and caption task state. */
+s8 D_801B942C[][2] = {
+    { 1, 4 }, { 1, 4 }, { 1, 5 }, { 1, 4 }, { 1, 4 },
+    { 1, 4 }, { 1, 4 }, { 1, 4 }, { 4, 5 }, { 1, 5 },
+    { 1, 4 }, { 1, 4 }, { 1, 3 }, { 1, 4 }, { 1, 4 },
+    { 1, 4 }, { 1, 4 }, { 1, 4 }, { 1, 5 }, { 1, 4 },
+    { 1, 4 }, { 1, 5 }, { 1, 5 }, { 1, 4 }, { 1, 5 },
+    { 1, 4 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },
+    { 0, 0 }, { 0, 0 }, { 2, 6 }, { 2, 6 }, { 2, 6 },
+    { 2, 6 }, { 2, 6 }, { 3, 6 }, { 2, 6 }, { 2, 6 },
+    { 4, 7 }, { 2, 6 }, { 2, 6 }, { 4, 7 }, { 2, 6 },
+    { 2, 6 }, { 2, 6 }, { 2, 6 }, { 2, 6 }, { 2, 7 },
+    { 2, 6 }, { 3, 6 }, { 2, 6 }, { 2, 7 }, { 2, 4 },
+    { 2, 6 }, { 2, 6 }, { 2, 6 }, { 2, 8 }, { 1, 5 },
+    { 1, 4 }, { 2, 8 },
+};
+u16 D_801B94A8[] = { 670, 1020, 905, 760, 730, 730, 700, 730 };
+Descriptor15TaskScene *D_801B94B8 = 0;
+void *D_801B94BC = 0;
+CombatDrawCommand D_801B94C0[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFC129A25, 0xFF37FFFF },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xDF000000, 0x00000000 },
+};
+s16 D_801B9508[12] = { 640, 480, 511, 4, 640, 480, 511, 4 };
+
+/* Slide selectors and translations precede the camera parameters. */
+s16 D_801B9520[] = { 62, 37, -32764, 53, 52, 57, -32754, 0 };
+s16 D_801B9530[][2] = {
+    { -20, 10 }, { 0, 0 }, { 45, 10 }, { 20, -50 }, { 0, -25 },
+    { 50, -55 }, { 15, -30 },
+};
+float D_801B954C = 82.3889999f;
+float D_801B9550 = 41.6349983f;
+float D_801B9554 = 40.1220016f;
+float D_801B9558 = -1.5f;
+float D_801B955C = 0.0f;
+float D_801B9560 = -1.26999998f;
+float D_801B9564 = 0.100000001f;
+float D_801B9568 = 12.8800001f;
+float D_801B956C = 0.0f;
+float D_801B9570 = 0.0f;
+float D_801B9574 = 0.0f;
+
+/* Slide display lists. The last list calls the preceding setup. */
+CombatDrawCommand D_801B9578[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xE3000D01, 0x00000000 },
+    { 0xE3001801, 0x000000C0 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xE2001E01, 0x00000001 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B95C8[] = {
+    { 0xFC1197FF, 0xFFFFFE38 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B95D8[] = {
+    { 0xFC2197FF, 0xFFFFFE38 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B95E8[] = {
+    { 0xFC62FE03, 0x1F0CF3FD },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B95F8[] = {
+    { 0xFC62FE03, 0x2F0D73FD },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B9608[] = {
+    { 0xFC11A7FF, 0xFFFFFE38 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B9618[] = {
+    { 0xFC1197FF, 0xFFFFFE38 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B9628[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00100000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xE200001C, 0x0C184240 },
+    { 0xE3001801, 0x000000C0 },
+    { 0xE3000D01, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE2001E01, 0x00000001 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B9698[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xE200001C, 0x0F0A4000 },
+    { 0xFC119623, 0xFF2FFFFF },
+    { 0xE3001801, 0x000000C0 },
+    { 0xE3000D01, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE2001E01, 0x00000001 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B9710[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00100000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xE200001C, 0x0C184240 },
+    { 0xFC11FFFF, 0xFFFFF438 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B9770[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xE3001001, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFC11FE23, 0xFFFFF7FB },
+    { 0xE200001C, 0x00504240 },
+    { 0xE2001E01, 0x00000001 },
+    { 0xE3001201, 0x00002000 },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B97D8[] = {
+    { 0xDE000000, (u32)D_801B9770 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00100000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xFC257FFF, 0x1FFCFA38 },
+    { 0xDF000000, 0x00000000 },
+};
+static u32 s_slidePadding[2] = { 0 };
+
+/* Campaign summary caption, counters and number spacing. */
+s8 D_801B9820[][2] = {
+    { 1, 4 }, { 1, 4 }, { 1, 5 }, { 1, 4 }, { 1, 5 },
+    { 1, 4 }, { 1, 4 }, { 1, 4 }, { 4, 5 }, { 1, 5 },
+    { 1, 4 }, { 1, 4 }, { 1, 3 }, { 1, 4 }, { 1, 4 },
+    { 1, 4 }, { 1, 4 }, { 1, 4 }, { 1, 5 }, { 1, 4 },
+    { 1, 4 }, { 1, 5 }, { 1, 5 }, { 1, 4 }, { 1, 5 },
+    { 1, 4 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },
+    { 0, 0 }, { 0, 0 }, { 2, 6 }, { 2, 6 }, { 2, 6 },
+    { 2, 5 }, { 2, 6 }, { 3, 6 }, { 2, 6 }, { 2, 6 },
+    { 4, 7 }, { 2, 6 }, { 2, 6 }, { 4, 6 }, { 2, 6 },
+    { 2, 6 }, { 2, 6 }, { 2, 6 }, { 2, 6 }, { 2, 7 },
+    { 2, 6 }, { 3, 6 }, { 2, 6 }, { 2, 7 }, { 2, 4 },
+    { 2, 6 }, { 2, 6 }, { 2, 6 }, { 2, 9 }, { 1, 5 },
+    { 1, 4 }, { 0, 0 },
+};
+u8 *D_801B989C = 0;
+s16 D_801B98A0 = 0;
+s32 D_801B98A4 = 0;
+s16 D_801B98A8 = 0;
+s32 D_801B98AC = 0;
+u8 D_801B98B0[] = "The END";
+CombatDrawCommand D_801B98B8[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFC129A25, 0xFF37FFFF },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xDF000000, 0x00000000 },
+};
+s16 D_801B9900 = 0;
+s16 D_801B9902 = 0;
+s16 D_801B9904 = 0;
+s16 D_801B9906 = 0;
+s16 D_801B9908 = 0;
+s16 D_801B990A = 0;
+u16 D_801B990C[] = { 16, 16, 15, 14, 16, 16, 15, 15, 15, 16 };
+CombatDrawCommand D_801B9920[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFC129A25, 0xFF37FFFF },
+    { 0xD7000002, (0x8000u << 16) | 0x8000u },
+    { 0xDF000000, 0x00000000 },
+};
+u8 D_801B9968[] = {
+    0x02, 0x80, 0x01, 0xE0, 0x01, 0xFF, 0x00, 0x04, 0x02, 0x80, 0x01, 0xE0,
+    0x01, 0xFF, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+u8 D_801B9980[] = {
+    0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00,
+    0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00,
+};
+u8 D_801B9998[] = { 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+ResourceArchiveTemplate D_801B99A0 = { { 0 } };
+
+extern const u16 D_80190CA0[][4];
 extern u8 D_801BA568[][2];
-extern s8 D_801B942C[][2];
-extern u8 D_801B94C0[];
-extern u16 D_801B94A8[];
-extern Descriptor15Cue D_801B8D00[];
 extern s16 D_801BA560;
-extern u8 D_801B93F0[];
 extern SoundChannel g_bgm_sound_channel;
-extern u8 D_801B9508[];
 
 void cutscene_slide_render_to_buffer(s32 index);
 void cutscene_slide_prepare_arena(void);
 void cutscene_slide_alloc_buffers(void);
 void func_0004ef60(void);
 void func_001E0B60(void);
-void func_801AAAC0(void);
-void bzero(void *destination, s32 bytes);
+void func_001E0FC8(void);
 void *resource_load_decompressed(u32 key);
 s32 func_00050620(u8 **cursor);
 u8 *func_000507e8(s32 id);
@@ -431,7 +974,7 @@ start_fade:
     /*
      * The 34th visit starts the rise. Integer division gives one unit per step to 155.
      */
-    if (--fade->delay <= 0) {
+    if ((fade->delay -= 1) <= 0) {
         fade->delay = 0;
         fade_control->value = &fade->first;
         fade_control->target = 155;
@@ -449,7 +992,7 @@ advance_fade:
      * The dwell timer runs during blending. Each new index resets the blend and takes
      * its first step in this same call.
      */
-    if (--fade->delay <= 0) {
+    if ((fade->delay -= 1) <= 0) {
         fade->second = 0;
         /*
          * Only indices 0 through 6 are read. Hold the last image at full blend for the
@@ -498,7 +1041,7 @@ done:
  */
 static inline void set_caption(Descriptor15Caption *caption, Descriptor15Sequence *sequence, s32 x, s32 y)
 {
-    u8 *text = D_801B8D00[sequence->index].text;
+    u8 *text = (u8 *)D_801B8D00[sequence->index].text;
     caption->x = x;
     caption->y = y;
     caption->alpha = 0;
@@ -525,7 +1068,7 @@ static inline void scroll_caption(Descriptor15Sequence *sequence, s32 index)
          * Below 40, lose 7. From 40 through 219, gain 5. At 220 or above, keep the old
          * alpha.
          */
-        if (--caption->y < 40) {
+        if ((caption->y -= 1) < 40) {
             alpha -= 7;
             if (alpha < 0) {
                 alpha = 0;
@@ -626,7 +1169,7 @@ s32 cutscene_caption_sequence_task(u16 state, Descriptor15Task *task)
         }
         break;
     case 0x103:
-        if (--sequence->delay <= 0) {
+        if ((sequence->delay -= 1) <= 0) {
             sequence->delay = 0;
             if (D_801B8D00[sequence->index].text != 0) {
                 /*
@@ -693,7 +1236,7 @@ s32 cutscene_caption_sequence_task(u16 state, Descriptor15Task *task)
         break;
     case 0x104:
         /* Hold slots 18 and 19 in place while the earlier slots continue to scroll. */
-        if (--sequence->delay <= 0) {
+        if ((sequence->delay -= 1) <= 0) {
             sequence->delay = 0;
             fade_caption(control, &sequence->captions[18], 255);
             /*
@@ -710,7 +1253,7 @@ s32 cutscene_caption_sequence_task(u16 state, Descriptor15Task *task)
         }
         break;
     case 0x105:
-        if (--sequence->delay <= 0) {
+        if ((sequence->delay -= 1) <= 0) {
             sequence->delay = 0;
             if (D_801B8D00[sequence->index].text != 0) {
                 /*
@@ -721,7 +1264,7 @@ s32 cutscene_caption_sequence_task(u16 state, Descriptor15Task *task)
                 start_caption(sequence, 11, 119, 280);
                 caption = &sequence->captions[12];
                 caption->flags |= 1;
-                caption->text = D_801B8D00[sequence->index].text;
+                caption->text = (u8 *)D_801B8D00[sequence->index].text;
                 caption->x = 117;
                 caption->y = 430;
                 caption->alpha = 0;
@@ -745,7 +1288,7 @@ s32 cutscene_caption_sequence_task(u16 state, Descriptor15Task *task)
         }
         break;
     case 0x106:
-        if (--sequence->delay <= 0) {
+        if ((sequence->delay -= 1) <= 0) {
             sequence->delay = 0;
             /*
              * Positions now stay fixed. Any one of the last three completed fades
@@ -818,16 +1361,16 @@ void cutscene_caption_scene_init(void)
         u8 *source = func_000507e8((s16)func_00050620(&cursor));
         if (source != 0) {
             /*
-             * This project's memcpy takes the source first. Missing glyphs get blank
+             * This project's bcopy takes the source first. Missing glyphs get blank
              * records.
              */
-            memcpy(source, *records + index * 0x70, 0x70);
+            bcopy(source, *records + index * 0x70, 0x70);
         } else {
             bzero(*records + index * 0x70, 0x70);
         }
     }
     func_001E0B60();
-    func_801AAAC0();
+    func_001E0FC8();
 }
 
 /*
@@ -909,7 +1452,7 @@ s16 cutscene_caption_scene_update(void)
             if (task->state >= 0x10) {
                 task->callback(task->state, task);
             } else if (task->state == 0 && task->delay != -1) {
-                if (--task->delay <= 0) {
+                if ((task->delay -= 1) <= 0) {
                     task->state = task->resume_state;
                 }
             }

@@ -70,9 +70,9 @@ s32 map_unit_index_below_limit_or_minus_one(s32);
 s32 map_unit_squad_has_item(void *, s32);
 void func_00147BDC(void *);
 void scenario_init_squad_items_from_presets(u8, u8, u8, u8);
-void func_800EA604(SoundChannel *, s32);
-void func_801CC480(void *, f32, f32, f32, s32);
-void memset_00023780(void *, s32);
+void func_0003fb94(SoundChannel *, s32);
+void func_00120BC0(void *, f32, f32, f32, s32);
+void bzero(void *, s32);
 void os_inval_dcache(void *, s32);
 void os_inval_icache(void *, s32);
 
@@ -175,7 +175,7 @@ void func_00105CC0(s32 arg0) {
                         if (gateResult == 0xFF) {
                             func_0010746C(unit);
                             (*(s32 *)((s8 *)(unit) + (0))) = (s32) ((*(s32 *)((s8 *)(unit) + (0))) & ~0x10);
-                            func_800EA604(&D_800EB240, 0x289);
+                            func_0003fb94(&D_800EB240, 0x289);
                             map_unit_clear_opposing_pursuit_and_event_slot(unit);
                             map_unit_defeat_and_cleanup(unit);
                         } else {
@@ -570,7 +570,7 @@ loop_173:
                     os_inval_dcache(D_802172B0_data, ((u32)D_80217350) - ((u32)D_802172B0_data));
                     func_0002de50((u32)D_00195410, D_80214F80_dma, (u32)D_001977E0 - (u32)D_00195410);
                     if (((u32)D_80217350_end) != ((u32)D_80217350_start)) {
-                        memset_00023780(D_80217350_start, ((u32)D_80217350_end) - ((u32)D_80217350_start));
+                        bzero(D_80217350_start, ((u32)D_80217350_end) - ((u32)D_80217350_start));
                     }
                     spawnKindByte = spawnKind & 0xFF;
                     spawnTableOff = spawnKindByte * 8;
@@ -601,7 +601,7 @@ loop_173:
                     } else {
                         locals.position[1] = func_000F315C(*(u8 *)((u32)D_800E7AB9), spawnX, spawnZ);
                     }
-                    func_801CC480(spawnUnit, locals.position[0], locals.position[1], locals.position[2], 0);
+                    func_00120BC0(spawnUnit, locals.position[0], locals.position[1], locals.position[2], 0);
                     (*(s32 *)((s8 *)(spawnUnit) + (0))) = (s32) ((*(s32 *)((s8 *)(spawnUnit) + (0))) & ~1);
                     spawnRecOff = unitIdx * 0x19;
                     (*(s8 *)((s8 *)((spawnRecOff + ((u32)D_80190000))) + (0x71F1))) = (s8) ((*(u8 *)((s8 *)((spawnRecOff + ((u32)D_80190000))) + (0x71F1))) & 0xFB);

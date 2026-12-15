@@ -9,11 +9,6 @@ function patch(start) {
     assert.notEqual(updated, text, start.toString(16) + ' missing C expression ' + before);
     text = updated;
   }
-  // Keep the TU's original constant addresses when extracting a battle member.
-  if (start >= 0x2142c4 && start <= 0x215cf0) {
-    change(/^static const ([^;=\n]*D_801E66[^;\n]*);$/gm, (line, decl) =>
-      decl.includes(' = ') ? '' : 'extern const ' + decl + ';');
-  }
   if (start === 0x21495c || start === 0x214bdc)
     change(/static inline void lookup_class_values\(([^)]*)\)\s*\{[^]*?^}/m, 'void lc_class_values($1);');
   if (start === 0x21495c || start === 0x214bdc)
@@ -22,8 +17,15 @@ function patch(start) {
   case 0x101ddc:
     change('void func_00101DDC(void)', '#include "rewards.h"\nextern const RewardRow lc_reward_rows[];\n' +
       'void lc_read_rewards(u32, RewardRow *, u32);\nu32 lc_roll_reward(void);\n$&');
-    change('volatile u32 unused_scratch[8];', 'volatile u32 unused_scratch[4];\n    RewardRow reward;');
-    change(/            u16 \*row = D_801EDB18[^]*?code = FIELD\(D_801EDB1A,.*;/,
+    // Keep the DMA row at sp + 0x20 in the compiled selector.
+    change(/    \/\* Six unused words.*\n    volatile u32 unused_scratch\[6\];/,
+      '    volatile u32 unused_scratch[4];\n    RewardRow reward;');
+    // Scaling before the byte stores avoids a KMC spill slot. This preserves
+    // the retail 0x50-byte frame and the previously exported selector bytes.
+    change('post_index = D_801F3658;', '$&\n            post_index *= sizeof(*g_map_unit_ptrs);');
+    change(/            \{\n                \/\* Separate loads keep[^\n]*\n                MapUnit \*\*slot = g_map_unit_ptrs \+ post_index;\n                u32 \*flags = &\(\*slot\)->flags;\n                \*flags &= ~0x10000000U;\n            \}/,
+      '            (*(MapUnit **)((u8 *)g_map_unit_ptrs + post_index))->flags &= ~0x10000000U;');
+    change(/                const u16 \*row = D_801EDB18[^]*?code = \(\(const u16 \*\)D_801EDB18 .*;/,
       '            RewardRow *row = &reward;\n' +
       '            u32 first, second, total, roll;\n' +
       '            lc_read_rewards((u32)&lc_reward_rows[source_index], row, sizeof(*row));\n' +
@@ -40,7 +42,6 @@ function patch(start) {
     change(/archive \+ \(\(u32 \*\)archive\)\[\s*(.*?)\];/, 'lc_card_text(archive, $1);');
     break;
   case 0x10ddb4:
-    change('static const f64 unit_distance_bounds[] = { 0.375, 0.625 };', 'extern const f64 unit_distance_bounds[];');
     change(/(D_801F36D0 = 0x1B9U;\s+stage_map_clear_all_unit_paths\(\);\s+)func_000ec838/, '$1lc_card_message');
     text = 'void lc_card_message(int, int, int, int, int, int, int, int, int);\n' + text;
     break;
@@ -72,7 +73,7 @@ function patch(start) {
     text = 'void *lc_talk_target(void);\n' + text;
     break;
   case 0x215cf0:
-    change(/(scene_ctx_\w+)->field_01B0(--| -= 2);\s+if \(\(f64\)[^]*?\n +\}/g,
+    change(/(g_battle_scene_context)->field_01B0(--| -= 2);\s+if \(\(f64\)[^]*?\n +\}/g,
       (line, scene, cost) => 'lc_action_budget(' + scene + ', ' + (cost === '--' ? 1 : 2) + ');');
     change('void func_00215CF0(void)', 'void lc_action_budget(BattleSceneContext *, int);\n$&');
     break;

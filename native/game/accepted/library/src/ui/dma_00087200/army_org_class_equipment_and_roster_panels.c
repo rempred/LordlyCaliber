@@ -73,9 +73,57 @@ typedef struct {
 
 enum { EQUIPMENT_SLOTS = 4 };
 
+/* KMC reuses getter results across calls when the table is const. */
+EquipmentStatAdjustment table_000dbcd0[6] = {
+    equipment_get_strength_bonus,
+    equipment_get_vitality_bonus,
+    equipment_get_intelligence_bonus,
+    equipment_get_mentality_bonus,
+    equipment_get_agility_bonus,
+    equipment_get_dexterity_bonus,
+};
+EquipmentSelector g_army_org_default_equipment_getters[4] = {
+    class_get_default_equipment_slot_0,
+    class_get_default_equipment_slot_1,
+    class_get_default_equipment_slot_2,
+    class_get_default_equipment_slot_3,
+};
+EquipmentStatAdjustment D_801EF298[6] = {
+    equipment_get_strength_bonus,
+    equipment_get_vitality_bonus,
+    equipment_get_intelligence_bonus,
+    equipment_get_mentality_bonus,
+    equipment_get_agility_bonus,
+    equipment_get_dexterity_bonus,
+};
+AlternateEquipmentStatAdjustment D_801EF2B0[7] = {
+    equipment_get_physical_resistance_bonus,
+    equipment_get_air_resistance_bonus,
+    equipment_get_fire_resistance_bonus,
+    equipment_get_earth_resistance_bonus,
+    equipment_get_water_resistance_bonus,
+    equipment_get_virtue_resistance_bonus,
+    equipment_get_bane_resistance_bonus,
+};
+
+u16 g_class_change_table[] = {
+    0x0000, 0x0000, 0x8101, 0x0000, 0x8202, 0x8101, 0x8101, 0x8101,
+    0x8101, 0x8101, 0x8101, 0x8101, 0x8101, 0x8202, 0x8202, 0x8202,
+    0x8202, 0x8202, 0x8202, 0x8101, 0x0101, 0x0101, 0x8101, 0x8101,
+    0x8101, 0x8101, 0x8101, 0x8101, 0x8202, 0x8202, 0x8202, 0x8202,
+    0x8202, 0x0202, 0x8101, 0x8202, 0x0304, 0x0304, 0x0003, 0x8508,
+    0x8508, 0x8508, 0x0000, 0x0001, 0x0000, 0x0404, 0x0404, 0x0404,
+    0x0404, 0x0080, 0x0008, 0x0008, 0x0008, 0x0080, 0x0080, 0x0080,
+    0x0610, 0x0610, 0x0610, 0x0610, 0x0610, 0x0610, 0x0610, 0x0610,
+    0x0610, 0x0610, 0x0610, 0x0610, 0x0610, 0x0720, 0x0720, 0x0820,
+    0x0820, 0x0020, 0x0020, 0x0920, 0x0920, 0x0000, 0x0A40, 0x0A40,
+    0x0A40, 0xFFFF,
+};
+u8 D_801EF370[] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+
 extern u8 D_060001A0[];
 extern u8 D_06003FE8[];
-extern u8 D_801EE868[];
+
 extern u32 g_player_goth[];
 extern signed char D_80196A58[];
 extern u8 D_06005B78[];
@@ -87,13 +135,12 @@ u8 equipment_get_rank(s32 equipment);
 u16 army_org_get_default_equipment_slot(s32 table, u8 member, u8 slot);
 void army_org_draw_scaled_strip_row_1(s32 left, s32 top, s32 right, s32 bottom);
 u8 army_org_get_legion_menu_flag(void);
-void D_80179034(void *, int, int);
-s32 D_8017B58C(void *text);
-void *D_8016B070(u8 strategy);
+s32 func_0005148c(void *text);
+void *func_00040F70(u8 strategy);
 u16 army_org_get_stored_character_stat(s32 table_mode, s32 member, s32 stat_index);
 u16 army_org_get_stored_equipment_slot(s32 table_mode, u8 character_index, u8 slot);
 s32 army_org_is_class_change_purchase_blocked(s32 equipment_id);
-void memset_00023780(void *destination, s32 count);
+void bzero(void *, int);
 
 /* === Class count panels === */
 /*
@@ -353,7 +400,7 @@ void army_org_draw_class_count_list(s32 unused, s32 address, u8 page)
 /* Load the background tile shared by occupied and empty choices. */
 static inline void load_slot_background(void)
 {
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0, ARMY_ORG_PANEL_ASSETS->image + 0x34C8,
                   16, 16, 2);
 }
@@ -715,7 +762,7 @@ void army_org_draw_right_aligned_name_banner(s32 unused, s32 window_address, u8 
         COMBAT_DRAW_PAIR(0xE200001C, 0x504240);
     }
     COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
-    n = D_8017B58C(D_80196A58);
+    n = func_0005148c(D_80196A58);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xED000000, 0x4FC3BC);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -730,7 +777,7 @@ void army_org_draw_right_aligned_name_banner(s32 unused, s32 window_address, u8 
         s32 w = n + 0x10;
         army_org_draw_panel_icon_to_right_and_sync(x - w, y + 3, x - 0x10, 0x68);
         army_org_draw_panel_icon((x - 0x10), y, 0x67);
-        D_80179034(D_80196A58, x - w, y + 6);
+        func_0004ef34(D_80196A58, x - w, y + 6);
     }
 }
 
@@ -800,14 +847,14 @@ void army_org_draw_squad_strategy_list(s32 unused, s32 window_address, u8 layer)
                 }
             }
             text_y = (y + 5) + index * 16;
-            func_0004ef34(D_8016B070((u8)index), x + 20, text_y);
+            func_0004ef34(func_00040F70((u8)index), x + 20, text_y);
             func_00050614();
             /*
              * The marker stays on the stored strategy until the controller writes a new
              * one.
              */
             if (index == squad->field_1E) {
-                COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+                COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
                 army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x440, ARMY_ORG_PANEL_ASSETS->image + 0x39C8, 64, 16, 2);
                 army_org_draw_panel_icon(x + 4, text_y, 0x18);
             }
@@ -1029,14 +1076,14 @@ void army_org_draw_equipment_stat_comparison(s32 unused, s32 window_address, u8 
             /* For the chosen slot a zero candidate contributes nothing. */
             if (slot == *(u16 *)(g_army_org_workspace + PREVIEW_EQUIPMENT_SLOT_OFFSET)) {
                 if (preview_item) {
-                    result += (table_000dbcd0.stat[row])(preview_item);
+                    result += (table_000dbcd0[row])(preview_item);
                 }
             } else {
                 /*
                  * Other slots call the adjustment even for ID zero, after applying any
                  * class default.
                  */
-                result += (table_000dbcd0.stat[row])(
+                result += (table_000dbcd0[row])(
                     army_org_get_character_equipment(0, member, (u8)slot));
             }
         }
@@ -1133,7 +1180,7 @@ void army_org_draw_class_equipment_availability(s32 unused, s32 window_address, 
     x = window->current[0];
     y = window->current[1];
     army_org_panel_set_alpha(alpha);
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0, ARMY_ORG_PANEL_ASSETS->image + 0x34C8, 16, 16, 2);
     slot_index = 0;
     do {
@@ -1151,7 +1198,7 @@ void army_org_draw_class_equipment_availability(s32 unused, s32 window_address, 
 
     {
         u8 selected_member = (u8)((ArmyOrgSelection *)state)->member;
-        memset_00023780(equipment, EQUIPMENT_SLOTS * sizeof(*equipment));
+        bzero(equipment, EQUIPMENT_SLOTS * sizeof(*equipment));
         member = selected_member;
         if (equipment_range_present(equipment + EQUIPMENT_SLOTS, equipment + 2 * EQUIPMENT_SLOTS, EQUIPMENT_SLOTS)) {
             u8 member_index = member;

@@ -8,7 +8,7 @@ extern int func_002015C8(int, int, int, int);
 extern int battle_art_get_body_variant(int, int, int, int);
 extern int equipment_get_element(int);
 extern void *resource_load_decompressed(u32);
-extern void *func_0002E348(u32);
+extern void *func_0002e348(u32);
 extern void *func_00204A70(void *, u32, u16 *, u8 *, u32);
 extern void *func_002043E0(void *, u32, u16 *, u8 *, u32);
 
@@ -76,7 +76,7 @@ void *func_00206340(int a, int b, CombatPoseIndexedRecord *request,
                     return record->field_3C[index];
                 }
             }
-            decoded = func_0002E348(record->field_08[originalIndex + 4]);
+            decoded = func_0002e348(record->field_08[originalIndex + 4]);
             table = (u16 *)record->field_6C + (record->field_5C[originalIndex] << 8);
             if (flags & 2) {
                 result = func_00204A70(decoded, selected < decoded[2] ? selected : 0,
@@ -136,7 +136,7 @@ void *func_00206340(int a, int b, CombatPoseIndexedRecord *request,
                 record->field_64[index] = 15;
             }
         }
-        func_000016C4(decoded);
+        resource_free(decoded);
         return result;
     }
     return 0;

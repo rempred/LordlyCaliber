@@ -40,20 +40,18 @@ extern const u8 g_resource_other_type[];
 extern void *g_resource_directory_table[];
 extern u16 crc;
 
-extern void func_0000C204(void); /* RAM8007C204, not symbol-text arithmetic. */
-extern void func_0000BBC0(const u8 *message); /* RAM8007BBC0. */
-extern s32 func_0000F47C(const u8 *name, const u8 *record_name);
+extern void func_0000C604(void); /* RAM8007C204, not symbol-text arithmetic. */
+extern void func_0000BFC0(const u8 *message); /* RAM8007BBC0. */
+extern s32 strcmp(const u8 *name, const u8 *record_name);
 extern void func_0000BF90(const u8 *name, const u8 *message);
-extern void *func_00001330(unsigned int size);
-extern void *func_000016C4(void *ptr);
-extern void func_80093380(void *, u32);
-extern void func_0000BFC0(const u8 *);
+extern void *resource_alloc(unsigned int size);
+extern void *resource_free(void *ptr);
 extern u8 *func_0000C938(u8 *, u8);
 extern u8 *strcat(u8 *, u8 *);
-extern u8 *func_0000F450(u8 *, const u8 *);
-extern u32 func_0000BE98(void *context, void *output, u32 size, u32 record_value,
+extern u8 *strcpy(u8 *, const u8 *);
+extern u32 boot_resource_op_dispatch(void *context, void *output, u32 size, u32 record_value,
                        void *scratch_or_zero, u32 match_count_or_flag);
-extern int func_00092F50(const u8 *record_suffix, const void *directory_entry, u32 limit);
+extern int func_00023350(const void *record_suffix, const void *directory_entry, u32 limit);
 extern long func_0000C990(void *, void *, long, int);
 extern void func_0000C310(struct interfacing *);
 
@@ -78,29 +76,29 @@ void boot_resource_archive_load_many(ResourceArchiveInput *input,
 
     func_0000B33C(1);
     index = 0;
-    func_0000C204();
+    func_0000C604();
     total = count;
     for (; index < total; index++) {
         *(u8 *volatile *)&requests[index].buffer = 0;
         requests[index].size = 0;
     }
 
-    handle = func_0000F4E4((void *)input->field_00,
+    handle = boot_io_open_stream((void *)input->field_00,
                            g_boot_resource_lzss_error_anchor - 0x1F58,
                            input->buffer, (s32)input->size);
     if (handle == 0) {
-        func_0000BBC0((const u8 *)input->field_00);
+        func_0000BFC0((const u8 *)input->field_00);
     }
     /* This order schedules index initialization into the retail null-test delay slot. */
     record_index = 0;
     result = &g_resource_archive_result;
 
-    while (func_0000B3E4(handle, &scratch.record) != 0) {
+    while (boot_resource_tag_record_decode(handle, &scratch.record) != 0) {
         position = handle->pos;
         for (index = 0; index < total; index++) {
             if (requests[index].name == 0
                     ? *(volatile s32 *)&requests[index].record_index == record_index
-                    : func_0000F47C(requests[index].name, scratch.record.bytes16) == 0) {
+                    : strcmp(requests[index].name, scratch.record.bytes16) == 0) {
                 if (scratch.record.word0C != 0) {
                     u32 second_result;
                     func_0000BC8C(handle, &scratch.record);
@@ -145,17 +143,17 @@ u32 func_0000B29C(ResourceArchiveInput *input)
 
     state.input = input;
     func_0000B33C(1);
-    func_0000C204();
+    func_0000C604();
     /* Archive table at 0x800AE0A8 relative to the 0x800B0000 anchor. */
-    record = func_0000F4E4((void *)state.input->field_00,
+    record = boot_io_open_stream((void *)state.input->field_00,
                          g_boot_resource_lzss_error_anchor - 0x1F58,
                          state.input->buffer, (s32)state.input->size);
     if (record == 0) {
-        func_0000BBC0((const u8 *)state.input->field_00);
+        func_0000BFC0((const u8 *)state.input->field_00);
     }
     state.count = 0;
 
-    while (func_0000B3E4(record, &scratch.record) != 0) {
+    while (boot_resource_tag_record_decode(record, &scratch.record) != 0) {
         state.count++;
         record->pos += scratch.record.word08;
     }
@@ -176,7 +174,7 @@ static void func_0000B33C(unsigned int acquire)
         offset = 0;
         entry = (ResourcePoolEntry *)&resource_pool;
         do {
-            *entry->slot = func_00001330(
+            *entry->slot = resource_alloc(
                 ((ResourcePoolEntry *)((u8 *)&resource_pool + offset))->size);
             offset += 8;
             entry++;
@@ -189,7 +187,7 @@ static void func_0000B33C(unsigned int acquire)
         }
         entry = (ResourcePoolEntry *)&resource_pool;
         do {
-            func_000016C4(*entry->slot);
+            resource_free(*entry->slot);
             entry++;
         } while (entry->slot != 0);
     }
@@ -200,7 +198,7 @@ static inline u32 input_byte(ArcFile *input)
     return INPUT_BYTE(input);
 }
 
-static int boot_resource_tag_record_decode(ArcFile *input, ResourceRecord *record)
+int boot_resource_tag_record_decode(ArcFile *input, ResourceRecord *record)
 {
     u8 raw[0x1000];
     u8 prefix[0x400];
@@ -214,7 +212,7 @@ static int boot_resource_tag_record_decode(ArcFile *input, ResourceRecord *recor
     const u8 *failure_message;
     int extension_marker;
 
-    func_80093380(record, 0x12C);
+    bzero(record, 0x12C);
     tag = input->pos < input->extent.size ? INPUT_BYTE(input) : -1;
     if (tag == -1) {
         goto invalid_record;
@@ -245,14 +243,14 @@ static int boot_resource_tag_record_decode(ArcFile *input, ResourceRecord *recor
         return 1;
     }
 
-    if ((u32)func_0000F970(raw + 1, 1, tag - 1, input) < (u32)(tag - 1)) {
+    if ((u32)boot_io_fread(raw + 1, 1, tag - 1, input) < (u32)(tag - 1)) {
         failure_message = D_800AE0E8;
         goto report_read_error;
     }
     D_800AF390 = raw + 0x15;
     record->byte15 = raw[0x14];
     if (record->byte15 != 2) {
-        if ((u32)func_0000F970(raw + tag, 1, 2, input) < 2u) {
+        if ((u32)boot_io_fread(raw + tag, 1, 2, input) < 2u) {
             /* This is the same 0x800AE0E8 message as the first read failure.
              * Distinct existing address forms keep KMC from combining the two
              * setup stubs before their shared reporting call. */
@@ -262,7 +260,7 @@ static int boot_resource_tag_record_decode(ArcFile *input, ResourceRecord *recor
     }
     D_800AF390 = raw + 2;
     record->byte00 = tag;
-    func_00023460(raw + 2, record->bytes01, 5);
+    bcopy(raw + 2, record->bytes01, 5);
     D_800AF390 = raw + 7;
     record->word08 = func_0000BB44();
     record->word0C = func_0000BB44();
@@ -327,7 +325,7 @@ invalid_record:
             }
             if (record->byte15 != 2) {
                 if (((int)raw - (int)D_800AF390) + (int)sizeof(raw) < tag ||
-                    (u32)func_0000F970(D_800AF390, 1, tag, input) < (u32)tag) {
+                    (u32)boot_io_fread(D_800AF390, 1, tag, input) < (u32)tag) {
                     failure_message = D_800AE108;
 report_read_error:
                     func_0000BFC0(failure_message);
@@ -476,7 +474,7 @@ report_read_error:
     }
     if (prefix_length != 0) {
         strcat(prefix, record->bytes16);
-        func_0000F450(record->bytes16, prefix);
+        strcpy(record->bytes16, prefix);
         name_length += prefix_length;
     }
     switch (record->byte11C) {
@@ -589,10 +587,10 @@ static void func_0000BC8C(ArcFile *context, ResourceRecord *record)
 
     path = record->bytes16;
     if (record->byte00 & 0x80) {
-        output = func_0000F4E4(scratch, g_resource_template,
-                             func_00001330(record->word0C),
+        output = boot_io_open_stream(scratch, g_resource_template,
+                             resource_alloc(record->word0C),
                              (s32)record->word0C);
-        func_0000BE98(context, output, record->word0C,
+        boot_resource_op_dispatch(context, output, record->word0C,
                      record->word08, 0, record->byte00 & 0x7F);
         output->open = 0;
         return;
@@ -611,7 +609,7 @@ static void func_0000BC8C(ArcFile *context, ResourceRecord *record)
             }
         }
     }
-    func_0000F450(scratch, path);
+    strcpy(scratch, path);
     type = record->half124 & 0xF000;
     if (type == 0x8000) {
         match_count = 0;
@@ -622,15 +620,15 @@ static void func_0000BC8C(ArcFile *context, ResourceRecord *record)
                 message = g_resource_missing_entry;
                 goto report;
             }
-            status = func_00092F50(record->bytes01, entry, 5);
+            status = func_00023350(record->bytes01, entry, 5);
             directory++;
             if (!status) {
                 break;
             }
             match_count++;
         }
-        output = func_0000F4E4(scratch, g_resource_template,
-                             func_00001330(record->word0C),
+        output = boot_io_open_stream(scratch, g_resource_template,
+                             resource_alloc(record->word0C),
                              (s32)record->word0C);
         {
             /* Keeping the first guard as a Boolean-result phase prevents KMC's
@@ -640,7 +638,7 @@ static void func_0000BC8C(ArcFile *context, ResourceRecord *record)
                 return;
             }
         }
-        status = func_0000BE98(context, output, record->word0C,
+        status = boot_resource_op_dispatch(context, output, record->word0C,
                               record->word08, scratch, match_count);
         /* Clear before the repeated guard so KMC places this real store in the
            branch delay slot, after the dispatch-result copy. */
@@ -663,7 +661,7 @@ report:
     func_0000BF90(message, scratch);
 }
 
-static u32 boot_resource_op_dispatch(void *context, void *output, u32 size, u32 record_value,
+u32 boot_resource_op_dispatch(void *context, void *output, u32 size, u32 record_value,
                               void *scratch, u32 operation)
 {
     u32 mode_value;

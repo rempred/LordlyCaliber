@@ -22,6 +22,7 @@ extern void func_001289BC(RuntimeUnit *unit);
 
 #define MAP_UNIT(unit) ((MapUnit *)(unit))
 
+
 /* === Saving the idle position === */
 
 /*

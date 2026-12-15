@@ -18,15 +18,6 @@
 #include "game/equipment_data.h"
 #include "game/member_sprite_count.h"
 
-/* Keep the scenario views on their address aliases while using the shared army records. */
-#define g_player_character_records D_80193BC0
-#define ScenarioInventory ScenarioItemInventory
-#define g_item_inventory D_80193AC0
-#include "game/scenario_item_views.h"
-#undef g_item_inventory
-#undef ScenarioInventory
-#undef g_player_character_records
-
 enum {
     SELECTED_CLASS = 0x5E8,
     CLASS_IDS = 0x1BEE,
@@ -41,30 +32,23 @@ extern u8 g_unlocked_class_flags[];
 extern u8 D_801EF370[];
 extern const u8 D_801EF3B8[];
 extern u8 D_80191010[];
-extern CharacterRecord56 D_80193BC0_copy[];
 extern u8 D_80193BD1[][0x38];
 
 void bzero(void *dest, s32 bytes);
 s32 army_org_can_change_class(s32 member, s32 new_class);
-unsigned char D_8016F520(int);
+unsigned char item_get_squad_pack_exclusion(int);
 u8 item_get_category(s32 item_id);
 s32 equipment_is_weapon(s32 equipment_id);
-int func_0016B6FC(int);
-unsigned char func_00195410_helper(int);
 u8 class_get_leadership(s32 primary_class, s32 secondary_class);
-unsigned char D_8016DEC4(int, int);
 u8 army_org_squad_has_protected_leader(u8 squad_index);
-unsigned char D_8016D200(int, int);
+unsigned char class_get_item_capacity(int, int);
 s32 inventory_find_item_index(s32 item);
-u8 class_get_item_capacity(s32 primary, s32 secondary);
 int army_resolve_squad_movement_type(u8, u8, u8, u8, u8);
-int func_0016B088(u8, u8, u8, u8, u8);
 
 #define EXCLUDED_RELATED_CLASS(id) \
     (((id) & 0xFF) == 0 || ((((id) & 0xFF) != 0) & (((id) & 0xFF) >= 0x2A)))
-/* Direct address views retain the original relocation-free table lookups. */
-#define GROUP_STATE (*(ArmyOrgWorkspace **)0x80196AF8U)
-#define CLASS_BYTES ((const u8 (*)[2])0x801EF2CCU)
+/* View each class-change halfword as its family and category bytes. */
+#define CLASS_BYTES ((const u8 (*)[2])g_class_change_table)
 
 /* === Class families and category counts === */
 /*
@@ -378,7 +362,7 @@ u16 army_org_build_squad_pack_item_list(void)
          * zero.
          */
         if ((g_item_inventory[slot].field00 != 0) & (g_item_inventory[slot].field03 != 0)) {
-            if (D_8016F520(g_item_inventory[slot].field00) == 0) {
+            if (item_get_squad_pack_exclusion(g_item_inventory[slot].field00) == 0) {
                 count++;
                 *output++ = slot;
             }
@@ -498,16 +482,16 @@ void army_org_build_class_equipment_indices(void)
     slot = 0;
     get_equipment = g_army_org_default_equipment_getters;
     /* +0x5E9 holds the low byte of the selected class. Use it for both getter arguments. */
-    class_id = ((u8 *)GROUP_STATE)[SELECTED_CLASS + 1];
+    class_id = g_army_org_workspace[SELECTED_CLASS + 1];
     do {
         inventory_index = (*get_equipment)(class_id, class_id) & 0xFFFF;
         if (inventory_index != 0) {
-            inventory_index = func_0016B6FC(inventory_index);
+            inventory_index = inventory_find_equipment_index(inventory_index);
         } else {
             inventory_index = 0xFFFF;
         }
         get_equipment++;
-        ((u16 *)GROUP_STATE->list_entries)[slot] = inventory_index;
+        ((u16 *)ARMY_ORG_WORKSPACE->list_entries)[slot] = inventory_index;
         slot++;
     } while (slot < 4);
 }
@@ -525,12 +509,12 @@ u16 army_org_build_matching_equipment_list(u16 equipment_id)
     if (equipment_id == 0) {
         return 0;
     }
-    category = func_00195410_helper(equipment_id);
+    category = equipment_get_category(equipment_id);
     output = (u16 *)ARMY_ORG_WORKSPACE->list_entries;
     for (slot = 0; slot < EQUIPMENT_INVENTORY_CAPACITY; slot++) {
         /* A positive total suffices even when no free copy remains. */
         if (g_equipment_inventory[slot].equipment_id != 0 && g_equipment_inventory[slot].total_count != 0 &&
-            func_00195410_helper(g_equipment_inventory[slot].equipment_id) == category) {
+            equipment_get_category(g_equipment_inventory[slot].equipment_id) == category) {
             count++;
             *output++ = slot;
         }
@@ -645,9 +629,9 @@ static inline int find_unit(u8 character)
  */
 static inline int related_class(u32 primary)
 {
-    u32 override = ((u8 *)0x801EF3B8)[primary];
+    u32 override = D_801EF3B8[primary];
     if (override == 0) {
-        return ((CharacterClassRecord *)0x80187C14U)[primary].related_class_id;
+        return g_class_records[primary].related_class_id;
     }
     return override;
 }
@@ -720,7 +704,7 @@ u16 func_000bcb90(void)
     s32 index;
     s32 count;
     CharacterRecord56 *character;
-    for (index = 0, count = 0, character = D_80193BC0_copy; index < ARMY_ORG_MEMBER_INIT_COUNT; character++, index++) {
+    for (index = 0, count = 0, character = g_player_character_records; index < ARMY_ORG_MEMBER_INIT_COUNT; character++, index++) {
         u8 *member_flags = &ARMY_ORG_WORKSPACE->members[index].flags;
         if (index == 0 || index >= PLAYER_CHARACTER_TABLE_COUNT) {
             *member_flags |= 0x80;
@@ -759,10 +743,10 @@ u16 army_org_count_available_legion_commanders(void)
         /*
          * These two bytes are the leader's primary and secondary classes at +0x11 and +0x12.
          */
-        if (D_8016DEC4(D_80193BD1[leader][0], D_80193BD1[leader][1]) != 2) {
+        if (class_get_leadership(D_80193BD1[leader][0], D_80193BD1[leader][1]) != 2) {
             continue;
         }
-        if (character_is_available(&D_80193BC0_copy[squad->members[squad->leader]].record) != 0) {
+        if (character_is_available(&g_player_character_records[squad->members[squad->leader]].record) != 0) {
             count++;
         }
     }
@@ -810,11 +794,11 @@ u16 army_org_get_squad_item_capacity(u8 squad_index)
                 primary = 1;
                 secondary = 1;
             } else {
-                CharacterRecord56 *character = &D_80193BC0_copy[member];
+                CharacterRecord56 *character = &g_player_character_records[member];
                 primary = character->record.primary_class_id;
                 secondary = character->record.secondary_class_id;
             }
-            sum += D_8016D200(primary, secondary);
+            sum += class_get_item_capacity(primary, secondary);
         }
     }
     return sum;
@@ -842,7 +826,7 @@ static inline int member_capacity(u8 squad_index)
     int slot, capacity;
     capacity = 0;
     for (slot = 0; slot < ARMY_ORG_SQUAD_FORMATION_SLOTS; slot++) {
-        u32 character = GROUP_STATE->squads[squad_index].members[slot];
+        u32 character = ARMY_ORG_WORKSPACE->squads[squad_index].members[slot];
         if (character != ARMY_ORG_EMPTY_SLOT) {
             u8 primary, secondary;
             if ((character == 0) | (character >= PLAYER_CHARACTER_TABLE_COUNT)) {
@@ -870,7 +854,7 @@ static inline int member_capacity(u8 squad_index)
 void army_org_update_squad_item_capacity(s32 squad_index)
 {
     int capacity, read_slot, write_slot;
-    ArmyOrgSquad *squad = &GROUP_STATE->squads[(u16)squad_index];
+    ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[(u16)squad_index];
     capacity = member_capacity(squad_index);
     /*
      * Copying leaves the original cell intact. For example, moving slot 1 to empty slot 0
@@ -895,11 +879,11 @@ void army_org_update_squad_item_capacity(s32 squad_index)
              */
             u16 stock = inventory_find_item_index(item);
             g_item_inventory[stock].field02--;
-            GROUP_STATE->squads[(u16)squad_index].items[read_slot] = 0;
+            ARMY_ORG_WORKSPACE->squads[(u16)squad_index].items[read_slot] = 0;
         }
     }
     /* This byte can exceed ten. Both the workspace and the saved pack have ten cells. */
-    GROUP_STATE->squads[(u16)squad_index].item_count = capacity;
+    ARMY_ORG_WORKSPACE->squads[(u16)squad_index].item_count = capacity;
 }
 
 /* === Legion links and movement priority === */
@@ -945,7 +929,7 @@ int army_org_get_squad_movement_type(int assignment_index)
     index = 4;
     clear_output = &values[4];
     assignment_index &= 0xFFFF;
-    entry = &GROUP_STATE->squads[assignment_index];
+    entry = &ARMY_ORG_WORKSPACE->squads[assignment_index];
     /* Initialize unused inputs to zero. The resolver compares these bytes too. */
     do {
         *clear_output = 0;
@@ -983,8 +967,8 @@ int army_org_get_squad_movement_type(int assignment_index)
 }
 
 /*
- * Build the five inputs for legion field_0A. Return the low byte from func_0016B088 using
- * cached squad movement values in legion slot order.
+ * Build the five inputs for legion field_0A. Pass cached squad movement values in legion slot order
+ * and return the low byte from army_resolve_squad_movement_type.
  */
 int func_000bd26c(int legion_index)
 {
@@ -999,7 +983,7 @@ int func_000bd26c(int legion_index)
     sentinel = ARMY_ORG_EMPTY_SLOT;
     output = values;
     legion_index &= 0xFFFF;
-    entry = &GROUP_STATE->legions[legion_index];
+    entry = &ARMY_ORG_WORKSPACE->legions[legion_index];
     do {
         squad_index = entry->squads[index];
         /* Preserve gaps as zeros without shifting later squads forward. */
@@ -1012,7 +996,7 @@ int func_000bd26c(int legion_index)
         output++;
     } while (index < ARMY_ORG_LEGION_SQUAD_SLOTS);
 
-    return func_0016B088(values[0], values[1], values[2], values[3],
+    return army_resolve_squad_movement_type(values[0], values[1], values[2], values[3],
                          values[4]) & 0xFF;
 }
 
@@ -1029,7 +1013,7 @@ int army_org_calc_legion_field_0b(int legion_index)
     count = 11;
     index = 0;
     legion_index &= 0xFFFF;
-    entry = &GROUP_STATE->legions[legion_index];
+    entry = &ARMY_ORG_WORKSPACE->legions[legion_index];
     do {
         count -= entry->squads[index] != ARMY_ORG_EMPTY_SLOT;
         index++;

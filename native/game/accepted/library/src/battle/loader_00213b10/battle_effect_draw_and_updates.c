@@ -111,6 +111,49 @@ extern s16 D_801D07F4[4];
 
 /* === Screen anchors and draw order === */
 
+const CombatDrawCommand D_801E6518[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3001001, 0x00008000 },
+    { 0xFC119623, 0xFF2FFFFF },
+    { 0xE200001C, 0x00504240 },
+    { 0xDF000000, 0x00000000 },
+};
+
+typedef void (*BattleEffectDraw)(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_white_digits(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_green_digits(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_white_image(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_five_regions(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_red_digits(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_white_image_pair(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_attack_label(u8 *effect, s32 x, s32 y);
+void func_00228BC4(u8 *effect, s32 x, s32 y);
+void func_00228C40(u8 *effect, s32 x, s32 y);
+void battle_effect_draw_image_and_tinted_digits(u8 *effect, s32 x, s32 y);
+static const BattleEffectDraw D_801E6550[] = {
+    0,
+    battle_effect_draw_white_digits,
+    battle_effect_draw_green_digits,
+    battle_effect_draw_white_image,
+    battle_effect_draw_five_regions,
+    battle_effect_draw_white_image,
+    battle_effect_draw_white_image,
+    battle_effect_draw_red_digits,
+    battle_effect_draw_five_regions,
+    battle_effect_draw_white_image_pair,
+    battle_effect_draw_white_image_pair,
+    battle_effect_draw_five_regions,
+    battle_effect_draw_white_image_pair,
+    battle_effect_draw_white_image,
+    battle_effect_draw_attack_label,
+    func_00228BC4,
+    func_00228C40,
+    battle_effect_draw_image_and_tinted_digits,
+    battle_effect_draw_white_image,
+};
+
 static u32 D_801E659C = 0;
 static CombatDrawCommand D_801E65A0[12] = {
     { 0xE7000000, 0x00000000 },
@@ -126,15 +169,14 @@ static CombatDrawCommand D_801E65A0[12] = {
     { 0xDF000000, 0x00000000 },
 };
 
-extern void (*D_801E6550[])(u8 *o, s32 x, s32 y);
 extern Scale224 D_801E60E0[];
 extern Step224 D_801E614C[];
 extern Key224 D_801E61E8[];
 extern Col224 D_801E6228[];
 
-u8 *D_801C8FE8(u32);
-s32 D_801CA29C(s32 group);
-u8 D_801BE0F4(s32 a, s32 b);
+void *battle_roster_lookup_actor(unsigned int actor_index);
+s32 battle_roster_find_actor_index(void *actor);
+u8 battle_art_get_class_response_byte(s32 a, s32 b);
 void bzero(void *memory, unsigned int bytes);
 void battle_effect_draw_scaled_image(u8 *p, s32 a, s32 b);
 void battle_effect_draw_image_region(u8 *p, s32 a, s32 b);
@@ -150,7 +192,7 @@ void battle_effect_draw_all(void) {
     D_801D06F8 = 0;
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801E65A0);
     for (i = 0; i < 20; i++) {
-        EffectPosition *position = (EffectPosition *)D_801C8FE8(i);
+        EffectPosition *position = (EffectPosition *)battle_roster_lookup_actor(i);
         s32 *screen;
         if (position == 0) {
             continue;
@@ -179,7 +221,7 @@ void battle_effect_draw_all(void) {
     for (effect = (Fx224 *)(u32)g_battle_effect_active_head; (u32)effect != 0xFFFF; effect = (Fx224 *)(u32)effect->next) {
         s32 slot;
         effect = &g_battle_effect_pool[(u32)effect];
-        slot = D_801CA29C((s32)effect->group);
+        slot = battle_roster_find_actor_index(effect->group);
         if (slot == -1) {
             continue;
         }
@@ -194,8 +236,8 @@ void battle_effect_draw_all(void) {
 /* === Image selection and scale === */
 
 /*
- * Choose image 0 when D_801BE0F4 accepts the two class words and image 1 otherwise. Apply ten
- * scale pairs from D_801E60E0 and hold the last pair for 21 calls.
+ * Choose image 0 when battle_art_get_class_response_byte accepts the two class words and
+ * image 1 otherwise. Apply ten scale pairs from D_801E60E0 and hold the last pair for 21 calls.
  */
 void battle_effect_update_class_selected_scale(u16 cmd, void *effect_data, void *animation_data) {
     Fx224 *effect = effect_data;
@@ -205,7 +247,7 @@ void battle_effect_update_class_selected_scale(u16 cmd, void *effect_data, void 
             animation->b = 0;
             animation->a = 0;
             animation->sx = animation->sy = 0.0f;
-            if (D_801BE0F4(effect->group->primary_class_id.word, effect->group->secondary_class_id.word)) {
+            if (battle_art_get_class_response_byte(effect->group->primary_class_id.word, effect->group->secondary_class_id.word)) {
                 animation->state = 0;
             } else {
                 animation->state = 1;
@@ -247,7 +289,7 @@ void battle_effect_update_image_10_scale(u16 cmd, void *effect_data, void *anima
             animation->a = 0;
             animation->sy = 0.0f;
             animation->sx = 0.0f;
-            if (D_801BE0F4(effect->group->primary_class_id.word, effect->group->secondary_class_id.word)) {
+            if (battle_art_get_class_response_byte(effect->group->primary_class_id.word, effect->group->secondary_class_id.word)) {
                 animation->state = 0;
             } else {
                 animation->state = 1;
@@ -283,7 +325,7 @@ void battle_effect_update_image_18_scale(u16 cmd, void *effect_data, void *anima
             animation->a = 0;
             animation->sy = 0.0f;
             animation->sx = 0.0f;
-            if (D_801BE0F4(effect->group->primary_class_id.word, effect->group->secondary_class_id.word)) {
+            if (battle_art_get_class_response_byte(effect->group->primary_class_id.word, effect->group->secondary_class_id.word)) {
                 animation->state = 0;
             } else {
                 animation->state = 1;

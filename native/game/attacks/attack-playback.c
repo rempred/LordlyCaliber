@@ -7,7 +7,7 @@
 #include "game/combat_selector.h"
 #include "game/combat_evaluator.h"
 void lc_attack_caption_name(int, int);
-/* Adapted from accepted func_0021EBBC.c, SHA256 3e6a437379b6fd93bddf0673d61173032ecac2452c2f14aad201c973bad1c9a3.
+/* Adapted from accepted battle_command_playback.c, SHA256 3e6a437379b6fd93bddf0673d61173032ecac2452c2f14aad201c973bad1c9a3.
  * The original source remains unchanged. */
 
 /* Private whole-owner reconstruction. A matching command stays in the loop;
@@ -79,15 +79,8 @@ extern u16 D_80196A70;
 extern u8 D_801971F2[];
 extern u8 D_801CEAAC, D_801CEAAD, D_801CEAAE, D_801CEAA9;
 
-/* These function symbols are used only as opaque stored addresses here.
- * No call signature or callback behavior is inferred by these declarations. */
-extern void func_001F7370();
-extern void func_001F7148();
-extern void func_001F7584();
-extern void func_001F7828();
+#include "game/battle_callbacks.h"
 
-/* The retained ROM copy routine is source-first. */
-extern void func_80093380(void *, u32);
 extern float vec3_distance(TerminalCommandVector *, TerminalCommandVector *);
 extern void character_delete_record(u8, u8);
 extern char *attack_get_name(int);
@@ -234,9 +227,9 @@ void lc_attack_playback(void) {
                 stream_tail()->field_822 = 1;
                 stream_tail()->mode = command[4];
                 source = battle_roster_lookup_actor(stream_tail()->field_821);
-                memcpy(command + 5, playback(source)->sources, 12);
-                memcpy(firstEnd + 1, playback(source)->targets, 12);
-                memcpy(secondEnd + 1, playback(source)->flags, 12);
+                bcopy(command + 5, playback(source)->sources, 12);
+                bcopy(firstEnd + 1, playback(source)->targets, 12);
+                bcopy(secondEnd + 1, playback(source)->flags, 12);
                 if ((u32)(stream_tail()->mode - 0x2F) < 4u) {
                     int count = 1;
                     u32 sourceIndex;
@@ -370,8 +363,8 @@ void lc_attack_playback(void) {
                 BattleRosterRecord *source = battle_roster_lookup_actor(command[5]);
                 if (source == 0)
                     goto advance_command;
-                memcpy(command + 5, playback(source)->sources, 12);
-                memcpy(command + 7, playback(source)->targets, 12);
+                bcopy(command + 5, playback(source)->sources, 12);
+                bcopy(command + 7, playback(source)->targets, 12);
                 func_0025FC94(command[3], playback(source)->sources, playback(source)->targets, 0);
                 goto advance_command;
             }
@@ -517,7 +510,7 @@ void lc_attack_playback(void) {
                 func_001F0E64(POSE(record->primary_children[i]), playback(record)->byteA6);
                 *motion_state(record) = 6;
                 if (func_0020BFE4() == 0) {
-                    memcpy(record, &firstCopy, sizeof(BattleRosterRecord));
+                    bcopy(record, &firstCopy, sizeof(BattleRosterRecord));
                     func_0022EF50(&firstCopy);
                     battle_effect_spawn(record, 14, (int)firstCopy.action_id);
                 }
@@ -527,7 +520,7 @@ void lc_attack_playback(void) {
                 func_001F0E64(POSE(record->primary_children[i]), playback(record)->byteA6);
                 *motion_state(record) = 6;
                 if (func_0020BFE4() == 0) {
-                    memcpy(record, &secondCopy, sizeof(BattleRosterRecord));
+                    bcopy(record, &secondCopy, sizeof(BattleRosterRecord));
                     func_0022EF50(&secondCopy);
                     battle_effect_spawn(record, 14, (int)secondCopy.action_id);
                 }
@@ -1045,10 +1038,10 @@ void lc_attack_playback(void) {
                     extra_child(record, 0)->word18 = 0;
                 if (extra_child(record, 1) != 0)
                     extra_child(record, 1)->word18 = 0;
-                memcpy(&g_battle_scene_context->roster[sourceIndex],
+                bcopy(&g_battle_scene_context->roster[sourceIndex],
                        &g_battle_scene_context->roster[destinationIndex],
                        sizeof(BattleRosterRecord));
-                func_80093380(&g_battle_scene_context->roster[sourceIndex],
+                bzero(&g_battle_scene_context->roster[sourceIndex],
                               sizeof(BattleRosterRecord));
                 {
                     TerminalCommandChild *second = record->secondary_children[0];
@@ -1137,7 +1130,7 @@ void lc_attack_playback(void) {
                     if (other != 0 && (other->battle_flags & 0x800))
                         other->battle_flags &= ~0x800u;
                 }
-                func_80093380(&g_battle_scene_context->roster[command[3]],
+                bzero(&g_battle_scene_context->roster[command[3]],
                               sizeof(BattleRosterRecord));
                 break;
             }

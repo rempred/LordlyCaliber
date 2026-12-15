@@ -16,8 +16,8 @@ extern u8 D_801EB520[][32];
 extern f32 D_801F0D98, D_801F0D9C, D_801F0DA0, D_801F0DA4;
 extern f64 D_801EE848, D_801EE850;
 extern f32 func_0002CB80(f32 dx, f32 dz);
-extern f32 func_800907F0(f32 value);
-extern f32 func_80092DB0(f32 value);
+extern f32 func_00020bf0(f32 value);
+extern f32 sinf(f32 value);
 
 /* The direct consumer supplies two unit pointers, a byte-valued selector,
  * two three-float points and a full word. It consumes signed status values.
@@ -89,7 +89,7 @@ s32 map_unit_step_toward_target(MapUnit *first, MapUnit *second, s32 selector,
         workZ = (((f32 *)inputCursor)[2] - previousZ) * 0.005f / primaryDistance;
         workX += previousX;
         workZ += previousZ;
-        newY = func_801A63FC(D_800E7AB9, workX, workZ);
+        newY = func_000F315C(D_800E7AB9, workX, workZ);
         status = 1;
         point[0] = workX;
         point[1] = newY;
@@ -154,14 +154,14 @@ second_path:
             chosen = value + D_801EE848;
         turn = (f32)chosen;
         turn = (f32)((f64)(turn + turn) * D_801EE850);
-        point[0] = func_800907F0(turn) * 0.8f;
-        point[2] = -(func_80092DB0(turn) * 0.8f);
+        point[0] = func_00020bf0(turn) * 0.8f;
+        point[2] = -(sinf(turn) * 0.8f);
         point[0] += second->pos[0];
         /* Assign the real Z component as the height argument. KMC then stores
          * its argument bits into the point in the call delay slot; a separate
          * statement stored from the FP scratch register before argument setup. */
         inputCursor = &D_800E7AB9;
-        point[1] = func_801A63FC(inputCursor[0], point[0],
+        point[1] = func_000F315C(inputCursor[0], point[0],
                                  point[2] += second->pos[2]);
         pointDistance = func_0002CB80(point[0] - current[0], point[2] - current[2]);
         if (0.005f < pointDistance) {
@@ -172,7 +172,7 @@ second_path:
             workZ = (point[2] - previousZ) * 0.005f / pointDistance;
             workX += previousX;
             workZ += previousZ;
-            newY = func_801A63FC(inputCursor[0], workX, workZ);
+            newY = func_000F315C(inputCursor[0], workX, workZ);
             status = -1;
         } else {
             workX = point[0];
@@ -240,7 +240,7 @@ first_path:
             workZ = (first->pos[2] - previousZ) * 0.005f / firstDistance;
             workX += previousX;
             workZ += previousZ;
-            newY = func_801A63FC(D_800E7AB9, workX, workZ);
+            newY = func_000F315C(D_800E7AB9, workX, workZ);
             status = -1;
         } else {
             workX = first->pos[0];

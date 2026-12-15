@@ -572,3 +572,24 @@ void func_0005b864(void *buffer)
     }
 
 }
+
+/* Initial six-column rows unpacked by func_0005ac70. */
+typedef struct { u8 rows[8][6]; } PackedRows;
+typedef struct { u8 rows[3][6]; } ByteRows;
+
+const PackedRows D_80190EB8 = { {
+    { 0, 1, 2, 3, 4, 5 },
+    { 0, 1, 2, 3, 4, 5 },
+    { 2, 3, 4, 5, 15, 15 },
+    { 0, 1, 2, 3, 4, 5 },
+    { 0, 1, 2, 3, 4, 5 },
+    { 2, 3, 4, 5, 15, 15 },
+    { 0, 3, 4, 5, 15, 15 },
+    { 0, 3, 4, 5, 15, 15 },
+} };
+const ByteRows D_80190EE8 = { {
+    { 0, 2, 3, 4, 15, 15 },
+    { 0, 2, 3, 4, 5, 1 },
+    { 0, 7, 6, 9, 8, 1 },
+} };
+const char D_80190EFC[20] = "Blue Knights";

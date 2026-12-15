@@ -54,7 +54,7 @@ void func_0001a380(u32 rom_address, u8 *destination, u32 remaining)
         rom_address += chunk;
         destination += chunk;
         remaining -= chunk;
-        func_00023AE0(&queue, &message, 1);
+        osRecvMesg(&queue, &message, 1);
     }
 }
 

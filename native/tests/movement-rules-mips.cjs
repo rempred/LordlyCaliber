@@ -56,13 +56,13 @@ for(const start of [0x21d7f0,0x21e50c])for(const [cls,expected]of (process.argv[
  m.load(0x801d0840,candidate.subarray(0x213b10,0x24bca0));
  for(const p of [...spline.text,...spline.tables])m.load(p.address,candidate.subarray(p.start,p.start+p.size));
  const state=unit,actor=unit+0x1000,context=unit+0x2000;let allocation=unit+0x3000,count=null;
- m.w32(state+0x40,actor);m.w32(actor+0x48,cls);m.w32(actor+0x4c,cls);m.w32(b.g_battle_scene_context??b.g_cutscene_scene_manager??b.D_801CE8BC,context);
+ m.w32(state+0x40,actor);m.w32(actor+0x48,cls);m.w32(actor+0x4c,cls);m.w32(b.g_battle_scene_context??b.g_cutscene_scene_manager,context);
  m.w16(state+0x2c,10);m.set('a0',state);m.set('a1',0);m.set('a2',10);
  for(const key of ['battle_art_get_movement_speed_0','battle_art_get_movement_speed_1','func_00201670','func_002016F4'])if(b[key])m.trap(b[key],c=>c.setSingle(0,1));
  for(const key of ['battle_actor_compute_approach_time','battle_actor_compute_return_time','func_00222190','func_00222344'])if(b[key])m.trap(b[key],c=>c.set('v0',60));
  m.trap(b.resource_alloc,c=>{c.set('v0',allocation);allocation+=0x1000;});m.trap(b.resource_free,()=>{});
- m.trap(b.memset_00023780,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
- m.trap(b.memcpy,c=>{for(let i=0;i<c.get('a2');i++)m.w8(c.get('a1')+i,m.r8(c.get('a0')+i));});
+ m.trap(b.bzero,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
+ m.trap(b.bcopy,c=>{for(let i=0;i<c.get('a2');i++)m.w8(c.get('a1')+i,m.r8(c.get('a0')+i));});
  const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===spline.text[0].address)count=m.get('a0');return exec(pc,next);};
  m.call(o.text[0].address);assert.equal(count,expected,`${o.symbol} class ${cls} flight profile`);flights++;
 }

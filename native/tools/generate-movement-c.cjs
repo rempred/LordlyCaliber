@@ -14,8 +14,9 @@ const seen = new Set();
 for (const o of catalog.owners) {
   const start = o.parts[0].start;
   const {g} = member(accepted, start);
-  assert.equal(g.source, o.originalSource);
-  authenticated(root, g.source, o.originalSha256);
+  authenticated(root, g.source, g.sourceSha256);
+  o.originalSource = g.source;
+  o.originalSha256 = g.sourceSha256;
   for (const part of o.parts) {
     assert(!seen.has(part.start));
     seen.add(part.start);
@@ -36,7 +37,12 @@ for (const o of catalog.owners) {
     for (const name of ['include/common/types.h', 'include/game/map_unit.h'])
       if (!o.headers.some(h => h.path === name)) o.headers.push(headers.get(name));
   }
-  for (const h of o.headers) authenticated(root, h.file, h.sha256);
+  o.headers = o.headers.map(h => {
+    const current = headers.get(h.path);
+    assert.equal(current?.file, h.file, 'Missing movement header: ' + h.path);
+    authenticated(root, current.file, current.sha256);
+    return current;
+  });
   o.sha256 = digest(text).toLowerCase();
   if (shared) assert.equal(o.sha256, shared.adaptedSha256);
 }

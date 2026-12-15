@@ -14,9 +14,11 @@
 
 #include "common/types.h"
 #include "game/army_org_list_cursor.h"
+#include "game/chapter_card.h"
 #include "game/character_record.h"
 #include "game/class_comparison.h"
 #include "game/combat_draw_commands.h"
+#include "game/cutscene_panel_grid.h"
 #include "game/cutscene_panels.h"
 #include "game/cutscene_sprite_rect.h"
 #include "game/cutscene_sprite_subject.h"
@@ -58,32 +60,92 @@ typedef struct {
     u8 intensity;
 } GridArea;
 
-typedef struct {
-    s16 end_top;
-    s16 end_bottom;
-    s16 start_top;
-    s16 start_bottom;
-    s16 step;
-    s16 duration;
-    s16 field0C;
-} PanelBoundsTransition;
+/* Chapter image slots precede the panel and grid state. */
+static u32 s_card_padding[3] = { 0 };
+TitleImageHeader *D_8023DE10 = 0;
+TitleImageHeader *D_8023DE14 = 0;
+static u32 s_card_reserved[2] = { 0 };
+ChapterCard *D_8023DE20 = 0;
+static u32 s_panel_reserved[3] = { 0 };
+PanelPositionState *g_cutscene_panel_position_state = 0;
+PanelParameters *g_cutscene_panel_params = 0;
+PanelBoundsTransition *D_8023DE38 = 0;
+u8 D_8023DE3C = 0;
+s32 D_8023DE40 = 52;
+s32 D_8023DE44 = 54;
 
-extern u8 D_8023DF48[];
-extern s32 D_8023DE40;
-extern s32 D_8023DE44;
+/* The age lookup selects individual dates as well as rows indexed by subject ID. */
+static Date28 D_8023DE48[15] = {
+    { 232, 5, 24 }, { 232, 5, 24 }, { 234, 4, 4 }, { 234, 4, 4 },
+    { 224, 10, 23 }, { 219, 15, 8 }, { 200, 1, 19 }, { 232, 5, 3 },
+    { 190, 5, 18 }, { 222, 15, 14 }, { 226, 13, 1 }, { 221, 11, 9 },
+    { 221, 11, 9 }, { 207, 6, 19 }, { 234, 15, 8 },
+};
+Date28 D_8023DE84 = { 223, 2, 23 };
+static Date28 D_8023DE88[9] = {
+    { 223, 2, 23 }, { 192, 12, 4 }, { 208, 14, 10 }, { 213, 8, 19 },
+    { 195, 1, 16 }, { 228, 9, 5 }, { 216, 14, 9 }, { 220, 2, 9 },
+    { 199, 10, 4 },
+};
+Date28 D_8023DEAC = { 206, 7, 15 };
+static Date28 D_8023DEB0[17] = {
+    { 202, 3, 6 }, { 214, 6, 1 }, { 219, 1, 3 }, { 251, 1, 1 },
+    { 251, 1, 1 }, { 251, 1, 1 }, { 251, 1, 1 }, { 235, 8, 6 },
+    { 213, 6, 15 }, { 236, 11, 11 }, { 229, 14, 12 }, { 173, 10, 14 },
+    { 232, 13, 7 }, { 234, 4, 13 }, { 223, 4, 17 }, { 186, 14, 11 },
+    { 205, 11, 13 },
+};
+Date28 D_8023DEF4 = { 180, 7, 10 };
+static Date28 D_8023DEF8[2] = {
+    { 235, 13, 3 }, { 212, 1, 1 },
+};
+Date28 D_8023DF00 = { 232, 5, 24 };
+static Date28 D_8023DF04 = { 233, 1, 1 };
+Date28 D_8023DF08 = { 211, 12, 24 };
+u8 D_8023DF0C = 0;
+
+TimeStamp D_8023DF10 = { { 0, 0 }, 251, 12, 12 };
+s16 D_8023DF16 = -1;
+/* The final three IDs and the terminator share the next ROM row with the display lists. */
+u8 D_8023DF18[48] = {
+    0x81, 0x86, 0x71, 0x4D, 0x66, 0x68, 0x67, 0x69, 0x7C, 0x65, 0x64, 0x62,
+    0x63, 0x6A, 0x6B, 0x6C, 0x80, 0x70, 0x96, 0x6F, 0x61, 0x5F, 0x6E, 0x6D,
+    0x5D, 0x51, 0x54, 0x7F, 0x7E, 0x7D, 0x56, 0x7A, 0x5E, 0x76, 0x77, 0x75,
+    0x78, 0x58, 0x59, 0x5B, 0x5A, 0x5C, 0x79, 0x7B, 0xB7, 0xDC, 0xDD, 0xFF,
+};
+
+CombatDrawCommand D_8023DF48[14] = {
+    { 0xE7000000, 0x00000000 }, { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 }, { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 }, { 0xD9FFFFFF, 0x00000404 },
+    { 0xE200001C, 0x0F0A7008 }, { 0xFB000000, 0x01010101 },
+    { 0xFC119623, 0xFF2EFB7D }, { 0xE3000C00, 0x00000000 },
+    { 0xE3001001, 0x00008000 }, { 0xE3001201, 0x00000000 },
+    { 0xE7000000, 0x00000000 }, { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand D_8023DFB8[10] = {
+    { 0xE7000000, 0x00000000 }, { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 }, { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 }, { 0xFA000000, 0x000000FF },
+    { 0xFCFFFFFF, 0xFFFDF6FB }, { 0xE200001C, 0x0F0A4000 },
+    { 0xE7000000, 0x00000000 }, { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand D_8023E008[6] = {
+    { 0xE7000000, 0x00000000 }, { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 }, { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 }, { 0xDF000000, 0x00000000 },
+};
+static u32 s_grid_tail[2] = { 0 };
+
 extern u8 *D_800C47F0[];
-extern CharacterRecord56 D_80193BC0_copy[];
-extern PanelBoundsTransition *D_8023DE38;
 extern u8 D_8022A980;
-extern CombatDrawCommand D_8023DFB8[];
-extern CombatDrawCommand D_8023E008[];
 
 void bzero(void *destination, s32 size);
 void cutscene_panel_draw_subject_border(s32 left, s32 top, s32 right, s32 bottom);
 void cutscene_panel_draw_grid_paths(u8 mode);
-void D_8022B980(u8 *img, s32 x, s32 y);
-void *func_00001330(unsigned int size);
-void *func_000016C4(void *p);
+void func_002878C0(TitleImageHeader *img, s32 x, s32 y);
+void *resource_alloc(unsigned int size);
+void *resource_free(void *p);
 s32 func_00283D94(s32 end, s32 start, s32 step, s32 duration);
 u8 func_00042c30(void);
 
@@ -1286,20 +1348,20 @@ void cutscene_panel_update_grid_cursor(void) {
 /* Command 0x88 stores the low byte. Exactly 1 suppresses cursor drawing and movement. */
 void cutscene_panel_set_cursor_suppression(int value)
 {
-    PanelCursor *state = *(PanelCursor **)0x8023DE30;
+    PanelCursor *state = PANEL_CURSOR;
 
     state->field_23B = value;
 }
 
 /* Command 0x87 returns 0 for hit state 1 and 1 for every other state. */
 int cutscene_panel_cursor_hit_is_not_ready(void) {
-    return (*(PanelCursor **)0x8023DE30)->field_23C != 1;
+    return PANEL_CURSOR->field_23C != 1;
 }
 
 /* Command 0x8C writes the low byte directly. Setting 1 bypasses fresh slot selection. */
 void cutscene_panel_set_cursor_hit_state(int value)
 {
-    PanelCursor *state = *(PanelCursor **)0x8023DE30;
+    PanelCursor *state = PANEL_CURSOR;
 
     state->field_23C = value;
 }
@@ -1310,14 +1372,14 @@ s32 cutscene_first_class_match_is_petrified_or_at_zero_hp(u8 class_id) {
     u8 character_index;
     for (character_index = 0; character_index < 100; character_index++) {
         /*
-         * D_8016FF5C accepts equivalent primary classes. Return 1 for petrification
+         * class_ids_are_equivalent accepts equivalent primary classes. Return 1 for petrification
          * or zero HP on the first match. Otherwise return 0, including on a miss.
          */
-        if (D_8016FF5C(D_80193BC0_copy[character_index].record.primary_class_id, class_id)) {
-            if (D_80193BC0_copy[character_index].record.status_flags & CHARACTER_STATUS_PETRIFIED) {
+        if (class_ids_are_equivalent(g_player_character_records[character_index].record.primary_class_id, class_id)) {
+            if (g_player_character_records[character_index].record.status_flags & CHARACTER_STATUS_PETRIFIED) {
                 return 1;
             }
-            return D_80193BC0_copy[character_index].record.hp == 0;
+            return g_player_character_records[character_index].record.hp == 0;
         }
     }
     return 0;
@@ -1348,7 +1410,7 @@ void cutscene_draw_background_image(struct TitleImageHeader *image) {
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    D_8022B980((u8 *)image, 0, 0);
+    func_002878C0(image, 0, 0);
 }
 
 /* Load the area texture and palette at grid image index 133 + slot, starting at offset 0x214. */
@@ -1386,7 +1448,7 @@ void cutscene_panel_bounds_start(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f) {
     D_8022A980 = 0x80;
     if (D_8023DE38 == ((void *)0)) {
         /* Seven halfwords hold the two pairs of edges and the three timing fields. */
-        D_8023DE38 = func_00001330(0xE);
+        D_8023DE38 = resource_alloc(0xE);
     }
     D_8023DE38->start_top = a;
     D_8023DE38->start_bottom = b;
@@ -1406,7 +1468,7 @@ void cutscene_panel_bounds_update(void) {
     if (p != ((void *)0)) {
         if (p->step == p->duration) {
             if (p->field0C == 0) {
-                func_000016C4(p);
+                resource_free(p);
                 D_8023DE38 = ((void *)0);
             }
         } else {
@@ -1473,6 +1535,6 @@ s32 cutscene_panel_bounds_is_active(void) {
 
 /* Release the transition and clear its pointer regardless of the hold value. */
 void cutscene_panel_bounds_free(void) {
-    func_000016C4(D_8023DE38);
+    resource_free(D_8023DE38);
     D_8023DE38 = ((void *)0);
 }

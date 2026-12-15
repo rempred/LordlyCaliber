@@ -10,6 +10,8 @@
  * func_0007cdd4 and opponent selection in phases 0xC and 0xD.
  */
 
+#include "common/bcopy.h"
+#include "game/story_roster_request.h"
 #include "common/types.h"
 #include "game/army_org_list_cursor.h"
 #include "game/army_records.h"
@@ -30,15 +32,6 @@ typedef struct {
     u8 month, day;
 } Date420;
 
-/*
- * Six four byte entries per region. value supplies the ordinary template number and field3
- * is copied at purchase. The price factor is read separately at byte 2.
- */
-typedef struct {
-    u16 value;
-    u8 field2, field3;
-} LoaderOptionValue;
-
 typedef struct {
     u8 value;
 } RouteModeByte;
@@ -51,11 +44,62 @@ extern u8 D_80196AEA;
 extern u8 D_80196AEB;
 extern u16 D_80196A9C[4];
 extern Date420 g_calendar_date;
+
+/* KMC schedules the purchase load early if this table is const. */
+LoaderOptionValue D_801A7AE0[][6] = {
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 19, 15, 0 }, { 11, 17, 0 }, { 20, 18, 0 }, { 14, 16, 40 }, { 12, 17, 0 }, { 0, 99, 0 } },
+    { { 25, 19, 10 }, { 65, 18, 0 }, { 185, 19, 40 }, { 186, 18, 0 }, { 64, 17, 40 }, { 0, 99, 0 } },
+    { { 40, 17, 0 }, { 9, 17, 0 }, { 23, 17, 0 }, { 42, 17, 0 }, { 31, 16, 0 }, { 0, 99, 0 } },
+    { { 40, 17, 0 }, { 9, 17, 0 }, { 23, 17, 0 }, { 42, 17, 0 }, { 31, 16, 0 }, { 0, 99, 0 } },
+    { { 3, 15, 0 }, { 19, 16, 0 }, { 20, 16, 0 }, { 17, 16, 0 }, { 18, 16, 0 }, { 0, 99, 0 } },
+    { { 1, 15, 0 }, { 2, 15, 0 }, { 4, 15, 0 }, { 5, 15, 0 }, { 7, 15, 0 }, { 0, 99, 0 } },
+    { { 78, 20, 10 }, { 57, 21, 20 }, { 97, 20, 10 }, { 66, 19, 0 }, { 98, 19, 10 }, { 0, 99, 0 } },
+    { { 88, 19, 0 }, { 54, 17, 0 }, { 58, 19, 0 }, { 46, 20, 10 }, { 487, 17, 0 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 30, 17, 0 }, { 483, 18, 10 }, { 30, 17, 0 }, { 59, 18, 0 }, { 484, 16, 0 }, { 1000, 22, 0 } },
+    { { 170, 24, 30 }, { 269, 29, 40 }, { 103, 28, 40 }, { 83, 25, 40 }, { 132, 28, 40 }, { 1001, 35, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 163, 28, 40 }, { 169, 32, 40 }, { 197, 30, 50 }, { 181, 23, 20 }, { 199, 27, 50 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 172, 26, 40 }, { 174, 27, 50 }, { 194, 29, 40 }, { 198, 27, 50 }, { 175, 26, 40 }, { 0, 99, 0 } },
+    { { 172, 26, 40 }, { 493, 29, 30 }, { 200, 34, 50 }, { 169, 26, 30 }, { 122, 21, 50 }, { 0, 99, 0 } },
+    { { 152, 29, 50 }, { 132, 31, 40 }, { 155, 31, 50 }, { 219, 30, 40 }, { 348, 29, 50 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 144, 25, 50 }, { 146, 31, 50 }, { 148, 32, 30 }, { 204, 31, 50 }, { 145, 26, 30 }, { 0, 99, 0 } },
+    { { 492, 30, 20 }, { 183, 25, 60 }, { 491, 35, 60 }, { 360, 28, 40 }, { 204, 26, 60 }, { 0, 99, 0 } },
+    { { 75, 19, 10 }, { 111, 21, 10 }, { 109, 22, 20 }, { 99, 21, 50 }, { 110, 21, 40 }, { 0, 99, 0 } },
+    { { 106, 20, 20 }, { 133, 20, 20 }, { 107, 23, 30 }, { 201, 21, 20 }, { 79, 20, 30 }, { 0, 99, 0 } },
+    { { 93, 20, 10 }, { 58, 19, 10 }, { 104, 21, 20 }, { 488, 23, 20 }, { 20, 18, 20 }, { 0, 99, 0 } },
+    { { 162, 24, 20 }, { 112, 21, 20 }, { 160, 24, 20 }, { 85, 22, 20 }, { 144, 23, 20 }, { 1002, 30, 0 } },
+    { { 133, 23, 20 }, { 138, 23, 20 }, { 79, 25, 30 }, { 170, 24, 20 }, { 122, 21, 30 }, { 0, 99, 0 } },
+    { { 125, 23, 30 }, { 171, 25, 30 }, { 101, 27, 30 }, { 138, 25, 30 }, { 135, 24, 30 }, { 0, 99, 0 } },
+    { { 227, 25, 20 }, { 172, 26, 30 }, { 169, 26, 20 }, { 134, 25, 30 }, { 356, 24, 20 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 154, 31, 60 }, { 219, 39, 60 }, { 216, 33, 20 }, { 217, 30, 60 }, { 218, 33, 20 }, { 0, 99, 0 } },
+    { { 164, 28, 60 }, { 494, 27, 60 }, { 179, 31, 60 }, { 229, 26, 40 }, { 203, 31, 60 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 220, 24, 30 }, { 229, 25, 50 }, { 203, 33, 60 }, { 489, 25, 50 }, { 490, 24, 60 }, { 0, 99, 0 } },
+    { { 225, 27, 60 }, { 224, 28, 60 }, { 227, 27, 60 }, { 476, 43, 60 }, { 193, 28, 60 }, { 0, 99, 0 } },
+    { { 214, 33, 80 }, { 555, 34, 80 }, { 212, 35, 60 }, { 213, 34, 60 }, { 215, 35, 60 }, { 0, 99, 0 } },
+    { { 475, 32, 80 }, { 175, 30, 80 }, { 471, 50, 50 }, { 173, 28, 80 }, { 169, 27, 50 }, { 0, 99, 0 } },
+    { { 556, 32, 60 }, { 257, 35, 60 }, { 256, 37, 50 }, { 206, 32, 50 }, { 220, 33, 50 }, { 0, 99, 0 } },
+    { { 383, 35, 60 }, { 206, 26, 60 }, { 352, 34, 80 }, { 149, 36, 50 }, { 473, 45, 80 }, { 0, 99, 0 } },
+    { { 357, 28, 50 }, { 494, 31, 40 }, { 405, 44, 40 }, { 495, 28, 30 }, { 168, 33, 40 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 }, { 0, 99, 0 } },
+    { { 125, 23, 30 }, { 171, 25, 30 }, { 101, 27, 30 }, { 138, 25, 30 }, { 135, 24, 30 }, { 0, 99, 0 } },
+    { { 78, 20, 10 }, { 57, 21, 20 }, { 97, 20, 10 }, { 66, 19, 0 }, { 98, 19, 10 }, { 0, 99, 0 } },
+    { { 227, 25, 20 }, { 172, 26, 30 }, { 169, 26, 20 }, { 134, 25, 30 }, { 356, 24, 20 }, { 0, 99, 0 } },
+    { { 475, 32, 80 }, { 175, 30, 80 }, { 471, 50, 50 }, { 173, 28, 80 }, { 169, 27, 50 }, { 0, 99, 0 } },
+    { { 125, 23, 30 }, { 171, 25, 30 }, { 101, 27, 30 }, { 138, 25, 30 }, { 135, 24, 30 }, { 0, 99, 0 } },
+    { { 357, 28, 50 }, { 494, 31, 40 }, { 405, 44, 40 }, { 495, 28, 30 }, { 168, 33, 40 }, { 0, 99, 0 } },
+};
+
 extern u16 D_801A70B0[][14];
-extern u16 D_801A69BC[];
-extern u16 D_801A69A2[];
-extern u16 D_801A7AF4[][12];
-extern LoaderOptionValue D_801A7AE0[][6];
+extern const u16 D_801A69BC[];
+extern const u16 D_801A69A4[12];
 extern u8 D_801939D7[];
 extern u8 D_80196AA6;
 extern u8 D_801936AA[];
@@ -64,7 +108,6 @@ extern s8 *D_800C47F0;
 extern u16 D_800C4B28;
 extern u16 D_800E9BE4;
 extern u8 D_80187031;
-extern s8 D_8018F320;
 extern u8 D_8018F481;
 extern u8 D_80193670;
 extern u8 D_80193671[];
@@ -74,11 +117,9 @@ extern const SpriteCommand D_8019A544[];
 extern const SpriteCommand D_8019A554[];
 extern u8 D_80193672;
 extern s8 D_801936A8;
-extern u8 D_801A7AE2[];
 extern SoundChannel D_800EB240;
 extern SoundChannel D_800EB290;
 
-void memset_00023780(void *destination, s32 size);
 void *resource_alloc(u32 size);
 void *resource_free(void *allocation);
 void *resource_load_decompressed(u32 resource);
@@ -96,27 +137,18 @@ void func_0007e2e4(void);
 void world_map_free_formation_preview(void);
 void story_event_free_programs(void);
 void func_00019e10(void);
-int __builtin_abs(int);
-void *func_800712C4(void *);
-void func_8007485C(s32);
-void func_800749C0(s32);
-void *func_80074AD4(s32);
-u8 *func_8009C550(u8 *, const u8 *);
-void func_800EA7E4(SoundChannel *channel, s32 gain);
-s32 func_8016C5BC(Date420 *date);
-s32 func_8016FEF4(s16);
-void func_801707F4(void);
-s32 func_80171FE0(s32, s32);
-s32 func_8017223C(s32);
-void func_80172368(void);
-void func_80172394(void);
-void func_801725B4(s16);
-void func_8017BED4(void);
-void func_8017C2FC(Panel *panel);
-void func_8017C384(Panel *panel);
-void func_8017EF24(s32, u16, s16, s16, s16, s16, s16, s16, s16, s16);
-Panel *func_8017F334(u16);
-Panel *func_8017F3C0(void);
+void boot_resource_probe_dispatch_prepare(s32);
+void boot_resource_probe_dispatch_apply(s32);
+void *boot_resource_probe_dispatch_result_build(s32);
+u8 *strcpy_0002c950(u8 *, const u8 *);
+void func_0003fd74(SoundChannel *channel, s32 gain);
+s32 calendar_increment_day(Date420 *date);
+s32 event_flag_test(s16);
+s32 func_0004813C(s32);
+void story_event_reset_context(void);
+void story_event_set_context_halfword_08(s16);
+void panel_destroy_all(void);
+void func_00052284(Panel *panel);
 void world_map_open_confirmation_panel(s32, u16);
 void world_map_open_help_panel(s32, u16);
 void world_map_open_wide_message_panel(s32, u16);
@@ -131,7 +163,6 @@ void world_map_blend_exit_rings(s16, s16);
 void world_map_build_formation_masks(s32 useSourcePositions, const SquadRecord *record);
 int world_map_get_node_kind(int number);
 float __builtin_sqrtf(float);
-s32 event_flag_test(s16 flag);
 
 static void func_0007ca04(void);
 static void func_0007cb38(void);
@@ -140,6 +171,7 @@ static void func_0007cdd4(void);
 static void func_0007d064(s32 request);
 
 #define NULL ((void *)0)
+#define CURSOR_ABS(value) ((value) >= 0 ? (value) : -(value))
 /* The field access keeps KMC using a base register for the route updates. */
 #define ROUTE_MODE (((RouteModeByte *)&D_80196A9A)->value)
 
@@ -164,11 +196,11 @@ void world_map_init(void)
     volatile u8 *mode;
 
     if (g_bgm_sound_channel[0].saved[0] != 7) {
-        func_800EA6B0(g_bgm_sound_channel, 6, 10);
+        func_0003FC40(g_bgm_sound_channel, 6, 10);
     }
-    memset_00023780(&g_battle_clash_descriptor, 0x1C);
+    bzero(&g_battle_clash_descriptor, 0x1C);
     D_80197AF8 = resource_alloc(0x470);
-    memset_00023780(D_80197AF8, 0x470);
+    bzero(D_80197AF8, 0x470);
     D_80197AF8->depth = D_80197AF8->phase = D_80197AF8->radiusScale = D_80197AF8->field1C8 = 0;
     D_80197AF8->buffer00 = resource_load_decompressed(0x01D91CF6);
     D_80197AF8->buffer04 = resource_load_decompressed(0x01DD2486);
@@ -435,8 +467,8 @@ s32 world_map_update(void)
     struct LoaderSaveRowTag *selectedSaveRow;
     struct LoaderSaveRowTag *firstSaveRow;
     struct LoaderSaveRowTag *secondSaveRow;
-    u16 *regionValues;
-    u16 *offerValues;
+    const u16 *regionValues;
+    const u16 *offerValues;
     s32 regionValue;
     s32 offeredItem;
 
@@ -474,7 +506,8 @@ s32 world_map_update(void)
         /* Run pending path commands before consuming the requested destination in phase 2. */
         case 0x1:
             if (D_80193A8C == NULL) {
-                goto advancePhase;
+                D_80197AF8->phase++;
+                break;
             }
             D_80197AF8->history[D_80197AF8->depth].phase = ++D_80197AF8->phase;
             D_80197AF8->phase = 0x1E;
@@ -550,9 +583,9 @@ s32 world_map_update(void)
                  * On the current node, a nonzero script result can request entry directly
                  * or through the first confirmation prompt.
                  */
-                func_801725B4(1);
-                if (func_8017223C(1) == 0) {
-                    goto returnResult;
+                story_event_set_context_halfword_08(1);
+                if (func_0004813C(1) == 0) {
+                    return result;
                 }
                 if (D_80197AF8->fieldE6 != 0) {
                     world_map_open_confirmation_panel(0x10002, 0U);
@@ -596,11 +629,12 @@ s32 world_map_update(void)
                 panelTop = 0x78 - (D_800E9C0A.b4 * 0x10);
                 panelBottom = panelTop + 0x1A;
                 panelRight = panelLeft + 0x80;
-                func_8017BFB0(0x800U, 3U, world_map_draw_command_strip, (s16)panelLeft, (s16)panelTop, (s16)panelRight,
+                func_00051eb0(0x800U, 3U, world_map_draw_command_strip, (s16)panelLeft, (s16)panelTop, (s16)panelRight,
                               (s16)panelBottom, (s16)panelLeft, (s16)panelTop, (s16)panelRight,
                               (s16)panelBottom);
                 D_80197AF8->field50 = 0;
-                goto advancePhase;
+                D_80197AF8->phase++;
+                break;
             }
             previousCursorX = (u16)D_80197AF8->offsetX;
             previousCursorY = (u16)D_80197AF8->offsetY;
@@ -612,40 +646,28 @@ s32 world_map_update(void)
             scrollX = 0;
             if (D_800E79B0 & 0x200) {
                 scrollX++;
-                if ((s16)previousCursorX < 0x29) {
-                    goto testUpInput;
+                if ((s16)previousCursorX >= 0x29) {
+                    D_80197AF8->offsetX = previousCursorX - pixelStep;
                 }
-                D_80197AF8->offsetX = previousCursorX - pixelStep;
-                goto checkVerticalButtons;
+            } else if (D_800E79B0 & 0x100) {
+                if ((s16)previousCursorX < 0x110) {
+                    D_80197AF8->offsetX = previousCursorX + pixelStep;
+                }
+                scrollX--;
             }
-            if (!(D_800E79B0 & 0x100)) {
-                goto checkVerticalButtons;
-            }
-            if ((s16)previousCursorX < 0x110) {
-                D_80197AF8->offsetX = previousCursorX + pixelStep;
-            }
-            scrollX--;
-        checkVerticalButtons:
-        testUpInput:
             if (D_800E79B0 & 0x800) {
                 cursorBeforeUp = D_80197AF8->offsetY;
                 scrollY++;
-                if (cursorBeforeUp < 0x29) {
-                    goto finishButtonScroll;
+                if (cursorBeforeUp >= 0x29) {
+                    D_80197AF8->offsetY = cursorBeforeUp - pixelStep;
                 }
-                D_80197AF8->offsetY = cursorBeforeUp - pixelStep;
-                goto finishButtonScroll;
+            } else if (D_800E79B0 & 0x400) {
+                cursorBeforeDown = D_80197AF8->offsetY;
+                if (cursorBeforeDown < 0xC0) {
+                    D_80197AF8->offsetY = cursorBeforeDown + pixelStep;
+                }
+                scrollY--;
             }
-            if (!(D_800E79B0 & 0x400)) {
-                goto readAnalogInput;
-            }
-            cursorBeforeDown = D_80197AF8->offsetY;
-            if (cursorBeforeDown < 0xC0) {
-                D_80197AF8->offsetY = cursorBeforeDown + pixelStep;
-            }
-            scrollY--;
-        finishButtonScroll:
-        readAnalogInput:
             /*
              * Use the signed stick only with no digital motion. Division truncates toward
              * zero and screen y runs opposite stick y.
@@ -690,22 +712,13 @@ s32 world_map_update(void)
              * If an axis has input but its cursor position stayed fixed, pan the map on
              * that axis.
              */
-            if (scrollX != 0) {
-                if (D_80197AF8->offsetX != (s16)previousCursorX) {
-                    goto updateVerticalScroll;
-                }
+            if (scrollX != 0 && D_80197AF8->offsetX == (s16)previousCursorX) {
                 D_80197AF8->x -= pixelStep * scrollX;
             }
-        updateVerticalScroll:
             scrollStepY = scrollY;
-            if (scrollStepY == 0) {
-                goto clampMapX;
+            if (scrollStepY != 0 && D_80197AF8->offsetY == (s16)previousCursorY) {
+                D_80197AF8->y -= pixelStep * scrollStepY;
             }
-            if (D_80197AF8->offsetY != (s16)previousCursorY) {
-                goto clampMapX;
-            }
-            D_80197AF8->y -= pixelStep * scrollStepY;
-        clampMapX:
             /*
              * The map origin ranges from (0,0) to (256,124), independently of the cursor
              * bounds.
@@ -713,23 +726,15 @@ s32 world_map_update(void)
             mapX = D_80197AF8->x;
             if (mapX < 0) {
                 D_80197AF8->x = 0;
-                goto clampMapY;
+            } else if (mapX >= 0x100) {
+                D_80197AF8->x = 0x100;
             }
-            if (mapX < 0x100) {
-                goto clampMapY;
-            }
-            D_80197AF8->x = 0x100;
-        clampMapY:
             mapY = D_80197AF8->y;
             if (mapY < 0) {
                 D_80197AF8->y = 0;
-                goto findMapNode;
+            } else if (mapY >= 0x7C) {
+                D_80197AF8->y = 0x7C;
             }
-            if (mapY < 0x7C) {
-                goto findMapNode;
-            }
-            D_80197AF8->y = 0x7C;
-        findMapNode:
             nodeIndex = func_0007cc68();
             D_80197AF8->pathIndex = nodeIndex;
             selectedIndex = nodeIndex;
@@ -757,21 +762,21 @@ s32 world_map_update(void)
             cursorDeltaX = (s16)previousCursorX - cursorXBeforeSnap;
             cursorDeltaY = (s16)previousCursorY - cursorYBeforeSnap;
             if (((cursorDeltaX > 0) & (nodeDeltaX > 0)) || ((cursorDeltaX < 0) & (nodeDeltaX < 0))) {
-                if (__builtin_abs(cursorDeltaX) >= 2)
+                if (CURSOR_ABS(cursorDeltaX) >= 2)
                     D_80197AF8->offsetX = D_80197AF8->offsetX - cursorDeltaX / 2;
             } else if (cursorDeltaX == 0 ||
-                       __builtin_abs(cursorDeltaX) > __builtin_abs(nodeDeltaX / 4)) {
+                       CURSOR_ABS(cursorDeltaX) > CURSOR_ABS(nodeDeltaX / 4)) {
                 D_80197AF8->offsetX += nodeDeltaX / 4;
-            } else if (((__builtin_abs(cursorDeltaX) >= 2) & (nodeDeltaX != 0))) {
+            } else if (((CURSOR_ABS(cursorDeltaX) >= 2) & (nodeDeltaX != 0))) {
                 D_80197AF8->offsetX = cursorXBeforeSnap + (nodeDeltaX > 0 ? 1 : -1);
             }
             if (((cursorDeltaY > 0) & (nodeDeltaY > 0)) || ((cursorDeltaY < 0) & (nodeDeltaY < 0))) {
-                if (__builtin_abs(cursorDeltaY) >= 2)
+                if (CURSOR_ABS(cursorDeltaY) >= 2)
                     D_80197AF8->offsetY = D_80197AF8->offsetY - cursorDeltaY / 2;
             } else if (cursorDeltaY == 0 ||
-                       __builtin_abs(cursorDeltaY) > __builtin_abs(nodeDeltaY / 4)) {
+                       CURSOR_ABS(cursorDeltaY) > CURSOR_ABS(nodeDeltaY / 4)) {
                 D_80197AF8->offsetY += nodeDeltaY / 4;
-            } else if (((__builtin_abs(cursorDeltaY) >= 2) & (nodeDeltaY != 0))) {
+            } else if (((CURSOR_ABS(cursorDeltaY) >= 2) & (nodeDeltaY != 0))) {
                 D_80197AF8->offsetY += nodeDeltaY > 0 ? 1 : -1;
             }
             /* This second clamp runs only when a node was found. */
@@ -786,113 +791,111 @@ s32 world_map_update(void)
             break;
         /* === Command strip === */
         case 0x4:
-            if (!(D_800E8100 & 0x8000)) {
-                goto testMenuCancel;
-            }
-            func_0007d064(6);
-            D_80197AF8->result = 0;
-            /*
-             * selection indexes the visible strip. Dispatch the command ID stored at that
-             * position.
-             */
-            choice = D_80197AF8->choices[D_80197AF8->selection];
-            switch (choice) {
-                case 0:
-                    D_8018F320 = 0;
-                    D_80197AF8->result = 2;
-                    break;
-                case 1:
-                    world_map_set_option_help(0x5C000U);
-                    func_8017BFB0(0x400U, 0U, world_map_draw_options, 0xA0, 0x2C, 0xA0, 0x30, 0x28, 0x2C,
-                                  0x11A, 0x96);
-                    D_80197AF8->visibleRows = 6;
-                    D_80197AF8->first = 0;
-                    D_80197AF8->cursor = 0;
-                    /*
-                     * totalRows is the last selectable index, including the reset command.
-                     * Test 3 gates physical option 5.
-                     */
-                    D_80197AF8->totalRows = 0xC;
-                    if (func_8016FEF4(3)) {
-                        D_801A76B8[5].enabled = 1;
-                        D_80197AF8->totalRows++;
-                    } else {
-                        D_801A76B8[5].enabled = 0;
-                    }
-                    func_0007ca04();
-                    D_80197AF8->phase = 10;
-                    break;
-                case 2:
-                    /*
-                     * Compute the ordered squad list and its prices before opening either
-                     * battle panel.
-                     */
-                    func_0007cdd4();
-                    if (D_80197AF8->squadCount == 0) {
+            if (D_800E8100 & 0x8000) {
+                func_0007d064(6);
+                D_80197AF8->result = 0;
+                /*
+                 * selection indexes the visible strip. Dispatch the command ID stored at that
+                 * position.
+                 */
+                choice = D_80197AF8->choices[D_80197AF8->selection];
+                switch (choice) {
+                    case 0:
+                        D_8018F320.kind = 0;
+                        D_80197AF8->result = 2;
                         break;
-                    }
-                    func_8017BFB0(0x400U, 0U, world_map_draw_squad_list, 0x98, 0x6A, 0xA8, 0x7A, 0x60, 0x3C, 0xE0,
-                                  0x98);
-                    func_8017BFB0(5U, 0U, world_map_draw_goth_panel, 0xEE, 0x22, 0xF6, 0x32, 0xC8, 0x20, 0x124,
-                                  0x34);
-                    world_map_build_formation_masks(0, &g_squad_records[D_80197AF8->squads[0].squad]);
-                    D_80197AF8->phase = 0xB;
-                    break;
-                case 3:
-                    D_80197AF8->result = 3;
-                    break;
-                case 4:
-                    D_80197AF8->saveVisible = 2;
-                    D_80197AF8->saveLast = 1;
-                    D_80197AF8->saveFirst = 0;
-                    /*
-                     * Read the remembered slot via record 14. Fall back to the first row
-                     * for indices outside the two slot menu.
-                     */
-                    func_800749C0(0xE);
-                    D_80197AF8->saveRowIndex = (s16)D_80187031;
-                    if (D_80197AF8->saveRowIndex >= 2) {
-                        D_80197AF8->saveRowIndex = 0;
-                    }
-                    D_80197AF8->saveRows[0] = func_80074AD4(0);
-                    D_80197AF8->saveRows[1] = func_80074AD4(1);
-                    func_8017BFB0(0x400U, 0U, world_map_draw_save_slots, 0xA0, 0x14, 0xA0, 0x14, 0x30, 0x50,
-                                  0x110, 0xAC);
-                    D_80197AF8->history[D_80197AF8->depth].phase = ++D_80197AF8->phase;
-                    D_80197AF8->phase = 0x51;
-                    D_80197AF8->depth++;
-                    break;
-                case 6:
-                    /*
-                     * Request mask 0x40 and copy the remapped location text for prompt
-                     * 0x1000D.
-                     */
-                    func_8017223C(0x40);
-                    func_8009C550(D_80193A90,
-                                  D_801A7510[(D_80197AF8->nodes[ROUTE_MODE] - 1)].text);
-                    world_map_open_confirmation_panel(0x1000D, 0U);
-                    D_80197AF8->phase = 3;
-                    D_80197AF8->history[D_80197AF8->depth].phase = 3;
-                    historyDepth = (u16)D_80197AF8->depth;
-                    menuPhase = 0x28;
-                    D_80197AF8->phase = menuPhase;
-                    D_80197AF8->depth = historyDepth + 1;
-                case 5:
-                case 7:
-                default:
-                    break;
+                    case 1:
+                        world_map_set_option_help(0x5C000U);
+                        func_00051eb0(0x400U, 0U, world_map_draw_options, 0xA0, 0x2C, 0xA0, 0x30, 0x28, 0x2C,
+                                      0x11A, 0x96);
+                        D_80197AF8->visibleRows = 6;
+                        D_80197AF8->first = 0;
+                        D_80197AF8->cursor = 0;
+                        /*
+                         * totalRows is the last selectable index, including the reset command.
+                         * Test 3 gates physical option 5.
+                         */
+                        D_80197AF8->totalRows = 0xC;
+                        if (event_flag_test(3)) {
+                            D_801A76B8[5].enabled = 1;
+                            D_80197AF8->totalRows++;
+                        } else {
+                            D_801A76B8[5].enabled = 0;
+                        }
+                        func_0007ca04();
+                        D_80197AF8->phase = 10;
+                        break;
+                    case 2:
+                        /*
+                         * Compute the ordered squad list and its prices before opening either
+                         * battle panel.
+                         */
+                        func_0007cdd4();
+                        if (D_80197AF8->squadCount == 0) {
+                            break;
+                        }
+                        func_00051eb0(0x400U, 0U, world_map_draw_squad_list, 0x98, 0x6A, 0xA8, 0x7A, 0x60, 0x3C, 0xE0,
+                                      0x98);
+                        func_00051eb0(5U, 0U, world_map_draw_goth_panel, 0xEE, 0x22, 0xF6, 0x32, 0xC8, 0x20, 0x124,
+                                      0x34);
+                        world_map_build_formation_masks(0, &g_squad_records[D_80197AF8->squads[0].squad]);
+                        D_80197AF8->phase = 0xB;
+                        break;
+                    case 3:
+                        D_80197AF8->result = 3;
+                        break;
+                    case 4:
+                        D_80197AF8->saveVisible = 2;
+                        D_80197AF8->saveLast = 1;
+                        D_80197AF8->saveFirst = 0;
+                        /*
+                         * Read the remembered slot via record 14. Fall back to the first row
+                         * for indices outside the two slot menu.
+                         */
+                        boot_resource_probe_dispatch_apply(0xE);
+                        D_80197AF8->saveRowIndex = (s16)D_80187031;
+                        if (D_80197AF8->saveRowIndex >= 2) {
+                            D_80197AF8->saveRowIndex = 0;
+                        }
+                        D_80197AF8->saveRows[0] = boot_resource_probe_dispatch_result_build(0);
+                        D_80197AF8->saveRows[1] = boot_resource_probe_dispatch_result_build(1);
+                        func_00051eb0(0x400U, 0U, world_map_draw_save_slots, 0xA0, 0x14, 0xA0, 0x14, 0x30, 0x50,
+                                      0x110, 0xAC);
+                        D_80197AF8->history[D_80197AF8->depth].phase = ++D_80197AF8->phase;
+                        D_80197AF8->phase = 0x51;
+                        D_80197AF8->depth++;
+                        break;
+                    case 6:
+                        /*
+                         * Request mask 0x40 and copy the remapped location text for prompt
+                         * 0x1000D.
+                         */
+                        func_0004813C(0x40);
+                        strcpy_0002c950(D_80193A90,
+                                      D_801A7510[(D_80197AF8->nodes[ROUTE_MODE] - 1)].text);
+                        world_map_open_confirmation_panel(0x1000D, 0U);
+                        D_80197AF8->phase = 3;
+                        D_80197AF8->history[D_80197AF8->depth].phase = 3;
+                        historyDepth = (u16)D_80197AF8->depth;
+                        menuPhase = 0x28;
+                        D_80197AF8->phase = menuPhase;
+                        D_80197AF8->depth = historyDepth + 1;
+                    case 5:
+                    case 7:
+                    default:
+                        break;
+                }
+                if (D_80197AF8->result != 0) {
+                    D_80197AF8->phase = 0x62;
+                }
+                if (D_80197AF8->phase == 4) {
+                    return result;
+                }
+                panel_destroy(panel_find_by_id(0x800U));
+                return result;
             }
-            if (D_80197AF8->result != 0) {
-                D_80197AF8->phase = 0x62;
-            }
-            if (D_80197AF8->phase == 4) {
-                goto returnResult;
-            }
-            func_8017C2FC(func_8017F334(0x800U));
-            return result;
-        testMenuCancel:
             if (D_800E8100 & 0x4000) {
-                func_8017C2FC(func_8017F334(0x800U));
+                panel_destroy(panel_find_by_id(0x800U));
                 func_0007d064(8);
                 D_80197AF8->field50 = 1;
                 D_80197AF8->phase = (u16)D_80197AF8->phase - 1;
@@ -927,23 +930,23 @@ s32 world_map_update(void)
         /* === Internal save selection and confirmation === */
         case 0x5:
             saveInput = world_map_update_list_selection((LoaderSelection *)&D_80197AF8->saveRowIndex) & 0xFFFF;
-            if (saveInput != 1) {
-                if (saveInput == 2) {
-                    goto cancelSaveMenu;
-                }
-                return result;
+            switch (saveInput) {
+                case 1:
+                    /* Both empty and occupied slots use the same confirmation key. */
+                    func_0007d064(9);
+                    func_00054e24(0x46048, 0x100U, 0x98, 0xAC, 0xA8, 0xBC, 0x24, 0xA0, 0x11C, 0xC8);
+                    savePhase = (u16)D_80197AF8->phase;
+                    D_80197AF8->radiusScale = 0;
+                    D_80197AF8->phase = savePhase + 1;
+                    break;
+                case 2:
+                    func_0007d064(8);
+                    D_80197AF8->radiusScale = 2;
+                    D_80197AF8->phase = (u16)D_80197AF8->phase + 1;
+                    break;
+                default:
+                    return result;
             }
-            /* Both empty and occupied slots use the same confirmation key. */
-            func_0007d064(9);
-            func_8017EF24(0x46048, 0x100U, 0x98, 0xAC, 0xA8, 0xBC, 0x24, 0xA0, 0x11C, 0xC8);
-            savePhase = (u16)D_80197AF8->phase;
-            D_80197AF8->radiusScale = 0;
-            D_80197AF8->phase = savePhase + 1;
-            break;
-        cancelSaveMenu:
-            func_0007d064(8);
-            D_80197AF8->radiusScale = 2;
-            D_80197AF8->phase = (u16)D_80197AF8->phase + 1;
             break;
         case 0x6:
             /*
@@ -951,83 +954,69 @@ s32 world_map_update(void)
              * previews. Cancel enters at stage 2.
              */
             saveStage = D_80197AF8->radiusScale;
-            if (saveStage == 1) {
-                goto selectSaveNode;
+            switch (saveStage) {
+                case 0:
+                    /*
+                     * Negative one is pending. Zero schedules the write after the panel wait. Other
+                     * answers return to selection.
+                     */
+                    savePromptResult = (s32)g_panel_list->fieldD4;
+                    if (savePromptResult == -1) {
+                        break;
+                    }
+                    if (savePromptResult == 0) {
+                        D_80197AF8->radiusScale = saveStage + 1;
+                    } else {
+                        D_80197AF8->phase = (u16)D_80197AF8->phase - 1;
+                    }
+                    D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
+                    D_80197AF8->phase = 0x51;
+                    D_80197AF8->depth++;
+                    break;
+                case 1:
+                    /*
+                     * Expose the remapped location only during the slot write. Record 14 then
+                     * remembers the selected row independently.
+                     */
+                    savedByte = D_801936AA[0];
+                    D_801936AA[0] = D_80197AF8->nodes[ROUTE_MODE];
+                    boot_resource_probe_dispatch_prepare((s32)D_80197AF8->saveRowIndex);
+                    D_801936AA[0] = savedByte;
+                    D_80187031 = (u8)(u16)D_80197AF8->saveRowIndex;
+                    boot_resource_probe_dispatch_prepare(0xE);
+                    func_0007d064(0);
+                    /*
+                     * Refresh just the selected summary. Neither write has a return status test
+                     * here.
+                     */
+                    selectedSaveRow = D_80197AF8->saveRows[D_80197AF8->saveRowIndex];
+                    if (selectedSaveRow != NULL) {
+                        resource_free(selectedSaveRow);
+                    }
+                    D_80197AF8->saveRows[D_80197AF8->saveRowIndex] =
+                        boot_resource_probe_dispatch_result_build((s32)D_80197AF8->saveRowIndex);
+                    D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
+                case 2:
+                    func_00052284(panel_find_by_id(0x400U));
+                    D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
+                    D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
+                    D_80197AF8->phase = 0x51;
+                    D_80197AF8->depth++;
+                    break;
+                case 3:
+                    firstSaveRow = D_80197AF8->saveRows[0];
+                    if (firstSaveRow != NULL) {
+                        resource_free(firstSaveRow);
+                    }
+                    secondSaveRow = D_80197AF8->saveRows[1];
+                    if (secondSaveRow != NULL) {
+                        resource_free(secondSaveRow);
+                    }
+                    D_80197AF8->phase = 3;
+                    break;
+                default:
+                    return result;
             }
-            if (saveStage >= 2) {
-                goto testSaveClose;
-            }
-            if (saveStage == 0) {
-                goto readSavePrompt;
-            }
-            return result;
-        testSaveClose:
-            if (saveStage == 2) {
-                goto closeSavePanel;
-            }
-            if (saveStage == 3) {
-                goto releaseFirstSaveRow;
-            }
-            return result;
-        readSavePrompt:
-            /*
-             * Negative one is pending. Zero schedules the write after the panel wait. Other
-             * answers return to selection.
-             */
-            savePromptResult = (s32)g_panel_list->fieldD4;
-            if (savePromptResult == -1) {
-                break;
-            }
-            if (savePromptResult == 0) {
-                D_80197AF8->radiusScale = saveStage + 1;
-                goto pushSavePhase;
-            }
-            D_80197AF8->phase = (u16)D_80197AF8->phase - 1;
-        pushSavePhase:
-            D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
-            D_80197AF8->phase = 0x51;
-            D_80197AF8->depth++;
-            break;
-        selectSaveNode:
-            /*
-             * Expose the remapped location only during the slot write. Record 14 then
-             * remembers the selected row independently.
-             */
-            savedByte = D_801936AA[0];
-            D_801936AA[0] = D_80197AF8->nodes[ROUTE_MODE];
-            func_8007485C((s32)D_80197AF8->saveRowIndex);
-            D_801936AA[0] = savedByte;
-            D_80187031 = (u8)(u16)D_80197AF8->saveRowIndex;
-            func_8007485C(0xE);
-            func_0007d064(0);
-            /*
-             * Refresh just the selected summary. Neither write has a return status test
-             * here.
-             */
-            selectedSaveRow = D_80197AF8->saveRows[D_80197AF8->saveRowIndex];
-            if (selectedSaveRow != NULL) {
-                func_800712C4(selectedSaveRow);
-            }
-            D_80197AF8->saveRows[D_80197AF8->saveRowIndex] =
-                func_80074AD4((s32)D_80197AF8->saveRowIndex);
-            D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
-        closeSavePanel:
-            func_8017C384(func_8017F334(0x400U));
-            D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
-            D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
-            D_80197AF8->phase = 0x51;
-            D_80197AF8->depth++;
-            break;
-        releaseFirstSaveRow:
-            firstSaveRow = D_80197AF8->saveRows[0];
-            if (firstSaveRow != NULL) {
-                func_800712C4(firstSaveRow);
-            }
-            secondSaveRow = D_80197AF8->saveRows[1];
-            if (secondSaveRow != NULL) {
-                func_800712C4(secondSaveRow);
-            }
-            D_80197AF8->phase = 3;
             break;
         /* === Route edges and calendar time === */
         case 0x7:
@@ -1051,142 +1040,134 @@ s32 world_map_update(void)
                      * exit 10.
                      */
                     ROUTE_MODE = D_80197AF8->route[D_80197AF8->fieldE2];
-                    if (D_80197AF8->fieldE2 == 0) {
-                        goto checkRouteResult;
-                    }
-                    func_801725B4(-1);
-                    if (func_8017223C(1) == 0) {
-                        goto checkRouteResult;
-                    }
-                    D_80197AF8->result = 0xA;
-                    D_80197AF8->phase = 0x63;
-                checkRouteResult:
-                    if (D_80197AF8->result == 0xA) {
-                        goto prepareWaypoints;
-                    }
-                    func_801725B4(1);
-                    if (func_8017223C(1) == 0) {
-                        goto prepareWaypoints;
-                    }
-                    /*
-                     * Only the first departure can open the prompt. Setup below still runs
-                     * this update even when the next phase has changed.
-                     */
-                    if (D_80197AF8->fieldE2 == 0) {
-                        if (D_80197AF8->fieldE6 != 0) {
-                            world_map_open_confirmation_panel(0x10002, 0U);
-                            D_80197AF8->phase = 3;
-                            D_80197AF8->history[D_80197AF8->depth].phase = 3;
-                            D_80197AF8->phase = 0x4E;
-                            D_80197AF8->depth = (u16)D_80197AF8->depth + 1;
-                            goto prepareWaypoints;
+                    if (D_80197AF8->fieldE2 != 0) {
+                        story_event_set_context_halfword_08(-1);
+                        if (func_0004813C(1) != 0) {
+                            D_80197AF8->result = 0xA;
+                            D_80197AF8->phase = 0x63;
                         }
                     }
-                    D_80197AF8->result = 0xA;
-                    D_80197AF8->phase = 0x63;
-                    ROUTE_MODE |= 0x80;
-                prepareWaypoints:
+                    if (D_80197AF8->result != 0xA) {
+                        story_event_set_context_halfword_08(1);
+                        if (func_0004813C(1) != 0) {
+                            /*
+                             * Only the first departure can open the prompt. Setup below still runs
+                             * this update even when the next phase has changed.
+                             */
+                            if (D_80197AF8->fieldE2 == 0 && D_80197AF8->fieldE6 != 0) {
+                                world_map_open_confirmation_panel(0x10002, 0U);
+                                D_80197AF8->phase = 3;
+                                D_80197AF8->history[D_80197AF8->depth].phase = 3;
+                                D_80197AF8->phase = 0x4E;
+                                D_80197AF8->depth = (u16)D_80197AF8->depth + 1;
+                            } else {
+                                D_80197AF8->result = 0xA;
+                                D_80197AF8->phase = 0x63;
+                                ROUTE_MODE |= 0x80;
+                            }
+                        }
+                    }
                     D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
                 case 2:
                     pointCount = 1;
-                    if (D_80197AF8->fieldE4 != 0) {
-                        goto beginRouteSegment;
-                    }
-                    /*
-                     * Build each edge once as source, nonzero x waypoints, destination and
-                     * a zero sentinel.
-                     */
-                    D_80197AF8->pathX[0] =
-                        (s16)(u16)D_801A7510[D_80197AF8->route[D_80197AF8->fieldE2] - 1].x;
-                    signedEdge = (s8)D_80197AF8->fieldE1;
-                    D_80197AF8->pathY[0] =
-                        (s16)D_801A7510[(D_80197AF8->route[D_80197AF8->fieldE2] - 1)].y;
-                    {
-                        s32 i;
-                        s16 edge;
-                        s16 px, py;
+                    if (D_80197AF8->fieldE4 == 0) {
                         /*
-                         * For a negative ID its complement is the magnitude minus one. Read
-                         * the seven x,y pairs in reverse order, skipping holes.
+                         * Build each edge once as source, nonzero x waypoints, destination and
+                         * a zero sentinel.
                          */
-                        if (signedEdge < 0) {
-                            edge = (~signedEdge);
-                            for (i = 6; i >= 0; i--) {
-                                px = ((u16 *)D_801A70B0)[edge * 14 + i * 2];
-                                py = ((u16 *)D_801A70B0)[edge * 14 + i * 2 + 1];
-                                if (((s16 *)D_801A70B0)[edge * 14 + i * 2]) {
-                                    D_80197AF8->pathX[pointCount] = px;
-                                    D_80197AF8->pathY[pointCount] = py;
-                                    pointCount++;
-                                }
-                            }
-                            {
-                                Loader79730State *const map = D_80197AF8;
-                                map->pathX[pointCount] =
-                                    D_801A7510[map->route[map->fieldE2 + 1] - 1].x;
-                                py = D_801A7510[map->route[map->fieldE2 + 1] - 1].y;
-                                map->pathY[pointCount++] = py;
-                            }
-                        } else {
-                            /*
-                             * Forward IDs start at one. Each table row has fourteen
-                             * halfwords, two per point.
-                             */
-                            edge = signedEdge - 1;
-                            for (i = 0; i < 7; i++) {
-                                px = ((u16 *)D_801A70B0)[edge * 14 + i * 2];
-                                py = ((u16 *)D_801A70B0)[edge * 14 + i * 2 + 1];
-                                if (((s16 *)D_801A70B0)[edge * 14 + i * 2]) {
-                                    D_80197AF8->pathX[pointCount] = px;
-                                    D_80197AF8->pathY[pointCount] = py;
-                                    pointCount++;
-                                }
-                            }
-                            {
-                                Loader79730State *const map = D_80197AF8;
-                                map->pathX[pointCount] =
-                                    D_801A7510[map->route[map->fieldE2 + 1] - 1].x;
-                                py = D_801A7510[map->route[map->fieldE2 + 1] - 1].y;
-                                map->pathY[pointCount++] = py;
-                            }
-                        }
+                        D_80197AF8->pathX[0] =
+                            (s16)(u16)D_801A7510[D_80197AF8->route[D_80197AF8->fieldE2] - 1].x;
+                        signedEdge = (s8)D_80197AF8->fieldE1;
+                        D_80197AF8->pathY[0] =
+                            (s16)D_801A7510[(D_80197AF8->route[D_80197AF8->fieldE2] - 1)].y;
                         {
-                            Loader79730State *const sentinel = D_80197AF8;
-                            sentinel->pathX[pointCount] = 0;
-                            sentinel->pathY[pointCount] = 0;
+                            s32 i;
+                            s16 edge;
+                            s16 px, py;
+                            /*
+                             * For a negative ID its complement is the magnitude minus one. Read
+                             * the seven x,y pairs in reverse order, skipping holes.
+                             */
+                            if (signedEdge < 0) {
+                                edge = (~signedEdge);
+                                for (i = 6; i >= 0; i--) {
+                                    px = ((u16 *)D_801A70B0)[edge * 14 + i * 2];
+                                    py = ((u16 *)D_801A70B0)[edge * 14 + i * 2 + 1];
+                                    if (((s16 *)D_801A70B0)[edge * 14 + i * 2]) {
+                                        D_80197AF8->pathX[pointCount] = px;
+                                        D_80197AF8->pathY[pointCount] = py;
+                                        pointCount++;
+                                    }
+                                }
+                                {
+                                    Loader79730State *const map = D_80197AF8;
+                                    map->pathX[pointCount] =
+                                        D_801A7510[map->route[map->fieldE2 + 1] - 1].x;
+                                    py = D_801A7510[map->route[map->fieldE2 + 1] - 1].y;
+                                    map->pathY[pointCount++] = py;
+                                }
+                            } else {
+                                /*
+                                 * Forward IDs start at one. Each table row has fourteen
+                                 * halfwords, two per point.
+                                 */
+                                edge = signedEdge - 1;
+                                for (i = 0; i < 7; i++) {
+                                    px = ((u16 *)D_801A70B0)[edge * 14 + i * 2];
+                                    py = ((u16 *)D_801A70B0)[edge * 14 + i * 2 + 1];
+                                    if (((s16 *)D_801A70B0)[edge * 14 + i * 2]) {
+                                        D_80197AF8->pathX[pointCount] = px;
+                                        D_80197AF8->pathY[pointCount] = py;
+                                        pointCount++;
+                                    }
+                                }
+                                {
+                                    Loader79730State *const map = D_80197AF8;
+                                    map->pathX[pointCount] =
+                                        D_801A7510[map->route[map->fieldE2 + 1] - 1].x;
+                                    py = D_801A7510[map->route[map->fieldE2 + 1] - 1].y;
+                                    map->pathY[pointCount++] = py;
+                                }
+                            }
+                            {
+                                Loader79730State *const sentinel = D_80197AF8;
+                                sentinel->pathX[pointCount] = 0;
+                                sentinel->pathY[pointCount] = 0;
+                            }
                         }
                     }
-                beginRouteSegment: {
-                    s16 startX, startY;
-                    s32 endX, endY;
-                    /*
-                     * Advance fieldE4 to the segment end. The motion pass uses fieldE4
-                     * minus one as its origin on every update.
-                     */
-                    pointIndex = D_80197AF8->fieldE4;
-                    segmentStartX = (float)D_80197AF8->pathX[pointIndex];
-                    segmentStartY = (float)D_80197AF8->pathY[pointIndex];
-                    segmentEndX = (float)D_80197AF8->pathX[pointIndex + 1];
-                    segmentEndY = (float)D_80197AF8->pathY[pointIndex + 1];
-                    D_80197AF8->fieldE4 = pointIndex + 1;
-                    startX = (s32)segmentStartX;
-                    startY = (s32)segmentStartY;
-                    endX = (s32)segmentEndX;
-                    endY = (s32)segmentEndY;
-                    D_80197AF8->referenceX = startX;
-                    D_80197AF8->referenceY = startY;
-                    world_map_update_traveler_direction(endX, endY);
-                    motion = D_80197AF8;
-                    motion->fieldE3 = 0;
-                    phaseMap = D_80197AF8;
-                    /*
-                     * Keep both divisors and the frame 6 test together when changing travel
-                     * speed.
-                     */
-                    motion->stepX = (segmentEndX - segmentStartX) / 6.0f;
-                    motion->stepY = (segmentEndY - segmentStartY) / 6.0f;
-                }
-                    goto incrementRadius;
+                    {
+                        s16 startX, startY;
+                        s32 endX, endY;
+                        /*
+                         * Advance fieldE4 to the segment end. The motion pass uses fieldE4
+                         * minus one as its origin on every update.
+                         */
+                        pointIndex = D_80197AF8->fieldE4;
+                        segmentStartX = (float)D_80197AF8->pathX[pointIndex];
+                        segmentStartY = (float)D_80197AF8->pathY[pointIndex];
+                        segmentEndX = (float)D_80197AF8->pathX[pointIndex + 1];
+                        segmentEndY = (float)D_80197AF8->pathY[pointIndex + 1];
+                        D_80197AF8->fieldE4 = pointIndex + 1;
+                        startX = (s32)segmentStartX;
+                        startY = (s32)segmentStartY;
+                        endX = (s32)segmentEndX;
+                        endY = (s32)segmentEndY;
+                        D_80197AF8->referenceX = startX;
+                        D_80197AF8->referenceY = startY;
+                        world_map_update_traveler_direction(endX, endY);
+                        motion = D_80197AF8;
+                        motion->fieldE3 = 0;
+                        phaseMap = D_80197AF8;
+                        /*
+                         * Keep both divisors and the frame 6 test together when changing travel
+                         * speed.
+                         */
+                        motion->stepX = (segmentEndX - segmentStartX) / 6.0f;
+                        motion->stepY = (segmentEndY - segmentStartY) / 6.0f;
+                    }
+                    phaseMap->radiusScale++;
+                    break;
                 case 3:
                     /*
                      * Movement consumes the entry prompt latch, even before the first
@@ -1208,7 +1189,7 @@ s32 world_map_update(void)
                             (s32)(D_80197AF8->pathY[D_80197AF8->fieldE4 - 1] + delta);
                     }
                     if (D_80197AF8->fieldE3 != 6) {
-                        goto returnResult;
+                        return result;
                     }
                     /*
                      * Request one calendar day and run the daily entry before testing for
@@ -1216,10 +1197,11 @@ s32 world_map_update(void)
                      * 1 such calls to each routine over 6 * (k + 1) motion updates. The
                      * story call still runs if the calendar stops at its terminal date.
                      */
-                    func_8016C5BC(&g_calendar_date);
-                    func_80171FE0(0x43, 3);
+                    calendar_increment_day(&g_calendar_date);
+                    story_event_run_entry_with_saved_context(0x43, 3);
                     if (D_80197AF8->pathX[D_80197AF8->fieldE4 + 1] != 0) {
-                        goto previousPathStage;
+                        D_80197AF8->radiusScale -= 1;
+                        break;
                     }
                     /*
                      * A further node restarts edge setup. Only edge boundaries request
@@ -1232,7 +1214,9 @@ s32 world_map_update(void)
                         break;
                     }
                     func_0007d064(0x18);
-                    goto advanceStage;
+                    phaseMap = D_80197AF8;
+                    phaseMap->radiusScale++;
+                    break;
                 case 4: {
                     s16 nodeY;
                     Loader79730State *state = D_80197AF8;
@@ -1246,18 +1230,18 @@ s32 world_map_update(void)
                     nodeY = D_801A7510[ROUTE_MODE - 1].y;
                     state->phase = 3;
                     state->referenceY = nodeY;
-                    func_801725B4(-1);
+                    story_event_set_context_halfword_08(-1);
                 }
                     /*
                      * These are two separate calls with mask 1. Either can select result
                      * 10. The second also controls the selector high bit and the copy into
                      * D_8018F481.
                      */
-                    if (func_8017223C(1) != 0) {
+                    if (func_0004813C(1) != 0) {
                         D_80197AF8->result = 0xA;
                         D_80197AF8->phase = 0x63;
                     }
-                    if (func_8017223C(1) == 0) {
+                    if (func_0004813C(1) == 0) {
                         break;
                     }
                     if (D_801936A7[0] == 0xFF) {
@@ -1275,47 +1259,37 @@ s32 world_map_update(void)
             break;
         /* === Held map scrolling === */
         case 0x9:
-            if (!(D_800E9BE4 & 2)) {
-                goto fadeMap;
+            if (D_800E9BE4 & 2) {
+                /*
+                 * Pan four pixels per update within the normal map bounds. This mode leaves
+                 * travel and the calendar alone.
+                 */
+                if (D_800E9BE4 & 0x200) {
+                    mapLeft = D_80197AF8->x - 4;
+                    D_80197AF8->x = mapLeft & ((s32)~mapLeft >> 0x1F);
+                } else if (D_800E9BE4 & 0x100) {
+                    mapRight = D_80197AF8->x + 4;
+                    boundedRight = 0x100;
+                    if (mapRight < 0x101) {
+                        boundedRight = mapRight;
+                    }
+                    D_80197AF8->x = boundedRight;
+                }
+                if (D_800E9BE4 & 0x800) {
+                    mapUp = D_80197AF8->y - 4;
+                    D_80197AF8->y = mapUp & ((s32)~mapUp >> 0x1F);
+                } else if (D_800E9BE4 & 0x400) {
+                    mapDown = D_80197AF8->y + 4;
+                    boundedBottom = 0x7C;
+                    if (mapDown < 0x7D) {
+                        boundedBottom = mapDown;
+                    }
+                    D_80197AF8->y = boundedBottom;
+                }
+            } else {
+                D_80197AF8->alphaStep = -0x10;
+                D_80197AF8->phase = 3;
             }
-            /*
-             * Pan four pixels per update within the normal map bounds. This mode leaves
-             * travel and the calendar alone.
-             */
-            if (D_800E9BE4 & 0x200) {
-                mapLeft = D_80197AF8->x - 4;
-                D_80197AF8->x = mapLeft & ((s32)~mapLeft >> 0x1F);
-                goto checkMapUp;
-            }
-            if (!(D_800E9BE4 & 0x100)) {
-                goto checkMapUp;
-            }
-            mapRight = D_80197AF8->x + 4;
-            boundedRight = 0x100;
-            if (mapRight < 0x101) {
-                boundedRight = mapRight;
-            }
-            D_80197AF8->x = boundedRight;
-        checkMapUp:
-            if (D_800E9BE4 & 0x800) {
-                mapUp = D_80197AF8->y - 4;
-                D_80197AF8->y = mapUp & ((s32)~mapUp >> 0x1F);
-                goto recenterCursor;
-            }
-            if (!(D_800E9BE4 & 0x400)) {
-                goto recenterCursor;
-            }
-            mapDown = D_80197AF8->y + 4;
-            boundedBottom = 0x7C;
-            if (mapDown < 0x7D) {
-                boundedBottom = mapDown;
-            }
-            D_80197AF8->y = boundedBottom;
-            goto recenterCursor;
-        fadeMap:
-            D_80197AF8->alphaStep = -0x10;
-            D_80197AF8->phase = 3;
-        recenterCursor:
             /*
              * Move one eighth of the remaining distance to (160,120), including on release.
              * Adding seven before shifting negative deltas rounds toward zero.
@@ -1333,7 +1307,7 @@ s32 world_map_update(void)
             D_80197AF8->offsetY = (u16)D_80197AF8->offsetY + (centerDeltaY >> 3);
             break;
         /* === Live options === */
-        case 0xA: {
+        case 0xA:
             skipped = 0;
             optionIndex = 0;
             if (D_80197AF8->cursor >= 0) {
@@ -1350,107 +1324,95 @@ s32 world_map_update(void)
              */
             optionRowIndex = D_80197AF8->cursor + skipped;
             previousOption = D_80197AF8->cursor;
-        }
             optionRow = &D_801A76B8[optionRowIndex];
             previousValue = optionRow->saved;
             optionInput = world_map_update_list_selection((LoaderSelection *)&D_80197AF8->cursor) & 0xFFFF;
-            if (optionInput != 1) {
-                if (optionInput == 2) {
-                    goto closeOptionPanels;
-                }
-                goto refreshOptionRow;
+            switch (optionInput) {
+                case 1:
+                    if (!(optionRow->flags & 0x80)) {
+                        optionSound = 0;
+                        if (D_80197AF8->cursor != D_80197AF8->totalRows) {
+                            goto playOptionSound;
+                        }
+                    }
+                    optionSound = 0x1B;
+                playOptionSound:
+                    func_0007d064(optionSound);
+                    /*
+                     * Confirm cycles even a slider. On the last selection it restores all defaults
+                     * instead.
+                     */
+                    if (D_80197AF8->cursor == D_80197AF8->totalRows) {
+                        func_0007cb38();
+                    } else {
+                        optionRow->saved =
+                            optionRow->saved + 1 > optionRow->last ? optionRow->first : optionRow->saved + 1;
+                    }
+                    break;
+                case 2:
+                    /*
+                     * Cancel closes both panels and retains changes already written to the live
+                     * fields.
+                     */
+                    func_00052284(panel_find_by_id(0x400U));
+                    func_00052284(panel_find_by_id(5U));
+                    D_80197AF8->phase = 3;
+                    break;
+                default:
+                    if (previousOption != D_80197AF8->cursor) {
+                        skipped = 0;
+                        optionIndex = 0;
+                        if (D_80197AF8->cursor >= 0) {
+                            listRow = D_801A76B8;
+                            do {
+                                skipped += !listRow[optionIndex].enabled;
+                                optionIndex++;
+                            } while (optionIndex <= D_80197AF8->cursor);
+                        }
+                        skippedRows = skipped;
+                        /*
+                         * Moving the cursor refreshes the value and help key, but the write switch
+                         * below still uses the index captured before input.
+                         */
+                        optionRow = &D_801A76B8[D_80197AF8->cursor + skippedRows];
+                        previousValue = optionRow->saved;
+                        world_map_set_option_help(optionRow->pad0D[0] | 0x5C000);
+                    }
+                    if (D_80197AF8->cursor != D_80197AF8->totalRows) {
+                        /*
+                         * Left and right wrap ordinary values. Sliders marked by bit 7 stop at their
+                         * endpoints.
+                         */
+                        if (!(optionRow->flags & 0x80)) {
+                            if (D_800C4B28 & 0x200) {
+                                if (optionRow->saved > optionRow->first)
+                                    optionRow->saved--;
+                                else
+                                    optionRow->saved = optionRow->last;
+                            } else if (D_800C4B28 & 0x100) {
+                                if (optionRow->saved < optionRow->last)
+                                    optionRow->saved++;
+                                else
+                                    optionRow->saved = optionRow->first;
+                            }
+                        } else {
+                            if (D_800C4B28 & 0x200) {
+                                if (optionRow->saved > optionRow->first)
+                                    optionRow->saved--;
+                            } else if (D_800C4B28 & 0x100) {
+                                if (optionRow->saved < optionRow->last)
+                                    optionRow->saved++;
+                            }
+                        }
+                        if (optionRow->saved == previousValue) {
+                            return result;
+                        }
+                        if (optionRow->flags & 0x80)
+                            func_0007d064(27);
+                        else
+                            func_0007d064(0);
+                    }
             }
-            if (!(optionRow->flags & 0x80)) {
-                optionSound = 0;
-                if (D_80197AF8->cursor != D_80197AF8->totalRows) {
-                    goto playOptionSound;
-                }
-            }
-            optionSound = 0x1B;
-        playOptionSound:
-            func_0007d064(optionSound);
-            /*
-             * Confirm cycles even a slider. On the last selection it restores all defaults
-             * instead.
-             */
-            if (D_80197AF8->cursor != D_80197AF8->totalRows) {
-                goto cycleOption;
-            }
-            func_0007cb38();
-            goto applyOption;
-        cycleOption: {
-            optionRow->saved =
-                optionRow->saved + 1 > optionRow->last ? optionRow->first : optionRow->saved + 1;
-        }
-            goto applyOption;
-        closeOptionPanels:
-            /*
-             * Cancel closes both panels and retains changes already written to the live
-             * fields.
-             */
-            func_8017C384(func_8017F334(0x400U));
-            func_8017C384(func_8017F334(5U));
-            D_80197AF8->phase = 3;
-            goto applyOption;
-        refreshOptionRow:
-            if (previousOption == D_80197AF8->cursor)
-                goto adjustOption;
-            {
-                skipped = 0;
-                optionIndex = 0;
-                if (D_80197AF8->cursor >= 0) {
-                    listRow = D_801A76B8;
-                    do {
-                        skipped += !listRow[optionIndex].enabled;
-                        optionIndex++;
-                    } while (optionIndex <= D_80197AF8->cursor);
-                }
-                skippedRows = skipped;
-            }
-            /*
-             * Moving the cursor refreshes the value and help key, but the write switch
-             * below still uses the index captured before input.
-             */
-            optionRow = &D_801A76B8[D_80197AF8->cursor + skippedRows];
-            previousValue = optionRow->saved;
-            world_map_set_option_help(optionRow->pad0D[0] | 0x5C000);
-        adjustOption:
-            if (D_80197AF8->cursor == D_80197AF8->totalRows) {
-                goto applyOption;
-            }
-            /*
-             * Left and right wrap ordinary values. Sliders marked by bit 7 stop at their
-             * endpoints.
-             */
-            if (!(optionRow->flags & 0x80)) {
-                if (D_800C4B28 & 0x200) {
-                    if (optionRow->saved > optionRow->first)
-                        optionRow->saved--;
-                    else
-                        optionRow->saved = optionRow->last;
-                } else if (D_800C4B28 & 0x100) {
-                    if (optionRow->saved < optionRow->last)
-                        optionRow->saved++;
-                    else
-                        optionRow->saved = optionRow->first;
-                }
-            } else {
-                if (D_800C4B28 & 0x200) {
-                    if (optionRow->saved > optionRow->first)
-                        optionRow->saved--;
-                } else if (D_800C4B28 & 0x100) {
-                    if (optionRow->saved < optionRow->last)
-                        optionRow->saved++;
-                }
-            }
-            if (optionRow->saved == previousValue) {
-                goto returnResult;
-            }
-            if (optionRow->flags & 0x80)
-                func_0007d064(27);
-            else
-                func_0007d064(0);
-        applyOption:
             if (optionRow->saved == previousValue) {
                 break;
             }
@@ -1498,10 +1460,10 @@ s32 world_map_update(void)
                 case 12:
                     savedOption = optionRow->saved;
                     D_800E9C0A.b7 = savedOption;
-                    D_800EA8CC(savedOption == 0);
+                    func_0003FE5C(savedOption == 0);
                     break;
                 default:
-                    goto finishFrame;
+                    return result;
             }
             return result;
         /* === Paid squad selection and confirmation === */
@@ -1525,201 +1487,167 @@ s32 world_map_update(void)
             break;
         case 0xC:
             squadInput = world_map_update_list_selection((LoaderSelection *)&D_80197AF8->field31A) & 0xFFFF;
-            if (squadInput != 1) {
-                if (squadInput == 2) {
-                    goto cancelSquad;
-                }
-                goto updateSquadDisplay;
+            switch (squadInput) {
+                case 1:
+                    squadIndex = D_80197AF8->squads[D_80197AF8->field31A].squad;
+                    selectedRegion = (ROUTE_MODE & 63) - 1;
+                    /*
+                     * Slot zero supplies the leader. Zero leader HP blocks confirmation even if
+                     * other members contributed to the price.
+                     */
+                    memberIndex = g_squad_records[squadIndex].members[0];
+                    squadMember = &g_player_character_records[memberIndex];
+                    if (squadMember->record.hp == 0) {
+                        world_map_open_message_with_sound(0x46050, 0U);
+                        D_80197AF8->history[D_80197AF8->depth].phase = (s16)(u16)D_80197AF8->phase;
+                        D_80197AF8->phase = 0x50;
+                        D_80197AF8->depth = (u16)D_80197AF8->depth + 1;
+                    } else {
+                        func_0007d064(6);
+                        /*
+                         * Only rotation 4 with leader class 0x51 through 0x53 can mark an alternate
+                         * opponent.
+                         */
+                        if (D_80196AA6 == 4 && (u32)(squadMember->record.primary_class_id - 0x51) < 3U) {
+                            regionValues = &D_801A7AE0[selectedRegion][5].value;
+                            regionValue = *regionValues;
+                            /*
+                             * Require at least 1000 and use the remainder to select a four entry group. The
+                             * leader's element picks the tested value inside that group.
+                             */
+                            if (regionValue != 0) {
+                                if (regionValue >= 0x3E8 &&
+                                    event_flag_test(
+                                        (s16)(D_801A69A4[((regionValue % 1000) * 4) + squadMember->record.element - 1] -
+                                              0x1D8)) == 0) {
+                                    /*
+                                     * This flag can be set before consent. The purchase path rebuilds the
+                                     * descriptor flags.
+                                     */
+                                    g_battle_clash_descriptor.flags |= 0x80;
+                                }
+                            }
+                        }
+                        /* Expose the cached price for the prompt. No goth changes hands at selection. */
+                        D_801939DC[0] = D_80197AF8->squads[D_80197AF8->field31A].value;
+                        D_80197AF8->radiusScale = 0;
+                        D_80197AF8->phase = (u16)D_80197AF8->phase + 1;
+                    }
+                    break;
+                case 2:
+                    func_0007d064(8);
+                    func_00052284(panel_find_by_id(0x400U));
+                    func_00052284(panel_find_by_id(5U));
+                    nextMenuPhase = 3;
+                    D_80197AF8->phase = nextMenuPhase;
+                    break;
             }
-            squadIndex = D_80197AF8->squads[D_80197AF8->field31A].squad;
-            selectedRegion = (ROUTE_MODE & 63) - 1;
-            /*
-             * Slot zero supplies the leader. Zero leader HP blocks confirmation even if
-             * other members contributed to the price.
-             */
-            memberIndex = g_squad_records[squadIndex].members[0];
-            squadMember = &g_player_character_records[memberIndex];
-            if (squadMember->record.hp == 0) {
-                world_map_open_message_with_sound(0x46050, 0U);
-                D_80197AF8->history[D_80197AF8->depth].phase = (s16)(u16)D_80197AF8->phase;
-                D_80197AF8->phase = 0x50;
-                D_80197AF8->depth = (u16)D_80197AF8->depth + 1;
-                goto updateSquadDisplay;
-            }
-            func_0007d064(6);
-            /*
-             * Only rotation 4 with leader class 0x51 through 0x53 can mark an alternate
-             * opponent.
-             */
-            if (D_80196AA6 != 4) {
-                goto rememberSquadPrice;
-            }
-            if ((u32)(squadMember->record.primary_class_id - 0x51) >= 3U) {
-                goto rememberSquadPrice;
-            }
-            regionValues = D_801A7AF4[selectedRegion];
-            regionValue = *regionValues;
-            if (regionValue == 0) {
-                goto rememberSquadPrice;
-            }
-            /*
-             * Require at least 1000 and use the remainder to select a four entry group. The
-             * leader's element picks the tested value inside that group.
-             */
-            if ((s32)regionValue < 0x3E8) {
-                goto rememberSquadPrice;
-            }
-            if (func_8016FEF4(
-                    (s16)(D_801A69A2[((regionValue % 1000) * 4) + squadMember->record.element] -
-                          0x1D8)) != 0) {
-                goto rememberSquadPrice;
-            }
-            /*
-             * This flag can be set before consent. The purchase path rebuilds the
-             * descriptor flags.
-             */
-            g_battle_clash_descriptor.flags |= 0x80;
-        rememberSquadPrice:
-            /* Expose the cached price for the prompt. No goth changes hands at selection. */
-            D_801939DC[0] = D_80197AF8->squads[D_80197AF8->field31A].value;
-            D_80197AF8->radiusScale = 0;
-            D_80197AF8->phase = (u16)D_80197AF8->phase + 1;
-            goto updateSquadDisplay;
-        cancelSquad:
-            func_0007d064(8);
-            func_8017C384(func_8017F334(0x400U));
-            func_8017C384(func_8017F334(5U));
-            nextMenuPhase = 3;
-            D_80197AF8->phase = nextMenuPhase;
-        updateSquadDisplay:
             world_map_build_formation_masks(0, &g_squad_records[D_80197AF8->squads[D_80197AF8->field31A].squad]);
             return result;
         case 0xD:
             squadStage = D_80197AF8->radiusScale;
-            if (squadStage == 1) {
-                goto readSquadPrompt;
+            switch (squadStage) {
+                case 0:
+                    world_map_open_confirmation_panel(0x1000C, 0U);
+                    phaseMap = D_80197AF8;
+                    phaseMap->radiusScale++;
+                    break;
+                case 1:
+                    /*
+                     * A zero answer advances to the funds check. Declining returns to the list
+                     * after the panel wait.
+                     */
+                    squadPromptResult = (s32)g_panel_list->fieldD4;
+                    if (squadPromptResult == -1) {
+                        break;
+                    }
+                    if (squadPromptResult == 0) {
+                        D_80197AF8->radiusScale = squadStage + 1;
+                    } else {
+                        D_80197AF8->phase = (u16)D_80197AF8->phase - 1;
+                    }
+                    D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
+                    D_80197AF8->phase = 0x51;
+                    D_80197AF8->depth++;
+                    break;
+                case 2:
+                    offerIndex = D_80197AF8->field31A;
+                    /*
+                     * Unsigned comparison accepts exact funds. Failure leaves both the balance and
+                     * rotation intact.
+                     */
+                    if ((u32)D_80197AF8->squads[offerIndex].value > (u32)g_player_goth[0]) {
+                        world_map_open_message_with_sound(0x4604E, 0U);
+                        D_80197AF8->phase = 0xC;
+                        D_80197AF8->history[D_80197AF8->depth].phase = 0xC;
+                        D_80197AF8->phase = 0x50;
+                        D_80197AF8->depth++;
+                        break;
+                    }
+                    {
+                        s32 squadOffset, value, member;
+                        itemSlot = D_80196AA6;
+                        offeredSquad = D_80197AF8->squads[offerIndex].squad;
+                        /*
+                         * Start with flag 8 and the chosen player squad on side zero. The first member
+                         * byte is at offset 2 of each 25 byte squad.
+                         */
+                        g_battle_clash_descriptor.flags = 8;
+                        g_battle_side1_source.squad_index = 0;
+                        g_battle_side0_source.squad_index = offeredSquad;
+                        squadOffset = (u8)offeredSquad * 25;
+                        offerRegion = (ROUTE_MODE & 63) - 1;
+                        value = D_801A7AE0[offerRegion][itemSlot].value;
+                        member = ((u8 *)g_squad_records)[squadOffset + 2];
+                        /*
+                         * Ordinary regional template numbers are one based. The downstream index starts
+                         * at zero.
+                         */
+                        itemIndex = value - 1;
+                        offeredMember = &g_player_character_records[member];
+                    }
+                    /*
+                     * Repeat the alternate opponent test after confirmation. This lookup uses the
+                     * leader's element while the price gate in func_0007cdd4 uses the raw regional
+                     * halfword.
+                     */
+                    if (itemSlot == 4 && (u32)(offeredMember->record.primary_class_id - 0x51) < 3U) {
+                        offerValues = &D_801A7AE0[offerRegion][5].value;
+                        offeredItem = *offerValues;
+                        if (offeredItem != 0) {
+                            if (offeredItem >= 0x3E8) {
+                                offeredItem = D_801A69A4[((offeredItem % 1000) * 4) + offeredMember->record.element - 1];
+                                if (event_flag_test((s16)(offeredItem - 0x1D8)) == 0) {
+                                    /* The alternate uses the mapped template and takes field3 from slot 5. */
+                                    itemSlot = 5;
+                                    itemIndex = offeredItem - 1;
+                                    g_battle_clash_descriptor.flags |= 0x80;
+                                }
+                            }
+                        }
+                    }
+                    /*
+                     * Split the template index high byte first. Debit once and advance the normal
+                     * rotation through slots 0 to 4 even when slot 5 supplied the alternate.
+                     */
+                    D_80193670 = (u8)(itemIndex >> 8);
+                    g_player_goth[0] -= D_80197AF8->squads[D_80197AF8->field31A].value;
+                    D_80196AA6 = (D_80196AA6 + 1) % 5;
+                    D_80193671[0] = itemIndex;
+                    D_80193672 = D_801A7AE0[offerRegion][itemSlot].field3;
+                    story_event_free_programs();
+                    /*
+                     * Select 0x44 and request mask 8 before handing result 11 to the exit sequence.
+                     */
+                    D_801936A8 = 0x44;
+                    story_event_reload_programs();
+                    func_0004813C(8);
+                    D_80197AF8->result = 0xB;
+                    D_80197AF8->phase = 0x62;
+                    break;
+                default:
+                    return result;
             }
-            if (squadStage >= 2) {
-                goto checkSquadPurchase;
-            }
-            if (squadStage == 0) {
-                goto openSquadPrompt;
-            }
-            return result;
-        checkSquadPurchase:
-            if (squadStage == 2) {
-                goto checkPurchase;
-            }
-            return result;
-        openSquadPrompt:
-            world_map_open_confirmation_panel(0x1000C, 0U);
-        advanceStage:
-            phaseMap = D_80197AF8;
-        incrementRadius:
-            phaseMap->radiusScale++;
-            break;
-        readSquadPrompt:
-            /*
-             * A zero answer advances to the funds check. Declining returns to the list
-             * after the panel wait.
-             */
-            squadPromptResult = (s32)g_panel_list->fieldD4;
-            if (squadPromptResult == -1) {
-                break;
-            }
-            if (squadPromptResult == 0) {
-                D_80197AF8->radiusScale = squadStage + 1;
-                goto waitForSquadPrompt;
-            }
-            D_80197AF8->phase = (u16)D_80197AF8->phase - 1;
-        waitForSquadPrompt:
-            D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
-            D_80197AF8->phase = 0x51;
-            D_80197AF8->depth++;
-            break;
-        checkPurchase:
-            offerIndex = D_80197AF8->field31A;
-            /*
-             * Unsigned comparison accepts exact funds. Failure leaves both the balance and
-             * rotation intact.
-             */
-            if ((u32)D_80197AF8->squads[offerIndex].value <= (u32)g_player_goth[0]) {
-                goto readOffer;
-            }
-            world_map_open_message_with_sound(0x4604E, 0U);
-            D_80197AF8->phase = 0xC;
-            D_80197AF8->history[D_80197AF8->depth].phase = 0xC;
-            D_80197AF8->phase = 0x50;
-            D_80197AF8->depth++;
-            break;
-        readOffer: {
-            s32 squadOffset, value, member;
-            itemSlot = D_80196AA6;
-            offeredSquad = D_80197AF8->squads[offerIndex].squad;
-            /*
-             * Start with flag 8 and the chosen player squad on side zero. The first member
-             * byte is at offset 2 of each 25 byte squad.
-             */
-            g_battle_clash_descriptor.flags = 8;
-            g_battle_side1_source.squad_index = 0;
-            g_battle_side0_source.squad_index = offeredSquad;
-            squadOffset = (u8)offeredSquad * 25;
-            offerRegion = (ROUTE_MODE & 63) - 1;
-            value = D_801A7AE0[offerRegion][itemSlot].value;
-            member = ((u8 *)g_squad_records)[squadOffset + 2];
-            /*
-             * Ordinary regional template numbers are one based. The downstream index starts
-             * at zero.
-             */
-            itemIndex = value - 1;
-            offeredMember = &g_player_character_records[member];
-        }
-            /*
-             * Repeat the alternate opponent test after confirmation. This lookup uses the
-             * leader's element while the price gate in func_0007cdd4 uses the raw regional
-             * halfword.
-             */
-            if (itemSlot != 4) {
-                goto applyOffer;
-            }
-            if ((u32)(offeredMember->record.primary_class_id - 0x51) >= 3U) {
-                goto applyOffer;
-            }
-            offerValues = D_801A7AF4[offerRegion];
-            offeredItem = *offerValues;
-            if (offeredItem == 0) {
-                goto applyOffer;
-            }
-            if ((s32)offeredItem < 0x3E8) {
-                goto applyOffer;
-            }
-            offeredItem = D_801A69A2[((offeredItem % 1000) * 4) + offeredMember->record.element];
-            if (func_8016FEF4((s16)(offeredItem - 0x1D8)) != 0) {
-                goto applyOffer;
-            }
-            /* The alternate uses the mapped template and takes field3 from slot 5. */
-            itemSlot = 5;
-            itemIndex = offeredItem - 1;
-            g_battle_clash_descriptor.flags |= 0x80;
-        applyOffer:
-            /*
-             * Split the template index high byte first. Debit once and advance the normal
-             * rotation through slots 0 to 4 even when slot 5 supplied the alternate.
-             */
-            D_80193670 = (u8)(itemIndex >> 8);
-            g_player_goth[0] -= D_80197AF8->squads[D_80197AF8->field31A].value;
-            D_80196AA6 = (D_80196AA6 + 1) % 5;
-            D_80193671[0] = itemIndex;
-            D_80193672 = D_801A7AE0[offerRegion][itemSlot].field3;
-            func_801707F4();
-            /*
-             * Select 0x44 and request mask 8 before handing result 11 to the exit sequence.
-             */
-            D_801936A8 = 0x44;
-            func_80172394();
-            func_8017223C(8);
-            D_80197AF8->result = 0xB;
-            D_80197AF8->phase = 0x62;
             break;
         /* === Node centering and scripted path animation === */
         case 0x14:
@@ -1795,33 +1723,32 @@ s32 world_map_update(void)
             pathStage = state->radiusScale;
             if (pathStage != 0) {
                 stepChanged = 0;
-                if (pathStage == 1) {
-                    goto advancePathStep;
+                if (pathStage != 1) {
+                    return result;
                 }
-                return result;
-            }
-            /*
-             * A negative result ends the stream. Zero waits and reads again. A positive
-             * result schedules a seven slot reveal or hide after the wait.
-             */
-            pathResult = world_map_read_path_command();
-            if (pathResult < 0) {
-                goto restorePanelPhase;
-            }
-            if (pathResult == 0) {
+            } else {
+                /*
+                 * A negative result ends the stream. Zero waits and reads again. A positive
+                 * result schedules a seven slot reveal or hide after the wait.
+                 */
+                pathResult = world_map_read_path_command();
+                if (pathResult < 0) {
+                    goto restorePanelPhase;
+                }
+                if (pathResult == 0) {
+                    D_80197AF8->timer = 5;
+                    D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
+                    D_80197AF8->phase = 0x4C;
+                    D_80197AF8->depth++;
+                    break;
+                }
                 D_80197AF8->timer = 5;
+                D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
                 D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
                 D_80197AF8->phase = 0x4C;
                 D_80197AF8->depth++;
                 break;
             }
-            D_80197AF8->timer = 5;
-            D_80197AF8->radiusScale = (u16)D_80197AF8->radiusScale + 1;
-            D_80197AF8->history[D_80197AF8->depth].phase = D_80197AF8->phase;
-            D_80197AF8->phase = 0x4C;
-            D_80197AF8->depth++;
-            break;
-        advancePathStep:
             path = &state->path;
             /*
              * Advance toward slot 0 in reverse or 6 forward. world_map_draw_paths can also
@@ -1829,17 +1756,17 @@ s32 world_map_update(void)
              */
             if (state->path.reverse) {
                 routeIndex = state->path.step;
-                if (routeIndex == 0)
-                    goto checkPathChange;
-                state->path.step--;
+                if (routeIndex != 0) {
+                    state->path.step--;
+                    stepChanged = 1;
+                }
             } else {
                 routeIndex = state->path.step;
-                if (routeIndex >= 6)
-                    goto checkPathChange;
-                state->path.step++;
+                if (routeIndex < 6) {
+                    state->path.step++;
+                    stepChanged = 1;
+                }
             }
-            stepChanged = 1;
-        checkPathChange:
             if (stepChanged & 0xFF) {
                 func_0007d064(0x2D8);
                 path->active = 1;
@@ -1856,7 +1783,6 @@ s32 world_map_update(void)
             world_map_write_path_visibility((u8)path->pair, path->visible);
             path->active = 0;
             path->pair = 0;
-        previousPathStage:
             D_80197AF8->radiusScale -= 1;
             break;
         /* === Scripted command response and shared waits === */
@@ -1874,9 +1800,9 @@ s32 world_map_update(void)
                 D_80197AF8->phase = 0x63;
                 break;
             }
-            func_801707F4();
-            func_80172368();
-            func_80172394();
+            story_event_free_programs();
+            story_event_reset_context();
+            story_event_reload_programs();
             D_80197AF8->depth--;
             D_80197AF8->phase = D_80197AF8->history[D_80197AF8->depth].phase;
             D_80197AF8->field50 = 1;
@@ -1887,7 +1813,7 @@ s32 world_map_update(void)
         case 0x4C:
             /* The draw routine func_0007FFAC decrements this timer. */
             if (D_80197AF8->timer != 0) {
-                goto returnResult;
+                return result;
             }
             previousDepth = (u16)D_80197AF8->depth;
             poppedDepth = previousDepth - 1;
@@ -1899,7 +1825,7 @@ s32 world_map_update(void)
             fadeFrame = (u16)D_80197AF8->radiusScale + 1;
             D_80197AF8->radiusScale = fadeFrame;
             if (fadeFrame != 0x15) {
-                goto returnResult;
+                return result;
             }
             D_80197AF8->fade = 0;
             priorPanelDepth = (u16)D_80197AF8->depth;
@@ -1934,17 +1860,17 @@ s32 world_map_update(void)
              * Phase 0x50 waits for panel 0x100 to disappear. Phase 0x51 checks the tail
              * panel's low field28 halfword instead.
              */
-            panelStatus = func_8017F334(0x100U);
+            panelStatus = panel_find_by_id(0x100U);
             goto checkPanelStatus;
         case 0x51:
-            currentPanel = func_8017F3C0();
+            currentPanel = panel_list_get_tail();
             if (currentPanel == NULL) {
                 goto restorePanelPhase;
             }
             panelStatus = (void *)(u32)(u16)currentPanel->field28;
         checkPanelStatus:
             if (panelStatus != NULL) {
-                goto returnResult;
+                return result;
             }
         restorePanelPhase:
             priorPanelDepth = (u16)D_80197AF8->depth;
@@ -1954,14 +1880,13 @@ s32 world_map_update(void)
             goto returnResult;
         /* === Exit and release === */
         case 0x62:
-        advancePhase:
             D_80197AF8->phase++;
             break;
         case 0x63:
             if (D_80197AF8->result != 2) {
-                func_800EA7E4(g_bgm_sound_channel, 0x3C);
+                func_0003fd74(g_bgm_sound_channel, 0x3C);
             }
-            func_8017BED4();
+            panel_destroy_all();
             D_80197AF8->radiusScale = 0;
             /*
              * Only result 10 takes the centering pass, captures afterward and blends rings.
@@ -1995,7 +1920,7 @@ s32 world_map_update(void)
             finalFrame = (u16)D_80197AF8->radiusScale + 1;
             D_80197AF8->radiusScale = finalFrame;
             if (finalFrame < 0x15) {
-                goto returnResult;
+                return result;
             }
             D_80197AF8->phase = 0x6E;
             break;
@@ -2005,7 +1930,6 @@ s32 world_map_update(void)
         default:
             break;
     }
-finishFrame:
     return result;
 returnResult:
     return result;
@@ -2037,7 +1961,7 @@ static void func_0007ca04(void) {
     (++option)->saved = D_800E9C0A.bD;
     (++option)->saved = D_800E9C0A.bE;
     option[1].saved = D_800E9C0A.b7;
-    D_800EA8CC(D_800E9C0A.b7 == 0);
+    func_0003FE5C(D_800E9C0A.b7 == 0);
 }
 
 /*
@@ -2064,7 +1988,7 @@ static void func_0007cb38(void) {
     D_800E9C0A.bD = D_801A76B8[10].saved;
     D_800E9C0A.bE = D_801A76B8[11].saved;
     D_800E9C0A.b7 = D_801A76B8[12].saved;
-    D_800EA8CC(D_801A76B8[12].saved == 0);
+    func_0003FE5C(D_801A76B8[12].saved == 0);
 }
 
 /* === Node selection and regional battle prices === */
@@ -2145,7 +2069,7 @@ static void func_0007cdd4(void)
              * threshold or element lookup.
              */
             if (variant == 4 && (u32)(leader->primary_class_id - 0x51) < 3 &&
-                D_801A7AF4[table][0] && !event_flag_test(D_801A7AF4[table][0] - 0x1D8)) {
+                D_801A7AE0[table][5].value && !event_flag_test(D_801A7AE0[table][5].value - 0x1D8)) {
                 variant = 5;
             }
         }
@@ -2163,13 +2087,7 @@ static void func_0007cdd4(void)
             if (level < memberLevel) level = memberLevel;
         }
         {
-            /*
-             * Each region spans six four byte entries. D_801A7AE2 addresses the factor at
-             * byte 2 of the first entry.
-             */
-            s32 offset = variant * 4;
-            offset += table * 24;
-            factor = D_801A7AE2[offset];
+            factor = D_801A7AE0[table][variant].field2;
         }
         /*
          * The multipliers of F at levels 20, 21, 40 and 41 are 40, 41, 60 and 63
@@ -2216,10 +2134,9 @@ s32 world_map_update_list_selection(LoaderSelection *list)
         action = 2;
     } else if (D_800E8700 & 0x800) {
         next = previous ? previous - 1 : 0;
-        goto update_selection;
+        list->selection = next;
     } else if (D_800E8700 & 0x400) {
         next = ((s16)previous < list->last) + previous;
-update_selection:
         list->selection = next;
     }
 

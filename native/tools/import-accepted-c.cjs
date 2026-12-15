@@ -55,9 +55,10 @@ function importAccepted(root, native, write = false, stateFile) {
     const manifest = {schemaVersion: 1, upstream: 'OB64 Decomp', evidenceSchemaVersion: state.schemaVersion,
         revision: execFileSync('git', ['-c', 'safe.directory=' + checkout, 'rev-parse', 'HEAD'],
             {cwd: root, encoding: 'utf8'}).trim(),
-        verifiedAt: state.verifiedAt, sourceClasses: ['PURE_C', 'HYBRID_C'], fingerprint: state.fingerprint,
+        verifiedAt: state.verifiedAt, sourceClasses: [...new Set([...producers.values()].map(p => p.sourceClass))].sort(),
+        fingerprint: state.fingerprint,
         verificationSha256: state.verificationSha256, freshCompilationSha256: state.freshCompilationSha256,
-        purpose: 'Complete accepted matching C and hybrid-C source library. ROM and preview manifests qualify active adoption; existing adaptations retain their own baselines.',
+        purpose: 'Complete accepted matching C source library. ROM and preview manifests identify active owners. Existing adaptations retain their own baselines.',
         counts: {owners, functions: new Set([...producers.values()].flatMap(t => t.symbols)).size,
             producerSources: producers.size, sourceAndHeaderFiles: files.size},
         imports: [...producers.values()].sort((a, b) => a.source.localeCompare(b.source))};

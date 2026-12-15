@@ -4,7 +4,7 @@
   "sourceSha256": "2b0699d2b566a2d9ebab5b25df8ec1a097781d2dcf8bc51704ca97b603538159",
   "original": {
     "source": "game/accepted/library/src/engine/inventory_and_roster.c",
-    "sourceSha256": "F2E32C9496B56A525FB10D81E47263CE7588DE61739E39DE288F0E2031B96DFF",
+    "sourceSha256": "07F8B8DEDD1A6382D4BF32E7AE3D0170516F38B286E60A50CC738ABCD384ED5D",
     "start": 266392,
     "size": 1380
   },
@@ -28,7 +28,7 @@
     {
       "name": "game/character_record.h",
       "source": "accepted/library/include/game/character_record.h",
-      "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+      "sha256": "20ef5fdeeef6e3e5ca9c89fdf6b1c056744f979719460cf81d64d587d2b3fe8e"
     },
     {
       "name": "game/battle_clash.h",
@@ -48,7 +48,7 @@
     {
       "name": "game/equipment_data.h",
       "source": "accepted/library/include/game/equipment_data.h",
-      "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
+      "sha256": "b12242078c5d943b87afbfda14fd7dcc27516610ecbc9935be868da2e81e2ee9"
     }
   ],
   "metadata": {

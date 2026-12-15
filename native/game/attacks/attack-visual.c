@@ -42,7 +42,7 @@ void func_00262830(s16);
 void func_00279810(int, void *);
 void battle_call_callback_f4(int, int);
 void *resource_alloc(u32);
-void resource_free(void *);
+void *resource_free(void *);
 void lc_original_visual_submit(int, u8 *, u8 *, u8 *);
 void lc_original_visual_normalize(float *);
 int lc_original_visual_travel(int, void *);

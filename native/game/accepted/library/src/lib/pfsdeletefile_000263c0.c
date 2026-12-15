@@ -18,7 +18,7 @@ extern int func_00027fd0(void *queue, int channel, unsigned short address,
                         unsigned char *data);
 extern int func_000281c0(void *queue, int channel, unsigned short address,
                         unsigned char *data, int mode);
-extern void func_80093380(void *destination, unsigned int bytes);
+extern void bzero(void *, int);
 int func_0002656c(PfsState *state, Node *table, int page,
                   int bank, Node *next);
 
@@ -67,7 +67,7 @@ int func_000263c0(PfsState *state, unsigned short field04,
         page = next.bytes.byte01;
     }
     if (bank < state->banks) {
-        func_80093380(&entry, 32);
+        bzero(&entry, 32);
         result = func_000281c0(state->queue, state->channel,
                                (unsigned short)((u32)state->dir_table + file),
                                (unsigned char *)&entry, 0);

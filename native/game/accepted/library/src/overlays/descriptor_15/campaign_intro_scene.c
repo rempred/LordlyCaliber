@@ -19,7 +19,7 @@
 #include "game/boot_mode_message_fields.h"
 #include "game/combat_draw_commands.h"
 #include "game/descriptor_15_animation.h"
-#include "game/descriptor_15_animation_calls.h"
+#include "game/ovl03_curve.h"
 #include "game/descriptor_15_frame.h"
 #include "game/descriptor_15_image_scene.h"
 #include "game/descriptor_15_image_state.h"
@@ -27,10 +27,97 @@
 #include "game/dispatch_view.h"
 #include "game/sound_channel_services.h"
 
+/* Fixed low-RAM scratch space below the game's 0x80070C00 load base. */
+#define CAMPAIGN_INTRO_LOW_RAM_ARENA_BASE 0x80025C00U
+#define CAMPAIGN_INTRO_LOW_RAM_SLOT_BASE (CAMPAIGN_INTRO_LOW_RAM_ARENA_BASE + 0x1000U)
+
+CombatDrawCommand D_801B8430[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFDF6FB },
+    { 0xE200001C, 0x005041C8 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B8458[] = {
+    { 0x028001E0, 0x01FF0004 },
+    { 0x028001E0, 0x01FF0004 },
+};
+static u8 s_pad_801B8468[8] = { 0 };
+static u8 s_ambient_801B8470[] = { 0x80, 0x80, 0x80, 0x00, 0x80, 0x80, 0x80, 0x00 };
+static u8 s_light_801B8478[] = {
+    0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00,
+    0x00, 0x00, 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
+/* The cleared arena ends at the resident load base. Twelve 4 KiB planes precede the image state. */
+extern void boot_entry_clear_bss_and_jump(void);
+enum { INTRO_ARENA_BYTES = 0x70800, INTRO_PLANE_BYTES = 12 * 0x1000 };
+u8 *D_801B8488 = (u8 *)boot_entry_clear_bss_and_jump - INTRO_ARENA_BYTES;
+Descriptor15ImageState *D_801B848C =
+    (Descriptor15ImageState *)((u8 *)boot_entry_clear_bss_and_jump - INTRO_ARENA_BYTES + INTRO_PLANE_BYTES);
+Descriptor15Animation *D_801B8490 = 0;
+static u8 s_pad_801B8494[4] = { 0 };
+static CombatDrawCommand D_801B8498[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xFA000000, 0xFAFAFAFF },
+    { 0xFCFFFFFF, 0xFFFDF6FB },
+    { 0xE200001C, 0x0F0A4000 },
+    { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand D_801B84E0[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFDF6FB },
+    { 0xE200001C, 0x00504240 },
+    { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand D_801B8500[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFCF87C },
+    { 0xE200001C, 0x0F0A4000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+    { 0xD7000002, 0x80008000 },
+};
+static CombatDrawCommand D_801B8538[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFCF87C },
+    { 0xE200001C, 0x0F0A4000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand D_801B8568[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFCF87C },
+    { 0xE200001C, 0x0F0A4000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand D_801B8598[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200405 },
+    { 0xD9FFFFFF, 0x00020000 },
+    { 0xDB020000, 0x00000018 },
+    { 0xDC08060A, (u32)s_light_801B8478 },
+    { 0xDC08090A, (u32)s_ambient_801B8470 },
+    { 0xFC121824, 0xFF33FFFF },
+    { 0xE200001C, 0x00552078 },
+    { 0xE3001801, 0x00000040 },
+    { 0xE3000D01, 0x00000000 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xD7000002, 0xFFFFFFFF },
+    { 0xDF000000, 0x00000000 },
+};
+
 extern ResourceArchiveTemplate D_801B9B30;
-extern CombatDrawCommand D_801B8500[];
-extern CombatDrawCommand D_801B8538[];
-extern CombatDrawCommand D_801B8568[];
 
 u8 D_801BA6E0;
 ReflectLight *D_801BA6F4;
@@ -42,10 +129,7 @@ extern u8 D_801BA6E1;
 extern u16 D_800E8100;
 extern SoundChannel g_bgm_sound_channel;
 extern u16 D_800C4C48;
-extern CombatDrawCommand D_801B8498[];
-extern CombatDrawCommand D_801B84E0[];
-extern CombatDrawCommand D_801B8598[];
-extern CombatDrawCommand D_80186610[];
+extern const CombatDrawCommand D_80186610[];
 
 u32 resource_read_header_size(u32 key);
 void *resource_dma_read(void *destination, u32 key);
@@ -57,11 +141,26 @@ void func_000225d0(void *matrix, float left, float right, float bottom, float to
 void guTranslate(void *matrix, float x, float y, float z);
 void guMtxF2L(float matrix[4][4], void *fixed);
 void *campaign_load_indexed_resource_with_size(s32 archive, s32 index, s32 *size);
-void bzero(void *destination, s32 bytes);
 void campaign_relocate_animation_set(void *set);
 void campaign_reset_scene_resource_arena(void);
 void campaign_init_double_framebuffers_with_aux_buffer(void);
 void *campaign_load_resource(s32 archive);
+typedef struct {
+    u32 field00, count;
+    Curve ***curves;
+    u16 (*records)[5];
+    void *field_10;
+    u32 *field_14;
+    float **values;
+} CurveInput;
+
+typedef struct {
+    float m[4][4];
+    s32 pad;
+} MtxCE;
+
+void func_001CFE68(s32 frame, CurveInput *set, Descriptor15Transform *transforms);
+void campaign_compose_linked_transforms(void *animation, SkelCE *set, MtxCE *matrix);
 void func_001CF9C0(void);
 void func_0003fd74(SoundChannel *ch, s32 duration);
 s32 story_event_read_masked_rom_word(s32 flags);
@@ -75,7 +174,7 @@ void func_001CFA18(void);
 
 /*
  * Only the archive signature at bytes 2 through 4 enters the decode and copy path. The
- * project memcpy takes its source first.
+ * project bcopy takes its source first.
  */
 #define LOAD_ARCHIVE_IMAGE(index, destination, input_copy, output_copy) { \
     u32 *directory = resource_alloc(resource_read_header_size(0x32BB3E)); \
@@ -93,7 +192,7 @@ void func_001CFA18(void);
         input_copy.input.buffer = source; \
         input_copy.input.size = size; \
         boot_resource_archive_load_many(&input_copy.input, &output_copy.request, 1); \
-        memcpy(output_copy.request.buffer, (destination), output_copy.request.size); \
+        bcopy(output_copy.request.buffer, (destination), output_copy.request.size); \
         resource_free(output_copy.request.buffer); \
         resource_free(input_copy.input.buffer); \
     } \
@@ -295,27 +394,27 @@ static void func_001D94A8(void)
     s32 plane;
 
     image = expand_image(4);
-    memcpy(image + 1, D_801B8488 + 0x6000, bytes);
-    memcpy(image + 1, D_801B8488 + 0x7000, bytes);
-    memcpy(image + 1, D_801B8488 + 0x8000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x6000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x7000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x8000, bytes);
     resource_free(image);
     image = expand_image(1);
-    memcpy(image + 1, D_801B8488 + 0x9000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x9000, bytes);
     resource_free(image);
     image = expand_image(2);
-    memcpy(image + 1, D_801B8488 + 0xA000, bytes);
+    bcopy(image + 1, D_801B8488 + 0xA000, bytes);
     resource_free(image);
     image = expand_image(3);
-    memcpy(image + 1, D_801B8488 + 0xB000, bytes);
+    bcopy(image + 1, D_801B8488 + 0xB000, bytes);
     resource_free(image);
     image = expand_image(0);
-    memcpy(image + 1, D_801B8488 + 0x3000, bytes);
-    memcpy(image + 1, D_801B8488 + 0x4000, bytes);
-    memcpy(image + 1, D_801B8488 + 0x5000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x3000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x4000, bytes);
+    bcopy(image + 1, D_801B8488 + 0x5000, bytes);
     resource_free(image);
     /* Start outputs 0 to 2 as copies of 6 to 8, including their alpha bytes. */
     for (plane = 0; plane < 3; plane++) {
-        memcpy(D_801B8488 + (plane + 6) * 0x1000, D_801B8488 + plane * 0x1000, bytes);
+        bcopy(D_801B8488 + (plane + 6) * 0x1000, D_801B8488 + plane * 0x1000, bytes);
     }
 }
 
@@ -392,8 +491,8 @@ void campaign_intro_init_animation_slots(SkelCE *set, Descriptor15Transform *tra
                  * Successive destinations are 0x960 bytes apart. The copy uses the
                  * decoded size without limiting it to that stride.
                  */
-                slots[index]->resource = (void *)(0x80026C00u + resource_count * 0x960);
-                memcpy(source, slots[index]->resource, size);
+                slots[index]->resource = (void *)(CAMPAIGN_INTRO_LOW_RAM_SLOT_BASE + resource_count * 0x960);
+                bcopy(source, slots[index]->resource, size);
                 resource_free(source);
                 /*
                  * The halfword at offset 2 selects the texture plane independently of
@@ -426,7 +525,7 @@ void campaign_intro_init(void)
 
     campaign_reset_scene_resource_arena();
     campaign_init_double_framebuffers_with_aux_buffer();
-    bzero(D_801B8488, 0x70800);
+    bzero(D_801B8488, INTRO_ARENA_BYTES);
     D_801B848C->eye[0] = 0.0f;
     D_801B848C->eye[1] = 0.0f;
     D_801B848C->eye[2] = 500.0f;
@@ -446,7 +545,7 @@ void campaign_intro_init(void)
     if (bytes & 63) {
         bytes = (bytes & ~63u) + 64;
     }
-    resources->allocation = (u8 *)0x80025C00;
+    resources->allocation = (u8 *)CAMPAIGN_INTRO_LOW_RAM_ARENA_BASE;
     bzero(resources->allocation, bytes);
     resources->transforms = (Descriptor15Transform *)resources->allocation;
     resources->slots = (Descriptor15Slot **)(resources->allocation + resources->set->n * sizeof(Descriptor15Transform));
@@ -480,7 +579,7 @@ void campaign_intro_cleanup(void)
     Descriptor15Slot **slot;
     u32 index;
 
-    bzero(D_801B8488, 0x70800);
+    bzero(D_801B8488, INTRO_ARENA_BYTES);
     list = &D_801B8490->resources;
     slot = list->slots;
     for (index = 0; index < list->set->n; index++) {

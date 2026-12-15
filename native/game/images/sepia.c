@@ -1,4 +1,4 @@
-/* Host adaptation of accepted func_00203030.c at Decomp
+/* Host adaptation of accepted image_apply_sepia.c at Decomp
  * 497181d8a6ba4bc32c35a465fccd261abe2e0c69. Explicit shifts replace the target's
  * big-endian struct alias. Arithmetic and alpha retention are unchanged. */
 #include "sepia.h"

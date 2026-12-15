@@ -10,6 +10,7 @@
  */
 
 #include "game/character_record.h"
+#include "game/class_sprite_table.h"
 #include "game/cold_boot_loader_79730.h"
 #include "game/combat_draw_commands.h"
 #include "game/member_sprite_count.h"
@@ -29,7 +30,33 @@ typedef struct {
     void *image_30;
 } FormationBuffers;
 
-extern FormationSprite D_801A7900[];
+u8 D_801A78D4[32] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0xFF, 0xFF, 0x18, 0xC6, 0x94, 0xA5,
+};
+static u8 s_formation_padding[12] = { 0 };
+static FormationSprite D_801A7900[] = {
+    { 1, 1, 32, 22, 0, 0 },
+    { 1, 1, 32, 18, 0, 25 },
+    { 1, 4, 17, 18, 0, 44 },
+    { 10, 1, 26, 14, 0, 44 },
+    { 1, 4, 22, 22, 0, 62 },
+    { 10, 4, 31, 23, 0, 62 },
+    { 1, 1, 41, 19, 0, 81 },
+    { 1, 1, 26, 23, 0, 105 },
+};
+FormationDisplayState *D_801A7960 = 0;
+static u16 D_801A7964[] = {
+    0x0000, 0x5A05, 0x7A85, 0x4105, 0xAB89, 0xABCB, 0xA389, 0xB451,
+    0x8B07, 0xB40B, 0xC4D3, 0xCCD3, 0xC517, 0x1085, 0xD623, 0xD5DB,
+    0x0000, 0x10D7, 0x08DF, 0x0911, 0x1969, 0x21EB, 0x1967, 0x3A6D,
+    0x1123, 0x21ED, 0x4271, 0x42B1, 0x52EF, 0x1085, 0x8433, 0x6333,
+    0x0000, 0x58C5, 0x78C3, 0x4103, 0xA147, 0xA9C9, 0x9947, 0xB24F,
+    0x8905, 0xB1C9, 0xC251, 0xC291, 0xBAD5, 0x1085, 0xCC21, 0xCB19,
+};
+static u8 s_formation_tail[20] = { 0 };
 
 static u16 D_801A79D8[] = {
     0x0000, 0x0001, 0x5209, 0x6452, 0xFFC5, 0xFFFF, 0x0000, 0x0000
@@ -65,13 +92,11 @@ static s8 D_801A7A60[][2] = {
     { 2, 6 }, { 2, 6 }, { 2, 9 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },
 };
 
-extern const u16 D_801A7964[];
-extern u8 D_801A8228;
-extern u8 D_8018ECE4[][6];
+extern const u8 D_801A8228;
 
-void *func_00001330(unsigned int);
-void *D_8009DD38(u32 handle);
-void *func_000016C4(void *ptr);
+void *resource_alloc(unsigned int);
+void *resource_load_decompressed(u32 handle);
+void *resource_free(void *ptr);
 u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 int class_get_icon_index(int primary_class_id, int secondary_class_id);
 
@@ -166,16 +191,16 @@ static void func_00083610(s32 x, s32 y, u16 index)
  */
 void world_map_init_formation_preview(void)
 {
-    D_801A7960 = func_00001330(sizeof(FormationBuffers));
-    D_801A7960->member_image_14 = (u32)D_8009DD38(0x1DBB2AC);
-    D_801A7960->member_image_18 = (u32)D_8009DD38(0x1DB47A0);
-    D_801A7960->member_image_1C = (u32)D_8009DD38(0x1DC3320);
-    D_801A7960->field_20[0] = (u32)func_00001330(0xC00);
-    D_801A7960->field_20[1] = (u32)func_00001330(0xC00);
+    D_801A7960 = resource_alloc(sizeof(FormationBuffers));
+    D_801A7960->member_image_14 = (u32)resource_load_decompressed(0x1DBB2AC);
+    D_801A7960->member_image_18 = (u32)resource_load_decompressed(0x1DB47A0);
+    D_801A7960->member_image_1C = (u32)resource_load_decompressed(0x1DC3320);
+    D_801A7960->field_20[0] = (u32)resource_alloc(0xC00);
+    D_801A7960->field_20[1] = (u32)resource_alloc(0xC00);
     world_map_build_formation_palettes();
-    D_801A7960->background_image = (u32)D_8009DD38(0x1DF9F8C);
-    D_801A7960->cell_image = (u32)D_8009DD38(0x1DB3672);
-    ((FormationBuffers *)D_801A7960)->image_30 = D_8009DD38(0x1DC3064);
+    D_801A7960->background_image = (u32)resource_load_decompressed(0x1DF9F8C);
+    D_801A7960->cell_image = (u32)resource_load_decompressed(0x1DB3672);
+    ((FormationBuffers *)D_801A7960)->image_30 = resource_load_decompressed(0x1DC3064);
 }
 
 /*
@@ -184,15 +209,15 @@ void world_map_init_formation_preview(void)
  */
 void world_map_free_formation_preview(void)
 {
-    func_000016C4(((FormationBuffers *)D_801A7960)->image_30);
-    func_000016C4((void *)D_801A7960->cell_image);
-    func_000016C4((void *)D_801A7960->background_image);
-    func_000016C4((void *)D_801A7960->field_20[1]);
-    func_000016C4((void *)D_801A7960->field_20[0]);
-    func_000016C4((void *)D_801A7960->member_image_1C);
-    func_000016C4((void *)D_801A7960->member_image_18);
-    func_000016C4((void *)D_801A7960->member_image_14);
-    func_000016C4(D_801A7960);
+    resource_free(((FormationBuffers *)D_801A7960)->image_30);
+    resource_free((void *)D_801A7960->cell_image);
+    resource_free((void *)D_801A7960->background_image);
+    resource_free((void *)D_801A7960->field_20[1]);
+    resource_free((void *)D_801A7960->field_20[0]);
+    resource_free((void *)D_801A7960->member_image_1C);
+    resource_free((void *)D_801A7960->member_image_18);
+    resource_free((void *)D_801A7960->member_image_14);
+    resource_free(D_801A7960);
 }
 
 /* === Squad footprint and projection === */
@@ -493,7 +518,7 @@ void world_map_draw_formation_preview(s32 x, s32 y)
                     u32 palette;
                     CombatDrawCommand *palette_command;
                     /* Class bit 7 chooses between the two banks of 16 by 24 icons. */
-                    if (D_8018ECE4[primary_class][0] & 0x80) {
+                    if (g_class_sprite_table[primary_class].flags & 0x80) {
                         image = D_801A7960->member_image_1C;
                     } else {
                         image = D_801A7960->member_image_14;

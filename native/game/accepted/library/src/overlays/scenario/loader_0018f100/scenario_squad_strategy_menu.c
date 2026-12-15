@@ -32,7 +32,7 @@ extern u8 D_80197207[][25];
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 extern u16 *D_801F0CA0;
-extern u8 *D_80186FC4[];
+extern const u8 *const D_80186FC4[];
 extern u8 D_8021B200[];
 extern u8 D_8021B208[];
 extern u8 D_8021B1E4;
@@ -42,14 +42,12 @@ extern u8 D_801F0FDF;
 extern u8 D_801F0FE0;
 extern u8 D_801F0FE1;
 
-Panel *D_8017F36C(unsigned short id);
-void D_8017C384(Panel *);
-void D_8020CDA0(s32 se);
-void memset_00023780(void *buffer, int bytes);
+void func_00052284(Panel *);
+void func_0015DF10(u32 value);
 void stage_map_set_draw_alpha(s32 fade);
 void panel_draw_selection_cursor(s32 x, s32 y);
-void D_80200A38(int x, int y);
-s32 D_801DADF0(void *unit_slot);
+void stage_map_draw_icon_24(int x, int y);
+s32 map_unit_get_command_menu_mode(void *unit_slot);
 
 /* === Strategy selection === */
 /*
@@ -62,40 +60,40 @@ s32 scenario_update_squad_strategy_menu(void)
     s32 active = 1;
     if (D_8021B1E0 == 0) {
         D_8021B2C0 = D_8021B2C4 = D_80197207[D_801F3658][0];
-        D_8021B1E0 = D_8017BFB0(0x400, 0, scenario_draw_squad_strategy_menu, 0x9C, 0x58, 0xA4, 0x5C, 0x71, 0x58, 0xD7, 0x9E);
+        D_8021B1E0 = func_00051eb0(0x400, 0, scenario_draw_squad_strategy_menu, 0x9C, 0x58, 0xA4, 0x5C, 0x71, 0x58, 0xD7, 0x9E);
     } else if (D_8021B1E0->field26 == 0) {
         /*
          * Only process input with field26 clear. Panel 0x300 blocks changes while help is
          * open.
          */
-        if ((*D_800C4BDC & D_801F0CA0[3]) && D_8017F36C(0x300) == 0) {
+        if ((*D_800C4BDC & D_801F0CA0[3]) && func_0005526c(0x300) == 0) {
             /* Rows 0 through 3 use consecutive help keys 0x3200F through 0x32012. */
-            D_8017EF24((D_8021B2C4 + 0xF) | 0x32000, 0x200, 0x98, 0x20, 0xA8, 0x30, 0x18, 0x14, 0x128, 0x3C);
-            D_8020CDA0(0x10);
+            func_00054e24((D_8021B2C4 + 0xF) | 0x32000, 0x200, 0x98, 0x20, 0xA8, 0x30, 0x18, 0x14, 0x128, 0x3C);
+            func_0015DF10(0x10);
             return 1;
         }
-        if (D_8017F36C(0x300) == 0) {
+        if (func_0005526c(0x300) == 0) {
             /* Either direction takes priority over the buttons, even at a list boundary. */
             if (*D_800C4C4C & 0x800) {
                 if (D_8021B2C4 != 0) {
                     D_8021B2C4--;
-                    D_8020CDA0(2);
+                    func_0015DF10(2);
                 }
             } else if (*D_800C4C4C & 0x400) {
                 if (D_8021B2C4 < 3) {
                     D_8021B2C4++;
-                    D_8020CDA0(2);
+                    func_0015DF10(2);
                 }
             } else if (*D_800C4BDC & D_801F0CA0[0]) {
                 /* Move the saved marker and commit to the squad in the same update. */
                 D_8021B2C0 = D_8021B2C4;
                 D_80197207[D_801F3658][0] = D_8021B2C4;
-                D_8020CDA0(0);
+                func_0015DF10(0);
             } else if (*D_800C4BDC & D_801F0CA0[1]) {
-                D_8017C384(D_8021B1E0);
+                func_00052284(D_8021B1E0);
                 active = 0;
                 D_8021B1E0 = 0;
-                D_8020CDA0(1);
+                func_0015DF10(1);
             }
         }
     }
@@ -104,13 +102,13 @@ s32 scenario_update_squad_strategy_menu(void)
 
 /* === Labels and selection markers === */
 /*
- * The project memcpy takes its source first. Copy 20 bytes and bracket only the highlighted
+ * bcopy takes its source first. Copy 20 bytes and bracket only the highlighted
  * label with the text style calls.
  */
 #define DRAW_LABEL(index, offset) { \
     label_y = y + offset; \
-    memset_00023780(text, sizeof(text)); \
-    memcpy(D_80186FC4[index], text, 20); \
+    bzero(text, sizeof(text)); \
+    bcopy(D_80186FC4[index], text, 20); \
     if (D_8021B2C4 == index) func_0004fe04(D_8021B200); \
     func_0004ef34(text, label_x, label_y); \
     if (D_8021B2C4 == index) func_0004fe04(D_8021B208); \
@@ -206,7 +204,7 @@ void scenario_strategy_draw_header_strip(s32 x, s32 y, Panel *panel)
 /* Place the saved row marker and synchronize the display list. */
 void scenario_strategy_draw_current_row_marker(int x, int y)
 {
-    D_80200A38(x, y);
+    stage_map_draw_icon_24(x, y);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
 }
 
@@ -218,7 +216,7 @@ void func_00191DE8(void)
     if (scenario_update_squad_strategy_menu() == 0) {
         D_801F0DE0 = 4;
         unit_slot = &g_map_unit_ptrs[D_801F3658];
-        D_801F0FE1 = D_801DADF0(*unit_slot);
+        D_801F0FE1 = map_unit_get_command_menu_mode(*unit_slot);
         D_801F0FDF = 2;
         D_801F0FE0 = 0;
     }

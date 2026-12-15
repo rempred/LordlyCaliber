@@ -98,7 +98,7 @@ void *func_0026C070(u32);
 
 /* Address/width/qualifier views, not new definitions. The mutable row pointer
  * in CBA8 retains measured reloads; this is not behavioral mutability evidence. */
-extern s32 p05_s32_801CEDFC[];
+extern int D_801CEDFC[6];
 extern u8 p05_byte_80220F6A;
 extern s16 p05_halfword_80220F6A;
 extern u16 p05_halfword_80220FA8, p05_halfword_80220FAA, p05_halfword_80220FAC;

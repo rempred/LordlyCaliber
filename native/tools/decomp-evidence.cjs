@@ -54,6 +54,72 @@ function authenticated(root, relative, descriptor) {
   return bytes;
 }
 
+function readStructuralInputs(root, state, build) {
+  const inputs = build.acceptedInputs;
+  const phase7Model = new Map();
+  requireEvidence(nonempty(inputs.phase7Model), 'Missing Phase 7 model');
+  for (const descriptor of inputs.phase7Model) {
+    const file = descriptor.path;
+    requireEvidence(!phase7Model.has(file), 'Duplicate Phase 7 input: ' + file);
+    phase7Model.set(file, authenticated(root, file, descriptor));
+  }
+  const json = (file, descriptor) => JSON.parse(authenticated(root, 'config/' + file + '.json', descriptor));
+  requireEvidence(phase7Model.has('config/overlays/us_rev0.json'), 'Missing US Rev 0 overlay model');
+  const overlayConfig = JSON.parse(phase7Model.get('config/overlays/us_rev0.json'));
+  const phase7Layout = JSON.parse(authenticated(state.baseline.phase7Output, 'layout.json', build.basePhase7.outputs.layout));
+  return {phase7Model, phase7Layout, overlayConfig,
+    translationUnitsConfig: json('translation-units', inputs.translationUnitsConfig),
+    linkageConfig: json('matching-c-linkage', inputs.linkageConfig),
+    compilationGroupConfig: json('matching-c-compilation-groups', inputs.compilationGroupConfig)};
+}
+
+// A cut row may contain several TUs and other owners. Keep the entire row
+// addressable by physical section, and consume only the individual TU claims.
+function indexDataSections(state, build, layout, structural, rom) {
+  const {phase7Layout, translationUnitsConfig} = structural;
+  const report = JSON.parse(authenticated(state.output, 'phase8.elf-report.json', build.outputs.elfReport));
+  const elf = authenticated(state.output, 'phase8.elf', build.outputs.elf);
+  const linked = new Map(report.sections.map(s => [s.name, s]));
+  const loads = new Map(report.programHeaders.filter(p => p.type === 1).map(p => [p.offset, p]));
+  const specs = new Map(translationUnitsConfig.units.map(u => [u.id, u]));
+  requireEvidence(specs.size === translationUnitsConfig.units.length, 'Duplicate TU configuration');
+  const sections = new Map(), pending = new Set();
+  for (const row of layout.owners) {
+    if (!row.matchingCDataKind && !row.slices.some(s => s.matchingCDataKind)) continue;
+    const original = phase7Layout.owners[row.index], byName = new Map();
+    requireEvidence(!sections.has(row.index) && original?.index === row.index &&
+      original.primaryId === row.primaryId && original.romStart === row.romStart &&
+      original.romEndExclusive === row.romEndExclusive && row.romEndExclusive === row.romStart + row.bytes &&
+      row.romStart >= 0 && row.romEndExclusive <= rom.length && row.slices.length === original.slices.length,
+    'Invalid physical data row: ' + row.index);
+    sections.set(row.index, byName);
+    let cursor = row.romStart;
+    for (const [sliceIndex, slice] of row.slices.entries()) {
+      const {sectionName, romStart, romEndExclusive, vramStart, vramEndExclusive} = slice;
+      const bytes = romEndExclusive - romStart, base = original.slices[sliceIndex];
+      requireEvidence(!byName.has(sectionName) && romStart === cursor && Number.isSafeInteger(bytes) && bytes > 0 &&
+        Object.keys(base).every(key => slice[key] === base[key]), 'Invalid Phase 7 slice: ' + sectionName);
+      cursor = romEndExclusive;
+      const owner = slice.matchingCDataKind || !row.matchingCDataKind ? slice : row;
+      const record = {rowIndex: row.index, sliceIndex, slice, owner, bytes};
+      byName.set(sectionName, record);
+      if (!owner.matchingCDataKind) continue;
+      const section = linked.get(sectionName), load = loads.get(section?.offset);
+      requireEvidence(['data', 'rodata'].includes(owner.matchingCDataKind) && owner.inputKind === 'matching-c' &&
+        slice.executable === false && vramStart >= 0x80000000 && vramEndExclusive === vramStart + bytes &&
+        section?.type === 1 && section.address === vramStart && section.size === bytes &&
+        load?.paddr === romStart && load.vaddr === vramStart && load.fileSize === bytes,
+      'Invalid TU data placement: ' + sectionName);
+      record.sha256 = digest(rom.subarray(romStart, romEndExclusive));
+      requireEvidence(digest(elf.subarray(section.offset, section.offset + bytes)) === record.sha256,
+        'TU data differs from linked ELF: ' + sectionName);
+      pending.add(record);
+    }
+    requireEvidence(cursor === row.romEndExclusive, 'Incomplete physical data row: ' + row.index);
+  }
+  return {sections, pending, specs};
+}
+
 function readBuildInputs(root, state, fresh, build) {
   const ci = fresh.cInterfaceEvidence;
   requireEvidence(ci?.cInterfaceContract === 2 && isHash(ci.cInterfaceReportSha256) &&
@@ -99,12 +165,10 @@ function readBuildInputs(root, state, fresh, build) {
   const rom = authenticated(state.output, 'phase8.us_rev0.z64', build.outputs.rom);
   const layout = JSON.parse(authenticated(state.output, 'layout.json', build.outputs.layout));
   const configured = indexed(matching.targets);
-  const physical = new Map(), dataRows = new Map(), auxiliaries = new Map();
+  const structural = readStructuralInputs(root, state, build);
+  const data = indexDataSections(state, build, layout, structural, rom);
+  const physical = new Map(), auxiliaries = new Map();
   for (const row of layout.owners) {
-    if (row.matchingCDataKind) {
-      requireEvidence(!dataRows.has(row.index), 'Duplicate data row');
-      dataRows.set(row.index, row);
-    }
     for (const slice of row.slices) {
       if (slice.executable) physical.set(slice.romStart, {slice, assemblySymbol: row.assemblySymbol, rowIndex: row.index});
     }
@@ -122,7 +186,7 @@ function readBuildInputs(root, state, fresh, build) {
       mixed: tableBytes !== undefined && tableBytes + a.trailingPaddingBytes < a.bytes,
       discarded: a.sourceObjectPrefix?.trailingPaddingBytes || 0});
   }
-  return {profiles, assembler, physical, configured, dataRows, auxiliaries, rom};
+  return {profiles, assembler, physical, configured, data, structural, auxiliaries, rom};
 }
 
 function checkProfile(inputs, target, toolchain, owners) {
@@ -145,27 +209,34 @@ function checkProfile(inputs, target, toolchain, owners) {
   return config;
 }
 
-function dataOwners(inputs, unit, kind) {
+function dataOwners(inputs, unit, kind, scope) {
   const section = '.' + kind;
+  const spec = inputs.data.specs.get(unit.id), owners = unit[kind + 'Owners'] || [];
+  const claims = spec?.[kind + 'Owners'] || [];
+  requireEvidence(spec?.source === unit.source && claims.length === owners.length,
+    'Invalid TU configuration: ' + unit.id + section);
   let offset = 0, first;
-  return (unit[kind + 'Owners'] || []).map(owner => {
-    const row = inputs.dataRows.get(owner.rowIndex), slice = row?.slices[0];
-    requireEvidence(row?.translationUnitId === unit.id && row.source === unit.source &&
-      row.matchingCDataKind === kind && row.slices.length === 1 && slice.executable === false &&
-      slice.sectionName === owner.sectionName && owner.tuOffset === offset && owner.bytes === row.bytes &&
-      row.bytes > 0 && slice.romStart === row.romStart && slice.romEndExclusive === row.romEndExclusive &&
-      row.romStart >= 0 && row.romEndExclusive === row.romStart + row.bytes && row.romEndExclusive <= inputs.rom.length &&
-      slice.vramStart >= 0x80000000 && slice.vramEndExclusive === slice.vramStart + row.bytes,
+  return owners.map((owner, index) => {
+    const row = inputs.data.sections.get(owner.rowIndex), record = row?.get(owner.sectionName);
+    const claim = claims[index], whole = Number.isInteger(claim);
+    requireEvidence(record && (whole ? claim === owner.rowIndex && row.size === 1 :
+      claim.rowIndex === owner.rowIndex && claim.sliceIndex === record.sliceIndex) &&
+      (owner.sliceIndex === undefined || owner.sliceIndex === record.sliceIndex) &&
+      record.owner.translationUnitId === unit.id && record.owner.source === unit.source &&
+      record.owner.linkedOwner === 'objects/c/tu/' + unit.id + '.o' &&
+      record.owner.matchingCDataKind === kind && owner.tuOffset === offset && owner.bytes === record.bytes &&
+      inputs.data.pending.delete(record),
     'Invalid TU data owner: ' + unit.id + section);
-    inputs.dataRows.delete(row.index);
+    const {slice, bytes, sha256} = record;
     first ??= slice;
     requireEvidence(slice.romStart - offset === first.romStart && slice.vramStart - offset === first.vramStart &&
-      slice.overlayDescriptorId === first.overlayDescriptorId && slice.loadSlabId === first.loadSlabId,
+      slice.placementKind === scope.placementKind && slice.overlayDescriptorId === scope.overlayDescriptorId &&
+      slice.loadSlabId === scope.loadSlabId,
     'Inconsistent TU data placement: ' + unit.id + section);
-    const payload = inputs.rom.subarray(row.romStart, row.romEndExclusive);
-    const result = {section, offset, start: row.romStart, address: slice.vramStart, size: row.bytes,
-      overlayDescriptorId: slice.overlayDescriptorId, loadSlabId: slice.loadSlabId, sha256: digest(payload)};
-    offset += row.bytes;
+    const result = {section, offset, start: slice.romStart, address: slice.vramStart, size: bytes,
+      rowIndex: owner.rowIndex, sectionName: owner.sectionName, sliceIndex: record.sliceIndex,
+      overlayDescriptorId: slice.overlayDescriptorId, loadSlabId: slice.loadSlabId, sha256};
+    offset += bytes;
     return result;
   });
 }
@@ -180,8 +251,9 @@ function translationUnits(targets, inputs) {
     if (!unit) {
       requireEvidence(!sources.has(t.source), 'Multiple TUs for producer: ' + t.source);
       sources.set(t.source, shared.id);
-      unit = {shared, memberCount, members: [], dataOwners: dataOwners(inputs, shared, 'data'),
-        rodataOwners: dataOwners(inputs, shared, 'rodata')};
+      const scope = inputs.physical.get(t.owners[0].romStart).slice;
+      unit = {shared, memberCount, members: [], dataOwners: dataOwners(inputs, shared, 'data', scope),
+        rodataOwners: dataOwners(inputs, shared, 'rodata', scope)};
       units.set(shared.id, unit);
     }
     const first = unit.members[0];
@@ -194,7 +266,7 @@ function translationUnits(targets, inputs) {
     'Inconsistent TU producer: ' + t.symbol);
     unit.members.push(t);
   }
-  requireEvidence(inputs.dataRows.size === 0, 'Missing TU data row');
+  requireEvidence(inputs.data.pending.size === 0 && inputs.data.specs.size === units.size, 'Incomplete TU data census');
   for (const {shared, members, memberCount} of units.values()) {
     members.sort((a, b) => a.translationUnit.memberIndex - b.translationUnit.memberIndex);
     requireEvidence(members.length === memberCount, 'Missing TU member: ' + shared.id);
@@ -395,6 +467,15 @@ function readAcceptedEvidence(root, stateFile) {
   }
   assertStable();
   return {state, targets, units, readSource, assertStable, auxiliaries: inputs?.auxiliaries,
+    structural: inputs?.structural, dataSections: inputs?.data.sections,
+    readAssemblerObject: proof => {
+      const descriptor = proof.artifacts?.assemblerObject, tu = proof.objectEvidence.translationUnit;
+      requireEvidence(tu?.id === proof.textContract.translationUnit.id &&
+        descriptor?.path === 'objects/c/tu/' + tu.id + '.assembler-object.o' &&
+        descriptor.sha256 === tu.unsplitObjectSha256 && same(descriptor, proof.objectEvidence.artifacts.unsplitAssemblerObject),
+      'Unbound TU assembler object: ' + tu?.id);
+      return authenticated(state.output, descriptor.path, descriptor);
+    },
     readProof: t => JSON.parse(authenticated(state.output, t.provenance.proof.path, t.provenance.proof)),
     readWord: start => inputs.rom.readUInt32BE(start)};
 }

@@ -1,9 +1,9 @@
 #include "common/os_pi_manager.h"
 #include "game/boot_dma_platform.h"
 
-extern void __osResetGlobalIntMask(unsigned int);
-extern void __osSetGlobalIntMask(unsigned int);
-extern void osYieldThread(void);
+extern void osResetGlobalIntMask(unsigned int);
+extern void osSetGlobalIntMask(unsigned int);
+extern void func_00025040(void);
 
 void func_0001c2b0(void *argument)
 {
@@ -31,8 +31,8 @@ void func_0001c2b0(void *argument)
             if (handle->transfer.field_04 == 2)
                 twoPhase = ((OSPiHandle *)((DmaIoMessage *)message)->device_handle)->transfer.type == 0;
             osRecvMesg(manager->access_queue, &accessMessage, 1);
-            __osResetGlobalIntMask(0x00100401);
-            __osEPiRawWriteIo(((DmaIoMessage *)message)->device_handle, 0x05000510,
+            osResetGlobalIntMask(0x00100401);
+            osEPiRawWriteIo(((DmaIoMessage *)message)->device_handle, 0x05000510,
                                handle->transfer.field_10 | 0x80000000);
             /* This is one conditional retry. A C loop hoists the PI register
              * address into a saved register and changes the native frame use. */
@@ -43,16 +43,16 @@ receive_event:
                 transfer = &handle->transfer;
                 buffer = &transfer->buffer[transfer->bufferIndex];
                 if (buffer->field_00 == 0x1D) {
-                    __osEPiRawWriteIo(handle, 0x05000510, handle->transfer.field_10 | 0x10000000);
-                    __osEPiRawWriteIo(((DmaIoMessage *)message)->device_handle, 0x05000510,
+                    osEPiRawWriteIo(handle, 0x05000510, handle->transfer.field_10 | 0x10000000);
+                    osEPiRawWriteIo(((DmaIoMessage *)message)->device_handle, 0x05000510,
                                        handle->transfer.field_10);
-                    __osEPiRawReadIo(((DmaIoMessage *)message)->device_handle, 0x05000508, &data);
+                    osEPiRawReadIo(((DmaIoMessage *)message)->device_handle, 0x05000508, &data);
                     if (data & 0x02000000)
-                        __osEPiRawWriteIo(((DmaIoMessage *)message)->device_handle, 0x05000510,
+                        osEPiRawWriteIo(((DmaIoMessage *)message)->device_handle, 0x05000510,
                                            handle->transfer.field_10 | 0x01000000);
                     buffer->field_00 = 4;
                     *(volatile unsigned int *)0xA4600010 = 2;
-                    __osSetGlobalIntMask(0x00100C01);
+                    osSetGlobalIntMask(0x00100C01);
                 }
                 osSendMesg(((DmaIoMessage *)message)->return_queue, message, 0);
                 if (twoPhase == 1) {
@@ -63,7 +63,7 @@ receive_event:
             }
             osSendMesg(manager->access_queue, 0, 0);
             if (((OSPiHandle *)((DmaIoMessage *)message)->device_handle)->transfer.bufferIndex == 1)
-                osYieldThread();
+                func_00025040();
             continue;
         }
         switch (((DmaIoMessage *)message)->type) {

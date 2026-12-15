@@ -35,7 +35,8 @@ s32 D_800C4C20;
 extern Scene D_800E7A30;
 extern u8 D_800E91D0[];
 extern Gfx *gTitleCardDisplayListCursor;
-extern u8 D_801869C8[];
+#include "game/combat_draw_commands.h"
+extern const CombatDrawCommand D_801869C8[];
 extern u16 D_800E810E;
 extern u8 D_800E7A32;
 extern volatile u16 g_state_slot_status;
@@ -67,35 +68,32 @@ extern u16 D_800C4B28[4];
 extern u16 D_800C4BB0[4];
 extern u16 D_800E8700[4];
 
-u64 osGetTime(void);
+u64 func_00025090(void);
 void srand(u32 seed);
-void bzero(void *p, s32 n);
-void func_0000859C(void);
-void *D_80173B60(void *p);
-void func_00008388(s32 i);
-s32 func_0002CBCC(void);
-void D_80173D14(void *list);
-void D_80173D4C(void *list);
-struct Panel *D_8017C29C(struct Panel *, short, short, short, short);
-void D_80173D84(void *list);
-void D_80173DBC(s32 kind, s16 x, s16 y, s16 x2, s16 y2);
-extern void func_000775EC(void);
-extern void func_00077BF8(void);
+void boot_state_slot_queue_rebuild_priority_order(void);
+void *func_00049a60(void *p);
+void boot_state_slot_record_release_recursive(s32 slot);
+s32 rand(void);
+void func_00049c14(void *list);
+void func_00049c4c(void *list);
+Panel *func_0005219c(Panel *panel, s16 x0, s16 y0, s16 x1, s16 y1);
+void func_00049c84(void *list);
+void func_00049cbc(s32 kind, s16 x, s16 y, s16 x2, s16 y2);
+extern void boot_state_slot_queue_record_step(void);
+extern void boot_state_slot_queue_f000_record_step(void);
 extern void *func_00049aa0(void *resource);
-extern void func_00008380(void);
+extern void boot_state_slot_noop_return_tail(void);
 void *resource_free(void *record);
 void *resource_alloc_mode1_wrapper(unsigned int size);
-extern void *func_000016C4(void *pointer);
 
 void func_00007688(void);
 static void func_00007894(s32 slot);
-static void boot_state_slot_record_release_recursive(s32 slot);
 static void boot_state_slot_payload_alloc_copy(u8 kind, void *src, u16 n, u8 **out);
 static void boot_state_slot_render_noop_tail(s32 color, s32 shade, s32 x, s32 y, s32 x2, s32 y2);
 
 void boot_state_global_reset(void) {
     u16 i;
-    osGetTime();
+    func_00025090();
     bzero(g_state_slot_records, 0x3F0);
     bzero(D_800C4C10, sizeof(D_800C4C10));
     D_800C4C20 = 1;
@@ -110,9 +108,9 @@ void boot_state_global_reset(void) {
         D_800AF0A6[i] = 0;
         D_800AF090[i] = &D_800AF0A0;
     }
-    srand(osGetTime());
-    D_800AF0B0 = D_80173B60(D_800AF0B0);
-    func_0000859C();
+    srand(func_00025090());
+    D_800AF0B0 = func_00049a60(D_800AF0B0);
+    boot_state_slot_queue_rebuild_priority_order();
 }
 
 void boot_state_slot_callback_dispatch(void) {
@@ -131,7 +129,7 @@ void boot_state_slot_callback_dispatch(void) {
             D_800E7A30.unk98 = D_800AF0B0;
             ((BootStateSlotCallback)D_800E7A30.owner)(i);
             if (((SceneWinList *)D_800E7A30.unk98)->win != 0) {
-                D_800E7A30.unk98 = D_80173B60(D_800E7A30.unk98);
+                D_800E7A30.unk98 = func_00049a60(D_800E7A30.unk98);
                 ((SceneWinList *)D_800E7A30.unk98)->win = D_800AF0B0->win;
                 D_800AF0B0->win = 0;
                 D_800E7A30.flags3 |= 2;
@@ -145,14 +143,14 @@ void boot_state_slot_callback_dispatch(void) {
             boot_state_slot_payload_alloc_copy(D_800E7A30.flags, D_800E91D0, D_800E7A30.size, &D_800E7A30.data);
             bcopy(&D_800E7A30, &g_state_slot_records[i], 0xA8);
             if (g_state_slot_records[i].flags2 & 2) {
-                func_00008388(i);
+                boot_state_slot_record_release_recursive(i);
             }
             last = i;
         }
         i++;
         i %= 6;
     } while (i != last);
-    func_0000859C();
+    boot_state_slot_queue_rebuild_priority_order();
     for (i = 0; i < 6; i++) {
         D_800C4C20 = i;
         if (!(g_state_slot_records[i].flags & 0x2000) || !(g_state_slot_records[i].flags & 0x8000) || g_state_slot_records[i].update == 0) {
@@ -167,11 +165,11 @@ void boot_state_slot_callback_dispatch(void) {
         D_800E7A30.update(i);
         if (D_800E7A30.flags3 & 2) {
             if (!(D_800E7A30.flags & 0x1000) && !(D_800E7A30.flags & 0x0800)) {
-                D_8017C29C(((SceneWinList *)D_800E7A30.unk98)->win, D_800E7A30.x - 6, D_800E7A30.y - 6,
+                func_0005219c(((SceneWinList *)D_800E7A30.unk98)->win, D_800E7A30.x - 6, D_800E7A30.y - 6,
                               D_800E7A30.x2 + 6, D_800E7A30.y2 + 6);
             }
-            D_80173D14(D_800E7A30.unk98);
-            D_80173D4C(D_800E7A30.unk98);
+            func_00049c14(D_800E7A30.unk98);
+            func_00049c4c(D_800E7A30.unk98);
             if (((SceneWinList *)D_800E7A30.unk98)->win == 0) {
                 D_800E7A30.flags2 |= 2;
             } else if (((SceneWinList *)D_800E7A30.unk98)->win->field26 == 0) {
@@ -197,14 +195,14 @@ void boot_state_slot_callback_dispatch(void) {
         boot_state_slot_payload_alloc_copy(D_800E7A30.flags, D_800E91D0, D_800E7A30.size, &D_800E7A30.data);
         bcopy(&D_800E7A30, &g_state_slot_records[i], 0xA8);
         if (g_state_slot_records[i].flags2 & 2) {
-            func_00008388(i);
+            boot_state_slot_record_release_recursive(i);
         }
-        func_0002CBCC();
+        rand();
         if (--g_boot_state_slot_queue_service_gate == 0) {
             break;
         }
     }
-    func_0000859C();
+    boot_state_slot_queue_rebuild_priority_order();
     D_800C4C20 = -1;
     func_00007688();
 }
@@ -228,13 +226,13 @@ void boot_state_slot_render_callback_walk(void) {
             g->w0 = 0xDE000000;
             g->w1 = (u32)D_801869C8;
             gTitleCardDisplayListCursor = g + 1;
-            D_80173D84(D_800E7A30.unk98);
+            func_00049c84(D_800E7A30.unk98);
         } else if (!(D_800E7A30.flags2 & 1) && D_800E7A30.unkA0 != 0) {
             Gfx *g = gTitleCardDisplayListCursor;
             g->w0 = 0xDE000000;
             g->w1 = (u32)D_801869C8;
             gTitleCardDisplayListCursor = g + 1;
-            D_80173DBC(D_800E7A30.unkA0, D_800E7A30.x, D_800E7A30.y, D_800E7A30.x2, D_800E7A30.y2);
+            func_00049cbc(D_800E7A30.unkA0, D_800E7A30.x, D_800E7A30.y, D_800E7A30.x2, D_800E7A30.y2);
         }
         {
             Gfx *g = gTitleCardDisplayListCursor;
@@ -268,9 +266,9 @@ void boot_state_slot_render_callback_walk(void) {
 void func_000071C8(void)
 {
     if (g_boot_state_slot_queue_service_gate != 0) {
-        func_000775EC();
-        func_00077BF8();
-        func_0000859C();
+        boot_state_slot_queue_record_step();
+        boot_state_slot_queue_f000_record_step();
+        boot_state_slot_queue_rebuild_priority_order();
     }
 }
 
@@ -301,7 +299,7 @@ static inline u16 SceneFindAfterLast(void) {
 }
 
 void boot_resource_global_handle_slot_record_prepare(void) {
-    D_800AF0B0 = D_80173B60(D_800AF0B0);
+    D_800AF0B0 = func_00049a60(D_800AF0B0);
 }
 
 static u16 func_00007258(void) {
@@ -337,7 +335,7 @@ static u16 func_00007300(void) {
     }
 }
 
-static int func_0000735C(u16 flags, void *fn, s16 x, s16 y, u16 x2, u16 y2, u16 z) {
+int func_0000735C(u16 flags, void *fn, s16 x, s16 y, s16 x2, s16 y2, u16 z) {
     u16 i = SceneFindFree();
     g_state_slot_records[i].flags = flags;
     g_state_slot_records[i].owner = fn;
@@ -351,7 +349,7 @@ static int func_0000735C(u16 flags, void *fn, s16 x, s16 y, u16 x2, u16 y2, u16 
     return i;
 }
 
-static u16 func_0000745C(u16 flags, void *fn, s16 x, s16 y, u16 x2, u16 y2, u16 z) {
+s32 func_0000745C(u16 flags, void *fn, s16 x, s16 y, s16 x2, s16 y2, u16 z) {
     u16 i = SceneFindAfterLast();
     g_state_slot_records[i].flags = flags;
     g_state_slot_records[i].owner = fn;
@@ -380,7 +378,7 @@ void boot_state_slot_current_peer_record_flag_mark(void) {
         if ((g_state_slot_records[i].parent) != D_800C4C20) {
             continue;
         }
-        func_00008388(i);
+        boot_state_slot_record_release_recursive(i);
     }
     {
         u8 *p = &D_800E7A32;
@@ -398,7 +396,7 @@ void func_00007600(int target)
     for (slot = 0; slot < 6; slot++) {
         if (slot != target && (g_state_slot_records[slot].flags & 0x8000)
             && g_state_slot_records[slot].parent == target) {
-            func_00008388(slot);
+            boot_state_slot_record_release_recursive(slot);
         }
     }
 }
@@ -406,18 +404,18 @@ void func_00007600(int target)
 void func_00007688(void)
 {
     int slot;
-    func_00008380();
+    boot_state_slot_noop_return_tail();
     if ((u32)g_state_slot_status != 0xFFFF) {
         for (slot = 0; slot < 6; slot++) {
             if ((g_state_slot_records[slot].flags & 0x8000) &&
                 (g_state_slot_records[slot].flags3 & 4)) {
-                func_00008388(slot);
+                boot_state_slot_record_release_recursive(slot);
             }
         }
     }
 }
 
-static int func_00007714(unsigned int target)
+int func_00007714(unsigned int target)
 {
     int slot;
     for (slot = 0; slot < 6; slot++) {
@@ -444,7 +442,7 @@ s32 func_00007768(s32 slot)
     }
 }
 
-static s32 func_000077D4(void)
+s32 func_000077D4(void)
 {
     s32 index;
     void **entries = D_800E7A30.slotsA;
@@ -470,7 +468,7 @@ static s32 func_0000780C(s32 slot)
     return -1;
 }
 
-static s32 func_0000785C(void)
+s32 func_0000785C(void)
 {
     s32 index;
     void **entries = D_800E7A30.slotsB;
@@ -516,7 +514,7 @@ static void func_00007894(s32 slot)
     }
 }
 
-static void boot_state_slot_queue_record_step(void)
+void boot_state_slot_queue_record_step(void)
 {
     s32 x_fixed = 0, y_fixed = 0;
     s32 index;
@@ -614,7 +612,7 @@ static void boot_state_slot_queue_record_step(void)
     }
 }
 
-static void boot_state_slot_queue_f000_record_step(void) {
+void boot_state_slot_queue_f000_record_step(void) {
     s32 i;
     s32 s;
     s32 dx;
@@ -629,7 +627,7 @@ static void boot_state_slot_queue_f000_record_step(void) {
         }
         if (g_state_slot_records[s].x2 == g_state_slot_records[s].x + D_800E79A0 - 1
             && g_state_slot_records[s].y2 == g_state_slot_records[s].y + D_800E79A0 - 1) {
-            func_00008388(s);
+            boot_state_slot_record_release_recursive(s);
             continue;
         }
         if (!(g_state_slot_records[s].flags & 0x400)) {
@@ -659,7 +657,7 @@ static void boot_state_slot_queue_f000_record_step(void) {
     }
 }
 
-static void boot_state_slot_noop_return_tail(void)
+void boot_state_slot_noop_return_tail(void)
 {
 }
 
@@ -676,7 +674,7 @@ static inline void release_children(s32 slot)
     }
 }
 
-static void boot_state_slot_record_release_recursive(s32 slot)
+void boot_state_slot_record_release_recursive(s32 slot)
 {
     s32 index;
     if (g_state_slot_records[slot].flags3 & 8) {
@@ -714,12 +712,12 @@ static void boot_state_slot_payload_alloc_copy(u8 kind, void *source, u16 size, 
 void func_00008564(BootStateSlotPayload *payload, void *destination)
 {
     if (payload != 0) {
-        func_00023460((unsigned char *)payload + 6, destination, payload->payload_size_02);
-        func_000016C4(payload);
+        bcopy((unsigned char *)payload + 6, destination, payload->payload_size_02);
+        resource_free(payload);
     }
 }
 
-static void boot_state_slot_queue_rebuild_priority_order(void)
+void boot_state_slot_queue_rebuild_priority_order(void)
 {
     s32 slot, rank, ordered_slot, count;
     u16 *const order = D_800C4C10;

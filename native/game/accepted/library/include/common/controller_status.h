@@ -7,5 +7,4 @@ typedef struct {
 } ControllerStatus;
 
 void func_00020a0c(unsigned char *bits, ControllerStatus *status);
-void __osContGetInitData(unsigned char *bits, ControllerStatus *status);
 #endif

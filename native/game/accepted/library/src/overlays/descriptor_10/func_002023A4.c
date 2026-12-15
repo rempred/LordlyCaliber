@@ -1,3 +1,8 @@
+/*
+ * Write an RGBA color to one pixel in a padded texture row.
+ * Pack direct color, find a palette index or derive intensity and alpha
+ * according to the destination format and size.
+ */
 #include "game/image_pixel_write.h"
 
 static inline u32 row_bytes(u32 size, u32 width)

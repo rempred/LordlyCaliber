@@ -25,7 +25,7 @@ extern Record56 g_player_character_records[];
 extern Record52 g_scenario_character_records[];
 extern u8 D_801F0BD8[];
 extern u8 D_801F0C3C;
-extern void func_80093380(void *, int);
+extern void bzero(void *, int);
 
 /* Rebuild character marks for empty, zero-HP and assigned rows. */
 void func_00128E80(void)
@@ -35,7 +35,7 @@ void func_00128E80(void)
     int member_index;
     int source_index;
 
-    func_80093380(D_801F0BD8, 100 + LC_ENEMY_HANDLES);
+    bzero(D_801F0BD8, 100 + LC_ENEMY_HANDLES);
     D_801F0BD8[0] |= 1;
     D_801F0C3C |= 1;
     for (character_index = 1; character_index < 100; character_index++) {

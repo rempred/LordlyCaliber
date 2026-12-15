@@ -20,8 +20,8 @@ void boot_subsystem_init_and_dispatch(void *argument);
 void func_0000FC80(void)
 {
     func_00028450();
-    osCreateThread(&D_800AF440, 1, boot_subsystem_init_and_dispatch, 0, &D_800B17A0, 10);
-    osStartThread(&D_800AF440);
+    func_00024C60(&D_800AF440, 1, boot_subsystem_init_and_dispatch, 0, &D_800B17A0, 10);
+    func_00024e20(&D_800AF440);
 }
 
 void boot_subsystem_init_and_dispatch(void *argument)
@@ -30,8 +30,8 @@ void boot_subsystem_init_and_dispatch(void *argument)
     func_0001a340();
     func_00019050(2, 1);
     func_00025a10(0x5A);
-    osCreateThread(&D_800AF5F0, 3, early_boot_resource_loader, 0, &D_800C6D60, 10);
-    osStartThread(&D_800AF5F0);
+    func_00024C60(&D_800AF5F0, 3, early_boot_resource_loader, 0, &D_800C6D60, 10);
+    func_00024e20(&D_800AF5F0);
     func_00024d50(&D_800AF440, 0);
     while (1) {
         if (D_800E7A18) {

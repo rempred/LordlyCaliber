@@ -1,38 +1,14 @@
 #include "game/battle_scene.h"
+#include "game/character_record.h"
 #include "game/class_field_lookups.h"
-typedef struct {
-    u8 unk00[0x11];
-    u8 cls;
-    u8 baseCls;
-    u8 level;
-    u8 gender;
-    u16 maxHp;
-    u16 hp;
-    u8 element;
-    u8 alignment;
-    u16 str;
-    u16 vit;
-    u16 intl;
-    u16 men;
-    u16 agi;
-    u16 dex;
-    u8 luck;
-    u16 items[4];
-    u8 fatigue;
-    u8 status;
-} Character;
-typedef struct {
-    Character c;
-    u8 pad[4];
-} PlayerChar;
-extern PlayerChar D_80193BC0_copy[];
-void D_801C88CC(s32 k);
-extern char D_801E675C[];
-extern u32 D_801CE8FC;
-int func_000238B0(char *, const char *, ...);
-void D_801AF9B8(signed char *s, s32 k);
-void D_801ADB00(void *record);
-void D_801ADBC0(void *);
+
+void battle_dispatch_state_selector(s32 k);
+extern const char D_801E675C[];
+extern s32 D_801CE8FC;
+int sprintf(char *, const char *, ...);
+void battle_show_message(signed char *s, s32 k);
+void func_001F0F90(void *record);
+void battle_scene_remove_secondary_node(void *);
 typedef struct {
     u8 pad[0x34];
     s16 alpha;
@@ -50,8 +26,9 @@ void battle_update_soldier_promotion_sequence(void) {
     s32 v;
     s32 w;
     if (t == 0) {
-        func_000238B0(buf, D_801E675C, &D_80193BC0_copy[u[0xF6]], D_8016E1DC(u[0x4B], u[0x4F]));
-        D_801AF9B8((signed char *)buf, 0);
+        sprintf(buf, D_801E675C, g_player_character_records[u[0xF6]].record.name,
+                      class_get_name(u[0x4B], u[0x4F]));
+        battle_show_message((signed char *)buf, 0);
     } else if (t >= 10) {
         if (t < 50) {
             Pair213 *nw = (Pair213 *)u;
@@ -60,8 +37,8 @@ void battle_update_soldier_promotion_sequence(void) {
                 v = 0xFF;
             }
             nw->a->alpha = v;
-            v = nw->b->alpha + D_801CE8FC / 30;
-            if (D_801CE8FC < v) {
+            v = nw->b->alpha + (u32)D_801CE8FC / 30;
+            if ((u32)D_801CE8FC < v) {
                 v = D_801CE8FC;
             }
             nw->b->alpha = v;
@@ -76,11 +53,11 @@ void battle_update_soldier_promotion_sequence(void) {
             }
             old->b->alpha = w;
         } else {
-            D_801ADB00((u8 *)old->a);
-            D_801ADBC0((u8 *)old->b);
+            func_001F0F90((u8 *)old->a);
+            battle_scene_remove_secondary_node((u8 *)old->b);
             old->b = ((void *)0);
             old->a = ((void *)0);
-            D_801C88CC(7);
+            battle_dispatch_state_selector(7);
             return;
         }
     }

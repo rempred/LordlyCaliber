@@ -28,7 +28,7 @@ void func_0001a9d0(void);
 void func_0001aa40(void);
 s32 func_00020690(void *queue);
 void func_00020718(OSContPad *pad);
-void D_8008A354(void);
+void func_0001a754(void);
 s32 func_000205f0(void *queue);
 void func_00020670(void *status);
 
@@ -38,8 +38,8 @@ u8 func_0001a660(void)
     u8 controller_mask;
     u8 port_bit;
     func_0001a9d0();
-    osCreateMesgQueue(&D_800C4A00, &D_800BE190, 1);
-    osCreateMesgQueue(&D_800E9BF0, &D_800BE194, 1);
+    func_00023970(&D_800C4A00, &D_800BE190, 1);
+    func_00023970(&D_800E9BF0, &D_800BE194, 1);
     func_0001b530(&D_800A9FF8);
     func_0001aa40();
     port_bit = 1;
@@ -65,12 +65,12 @@ void func_0001a734(void)
 
 void func_0001a754(void)
 {
-    func_00023C10(&D_800E9BF0, 0, 1);
+    osSendMesg(&D_800E9BF0, 0, 1);
 }
 
 void func_0001a77c(void)
 {
-    func_00023AE0(&D_800E9BF0, 0, 1);
+    osRecvMesg(&D_800E9BF0, 0, 1);
 }
 
 static s32 func_0001a7a4(OSContPad *pad, u32 lock_flag)
@@ -80,11 +80,11 @@ static s32 func_0001a7a4(OSContPad *pad, u32 lock_flag)
     if (result) {
         return result;
     }
-    func_00023AE0(&D_800E9B88, 0, 1);
+    osRecvMesg(&D_800E9B88, 0, 1);
     if (lock_flag & D_800C4B30) {
         return result;
     }
-    D_8008A354();
+    func_0001a754();
     func_00020718(pad);
     func_0001a77c();
     return result;
@@ -97,7 +97,7 @@ s32 func_0001a82c(NUSiCommonMesg *message)
     if (result) {
         return result;
     }
-    func_00023AE0(&D_800E9B88, 0, 1);
+    osRecvMesg(&D_800E9B88, 0, 1);
     func_00020670(D_800C4B38);
     return result;
 }
@@ -107,12 +107,12 @@ s32 func_0001a87c(NUSiCommonMesg *message)
     if (D_800C4B30) {
         return 0;
     }
-    func_00023AE0(&D_800C4A00, 0, 0);
+    osRecvMesg(&D_800C4A00, 0, 0);
     func_0001a7a4(D_800C4BF0, 1);
     if (D_800A9FE0) {
         D_800A9FE0(message->mesg);
     }
-    func_00023C10(&D_800C4A00, 0, 0);
+    osSendMesg(&D_800C4A00, 0, 0);
     return 0;
 }
 

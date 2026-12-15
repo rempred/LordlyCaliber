@@ -14,7 +14,7 @@ void func_0002adc0(Thread *thread)
     if (thread == 0)
         thread = __osRunningThread;
     else if (thread->state != 1)
-        __osDequeueThread(thread->queue, thread);
+        func_00025000(thread->queue, thread);
     if (__osActiveQueue == (ThreadQueueNode *)thread)
         __osActiveQueue = thread->active_next;
     else {

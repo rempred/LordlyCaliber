@@ -7,7 +7,6 @@
 /*	Ver. 1.14 	Source All chagned				1995.01.14	N.Watazaki		*/
 /* ------------------------------------------------------------------------ */
 /* OB64 adaptation of LHa for UNIX 1.14c; see ../LOCAL_CHANGES.md. */
-#define LHA_DEFINES_DFF4
 #include "dhuf.h"
 
 void
@@ -63,7 +62,7 @@ boot_decode_huffman_tree_update(int start, int end)
 	}
 }
 
-static int
+int
 func_0000DFF4(int p)
 {
 	int             b, q, r, s;

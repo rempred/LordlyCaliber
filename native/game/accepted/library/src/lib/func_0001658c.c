@@ -1,19 +1,19 @@
 #include "common/mus_voice.h"
 
-void *alHeapDBAlloc(void *file, s32 line, void *hp, s32 num, s32 size);
+void *bump_alloc(void *file, s32 line, void *hp, s32 num, s32 size);
 void func_0001658c(N_PVoice *mv, ALDMANew dmaNew, void *hp) {
-    mv->dc_state = alHeapDBAlloc(0, 0, (hp), (1), (0x20));
-    mv->dc_lstate = alHeapDBAlloc(0, 0, (hp), (1), (0x20));
+    mv->dc_state = bump_alloc(0, 0, (hp), (1), (0x20));
+    mv->dc_lstate = bump_alloc(0, 0, (hp), (1), (0x20));
     mv->dc_dma = dmaNew(&mv->dc_dmaState);
     mv->dc_lastsam = 0;
     mv->dc_first = 1;
     mv->dc_memin = 0;
-    mv->rs_state = alHeapDBAlloc(0, 0, (hp), (1), (0x20));
+    mv->rs_state = bump_alloc(0, 0, (hp), (1), (0x20));
     mv->rs_delta = 0.0;
     mv->rs_first = 1;
     mv->rs_ratio = 1.0;
     mv->rs_upitch = 0;
-    mv->em_state = alHeapDBAlloc(0, 0, (hp), (1), (0x50));
+    mv->em_state = bump_alloc(0, 0, (hp), (1), (0x50));
     mv->em_first = 1;
     mv->em_motion = 0;
     mv->em_volume = 1;

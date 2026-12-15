@@ -1,5 +1,6 @@
 #include "common/types.h"
 #include "game/boot_display_frame_buffers.h"
+#include "game/cutscene_panels.h"
 #include "game/clock420.h"
 #include "game/combat_draw_commands.h"
 #include "game/dispatch_view.h"
@@ -64,7 +65,7 @@ u8 D_800AEFA0;
 u32 D_800AEFA4;
 extern Clock420 D_80196A28;
 extern Gfx *gTitleCardDisplayListCursor;
-extern u8 D_801869C8[];
+extern const CombatDrawCommand D_801869C8[];
 u8 D_800AEF99;
 extern u32 D_800C4BCC;
 extern s32 osTvType;
@@ -115,7 +116,7 @@ extern u32 D_800A9E80;
 extern u32 D_800C4BC4;
 static u8 D_800AEDF0[64];
 static u8 D_800AEE30[64];
-extern u8 D_80186E70[];
+extern const CombatDrawCommand D_80186E70[];
 u16 D_800AEE70;
 s16 D_800C4BC8;
 extern u16 D_800C4C48;
@@ -128,8 +129,8 @@ extern u8 g_resource_state_byte_2;
 extern u32 g_resource_state_word;
 extern void *D_800E8210;
 extern u8 D_800C4808;
-extern u8 D_80186358[];
-extern u8 D_80186610[];
+extern const CombatDrawCommand D_80186358[];
+extern const CombatDrawCommand D_80186610[];
 extern s32 D_800A81F4;
 extern u32 D_800A81F8;
 extern s32 D_800EB0DC;
@@ -142,33 +143,28 @@ extern s32 D_800EB2BC;
 extern BootSlotCounters *g_boot_slot_counters[7]; /* 0x800A8218 */
 
 void func_00019fc0(void);
-void D_800EAC24(void);
-void D_800E9E34(void);
-void D_800EAF1C(void);
+void func_000401b4(void);
+void func_0003f3c4(void);
+void func_000404AC(void);
 void boot_state_slot_render_callback_walk(void);
-void D_80180BDC(void);
-float D_8007FD10(void);
+float rand_float_unit(void);
 void func_000071C8(void);
 void boot_state_slot_callback_dispatch(void);
-int D_8017F490(void);
-void D_801841F4(void);
-void osViSetMode(void *m);
+int panel_list_update_input(void);
+void func_000259c0(void *m);
 void bzero(void *p, s32 n);
-u32 osSetIntMask(u32 mask);
+unsigned int cpu_set_int_mask(unsigned int mask);
 void func_0001aa00(OSContPad *contdata);
-u8 D_8016CD3C(void);
-void osViSwapBuffer(void *fb);
+u8 func_00042c3c(void);
+void func_00025bd0(void *fb);
 void func_00025a10(u32 f);
-void *func_000016C4(void *p);
-extern void func_00089A10(void);
-extern void func_0000368C(void);
-void *resource_free(void *ptr);
+void *resource_free(void *p);
+extern void func_00019e10(void);
 void *resource_alloc_mode1_wrapper(u32 size);
-u32 osVirtualToPhysical(void *p);
-u8 D_8016CD30(void);
+u32 os_virtual_to_physical(void *p);
+u8 func_00042c30(void);
 void func_00019c04(void *start, u32 size, u32 ucode, u32 flag);
 void func_00011d08(unsigned int flags, int speed);
-extern int func_0008B820(int mask);                /* interrupt-mask set, returns previous */
 
 u8 boot_status_flag_test(void);
 void boot_table_mask_reconcile(void);
@@ -207,9 +203,9 @@ void boot_state_service_loop(s32 retrace) {
         boot_resource_window_cache_update();
     }
     if (g_state_slot_status == 0xFFFF || g_state_slot_status == 0xFFFD) {
-        D_800EAC24();
-        D_800E9E34();
-        D_800EAF1C();
+        func_000401b4();
+        func_0003f3c4();
+        func_000404AC();
         if (D_800E810C && retrace < (D_800E7A0C & 1) + 1) {
             Gfx *command;
             boot_resource_display_list_update();
@@ -225,7 +221,7 @@ void boot_state_service_loop(s32 retrace) {
             gTitleCardDisplayListCursor = command + 1;
             command->w0 = 0xDE000000;
             command->w1 = (u32)D_801869C8;
-            D_80180BDC();
+            panel_list_draw();
             boot_display_list_finalize_flip();
             D_800C4CE4 = 1;
             D_800E810C = 0;
@@ -235,15 +231,15 @@ void boot_state_service_loop(s32 retrace) {
             if (!D_800A81FC || D_800C4CE4) {
                 boot_table_mask_reconcile();
                 if (D_800AEFA0 == 0 || D_800AEFA0 == 0x83) {
-                    D_8016CB44(&D_80196A28);
-                    D_8007FD10();
+                    calendar_read_play_time(&D_80196A28);
+                    rand_float_unit();
                     if (D_800E8294->update != 0) {
                         D_800E8294->update();
                     }
                     func_000071C8();
                     boot_state_slot_callback_dispatch();
-                    D_8017F490();
-                    D_801841F4();
+                    panel_list_update_input();
+                    func_0005a0f4();
                     D_800C4CE4 = 0;
                     D_800E810C = 1;
                     D_800A81FE += D_800C4BCC - D_800AEFA4;
@@ -259,7 +255,7 @@ void boot_state_service_loop(s32 retrace) {
     }
 }
 
-static void func_00002B10(void) {
+void func_00002B10(void) {
     if (osTvType != 1 && osTvType != 2) {
         for (;;) {
         }
@@ -271,20 +267,20 @@ void boot_mode_message_select(s32 mode) {
         case 1:
             switch (mode) {
                 case 2:
-                    osViSetMode(&osViModeNtscLan1);
+                    func_000259c0(&osViModeNtscLan1);
                     break;
                 case 9:
-                    osViSetMode(D_800AB9B0);
+                    func_000259c0(D_800AB9B0);
                     break;
             }
             break;
         case 2:
             switch (mode) {
                 case 2:
-                    osViSetMode(&osViModeMpalLan1);
+                    func_000259c0(&osViModeMpalLan1);
                     break;
                 case 9:
-                    osViSetMode(D_800ABA50);
+                    func_000259c0(D_800ABA50);
                     break;
             }
             break;
@@ -301,7 +297,7 @@ void boot_flag_table_reset(void) {
     bzero(D_800AEE78, sizeof(D_800AEE78));
 }
 
-static void func_00002C4C(unsigned int message) {
+void func_00002C4C(unsigned int message) {
     u8 flags = D_800AEF9A;
     if ((flags & 1) && !(flags & 4)) {
         if (flags & 2) {
@@ -315,25 +311,25 @@ static void func_00002C4C(unsigned int message) {
 }
 
 u8 boot_status_flag_set(void) {
-    u32 previous_mask = osSetIntMask(1);
+    u32 previous_mask = cpu_set_int_mask(1);
     u8 flags = D_800AEF9A | 1;
     D_800AEF9A = flags;
-    osSetIntMask(previous_mask);
+    cpu_set_int_mask(previous_mask);
     return flags;
 }
 
 u8 boot_status_flag_clear(void) {
-    u32 previous_mask = osSetIntMask(1);
+    u32 previous_mask = cpu_set_int_mask(1);
     u8 flags = D_800AEF9A & ~5;
     D_800AEF9A = flags;
-    osSetIntMask(previous_mask);
+    cpu_set_int_mask(previous_mask);
     return flags;
 }
 
 u8 boot_status_flag_test(void) {
-    u32 previous_mask = osSetIntMask(1);
+    u32 previous_mask = cpu_set_int_mask(1);
     u8 flags = D_800AEF9A;
-    osSetIntMask(previous_mask);
+    cpu_set_int_mask(previous_mask);
     return flags & 4;
 }
 
@@ -507,33 +503,33 @@ void boot_table_mask_reconcile(void)
 void boot_mode_message_accumulator_update(FrameMsg *message) {
     u8 mode;
     D_800C4BB8 = message->fb;
-    mode = D_8016CD3C();
+    mode = func_00042c3c();
     if (mode == 2) {
         switch (osTvType) {
             case 1:
-                osViSetMode(D_800AB9B0);
+                func_000259c0(D_800AB9B0);
                 break;
             case 2:
-                osViSetMode(D_800ABA50);
+                func_000259c0(D_800ABA50);
                 break;
         }
     } else if (mode == 1) {
         switch (osTvType) {
             case 1:
-                osViSetMode(&osViModeNtscLan1);
+                func_000259c0(&osViModeNtscLan1);
                 break;
             case 2:
-                osViSetMode(&osViModeMpalLan1);
+                func_000259c0(&osViModeMpalLan1);
                 break;
         }
     }
     if (mode != 0) {
         func_00025a10(0x5A);
     }
-    osViSwapBuffer(message->fb);
+    func_00025bd0(message->fb);
 }
 
-static void func_00003564(u8 relative, s16 lookat_count, s16 hilite_count, s16 matrix_count,
+void func_00003564(u8 relative, s16 lookat_count, s16 hilite_count, s16 matrix_count,
                           s16 slot3_count, s16 slot4_count, s16 command_count) {
     if (!relative) {
         if (lookat_count >= 0) {
@@ -568,12 +564,12 @@ static void func_00003564(u8 relative, s16 lookat_count, s16 hilite_count, s16 m
 void boot_resource_buffer_reset_flags(void) {
     s32 i;
     for (i = 0; i < 2; i++) {
-        func_000016C4(D_800A81C0[i].lookat);
-        func_000016C4(D_800A81C0[i].hilite);
-        func_000016C4(D_800A81C0[i].matrix_slots);
-        func_000016C4(D_800A81C0[i].slot3);
-        func_000016C4(D_800A81C0[i].slot4);
-        func_000016C4(D_800A81C0[i].display_list);
+        resource_free(D_800A81C0[i].lookat);
+        resource_free(D_800A81C0[i].hilite);
+        resource_free(D_800A81C0[i].matrix_slots);
+        resource_free(D_800A81C0[i].slot3);
+        resource_free(D_800A81C0[i].slot4);
+        resource_free(D_800A81C0[i].display_list);
     }
     D_800C4C08 = 0;
     D_800E7D68 = 0;
@@ -586,11 +582,11 @@ void boot_resource_buffer_reset_flags(void) {
     D_800A81F0 = 0;
 }
 
-static void func_0000377C(void) {
+void func_0000377C(void) {
     g_resource_state_byte_3 = 1;
 }
 
-static s32 func_0000378C(void) {
+s32 func_0000378C(void) {
     return g_resource_state_byte_3;
 }
 
@@ -599,14 +595,14 @@ void func_00003798(void)
     void *resource;
     void *replacement;
 
-    func_00089A10();
-    func_0000368C();
+    func_00019e10();
+    boot_resource_buffer_reset_flags();
     resource = g_resource_state_pointer;
     g_resource_state_byte_3 = 0;
     g_resource_state_byte_2 = 0;
     g_resource_state_byte_1 = 0;
     g_resource_state_byte_0[0] = 0;
-    replacement = func_000016C4(resource);
+    replacement = resource_free(resource);
     g_resource_state_pointer = replacement;
     g_resource_state_word = 0;
 }
@@ -680,7 +676,7 @@ static void func_00003BA0(void)
 }
 
 void boot_display_list_state_emit(void) {
-    if (D_8016CD30()) {
+    if (func_00042c30()) {
         return;
     }
     if (g_resource_state_byte_3) {
@@ -741,7 +737,7 @@ void boot_display_list_state_emit(void) {
         command[4].w1 = 0;
         gTitleCardDisplayListCursor = command + 6;
         command[5].w0 = 0xFF10013F;
-        command[5].w1 = osVirtualToPhysical(D_800E8210);
+        command[5].w1 = os_virtual_to_physical(D_800E8210);
     }
     {
         Gfx *command = gTitleCardDisplayListCursor;
@@ -844,7 +840,7 @@ static void boot_display_list_counter_packet_emit(u8 alpha) {
             command[9].w0 = 0xFA000000;
             command[9].w1 = alpha;
         }
-        if (!D_8016CD30()) {
+        if (!func_00042c30()) {
             Gfx *command = gTitleCardDisplayListCursor;
             gTitleCardDisplayListCursor = command + 1;
             command[0].w0 = 0xE7000000;
@@ -894,7 +890,7 @@ static void boot_resource_window_cache_update(void) {
     }
 }
 
-static s32 func_00004358(void) {
+s32 func_00004358(void) {
     u32 start = D_800A81F8;
     u32 end = start + 60;
     if (D_800A81F4 == 0) {
@@ -920,7 +916,7 @@ void boot_bitstream_cursor_helpers(void)
     int saved;
     int i;
 
-    saved = func_0008B820(1);
+    saved = cpu_set_int_mask(1);
     for (i = 0; i < 7; i++) {
         g_boot_slot_counters[i]->field_2C = 0;
         g_boot_slot_counters[i]->field_30 = 0;
@@ -930,7 +926,7 @@ void boot_bitstream_cursor_helpers(void)
         g_boot_slot_counters[i]->field_40 = 0;
         g_boot_slot_counters[i]->field_4C = 0;
     }
-    func_0008B820(saved);
+    cpu_set_int_mask(saved);
 }
 
 static void func_00004450(u8 *buffer)

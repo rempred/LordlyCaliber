@@ -3,6 +3,6 @@
 
 #include "common/types.h"
 
+int func_000F8480(void *source);
 u32 func_000f84ac(void *destination, void *source);
-u32 func_801AB74C(void *destination, void *source);
 #endif

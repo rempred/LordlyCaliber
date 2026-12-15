@@ -11,6 +11,7 @@
  * equipment edits, compare the price of a whole set with the cost of covering a particular
  * member's missing gear. These routines quote prices without debiting Goth.
  */
+#include "common/bcopy.h"
 #include "game/army_org.h"
 #include "game/army_org_formation_rows.h"
 #include "game/army_org_list_checks.h"
@@ -46,11 +47,6 @@ typedef struct {
 /* Keep the class list offset last in the address calculation for KMC. */
 #define PROMOTION_CLASSES_OFFSET ARMY_ORG_OFFSETOF(PromotionMenu, classes)
 
-struct PreviewStatMultipliers {
-    float values[3];
-};
-
-extern CharacterRecord56 D_80193BC0_copy[];
 extern u8 D_80193BD1[][0x38];
 extern const u8 D_801EF3B8[];
 extern u32 g_player_goth;
@@ -64,21 +60,18 @@ extern u8 D_801EF370[];
 extern u16 D_8018C414[][16];
 extern const double D_801EFBB8;
 extern const double D_801EFBC0;
-extern struct PreviewStatMultipliers data_000dc600[];
+extern const double D_801EFBC8;
 extern u8 D_80191010[];
 extern u8 D_80190F81;
 extern u8 D_80187C59[][72];
 
-unsigned char D_8016DEC4(int, int);
+unsigned char class_get_leadership(int, int);
 s32 army_org_class_change_masks_compatible(s32 current_class, s32 new_class);
 s32 event_flag_test(s16 flag);
-unsigned int func_0016F9D4(int equipment_id);
-int D_8016B6FC(int);
-void func_00023780(void *destination, u32 bytes);
+unsigned int equipment_get_class_change_purchase_block_flag(int equipment_id);
 float func_00020bf0(float angle);
 float sinf(float angle);
 extern float __builtin_sqrtf(float value);
-u8 class_get_leadership(s32, s32);
 u8 class_get_equipment_slot_lock_mask(int, int);
 u8 attack_resolve_effective_category(u8 *attack, s32 primary, s32 secondary,
         s32 attack_id, u8 element, u16 first, u16 second, u16 third, u16 fourth);
@@ -104,10 +97,6 @@ s32 army_org_calc_class_change_equipment_cost(s32 character_index, s32 class_ind
     }                                                                       \
 }
 #define PROMOTION_MENU ((PromotionMenu *)g_army_org_workspace)
-/* These accesses embed retail addresses. The outer selector loop relocates its table. */
-#define ITEM_VALUES ((const u16 (*)[16])0x8018C414)
-#define INVENTORY_RECORDS ((InventoryEntry *)0x80196B00)
-#define CLASS_EQUIPMENT_SELECTORS ((EquipmentSelector *)0x801EF288)
 
 /* === Leadership and protection === */
 /*
@@ -118,8 +107,8 @@ s32 army_org_squad_leader_has_legion_leadership(u8 index)
 {
     ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[index];
     u8 leader = squad->members[squad->leader];
-    CharacterRecord *character = &D_80193BC0_copy[leader].record;
-    return D_8016DEC4(character->primary_class_id, character->secondary_class_id) == 2;
+    CharacterRecord *character = &g_player_character_records[leader].record;
+    return class_get_leadership(character->primary_class_id, character->secondary_class_id) == 2;
 }
 
 /* Find the first nonempty legion containing squad among its five slots, or return 0xFF. */
@@ -469,7 +458,7 @@ finish:
  */
 int army_org_is_class_change_purchase_blocked(int equipment_id)
 {
-    return func_0016F9D4(equipment_id & 0xFFFF) & 0xFF;
+    return equipment_get_class_change_purchase_block_flag(equipment_id & 0xFFFF) & 0xFF;
 }
 
 /* === Class choices and supply counts === */
@@ -717,7 +706,7 @@ static s32 func_000bf88c(u8 class_id)
     for (index = 0, full = 0; index < 4; index++) {
         u16 equipment = g_army_org_default_equipment_getters[index](class_id, class_id);
         if (equipment != 0) {
-            u16 slot = D_8016B6FC(equipment);
+            u16 slot = inventory_find_equipment_index(equipment);
             if (slot != 0x1FF && g_equipment_inventory[slot].total_count >= 99) {
                 full = 1;
             }
@@ -771,7 +760,7 @@ static inline u32 equipment_with_class_default(s32 slot, u32 offset, u32 base)
     item = stored_equipment(character, (u8)slot_word);
     callback_slot = (u8)slot_word;
     if ((u16)item == 0 && ((callback_slot != 0) & (callback_slot < 5))) {
-        item = CLASS_EQUIPMENT_SELECTORS[callback_slot - 1](primary, secondary);
+        item = g_army_org_default_equipment_getters[callback_slot - 1](primary, secondary);
     }
     return (u16)item;
 }
@@ -823,7 +812,7 @@ s32 army_org_calc_class_change_equipment_cost(s32 character_index, s32 class_ind
     u16 equipment[8];
     int slot, total;
 
-    func_00023780(equipment, 4 * sizeof(*equipment));
+    bzero(equipment, 4 * sizeof(*equipment));
     character_index &= 0xFF;
     if (equipment_buffer_present(equipment + 4, 4)) {
         collect_equipment(character_index, equipment);
@@ -843,7 +832,8 @@ s32 army_org_calc_class_change_equipment_cost(s32 character_index, s32 class_ind
              * cover it.
              */
             if (stock != 0x1FF) {
-                available = INVENTORY_RECORDS[stock].equipped_count < INVENTORY_RECORDS[stock].total_count;
+                available = g_equipment_inventory[stock].equipped_count <
+                            g_equipment_inventory[stock].total_count;
             }
             /*
              * A successful match is reusable. Repeated target IDs never consume a free or
@@ -860,7 +850,7 @@ s32 army_org_calc_class_change_equipment_cost(s32 character_index, s32 class_ind
              * here.
              */
             if ((u8)available == 0) {
-                total += ITEM_VALUES[(u16)item][0];
+                total += D_8018C414[(u16)item][0];
             }
         }
     }
@@ -894,7 +884,7 @@ void army_org_init_class_change_motion(ArmyOrgMotion *motion, float degrees, flo
 /* The final double in the preview data scales the vertical displacement. */
 static inline double vertical_motion_scale(void)
 {
-    return *(const double *)((const u8 *)data_000dc600 + 0x28);
+    return D_801EFBC8;
 }
 
 /* Advance position and velocity by a 0.3 step and write integer offsets through x and y. */

@@ -1,6 +1,7 @@
 #ifndef OB64_GAME_LOADER_2447A0_SLOTS_H
 #define OB64_GAME_LOADER_2447A0_SLOTS_H
 
+#include "common/bcopy.h"
 #include "common/types.h"
 
 typedef struct {
@@ -22,7 +23,6 @@ typedef struct {
 
 extern Loader244Slot D_801D7EFC[20];
 extern Loader244Link D_801D867C[20];
-extern void memset_00023780(void *destination, s32 size);
 
 static inline Loader244Link *allocate_link(void)
 {
@@ -30,7 +30,7 @@ static inline Loader244Link *allocate_link(void)
     for (index = 0; index < 20; index++) {
         if (!D_801D867C[index].type) {
             Loader244Link *link = &D_801D867C[index];
-            memset_00023780(link, sizeof(*link));
+            bzero(link, sizeof(*link));
             return link;
         }
     }

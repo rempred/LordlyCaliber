@@ -27,7 +27,7 @@ typedef struct {
     s16 elapsed, duration, color[4], start_color[4], end_color[4];
 } Ribbon;
 typedef struct { s16 count[5]; } RibbonTipSizes;
-extern RibbonTipSizes D_801B4C78;
+extern const RibbonTipSizes D_801B4C78;
 
 void func_000ff018(float *x, float *y, s32 count, Ribbon *ribbon, s32 width, u8 allocate);
 void func_000ff894(Ribbon *ribbon, s32 buffer);

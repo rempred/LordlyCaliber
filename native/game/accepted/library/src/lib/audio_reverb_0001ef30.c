@@ -6,8 +6,8 @@ typedef unsigned char u8;
 #include "common/audio_filter.h"
 
 extern L4Synth *alGlobals;
-extern u32 osVirtualToPhysical(void *);
-extern void _init_lpfilter(L4Lowpass *);
+extern u32 os_virtual_to_physical(void *);
+extern void func_0001c9f0(L4Lowpass *);
 
 #define L4_SET_BUFFER(packet, in, out, length) { \
     L4Command *command = (packet); \
@@ -17,12 +17,12 @@ extern void _init_lpfilter(L4Lowpass *);
 #define L4_LOAD_BUFFER(packet, address) { \
     L4Command *command = (packet); \
     command->word0 = 0x04000000; \
-    command->word1 = osVirtualToPhysical(address); \
+    command->word1 = os_virtual_to_physical(address); \
 }
 #define L4_SAVE_BUFFER(packet, address) { \
     L4Command *command = (packet); \
     command->word0 = 0x06000000; \
-    command->word1 = osVirtualToPhysical(address); \
+    command->word1 = os_virtual_to_physical(address); \
 }
 #define L4_MIX_BUFFER(packet, gain, in, out) { \
     L4Command *command = (packet); \
@@ -136,7 +136,7 @@ int func_0001f2b8(L4Effect *effect, int selector, int *value)
     case 7:
         if (effect->delays[selector].lowpass) {
             effect->delays[selector].lowpass->cutoff = n;
-            _init_lpfilter(effect->delays[selector].lowpass);
+            func_0001c9f0(effect->delays[selector].lowpass);
         }
         break;
     }
@@ -169,7 +169,7 @@ L4Command *func_0001f4a8(L4Effect *effect, L4Delay *delay, int outputBuffer,
             L4Command *command = commands++;
             command->word0 = 0x05000000 | ((u8)delay->resample->first << 16)
                 | (u16)(int)(outputRatio * 32768.0f);
-            command->word1 = osVirtualToPhysical(delay->resample->state);
+            command->word1 = os_virtual_to_physical(delay->resample->state);
         }
         delay->resample->first = 0;
         delay->field18 += inputCount - count;
@@ -238,12 +238,12 @@ L4Command *func_0001f9a0(L4Lowpass *filter, int inputOffset, int count,
     {
         L4Command *command = commands++;
         command->word0 = 0x0B000020;
-        command->word1 = osVirtualToPhysical(filter->coefficients);
+        command->word1 = os_virtual_to_physical(filter->coefficients);
     }
     {
         L4Command *command = commands++;
         command->word0 = 0x0E000000 | ((u8)filter->first << 16) | (u16)filter->gain;
-        command->word1 = osVirtualToPhysical(filter->state);
+        command->word1 = os_virtual_to_physical(filter->state);
     }
     filter->first = 0;
     return commands;

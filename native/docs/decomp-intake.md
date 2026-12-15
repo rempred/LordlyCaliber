@@ -1,5 +1,21 @@
 # Using newly accepted Decomp C
 
+## Wave 7.1 verification (4a7b150a)
+
+All five catalogs use fingerprint `C2FCF979927F2754CA78F4912B31BA1580194827E8E18CF65E289E9E434A201D`.
+The 868 producers (844 KMC, 24 IDO) cover 4,792 pure C targets and 4,939 functions.
+The portable build compiles KMC sources and retains the IDO sources for inspection.
+The header review covered 122 changed headers, 37 added headers and eight changed included C fragments.
+KMC prototype checks caught calls that needed explicit declarations, including the day/night character initializer.
+Attack callbacks use the upstream prototypes so floating-point arguments keep their declared widths.
+
+| Input and check | Expected result | Observed |
+| --- | --- | --- |
+| Import whole rows and shared rows with named TU slices | Each claim matches one physical section. Unclaimed intervals remain available. | 491 whole rows and 31 slices in seven shared rows matched. Nine sibling intervals remained unclaimed. |
+| Recompile KMC data references, including omitted addends | Each relocation agrees with the assembler object and every linked block matches retail. | All 4,109 relocations matched, including 336 nonzero named addends omitted across eight TUs. All 5,593 KMC blocks matched retail. |
+| Run the retail and rebuilt actor pose interpreters with a distinct sound origin | Both pass all three coordinates from 0x80239240 to the projector. | Both passed the origin check and produced matching results for 2,275 programs and 54,600 invocations each. The projector and audio services were simulated. |
+| Extract sources from a clean US Rev 0 ROM | The portable CLI authenticates the complete library without a Decomp checkout. | 1,241 source and include files, 5,626 placed C parts, zero changed parts and 828 named archive members. |
+
 ## December 11 Super-Waves 16-21 and Semantic Naming Pass 2 intake (`565cdf82`)
 
 The editor and portable CLI use Decomp revision `565cdf82` (verified state `FF65E7D2`). The library retains **4,704 accepted targets** (`4,699` pure C and `5` hybrid C across `4,573` producer C files and `4,846` functions; `+421` targets since `c36988e8`) and `334` shared headers (`4,907` source and header files). The compiled ROM baseline authenticates `4,974` exact blocks (`4,742` code and `232` read-only data), and the effect preview baseline compiles `541` accepted owners (`550` blocks).

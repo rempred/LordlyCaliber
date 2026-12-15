@@ -9,54 +9,145 @@
  * scale after these helpers return. None of these calculations writes back a stat.
  */
 #include "game/character_equipment.h"
+#include "game/equipment_data.h"
+#include "game/ovl09_equipment_labels.h"
 #include "game/character_record.h"
 #include "game/combat_draw_commands.h"
 #include "game/icon_coordinate.h"
 #include "game/ovl09_draw.h"
-/* Keep the unused scenario views separate from the character and display records. */
-#define g_player_character_records D_80193BC0
-#include "game/scenario_item_views.h"
-#undef g_player_character_records
+#include "game/ovl09_stat_tables.h"
 
-typedef struct {
-    u16 w;
-    u16 h;
-    s16 s;
-    s16 t;
-} Icon151;
-
-typedef struct {
-    s32 cms;
-    s32 cmt;
-    s32 masks;
-    s32 maskt;
-} TexMode151;
+typedef union {
+    u16 entries[157];
+    struct { u16 maximum; s16 values[156]; } pool;
+} ScenarioPoolView;
+extern ScenarioPoolView D_80190F82;
 
 typedef float f32;
 
-typedef struct {
-    f32 v[3];
-} Mult151;
+/* Equipment categories, item targets, conditions and formations. Keep the embedded text controls. */
+static const char s_label_2E50[8] = "Sword";
+static const char s_label_2E58[12] = "Greatsword";
+static const char s_label_2E64[16] = "Thrusting Sword";
+static const char s_label_2E74[24] = "\0161-Handed\020cAxe/Hammer\017";
+static const char s_label_2E8C[24] = "\0162-Handed\020cAxe/Hammer\017";
+static const char s_label_2EA4[12] = "Short Spear";
+static const char s_label_2EB0[8] = "Spear";
+static const char s_label_2EB8[8] = "Whip";
+static const char s_label_2EC0[8] = "Claw";
+static const char s_label_2EC8[4] = "Bow";
+static const char s_label_2ECC[8] = "Mace";
+static const char s_label_2ED4[8] = "Staff";
+static const char s_label_2EDC[8] = "Doll";
+static const char s_label_2EE4[16] = "Small Shield";
+static const char s_label_2EF4[8] = "Shield";
+static const char s_label_2EFC[12] = "Light Armor";
+static const char s_label_2F08[8] = "Armor";
+static const char s_label_2F10[16] = "Full Body Armor";
+static const char s_label_2F20[8] = "Robe";
+static const char s_label_2F28[8] = "Garment";
+static const char s_label_2F30[8] = "Helm";
+static const char s_label_2F38[12] = "Headgear";
+static const char s_label_2F44[12] = "Spellbook";
+static const char s_label_2F50[4] = "Fan";
+static const char s_label_2F54[12] = "Accessory";
+static const char s_label_2F60[12] = "Expendable:";
+static const char s_label_2F6C[12] = "Valuable:";
+static const char s_label_2F78[12] = "Curative";
+static const char s_label_2F84[12] = "Supplement";
+static const char s_label_2F90[8] = "Other";
+static const char s_label_2F98[12] = "Portable";
+static const char s_label_2FA4[12] = "Treasure";
+static const char s_label_2FB0[4] = "-";
+static const char s_label_2FB4[12] = "Character";
+static const char s_label_2FC0[8] = "Unit";
+static const char s_label_2FC8[12] = "Enemy Unit";
+static const char s_label_2FD4[8] = "Sleep";
+static const char s_label_2FDC[12] = "Paralyze";
+static const char s_label_2FE8[8] = "Petrify";
+static const char s_label_2FF0[12] = "Mobile Wall";
+static const char s_label_2FFC[12] = "Right Ahead";
+static const char s_label_3008[12] = "Left Ahead";
+static const char s_label_3014[12] = "Grand Arrow";
+static const char s_label_3020[12] = "Wedge Shift";
+static const char s_label_302C[12] = "Dual Wedge";
+static const char s_label_3038[16] = "Funnel Shift";
+static const char s_label_3048[12] = "Wing Shift";
+
+/* The class default readers use one based slot numbers. */
+u8 class_get_front_row_attack_id(int primary_class, int secondary_class);
+u8 class_get_middle_row_attack_id(int primary_class, int secondary_class);
+u8 class_get_rear_row_attack_id(int primary_class, int secondary_class);
+typedef u8 (*RowAttackReader)(int, int);
+
+const EquipmentStatAdjustment D_80213054[6] = {
+    equipment_get_strength_bonus,
+    equipment_get_vitality_bonus,
+    equipment_get_intelligence_bonus,
+    equipment_get_mentality_bonus,
+    equipment_get_agility_bonus,
+    equipment_get_dexterity_bonus,
+};
+static const EquipmentSelector s_defaultEquipment[4] = {
+    class_get_default_equipment_slot_0,
+    class_get_default_equipment_slot_1,
+    class_get_default_equipment_slot_2,
+    class_get_default_equipment_slot_3,
+};
+static const RowAttackReader s_rowAttacks[3] = {
+    class_get_front_row_attack_id,
+    class_get_middle_row_attack_id,
+    class_get_rear_row_attack_id,
+};
+static const AlternateEquipmentStatAdjustment D_80213088[6] = {
+    equipment_get_physical_resistance_bonus,
+    equipment_get_air_resistance_bonus,
+    equipment_get_fire_resistance_bonus,
+    equipment_get_earth_resistance_bonus,
+    equipment_get_water_resistance_bonus,
+    equipment_get_virtue_resistance_bonus,
+};
+const StageEquipmentLabels D_802130A0 = {
+    equipment_get_bane_resistance_bonus,
+    {
+        s_label_2E50, s_label_2E58, s_label_2E64, s_label_2E74,
+        s_label_2E8C, s_label_2EA4, s_label_2EB0, s_label_2EB8,
+        s_label_2EC0, s_label_2EC8, s_label_2ECC, s_label_2ED4,
+        s_label_2EDC, s_label_2EE4, s_label_2EF4, s_label_2EFC,
+        s_label_2F08, s_label_2F10, s_label_2F20, s_label_2F28,
+        s_label_2F30, s_label_2F38, s_label_2F44, s_label_2F50,
+        s_label_2F54,
+    },
+};
+const char *const D_80213108[5] = {
+    s_label_2F60, s_label_2F60, s_label_2F60, s_label_2F6C,
+    s_label_2F6C,
+};
+const char *const D_8021311C[5] = {
+    s_label_2F78, s_label_2F84, s_label_2F90, s_label_2F98,
+    s_label_2FA4,
+};
+const char *const D_80213130[4] = { s_label_2FB0, s_label_2FB4, s_label_2FC0, s_label_2FC8 };
+const char *const D_80213140[7] = {
+    s_ovl09EmptyLabel, s_label_2FD4, s_label_2FDC, s_label_2FE8,
+    s_ovl09EmptyLabel, s_ovl09EmptyLabel, s_ovl09EmptyLabel,
+};
+const char *const D_8021315C[9] = {
+    s_ovl09EmptyLabel, s_label_2FF0, s_label_2FFC, s_label_3008,
+    s_label_3014, s_label_3020, s_label_302C, s_label_3038,
+    s_label_3048,
+};
 
 extern CombatDrawCommand *gTitleCardDisplayListCursor;
-extern Icon151 D_80213180[];
-extern TexMode151 D_80213588[];
 extern u16 g_player_soldier_hp_table[];
-extern AlternateEquipmentStatAdjustment D_80213088;
-extern s8 (*D_80213054[])(u16 v);
-extern CharacterRecord56 D_80193BC0_copy[];
-extern CharacterRecord D_80195560_copy[];
-extern u16 (*D_80213068[])(u8 cls, u8 base);
-extern Mult151 D_80214CC4;
-extern Mult151 D_80214CD0;
 extern u8 *D_801F0B90;
 extern u8 D_80210258[];
 extern u8 D_80213648[];
 
-u8 D_8016D3A4(s32 primary_class_id, s32 secondary_class_id);
-u8 D_8016D3F8(s32 primary_class_id, s32 secondary_class_id);
-unsigned char D_8016D2FC(int, int);
-unsigned char D_8016D350(int, int);
+u8 class_get_physical_defense_coefficient(s32 primary_class_id, s32 secondary_class_id);
+u8 class_get_magic_defense_coefficient(s32 primary_class_id, s32 secondary_class_id);
+unsigned char class_get_physical_attack_coefficient(int, int);
+unsigned char class_get_magic_attack_coefficient(int, int);
 
 s16 stage_map_sum_equipment_stat_bonus(s32 side, s32 idx, s32 k);
 void stage_map_get_character_class_ids(u8 table_mode, u8 character_index, u8 *cls, u8 *secondary_class_out);
@@ -194,7 +285,7 @@ static inline s16 equipment_class_adjustment(u8 record_pool, u8 member_index)
 
     stage_map_get_character_class_ids(record_pool, member_index, &primary_class, &secondary_class);
     for (slot = 1; slot < 5; slot++) {
-        adjustment += D_80213088(stage_map_get_effective_equipment(record_pool, member_index, slot));
+        adjustment += D_80213088[0](stage_map_get_effective_equipment(record_pool, member_index, slot));
     }
     return adjustment;
 }
@@ -226,7 +317,7 @@ u16 stage_map_calc_preview_physical_defense(u8 record_pool, s32 member_index)
     secondary_class = record->secondary_class_id;
     vitality = record->vitality + stage_map_sum_equipment_stat_bonus(record_pool, index, 1);
     strength = record->strength + stage_map_sum_equipment_stat_bonus(record_pool, index, 0);
-    class_coefficient = D_8016D3A4(primary_class, secondary_class);
+    class_coefficient = class_get_physical_defense_coefficient(primary_class, secondary_class);
     equipment_adjustment = equipment_class_adjustment(record_pool, index);
 
     /* VIT adds one base multiple per 25 points and STR per 100. The factors multiply. */
@@ -268,7 +359,7 @@ u16 stage_map_calc_preview_magic_defense(u8 record_pool, s32 member_index)
     secondary_class = record->secondary_class_id;
     mentality = record->mentality + stage_map_sum_equipment_stat_bonus(record_pool, index, 3);
     intelligence = record->intelligence + stage_map_sum_equipment_stat_bonus(record_pool, index, 2);
-    class_coefficient = D_8016D3F8(primary_class, secondary_class);
+    class_coefficient = class_get_magic_defense_coefficient(primary_class, secondary_class);
     equipment_adjustment = equipment_class_adjustment(record_pool, index);
 
     value = class_coefficient / 20.0f * (mentality + 25.0f) / 25.0f
@@ -308,11 +399,11 @@ void stage_map_get_character_class_ids(u8 table_mode, u8 character_index, u8 *pr
   }
   if (!table_mode)
   {
-    character = &D_80193BC0_copy[character_index].record;
+    character = &g_player_character_records[character_index].record;
   }
   else
   {
-    character = &D_80195560_copy[character_index];
+    character = &g_scenario_character_records[character_index];
   }
   *primary_class_out = character->primary_class_id;
   *secondary_class_out = character->secondary_class_id;
@@ -325,9 +416,9 @@ u16 stage_map_get_effective_equipment(u8 table_mode, u8 character_index, u8 equi
     u8 cls;
     u8 secondary_class_id;
     if (table_mode == 0) {
-        character = &D_80193BC0_copy[character_index].record;
+        character = &g_player_character_records[character_index].record;
     } else {
-        character = &D_80195560_copy[character_index];
+        character = &g_scenario_character_records[character_index];
     }
     cls = character->primary_class_id;
     secondary_class_id = character->secondary_class_id;
@@ -353,7 +444,7 @@ u16 stage_map_get_effective_equipment(u8 table_mode, u8 character_index, u8 equi
      * An empty valid slot inherits the class pair default for that same one based selector.
      */
     if (equipment_id == 0 && (equipment_slot != 0 & equipment_slot < 5)) {
-        equipment_id = D_80213068[equipment_slot](cls, secondary_class_id);
+        equipment_id = s_defaultEquipment[equipment_slot - 1](cls, secondary_class_id);
     }
     return equipment_id;
 }
@@ -372,12 +463,12 @@ s16 stage_map_sum_class_equipment_stat_bonus(u8 side, u8 member_index, u8 stat_i
 static u16 func_00152E8C(u8 table_mode, u8 character_index, u8 selector) {
     CharacterRecord *character;
     if (table_mode == 0) {
-        character = &D_80193BC0_copy[character_index].record;
+        character = &g_player_character_records[character_index].record;
     } else {
-        character = &D_80195560_copy[character_index];
+        character = &g_scenario_character_records[character_index];
     }
     /* The caller supplies a valid slot from 1 through 4 and a valid member in this pool. */
-    return D_80213068[selector](character->primary_class_id, character->secondary_class_id);
+    return s_defaultEquipment[selector - 1](character->primary_class_id, character->secondary_class_id);
 }
 
 /* Read an equipment slot directly from the persistent character. */
@@ -385,9 +476,9 @@ u16 stage_map_get_stored_equipment(u8 table_mode, u8 character_index, u8 equipme
     CharacterRecord *character;
     u16 equipment_id;
     if (table_mode == 0) {
-        character = &D_80193BC0_copy[character_index].record;
+        character = &g_player_character_records[character_index].record;
     } else {
-        character = &D_80195560_copy[character_index];
+        character = &g_scenario_character_records[character_index];
     }
     /* An empty slot and an invalid selector both yield zero here, with no class lookup. */
     equipment_id = 0;
@@ -438,9 +529,9 @@ u16 stage_map_calc_preview_dexterity_attack_power(u8 side, u8 member, u8 kind) {
     u16 result;
     index = member < PLAYER_CHARACTER_TABLE_COUNT ? member : 0;
     if (side == 0) {
-        character = &D_80193BC0_copy[index].record;
+        character = &g_player_character_records[index].record;
     } else {
-        character = &D_80195560_copy[index];
+        character = &g_scenario_character_records[index];
     }
     primary_class = character->primary_class_id;
     secondary_class = character->secondary_class_id;
@@ -452,7 +543,7 @@ u16 stage_map_calc_preview_dexterity_attack_power(u8 side, u8 member, u8 kind) {
      * Add bonus 0 to the class term. Assigning to result drops the fraction before row
      * scaling.
      */
-    result = (D_8016D2FC(primary_class, secondary_class) + bonus) / 20.0f
+    result = (class_get_physical_attack_coefficient(primary_class, secondary_class) + bonus) / 20.0f
         * (dex + 50.0f) / 50.0f * (vit + 100.0f) / 100.0f;
     return result * multipliers.v[kind];
 }
@@ -473,9 +564,9 @@ u16 stage_map_calc_preview_physical_attack_power(u8 side, u8 member, u8 kind) {
     u16 result;
     index = member < PLAYER_CHARACTER_TABLE_COUNT ? member : 0;
     if (side == 0) {
-        character = &D_80193BC0_copy[index].record;
+        character = &g_player_character_records[index].record;
     } else {
-        character = &D_80195560_copy[index];
+        character = &g_scenario_character_records[index];
     }
     primary_class = character->primary_class_id;
     secondary_class = character->secondary_class_id;
@@ -486,7 +577,7 @@ u16 stage_map_calc_preview_physical_attack_power(u8 side, u8 member, u8 kind) {
      * The strength bonus modifies the class term. The raw STR factor gains one multiple per
      * 50.
      */
-    result = (D_8016D2FC(primary_class, secondary_class) + bonus) / 20.0f
+    result = (class_get_physical_attack_coefficient(primary_class, secondary_class) + bonus) / 20.0f
         * (str + 50.0f) / 50.0f * (dex + 100.0f) / 100.0f;
     /* Row scaling acts on a u16 intermediate and the return converts to u16 again. */
     return result * multipliers.v[kind];
@@ -508,9 +599,9 @@ u16 stage_map_calc_preview_magic_attack_power(u8 side, u8 member, u8 kind) {
     u16 result;
     index = member < PLAYER_CHARACTER_TABLE_COUNT ? member : 0;
     if (side == 0) {
-        character = &D_80193BC0_copy[index].record;
+        character = &g_player_character_records[index].record;
     } else {
-        character = &D_80195560_copy[index];
+        character = &g_scenario_character_records[index];
     }
     primary_class = character->primary_class_id;
     secondary_class = character->secondary_class_id;
@@ -518,7 +609,7 @@ u16 stage_map_calc_preview_magic_attack_power(u8 side, u8 member, u8 kind) {
     men = character->mentality + equipment_stat_bonus(side, index, 3);
     bonus = equipment_stat_bonus(side, index, 2);
     /* Bonus 2 augments the class term, bonus 3 augments MEN, and INT stays unadjusted. */
-    result = (D_8016D350(primary_class, secondary_class) + bonus) / 20.0f
+    result = (class_get_magic_attack_coefficient(primary_class, secondary_class) + bonus) / 20.0f
         * (intl + 50.0f) / 50.0f * (men + 100.0f) / 100.0f;
     /* As in the physical paths, kind indexes the table directly after truncation. */
     return result * multipliers.v[kind];

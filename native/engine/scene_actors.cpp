@@ -857,7 +857,7 @@ void SceneActors::loadPathCatalog(int resourceIndex) {
     coords.reserve(coordCount);
     for (int i = 0; i < coordCount; ++i) {
         const qint32 raw = qint32(u32(decoded, (dataOffset + i) * 4));
-        // Exact func_002a3bc0.c:26 conversion: float(raw / 1000) + 0.01 (double).
+        // cutscene_actor_set_sampled_path.c adds the double 0.01 after integer division and conversion to float.
         coords.append(float(double(float(raw / 1000)) + 0.01));
     }
     pathCatalogEntries_ = std::move(entries);

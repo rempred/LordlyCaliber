@@ -9,6 +9,8 @@
  * authorizes a swap.
  */
 
+#include "common/bcopy.h"
+#include "game/class_sprite_table.h"
 #include "common/types.h"
 #include "game/boot_command_stream.h"
 #include "game/dialog134.h"
@@ -51,18 +53,20 @@ static u8 D_80219610;
 static u8 *D_80219614;
 static u8 D_80219618;
 static u8 D_80219619[5];
-extern u8 **D_801ED5C0;
-extern u8 D_80193BC0_copy[][56];
-extern CombatDrawCommand D_801EB1D0[];
-extern SlotPosition D_80219560[5];
+extern struct SquadScreenState *D_801ED5C0;
+#include "game/stage_map_tile_setup.h"
+u8 D_80219550 = 0;
+u16 D_80219554[6] = { 0x100, 0x200, 0x600, 0, 0, 0 };
+static SlotPosition D_80219560[5] = {
+    { 0, 0 }, { 4, 30 }, { 42, 18 }, { 31, 57 }, { 69, 45 },
+};
 extern u8 D_80187C59[][72];
-extern u8 D_8018ECE4[][6];
 extern u8 D_80213648[];
 extern u8 D_801F3A10[];
 extern u8 D_801F39B0[];
-extern u8 D_80212768[];
-extern u8 D_80212518[];
-extern u8 D_80212410[];
+extern const u16 D_80212768[];
+extern const u16 D_80212518[];
+extern const u8 D_80212410[];
 extern s32 D_801F0DE0;
 extern u8 D_801F0FDF;
 extern u8 D_801F0FE0;
@@ -71,17 +75,12 @@ extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 extern u16 *D_801F0CA0;
 
-void memset_00023780(void *buffer, s32 bytes);
-void D_8017C384(struct Panel *);
-void func_00052284(Panel *panel);
+void func_00052284(struct Panel *);
 void func_0015DF10(u32 value);
-void *D_8016B070(u8 strategy);
+void *func_00040F70(u8 strategy);
 void stage_map_load_palette_256(u32 palette);
 s32 class_get_icon_index(s32 primary, s32 secondary);
-void bzero(void *memory, unsigned int bytes);
-s32 D_801DADF0(void *u);
-struct Panel *D_8017F36C(unsigned short id);
-void D_8020CDA0(s32 se);
+s32 map_unit_get_command_menu_mode(void *u);
 
 static void func_001A61FC(void);
 static void func_001A6270(void);
@@ -100,7 +99,7 @@ void func_001A59F0(void)
     s32 frame_space[4];
     s32 slot;
     D_8021964C = func_0012E968(g_map_unit_ptrs[D_801F3658]);
-    memset_00023780(D_80219670, 5);
+    bzero(D_80219670, 5);
     slot = 0;
     while (1) {
         D_80219670[slot] = D_801969BA[D_8021964C][slot];
@@ -139,10 +138,10 @@ void scenario_close_legion_slot_panels(void)
 {
     s32 pad[4];
     if (D_80219678[0] != ((void *)0)) {
-        D_8017C384(D_80219678[0]);
+        func_00052284(D_80219678[0]);
     }
     if (D_80219630 != -1) {
-        D_8017C384(D_8021967C);
+        func_00052284(D_8021967C);
     }
     D_8021966C = 0;
     D_80210219 = 0x11;
@@ -342,7 +341,7 @@ static void func_001A61FC(void)
 {
     Panel **p = &D_80219678[0];
     if (*p == ((void *)0)) {
-        *p = D_8017BFB0(0, 0, scenario_draw_legion_slot_panel, 0x18, 0x18, 0x1C, 0x1C, 0x18, 0x18, 0x91, 0x4A);
+        *p = func_00051eb0(0, 0, scenario_draw_legion_slot_panel, 0x18, 0x18, 0x1C, 0x1C, 0x18, 0x18, 0x91, 0x4A);
     }
 }
 
@@ -351,7 +350,7 @@ static void func_001A6270(void)
 {
     if (D_80219630 == -1) {
         D_80219630 = D_80219660;
-        D_80219678[1] = D_8017BFB0(0, 0, scenario_draw_legion_slot_panel, 0x124, 0x18, 0x128, 0x1C, 0xAF, 0x18, 0x128, 0x4A);
+        D_80219678[1] = func_00051eb0(0, 0, scenario_draw_legion_slot_panel, 0x124, 0x18, 0x128, 0x1C, 0xAF, 0x18, 0x128, 0x4A);
     }
 }
 
@@ -412,17 +411,17 @@ void scenario_draw_legion_slot_panel(Panel *panel, s32 page)
          * The high nibble supplies the column in steps of three pixels. The low nibble
          * supplies the row offset.
          */
-        pos = D_80210217[g_legion_records[D_8021964C].formation][slot];
+        pos = D_8021021C[g_legion_records[D_8021964C].formation - 1][slot];
         col = (pos >> 4) * 3 + 68;
         row = (pos & 15) + 2;
         stage_map_draw_icon(x + col, y + row, 0x36);
-        func_0004ef34(D_8016B070(g_squad_records[squad].field_17), x + 28, y + 32);
-        func_0004ef34(D_80193BC0_copy[g_squad_records[squad].members[0]], x + 28, y + 16);
+        func_0004ef34(func_00040F70(g_squad_records[squad].field_17), x + 28, y + 32);
+        func_0004ef34(g_player_character_records[g_squad_records[squad].members[0]].name, x + 28, y + 16);
     } else {
         DRAW_EMPTY_PANEL(panel, page, x, y);
     }
     g_display_list_cursor->first = 0xDE000000;
-    g_display_list_cursor->second = (u32)D_801EB1D0;
+    g_display_list_cursor->second = (u32)&D_801EB1D0;
     g_display_list_cursor++;
     /*
      * Only the second panel draws arrows. Repeat the occupancy and column checks here
@@ -489,7 +488,7 @@ void scenario_draw_legion_slot_order(void)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
 
-    LOAD_TILE(D_801ED5C0[0x94 / 4], 0x07000000, 0, 0x073FF400, 0xF5400400, 0x0007C1FC);
+    LOAD_TILE(((u8 **)D_801ED5C0)[0x94 / 4], 0x07000000, 0, 0x073FF400, 0xF5400400, 0x0007C1FC);
     for (slot = 0; slot < 5; slot++) {
         /* A marked slot keeps its special palette even under the cursor. */
         if (D_80219664 != -1 && D_80219619[slot])
@@ -500,7 +499,7 @@ void scenario_draw_legion_slot_order(void)
             stage_map_load_palette_16((u32)D_801F39B0);
         stage_map_draw_icon(left + D_80219560[slot].x + 1, top + D_80219560[slot].y + 1, 0x5C);
     }
-    images = D_801ED5C0;
+    images = ((u8 **)D_801ED5C0);
     for (slot = 0; slot < 5; slot++) {
         u8 *row = D_801969BA[D_8021964C];
         s32 squad = row[slot];
@@ -532,7 +531,7 @@ void scenario_draw_legion_slot_order(void)
         else
             primary = sheet_class;
         sheet_class = primary;
-        sheet = (D_8018ECE4[sheet_class][0] & 0x80) ? images[2] : images[0];
+        sheet = (g_class_sprite_table[sheet_class].flags & 0x80) ? images[2] : images[0];
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         stage_map_load_palette_256((u32)(sheet + 512));
         LOAD_TILE(sheet + (sprite * 384 + 1024), 0x07080200, 0x80200, 0x070BF400, 0xF5480400, 0x3C05C);
@@ -566,7 +565,7 @@ void scenario_draw_legion_slot_order(void)
     COMBAT_DRAW_PAIR(0xE3000C00, 0);
     /* The low nibble tracks displacement from 0 to 5. Bit 7 reverses the step. */
     bounce = D_80219618 & 15;
-    stage_map_load_icon_texture(D_80212518, D_80212410, 16, 32, 2);
+    stage_map_load_icon_texture((void *)D_80212518, (void *)D_80212410, 16, 32, 2);
     stage_map_draw_icon(x, y + bounce, 0x3F);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     if (D_80219618 & 0x80) {
@@ -624,18 +623,18 @@ void scenario_handle_legion_slot_input(void)
     s32 slot;
     s32 previous_slot;
     if (D_8021966C == -100) {
-        D_801F0FE1 = D_801DADF0(g_map_unit_ptrs[(D_801F0DE0 = 4, D_801F3658)]);
+        D_801F0FE1 = map_unit_get_command_menu_mode(g_map_unit_ptrs[(D_801F0DE0 = 4, D_801F3658)]);
         D_801F0FDF = 3;
         D_801F0FE0 = 1;
         return;
     }
-    if ((*D_800C4BDC & D_801F0CA0[3]) && D_8017F36C(0x300) == 0 && D_80219648 == 0xFF) {
-        D_8017EF24(0x31012, 0x200, 0x98, 0x70, 0xA8, 0x80, 0x18, 0x64, 0x128, 0x8C);
-        D_8020CDA0(0x10);
+    if ((*D_800C4BDC & D_801F0CA0[3]) && func_0005526c(0x300) == 0 && D_80219648 == 0xFF) {
+        func_00054e24(0x31012, 0x200, 0x98, 0x70, 0xA8, 0x80, 0x18, 0x64, 0x128, 0x8C);
+        func_0015DF10(0x10);
         return;
     }
     /* Panel 0x300 suspends the editor update as well as ordinary input. */
-    if (D_8017F36C(0x300) != 0) {
+    if (func_0005526c(0x300) != 0) {
         return;
     }
     slot = D_8021965D;
@@ -686,7 +685,7 @@ void scenario_handle_legion_slot_input(void)
             D_8021966C = -1;
         }
         if (slot != previous_slot) {
-            D_8020CDA0(2);
+            func_0015DF10(2);
         }
         {
             u8 *row = D_801969BA[D_8021964C];

@@ -138,7 +138,7 @@ QMap<QString, quint32> attackSymbols(const QJsonObject &catalog,
 }
 
 QMap<QString, QByteArray> attackHeaders() {
-    auto headers = gameHeaders({"common/types.h", "common/bcopy.h", "game/battle_scene.h",
+    auto headers = gameHeaders({"common/types.h", "common/bcopy.h", "game/army_records.h", "game/battle_scene.h",
         "game/battle_roster_record.h", "game/battle_roster_types.h", "game/battle_predicates.h",
         "game/battle_record_flag.h", "game/battle_clash.h", "game/battle_child_sprite.h",
         "game/battle_callbacks.h", "game/battle_position_lookup.h", "game/battle_art_lookup.h",

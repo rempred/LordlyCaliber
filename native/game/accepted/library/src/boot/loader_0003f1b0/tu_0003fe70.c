@@ -162,7 +162,7 @@ void func_000401b4(void)
     sound_action_count |= 0x80000000;
 }
 
-static void func_000404AC(void)
+void func_000404AC(void)
 {
     u32 action;
 

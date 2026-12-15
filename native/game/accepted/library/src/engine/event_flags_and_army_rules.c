@@ -2,7 +2,7 @@
  * Campaign rules shared by story events and army management
  *
  * g_chaos_frame holds the current byte value. Event tests read packed bits at
- * 0x80193686 and dated events use six byte rows in D_80197810. Scenario cleanup
+ * g_event_flags and dated events use six byte rows in D_80197810. Scenario cleanup
  * touches separate character, soldier, squad and legion arrays.
  *
  * Change the bounds in chaos_frame_adjust for signed adjustments. The calendar
@@ -108,7 +108,7 @@ int event_flag_test(s16 flag)
 
     /* The remainder after whole bytes gives the shift within g_event_flags. */
     byte_index = magnitude / 8;
-    if ((((const u8 *)0x80193686)[byte_index] >> (magnitude - byte_index * 8)) & 1) {
+    if ((g_event_flags[byte_index] >> (magnitude - byte_index * 8)) & 1) {
         result = 1 - was_negative;
     } else {
         result = was_negative;

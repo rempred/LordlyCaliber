@@ -10,6 +10,7 @@
  * separate range test in map_unit_avoidance_and_idle_pursuit.c.
  */
 
+#include "common/bcopy.h"
 #include "common/syncprintf.h"
 #include "common/types.h"
 #include "game/boot_command_stream.h"
@@ -38,9 +39,9 @@ typedef struct RuntimeUnit RuntimeUnit;
 extern u8 D_800E7AC5;
 extern u8 D_8018F481;
 extern u8 D_801F1038;
-extern u8 D_801E7E15[];
+#include "game/stage_map_parameters.h"
 extern u8 D_80196A38[];
-extern u8 D_801EE7D0[];
+static const u8 D_801EE7D0[32];
 extern s32 D_801F1070;
 static const double D_801EE7F0;
 /* Selector byte at +0x33 and four-byte pointer entries share this bank.
@@ -51,9 +52,8 @@ extern u16 D_801F36D8[];
 extern char *strncpy(char *, const char *, u32);
 extern void *resource_alloc(u32);
 extern void *resource_free(void *);
-extern void memset_00023780(void *, s32);
 extern s32 func_0005c110(s32);
-extern s32 func_0016C454(void);
+extern s32 stage_is_id_3f_to_42(void);
 extern void func_001070F4(RuntimeUnit *unit);
 
 #define SITE_AT(offset) ((SiteEntry *)((u32)D_801951B0 + (offset)))
@@ -120,10 +120,10 @@ void stage_site_load_records_or_refresh_occupants(s32 refresh)
 
     if (!refresh) {
         /*
-         * The first byte of each 12 byte stage row selects a descriptor. Selector zero
+         * The stage row selects a site descriptor. Selector zero
          * supplies the common bank of 28 byte records.
          */
-        special = D_801E7E15[D_8018F481 * 12];
+        special = D_801E7E10[D_8018F481].site_descriptor;
         descriptor_resource = boot_command_stream_dispatch(0x021AF9F8, 2, -3, special);
         index = 0;
         destination = (u8 *)D_801951B0;
@@ -201,8 +201,8 @@ record_loop:
             } while (0);
         }
         boot_command_stream_resource_node_dispatch(0x021AF9F8, 2, -17);
-        if (func_0016C454()) {
-            memset_00023780(D_80196A38, 32);
+        if (stage_is_id_3f_to_42()) {
+            bzero(D_80196A38, 32);
         }
     } else {
         index = 0;
@@ -483,4 +483,32 @@ void map_unit_acquire_pursuit_target(RuntimeUnit *record)
 }
 
 /* Define these after use so KMC loads the named constants directly. */
+const double D_801EE780 = 6.283185307179586;
+const double D_801EE788 = 0.25;
+const double D_801EE790 = 0.75;
+const double D_801EE798 = 0.5;
+const double D_801EE7A0 = 1.0;
+const double D_801EE7A8 = 0.5;
+const double D_801EE7B0 = 0.25;
+const double D_801EE7B8 = 0.75;
+const double D_801EE7C0 = 0.5;
+const double D_801EE7C8 = 1.0;
+static const u8 D_801EE7D0[32] = "MEM Error2. (UpdataKyotenData)\n";
 static const double D_801EE7F0 = 0.01;
+static const u32 s_padding_801EE7F8[2] = { 0 };
+const double D_801EE800 = 0.5;
+const double D_801EE808 = 0.5;
+const double D_801EE810 = 6.283185307179586;
+const double D_801EE818 = 0.5;
+const double D_801EE820 = 3.141592653589793;
+static const u32 s_padding_801EE828[2] = { 0 };
+const double D_801EE830 = 3.141592653589793;
+const double D_801EE838 = 6.283185307179586;
+const double D_801EE840 = 1.0;
+const double D_801EE848 = 0.5;
+const double D_801EE850 = 3.141592653589793;
+const double D_801EE858 = 3.141592653589793;
+const double D_801EE860 = 3.141592653589793;
+const double D_801EE868 = 6.283185307179586;
+const double D_801EE870 = 1.0;
+static const u32 s_padding_801EE878[2] = { 0 };

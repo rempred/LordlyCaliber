@@ -13,31 +13,40 @@
 #include "common/types.h"
 #include "game/chapter_card.h"
 #include "game/combat_draw_commands.h"
+#include "game/cutscene_panel_labels.h"
 #include "game/cutscene_panels.h"
 #include "game/ovl14_names.h"
 #include "game/scenario_loader_draw.h"
 
+const u8 D_8023E0DC[12] = "0123456789";
+static const u32 s_digit_padding[2] = { 0 };
+
+static const char *const D_8023E0F0[16] = {
+    D_8023E3A0.kingdom_of_palatinus, D_8023E3A0.central_division,
+    D_8023E3A0.western_division, D_8023E3A0.eastern_division,
+    D_8023E3A0.southern_division, D_8023E3A0.eastern_orthodox_church,
+    D_8023E3A0.revolutionary_army, D_8023E3A0.holy_lodis_empire,
+    D_8023E3A0.caliginous_order, D_8023E3A0.pope,
+    D_8023E3A0.king, D_8023E3A0.progenitor,
+    D_8023E3A0.heir, D_8023E3A0.second_prince,
+    D_8023E3A0.empty, D_8023E3A0.rebel,
+};
+
 static const u8 rodata_0029a070[16] = "Saldian\0Virago";
-extern s8 *D_8023E0F0[];
 
 void *cutscene_find_character_by_class(s32);
 void *resource_alloc(u32 bytes);
-void bzero(void *dst, s32 bytes);
 void cutscene_panel_format_play_time(void *content);
-void D_8017C4B4(int);
-void D_801793AC(u8 *text, s32 x, s32 y);
-PanelContent *cutscene_panel_format_group_year(PanelContent *, s32);
-void D_8017CBE8(Panel *, PanelContent *);
-PanelContent *cutscene_panel_format_event_date(PanelContent *, int);
 void func_0004f2ac(u8 *text, s32 x, s32 y);
+PanelContent *cutscene_panel_format_group_year(PanelContent *, s32);
+void func_00052ae8(Panel *, PanelContent *);
+PanelContent *cutscene_panel_format_event_date(PanelContent *, int);
 void panel_draw_selection_cursor(s32 x, s32 y);
 int event_flag_test(s16 flag);
 void cutscene_panel_draw_focused_subject_sprite(s16 x, s16 y, u8 a);
 void cutscene_panel_draw_three_part_background(u8, s32, s32, s32, s32);
 u8 func_00042c30(void);
-void func_00052ae8(Panel *, PanelContent *);
 void cutscene_panel_draw_class_sprite(Panel *);
-u8 D_8016CD30(void);
 
 /* === Subject names and label rows === */
 
@@ -141,8 +150,8 @@ void cutscene_panel_draw_play_time(Panel *panel, s32 index)
 {
     if (PANEL_ALPHA(panel, index) != 0) {
         cutscene_panel_format_play_time(panel->content);
-        D_8017C4B4(PANEL_ALPHA(panel, index));
-        D_801793AC(panel->content->rows[0], panel->field2C + 4, panel->field30 + 4);
+        func_000523b4(PANEL_ALPHA(panel, index));
+        func_0004f2ac(panel->content->rows[0], panel->field2C + 4, panel->field30 + 4);
         cutscene_panel_draw_header_strip(1, panel);
     }
 }
@@ -153,9 +162,9 @@ void cutscene_panel_draw_group_year(Panel *panel, s32 index)
     if (PANEL_ALPHA(panel, index) != 0) {
         PanelContent *content = panel->content;
         cutscene_panel_format_group_year(content, g_cutscene_panel_params->field1A);
-        D_8017C4B4(PANEL_ALPHA(panel, index));
-        D_801793AC(panel->content->rows[0], panel->field2C + 4, panel->field30 + 4);
-        D_8017CBE8(panel, content);
+        func_000523b4(PANEL_ALPHA(panel, index));
+        func_0004f2ac(panel->content->rows[0], panel->field2C + 4, panel->field30 + 4);
+        func_00052ae8(panel, content);
     }
 }
 
@@ -165,9 +174,9 @@ void cutscene_panel_draw_event_date(Panel *panel, s32 index)
     if (PANEL_ALPHA(panel, index) != 0) {
         PanelContent *content = panel->content;
         cutscene_panel_format_event_date(content, g_cutscene_panel_params->field1C);
-        D_8017C4B4(PANEL_ALPHA(panel, index));
-        D_801793AC(panel->content->rows[0], panel->field2C + 4, panel->field30 + 4);
-        D_8017CBE8(panel, content);
+        func_000523b4(PANEL_ALPHA(panel, index));
+        func_0004f2ac(panel->content->rows[0], panel->field2C + 4, panel->field30 + 4);
+        func_00052ae8(panel, content);
     }
 }
 
@@ -179,9 +188,9 @@ void cutscene_panel_draw_event_date_and_title(Panel *panel, s32 index)
 {
     s32 row;
     if (PANEL_ALPHA(panel, index) != 0) {
-        D_8017C4B4(PANEL_ALPHA(panel, index));
+        func_000523b4(PANEL_ALPHA(panel, index));
         for (row = 0; row < 2; row++) {
-            D_801793AC(panel->content->rows[row], panel->field2C + 4, panel->field30 + 6 + row * 0x11);
+            func_0004f2ac(panel->content->rows[row], panel->field2C + 4, panel->field30 + 6 + row * 0x11);
         }
     }
 }
@@ -262,7 +271,7 @@ void cutscene_panel_draw_subject_with_fading_sprite(Panel *panel, s32 index)
         s32 y = panel->field30;
         PanelContent *content = panel->content;
         s32 row;
-        D_8017C4B4(PANEL_ALPHA(panel, index));
+        func_000523b4(PANEL_ALPHA(panel, index));
         /* The low byte carries alpha alongside the three 0xC8 color components. */
         COMBAT_DRAW_PAIR(0xFA000000, (u8)PANEL_ALPHA(panel, index) | 0xC8C8C800);
         COMBAT_DRAW_PAIR(0xFC11FE23, 0xFFFFF3F9);
@@ -272,11 +281,11 @@ void cutscene_panel_draw_subject_with_fading_sprite(Panel *panel, s32 index)
                 s32 dy = row * content->field5F6;
                 /* The first label is two units below the top. Preset 10 uses one instead. */
                 dy += 2;
-                D_801793AC(panel->content->rows[line], x + 0x2B, y + dy);
+                func_0004f2ac(panel->content->rows[line], x + 0x2B, y + dy);
             }
         }
         cutscene_panel_draw_focused_subject_sprite(x, y, (u8)PANEL_ALPHA(panel, index));
-        D_8017CBE8(panel, content);
+        func_00052ae8(panel, content);
     }
 }
 
@@ -288,7 +297,7 @@ void cutscene_panel_draw_subject_with_opaque_sprite(Panel *panel, s32 index)
     if (PANEL_ALPHA(panel, index) != 0) {
         PanelContent *content = panel->content;
         s32 row;
-        D_8017C4B4(PANEL_ALPHA(panel, index));
+        func_000523b4(PANEL_ALPHA(panel, index));
         COMBAT_DRAW_PAIR(0xFA000000, (u8)PANEL_ALPHA(panel, index) | 0xC8C8C800);
         COMBAT_DRAW_PAIR(0xFC11FE23, 0xFFFFF3F9);
         for (row = 0; row < content->field5F4; row++) {
@@ -296,13 +305,13 @@ void cutscene_panel_draw_subject_with_opaque_sprite(Panel *panel, s32 index)
             if (line < content->field5F5) {
                 s32 dy = row * content->field5F6;
                 dy += 1;
-                D_801793AC(panel->content->rows[line], x + 0x2B, y + dy);
+                func_0004f2ac(panel->content->rows[line], x + 0x2B, y + dy);
             }
         }
         cutscene_panel_draw_focused_subject_sprite(x, y, 0xFF);
-        D_8017CBE8(panel, content);
+        func_00052ae8(panel, content);
     } else {
-        D_8017C4B4(0);
+        func_000523b4(0);
         cutscene_panel_draw_focused_subject_sprite(x, y, 0xFF);
     }
 }
@@ -364,8 +373,8 @@ void cutscene_panel_draw_subject_text(Panel *panel, s32 index)
     if (PANEL_ALPHA(panel, index) != 0) {
         PanelContent *content = panel->content;
         s32 row;
-        D_8017C4B4(PANEL_ALPHA(panel, index));
-        if (D_8016CD30() == 1) {
+        func_000523b4(PANEL_ALPHA(panel, index));
+        if (func_00042c30() == 1) {
             COMBAT_DRAW_PAIR(0xFA000000, (u8)PANEL_ALPHA(panel, index) | 0xC8C8C800);
             COMBAT_DRAW_PAIR(0xFC11FE23, 0xFFFFF3F9);
         }
@@ -377,14 +386,14 @@ void cutscene_panel_draw_subject_text(Panel *panel, s32 index)
             if (row < 3) {
                 /* Keep the x coordinate and content pointer in their original registers. */
                 do {
-                    D_801793AC(text, x + 0x36, y + dy);
+                    func_0004f2ac(text, x + 0x36, y + dy);
                 } while (0);
             } else if (row < 7) {
-                D_801793AC(text, x + 2, y + dy);
+                func_0004f2ac(text, x + 2, y + dy);
             }
         }
     } else {
-        D_8017C4B4(0);
+        func_000523b4(0);
     }
     /* The sprite call stays outside the text alpha test. */
     cutscene_panel_draw_focused_subject_sprite(x + 10, y + 8, 0xFF);

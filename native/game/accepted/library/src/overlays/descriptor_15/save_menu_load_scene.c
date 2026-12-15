@@ -21,7 +21,8 @@
 #include "game/boot_mode_message_fields.h"
 #include "game/combat_draw_commands.h"
 #include "game/cutscene_panels.h"
-#include "game/descriptor_15_animation_calls.h"
+#include "game/descriptor_15_animation.h"
+#include "game/ovl03_curve.h"
 #include "game/descriptor_15_archive.h"
 #include "game/descriptor_15_frame.h"
 #include "game/descriptor_15_image_scene.h"
@@ -32,6 +33,24 @@
 #include "game/dispatch_view.h"
 #include "game/sound_channel_services.h"
 #include "game/sound_channel_table.h"
+
+typedef struct {
+    u32 field00, count;
+    Curve ***curves;
+    u16 (*records)[5];
+    void *field_10;
+    u32 *field_14;
+    float **values;
+} CurveInput;
+
+typedef struct {
+    float m[4][4];
+    s32 pad;
+} MtxCE;
+
+float func_001CFA60(Curve *curve, float time);
+void func_001CFE68(s32 frame, CurveInput *set, Descriptor15Transform *transforms);
+void campaign_compose_linked_transforms(void *animation, SkelCE *set, MtxCE *matrix);
 
 /*
  * Preview layout from army_write_progress_summary. Byte 0 counts consecutive set flags
@@ -74,16 +93,82 @@ static inline SizeCE **scene_image_slot(s32 index)
     return (SizeCE **)((u8 *)(offset + (u32)scene) + field);
 }
 
-extern u8 D_80190CF0[];
-extern u8 D_80190CC0[];
-extern u8 D_801B8BF0[];
-extern char *D_801B8B1C[];
-extern char *D_801B8A44[];
-extern char D_801B8A3C[];
+extern const u16 D_80190CF0[][4];
+extern const u16 D_80190CC0[][4];
+/* Scene labels and chapter selectors. Unnamed entries share the empty string. */
+extern const char D_801B9B88[];
+static const char s_scene_801B87F0[16] = "Castro Canyon";
+static const char s_scene_801B8800[16] = "Zenobian Border";
+static const char s_scene_801B8810[16] = "Crenel Canyon";
+static const char s_scene_801B8820[12] = "Volmus Mine";
+static const char s_scene_801B882C[12] = "Volmus Mine";
+static const char s_scene_801B8838[16] = "Tenne Plains";
+static const char s_scene_801B8848[8] = "Alba";
+static const char s_scene_801B8850[16] = "Dardunnelles";
+static const char s_scene_801B8860[20] = "Gunther Piedmont";
+static const char s_scene_801B8874[8] = "Mylesia";
+static const char s_scene_801B887C[12] = "Gules Hills";
+static const char s_scene_801B8888[20] = "Tremos Mountains";
+static const char s_scene_801B889C[16] = "Fair Heights";
+static const char s_scene_801B88AC[20] = "Temple of Berthe";
+static const char s_scene_801B88C0[12] = "Capitrium";
+static const char s_scene_801B88CC[8] = "Celesis";
+static const char s_scene_801B88D4[20] = "Tremos Mountains";
+static const char s_scene_801B88E8[16] = "Sable Lowlands";
+static const char s_scene_801B88F8[16] = "Audvera Heights";
+static const char s_scene_801B8908[8] = "Soathon";
+static const char s_scene_801B8910[16] = "Mount Ithaca";
+static const char s_scene_801B8920[16] = "Azure Plains";
+static const char s_scene_801B8930[12] = "Wentinus";
+static const char s_scene_801B893C[16] = "Mount Keryoleth";
+static const char s_scene_801B894C[8] = "Tybell";
+static const char s_scene_801B8954[8] = "Argent";
+static const char s_scene_801B895C[16] = "Vert Plateau";
+static const char s_scene_801B896C[16] = "Aurua Plains";
+static const char s_scene_801B897C[12] = "Barpheth";
+static const char s_scene_801B8988[8] = "Latium";
+static const char s_scene_801B8990[20] = "The Blue Basilica";
+static const char s_scene_801B89A4[8] = "Ptia";
+static const char s_scene_801B89AC[8] = "Romulus";
+static const char s_scene_801B89B4[12] = "Wentinus";
+static const char s_scene_801B89C0[16] = "Dardunnelles";
+static const char s_scene_801B89D0[16] = "Mount Keryoleth";
+static const char s_scene_801B89E0[8] = "Winnea";
+static const char s_scene_801B89E8[16] = "Castle Talpaea";
+static const char s_scene_801B89F8[16] = "Fort Romulus";
+static const char s_scene_801B8A08[8] = "Alba";
+static const char s_scene_801B8A10[12] = "Prologue";
+static const char s_scene_801B8A1C[8] = "Ch. 1";
+static const char s_scene_801B8A24[8] = "Ch. 2";
+static const char s_scene_801B8A2C[8] = "Ch. 3";
+static const char s_scene_801B8A34[8] = "Ch. 4";
+static const char D_801B8A3C[8] = "No Data";
+static const char *const D_801B8A44[] = {
+    D_801B9B88, s_scene_801B87F0, s_scene_801B8800, s_scene_801B8810,
+    s_scene_801B8820, s_scene_801B882C, s_scene_801B8838, s_scene_801B8848,
+    s_scene_801B8850, s_scene_801B8860, D_801B9B88, s_scene_801B8874,
+    s_scene_801B887C, D_801B9B88, s_scene_801B8888, D_801B9B88,
+    s_scene_801B889C, s_scene_801B88AC, s_scene_801B88C0, D_801B9B88,
+    s_scene_801B88CC, s_scene_801B88D4, s_scene_801B88E8, s_scene_801B88F8,
+    s_scene_801B8908, s_scene_801B8910, s_scene_801B8920, s_scene_801B8930,
+    s_scene_801B893C, D_801B9B88, s_scene_801B894C, s_scene_801B8954,
+    D_801B9B88, s_scene_801B895C, s_scene_801B896C, s_scene_801B897C,
+    s_scene_801B8988, s_scene_801B8990, s_scene_801B89A4, s_scene_801B89AC,
+    D_801B9B88, D_801B9B88, D_801B9B88, s_scene_801B89B4,
+    s_scene_801B89C0, s_scene_801B89D0, s_scene_801B89E0, s_scene_801B89E8,
+    s_scene_801B89F8, D_801B9B88, D_801B9B88, D_801B9B88,
+    D_801B9B88, s_scene_801B8A08,
+};
+static const char *const D_801B8B1C[] = {
+    s_scene_801B8A10, s_scene_801B8A1C, s_scene_801B8A24, s_scene_801B8A2C,
+    s_scene_801B8A34,
+};
+
+extern u16 D_801B8BF0[];
 extern const char D_801B9B8C[]; /* "%s Scene %d" */
 extern const char D_801B9B98[]; /* "999:59:59" */
 extern const char D_801B9BA4[]; /* "%d:%02d:%02d" */
-extern u8 D_801B8C20[];
+extern CombatDrawCommand D_801B8C20[];
 extern u16 D_800C4B28;
 extern u8 D_801B8C78[];
 extern u8 D_80187031;
@@ -91,15 +176,15 @@ extern s32 D_801BA6F0;
 extern s32 D_801BA6EC;
 extern u8 D_801BA6E1;
 extern SoundChannel g_bgm_sound_channel;
-extern SoundChannel g_func_0015DF10_default;
+extern SoundChannel D_800EB290;
 extern SoundChannel D_800EB1F0;
 extern u16 D_800E8100;
 extern u8 D_801936AA;
 extern u16 g_state_slot_status;
 extern u16 *D_800C4BBC;
-extern u8 D_801B8CF0[];
-extern u8 D_801B8C80[];
-extern u8 D_801B8C50[];
+extern s16 D_801B8CF0[];
+extern CombatDrawCommand D_801B8C80[];
+extern CombatDrawCommand D_801B8C50[];
 
 u32 func_0000ABE0(const u8 *source);
 u32 boot_lzss_decompress(u8 *destination, const u8 *source);
@@ -113,7 +198,6 @@ void campaign_load_texture_tile(void *image, u32 textureMemory, u32 tile,
 u32 resource_read_header_size(u32 key);
 void *resource_dma_read(void *destination, u32 key);
 void campaign_relocate_animation_set(void *set);
-void bzero(void *destination, s32 bytes);
 s32 rand(void);
 u16 func_0004f3c8(s8 *text);
 u8 func_0004f2e4(u8 character, s32 alternate);
@@ -131,7 +215,7 @@ void func_00054d64(s32 key, u16 id, s16 left, s16 top, s16 right, s16 bottom);
 void boot_resource_probe_finalize(s32 id);
 s32 story_event_read_masked_rom_word(s32 mask);
 void story_event_reload_programs(void);
-s32 func_0004813c(s32 mask);
+s32 func_0004813C(s32 mask);
 void story_event_free_programs(void);
 void boot_resource_probe_dispatch_prepare(s32 id);
 void func_00051e10(void);
@@ -191,7 +275,7 @@ void *save_menu_load_archive_entry(u32 index)
             result = decoded;
         } else {
             decoded = resource_alloc(bytes);
-            memcpy(source, decoded, bytes);
+            bcopy(source, decoded, bytes);
             result = decoded;
         }
     }
@@ -462,7 +546,7 @@ static void func_001DCAFC(SkelCE *set, Descriptor15Transform *transforms, Descri
         if (slots[index] == 0) {
             continue;
         }
-        memset_00023780(slots[index], sizeof(Descriptor15Slot));
+        bzero(slots[index], sizeof(Descriptor15Slot));
         slots[index]->draw = func_001DC638;
         record = &set->recs[index];
         if (record->h6 == 0) {
@@ -591,7 +675,7 @@ static void func_001DCE74(void)
         bytes = (bytes & ~63u) + 64;
     }
     resources->allocation = resource_alloc(bytes);
-    memset_00023780(resources->allocation, bytes);
+    bzero(resources->allocation, bytes);
     resources->transforms = (Descriptor15Transform *)resources->allocation;
     resources->slots = (Descriptor15Slot **)(resources->allocation + resources->set->n * sizeof(Descriptor15Transform));
     fill_slots(resources->set, resources->slots);
@@ -666,11 +750,11 @@ SizeCE *save_menu_create_image_from_template(s32 direct_color, s32 alternate)
          * Both palettes share the first 64 colors. Override four colors starting at
          * index 0x80.
          */
-        memcpy(first_palette(source), first_palette(image), 0x80);
-        memcpy(D_80190CF0, first_palette(image) + 0x100, 8);
-        memcpy(first_palette(source), second_palette(image), 0x80);
-        memcpy(D_80190CC0, second_palette(image) + 0x100, 8);
-        memcpy(source + 1, image + 1, campaign_image_pixel_bytes(size, source->w, source->h));
+        bcopy(first_palette(source), first_palette(image), 0x80);
+        bcopy(D_80190CF0, first_palette(image) + 0x100, 8);
+        bcopy(first_palette(source), second_palette(image), 0x80);
+        bcopy(D_80190CC0, second_palette(image) + 0x100, 8);
+        bcopy(source + 1, image + 1, campaign_image_pixel_bytes(size, source->w, source->h));
     } else {
         save_menu_blit_nontransparent_pixels(image, source, 0, 0);
     }
@@ -694,9 +778,9 @@ static SizeCE *func_001DD48C(void)
      * the requested allocation size.
      */
     bzero(image + 1, bytes + 0x600);
-    memcpy(D_80190CF0, first_palette(image) + 0x100, 8);
-    memcpy(D_80190CC0, second_palette(image) + 0x100, 8);
-    memcpy(D_801B8BF0, first_palette(image) + 0x140, 48);
+    bcopy(D_80190CF0, first_palette(image) + 0x100, 8);
+    bcopy(D_80190CC0, second_palette(image) + 0x100, 8);
+    bcopy(D_801B8BF0, first_palette(image) + 0x140, 48);
     ((u16 *)second_palette(image))[0x83] = 0xE7AF;
     return image;
 }
@@ -765,7 +849,7 @@ static void func_001DD5F0(void)
     }
     source = image_scene->templates[0];
     image = resource_alloc(campaign_image_pixel_bytes(source->unk0[3], source->w, source->h) + 0x208);
-    memcpy(source, image, sizeof(SizeCE));
+    bcopy(source, image, sizeof(SizeCE));
     for (y = 0; y < source->h; y++) {
         for (x = 0; x < source->w; x++) {
             u32 sample;
@@ -779,7 +863,7 @@ static void func_001DD5F0(void)
         }
     }
     palette = first_palette(source);
-    memcpy(palette, first_palette(image), 0x200);
+    bcopy(palette, first_palette(image), 0x200);
     image_scene->templates[1] = image;
     if (image != 0) {
         image_scene->images[15] = image;
@@ -814,7 +898,7 @@ static void func_001DD880(SizeCE *destination, SizeCE *source, s32 left, s32 top
 
 #define FILL_GRID(image, source) { \
     u8 *from = first_palette(source); \
-    memcpy(from, first_palette(image) + 0x130, 16); \
+    bcopy(from, first_palette(image) + 0x130, 16); \
     for (y = 0; y < 10; y++) { \
         for (x = 0; x < 10; x++) { \
             func_001DD880(image, source, (x * 11) + 16, 16 + y * 8); \
@@ -903,9 +987,9 @@ void save_menu_stamp_preview_corners(Descriptor15ImageEntry *entry)
         }
     }
     palette = first_palette(source);
-    memcpy(palette, first_palette(image) + 0x110, 16);
+    bcopy(palette, first_palette(image) + 0x110, 16);
     palette = first_palette(source) + 16;
-    memcpy(palette, second_palette(image) + 0x110, 16);
+    bcopy(palette, second_palette(image) + 0x110, 16);
     resource_free(source);
 }
 
@@ -939,9 +1023,9 @@ void save_menu_stamp_slot_header(Descriptor15ImageEntry *entry, s32 index)
         }
     }
     palette = first_palette(source);
-    memcpy(palette, first_palette(image) + 0x120, 16);
+    bcopy(palette, first_palette(image) + 0x120, 16);
     palette = first_palette(source) + 16;
-    memcpy(palette, second_palette(image) + 0x120, 16);
+    bcopy(palette, second_palette(image) + 0x120, 16);
     resource_free(source);
 }
 
@@ -989,11 +1073,11 @@ static inline void load_glyph(s16 code, u32 size, u8 *buffer)
     if (code >= 0) {
         source = func_000507e8(code);
         if (source != 0) {
-            memcpy(source, buffer, size);
+            bcopy(source, buffer, size);
             return;
         }
     }
-    memset_00023780(buffer, size);
+    bzero(buffer, size);
 }
 
 #define READ_TEXT_WIDTH(width, line_text) \
@@ -1274,7 +1358,7 @@ static void func_001DF3AC(u32 palette, s32 index)
         } else {
             source = first_palette(image) + (palette * 16 + 0x130);
         }
-        memcpy(source, second_palette(image) + 0x110, 16);
+        bcopy(source, second_palette(image) + 0x110, 16);
     }
 }
 
@@ -1459,7 +1543,7 @@ s32 save_menu_update_load_scene(void)
     }
     switch (D_801BA6EC) {
     case 0:
-        func_800EA6B0(&g_bgm_sound_channel, 4, 10);
+        func_0003FC40(&g_bgm_sound_channel, 4, 10);
         D_801BA6EC = 1;
         break;
     case 1: {
@@ -1530,10 +1614,10 @@ s32 save_menu_update_load_scene(void)
             D_801BA6F0 = 0;
             if (D_801B8BD0[image_scene->selection] != 15) {
                 D_801BA6EC = 10;
-                func_0003fb94(&g_func_0015DF10_default, 0);
+                func_0003fb94(&D_800EB290, 0);
             } else if (image_scene->entries[2].source != 0) {
                 D_801BA6EC = 6;
-                func_0003fb94(&g_func_0015DF10_default, 9);
+                func_0003fb94(&D_800EB290, 9);
             }
         }
         break;
@@ -1620,7 +1704,7 @@ s32 save_menu_update_load_scene(void)
      */
     if ((D_800E8100 & 0x4000) && (u32)(D_801BA6EC - 2) < 4) {
         if (D_801BA6EC < 3) D_801BA6F0 = 20 - D_801BA6F0;
-        else if (D_801BA6EC >= 4) func_0003fb94(&g_func_0015DF10_default, 1);
+        else if (D_801BA6EC >= 4) func_0003fb94(&D_800EB290, 1);
         D_801BA6EC = 14;
         D_801BA6E1 = 1;
         D_801B8BEC = 1;
@@ -1666,7 +1750,7 @@ void save_menu_apply_load_result(void)
          */
         D_800C4BBC[2] = 5;
         story_event_reload_programs();
-        func_0004813c(1);
+        func_0004813C(1);
         story_event_free_programs();
         g_state_slot_status = 2;
     } else {

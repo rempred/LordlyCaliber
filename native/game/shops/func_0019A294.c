@@ -22,16 +22,16 @@ extern u8 *D_801F36C0, *D_801F0B90, *D_8021A12C;
 extern void *D_8021A128;
 extern u8 func_0019B21C(u8 category);
 extern u8 func_0019B26C(u16 selected, u8 mode);
-extern s32 func_8016B738(s32 item);
-extern s32 func_8016B6FC(s32 item);
-extern u8 func_8016F520(s32 item);
-extern void func_8017C4B4(int);
-extern void func_80200F70(void *a, void *b, s32 width, s32 height, s32 mode);
-extern void func_80200DD0(s32 x, s32 y, s32 size);
-extern void func_802027DC(void);
-extern void func_802012D8(void *data);
-extern void func_80201384(s32 x, s32 y, s32 width, s32 height);
-extern void func_801818A0(s32 x, s32 y);
+extern s32 inventory_find_item_index(s32 item);
+extern s32 inventory_find_equipment_index(s32 item);
+extern u8 item_get_squad_pack_exclusion(s32 item);
+extern void func_000523b4(int);
+extern void stage_map_load_icon_texture(void *a, void *b, s32 width, s32 height, s32 mode);
+extern void stage_map_draw_icon(s32 x, s32 y, s32 size);
+extern void stage_map_load_digit_sheet(void);
+extern void stage_map_load_palette_16(void *data);
+extern void stage_map_set_scissor(s32 x, s32 y, s32 width, s32 height);
+extern void panel_draw_selection_cursor(s32 x, s32 y);
 
 #define W32(off) (*(s32 *)((u8 *)window + (off)))
 #define ROW() (&D_80219F40[D_8021A121])
@@ -61,7 +61,7 @@ void func_0019A294(Panel *window, s32 slot)
         g->w1 = 0;
         value = *(s16 *)(slot_word + 0x18);
         g_display_list_cursor = (u32 *)(g + 1);
-        func_8017C4B4(value);
+        func_000523b4(value);
     }
     if (D_8021A121 == D_8021A122) {
         item = D_8021A0D8[ROW()->field00];
@@ -81,76 +81,76 @@ void func_0019A294(Panel *window, s32 slot)
     s32 left, line_y;
     u32 *money;
     COMMAND(0xDE000000, D_80213648);
-    func_80200F70(D_80211558, D_8021A128, 80, 17, 2);
+    stage_map_load_icon_texture(D_80211558, D_8021A128, 80, 17, 2);
     left = x + 28;
     line_y = y + 9;
-    func_80200DD0(left, line_y, 25);
+    stage_map_draw_icon(left, line_y, 25);
     {
         s32 caption_x = x + 13;
         if ((D_8021A123 & 0x80) == 0) {
             caption_x = x + 20;
         }
-        func_80200DD0(caption_x, y + 19, 52);
+        stage_map_draw_icon(caption_x, y + 19, 52);
     }
-    func_80200DD0(left, y + 39, 25);
-    func_802027DC();
-    func_802004C4(x + 12, y + 9, quantity ? (D_8021A123 & 0x7F) : 0, 2);
-    func_802004C4(x + 38, y + 9, quantity, 2);
+    stage_map_draw_icon(left, y + 39, 25);
+    stage_map_load_digit_sheet();
+    stage_map_draw_split_row_digits(x + 12, y + 9, quantity ? (D_8021A123 & 0x7F) : 0, 2);
+    stage_map_draw_split_row_digits(x + 38, y + 9, quantity, 2);
     money = &g_player_goth;
-    func_802004C4(x + 74, y + 39, *money, 7);
+    stage_map_draw_split_row_digits(x + 74, y + 39, *money, 7);
     if (*money < price) {
-        func_802012D8(D_802102B8);
+        stage_map_load_palette_16(D_802102B8);
     } else {
-        func_802012D8(D_80210258);
+        stage_map_load_palette_16(D_80210258);
     }
-    func_802004C4(x + 86, y + 9, price * (D_8021A123 & 0x7F), 5);
-    func_802012D8(D_80210258);
+    stage_map_draw_split_row_digits(x + 86, y + 9, price * (D_8021A123 & 0x7F), 5);
+    stage_map_load_palette_16(D_80210258);
     }
     if (D_8021A121 == D_8021A122) {
         item &= 0xFFFF;
         /* This cast lets KMC reuse the masked key for the later call. */
-        index = (u16)func_8016B738((u16)item);
+        index = (u16)inventory_find_item_index((u16)item);
         if (index == 511) {
             s32 line_y = y + 39;
-            func_802004C4(x + 12, line_y, 0, 2);
-            func_802004C4(x + 38, line_y, 0, 2);
+            stage_map_draw_split_row_digits(x + 12, line_y, 0, 2);
+            stage_map_draw_split_row_digits(x + 38, line_y, 0, 2);
         } else {
-            if (!func_8016F520(item)) {
-                func_802004C4(x + 12, y + 39, D_80193AC2[index][0], 2);
+            if (!item_get_squad_pack_exclusion(item)) {
+                stage_map_draw_split_row_digits(x + 12, y + 39, D_80193AC2[index][0], 2);
             }
-            func_802004C4(x + 38, y + 39, D_80193AC2[index][1], 2);
+            stage_map_draw_split_row_digits(x + 38, y + 39, D_80193AC2[index][1], 2);
         }
     } else {
         s32 resource_x;
-        item = (u16)func_8016B6FC((u16)item);
+        item = (u16)inventory_find_equipment_index((u16)item);
         resource_x = x + 12;
         if (item == 511) {
             s32 line_y = y + 39;
-            func_802004C4(resource_x, line_y, 0, 2);
-            func_802004C4(x + 38, line_y, 0, 2);
+            stage_map_draw_split_row_digits(resource_x, line_y, 0, 2);
+            stage_map_draw_split_row_digits(x + 38, line_y, 0, 2);
         } else {
             s32 line_y;
             item <<= 2;
             line_y = y + 39;
-            func_802004C4(resource_x, line_y, D_80196B02[item], 2);
-            func_802004C4(x + 38, line_y, D_80196B02[item + 1], 2);
+            stage_map_draw_split_row_digits(resource_x, line_y, D_80196B02[item], 2);
+            stage_map_draw_split_row_digits(x + 38, line_y, D_80196B02[item + 1], 2);
         }
     }
     {
     s32 left, line_y;
     s32 mode = 2;
-    func_80201384(W32(0x2C) - 8, W32(0x30) - 8, window->field34 + 4, W32(0x38) + 4);
-    func_80200F70(D_801F36C0 + 0x320, D_801F0B90 + 0x2828, 48, 32, mode);
+    stage_map_set_scissor(W32(0x2C) - 8, W32(0x30) - 8, window->field34 + 4, W32(0x38) + 4);
+    stage_map_load_icon_texture(D_801F36C0 + 0x320, D_801F0B90 + 0x2828, 48, 32, mode);
     line_y = y - 6;
-    func_80200DD0(x + 80, line_y, 35);
-    func_80200DD0(x + 126, y + 10, 26);
+    stage_map_draw_icon(x + 80, line_y, 35);
+    stage_map_draw_icon(x + 126, y + 10, 26);
     left = x + 10;
-    func_80200DD0(left, line_y, 77);
-    func_80200F70(D_8021A12C + 0x220, D_8021A12C + 0xB868, 32, 7, mode);
-    func_80200DD0(left, line_y, 120);
+    stage_map_draw_icon(left, line_y, 77);
+    stage_map_load_icon_texture(D_8021A12C + 0x220, D_8021A12C + 0xB868, 32, 7, mode);
+    stage_map_draw_icon(left, line_y, 120);
     }
     {
-    func_80200F70(D_801F36C0 + 0x300, D_801F0B90 + 0x27E8, 16, 8, 4);
+    stage_map_load_icon_texture(D_801F36C0 + 0x300, D_801F0B90 + 0x27E8, 16, 8, 4);
     {
         ShopGfx *g = (ShopGfx *)g_display_list_cursor;
         ShopGfx *texture_command;
@@ -196,20 +196,20 @@ void func_0019A294(Panel *window, s32 slot)
     }
     {
     s32 line_y;
-    func_80200F70(D_801F36C0 + 0x320, D_801F0B90 + 0x2828, 48, 32, 2);
+    stage_map_load_icon_texture(D_801F36C0 + 0x320, D_801F0B90 + 0x2828, 48, 32, 2);
     line_y = y + 24;
-    func_80200DD0(x + 68, line_y, 30);
-    func_80200DD0(x + 92, line_y, 31);
-    func_80200DD0(x + 126, y + 40, 26);
+    stage_map_draw_icon(x + 68, line_y, 30);
+    stage_map_draw_icon(x + 92, line_y, 31);
+    stage_map_draw_icon(x + 126, y + 40, 26);
     COMMAND(0xDE000000, D_80213648);
     COMMAND(0xE3001201, 0);
-    func_80200F70(D_80212318, D_80211DD0, 48, 56, 2);
-    func_80200DD0(x + 10, line_y, 44);
+    stage_map_load_icon_texture(D_80212318, D_80211DD0, 48, 56, 2);
+    stage_map_draw_icon(x + 10, line_y, 44);
     }
     if (D_80219D24 == 4) {
         s32 counter = D_80214F4C;
         s32 offset = counter < 4 ? counter : 7 - counter;
-        func_80201384(W32(0x2C) - 16, W32(0x80), window->field34, W32(0x88));
-        func_801818A0(x + offset - 11, y + 8);
+        stage_map_set_scissor(W32(0x2C) - 16, W32(0x80), window->field34, W32(0x88));
+        panel_draw_selection_cursor(x + offset - 11, y + 8);
     }
 }

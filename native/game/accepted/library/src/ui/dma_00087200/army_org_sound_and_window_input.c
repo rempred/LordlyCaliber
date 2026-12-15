@@ -8,29 +8,28 @@
 #include "game/army_org_window.h"
 #include "game/sound_channel_services.h"
 
-extern u16 D_801EF7B0[];
-extern u8 g_func_0015DF10_default[];
-extern u8 g_func_0015DF10_match[];
+extern const u16 D_801EF7B0[];
+extern SoundChannel D_800EB240, D_800EB290;
 
 /* === Sound routing === */
 /*
- * Send effect unchanged to D_800EA604 once. The four listed IDs select
- * g_func_0015DF10_default. Every other ID selects g_func_0015DF10_match.
+ * Send effect unchanged to func_0003fb94 once. The four listed IDs select
+ * D_800EB290. Every other ID selects D_800EB240.
  */
 void army_org_play_sound_effect(s32 effect)
 {
     u32 i;
-    void *table;
+    SoundChannel *table;
     /* The search has a fixed length and uses no sentinel. */
     for (i = 0; i < 4; i++) {
         if (effect == D_801EF7B0[i]) {
-            table = g_func_0015DF10_default;
-            D_800EA604(table, effect);
+            table = &D_800EB290;
+            func_0003fb94(table, effect);
             return;
         }
     }
-    table = g_func_0015DF10_match;
-    D_800EA604(table, effect);
+    table = &D_800EB240;
+    func_0003fb94(table, effect);
 }
 
 /* === Window confirmation === */

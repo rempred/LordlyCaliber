@@ -46,14 +46,14 @@ MessageQueue *func_000242e0(Scheduler *scheduler);
 
 void func_00015a20(void *scheduler)
 {
-    *(void **)0x800B18A0 = scheduler;
+    D_800B18A0 = scheduler;
 }
 
 void func_00015a2c(void)
 {
     D_800B18A4 = func_00015edc(sizeof(MusSchedData));
-    osCreateMesgQueue(&D_800B18A4->msgQ, D_800B18A4->msgbuf, 4);
-    osCreateMesgQueue(&D_800B18A4->taskQ, D_800B18A4->taskbuf, 4);
+    func_00023970(&D_800B18A4->msgQ, D_800B18A4->msgbuf, 4);
+    func_00023970(&D_800B18A4->taskQ, D_800B18A4->taskbuf, 4);
     func_000241f8(D_800B18A0, &D_800B18A4->client, &D_800B18A4->msgQ);
 }
 
@@ -62,8 +62,8 @@ void func_00015a90(void)
     OSMesg msg;
 
     do {
-        func_00023AE0(&D_800B18A4->msgQ, &msg, 1);
-        func_00023AE0(&D_800B18A4->msgQ, 0, 0);
+        osRecvMesg(&D_800B18A4->msgQ, &msg, 1);
+        osRecvMesg(&D_800B18A4->msgQ, 0, 0);
     } while (((OSScMsg *)msg)->type != 1);
 }
 
@@ -92,6 +92,6 @@ void func_00015af0(MusTask *task)
     scheduler_task.list.output_buff_size = 0;
     scheduler_task.list.yield_data_ptr = 0;
     scheduler_task.list.yield_data_size = 0;
-    func_00023C10(func_000242e0(D_800B18A0), &scheduler_task, 1);
-    func_00023AE0(&D_800B18A4->taskQ, 0, 1);
+    osSendMesg(func_000242e0(D_800B18A0), &scheduler_task, 1);
+    osRecvMesg(&D_800B18A4->taskQ, 0, 1);
 }

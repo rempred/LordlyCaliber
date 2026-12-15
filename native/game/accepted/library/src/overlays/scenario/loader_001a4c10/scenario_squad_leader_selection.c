@@ -8,6 +8,7 @@
  * that do not enter the decision, including level, alignment and item capacity.
  */
 
+#include "common/bcopy.h"
 #include "game/scenario_loader_1a4c10.h"
 /* Keep the alternate header declarations separate. The code uses the shared character records. */
 #define g_player_character_records scenario_item_characters
@@ -52,7 +53,10 @@ static const u8 D_802195E0[] = {
 extern u16 g_player_soldier_hp_table[];
 extern u8 D_80187C59[];
 extern u8 D_80187C1A[];
-extern u8 D_80219590;
+static u32 s_leader_padding[2] = { 0 };
+static u8 D_80219590 = 0;
+static u32 s_leader_reserved[3] = { 0 };
+u8 D_802195A0[8] = "";
 extern s32 D_801F0DE0;
 extern u8 D_801F0FDF;
 extern u8 D_801F0FE0;
@@ -61,10 +65,9 @@ extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 extern u16 *D_801F0CA0;
 
-void memset_00023780(void *buffer, s32 bytes);
 void *resource_load_decompressed(u32 key);
-void *func_000016C4(void *pointer);
-void D_801B2D2C(void *unit);
+void *resource_free(void *pointer);
+void func_0010746C(void *unit);
 s32 func_00147F1C(s32 id);
 void func_0015DF10(u32 value);
 void func_00052284(Panel *panel);
@@ -77,9 +80,7 @@ void stage_map_draw_alignment_marker(s32 x, s32 y, u8 alignment);
 void stage_map_draw_leadership_icon(s32 x, s32 y, u8 value);
 void stage_map_draw_hp_pair(s32 x, s32 y, u16 hp, u16 max_hp);
 void stage_map_draw_item_capacity_icon(s32 x, s32 y);
-s32 D_801DADF0(void *unit);
-Panel *D_8017F36C(unsigned short id);
-void D_8020CDA0(s32 se);
+s32 map_unit_get_command_menu_mode(void *unit);
 
 static void func_001A8318(void);
 static s32 func_001A8C70(u8 primary, u8 secondary);
@@ -95,7 +96,7 @@ void scenario_init_squad_leader_selection(void)
     s32 slot;
     D_8021962B = 0;
     D_8021962C = 0;
-    memset_00023780(D_80219621, sizeof(D_80219621));
+    bzero(D_80219621, sizeof(D_80219621));
     /*
      * Five storage slots can occupy any of nine cells. A zero member leaves the cell
      * empty.
@@ -134,7 +135,7 @@ void scenario_init_squad_leader_selection(void)
  */
 static void func_001A7C2C(void)
 {
-    func_000016C4(D_80214E80);
+    resource_free(D_80214E80);
     if (D_8021962B != 0 || D_8021962C != 0) {
         u8 leader = D_801971F2[D_801F3658].members[0];
         /*
@@ -144,7 +145,7 @@ static void func_001A7C2C(void)
         if ((D_8021962B != 0 && *(u16 *)(D_80193BD8 + leader * sizeof(CharacterRecord56)) != 0) ||
             (D_8021962C != 0 && !(D_80193BF3[leader * sizeof(CharacterRecord56)] & CHARACTER_STATUS_PETRIFIED))) {
             MapUnit *unit = g_map_unit_ptrs[D_801F3658];
-            D_801B2D2C(unit);
+            func_0010746C(unit);
             unit->flags &= ~MAP_UNIT_FLAG_HAS_DEST;
             unit->bytes_90[2] = 0;
             unit->bytes_90[1] = 0;
@@ -303,7 +304,7 @@ void scenario_change_squad_leader(void)
         }
     }
     /* Rebuild the cell lookup before setting bit 0x800 on the map display entry. */
-    memset_00023780(D_80219621, sizeof(D_80219621));
+    bzero(D_80219621, sizeof(D_80219621));
     for (slot = 0; slot < SQUAD_MEMBER_SLOT_COUNT; slot++) {
         u8 member = D_801971F2[D_801F3658].members[slot];
         if (member)
@@ -319,7 +320,7 @@ static void func_001A8318(void)
 {
     Panel **panel_slot = &D_80219650;
     if (*panel_slot == 0) {
-        *panel_slot = D_8017BFB0(0, 0, scenario_draw_squad_leader_candidate, 0x18, 0x18, 0x20, 0x20, 0x18, 0x18, 0x128, 0x3C);
+        *panel_slot = func_00051eb0(0, 0, scenario_draw_squad_leader_candidate, 0x18, 0x18, 0x20, 0x20, 0x18, 0x18, 0x128, 0x3C);
     }
 }
 
@@ -415,7 +416,7 @@ void scenario_draw_squad_leader_candidate(Panel *panel, s32 page)
          * Look up the squad in formation order. The high nibble gives the column in
          * three pixel steps and the low nibble gives the row.
          */
-        position = D_80210217[g_legion_records[formation].formation][slot];
+        position = D_8021021C[g_legion_records[formation].formation - 1][slot];
         {
             s32 column = (position >> 4) * 3 + 42;
             s32 row = (position & 15) + 1;
@@ -458,22 +459,22 @@ void scenario_handle_squad_leader_input(void)
     if (D_80219658 == -100) {
         if (++D_80219590 >= 11) {
             func_001A7C2C();
-            D_801F0FE1 = D_801DADF0(g_map_unit_ptrs[(D_801F0DE0 = 4, D_801F3658)]);
+            D_801F0FE1 = map_unit_get_command_menu_mode(g_map_unit_ptrs[(D_801F0DE0 = 4, D_801F3658)]);
             D_801F0FDF = 2;
             D_801F0FE0 = 3;
         }
         return;
     }
-    if ((*D_800C4BDC & D_801F0CA0[3]) && D_8017F36C(0x300) == 0) {
-        D_8017EF24(0x31051, 0x200, 0x98, 0x70, 0xA8, 0x80, 0x18, 0x64, 0x128, 0x8C);
-        D_8020CDA0(0x10);
+    if ((*D_800C4BDC & D_801F0CA0[3]) && func_0005526c(0x300) == 0) {
+        func_00054e24(0x31051, 0x200, 0x98, 0x70, 0xA8, 0x80, 0x18, 0x64, 0x128, 0x8C);
+        func_0015DF10(0x10);
         return;
     }
     /*
      * An open help panel pauses the editor. A rejection message suppresses only
      * movement below.
      */
-    if (D_8017F36C(0x300) != 0) {
+    if (func_0005526c(0x300) != 0) {
         return;
     }
     selection = D_801ED5B0;
@@ -511,7 +512,7 @@ void scenario_handle_squad_leader_input(void)
             }
         }
         if (selection != previous) {
-            D_8020CDA0(2);
+            func_0015DF10(2);
         }
     }
     D_801ED5B0 = selection;
@@ -522,3 +523,5 @@ void scenario_handle_squad_leader_input(void)
     }
     scenario_update_squad_leader_selection();
 }
+
+static const u32 s_leader_tail[4] = { 0 };

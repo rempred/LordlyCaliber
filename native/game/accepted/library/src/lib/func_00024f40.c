@@ -17,7 +17,7 @@ void func_00024f40(Thread *thread)
     case 2:
     case 8:
         thread->state = 1;
-        __osDequeueThread(thread->queue, thread);
+        func_00025000(thread->queue, thread);
         break;
     }
     __osRestoreInt(status);

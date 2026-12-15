@@ -12,6 +12,7 @@
  * The HP and status tests that select the cast read the persistent tables directly.
  */
 
+#include "common/bcopy.h"
 #include "game/actor_queries.h"
 #include "game/army_records.h"
 #include "game/battle_clash.h"
@@ -45,8 +46,6 @@ typedef struct {
 } ProjectedActor;
 
 typedef float Matrix[4][4];
-
-typedef float f32;
 
 typedef struct {
     f32 fovy;
@@ -140,22 +139,22 @@ extern float D_801D0718;
 extern float D_801D06F0;
 extern float D_801D0764;
 extern float D_801D0740;
-extern const double D_8023EC10;
-extern const double D_8023EC18;
-extern const double D_8023EC20;
-extern const double D_8023EC28;
+static const double D_8023EC10;
+static const double D_8023EC18;
+static const double D_8023EC20;
+static const double D_8023EC28;
 extern float D_801CE8EC;
 extern float D_801CE8F0;
 extern float D_801CE8F4;
-extern const double D_8023EC30;
-extern const double D_8023EC38;
-extern const double D_8023EC40;
-extern const double D_8023EC48;
+static const double D_8023EC30;
+static const double D_8023EC38;
+static const double D_8023EC40;
+static const double D_8023EC48;
 extern BattleCam2A8 D_8022A720;
 extern f32 D_801D06FC;
 extern DispatchMatrix *D_801969B0;
-extern u8 D_8022AB18[];
-extern u8 D_8022AA90[];
+extern s32 D_8022AB18[][2];
+extern s32 D_8022AA90[][2];
 extern ImgRef1F8 D_801D0770;
 extern s8 D_801CFC70;
 extern s16 D_801D071C;
@@ -163,7 +162,7 @@ extern s16 D_801D0820;
 extern s32 D_801CEAB0;
 extern s8 D_8022AC80;
 extern u8 D_8022A980;
-extern const double D_8023EC50;
+static const double D_8023EC50;
 extern s32 D_801CE8FC;
 extern s16 D_8022A994;    /* current scenario id */
 extern u8 D_8022A981;
@@ -186,6 +185,7 @@ extern ImgRef1F8 D_801D07A0;
 extern u8 D_80193BD4[];
 extern u8 D_80195574[];
 extern StoryOverride table_002868F0[];
+extern u8 D_8022A921[][2];
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
 extern u8 D_801971F2[][25];
@@ -196,51 +196,43 @@ extern u8 D_80195593[];
 
 float func_0002d3b0(float);
 float func_001FF7EC(s16, s16);
-void guScaleF(Matrix, float, float, float), guTranslateF(Matrix, float, float, float);
+void guTranslateF(Matrix, float, float, float);
 void func_00022e90(Matrix, float, float, float);
 void guMtxCatF(Matrix, Matrix, Matrix), guMtxF2L(Matrix, void *);
 float func_0002d3e0(float, float);
 float __builtin_sqrtf(float);
-s32 D_801C8C90(u8 *u);
-void func_00028F60(f32 mf[4][4], f32 x, f32 y, f32 z);
+int battle_actor_secondary_class_is_10_25_or_123(void *record);
+void guScaleF(f32 mf[4][4], f32 x, f32 y, f32 z);
 void guScale(void *, float, float, float);
 void cutscene_actor_emit_position_tint(u8 *actor);
 void guTranslate(void *, float, float, float);
 void func_00028740(void *, void *, void *);
-void func_8007337C(void), func_0025FCB4(void), func_001FFE80(void);
+void func_0000377C(void), func_0025FCB4(void), func_001FFE80(void);
 short func_0029D634(void);
 void func_0029B87C(u8 *);
-void *func_00001330(unsigned int size);
-void *resource_alloc(u32 bytes);
+void *resource_alloc(unsigned int size);
 void *resource_free(void *pointer);
 void *resource_load_decompressed(u32 key);
 void *func_0002CD70(void *destination, s32 value, u32 count);
-s32 battle_actor_secondary_class_is_10_25_or_123(void *unit);
 f32 battle_art_get_movement_speed_0(s32 classId, s32 variant);
 void cutscene_start_actor_motion(s32 slot, f32 startX, f32 startY, f32 targetX,
                          f32 targetY, s32 duration, s32 scaledDuration);
 s32 cutscene_actor_set_battle_pose(s32 slot, s32 classId, s32 variant, s32 animation,
                         s32 firstLeaderValue, s32 secondLeaderValue, u8 keep145, u8 keepUnit);
 f32 battle_art_get_movement_speed_1(s32 sourceArt, s32 ownerContext);
-void D_80227B80(void);
-s32 D_801C8B68(u8 *u);
-s32 D_801C8C58(u8 *u);
+void cutscene_disable_script_only_update(void);
 int func_0029EAFC(struct SceneActor *, u8, u8);
-void func_00023780(void *destination, s32 size);
 s32 func_0029E70C(void *scene_body);
-void func_801BE71C(void);
-void *func_80070F30(u32 size);
-void func_80093380(void *pointer, s32 size);
-void func_801C1D90(void);
-void func_801C1A94(void);
-void func_801C2310(void);
-void func_801BC5FC(void);
-void func_801BC640(void);
-void func_801B7E9C(void);
-void func_801C5CE0(void);
-void func_801AECA4(u8 selector);
-void func_8020B29C(void);
-void *func_000016C4(void *p);
+void battle_art_load_scene_tables(void);
+void func_00205220(void);
+void func_00204F24(void);
+void func_002057A0(void);
+void func_001FFA8C(void);
+void func_001FFAD0(void);
+void func_001FB32C(void);
+void func_00209170(void);
+void battle_scene_prepare_roster(int selector);
+void func_0025FE4C(void);
 int func_001F8DC4(void), func_001F8DD0(void);
 void func_001FC3BC(u8 *), func_001FEA1C(ImgRef1F8 *), func_001FED0C(ImgRef1F8 *);
 void func_001F8BDC(u8);
@@ -248,7 +240,7 @@ void func_0029A930(s16, u8), func_0029B660(void), func_002A2AD0(void);
 u8 class_get_leadership(s32, s32);
 void battle_scene_append_primary_node(void *record);
 void battle_scene_append_secondary_node(void *record);
-void *battle_roster_lookup_actor(unsigned int index);
+void *battle_roster_lookup_actor(unsigned int actor_index);
 u16 battle_actor_find_weapon(void *);
 s32 func_002015C8(s32, s32, s32, s32);
 void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32);
@@ -428,7 +420,7 @@ static inline s32 cutscene_actor_classify_same_unit_body(u8 *o, u8 *b)
   {
     return 0;
   }
-  r = D_801C8C90((u8 *)u);
+  r = battle_actor_secondary_class_is_10_25_or_123((u8 *)u);
   if (r == 1)
   {
     if (o[0x149] != r)
@@ -450,7 +442,7 @@ static inline u8 MountState2A8(u8 *o) {
     if (u->primary_class_id.word == 0) {
         return 0;
     }
-    if (D_801C8C90((u8 *)u) == 1) {
+    if (battle_actor_secondary_class_is_10_25_or_123((u8 *)u) == 1) {
         if (o[0x149] == 1) {
             return 2;
         }
@@ -469,7 +461,7 @@ static void func_002AA3B0(void) {
     u8 *other;
     cutscene_camera_compute_actor_rotation((u8 *)&D_8022A720);
     func_00022e90(rotation, D_801CE8EC, D_801CE8F0, D_801CE8F4);
-    func_00028F60(scale, D_801D06FC, D_801D06FC, D_801D06FC);
+    guScaleF(scale, D_801D06FC, D_801D06FC, D_801D06FC);
     for (slot = 0; slot < 28; slot++) {
         actor = (u8 *)g_cutscene_scene_manager->actors[slot];
         if (actor == 0) {
@@ -545,7 +537,7 @@ void cutscene_draw_battle_actors_and_objects(void)
 
     if (!g_cutscene_scene_manager->field_1CB1) {
         if (D_801CFC70 >= 0) {
-            func_8007337C();
+            func_0000377C();
             func_0025FCB4();
         }
         func_001FFE80();
@@ -643,7 +635,7 @@ u8 *cutscene_get_or_create_roster_motion_states(void) {
     u8 *p = g_cutscene_scene_manager->states;
     u8 i;
     if (p == 0) {
-        p = func_00001330(0x1D);
+        p = resource_alloc(0x1D);
         g_cutscene_scene_manager->states = p;
         for (i = 0; i < 28; i++) {
             p[i] = 4;
@@ -947,19 +939,19 @@ s32 cutscene_camera_get_reset_remaining(void) {
 /* Write the dispatch byte directly, replacing any pending status. */
 void cutscene_set_dispatch_state_byte(signed char value)
 {
-    *(signed char *)0x8022A980 = value;
+    D_8022A980 = value;
 }
 
 /*
  * Command 0x39 with f zero requests battle resumption through status 0xD7. A nonzero f clears
- * that status and invokes D_80227B80.
+ * that status and invokes cutscene_disable_script_only_update.
  */
 void cutscene_set_battle_handoff_state(s32 f) {
     if (f == 0) {
         D_8022A980 = 0xD7;
     } else {
         D_8022A980 = 0;
-        D_80227B80();
+        cutscene_disable_script_only_update();
     }
 }
 
@@ -1055,37 +1047,37 @@ static void func_002AB574(void)
 }
 
 /*
- * D_801C8B68 selects pa when true and pb otherwise. Accept -1 immediately and -2 when
- * D_801C8C58 succeeds. Reject 0. Otherwise consume the first class match. Return 0 on
+ * battle_actor_is_side_one selects pa when true and pb otherwise. Accept -1 immediately and -2 when
+ * battle_actor_has_flag_9 succeeds. Reject 0. Otherwise consume the first class match. Return 0 on
  * acceptance or 1 on rejection.
  */
 s32 cutscene_test_roster_filters_and_consume_match(s32 id, s32 *pa, s32 *pb, u8 *u) {
     s32 a = *pa;
     s32 b = *pb;
-    if (a == -1 && D_801C8B68(u)) {
+    if (a == -1 && battle_actor_is_side_one(u)) {
         return 0;
     }
-    if (b == -1 && !D_801C8B68(u)) {
+    if (b == -1 && !battle_actor_is_side_one(u)) {
         return 0;
     }
-    if (a == -2 && D_801C8B68(u) && D_801C8C58(u)) {
+    if (a == -2 && battle_actor_is_side_one(u) && battle_actor_has_flag_9(u)) {
         return 0;
     }
-    if (b == -2 && !D_801C8B68(u) && D_801C8C58(u)) {
+    if (b == -2 && !battle_actor_is_side_one(u) && battle_actor_has_flag_9(u)) {
         return 0;
     }
-    if (a == 0 && D_801C8B68(u)) {
+    if (a == 0 && battle_actor_is_side_one(u)) {
         return 1;
     }
-    if (b == 0 && !D_801C8B68(u)) {
+    if (b == 0 && !battle_actor_is_side_one(u)) {
         return 1;
     }
     /* The fallback checks both class bytes in order and consumes the first matching filter. */
-    if (D_8016FF5C(a, id)) {
+    if (class_ids_are_equivalent(a, id)) {
         *pa = 0;
         return 0;
     }
-    if (D_8016FF5C(b, id)) {
+    if (class_ids_are_equivalent(b, id)) {
         *pb = 0;
         return 0;
     }
@@ -1144,7 +1136,7 @@ static __inline__ void initialize_body(SceneBody *record, s32 state,
         } else {
             initialize_fields(record, state, flip, descriptor, fill_size, scene_word);
         }
-        func_00023780((u8 *)record + 0x10, 0x10);
+        bzero((u8 *)record + 0x10, 0x10);
     } while (0);
 }
 
@@ -1203,7 +1195,7 @@ s32 cutscene_create_roster_actor_bodies(s32 *slots, BattleRosterRecord *actor, s
                 first_body_slot = slot;
             }
             record = g_cutscene_scene_manager->actors[slot] = resource_alloc(0x150);
-            func_00023780(record, 0x150);
+            bzero(record, 0x150);
             /*
              * Kind 2 gives only child 1 pose 60. Kind 4 gives it to every child. Others start
              * at 10.
@@ -1436,9 +1428,9 @@ void cutscene_init_battle_context(s32 commandWord)
     }
 
     D_801CEAB0 = D_80196AED;
-    func_801BE71C();
-    g_battle_scene_context = func_80070F30(sizeof(*g_battle_scene_context));
-    func_80093380(g_battle_scene_context, sizeof(*g_battle_scene_context));
+    battle_art_load_scene_tables();
+    g_battle_scene_context = resource_alloc(sizeof(*g_battle_scene_context));
+    bzero(g_battle_scene_context, sizeof(*g_battle_scene_context));
     g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;
 
     /*
@@ -1446,9 +1438,9 @@ void cutscene_init_battle_context(s32 commandWord)
      * the live flags again before restoration.
      */
     if ((g_battle_clash_descriptor.flags & 8) || (D_80197B60 != 0)) {
-        snapshot = func_80070F30(0x298);
+        snapshot = resource_alloc(0x298);
         /* The first 0x16C bytes contain the player soldier pool. */
-        func_80080998(snapshot, &g_player_soldier_pool, 0x16C);
+        memcpy_aligned(snapshot, &g_player_soldier_pool, 0x16C);
         index = 0;
         character_byte_offset = 0;
         /* Store character HP and status separately after the special-pool snapshot. */
@@ -1475,20 +1467,20 @@ void cutscene_init_battle_context(s32 commandWord)
         g_battle_scene_context->field_607C = (s32)snapshot;
     }
 
-    func_801C1D90();
-    func_801C1A94();
-    func_801C2310();
-    func_801BC5FC();
-    func_801BC640();
-    func_801B7E9C();
-    func_801C5CE0();
-    func_801AECA4(D_8022A7F0);
-    func_8020B29C();
+    func_00205220();
+    func_00204F24();
+    func_002057A0();
+    func_001FFA8C();
+    func_001FFAD0();
+    func_001FB32C();
+    func_00209170();
+    battle_scene_prepare_roster(D_8022A7F0);
+    func_0025FE4C();
 }
 
 /* Release the camera transform and clear its pointer in the scene manager. */
 void cutscene_camera_free_transform(void) {
-    func_000016C4(g_cutscene_scene_manager->transform);
+    resource_free(g_cutscene_scene_manager->transform);
     g_cutscene_scene_manager->transform = 0;
 }
 
@@ -1596,7 +1588,7 @@ s32 cutscene_actor_get_alignment_profile(s32 slot)
     }
     profile = gender * 3 + profile / 33;
     /* Keep the first key test separate so KMC reloads the loop base. */
-    if (*(u8 *)0x8022A921 != 0xFF) {
+    if (D_8022A921[0][0] != 0xFF) {
         primary_class_id = actor_record->primary_class_id.word;
         override_index = 0;
         /*
@@ -1633,7 +1625,7 @@ void cutscene_swap_actor_by_class(s32 requested_body_slot, s32 class_word) {
     roster_offset = 0x1C4;
     do {
         primary_class_id = ((BattleRosterRecord *)((u8 *)g_battle_scene_context + roster_offset))->primary_class_id.word;
-        if (primary_class_id != 0 && D_8016FF5C(primary_class_id, class_byte)) {
+        if (primary_class_id != 0 && class_ids_are_equivalent(primary_class_id, class_byte)) {
             break;
         }
         actor_index++;
@@ -1879,7 +1871,7 @@ void cutscene_replace_side_one_with_squad_30(s32 commandWord)
                 }
                 child_index += 1;
             } while (child_index < 3);
-            func_00023780(actor, 0xF8);
+            bzero(actor, 0xF8);
         }
         actor_index += 1;
     } while (actor_index < 20);
@@ -2051,7 +2043,7 @@ void cutscene_update_roster_motion(void)
 
 /* Commands 0x40 and 0xA5 test whether the states pointer at manager offset 0x1CA8 exists. */
 int cutscene_has_roster_motion_states(void) {
-    return (*(int *)((signed char *)(*(void **)0x8022A974) + (0x1CA8))) != 0;
+    return g_cutscene_scene_manager->states != 0;
 }
 
 /* === Member selection and persistent status === */
@@ -2184,3 +2176,22 @@ u8 cutscene_is_roster_actor_excluded(void *actor)
     }
     return excluded;
 }
+
+/* Keep the repeated angle constants separate so each camera path loads its own pair. */
+static const double s_camera_padding = 0.0;
+const double D_8023EBE0 = 160.0;
+const double D_8023EBE8 = 120.0;
+const double D_8023EBF0 = 180.0;
+const double D_8023EBF8 = 3.141592653589793;
+const double D_8023EC00 = 180.0;
+const double D_8023EC08 = 3.141592653589793;
+static const double D_8023EC10 = 180.0;
+static const double D_8023EC18 = 3.141592653589793;
+static const double D_8023EC20 = 0.005;
+static const double D_8023EC28 = 0.5;
+static const double D_8023EC30 = 3.141592653589793;
+static const double D_8023EC38 = -90.0;
+static const double D_8023EC40 = 3.141592653589793;
+static const double D_8023EC48 = -90.0;
+static const double D_8023EC50 = 1.0;
+static const double s_pose_padding = 0.0;

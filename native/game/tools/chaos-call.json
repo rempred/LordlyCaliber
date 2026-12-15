@@ -5,20 +5,20 @@
     "size": 576,
     "address": 2148088320,
     "source": "accepted/library/src/lib/sptask.c",
-    "sourceSha256": "13ca9b99fdff94992ae59050e6e30ee4bf2f78cd5a714413ac45e65c33bb2f8d",
+    "sourceSha256": "1cc61f497dbb348d2e035da7131761661e05de012607ac1a62006135a8ce4850",
     "sha256": "25ff8e09e74edf19ad5e5c01d4bf7509fcf10bb8e246ead454e3cd31867749e9",
     "headers": [
       {
         "name": "common/bcopy.h",
         "source": "accepted/library/include/common/bcopy.h",
-        "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+        "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
       }
     ],
     "symbols": {
       "D_800C3560": 2148283744,
       "bcopy": 2148085856,
-      "osVirtualToPhysical": 2148075392,
-      "osWritebackDCache": 2148073792,
+      "os_virtual_to_physical": 2148075392,
+      "os_writeback_dcache": 2148073792,
       "__osSpSetStatus": 2148116320,
       "__osSpSetPc": 2148116336,
       "__osSpRawStartDma": 2148116384,
@@ -31,19 +31,19 @@
     "size": 576,
     "address": 2148088320,
     "source": "tools/chaos-task.c",
-    "sourceSha256": "41a1a8c40a4f5b8610813e1c6059f398ddd4a7ef940a57a77f4c58aa4a54065c",
+    "sourceSha256": "b2d58be30b377f009d330a69fb42933b5646408192a1a8e27ff130976bd6675a",
     "sha256": "a7197263a0de1d08f9252ad716286772b121a24c1d81107be26a1792acf7b386",
     "headers": [
       {
         "name": "common/bcopy.h",
         "source": "accepted/library/include/common/bcopy.h",
-        "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+        "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
       }
     ],
     "symbols": {
       "D_800C3560": 2148283744,
       "bcopy": 2148085856,
-      "osVirtualToPhysical": 2148075392,
+      "os_virtual_to_physical": 2148075392,
       "__osSpSetStatus": 2148116320,
       "__osSpSetPc": 2148116336,
       "__osSpRawStartDma": 2148116384,

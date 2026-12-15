@@ -39,7 +39,7 @@ u8 class_get_earth_resistance(int primary_class_id, int secondary_class_id);
 u8 class_get_water_resistance(int primary_class_id, int secondary_class_id);
 u8 class_get_virtue_resistance(int primary_class_id, int secondary_class_id);
 u8 class_get_bane_resistance(int primary_class_id, int secondary_class_id);
-int D_801CD108(int limit);
+int battle_roll_bounded_gaussian(int limit);
 int event_flag_test(s16 flag_id);
 int battle_compute_physical_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target);
 int battle_compute_dexterity_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target);
@@ -309,7 +309,7 @@ int battle_compute_attack_amount(BattleRosterRecord *actor, BattleRosterRecord *
      * D_801CD108 draws a bounded Gaussian sample from -10 through 10 here, giving
      * factors 0.90 through 1.10. Bit 0x02 still consumes the sample.
      */
-    variation = (D_801CD108(10) + 100) / 100.0;
+    variation = (battle_roll_bounded_gaussian(10) + 100) / 100.0;
     if (flags & 2) {
         variation = 1.0f;
     }

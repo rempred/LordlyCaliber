@@ -3,7 +3,7 @@
 // qualified catalog, imported sources and pinned Editor toolchain.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {readAcceptedEvidence, digest} = require('./decomp-evidence.cjs');
-const {compilerFlags, assemblerFlags, validateMembers} = require('./lib/compile-producer.cjs');
+const {compilerFlags, assemblerFlags, validateMembers, recoverDataRelocations} = require('./lib/compile-producer.cjs');
 const pins = require('../rebuild/toolchain.json').tools;
 
 function bind(group, name, value) {
@@ -14,7 +14,7 @@ function bind(group, name, value) {
   map[name] = value;
 }
 
-function qualifyUnit(group, unit, evidence) {
+function qualifyUnit(group, unit, evidence, proof) {
   const {shared, memberCount, members, dataOwners, rodataOwners} = unit;
   const first = members[0].owners[0];
   Object.assign(group, {tuId: shared.id, textSection: shared.tuTextSection, textBytes: shared.bytes,
@@ -26,15 +26,22 @@ function qualifyUnit(group, unit, evidence) {
     bind(group, part.section, part.address - part.offset);
     group.parts.push({...part, kind: 'tu' + part.section, code: 0});
   }
-  const relocations = (shared.expectedDataRelocations || []).concat(shared.expectedRodataRelocations || []);
-  for (const r of relocations) {
-    assert.equal(r.type, 'R_MIPS_32');
-    const section = r.section.slice(4), offset = Number(r.offset), addend = Number(r.addend ?? 0);
+  const relocations = ['Data', 'Rodata'].flatMap(kind =>
+    (shared['expected' + kind + 'Relocations'] || []).map(r => {
+      const section = '.' + kind.toLowerCase();
+      assert.equal(r.type, 'R_MIPS_32');
+      assert.equal(r.section, '.rel' + section);
+      return {...r, section, offset: Number(r.offset)};
+    }));
+  if (!relocations.length) return;
+  group.dataRelocations = recoverDataRelocations(group, evidence.readAssemblerObject(proof), relocations);
+  for (const [i, r] of group.dataRelocations.entries()) {
+    const {section, offset, addend} = r, explicit = relocations[i].addend;
+    if (explicit !== undefined) assert.equal(addend, Number(explicit), 'Incorrect explicit addend: ' + shared.id);
     const part = group.parts.find(p => p.section === section && offset >= p.offset && offset + 4 <= p.offset + p.size);
     assert.ok(part && offset % 4 === 0, 'Invalid data relocation: ' + shared.id);
     const address = evidence.readWord(part.start + offset - part.offset);
     bind(group, r.symbol, address - addend);
-    group.dataRelocations.push({section, offset, symbol: r.symbol, addend});
   }
 }
 
@@ -193,7 +200,7 @@ function generate(root, native, stateFile, evidence = readAcceptedEvidence(root,
       compilerProfile: profile, address: base, bindings: {}, sections: {'.text': base},
       projections: [], parts: [], targets: [], targetRanges: {},
       ...(first.textContract.mode === 'section-assigned' ? {sectionAssigned: true} : {})};
-    if (tu) qualifyUnit(group, evidence.units.get(tu.id), evidence);
+    if (tu) qualifyUnit(group, evidence.units.get(tu.id), evidence, first);
     for (const member of members) qualifyMember(group, member, member === t ? first : evidence.readProof(member), evidence);
     const unique = new Map();
     for (const part of group.parts) {

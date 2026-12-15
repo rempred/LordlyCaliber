@@ -21,6 +21,25 @@ struct P07State73BD0;
 struct P07State73CC0;
 struct P07State73EDC;
 
+typedef struct P07Row7351C {
+    s16 value_00, value_02;
+    float value_04, value_08, value_0C;
+} P07Row7351C;
+
+extern s32 p07_data_80220AA0[];
+extern s32 p07_data_80220AAC[];
+extern s32 p07_data_80220AB4[];
+extern P07Row7351C p07_data_80220AC0[];
+extern s32 p07_data_80220AF0[];
+extern s32 p07_data_80220AF8[];
+extern s32 p07_data_80220B00[];
+extern s32 p07_data_80220B08[];
+extern s32 p07_data_80220B10[];
+extern s32 p07_data_80220B1C[];
+extern s32 p07_data_80220B24[];
+extern s32 p07_data_80220B30[];
+extern s32 p07_data_80220B38[];
+
 s32 func_002728C0(u16 message, struct P07State728C0 *state);
 s32 func_00272A2C(u16 message, struct P07State72A2C *state);
 void func_00272B8C(u16 message, struct P07State72B8C *state);

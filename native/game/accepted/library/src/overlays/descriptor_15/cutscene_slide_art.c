@@ -11,6 +11,7 @@
  * entries using null outputs before it allocates and fills them.
  */
 
+#include "common/bcopy.h"
 #include "common/types.h"
 #include "game/boot_memory_copy.h"
 #include "game/combat_draw.h"
@@ -38,11 +39,8 @@ static u8 *D_801BA6BC;
 
 extern u8 D_801BA70D;
 
-extern void func_00023780(void *, unsigned int);
-u32 D_8009DAF4(u32 handle);
-void *D_8009DBB8(void *destination, u32 handle);
-void *func_00001330(u32 size);
-void *func_000016C4(void *allocation);
+u32 resource_read_header_size(u32 handle);
+void *resource_dma_read(void *destination, u32 handle);
 
 /* === Vertex and image layout === */
 
@@ -53,7 +51,7 @@ void cutscene_write_textured_vertex(CombatDrawVertex *vertex, int xInput, int yI
     short y = yInput;
     short u = uInput;
     short v = vInput;
-    func_00023780(vertex, 16);
+    bzero(vertex, 16);
     vertex->x = x;
     vertex->y = y;
     vertex->u = (unsigned int)u << 6;
@@ -134,12 +132,12 @@ void *cutscene_slide_unpack_image(void *input)
 /* Read the shared resource once and resolve its three directory addresses. */
 void cutscene_slide_load_art_tables(void)
 {
-    u16 *header = func_00001330(D_8009DAF4(0x315736));
+    u16 *header = resource_alloc(resource_read_header_size(0x315736));
     s32 color_offset;
     s32 sequence_offset;
     s32 table_offset;
 
-    D_8009DBB8(header, 0x315736);
+    resource_dma_read(header, 0x315736);
     /* These unsigned halfwords are byte offsets from the start of the resource. */
     color_offset = header[6];
     sequence_offset = header[9];
@@ -153,7 +151,7 @@ void cutscene_slide_load_art_tables(void)
 /* Release the backing allocation. The directory pointers still refer to it. */
 void cutscene_slide_free_art_tables(void)
 {
-    func_000016C4(D_801BA6B0);
+    resource_free(D_801BA6B0);
 }
 
 /*
@@ -253,13 +251,19 @@ void cutscene_slide_interpolate_rgb(u8 *data, f32 *red, f32 *green, f32 *blue)
 /* === Texture tile commands === */
 
 /* Same code as func_001FCB28 apart from placement-relative jumps. */
-#define FIELD COMBAT_DRAW_FIELD
 #define PAIR COMBAT_DRAW_PAIR
-#define LOAD_FLAGS (FIELD(7, 24, 3) | FIELD(cmt, 18, 2) | FIELD(maskt, 14, 4) | \
-                    FIELD(shiftt, 10, 4) | FIELD(cms, 8, 2) | FIELD(masks, 4, 4) | FIELD(shifts, 0, 4))
-#define RENDER_FLAGS (FIELD(palette, 20, 4) | FIELD(cmt, 18, 2) | FIELD(maskt, 14, 4) | \
-                    FIELD(shiftt, 10, 4) | FIELD(cms, 8, 2) | FIELD(masks, 4, 4) | FIELD(shifts, 0, 4))
-#define COORD(x, y, shift, prefix) ((prefix) | FIELD((u32)(x) << (shift), 12, 12) | FIELD((u32)(y) << 2, 0, 12))
+#define LOAD_FLAGS \
+    (COMBAT_DRAW_FIELD(7, 24, 3) | COMBAT_DRAW_FIELD(cmt, 18, 2) | \
+     COMBAT_DRAW_FIELD(maskt, 14, 4) | COMBAT_DRAW_FIELD(shiftt, 10, 4) | \
+     COMBAT_DRAW_FIELD(cms, 8, 2) | COMBAT_DRAW_FIELD(masks, 4, 4) | \
+     COMBAT_DRAW_FIELD(shifts, 0, 4))
+#define RENDER_FLAGS \
+    (COMBAT_DRAW_FIELD(palette, 20, 4) | COMBAT_DRAW_FIELD(cmt, 18, 2) | \
+     COMBAT_DRAW_FIELD(maskt, 14, 4) | COMBAT_DRAW_FIELD(shiftt, 10, 4) | \
+     COMBAT_DRAW_FIELD(cms, 8, 2) | COMBAT_DRAW_FIELD(masks, 4, 4) | \
+     COMBAT_DRAW_FIELD(shifts, 0, 4))
+#define COORD(x, y, shift, prefix) \
+    ((prefix) | COMBAT_DRAW_FIELD((u32)(x) << (shift), 12, 12) | COMBAT_DRAW_FIELD((u32)(y) << 2, 0, 12))
 #define TEXTURE(imageWord, loadWord, renderWord, imageWidth, line, xshift) { \
     PAIR((imageWord) | (((imageWidth) - 1) & 0xFFF), (u32)image); \
     PAIR((loadWord) | (((line) & 0x1FF) << 9), LOAD_FLAGS); \
@@ -325,3 +329,8 @@ void cutscene_slide_load_texture_tile(void *image, int type, int format, int wid
         return;
     }
 }
+
+const char D_801B9B88[4] = "";
+const char D_801B9B8C[12] = "%s Scene %d";
+const char D_801B9B98[12] = "999:59:59";
+const char D_801B9BA4[20] = "%d:%02d:%02d";

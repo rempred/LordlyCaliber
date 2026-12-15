@@ -8,11 +8,11 @@ extern const unsigned int lc_body_directory_key;
 extern int func_002015C8(int, int, int, int);
 extern int battle_art_get_body_variant(int, int, int, int);
 extern int equipment_get_element(int);
-extern u32 func_8009DAF4(u32);
-extern void *func_80071C04(u32);
-extern void *func_8009DBB8(void *, unsigned int);
+extern u32 resource_read_header_size(u32);
+extern void *resource_alloc_tree_scan(u32);
+extern void *resource_dma_read(void *, unsigned int);
 extern void *resource_load_decompressed(u32);
-extern void *func_0002E348(u32);
+extern void *func_0002e348(u32);
 
 extern const u8 lc_pose_widths[];
 
@@ -44,19 +44,19 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     record->field_00 = func_002015C8(a, b, c, d);
     if (record->field_00 == 0)
         return 0;
-    offsets = func_80071C04(func_8009DAF4(lc_body_directory_key));
-    func_8009DBB8(offsets, lc_body_directory_key);
+    offsets = resource_alloc_tree_scan(resource_read_header_size(lc_body_directory_key));
+    resource_dma_read(offsets, lc_body_directory_key);
     record->field_04 = offsets[record->field_00 - 1];
-    record->field_08 = func_00001330(func_8009DAF4(record->field_04));
+    record->field_08 = resource_alloc(resource_read_header_size(record->field_04));
     if (record->field_08 == 0) {
-        func_000016C4(offsets);
+        resource_free(offsets);
         return 0;
     }
-    func_8009DBB8(record->field_08, record->field_04);
-    func_000016C4(offsets);
+    resource_dma_read(record->field_08, record->field_04);
+    resource_free(offsets);
     record->field_48 = resource_load_decompressed(record->field_08[0]);
     record->field_44 = resource_load_decompressed(record->field_08[1]);
-    decoded = func_0002E348(record->field_08[2]);
+    decoded = func_0002e348(record->field_08[2]);
     record->field_6C = resource_load_decompressed(record->field_08[3]);
     record->field_50 = record->field_48[0] >> 2;
     record->field_4C = record->field_44[0] >> 2;
@@ -79,7 +79,7 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     wordBytes = (entryCount * 4 + 7) & ~7;
     totalBytes = wordBytes + byteBytes + byteBytes + byteBytes + byteBytes +
                  wordBytes + byteBytes + wordBytes + byteBytes;
-    record->field_2C = func_00001330(totalBytes);
+    record->field_2C = resource_alloc(totalBytes);
     record->field_30 = record->field_2C + totalBytes;
     position = (u32)record->field_2C;
     record->field_38 = (void **)position;
@@ -99,15 +99,15 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
     record->field_40 = (void **)position;
     position += wordBytes;
     record->field_68 = (u8 *)position;
-    func_00023780(record->field_38, wordBytes);
-    func_00023780(record->field_3C, wordBytes);
-    func_00023780(record->field_40, wordBytes);
-    func_00023780(record->field_58, byteBytes);
-    func_00023780(record->field_60, byteBytes);
-    func_00023780(record->field_64, byteBytes);
-    func_00023780(record->field_68, byteBytes);
-    func_00023460((u8 *)decoded + 0x20, record->field_54, record->field_1C);
-    func_00023460((u8 *)decoded + decoded[7], record->field_5C, record->field_1C);
+    bzero(record->field_38, wordBytes);
+    bzero(record->field_3C, wordBytes);
+    bzero(record->field_40, wordBytes);
+    bzero(record->field_58, byteBytes);
+    bzero(record->field_60, byteBytes);
+    bzero(record->field_64, byteBytes);
+    bzero(record->field_68, byteBytes);
+    bcopy((u8 *)decoded + 0x20, record->field_54, record->field_1C);
+    bcopy((u8 *)decoded + decoded[7], record->field_5C, record->field_1C);
 
 #if LC_WIDE_MARKERS
     directory = record->field_44;
@@ -156,6 +156,6 @@ CombatPosePoolRecord *func_00205C88(CombatPosePoolRecord *record,
         }
     }
 #endif
-    func_000016C4(decoded);
+    resource_free(decoded);
     return record;
 }

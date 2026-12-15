@@ -22,7 +22,7 @@ Technical reference for character innate Element (`+0x1A`), action/weapon/spellb
 
 ## Character Innate Element (`character +0x1A` -> `actor +0x33`)
 
-- **Creation (`character_init_stats_to_level`)**: Reads class `B58` (`statOff+58`) via the `B57` class-copy rule. If `B58 == 0xFF`, assigns `(func_0002CBCC() % 4) + 1` (`1..4`); otherwise copies `B58` verbatim. Never changed by promotion or evolution.
+- **Creation (`character_init_stats_to_level`)**: Reads class `B58` (`statOff+58`) via the `B57` class-copy rule. If `B58 == 0xFF`, assigns `(rand() % 4) + 1` (`1..4`); otherwise copies `B58` verbatim. Never changed by promotion or evolution.
 - **Three Runtime Consumers**:
   1. **5×5 Element Matchup (`D_801F6A14`)** in offense context (`battle_compute_physical_attack_modifier` / `battle_compute_magic_attack_modifier`), defense context (`battle_compute_target_defense_modifier`), and elemental resistance (`battle_compute_attack_amount`).
   2. **Plain Spellbook (`0x00F3`) Element Conversion (`attack_resolve_effective_category`)**: Adds `actor->element` (`1..4`) to `0x00F3` -> `0x00F4..0x00F7` (`Book of Wind..Water`); `0` falls back to front-row action (`B43`).

@@ -8,6 +8,6 @@ typedef struct {
     s16 s, t;
 } Icon151;
 
-extern Icon151 D_801EE888[];
+extern const Icon151 D_801EE888[];
 
 #endif

@@ -17,9 +17,9 @@ typedef struct {
     s32 pos;
 } ArcFile;
 
-ArcFile *func_0000F4E4(void *name, const u8 *mode, u8 *buf, s32 size);
+ArcFile *boot_io_open_stream(void *name, const u8 *mode, u8 *buf, s32 size);
 
-s32 func_0000F970(u8 *dst, s32 size, s32 n, ArcFile *f);
-s32 func_0000F9D8(const u8 *src, s32 size, s32 n, ArcFile *f);
+s32 boot_io_fread(u8 *destination, s32 size, s32 count, ArcFile *stream);
+s32 boot_io_fwrite(const u8 *source, s32 size, s32 count, ArcFile *stream);
 
 #endif

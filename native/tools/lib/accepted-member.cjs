@@ -27,6 +27,23 @@ function authenticated(native, file, sha256) {
   return bytes;
 }
 
+// An extracted member must refer to its TU's storage at the original address.
+// Keep the declared type (including array bounds) and drop each initializer.
+function externalStorage(text, g) {
+  for (const rows of Object.values(g.dataSymbols || {})) {
+    for (const row of rows) {
+      const scope = row.local ? 'static ' : '';
+      const declarator = '((?!extern |static )[\\w *]+?\\b' + row.symbol + '\\b[^;{}=\\n]*?)';
+      const definition = new RegExp('^' + scope + declarator + '\\s*=\\s*[^;]*;', 'm');
+      assert.ok(definition.test(text), 'Missing TU storage definition: ' + row.symbol);
+      text = text.replace(definition, 'extern $1;');
+      if (row.local)
+        text = text.replace(new RegExp('^static ' + declarator + ';', 'm'), 'extern $1;');
+    }
+  }
+  return text;
+}
+
 // A maintained standalone adaptation keeps its own ABI and includes. A merged
 // retail producer can have additional functions, tables and private globals.
 function adaptation(native, m, prior) {
@@ -50,13 +67,18 @@ function adaptation(native, m, prior) {
   }
   const {inputs, aliases} = indices.get(m.catalog);
   const headers = new Map();
-  for (const h of prior.headers) {
-    const file = h.file || 'game/' + h.source;
+  function include(file) {
+    if (headers.has(file)) return;
     const spec = inputs.get(file);
     assert.ok(spec, 'Missing adaptation header: ' + file);
-    authenticated(native, file, spec.sha256);
+    const body = authenticated(native, file, spec.sha256).toString();
     headers.set(file, spec);
+    for (const [, name] of body.matchAll(/^\s*#include "([^"]+)"/gm)) {
+      const root = 'game/accepted/library/include/' + name;
+      include(inputs.has(root) ? root : path.posix.join(path.posix.dirname(file), name));
+    }
   }
+  for (const h of prior.headers) include(h.file || 'game/' + h.source);
   const bindings = {...(prior.symbols || prior.bindings)};
   // Keep renamed calls under their prototypes. Implicit KMC declarations
   // promote float arguments to double and can change register allocation.
@@ -85,4 +107,4 @@ function retailOwner(m) {
     headers: g.headers.map(h => ({name: h.path.replace(/^include\//, ''), source: h.file.slice(5),
       sha256: h.sha256.toLowerCase()})), symbols: g.bindings};
 }
-module.exports = {member, authenticated, adaptation, retailOwner};
+module.exports = {member, authenticated, adaptation, retailOwner, externalStorage};

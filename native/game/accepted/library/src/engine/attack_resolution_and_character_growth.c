@@ -1,9 +1,9 @@
 /*
  * Attack selection and character growth share class defaults and equipment slots.
  *
- * ATTACK_TABLE holds the names, categories and elements of 0x10 byte AttackRecord rows.
- * attack_resolve_effective_category can also substitute an attack ID from ELEMENT_ATTACKS
- * at 0x8018B46C. Edit rows 0 through 3 there for attacks 0x2D through 0x30. Check the
+ * g_attack_table holds the names, categories and elements of 0x10 byte AttackRecord rows.
+ * attack_resolve_effective_category can also substitute an attack ID from D_8018B46C
+ * for attacks 0x2D through 0x30. Edit rows 0 through 3 there. Check the
  * separate element 7 branch first and the special handling of 0x91 in func_0022EF50.
  *
  * For progression, g_class_records supplies the base stats, growth bytes and two history
@@ -21,21 +21,33 @@
 s32 class_get_row_attack_id(s32, s32, s32);
 extern s32 rand(void);
 
-#define CLASS_ROWS ((const CharacterClassRecord *)0x80187C14U)
-#define ELEMENT_ATTACKS ((const u8 (*)[8])0x8018B46CU)
+static const u8 D_8018B46C[][8] = {
+    { 255, 55, 63, 71, 79, 87, 91, 0 },
+    { 255, 57, 65, 73, 81, 89, 93, 0 },
+    { 255, 59, 67, 75, 83, 87, 95, 0 },
+    { 255, 60, 68, 76, 84, 154, 96, 0 },
+    { 146, 147, 148, 149, 150, 151, 152, 0 },
+};
+const EquipmentSelector g_class_default_equipment_getters[] = {
+    class_get_default_equipment_slot_0,
+    class_get_default_equipment_slot_1,
+    class_get_default_equipment_slot_2,
+    class_get_default_equipment_slot_3,
+};
+static const u32 s_padding_8018B4A4[3] = { 0 };
 
 /* === Attack records and element selection === */
 
 /* Return the stored name pointer for the low byte of attack_id. */
 char *attack_get_name(s32 attack_id)
 {
-    return ATTACK_TABLE[(u8)attack_id].name;
+    return g_attack_table[(u8)attack_id].name;
 }
 
 /* Return the raw category at +0x04 for the attack byte, before any substitution. */
 s32 attack_get_category(s32 attack_id)
 {
-    return ATTACK_TABLE[(u8)attack_id].category;
+    return g_attack_table[(u8)attack_id].category;
 }
 
 /*
@@ -45,12 +57,12 @@ s32 attack_get_category(s32 attack_id)
  */
 u8 attack_get_effective_element(s32 attack_id, s32 slot0, s32 slot1, s32 slot2, u16 slot3)
 {
-    AttackRecord *attack;
+    u8 index;
     u16 equipment_id;
     u8 element;
 
-    attack = &ATTACK_TABLE[(u8)attack_id];
-    element = attack->element;
+    index = (u8)attack_id;
+    element = g_attack_table[index].element;
     if ((element != 0xFF) & (element != 0x0F)) {
         return element;
     }
@@ -59,7 +71,7 @@ u8 attack_get_effective_element(s32 attack_id, s32 slot0, s32 slot1, s32 slot2, 
      * Category 3 checks only spellbooks. Other categories check only weapons. This query
      * never fills empty slots from class defaults.
      */
-    if (attack->category == 3) {
+    if (g_attack_table[index].category == 3) {
         equipment_id = equipment_find_spellbook((u16)slot0, (u16)slot1,
                                                 (u16)slot2, slot3);
     } else {
@@ -107,7 +119,7 @@ u8 attack_resolve_effective_category(u8 *out_attack, s32 primary_class, s32 seco
     if (out_attack != 0) {
         *out_attack = attack;
     }
-    category = ATTACK_TABLE[(u8)attack].category;
+    category = g_attack_table[(u8)attack].category;
     /* Categories 0, 1, 2 and 5 bypass every equipment and replacement rule. */
     if ((category >= 2U) && (((category == 2) | (category == 5)) == 0)) {
         /*
@@ -115,58 +127,58 @@ u8 attack_resolve_effective_category(u8 *out_attack, s32 primary_class, s32 seco
          * secondary ID. Otherwise take the secondary default for that slot.
          */
         if (slot0 == 0) {
-            s32 primary_offset;
+            s32 primary_index;
             s32 alternate;
             s32 default_item;
 
-            primary_offset = (primary_id & 0xFF) * sizeof(CharacterClassRecord);
+            primary_index = primary_id & 0xFF;
             alternate = secondary_id & 0xFF;
-            if (((CharacterClassRecord *)(primary_offset + 0x80187C14U))->related_class_id == alternate) {
-                default_item = ((CharacterClassRecord *)(primary_offset + 0x80187C14U))->default_equipment_slot_0;
+            if (g_class_records[primary_index].related_class_id == alternate) {
+                default_item = g_class_records[primary_index].default_equipment_slot_0;
             } else {
-                default_item = CLASS_ROWS[alternate].default_equipment_slot_0;
+                default_item = g_class_records[alternate].default_equipment_slot_0;
             }
             slot0 = default_item;
         }
         if (slot1 == 0) {
-            s32 primary_offset;
+            s32 primary_index;
             s32 alternate;
             s32 default_item;
 
-            primary_offset = (primary_id & 0xFF) * sizeof(CharacterClassRecord);
+            primary_index = primary_id & 0xFF;
             alternate = secondary_id & 0xFF;
-            if (((CharacterClassRecord *)(primary_offset + 0x80187C14U))->related_class_id == alternate) {
-                default_item = ((CharacterClassRecord *)(primary_offset + 0x80187C14U))->default_equipment_slot_1;
+            if (g_class_records[primary_index].related_class_id == alternate) {
+                default_item = g_class_records[primary_index].default_equipment_slot_1;
             } else {
-                default_item = CLASS_ROWS[alternate].default_equipment_slot_1;
+                default_item = g_class_records[alternate].default_equipment_slot_1;
             }
             slot1 = default_item;
         }
         if (slot2 == 0) {
-            s32 primary_offset;
+            s32 primary_index;
             s32 alternate;
             s32 default_item;
 
-            primary_offset = (primary_id & 0xFF) * sizeof(CharacterClassRecord);
+            primary_index = primary_id & 0xFF;
             alternate = secondary_id & 0xFF;
-            if (((CharacterClassRecord *)(primary_offset + 0x80187C14U))->related_class_id == alternate) {
-                default_item = ((CharacterClassRecord *)(primary_offset + 0x80187C14U))->default_equipment_slot_2;
+            if (g_class_records[primary_index].related_class_id == alternate) {
+                default_item = g_class_records[primary_index].default_equipment_slot_2;
             } else {
-                default_item = CLASS_ROWS[alternate].default_equipment_slot_2;
+                default_item = g_class_records[alternate].default_equipment_slot_2;
             }
             slot2 = default_item;
         }
         if (slot3 == 0) {
-            s32 primary_offset;
+            s32 primary_index;
             s32 alternate;
             s32 default_item;
 
-            primary_offset = (primary_id & 0xFF) * sizeof(CharacterClassRecord);
+            primary_index = primary_id & 0xFF;
             alternate = secondary_id & 0xFF;
-            if (((CharacterClassRecord *)(primary_offset + 0x80187C14U))->related_class_id == alternate) {
-                default_item = ((CharacterClassRecord *)(primary_offset + 0x80187C14U))->default_equipment_slot_3;
+            if (g_class_records[primary_index].related_class_id == alternate) {
+                default_item = g_class_records[primary_index].default_equipment_slot_3;
             } else {
-                default_item = CLASS_ROWS[alternate].default_equipment_slot_3;
+                default_item = g_class_records[alternate].default_equipment_slot_3;
             }
             slot3 = default_item;
         }
@@ -254,22 +266,22 @@ u8 attack_resolve_effective_category(u8 *out_attack, s32 primary_class, s32 seco
              */
             case 0x2D:
                 if (out_attack != 0) {
-                    *out_attack = ELEMENT_ATTACKS[0][equipment_element];
+                    *out_attack = D_8018B46C[0][equipment_element];
                 }
                 return 3U;
             case 0x2F:
                 if (out_attack != 0) {
-                    *out_attack = ELEMENT_ATTACKS[2][equipment_element];
+                    *out_attack = D_8018B46C[2][equipment_element];
                 }
                 return 3U;
             case 0x2E:
                 if (out_attack != 0) {
-                    *out_attack = ELEMENT_ATTACKS[1][equipment_element];
+                    *out_attack = D_8018B46C[1][equipment_element];
                 }
                 return 3U;
             case 0x30:
                 if (out_attack != 0) {
-                    *out_attack = ELEMENT_ATTACKS[3][equipment_element];
+                    *out_attack = D_8018B46C[3][equipment_element];
                 }
                 return 3U;
             /* IDs 0x33 through 0x36 use fixed replacements 0x37, 0x57, 0x59 and 0x5F. */
@@ -299,7 +311,7 @@ u8 attack_resolve_effective_category(u8 *out_attack, s32 primary_class, s32 seco
                      * Row 4 allows column zero. Elements of 8 or more would index beyond
                      * this eight byte row.
                      */
-                    *out_attack = ELEMENT_ATTACKS[4][equipment_element];
+                    *out_attack = D_8018B46C[4][equipment_element];
                 }
                 return 4U;
             default:
@@ -313,7 +325,7 @@ u8 attack_resolve_effective_category(u8 *out_attack, s32 primary_class, s32 seco
 compute_category:
     /* Read the category of the original or fallback ID without resolving it again. */
     final_category = attack & 0xFF;
-    final_category = ATTACK_TABLE[final_category].category;
+    final_category = g_attack_table[final_category].category;
     return final_category;
 }
 
@@ -326,7 +338,6 @@ compute_category:
  */
 int class_resolve_history_at_level(u8 primary_class_id, u8 secondary_class_id, int level)
 {
-    int offset;
     u8 threshold;
     u8 selected_class;
 
@@ -335,26 +346,22 @@ int class_resolve_history_at_level(u8 primary_class_id, u8 secondary_class_id, i
      * once from that row without following the resulting class's own history.
      */
     selected_class = primary_class_id;
-    if (((CharacterClassRecord *)0x80187C14)[selected_class & 0xFF].related_class_id != (secondary_class_id & 0xFF)) {
+    if (g_class_records[selected_class & 0xFF].related_class_id != (secondary_class_id & 0xFF)) {
         selected_class = secondary_class_id;
     }
 
-    /* Keep the byte offset: direct array indexing makes KMC retain a table
-     * base register and changes the retail branch/addressing sequence. */
-    offset = (selected_class & 0xFF) * sizeof(CharacterClassRecord);
     /*
      * The ID and cutoff pairs occupy +0x41 to +0x44. Compare the low level byte strictly
      * below each enabled cutoff. A cutoff of 0xFF disables that pair.
      */
-    threshold = ((CharacterClassRecord *)(offset + 0x80187C14))->first_history_level_cutoff;
+    threshold = g_class_records[selected_class].first_history_level_cutoff;
     if (threshold != 0xFF && (unsigned int)(level & 0xFF) < threshold) {
-        selected_class = ((CharacterClassRecord *)(offset + 0x80187C14))->first_history_class_id;
+        selected_class = g_class_records[selected_class].first_history_class_id;
     } else {
-        offset = (selected_class & 0xFF) * sizeof(CharacterClassRecord);
         /* At equality the first interval has ended, so the second can still qualify. */
-        threshold = ((CharacterClassRecord *)(offset + 0x80187C14))->second_history_level_cutoff;
+        threshold = g_class_records[selected_class].second_history_level_cutoff;
         if (threshold != 0xFF && (unsigned int)(level & 0xFF) < threshold) {
-            selected_class = ((CharacterClassRecord *)(offset + 0x80187C14))->second_history_class_id;
+            selected_class = g_class_records[selected_class].second_history_class_id;
         }
     }
 

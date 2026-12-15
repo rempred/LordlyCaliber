@@ -52,13 +52,8 @@ typedef char EquipmentRecord_size[(sizeof(EquipmentRecord) == 0x20) ? 1 : -1];
 typedef char ItemRecord_size[(sizeof(ItemRecord) == 0x0C) ? 1 : -1];
 typedef char AttackRecord_size[(sizeof(AttackRecord) == 0x10) ? 1 : -1];
 
-extern EquipmentRecord g_equipment_table[];
+extern const EquipmentRecord g_equipment_table[];
 extern AttackRecord g_attack_table[];
-
-/* Direct-address table views for functions with zero symbol relocations. */
-#define EQUIPMENT_TABLE ((EquipmentRecord *)0x8018C40CU)
-#define ITEM_TABLE ((ItemRecord *)0x8018E6CCU)
-#define ATTACK_TABLE ((AttackRecord *)0x8018AA7CU)
 
 s8 *equipment_get_name(s32 equipment_id);
 u8 equipment_get_category(s32 equipment_id);

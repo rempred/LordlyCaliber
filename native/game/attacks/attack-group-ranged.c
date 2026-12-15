@@ -22,7 +22,7 @@ int battle_compute_alignment_delta(BattleRosterRecord *, BattleRosterRecord *);
 int battle_compute_evasion_power(BattleRosterRecord *);
 int battle_compute_hit_chance(BattleRosterRecord *, BattleRosterRecord *, int, int);
 int battle_find_triggered_class_change(BattleRosterRecord *, int);
-s32 memset_00023780(s32 *, s32);
+#include "common/bcopy.h"
 s32 rand(void);
 
 int lc_group_primary(void);
@@ -79,7 +79,7 @@ s32 lc_group_ranged(BattleRosterRecord *record, s32 *out_time) {
     aux_value = 0;
     time_out = out_time;
     secondary_result = 0;
-    memset_00023780(buffer, 0x18);
+    bzero(buffer, 0x18);
     target_index = battle_select_kind_1_target_index(record);
     (*attack_target(record)) = target_index;
     if (target_index < 0) {

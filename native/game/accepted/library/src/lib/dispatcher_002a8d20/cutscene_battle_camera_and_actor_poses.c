@@ -8,6 +8,7 @@
  * the paired body rules before changing a second source directly.
  */
 
+#include "common/bcopy.h"
 #include "game/cutscene_scene.h"
 #include "game/battle_roster_types.h"
 #include "game/battle_scene.h"
@@ -16,8 +17,6 @@
 #include "game/resource_dispatcher_types.h"
 #include "game/combat_draw_commands.h"
 #include "game/class_field_lookups.h"
-
-typedef float f32;
 
 enum {
     SCENE_SLOT_COUNT = 28,
@@ -58,7 +57,7 @@ typedef struct Actor {
 } Actor;
 
 /* Local view of the pose fields queried through the scene's actor slots. */
-typedef struct PoseActor {
+typedef struct PoseActorView {
     u8 pad_000[0xE8];
     s32 sourceArt;
     s32 ownerContext;
@@ -70,7 +69,7 @@ typedef struct PoseActor {
     s16 field_13A;
     u8 pad_13C[0xA];
     u8 field_146;
-} PoseActor;
+} PoseActorView;
 
 typedef struct {
     unsigned char pad000[0x11C];
@@ -83,13 +82,13 @@ extern DispatchMatrix *D_801969B0;
 extern CamF63 D_8022A720;
 extern const double D_8023EBE0;
 extern const double D_8023EBE8;
-extern f32 D_801CE8CC;
-extern f32 D_801CE8D0;
-extern f32 D_801CE8D4;
-extern f32 D_801CE8D8;
-extern f32 D_801CE8DC;
-extern f32 D_801CE8E0;
-extern f32 D_801CE8E8;
+extern const f32 D_801CE8CC;
+extern const f32 D_801CE8D0;
+extern const f32 D_801CE8D4;
+extern const f32 D_801CE8D8;
+extern const f32 D_801CE8DC;
+extern const f32 D_801CE8E0;
+extern const f32 D_801CE8E8;
 extern f32 D_8022A734;
 extern f32 D_8022A738;
 extern f32 D_8022A73C;
@@ -102,18 +101,16 @@ extern const double D_8023EBF8;
 extern const double D_8023EC00;
 extern const double D_8023EC08;
 
-void *func_00001330(unsigned int size);
-void bzero(void *p, s32 n);
-void D_801C22D0(s32 a);
-void D_801C45E0(void);
-void D_8020B098(void);
-void D_801CBD48(void);
-void D_801BD1F4(void);
-void D_801707F4(void);
-void D_80227FD8(s16 a, s32 b);
-void D_8022D120(void);
-void D_80227010(void);
-s32 D_801C8C90(u8 *actor_bytes);
+void *resource_alloc(unsigned int size);
+void func_00205760(s32 a);
+void func_00207A70(void);
+void func_0025FC48(void);
+void battle_effect_free_pool(void);
+void func_00200684(void);
+void story_event_free_programs(void);
+void cutscene_script_load(s32 selector, s32 continuation);
+void func_0029C950(void);
+void cutscene_init_views_and_run_script(void);
 void func_000228d0(void *, unsigned short *, float, float, float, float, float);
 void func_000210c0(void *, float, float, float, float, float, float, float, float, float);
 void guScale(void *, float, float, float);
@@ -122,11 +119,10 @@ void func_00028740(void *, void *, void *);
 int func_0029EAFC(struct SceneActor *, u8, u8);
 s32 battle_actor_secondary_class_is_10_25_or_123(void *unit);
 void *func_0002CD70(void *destination, s32 value, u32 count);
-void func_00023780(void *destination, s32 count);
 s32 equipment_find_weapon(s32 item0, s32 item1, s32 item2, s32 item3);
 void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32 count);
-void func_8022E9E8(Actor *actor);
-u8 D_801C1AA4(s32 a, s32 b, u8 c, s16 d, s16 e, s32 f, u8 *g, u8 *h, u8 *i);
+struct PoseActor;
+u8 func_0029E218(struct PoseActor *actor);
 u32 func_00204F34(s32 sourceArt, s32 ownerContext,
                          s32 field146, s32 field13A, u32 pose, u32 index,
                          u8 *out0, u8 *out1, u8 *out2);
@@ -137,30 +133,30 @@ void cutscene_camera_init_transform(void);
 /* === Scene setup and actor slots === */
 
 /*
- * Clear the manager, pass the current resource ID to D_80227FD8 and create a camera transform
- * only in mode 2.
+ * Clear the manager, pass the current resource ID to cutscene_script_load and create
+ * a camera transform only in mode 2.
  */
 void cutscene_init_battle_scene_manager(void)
 {
-    g_cutscene_scene_manager = func_00001330(0x1CB8);
+    g_cutscene_scene_manager = resource_alloc(0x1CB8);
     bzero(g_cutscene_scene_manager, 0x1CB8);
-    D_801C22D0(2);
-    D_801C45E0();
-    D_8020B098();
-    D_801CBD48();
-    D_801BD1F4();
-    D_801707F4();
-    D_80227FD8(D_8022A994, 0);
+    func_00205760(2);
+    func_00207A70();
+    func_0025FC48();
+    battle_effect_free_pool();
+    func_00200684();
+    story_event_free_programs();
+    cutscene_script_load(D_8022A994, 0);
     if (D_8018FC19 == 2) {
         cutscene_camera_init_transform();
     }
-    D_8022D120();
-    D_80227010();
+    func_0029C950();
+    cutscene_init_views_and_run_script();
 }
 
 /*
- * Return 2 for source 1 of a row accepted by D_801C8C90, 1 for its other sources and 0 for
- * absent, unassigned, empty or rejected rows.
+ * For rows accepted by battle_actor_secondary_class_is_10_25_or_123, return 2 for source 1
+ * and 1 for other sources. Return 0 for absent, unassigned, empty or rejected rows.
  */
 s32 cutscene_actor_classify_paired_body(u8 *body)
 {
@@ -173,7 +169,7 @@ s32 cutscene_actor_classify_paired_body(u8 *body)
     if (actor->primary_class_id.word == 0) {
         return 0;
     }
-    result = D_801C8C90((u8 *)actor);
+    result = battle_actor_secondary_class_is_10_25_or_123((u8 *)actor);
     if (result == 1) {
         if (((Actor *)body)->sourceIndex == result) {
             return 2;
@@ -204,7 +200,7 @@ s32 cutscene_actor_classify_same_unit_body(u8 *body, u8 *other_body)
     if (actor->primary_class_id.word == 0) {
         return 0;
     }
-    result = D_801C8C90((u8 *)actor);
+    result = battle_actor_secondary_class_is_10_25_or_123((u8 *)actor);
     if (result == 1) {
         if (((Actor *)body)->sourceIndex != result) {
             return 1;
@@ -267,7 +263,7 @@ void cutscene_camera_init_transform(void)
     D_8022A740 = D_801CE8D8;
     D_8022A744 = D_801CE8DC;
     D_8022A748 = D_801CE8E0;
-    t = func_00001330(0x4C);
+    t = resource_alloc(0x4C);
     g_cutscene_scene_manager->transform = t;
     /* Indices 0 and 1 hold scale steps. Indices 9 and 10 hold the current scales. */
     t[0] = t[9] = 1.0f;
@@ -290,7 +286,7 @@ void cutscene_camera_init_transform(void)
 void cutscene_camera_start_transform(float targetX, float targetY, float targetZ, float targetW, int steps)
 {
     /* Manager offset 0x19F0 holds the DispatchTransform pointer. */
-    unsigned char *state = *(unsigned char **)(*(unsigned char **)0x8022A974 + 0x19F0);
+    unsigned char *state = g_cutscene_scene_manager->transform;
     float divisor = (float)steps;
 
     /* Only the stored duration narrows. The four divisions use the full input count. */
@@ -497,7 +493,7 @@ s32 cutscene_actor_set_battle_pose(s32 slot, s32 requestedClass, s32 requestedVa
     }
     /* Initialize the first 16 bytes to 0xFF and clear the next 16 bytes. */
     func_0002CD70(actor, 0xFF, 0x10);
-    func_00023780((u8 *)actor + 0x10, 0x10);
+    bzero((u8 *)actor + 0x10, 0x10);
     if (field146 != -1) {
         actor->field_146 = field146;
     }
@@ -522,7 +518,7 @@ s32 cutscene_actor_set_battle_pose(s32 slot, s32 requestedClass, s32 requestedVa
     equipment = (u16)equipment_find_weapon(unit->equipment_slot_0, unit->equipment_slot_1,
                                    unit->equipment_slot_2, unit->equipment_slot_3);
     func_00207658(&classId, &variant, &field13A, &field146, &equipment, 1);
-    func_8022E9E8(actor);
+    func_0029E218((struct PoseActor *)actor);
 
     /* Propagate from a primary body only to source 1 of its own row. */
     kind = classify_body(actor, 0, 0);
@@ -549,9 +545,9 @@ done:
 u8 cutscene_actor_get_battle_pose_opcode(s32 i)
 {
     u8 b[3];
-    PoseActor *actor = g_cutscene_scene_manager->actors[i];
+    PoseActorView *actor = g_cutscene_scene_manager->actors[i];
 
-    return D_801C1AA4(actor->sourceArt, actor->ownerContext, actor->field_146,
+    return (u8)func_00204F34(actor->sourceArt, actor->ownerContext, actor->field_146,
                       actor->field_13A, actor->pose, (s32)actor->recordIndex,
                       &b[0], &b[1], &b[2]);
 }
@@ -562,10 +558,10 @@ u8 cutscene_actor_get_battle_pose_opcode(s32 i)
  */
 s32 cutscene_actor_is_battle_pose_pending(s32 slot)
 {
-    PoseActor *actor;
+    PoseActorView *actor;
     s32 token;
 
-    actor = (PoseActor *)g_cutscene_scene_manager->actors[slot];
+    actor = (PoseActorView *)g_cutscene_scene_manager->actors[slot];
     /* The decoder returns a word. This query uses the low byte of each token. */
     token = (u8)func_00204F34(actor->sourceArt, actor->ownerContext,
                               actor->field_146, actor->field_13A,

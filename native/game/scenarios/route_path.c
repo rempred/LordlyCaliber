@@ -2,7 +2,7 @@
 #include <string.h>
 
 /* Portable adaptation of accepted func_00107E38 and func_00107D60 in
- * accepted/library/src/lib/movement_107d60_107e38.c (CURRENT 1E95BD03).
+ * accepted/library/src/lib/stage_map_grid_search_and_path_reconstruction.c.
  * Preserve neighbor order, destination exception, directed terrain transitions,
  * diagonal guard, unsigned 10/14 costs and strict improvement comparisons.
  * The original queue helpers (ROM107850..107D60) order by (cost, cell index).

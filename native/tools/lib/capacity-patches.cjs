@@ -3,7 +3,7 @@
 // declarations and inline helpers, and call unchanged members at their TU addresses.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const {authenticated, member} = require('./accepted-member.cjs');
+const {authenticated, member, externalStorage} = require('./accepted-member.cjs');
 const catalog = require('../../game/accepted/rom-owners.json');
 const owners = require('../../game/scenarios/capacity/patches.json').owners;
 const native = path.resolve(__dirname, '../..');
@@ -24,11 +24,7 @@ function project(start) {
     return signature + ';';
   }).replace(/^static (?!(?:const|inline|__inline__))(?=[\w *]+\([^;{}]*\);)/gm, '');
   // Shared storage stays in the overlay, including COMMON and TU-local data.
-  for (const row of g.dataSymbols?.['.data'] || []) {
-    const definition = new RegExp('^static ([^;{}\\n]*?\\b' + row.symbol + '\\b[^;{}\\n]*?)\\s*=\\s*[^;]*;', 'm');
-    assert(definition.test(input), 'Missing TU data definition ' + row.symbol);
-    input = input.replace(definition, 'extern $1;');
-  }
+  input = externalStorage(input, g);
   for (const row of [...(g.bssContract?.commonSymbols || []), ...(g.bssContract?.staticSymbols || [])]) {
     const definition = new RegExp('^(?:static )?((?!extern )[^;{}\\n]*?\\b' + row.symbol + '\\b[^;{}\\n]*;)', 'm');
     input = input.replace(definition, 'extern $1');
@@ -169,7 +165,7 @@ function source(start) {
     change('member_id >= 100', 'lc_enemy_is_soldier(member_id)');
     break;
   case 0x1d207c:
-    change('bzero(D_80195560_copy, 0x1450);', 'lc_enemy_reset();');
+    change('bzero(g_scenario_character_records, 0x1450);', 'lc_enemy_reset();');
     change('bzero(g_squad_records, 0x4E2);', 'bzero(g_squad_records, LC_TOTAL_SOURCES * sizeof(SquadRecord));');
     break;
   case 0x209774:
@@ -180,9 +176,9 @@ function source(start) {
     change('scenario_hp_pool[0x63]', 'lc_enemy_soldier_max_hp');
     break;
   case 0x20db10:
-    change(/^#define BATTLE_CLASH_DESCRIPTOR .*$/m, '#define BATTLE_CLASH_DESCRIPTOR (&g_battle_clash_descriptor)');
-    change(/^#define BATTLE_SESSION_FLAGS .*$/m, '#define BATTLE_SESSION_FLAGS lc_battle_session_flags');
-    change(/^#define FORMATION_REMAP_TABLE_(\d) .*$/gm, '#define FORMATION_REMAP_TABLE_$1 lc_formation_remaps[$1]');
+    change('D_80197B60 & 0x8000', 'lc_battle_session_flags & 0x8000');
+    for (const [index, table] of ['D_801CFC98', 'D_801CFCA4', 'D_801CFCB0'].entries())
+      change('return ' + table + '[input]', 'return lc_formation_remaps[' + index + '][input]');
     change(/member_index_or_count < 100/g, '!lc_member_is_soldier(squad_index, member_index_or_count)');
     change(/soldier_pool->hp\[(member_index_or_count|actor->member_index) - 100\]/g,
       '*soldier_hp(soldier_pool, $1)');
@@ -200,12 +196,11 @@ function source(start) {
     change(/battle_roster_find_first_side_one\(\)/g, 'lc_capacity_talk_target()');
     break;
   case 0x21b894:
-    change(/    last_secondary_class_id = 0;[^]*?g_battle_side1_source = last_secondary_class_id;/,
-      '    lc_capacity_neutral_cleanup();');
-    change(/    \*\(s8 \*\)0x801CEAAB = 0;[^]*?0x801CEAA8 = 0;/,
-      '    memset_00023780(lc_battle_results, sizeof(lc_battle_results));');
-    change(/        member_slot = 1;[^]*?(?=        result_code = 5;)/,
-      '        active_count = lc_capacity_player_count();\n');
+    change(/last_secondary_class_id = 0;[^]*?g_battle_side1_source\.squad_index = last_secondary_class_id;/,
+      'lc_capacity_neutral_cleanup();');
+    change(/D_801CEAAB = 0;[^]*?D_801CEAA8 = 0;/, 'bzero(lc_battle_results, sizeof(lc_battle_results));');
+    change(/for \(member_slot = 1, active_count = 0;[^]*?\n            \}/,
+      'active_count = lc_capacity_player_count();');
     break;
   case 0x21c140:
     change('(unsigned int)member_index < 100', '!lc_member_is_soldier(squad_source_index, member_index)');
@@ -229,7 +224,7 @@ function source(start) {
     change(/    for \(; index < SCENARIO_CHARACTER_LIMIT;[^]*?if \(index == SCENARIO_CHARACTER_LIMIT\)/,
       '    index = lc_capacity_find_enemy(primary_class_id);\n    scenario_index = PLAYER_SQUAD_LIMIT;\n    if (index == 255)');
     change(/scenario_index ([<=]=?) SCENARIO_SQUAD_LIMIT/g, 'scenario_index $1 LC_MAP_SOURCE_END');
-    change(/    \/\* The retail code iterates over the five member positions[^]*?(?=    slot = func_8016BFC0)/,
+    change(/    \/\* The retail code iterates over the five member positions[^]*?(?=    slot = squad_find_unused_number)/,
       '    if (!lc_capacity_transfer_slots(source_squad_index, free_character_indices)) return (u16)source_squad_index;\n\n');
     break;
   case 0x283808:

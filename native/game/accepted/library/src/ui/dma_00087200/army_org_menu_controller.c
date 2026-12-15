@@ -14,6 +14,7 @@
  * confirmation.
  */
 
+#include "common/bcopy.h"
 #include "game/army_org.h"
 #include "game/army_org_inventory_menu.h"
 #include "game/army_org_selection_list.h"
@@ -172,7 +173,6 @@ extern u16 D_800C4B28;
 extern BootSlot *D_800C4BBC;
 
 extern void *resource_alloc(u32 bytes);
-extern void memset_00023780(void *destination, s32 count);
 extern void func_0006e810(void);
 extern void func_000b3438(void);
 extern void army_org_set_roster_draw_order(s8 first, s8 second, s8 third, s8 fourth, u8 fifth);
@@ -188,17 +188,16 @@ extern void func_000B8DE0(void);
 extern void army_org_reset_menu_pages(void);
 extern void func_001BAE48(void);
 extern void func_001C9074(void);
-void *func_000016C4(void *ptr);
+void *resource_free(void *ptr);
 void func_00019e10(void);
-void D_80197DB8(void);
+void func_0006e8a8(void);
 void func_000c1d68(void);
-void D_80221CB8(void);
+void func_001BADD0(void);
 void func_001BAC6C(void);
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 void *resource_load_decompressed(u32);
 u32 resource_read_header_size(u32);
 void *resource_dma_read(void *, u32);
-void *resource_free(void *);
 void army_org_build_warm_and_dark_palettes(void);
 void func_000c3dac(void);
 s32 story_event_read_masked_rom_word(s32);
@@ -253,7 +252,7 @@ void army_org_init_menu(void)
      * state.
      */
     g_army_org_workspace = resource_alloc(0x2528);
-    memset_00023780(g_army_org_workspace, 0x2528);
+    bzero(g_army_org_workspace, 0x2528);
     archive = resource_alloc(ARMY_ORG_ARCHIVE_SIZE);
     {
         u8 *workspace = g_army_org_workspace;
@@ -306,7 +305,7 @@ void army_org_init_menu(void)
          * increment logic at the end of the update.
          */
         for (index = 0; index < 2; index++) {
-            memset_00023780(g_army_org_workspace + 0x134 + index * 0x20, 0x20);
+            bzero(g_army_org_workspace + 0x134 + index * 0x20, 0x20);
             offset = index * 0x20;
             lists = g_army_org_workspace;
             *(s32 *)(lists + offset + 0x144) = ARMY_ORG_EMPTY_SLOT;
@@ -489,51 +488,51 @@ static void func_000ae908(void) {
     D_801939D8 = 0;
     MENU_WORK->current.mode = -1;
     /* This scalar load keeps the preceding clear before the first release. */
-    func_000016C4(*(void **)(g_army_org_workspace + 0x58));
-    func_000016C4(MENU_WORK->resources[19]);
-    func_000016C4(MENU_WORK->resources[18]);
-    func_000016C4(MENU_WORK->resources[10]);
-    func_000016C4(MENU_WORK->resources[9]);
-    func_000016C4(MENU_WORK->resources[8]);
-    func_000016C4(MENU_WORK->resources[24]);
-    func_000016C4(MENU_WORK->resources[23]);
-    func_000016C4(MENU_WORK->resources[7]);
-    func_000016C4(MENU_WORK->resources[6]);
-    func_000016C4(MENU_WORK->resources[5]);
-    func_000016C4(MENU_WORK->resources[4]);
-    func_000016C4(MENU_WORK->resources[11]);
-    func_000016C4(MENU_WORK->resources[3]);
-    func_000016C4(MENU_WORK->resources[12]);
+    resource_free(*(void **)(g_army_org_workspace + 0x58));
+    resource_free(MENU_WORK->resources[19]);
+    resource_free(MENU_WORK->resources[18]);
+    resource_free(MENU_WORK->resources[10]);
+    resource_free(MENU_WORK->resources[9]);
+    resource_free(MENU_WORK->resources[8]);
+    resource_free(MENU_WORK->resources[24]);
+    resource_free(MENU_WORK->resources[23]);
+    resource_free(MENU_WORK->resources[7]);
+    resource_free(MENU_WORK->resources[6]);
+    resource_free(MENU_WORK->resources[5]);
+    resource_free(MENU_WORK->resources[4]);
+    resource_free(MENU_WORK->resources[11]);
+    resource_free(MENU_WORK->resources[3]);
+    resource_free(MENU_WORK->resources[12]);
     /*
      * Release the two icon buffers, label buffers and optional copies only when
      * allocated.
      */
     if (MENU_WORK->resources[13] != 0) {
-        func_000016C4(MENU_WORK->resources[13]);
+        resource_free(MENU_WORK->resources[13]);
     }
     if (MENU_WORK->resources[14] != 0) {
-        func_000016C4(MENU_WORK->resources[14]);
+        resource_free(MENU_WORK->resources[14]);
     }
-    func_000016C4(MENU_WORK->resources[15]);
+    resource_free(MENU_WORK->resources[15]);
     if (MENU_WORK->resources[16] != 0) {
-        func_000016C4(MENU_WORK->resources[16]);
+        resource_free(MENU_WORK->resources[16]);
     }
     if (MENU_WORK->resources[17] != 0) {
-        func_000016C4(MENU_WORK->resources[17]);
+        resource_free(MENU_WORK->resources[17]);
     }
     if (MENU_WORK->resources[20] != 0) {
-        func_000016C4(MENU_WORK->resources[20]);
+        resource_free(MENU_WORK->resources[20]);
     }
     if (MENU_WORK->resources[21] != 0) {
-        func_000016C4(MENU_WORK->resources[21]);
+        resource_free(MENU_WORK->resources[21]);
     }
-    func_000016C4(MENU_WORK->resources[2]);
-    func_000016C4(MENU_WORK->resources[1]);
-    func_000016C4(MENU_WORK->resources_68[0]);
-    func_000016C4(MENU_WORK->resources_68[1]);
-    D_80199E00(MENU_WORK->resources_24F0[0]);
-    D_80199E00(MENU_WORK->resources_24F0[1]);
-    D_80197DB8();
+    resource_free(MENU_WORK->resources[2]);
+    resource_free(MENU_WORK->resources[1]);
+    resource_free(MENU_WORK->resources_68[0]);
+    resource_free(MENU_WORK->resources_68[1]);
+    func_000708f0(MENU_WORK->resources_24F0[0]);
+    func_000708f0(MENU_WORK->resources_24F0[1]);
+    func_0006e8a8();
     /*
      * army_org_commit_squad applies edits within the workspace. This call writes led
      * squads and nonempty legions back to resident records. It rebuilds leader flags,
@@ -545,12 +544,12 @@ static void func_000ae908(void) {
      * order and repacks the byte and nibble lists.
      */
     func_000c1d68();
-    func_000016C4(MENU_WORK->resources[0]);
-    func_000016C4(g_army_org_workspace);
+    resource_free(MENU_WORK->resources[0]);
+    resource_free(g_army_org_workspace);
     g_army_org_workspace = 0;
     D_801939D0 = 0;
     if (D_801936E0 != 0) {
-        D_80221CB8();
+        func_001BADD0();
     }
 }
 

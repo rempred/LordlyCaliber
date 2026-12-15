@@ -1,8 +1,8 @@
 #ifndef OB64_GAME_INDEXED_RECORD_LOOKUP_H
 #define OB64_GAME_INDEXED_RECORD_LOOKUP_H
 
-signed char *item_get_name(int selector);
-/* The address spelling resolves to the same resident entry. */
-signed char *func_8016F4E0(int selector);
+#include "common/types.h"
+
+s8 *item_get_name(s32 item_id);
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef OB64_GAME_LOADER_SCENE_H
 #define OB64_GAME_LOADER_SCENE_H
 
+#include "common/types.h"
+
 struct Panel;
 struct PanelContent;
 struct PanelSlot;
@@ -26,9 +28,7 @@ struct BodyActor {
     unsigned char sourceIndex;
 };
 short func_002A0A68(struct BodyActor *actor, float x, float z, float target_x, float target_z);
-unsigned char func_0029E7E0(unsigned char *sprite);
-unsigned char func_8022EFB0(unsigned char *sprite);
-unsigned char D_8022EFB0(unsigned char *sprite);
+u8 func_0029E7E0(u8 *entry);
 void func_002A7C4C(unsigned short message, unsigned char *context);
 void func_002A7F3C(unsigned short message, unsigned char *context);
 float func_0029D158(unsigned char *actor, float *point);
@@ -42,10 +42,8 @@ struct SceneTransition {
     void *data;
 };
 void func_002A44EC(unsigned char mode, unsigned short duration);
-void func_002AF884(unsigned char *actor);
-void D_8023AA84(unsigned char *actor);
-short func_002B0D30(int selector, int count);
-short D_8023BF30(int selector, int count);
+void func_002AF884(u8 *o);
+s16 func_002B0D30(s32 selector, s32 count_override);
 void func_0029BEF4(int command, void *indices);
 int func_0025FD00(int value);
 void func_0029C1B8(int *from, int *to, int duration, int slot);

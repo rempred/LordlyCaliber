@@ -88,7 +88,7 @@ int func_00025f90(OSPfs *state, unsigned short field04,
                     return result;
                 break;
             }
-            func_00023460(table, previous, 256);
+            bcopy(table, previous, 256);
             previousLast = last;
             previousBank = bank;
             havePrevious++;
@@ -101,8 +101,8 @@ int func_00025f90(OSPfs *state, unsigned short field04,
     entry.field00 = field00;
     entry.field06.value = firstNode.value;
     entry.field0a = 0;
-    func_00023460(field10, entry.field10, 16);
-    func_00023460(field0c, entry.field0c, 4);
+    bcopy(field10, entry.field10, 16);
+    bcopy(field0c, entry.field0c, 4);
     return func_000281c0(state->queue, state->channel,
                          (unsigned short)((unsigned int)state->dir_table + *file),
                          (unsigned char *)&entry, 0);

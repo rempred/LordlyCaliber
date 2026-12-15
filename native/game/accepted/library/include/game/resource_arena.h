@@ -27,16 +27,13 @@ extern u16 D_800AEDE0;
 extern u16 D_800AEDE2;
 extern u32 D_800C4818;
 
-/* Existing assembly helpers, named by their verified ROM entries. */
-extern void func_00001D50(ArenaNode *node);
-extern void func_00001DE8(ArenaNode **root, ArenaNode *node);
-extern ArenaNode *func_00001E3C(ArenaNode *root, u32 bytes);
-extern void func_00001E74(void);
-extern s32 func_00001F9C(void *pointer);
+void func_00001D50_body(ArenaNode *node);
+void resource_tree_insert_find(ArenaNode **slot, ArenaNode *node);
+ArenaNode *func_00001E3C_body(ArenaNode *root, u32 bytes);
+void resource_rebuild_free_trees(void);
+s32 resource_find_arena_index(void *pointer);
 
-extern void *resource_alloc_tree_scan(u32 requested);
-/* Resident address spelling used by existing callers. */
-extern void *func_80071C04(u32 requested);
+void *resource_alloc_tree_scan(u32 requested);
 
 extern void resource_arena_init(void *start, u32 size);
 

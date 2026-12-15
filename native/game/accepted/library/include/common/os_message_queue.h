@@ -13,10 +13,7 @@ typedef struct MessageQueue {
 } MessageQueue;
 
 void func_00023970(MessageQueue *queue, void **messages, int capacity);
-void osCreateMesgQueue(MessageQueue *queue, void **messages, int capacity);
-int func_00023AE0(MessageQueue *queue, void **message, int flags);
 int osRecvMesg(MessageQueue *queue, void **message, int flags);
-int func_00023C10(MessageQueue *queue, void *message, int flags);
 int osSendMesg(MessageQueue *queue, void *message, int flags);
 int osJamMesg(MessageQueue *queue, void *message, int flags);
 

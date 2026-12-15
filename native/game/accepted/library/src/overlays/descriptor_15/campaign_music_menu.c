@@ -46,22 +46,55 @@ static s32 *D_801BA558;
 static s32 *D_801BA55C;
 
 extern u8 D_80187030;
-extern u8 D_801B8734[];
-extern u8 D_801B8760[];
-extern u8 D_801B8780[];
-extern u8 D_801B87A0[];
-extern s8 D_801B87C0[];
-extern s8 D_801B87D4[];
-extern char D_801B8630[];
-extern u8 *D_801B8730;
-extern u8 D_801B8740[];
-extern SoundChannel g_func_0015DF10_match;
-extern SoundChannel g_func_0015DF10_default;
+extern SoundChannel D_800EB240;
+extern SoundChannel D_800EB290;
 extern SoundChannel g_bgm_sound_channel;
-extern s32 D_801B863C[];
 extern s32 D_801BA6EC;
 extern s32 D_801BA6F0;
 extern u8 D_801BA6E1;
+
+static const u8 s_music_title[32] = "Ogre Battle 64 BGM Selection";
+
+static char D_801B8630[12] = "\202a\202f\202l%02d";
+static s32 D_801B863C[] = {
+    0, 2, 3, 4, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 16, 17, 18,
+    19, 20, 21, 22, 23, 24, 25, 26,
+    27, 28, 29, 30, 31, 32, 33, 34,
+    35, 36, 37, 38, 39, 40, 41, 42,
+    43, 44, 45, 46, 47, 48, 49, 50,
+    53, 54, 55, 56, 57, 58, 59, 60,
+    61, 62, 63, 64, 65,
+};
+static const u8 *D_801B8730 = s_music_title;
+static u8 D_801B8734[12] = "\202a\202f\202l00";
+static u16 D_801B8740[] = {
+    0x0000, 0x7BDF, 0x6319, 0x2109, 0x0000, 0x0000, 0x0000, 0xFFFF,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+};
+static u16 D_801B8760[] = {
+    0x0000, 0x7BF1, 0x631F, 0x4219, 0x0000, 0x0000, 0x0000, 0xFFFF,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+};
+static u16 D_801B8780[] = {
+    0x0000, 0x6319, 0x7BDF, 0xCE73, 0x0000, 0x0000, 0x0000, 0xFFFF,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+};
+static u16 D_801B87A0[] = {
+    0x0000, 0x6311, 0x7BD9, 0xA51B, 0x0000, 0x0000, 0x0000, 0xFFFF,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+};
+static s8 D_801B87C0[] = {
+    0, 0, 1, 1, 2, 2, 3, 3,
+    3, 3, 3, 3, 2, 2, 1, 1,
+    -1, 0, 0, 0,
+};
+static s8 D_801B87D4[] = {
+    0, 0, 1, 1, 2, 2, 3, 3,
+    3, 3, 3, 3, 2, 2, 1, 1,
+    -1, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0,
+};
 
 u8 func_00042c30(void);
 s32 sprintf(char *destination, const char *format, ...);
@@ -76,7 +109,6 @@ void campaign_init_double_framebuffers(void);
 void func_0004ef60(void);
 void func_00051cc0(void);
 void *resource_alloc(u32 bytes);
-void bzero(void *destination, s32 bytes);
 void campaign_emit_framebuffer_clears(void);
 void func_001CFA18(void);
 
@@ -295,7 +327,7 @@ void campaign_music_menu_draw_heading(Panel *panel, s32 index)
     func_00050604();
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     width = func_0004f3c8((s8 *)D_801B8730);
-    func_0004f2ac(D_801B8730, panel->field2C + (256 - width) / 2, panel->field30 + 6);
+    func_0004f2ac((u8 *)D_801B8730, panel->field2C + (256 - width) / 2, panel->field30 + 6);
     func_00050614();
 }
 
@@ -305,7 +337,7 @@ void campaign_music_menu_draw_heading(Panel *panel, s32 index)
 static inline void mark_changed(void)
 {
     CURSOR_TRACK->active = 0;
-    if (!D_801BA550->active) func_0003fb94(&g_func_0015DF10_default, 2);
+    if (!D_801BA550->active) func_0003fb94(&D_800EB290, 2);
 }
 
 /*
@@ -379,14 +411,14 @@ static s32 func_001DB800(void)
      */
     if (!D_801BA550->active) {
         if (D_801BA550->playing == -1 && (D_800E8100 & 0x8000)) {
-            func_0003fb94(&g_func_0015DF10_match, 0);
+            func_0003fb94(&D_800EB240, 0);
             func_0003fb94(&g_bgm_sound_channel, D_801BA55C[D_801BA550->selected]);
             D_801BA550->active = 1;
             D_801BA550->playing = D_801BA550->selected;
         }
     } else if (D_800E8100 & 0xC000) {
         /* Either bit in 0xC000 requests a stop over five frames. */
-        func_0003fb94(&g_func_0015DF10_match, 1);
+        func_0003fb94(&D_800EB240, 1);
         func_0003fd74(&g_bgm_sound_channel, 5);
         D_801BA550->active = 0;
         D_801BA550->playing = -6;
@@ -465,10 +497,10 @@ void campaign_music_menu_init(void)
         }
         destination = D_801BA55C + copied;
         /*
-         * The project memcpy takes the source first. Keep the surviving IDs in table
+         * bcopy takes the source first. Keep the surviving IDs in table
          * order.
          */
-        memcpy(entry, destination, sizeof(*entry));
+        bcopy(entry, destination, sizeof(*entry));
         copied++;
     }
 
@@ -479,7 +511,7 @@ void campaign_music_menu_init(void)
 }
 
 /* This local entry has no side effects. */
-static void func_001DBE0C(void)
+void func_001DBE0C(void)
 {
 }
 
@@ -494,8 +526,8 @@ s32 campaign_music_menu_update(void) {
             D_801BA6EC = 1;
             break;
         case 1:
-            D_8017C074(0, 0, campaign_music_menu_draw_heading, 0x20, 0x20, 0x120, 0x3A);
-            D_8017C074(0x400, 0, campaign_music_menu_draw_list, 0x20, 0x44, 0x120, 0xD0);
+            panel_create(0, 0, campaign_music_menu_draw_heading, 0x20, 0x20, 0x120, 0x3A);
+            panel_create(0x400, 0, campaign_music_menu_draw_list, 0x20, 0x44, 0x120, 0xD0);
             CURSOR_TRACK->active = 1;
             D_801BA6EC++;
             break;

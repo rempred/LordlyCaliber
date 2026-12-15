@@ -32,7 +32,7 @@ typedef union {
     u8 bytes[0x130];
 } ResourceRecordScratch;
 
-s32 func_0000B3E4(ArcFile *input, ResourceRecord *record);
+int boot_resource_tag_record_decode(ArcFile *input, ResourceRecord *record);
 
 /* The archive loader consumes an input descriptor and writes separate requests. */
 typedef struct ResourceArchiveInput {
@@ -58,8 +58,6 @@ typedef union ResourceArchiveTemplate {
 u32 func_0000B29C(ResourceArchiveInput *input);
 void boot_resource_archive_load_many(ResourceArchiveInput *input,
                                     ResourceArchiveRequest *requests, s32 count);
-void func_8007ACB0(ResourceArchiveInput *input,
-                   ResourceArchiveRequest *requests, s32 count);
 void func_0000BFF4(const u8 *name, const u8 *message);
 
 /* The 0x18-byte child/context nodes are allocated by the context insertion
@@ -95,7 +93,6 @@ void boot_resource_node_overlay_context_materialize(ResourceNode28 *node);
 void func_00009EFC(ResourceNode28 *node);
 
 ContextNode24 *boot_resource_node_recursive_insert_slot_search(ContextNode24 *node, u32 key);
-ContextNode24 *func_00009CB4(ContextNode24 *node, u32 key);
 
 ResourceNode28 *boot_resource_node_recursive_cleanup_free(ResourceNode28 *node);
 void func_0000A1F8(ResourceNode28 *node);

@@ -24,23 +24,21 @@ typedef struct RuntimeUnit {
 
 #define MAP_UNIT(unit) ((MapUnit *)(unit))
 
-extern char D_801EE3D0[];
-extern struct {
-    u8 pad[0x32];
-    u8 b32;
-} g_scenario_resource_containers;
+extern u8 g_scenario_resource_containers[];
 extern u16 D_801F36D8[][32];
 extern f32 D_801F0D98;
 extern f32 D_801F0D9C;
 extern f32 D_801F0DA0;
 extern f32 D_801F0DA4;
-extern char D_801EE3EC[];
 
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *pointer);
 extern double __builtin_fsqrt(double);
 extern f32 func_0002CB80(f32 x, f32 z);
-extern void *func_000016C4(void *pointer);
+
+static const u32 s_padding_801EE3C8[2] = { 0 };
+static const char D_801EE3D0[28] = "MEM Error. (spMakeTable1)\n";
+static const char D_801EE3EC[36] = "MEM Error. (MakeSplineTable)\n";
 
 /* === Natural cubic interpolation === */
 /*
@@ -218,7 +216,7 @@ static s32 func_0011ABD4(struct RuntimeUnit *unit, s32 cell)
     /*
      * Resource byte +0x32 selects the fine map. Each tile byte indexes one of 32 costs.
      */
-    u8 *map = (u8 *)((s32 *)&g_scenario_resource_containers)[g_scenario_resource_containers.b32];
+    u8 *map = (u8 *)((s32 *)g_scenario_resource_containers)[g_scenario_resource_containers[0x32]];
     s32 result = base_y * 256 + base_x;
     u16 *cost = D_801F36D8[MAP_UNIT(unit)->unit_kind];
     s32 x;
@@ -431,28 +429,28 @@ void func_0011B344(RuntimeUnit *owner)
 {
     if (owner->route != 0) {
         if (owner->route->field00 != 0) {
-            func_000016C4(owner->route->field00);
+            resource_free(owner->route->field00);
             owner->route->field00 = 0;
         }
         if (owner->route->field04 != 0) {
-            func_000016C4(owner->route->field04);
+            resource_free(owner->route->field04);
             owner->route->field04 = 0;
         }
         if (owner->route->field08 != 0) {
-            func_000016C4(owner->route->field08);
+            resource_free(owner->route->field08);
             owner->route->field08 = 0;
         }
         if (owner->route->field0C != 0) {
-            func_000016C4(owner->route->field0C);
+            resource_free(owner->route->field0C);
             owner->route->field0C = 0;
         }
         if (owner->route->field10 != 0) {
-            func_000016C4(owner->route->field10);
+            resource_free(owner->route->field10);
             owner->route->field10 = 0;
         }
     }
     if (owner->route != 0) {
-        func_000016C4(owner->route);
+        resource_free(owner->route);
         owner->route = 0;
     }
 }

@@ -15,7 +15,7 @@ Ordinary damage (`calculation` `0` or `1`, plus scaled variants `2`, `7`, `8`, `
 ```c
 /* Exact pure-C kernel in game/accepted/library/src/lib/battle_compute_attack_amount.c */
 luck_difference = (actor->luck + equipLck(actor)) - (target->luck + equipLck(target));
-variation       = (flags & 2) ? 1.0f : (D_801CD108(10) + 100) / 100.0;   /* 0.90 .. 1.10 */
+variation       = (flags & 2) ? 1.0f : (battle_roll_bounded_gaussian(10) + 100) / 100.0;   /* 0.90 .. 1.10 */
 amount          = (int)((power - defense + luck_difference)
                       * (100.0f - resistance) / 100.0f
                       * variation);
@@ -29,7 +29,7 @@ Battle actor attributes (`+0x24..+0x2E`: `STR`, `VIT`, `INT`, `MEN`, `AGI`, `DEX
 
 | Score | Pure-C Owner | Exact `f32` Formula (truncated to `s32` on return) | Notes |
 |---|---|---|---|
-| **Physical Power** | `battle_compute_physical_attack_power` | `((B49 + weaponSTR) / 6.0f) * ((STR + nonWeaponSTR + 50) / 50.0f) * ((DEX + equipDEX + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | First weapon's `STR` (`D_801C8FB8`) joins `class.B49` (`physAtk`), scaling **twice as strongly** at `STR = 50` as armor/accessory `STR`! |
+| **Physical Power** | `battle_compute_physical_attack_power` | `((B49 + weaponSTR) / 6.0f) * ((STR + nonWeaponSTR + 50) / 50.0f) * ((DEX + equipDEX + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | First weapon's `STR` (`battle_actor_find_weapon`) joins `class.B49` (`physAtk`), scaling **twice as strongly** at `STR = 50` as armor/accessory `STR`! |
 | **Alt Physical Power** | `battle_compute_dexterity_attack_power` | `((B49 + equipDEX) / 6.0f) * ((DEX + 50) / 50.0f) * ((VIT + equipVIT + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | Used by beast/dragon/special physical techniques (e.g., Life Drain, Sonic Boom). All `equipDEX` joins `B49`. |
 | **Physical Defense** | `battle_compute_physical_defense_power` | `(B51 / 20.0f) * ((VIT + equipVIT + 25) / 25.0f) * ((STR + equipSTR + 100) / 100.0f) * ((ctxD + 100.0f) / 100.0f)` | Uses `class.B51` (`physDef`); both `VIT` and `STR` raise Physical Defense. |
 | **Magic Power** | `battle_compute_magic_attack_power` | `((B50 + equipINT) / 6.0f) * ((INT + 50) / 50.0f) * ((MEN + equipMEN + 100) / 100.0f) * ((ctxA + 100.0f) / 100.0f)` | Uses `class.B50` (`magAtk`); all 4 slots' `equipINT` join `B50`. |

@@ -15,7 +15,7 @@ extern Record56 g_player_character_records[];
 extern Record192 g_map_unit_pool[];
 extern u16 D_8019532C[];
 extern u16 g_player_soldier_hp_table[];
-extern void func_80093380(void *, int);
+extern void bzero(void *, int);
 extern int stage_squad_get_movement_type(u8 *);
 
 #define WORD(p, o) (*(u32 *)((p) + (o)))
@@ -36,7 +36,7 @@ void map_unit_init_from_squad(int squad_source_index)
     source_record = &g_squad_records[squad_source_index];
     source_record->flags &= 0xFB;
     object = g_map_unit_pool[squad_source_index].bytes;
-    func_80093380(object, 192);
+    bzero(object, 192);
     has_member_with_hp = 0;
     first_member_unavailable = 0;
     uses_scenario_roster = squad_source_index >= 30;

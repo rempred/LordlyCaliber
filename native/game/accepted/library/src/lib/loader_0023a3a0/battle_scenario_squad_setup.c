@@ -13,6 +13,7 @@
  * positions 7 and 4 in func_0023B048.
  */
 
+#include "common/bcopy.h"
 #include "game/army_records.h"
 #include "game/battle_clash.h"
 #include "game/boot_archive_record.h"
@@ -40,13 +41,12 @@ extern u8 D_801936AC;
 extern u8 D_801936E0;
 extern u8 D_801936A7;
 
-u8 *lib_strcpy(u8 *destination, const u8 *source);
+u8 *strcpy_0002c950(u8 *destination, const u8 *source);
 u8 class_get_body_code(s32 primary_class_id, s32 secondary_class_id);
 int rand(void);
 void *resource_dma_read(void *destination, u32 key);
 u32 resource_read_header_size(u32 key);
 void *resource_free(void *resource);
-void memset_00023780(void *destination, s32 count);
 void story_event_reload_programs(void);
 s32 func_0004813C(s32 value);
 void story_event_free_programs(void);
@@ -74,7 +74,7 @@ void character_build_from_class(CharacterRecord *character, u32 class_id, s32 ta
     if (secondary_class_id == 0) {
         secondary_class_id = class_id;
     }
-    lib_strcpy(character->name, class_get_name((u8)class_id, (u8)secondary_class_id));
+    strcpy_0002c950(character->name, class_get_name((u8)class_id, (u8)secondary_class_id));
     character->primary_class_id = class_id;
     character->secondary_class_id = secondary_class_id;
     character->level = target_level;
@@ -295,8 +295,8 @@ void battle_build_side_one_squad_from_template(void)
 
     i = 0;
     /* Clear 99 rows of 0x34 bytes and the 0x16C byte pool. Both counts start at 120. */
-    memset_00023780(g_scenario_character_records, 0x141C);
-    memset_00023780(&g_scenario_soldier_pool, 0x16C);
+    bzero(g_scenario_character_records, 0x141C);
+    bzero(&g_scenario_soldier_pool, 0x16C);
     g_scenario_soldier_pool.total_count = 0x78;
     g_scenario_soldier_pool.reserve_count = 0x78;
     /*
@@ -305,7 +305,7 @@ void battle_build_side_one_squad_from_template(void)
      */
     character_build_from_class(&g_scenario_character_records[0], 1, base_level, 0, 0);
     D_801953F2 = D_80195576;
-    memset_00023780(output, 0x19);
+    bzero(output, 0x19);
 
     /*
      * The main group at +0x00 always emits a member. Its position byte at +0x06 counts
@@ -392,7 +392,7 @@ void func_0023B048(void)
         level += 15;
     g_battle_side1_source.squad_index = group;
     squad = &g_squad_records[(u8)group];
-    memset_00023780(squad, sizeof(*squad));
+    bzero(squad, sizeof(*squad));
     squad->flags = 0x81;
     if (previous_group == 1) {
         /*

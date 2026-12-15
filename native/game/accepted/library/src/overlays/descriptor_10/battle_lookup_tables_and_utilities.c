@@ -11,6 +11,7 @@
  * To tune the spread of battle_roll_bounded_gaussian, see D_801D0678 (1.5).
  * The limit of 10 in battle_compute_attack_amount sets the range of variation.
  */
+#include "common/bcopy.h"
 #include "common/types.h"
 #include "game/boot_euler_matrix.h"
 #include "game/combat_draw.h"
@@ -34,12 +35,11 @@ extern unsigned char *D_801CFCC0;
 
 void func_00020d40(float matrix[4][4], float, float, float, float, float, float, float, float, float);
 void guMtxCatF(float first[4][4], float second[4][4], float output[4][4]);
-extern void func_00023780(void *, unsigned int);
 extern double rand_gaussian_cached(void);
-extern u32 func_8009DAF4(u32);
-extern void *func_80070F30(u32);
-extern void *func_8009DBB8(void *, unsigned int);
-extern void *func_800712C4(void *);
+extern u32 resource_read_header_size(u32);
+extern void *resource_alloc(u32);
+extern void *resource_dma_read(void *, unsigned int);
+extern void *resource_free(void *);
 
 /* === Projection and vertex setup === */
 /* Project point through the supplied matrix and camera into output X and Y. */
@@ -74,7 +74,7 @@ void func_002103EC(CombatDrawVertex *vertex, int xInput, int yInput, int uInput,
     short y = yInput;
     short u = uInput;
     short v = vInput;
-    func_00023780(vertex, sizeof(*vertex));
+    bzero(vertex, sizeof(*vertex));
     vertex->x = x;
     vertex->y = y;
     vertex->u = (unsigned int)u << 6;
@@ -345,8 +345,8 @@ void battle_load_lookup_tables(void)
     unsigned char *base, *first, *second, *third;
     /* Reusing the widened offset preserves the measured load/add lifetimes. */
     u32 offset;
-    D_801CFCC0 = func_80070F30(func_8009DAF4(0x31823A));
-    func_8009DBB8(D_801CFCC0, 0x31823A);
+    D_801CFCC0 = resource_alloc(resource_read_header_size(0x31823A));
+    resource_dma_read(D_801CFCC0, 0x31823A);
     base = D_801CFCC0;
     /*
      * The three u16 offsets count bytes from the resource base. Header order
@@ -361,8 +361,8 @@ void battle_load_lookup_tables(void)
     D_801D06D4 = first;
     D_801D06D8 = second;
     D_801D06DC = third;
-    g_battle_class_status_immunity_table = func_80070F30(func_8009DAF4(0x3188AE));
-    func_8009DBB8(g_battle_class_status_immunity_table, 0x3188AE);
+    g_battle_class_status_immunity_table = resource_alloc(resource_read_header_size(0x3188AE));
+    resource_dma_read(g_battle_class_status_immunity_table, 0x3188AE);
 }
 
 /*
@@ -371,9 +371,9 @@ void battle_load_lookup_tables(void)
  */
 void battle_free_lookup_tables(void)
 {
-    func_800712C4(D_801CFCC0);
+    resource_free(D_801CFCC0);
     D_801CFCC0 = 0;
-    func_800712C4(g_battle_class_status_immunity_table);
+    resource_free(g_battle_class_status_immunity_table);
     g_battle_class_status_immunity_table = 0;
 }
 

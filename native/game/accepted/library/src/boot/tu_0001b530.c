@@ -3,7 +3,7 @@
 
 extern NUCallBackList *D_800A9EA0;
 
-u32 osSetIntMask(u32 mask);
+u32 cpu_set_int_mask(u32 mask);
 
 void func_0001b530(NUCallBackList *list) {
     NUCallBackList **link;
@@ -18,11 +18,11 @@ void func_0001b530(NUCallBackList *list) {
     }
     for (callbackCount = 1; list->func[callbackCount] != 0; callbackCount++) {
     }
-    mask = osSetIntMask(1);
+    mask = cpu_set_int_mask(1);
     *link = list;
     list->next = 0;
     list->funcNum = callbackCount;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
 }
 
 void func_0001b5d0(NUCallBackList *list) {
@@ -33,10 +33,10 @@ void func_0001b5d0(NUCallBackList *list) {
     while (*link) {
         nextList = (*link)->next;
         if (nextList == list) {
-            mask = osSetIntMask(1);
+            mask = cpu_set_int_mask(1);
             (*link)->next = nextList->next;
             nextList->next = 0;
-            osSetIntMask(mask);
+            cpu_set_int_mask(mask);
             break;
         }
         link = &(*link)->next;

@@ -50,7 +50,7 @@ extern u8 D_801939D1;
 extern u8 D_801939D4;
 extern u8 D_801939D5;
 extern u8 D_801939D6;
-extern u8 D_801EF870[];
+extern const u8 D_801EF870[];
 
 void *resource_load_decompressed(u32 offset);
 void *resource_free(void *ptr);
@@ -328,7 +328,7 @@ void func_000d16d0(void)
     case 1: {
         u8 *menu, *active;
         /* Expand four navigation rows at +0x1E08. The slot numbers used for input start at one. */
-        army_org_unpack_slot_navigation_rows(4, D_801EF870);
+        army_org_unpack_slot_navigation_rows(4, (u8 *)D_801EF870);
         menu = WORK;
         menu[0x14D] = 1;
         active = WORK;

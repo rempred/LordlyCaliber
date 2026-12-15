@@ -16,6 +16,7 @@
  */
 
 #include "common/types.h"
+#include "game/cutscene_launch_buffers.h"
 #include "game/boot_command_stream.h"
 #include "game/boot_display_frame_buffers.h"
 #include "game/boot_memory_copy.h"
@@ -23,6 +24,8 @@
 #include "game/character_record.h"
 #include "game/class_sprite.h"
 #include "game/combat_draw.h"
+#include "game/cutscene_panel_grid.h"
+#include "game/cutscene_panel_labels.h"
 #include "game/cutscene_panel_resource.h"
 #include "game/cutscene_panel_timestamp.h"
 #include "game/cutscene_panels.h"
@@ -33,12 +36,6 @@
 #include "game/sound_channel_table.h"
 #include "game/story_event_entry.h"
 #include "game/title_image_header.h"
-
-typedef struct {
-    u16 year;
-    u8 month;
-    u8 day;
-} Date28;
 
 typedef struct CardMatrix {
     u32 words[16];
@@ -80,9 +77,18 @@ static struct {
 #include "game/cutscene_path_turn.h"
 #undef D_8023E178
 
+/* Month zero is null. Its first byte also terminates the replay prompt. */
+const char D_8023E040[32] = "     (Scene Replay: Left Button)";
+const char *const D_8023E060[16] = {
+    0, D_8023E260[14], D_8023E260[13], D_8023E260[12],
+    D_8023E260[11], D_8023E260[10], D_8023E260[9], D_8023E260[8],
+    D_8023E260[7], D_8023E260[6], D_8023E260[5], D_8023E260[4],
+    D_8023E260[3], D_8023E260[2], D_8023E260[1], D_8023E260[0],
+};
+const char D_8023E0A0[16] = "Palatinean Year";
+
 /* D_8023DF18 lists IDs. The same index selects a story variant and a paragraph base. */
 extern u8 D_8023E5FF[];
-extern u8 D_8023DF18[];
 
 u8 D_8023E5D0[47];
 
@@ -91,27 +97,14 @@ extern u8 D_80196A33;
 extern Date28 D_80196A72;
 extern Date28 D_8023DC9C[];
 extern Date28 D_8023DCF8[];
-extern Date28 D_8023DE84;
-extern Date28 D_8023DEAC;
-extern Date28 D_8023DEF4;
-extern Date28 D_8023DF00;
-extern Date28 D_8023DF08;
 extern u16 g_calendar_date;
-extern TimeStamp D_8023DF10;
 extern TimeStamp D_80197810[];
 extern u8 D_80193678[];
-extern s16 D_8023DF16;
 
 /* Paragraph bases come from entry 0 of the grid archive. */
 static u8 D_8023E5A0[47];
 
 extern SoundChannel g_bgm_sound_channel;
-extern struct {
-    u8 field00;
-    u8 pad01[5];
-    s16 field06;
-} data_00299e50;
-extern void *D_8023DE38;
 extern void *D_8018F1A4;
 extern s16 D_8022A994;
 extern s32 D_8022A990;
@@ -124,27 +117,15 @@ extern CombatDrawVertex *D_80197178;
 extern void *D_800A8204[3];
 extern void *D_800C4BB8;
 extern u8 D_800E7A0C;
-extern void *D_8018FC08;
-extern void *D_8018FC0C;
-extern u8 D_8023DE3C;
-extern void *D_8018FC00[2];
-extern u8 D_8023DF0C;
-extern s32 D_8023DE40;
-extern s32 D_8023DE44;
 extern void *g_resource_state_word;
 extern void *D_800E8210;
-extern u8 D_80186380[];
-extern CombatDrawCommand D_8023DF48[];
+extern const CombatDrawCommand D_80186380[];
 
-void *func_00001330(u32 size);
-void *func_000016C4(void *p);
+void *resource_alloc(u32 bytes);
+void *resource_free(void *buffer);
 void bzero(void *p, s32 n);
-void *D_8009DBB8(void *dst, u32 handle);
-void *D_8009DD38(u32 handle);
-void *func_00070F30(u32 size);
 void *resource_dma_read(void *buffer, u32 key);
 void *resource_load_decompressed(u32 key);
-void *resource_free(void *buffer);
 void cutscene_script_load(s32 scenario, s32 mode);
 void cutscene_script_restore_panel_context(void);
 s32 func_00284288(void);
@@ -152,7 +133,7 @@ u8 func_00042c30(void);
 void cutscene_draw_background_image(TitleImageHeader *image);
 void cutscene_panel_draw_active(void);
 void func_00019e10(void);
-void D_8016CD5C(s32 a);
+void func_00042c5c(s32 a);
 void cutscene_script_free_all(void);
 void func_0004ef58(void);
 void func_0004ef18(void);
@@ -160,7 +141,7 @@ void cutscene_panel_bounds_free(void);
 void func_0028364C(void);
 void cutscene_panel_clip_grid_areas(signed short, signed short);
 void func_0001a050(void);
-u32 osVirtualToPhysical(void *p);
+u32 os_virtual_to_physical(void *p);
 void cutscene_panel_update_grid_cursor(void);
 void guTranslate(CardMatrix *m, f32 x, f32 y, f32 z);
 void func_000225d0(void *, float, float, float, float, float, float, float);
@@ -168,9 +149,8 @@ void cutscene_panel_draw_grid_areas(void);
 void cutscene_panel_draw_grid_subjects(void);
 void cutscene_panel_draw_grid_cursor(void);
 void *func_0002CD70(void *dst, int value, unsigned int size);
-u32 func_8007A7E0(const u8 *source);
+u32 func_0000ABE0(const u8 *source);
 u32 boot_lzss_decompress(u8 *dst, const u8 *source);
-void *resource_alloc(u32 bytes);
 s32 event_flag_test(s16 flag);
 
 static void func_0028B504(void);
@@ -223,7 +203,7 @@ void cutscene_panel_set_subject_text_variant(u8 id, u8 val) {
 /* Story command 0x1F writes D_8023DF0C for the next grid load. */
 void cutscene_panel_set_grid_scene_id(unsigned char value)
 {
-    *(unsigned char *)0x8023DF0C = value;
+    D_8023DF0C = value;
 }
 
 /* === Subject age and dated events === */
@@ -397,16 +377,16 @@ u32 cutscene_image_tile_width(s32 format, u32 width)
 /* Allocate fresh PanelParameters and load the background, class sprite and header images. */
 void cutscene_panel_init_resources(void) {
     u8 *raw;
-    g_cutscene_panel_params = func_00001330(sizeof(PanelParameters));
+    g_cutscene_panel_params = resource_alloc(sizeof(PanelParameters));
     bzero(g_cutscene_panel_params, sizeof(PanelParameters));
-    raw = D_8009DBB8(0, 0x1890C90);
+    raw = resource_dma_read(0, 0x1890C90);
     /* Offset 0x4C selects the same directory word as keys[19] in scene initialization. */
-    g_cutscene_panel_params->field14 = D_8009DD38(*(u32 *)(raw + 0x4C));
-    func_000016C4(raw);
-    g_cutscene_panel_params->field10 = D_8016FBE0(0x7D, 0, &g_cutscene_panel_params->field00);
+    g_cutscene_panel_params->field14 = resource_load_decompressed(*(u32 *)(raw + 0x4C));
+    resource_free(raw);
+    g_cutscene_panel_params->field10 = class_load_sprite(0x7D, 0, &g_cutscene_panel_params->field00);
     g_cutscene_panel_params->field08 = cutscene_panel_load_resource(&g_cutscene_panel_params->field04);
-    g_cutscene_panel_params->field0C = D_8009DD38(0x1885534);
-    D_800EA6B0(&g_bgm_sound_channel, 7, 5);
+    g_cutscene_panel_params->field0C = resource_load_decompressed(0x1885534);
+    func_0003FC40(&g_bgm_sound_channel, 7, 5);
 }
 
 /* === Panel scene lifetime === */
@@ -421,14 +401,14 @@ void cutscene_panel_scene_init(void)
     u32 *keys;
 
     bzero(D_8023E5D0, 0x2F);
-    data_00299e50.field06 = -1;
-    data_00299e50.field00 = 0;
+    D_8023DF16 = -1;
+    D_8023DF10.unk00[0] = 0;
     story_event_run_entry_with_saved_context(0x43, 0);
     story_event_run_entry_with_saved_context(0x43, 1);
     story_event_run_entry_with_saved_context(0x43, 2);
     func_0028aa4c();
 
-    g_cutscene_panel_params = func_00070F30(sizeof(PanelParameters));
+    g_cutscene_panel_params = resource_alloc(sizeof(PanelParameters));
     bzero(g_cutscene_panel_params, sizeof(PanelParameters));
     keys = resource_dma_read(0, 0x01890C90);
     g_cutscene_panel_params->field14 = resource_load_decompressed(keys[19]);
@@ -438,13 +418,13 @@ void cutscene_panel_scene_init(void)
      * field10 owns the class 0x7D sprite and field00 points to its palette.
      * field08 holds the first header image and field04 its trailing palette.
      */
-    g_cutscene_panel_params->field10 = func_8016FBE0(0x7D, 0, &g_cutscene_panel_params->field00);
+    g_cutscene_panel_params->field10 = class_load_sprite(0x7D, 0, &g_cutscene_panel_params->field00);
     g_cutscene_panel_params->field08 = cutscene_panel_load_resource(&g_cutscene_panel_params->field04);
     g_cutscene_panel_params->field0C = resource_load_decompressed(0x01885534);
-    func_800EA6B0(&g_bgm_sound_channel, 7, 5);
+    func_0003FC40(&g_bgm_sound_channel, 7, 5);
     D_8023DE38 = 0;
 
-    g_cutscene_scene_manager = func_00070F30(0x1CB8);
+    g_cutscene_scene_manager = resource_alloc(0x1CB8);
     bzero(g_cutscene_scene_manager, 0x1CB8);
     cutscene_script_load(D_8022A994, 0);
     /* D_8018F1A4 identifies the saved script position, text and list selections. */
@@ -497,7 +477,7 @@ inline void cutscene_panel_select_three_framebuffers(void) {
     func_00019eb0(D_800A8204, 3);
     D_800C4BB8 = D_800A8204[0];
     func_00019e10();
-    D_8016CD5C(0);
+    func_00042c5c(0);
     D_800E7A0C = 1;
 }
 
@@ -521,7 +501,7 @@ void cutscene_panel_scene_cleanup(void)
     resource_free(g_cutscene_panel_params->field0C);
     resource_free((u8 *)g_cutscene_panel_params);
 
-    func_80079618(-0x11);
+    boot_command_stream_resource_node_dispatch(-0x11);
     cutscene_panel_bounds_free();
     func_0028364C();
     resource_free(D_8018FC08);
@@ -537,10 +517,10 @@ void panel_list_clear(void) {
         while (n != 0) {
             cur = n;
             if (cur->content != 0) {
-                func_000016C4(cur->content);
+                resource_free(cur->content);
             }
             n = cur->link04;
-            func_000016C4(cur);
+            resource_free(cur);
         }
         g_panel_list->count = 0;
         g_panel_list->link04 = 0;
@@ -550,9 +530,9 @@ void panel_list_clear(void) {
 /* Select the two buffers at D_8018FC00 and reset the initial fill counter. */
 void cutscene_panel_select_two_framebuffers(void) {
     func_00019e10();
-    func_00019eb0(D_8018FC00, 2);
+    func_00019eb0(&D_8018FC00, 2);
     func_00019e10();
-    D_8016CD5C(1);
+    func_00042c5c(1);
     D_800E7A0C = 0;
     D_8023DE3C = 0;
 }
@@ -566,14 +546,14 @@ void cutscene_panel_select_two_framebuffers(void) {
  */
 void cutscene_panel_init_subject_grid(void) {
     func_00019e10();
-    func_00019eb0(D_8018FC00, 2);
+    func_00019eb0(&D_8018FC00, 2);
     func_00019e10();
-    D_8016CD5C(1);
+    func_00042c5c(1);
     D_800E7A0C = 0;
     D_8023DE3C = 0;
-    func_000016C4(g_cutscene_panel_params->field14);
+    resource_free(g_cutscene_panel_params->field14);
     g_cutscene_panel_params->field14 = 0;
-    g_cutscene_panel_position_state = func_00001330(0x248);
+    g_cutscene_panel_position_state = resource_alloc(0x248);
     bzero(g_cutscene_panel_position_state, 0x248);
     /* Initial screen offsets (52, 54) also anchor the cursor hit test. */
     D_8023DE40 = 0x34;
@@ -596,34 +576,34 @@ void cutscene_panel_free_subject_grid(void) {
     func_0001a050();
     for (i = 0; i < 50; i++) {
         if (g_cutscene_panel_position_state->subjects[i] != 0) {
-            func_000016C4(((PanelSpriteSubject *)g_cutscene_panel_position_state->subjects[i])->sprite);
-            func_000016C4(g_cutscene_panel_position_state->subjects[i]);
+            resource_free(((PanelSpriteSubject *)g_cutscene_panel_position_state->subjects[i])->sprite);
+            resource_free(g_cutscene_panel_position_state->subjects[i]);
         }
     }
     /* Release the ten images separately from the areas, paths and marker groups. */
     for (i = 0; i < 10; i++) {
-        func_000016C4(g_cutscene_panel_position_state->subjects[130 + i]);
+        resource_free(g_cutscene_panel_position_state->subjects[130 + i]);
     }
     for (i = 0; i < 10; i++) {
         if (g_cutscene_panel_position_state->subjects[90 + i] != 0) {
-            func_000016C4(g_cutscene_panel_position_state->subjects[90 + i]);
+            resource_free(g_cutscene_panel_position_state->subjects[90 + i]);
         }
     }
     for (i = 0; i < 40; i++) {
         if (g_cutscene_panel_position_state->subjects[50 + i] != 0) {
-            func_000016C4(g_cutscene_panel_position_state->subjects[50 + i]);
+            resource_free(g_cutscene_panel_position_state->subjects[50 + i]);
         }
     }
     for (i = 0; i < 10; i++) {
         if (g_cutscene_panel_position_state->subjects[100 + i] != 0) {
-            func_000016C4(g_cutscene_panel_position_state->subjects[100 + i]);
+            resource_free(g_cutscene_panel_position_state->subjects[100 + i]);
         }
     }
-    func_000016C4(g_cutscene_panel_position_state);
+    resource_free(g_cutscene_panel_position_state);
     g_cutscene_panel_position_state = 0;
-    raw = D_8009DBB8(0, 0x1890C90);
-    g_cutscene_panel_params->field14 = D_8009DD38(*(u32 *)(raw + 0x4C));
-    func_000016C4(raw);
+    raw = resource_dma_read(0, 0x1890C90);
+    g_cutscene_panel_params->field14 = resource_load_decompressed(*(u32 *)(raw + 0x4C));
+    resource_free(raw);
 }
 
 /* Fill the optional resource target and fill the current target while D_8023DE3C is below 2. */
@@ -641,7 +621,7 @@ static void func_0028B504(void) {
         { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xDE000000); _g->second = (u32)(D_80186380); };
         { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (u32)(0); };
     }
-    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xFF10027F); _g->second = (u32)(osVirtualToPhysical(D_800E8210)); };
+    { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xFF10027F); _g->second = (u32)(os_virtual_to_physical(D_800E8210)); };
     if (D_8023DE3C < 2) {
         { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xF7000000); _g->second = (u32)(0x10001); };
         { CombatDrawCommand *_g = g_display_list_cursor++; _g->first = (0xE7000000); _g->second = (u32)(0); };
@@ -894,7 +874,7 @@ static void func_0028C014(void) {
         /* Byte 7 counts links. Bytes starting at 8 index the path slots relative to 50. */
         for (j = 0; j < subject->pad00[7]; j++) {
             if (removed_ids[i]) {
-                func_000016C4(g_cutscene_panel_position_state->subjects[50 + subject->pad00[8 + j]]);
+                resource_free(g_cutscene_panel_position_state->subjects[50 + subject->pad00[8 + j]]);
                 g_cutscene_panel_position_state->subjects[50 + subject->pad00[8 + j]] = 0;
             }
             /* Filtering uses only the nonzero low byte of each key. Focus also examines group bits. */
@@ -903,14 +883,14 @@ static void func_0028C014(void) {
                 u8 reference_id = reference;
                 for (k = 0; k < 50; k++) {
                     if (removed_ids[k] == reference_id) {
-                        func_000016C4(g_cutscene_panel_position_state->subjects[50 + subject->pad00[8 + j]]);
+                        resource_free(g_cutscene_panel_position_state->subjects[50 + subject->pad00[8 + j]]);
                         g_cutscene_panel_position_state->subjects[50 + subject->pad00[8 + j]] = 0;
                     }
                 }
             }
         }
         if (removed_ids[i]) {
-            func_000016C4(g_cutscene_panel_position_state->subjects[i]);
+            resource_free(g_cutscene_panel_position_state->subjects[i]);
             g_cutscene_panel_position_state->subjects[i] = 0;
         }
     }
@@ -1138,7 +1118,7 @@ static void func_0028CA1C(s16 scene_id) {
     for (entry = 0; entry < 10; entry++) {
         u8 *image;
         buffer = resource_dma_read(0, archive[entry + 1]);
-        image = resource_alloc(func_8007A7E0(buffer));
+        image = resource_alloc(func_0000ABE0(buffer));
         g_cutscene_panel_position_state->subjects[0x208 / 4 + entry] = (PanelSubject *)image;
         boot_lzss_decompress(image, buffer);
         resource_free(buffer);
@@ -1147,7 +1127,7 @@ static void func_0028CA1C(s16 scene_id) {
     buffer = resource_dma_read(0, archive[0]);
     resource_free(archive);
     archive = (u32 *)buffer;
-    buffer = resource_alloc(func_8007A7E0((u8 *)archive));
+    buffer = resource_alloc(func_0000ABE0((u8 *)archive));
     boot_lzss_decompress(buffer, (u8 *)archive);
     resource_free(archive);
     /* Offsets are byte distances from the decompressed base. Discard the low bit. */

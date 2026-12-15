@@ -15,6 +15,7 @@
  * target gets.
  */
 
+#include "common/bcopy.h"
 #include "common/types.h"
 #include "game/battle_dispatch_descriptor.h"
 #include "game/battle_position_lookup.h"
@@ -121,50 +122,119 @@ typedef struct ResolutionRecord {
 
 typedef int (*Comparator)(const void *, const void *);
 
-extern ClassChange22 D_801F6A78[5];
 extern u8 D_801936E0;
-/*
- * The three offset arrays supply five, four and nine positions respectively. The byte
- * arrays that follow select power formulas by offset index.
- */
-extern const FormationOffset D_801F6A94[];
-extern const FormationOffset D_801F6ABC[];
-extern const FormationOffset D_801F6ADC[];
-extern const u8 D_801F6B24[];
-extern const u8 D_801F6B2C[];
-extern const u8 D_801F6B34[];
-extern const u8 D_801F6B3C[];
-extern const u8 D_801F6B40[];
-extern const u8 D_801F6B4C[];
-/* Each pointer selects a list of candidate centers ending in 0xFF. */
-extern const unsigned char *D_801F6B80[];
-extern const unsigned char *D_801F6BCC[];
+static u8 s_pad_801F6904[12] = { 0 };
+s8 g_battle_terrain_movement_modifiers[7][27] = {
+    { 0, 1, 1, 0, 0, -1, 0, 0, 0, 1, 1, 0, 0, -1, 0, 0, 0, 0, -2, -5, 0, 0, 0, 1, -1, -1, 0 },
+    { 0, 1, 1, 0, -3, 0, -4, -4, -2, 1, 1, -2, -3, 0, -4, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0 },
+    { 0, 1, 1, 0, -2, 2, -3, -4, -2, 1, 1, 1, -1, 2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0 },
+    { 0, 1, 1, 0, 0, 1, -1, 2, -2, 1, 1, -1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0 },
+    { 0, 1, 1, 0, -2, 2, -3, -3, -1, 1, 1, 2, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0 },
+    { 0, 1, 1, 0, -1, 1, 1, -2, 0, 1, 1, -1, -1, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0 },
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+};
+s8 D_801F69D0[11][2] = {
+    { 76, 5 }, { 51, 4 }, { 26, 3 }, { 6, 2 }, { 1, 1 },
+    { 0, 0 }, { -5, -1 }, { -25, -2 }, { -50, -3 }, { -75, -4 },
+    { -100, -5 },
+};
+s8 D_801F69E8[11][2] = {
+    { -51, 5 }, { -26, 4 }, { -11, 3 }, { -4, 2 }, { -1, 1 },
+    { 0, 0 }, { 2, -1 }, { 9, -2 }, { 24, -3 }, { 49, -4 },
+    { 100, -5 },
+};
+s8 D_801F6A00[4] = { -1, 0, 1, 0 };
+s8 D_801F6A04[7][2] = {
+    { 51, 3 }, { 21, 2 }, { 6, 1 }, { -5, 0 },
+    { -20, -1 }, { -50, -2 }, { -100, -3 },
+};
+s8 g_battle_element_affinity_table[5][5] = {
+    { 0, 0, 0, 0, 0 },
+    { 0, 4, 0, -4, 0 },
+    { 0, 0, 4, 0, -4 },
+    { 0, -4, 0, 4, 0 },
+    { 0, 0, -4, 0, 4 },
+};
+s8 g_battle_attack_row_modifiers[6][3] = {
+    { 5, 0, -5 }, { -5, 0, 5 }, { 5, 0, -5 },
+    { -5, 0, 5 }, { -5, 0, 5 }, { 5, 0, -5 },
+};
+s8 D_801F6A44[7][7] = {
+    { 0, 0, 0, 0, 0, 0, 0 },
+    { 0, 2, 0, -2, 0, 0, 0 },
+    { 0, 0, 2, 0, -2, 0, 0 },
+    { 0, -2, 0, 2, 0, 0, 0 },
+    { 0, 0, -2, 0, 2, 0, 0 },
+    { 0, 0, 0, 0, 0, 2, -2 },
+    { 0, 0, 0, 0, 0, -2, 2 },
+};
+
+static ClassChange22 D_801F6A78[] = {
+    { 78, 79, 104, 129, 0 },
+    { 79, 80, 144, 185, 1 },
+    { 45, 47, 0, 0, 2 },
+    { 46, 47, 0, 0, 2 },
+    { 47, 48, 0, 0, 1 },
+};
+static FormationOffset D_801F6A94[] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+static FormationOffset D_801F6ABC[] = { { 0, 0 }, { -1, 0 }, { 0, -1 }, { -1, -1 } };
+static FormationOffset D_801F6ADC[] = {
+    { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 },
+    { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 },
+};
+static u8 D_801F6B24[8] = { 4, 8, 8, 8, 8, 0, 0, 0 };
+static u8 D_801F6B2C[8] = { 6, 3, 3, 3, 3, 0, 0, 0 };
+static u8 D_801F6B34[8] = { 0, 9, 9, 9, 9, 0, 0, 0 };
+static u8 D_801F6B3C[4] = { 0, 0, 0, 0 };
+static u8 D_801F6B40[12] = { 4, 2, 2, 2, 2, 7, 7, 7, 7, 0, 0, 0 };
+static u8 D_801F6B4C[12] = { 6, 5, 5, 5, 5, 3, 3, 3, 3, 0, 0, 0 };
+
+/* Each list of candidate centers ends with 0xFF. */
+static u8 s_centers_801F6B58[4] = { 0x34, 0xFF, 0x00, 0x00 };
+static u8 s_centers_801F6B5C[4] = { 0x34, 0x15, 0x35, 0xFF };
+static u8 s_centers_801F6B60[4] = { 0x35, 0xFF, 0x00, 0x00 };
+static u8 s_centers_801F6B64[4] = { 0x34, 0x17, 0x38, 0xFF };
+static u8 s_centers_801F6B68[8] = { 0x34, 0x35, 0x18, 0x38, 0x39, 0xFF, 0x00, 0x00 };
+static u8 s_centers_801F6B70[4] = { 0x35, 0x19, 0x39, 0xFF };
+static u8 s_centers_801F6B74[4] = { 0x38, 0xFF, 0x00, 0x00 };
+static u8 s_centers_801F6B78[4] = { 0x38, 0x1B, 0x39, 0xFF };
+static u8 s_centers_801F6B7C[4] = { 0x39, 0xFF, 0x00, 0x00 };
+static const u8 *const D_801F6B80[9] = {
+    s_centers_801F6B58, s_centers_801F6B5C, s_centers_801F6B60,
+    s_centers_801F6B64, s_centers_801F6B68, s_centers_801F6B70,
+    s_centers_801F6B74, s_centers_801F6B78, s_centers_801F6B7C,
+};
+static const u8 s_centers_801F6BA4[4] = { 0x4C, 0xFF, 0x00, 0x00 };
+static const u8 s_centers_801F6BA8[4] = { 0x4C, 0x27, 0x4D, 0xFF };
+static const u8 s_centers_801F6BAC[4] = { 0x4D, 0xFF, 0x00, 0x00 };
+static const u8 s_centers_801F6BB0[4] = { 0x4C, 0x29, 0x50, 0xFF };
+static const u8 s_centers_801F6BB4[8] = { 0x4C, 0x4D, 0x2A, 0x50, 0x51, 0xFF, 0x00, 0x00 };
+static const u8 s_centers_801F6BBC[4] = { 0x4D, 0x2B, 0x51, 0xFF };
+static const u8 s_centers_801F6BC0[4] = { 0x50, 0xFF, 0x00, 0x00 };
+static const u8 s_centers_801F6BC4[4] = { 0x50, 0x2D, 0x51, 0xFF };
+static const u8 s_centers_801F6BC8[4] = { 0x51, 0xFF, 0x00, 0x00 };
+static const u8 *const D_801F6BCC[9] = {
+    s_centers_801F6BA4, s_centers_801F6BA8, s_centers_801F6BAC,
+    s_centers_801F6BB0, s_centers_801F6BB4, s_centers_801F6BBC,
+    s_centers_801F6BC0, s_centers_801F6BC4, s_centers_801F6BC8,
+};
+
 extern BattleActionEntry g_battle_action_table[];
 
 int rand(void);
-u16 D_801C8FB8(void *record);
-s32 D_8016F580(s32 equipment_id);
-u8 D_8016F598(s32 equipment_id);
-s32 D_801CD19C(s32 a, s32 cls, s32 flag);
-s32 D_801C8B84(BattleRosterRecord *u);
-unsigned int D_8016DF88(int, int);
-unsigned int D_8016DFDC(int, int);
-unsigned int D_8016E030(int, int);
-unsigned int D_8016E084(int, int);
-s32 D_801C8AEC(void);
-s32 D_801C8AFC(void);
-int D_8016B6FC(int);
+u16 battle_actor_find_weapon(void *record);
+s32 equipment_get_inflict_flags(s32 equipment_id);
+u8 equipment_get_protect_flags(s32 equipment_id);
+s32 battle_class_has_status_immunity(s32 a, s32 cls, s32 flag);
+s32 battle_get_clash_flag_08(void);
+s32 battle_get_session_flags(void);
 void *battle_roster_lookup_actor(unsigned int actor_index);
 int battle_roster_find_actor_index(void *actor);
 unsigned int func_00022e60(void);
-void func_00023780(void *destination, unsigned int size);
-int D_801BDFBC(u8 action);
-int D_801BE0C0(int action_value);
-int D_801C8F24(void *actor);
-int D_801C8ED4(int action_value);
-int D_801C8BC0(u8 actor_index, u8 target_index);
-int D_801CA038(void *actor, int cap);
-int D_801CA384(void *actor);
+int battle_attack_id_to_effect_id(u8 action);
+int func_00201550(int action_value);
+int battle_effect_id_is_32_to_35_or_103(int action_value);
+int battle_roster_xor_side_zero_checks(u8 actor_index, u8 target_index);
 BattleRosterRecord *battle_select_highest_threat_candidate(BattleRosterRecord *actor, BattleRosterRecord **candidates, int count, u8 mode);
 int battle_compute_dexterity_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target);
 int battle_compute_magic_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target);
@@ -174,7 +244,7 @@ u8 battle_get_resolution_kind(int id);
 int battle_lookup_combined_attack_kind_mask(u8 *keys, int count);
 int battle_lookup_combined_attack_group_mask(u8 *keys, int count);
 int battle_lookup_combined_attack_code_and_pattern(u8 *keys, int count, u8 *mode);
-s32 D_801C8B08(BattleUnit *actor);
+int battle_get_session_class_selector(void);
 
 int battle_compare_combination_records_by_group(const void *left, const void *right);
 int battle_compare_combination_records_by_kind(const void *left, const void *right);
@@ -206,42 +276,42 @@ s32 battle_compute_unblocked_weapon_inflict_mask(void *source, void *target)
 {
     u8 infliction_mask;
     u8 protection_mask;
-    u16 equipment_id = D_801C8FB8(source);
+    u16 equipment_id = battle_actor_find_weapon(source);
     infliction_mask = 0;
     protection_mask = 0;
     if (equipment_id != 0) {
-        infliction_mask = D_8016F580((u16)equipment_id);
+        infliction_mask = equipment_get_inflict_flags((u16)equipment_id);
     }
     /*
      * OR protect bytes from all four nonempty target slots. One matching item
      * suffices.
      */
     if (((BattleRosterRecord *)target)->equipment_slot_0 != 0) {
-        protection_mask = D_8016F598(((BattleRosterRecord *)target)->equipment_slot_0);
+        protection_mask = equipment_get_protect_flags(((BattleRosterRecord *)target)->equipment_slot_0);
     }
     if (((BattleRosterRecord *)target)->equipment_slot_1 != 0) {
-        protection_mask |= D_8016F598(((BattleRosterRecord *)target)->equipment_slot_1);
+        protection_mask |= equipment_get_protect_flags(((BattleRosterRecord *)target)->equipment_slot_1);
     }
     if (((BattleRosterRecord *)target)->equipment_slot_2 != 0) {
-        protection_mask |= D_8016F598(((BattleRosterRecord *)target)->equipment_slot_2);
+        protection_mask |= equipment_get_protect_flags(((BattleRosterRecord *)target)->equipment_slot_2);
     }
     if (((BattleRosterRecord *)target)->equipment_slot_3 != 0) {
-        protection_mask |= D_8016F598(((BattleRosterRecord *)target)->equipment_slot_3);
+        protection_mask |= equipment_get_protect_flags(((BattleRosterRecord *)target)->equipment_slot_3);
     }
     /*
      * D_801CD19C tests either class. Selectors 4, 8, 2 and 0x10 set protection bits
      * 0x02, 0x04, 0x08 and 0x20 respectively.
      */
-    if (D_801CD19C(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 4)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 4)) {
         protection_mask |= 2;
     }
-    if (D_801CD19C(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 8)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 8)) {
         protection_mask |= 4;
     }
-    if (D_801CD19C(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 2)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 2)) {
         protection_mask |= 8;
     }
-    if (D_801CD19C(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 0x10)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)target)->primary_class_id.word, ((BattleRosterRecord *)target)->secondary_class_id.word, 0x10)) {
         protection_mask |= 0x20;
     }
     infliction_mask &= ~protection_mask;
@@ -258,31 +328,31 @@ s32 battle_effect_passes_protection_check(s32 effect, void *record)
     u8 protection_mask = 0;
     s32 result;
     if (((BattleRosterRecord *)record)->equipment_slot_0 != 0) {
-        protection_mask = D_8016F598(((BattleRosterRecord *)record)->equipment_slot_0);
+        protection_mask = equipment_get_protect_flags(((BattleRosterRecord *)record)->equipment_slot_0);
     }
     if (((BattleRosterRecord *)record)->equipment_slot_1 != 0) {
-        protection_mask |= D_8016F598(((BattleRosterRecord *)record)->equipment_slot_1);
+        protection_mask |= equipment_get_protect_flags(((BattleRosterRecord *)record)->equipment_slot_1);
     }
     if (((BattleRosterRecord *)record)->equipment_slot_2 != 0) {
-        protection_mask |= D_8016F598(((BattleRosterRecord *)record)->equipment_slot_2);
+        protection_mask |= equipment_get_protect_flags(((BattleRosterRecord *)record)->equipment_slot_2);
     }
     if (((BattleRosterRecord *)record)->equipment_slot_3 != 0) {
-        protection_mask |= D_8016F598(((BattleRosterRecord *)record)->equipment_slot_3);
+        protection_mask |= equipment_get_protect_flags(((BattleRosterRecord *)record)->equipment_slot_3);
     }
     /*
      * For selector 0x10, the class table tests bit 0x01 and this mask records the
      * result at 0x20.
      */
-    if (D_801CD19C(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 4)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 4)) {
         protection_mask |= 2;
     }
-    if (D_801CD19C(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 8)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 8)) {
         protection_mask |= 4;
     }
-    if (D_801CD19C(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 2)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 2)) {
         protection_mask |= 8;
     }
-    if (D_801CD19C(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 0x10)) {
+    if (battle_class_has_status_immunity(((BattleRosterRecord *)record)->primary_class_id.word, ((BattleRosterRecord *)record)->secondary_class_id.word, 0x10)) {
         protection_mask |= 0x20;
     }
     /*
@@ -330,10 +400,10 @@ s32 battle_find_triggered_class_change(BattleRosterRecord *actor, s32 kind)
      * Clash flag 0x08, nonzero session flags or a nonzero D_801936E0 disable the
      * search.
      */
-    if (D_801C8AEC() != 0) {
+    if (battle_get_clash_flag_08() != 0) {
         return 0;
     }
-    if (D_801C8AFC() != 0) {
+    if (battle_get_session_flags() != 0) {
         return 0;
     }
     if (D_801936E0 != 0) {
@@ -356,15 +426,15 @@ s32 battle_find_triggered_class_change(BattleRosterRecord *actor, s32 kind)
         if (D_801F6A78[change].vit > actor->vitality) {
             continue;
         }
-        if (D_801C8B84(actor)) {
+        if (battle_actor_is_side_zero(actor)) {
             /*
              * Use the destination ID for both class arguments when looking up
              * defaults.
              */
-            equipment[0] = (u16)D_8016DF88(D_801F6A78[change].to, D_801F6A78[change].to);
-            equipment[1] = (u16)D_8016DFDC(D_801F6A78[change].to, D_801F6A78[change].to);
-            equipment[2] = (u16)D_8016E030(D_801F6A78[change].to, D_801F6A78[change].to);
-            equipment[3] = (u16)D_8016E084(D_801F6A78[change].to, D_801F6A78[change].to);
+            equipment[0] = (u16)class_get_default_equipment_slot_0(D_801F6A78[change].to, D_801F6A78[change].to);
+            equipment[1] = (u16)class_get_default_equipment_slot_1(D_801F6A78[change].to, D_801F6A78[change].to);
+            equipment[2] = (u16)class_get_default_equipment_slot_2(D_801F6A78[change].to, D_801F6A78[change].to);
+            equipment[3] = (u16)class_get_default_equipment_slot_3(D_801F6A78[change].to, D_801F6A78[change].to);
             for (slot = 0; slot < 4; slot++) {
                 if (equipment[slot] == 0) {
                     continue;
@@ -373,7 +443,7 @@ s32 battle_find_triggered_class_change(BattleRosterRecord *actor, s32 kind)
                  * Reject indices at or above 0x117 before testing either exemption.
                  * This includes the missing item index 0x1FF.
                  */
-                inventory_index = (u16)D_8016B6FC((u16)(equipment[slot]));
+                inventory_index = (u16)inventory_find_equipment_index((u16)(equipment[slot]));
                 if (inventory_index >= EQUIPMENT_INVENTORY_CHECK_LIMIT) {
                     return 0;
                 }
@@ -381,16 +451,16 @@ s32 battle_find_triggered_class_change(BattleRosterRecord *actor, s32 kind)
                  * A match in any default slot of the old secondary class skips the
                  * spare copy test. The old ID also fills both class arguments.
                  */
-                if (equipment[slot] == (u16)D_8016DF88((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
+                if (equipment[slot] == (u16)class_get_default_equipment_slot_0((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
                     continue;
                 }
-                if (equipment[slot] == (u16)D_8016DFDC((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
+                if (equipment[slot] == (u16)class_get_default_equipment_slot_1((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
                     continue;
                 }
-                if (equipment[slot] == (u16)D_8016E030((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
+                if (equipment[slot] == (u16)class_get_default_equipment_slot_2((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
                     continue;
                 }
-                if (equipment[slot] == (u16)D_8016E084((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
+                if (equipment[slot] == (u16)class_get_default_equipment_slot_3((u8)(actor->secondary_class_id.word), (u8)(actor->secondary_class_id.word))) {
                     continue;
                 }
                 /* An item already equipped in any actual slot also qualifies. */
@@ -556,7 +626,7 @@ void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern,
                 search.column + D_801F6A94[i].column,
                 search.row + D_801F6A94[i].row);
             if (!battle_actor_is_absent_or_has_flag_0(actor)) {
-                append_target(packet, battle_roster_find_actor_index(actor), D_801F6B24[i]);
+                append_target(packet, battle_roster_find_actor_index(actor), ((const u8 *)D_801F6B24)[i]);
             }
         }
         break;
@@ -566,7 +636,7 @@ void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern,
                 search.column + D_801F6A94[i].column,
                 search.row + D_801F6A94[i].row);
             if (!battle_actor_is_absent_or_has_flag_0(actor)) {
-                append_target(packet, battle_roster_find_actor_index(actor), D_801F6B2C[i]);
+                append_target(packet, battle_roster_find_actor_index(actor), ((const u8 *)D_801F6B2C)[i]);
             }
         }
         break;
@@ -577,7 +647,7 @@ void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern,
                 search.column + D_801F6ADC[i].column,
                 search.row + D_801F6ADC[i].row);
             if (!battle_actor_is_absent_or_has_flag_0(actor)) {
-                append_target(packet, battle_roster_find_actor_index(actor), D_801F6B40[i]);
+                append_target(packet, battle_roster_find_actor_index(actor), ((const u8 *)D_801F6B40)[i]);
             }
         }
         break;
@@ -587,7 +657,7 @@ void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern,
                 search.column + D_801F6ADC[i].column,
                 search.row + D_801F6ADC[i].row);
             if (!battle_actor_is_absent_or_has_flag_0(actor)) {
-                append_target(packet, battle_roster_find_actor_index(actor), D_801F6B4C[i]);
+                append_target(packet, battle_roster_find_actor_index(actor), ((const u8 *)D_801F6B4C)[i]);
             }
         }
         break;
@@ -689,7 +759,7 @@ void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern,
                     search.column + D_801F6A94[i].column,
                     search.row + D_801F6A94[i].row);
                 if (!battle_actor_is_absent_or_has_flag_0(actor)) {
-                    append_target(packet, battle_roster_find_actor_index(actor), D_801F6B34[i]);
+                    append_target(packet, battle_roster_find_actor_index(actor), ((const u8 *)D_801F6B34)[i]);
                 }
             }
         } else {
@@ -698,7 +768,7 @@ void battle_expand_target_pattern(BattleDispatchDescriptor *packet, int pattern,
                     search.column + D_801F6ABC[i].column,
                     search.row + D_801F6ABC[i].row);
                 if (!battle_actor_is_absent_or_has_flag_0(actor)) {
-                    append_target(packet, battle_roster_find_actor_index(actor), D_801F6B3C[i]);
+                    append_target(packet, battle_roster_find_actor_index(actor), ((const u8 *)D_801F6B3C)[i]);
                 }
             }
         }
@@ -906,7 +976,7 @@ static inline BattleRosterRecord *choose_priority_target(BattleRosterRecord *act
     int i;
     BattleRosterRecord **cursor;
 
-    switch ((unsigned int)D_801CA384(actor)) {
+    switch ((unsigned int)battle_actor_get_targeting_tactic(actor)) {
     case 0:
     case 1:
     case 3:
@@ -969,7 +1039,7 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
     u8 action_value;
     u8 pattern;
 
-    func_00023780(packet, sizeof(*packet));
+    bzero(packet, sizeof(*packet));
     packet->header[0] = g_battle_action_table[action].header[0];
     packet->header[1] = g_battle_action_table[action].header[1];
     packet->header[2] = g_battle_action_table[action].header[2];
@@ -987,9 +1057,9 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
      * Convert action to an effect ID. For category 3, the low nibble of the effect
      * record's second byte supplies the pattern.
      */
-    action_value = D_801BDFBC(action);
+    action_value = battle_attack_id_to_effect_id(action);
     if ((u8)attack_get_category(action) == 3) {
-        pattern = D_801BE0C0(action_value);
+        pattern = func_00201550(action_value);
     } else {
         /*
          * Header values 2 through 6 map to patterns 6, 2, 12, 10 and 5. Other nonzero
@@ -1065,7 +1135,7 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
              * Equipment category 14 or 15 selects halfword 1. Other opponents get 2.
              * Evaluation converts these to hit numerators 0 and 100.
              */
-            if (D_801C8F24(candidate)) {
+            if (battle_actor_has_equipment_category_14_or_15(candidate)) {
                 packet->halfwords[packet->count] = 1;
             } else {
                 packet->halfwords[packet->count] = 2;
@@ -1079,7 +1149,7 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
      * Effect IDs 32 through 35 and 103 seek the highest recoverable HP fraction. The
      * actor can qualify for its own search.
      */
-    if (D_801C8ED4(action_value)) {
+    if (battle_effect_id_is_32_to_35_or_103(action_value)) {
         int actor_index = battle_roster_find_actor_index(actor);
         int best_score = -1;
         int best_index = -1;
@@ -1094,7 +1164,7 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
              * 12 and secondary classes 45 through 48.
              */
             if (!candidate || battle_actor_is_absent_or_has_flag_0(candidate) ||
-                battle_actor_has_flag_12(candidate) || D_801C8BC0(actor_index, i) ||
+                battle_actor_has_flag_12(candidate) || battle_roster_xor_side_zero_checks(actor_index, i) ||
                 battle_actor_secondary_class_is_45_to_48(candidate)) {
                 continue;
             }
@@ -1103,7 +1173,7 @@ void battle_build_action_target_packet(BattleDispatchDescriptor *packet, u8 acti
              * integer percentage assumes a nonzero sum. Class 1 uses its current
              * group capacity.
              */
-            score = D_801CA038(candidate, 999);
+            score = battle_actor_limit_hp_gain(candidate, 999);
             score = score * 100 / (candidate->hp + score);
             /*
              * On a tie a low bit of 1 lowers the saved score so the new index wins.
@@ -1413,7 +1483,7 @@ u8 battle_resolve_combined_action_code(ResolutionRecord *records, u32 count, u8 
     func_002101DC(eligible, stage_count, sizeof(ResolutionRecord), battle_compare_combination_records_by_kind);
     mask = battle_lookup_combined_attack_kind_mask(gather_eligible(eligible, keys), stage_count);
     kept = 0;
-    func_00023780(selected, sizeof(selected));
+    bzero(selected, sizeof(selected));
     for (index = 0; index < stage_count; index++) {
         if ((mask >> index) & 1) {
             selected[kept++] = eligible[index];
@@ -1465,7 +1535,7 @@ u8 battle_resolve_combined_action_code(ResolutionRecord *records, u32 count, u8 
 s32 battle_actor_matches_result_selector(BattleUnit *actor, u32 flags)
 {
     s32 r = 0;
-    s32 k = D_801C8B08(actor);
+    s32 k = battle_get_session_class_selector();
     if (flags & 0x8000) {
         return 0;
     }
@@ -1487,7 +1557,7 @@ s32 battle_actor_matches_result_selector(BattleUnit *actor, u32 flags)
             if (!battle_actor_has_flag_9(actor)) {
                 r = 0;
             }
-        } else if (!D_8016FF5C(actor->unk48, k)) {
+        } else if (!class_ids_are_equivalent(actor->unk48, k)) {
             r = 0;
         }
     }

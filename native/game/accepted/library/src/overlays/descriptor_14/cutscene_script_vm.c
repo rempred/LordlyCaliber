@@ -14,6 +14,7 @@
  * first word after it, a2 the second, and so on. Preserve skipped operands,
  * the block markers and the final scene tag when editing a stream.
  */
+#include "game/dispatch_edges.h"
 #include "game/battle_panel_record.h"
 #include "game/boot_memory_copy.h"
 #include "game/chapter_card.h"
@@ -26,23 +27,116 @@
 #include "game/loader_scene.h"
 #include "game/resource_arena.h"
 #include "game/resource_dispatcher.h"
+#include "game/resource_dispatcher_types.h"
 
 typedef float f32;
 
-/* Volatile aliases preserve the intermediate clears during script pop. */
-extern volatile s32 D_8022A950;
-extern s32 *volatile D_8022A958;
-extern s32 *volatile D_8022A95C;
-extern s32 *g_cutscene_script_stream;
-extern s32 *g_cutscene_saved_script_stream;
-extern s32 g_cutscene_script_cursor;
-extern volatile s32 D_8022A954;
+static s32 g_cutscene_script_cursor = 0;
+static volatile s32 D_8022A954 = 0;
+static s32 *g_cutscene_script_stream = 0;
+static s32 *g_cutscene_saved_script_stream = 0;
+u8 D_8022A960 = 0;
+static u8 s_pad_8022A964[12] = { 0 };
+DispatchEdges *g_cutscene_dispatch_state = 0;
+CutsceneSceneManager *g_cutscene_scene_manager = 0;
+DispatchScissor *D_8022A978 = 0;
+s16 *D_8022A97C = 0;
+u8 D_8022A980 = 0;
+u8 D_8022A981 = 0;
+float D_8022A984 = 0.0f;
+float D_8022A988 = 0.0f;
+float D_8022A98C = 0.0f;
+s32 D_8022A990 = 0;
+s16 D_8022A994 = 1;
+u8 D_8022A996 = 0;
+u8 D_8022A997 = 0;
+u8 D_8022A998 = 0;
+u8 D_8022A999 = 0;
+u8 D_8022A99A = 3;
+static u8 s_pad_8022A99C[4] = { 0 };
+
+static CombatDrawCommand s_setup_8022A9A0[10] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3001402, 0x00000C00 },
+    { 0xE3000D01, 0x00020000 },
+    { 0xE3001001, 0x00000000 },
+    { 0xE2001E01, 0x00000000 },
+    { 0xD7000002, 0x80008000 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_8022A9F0[][2] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xD9FFFFFF, 0x00000404 },
+    { 0xE200001C, 0x00504240 },
+    { 0xFC11FE23, 0xFFFFF3F9 },
+    { 0xDE000000, (u32)s_setup_8022A9A0 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_8022AA40[10] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200004 },
+    { 0xE200001C, 0x00552048 },
+    { 0xFCFFFFFF, 0xFFFCF279 },
+    { 0xDE000000, (u32)s_setup_8022A9A0 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_8022AA90[][2] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xD9FFFFFF, 0x00000004 },
+    { 0xE200001C, 0x00504240 },
+    { 0xFCFF97FF, 0xFF2FFFFF },
+    { 0xDE000000, (u32)s_setup_8022A9A0 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_8022AAE0[][2] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00100000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xFC62FE03, 0x2F0D73FD },
+    { 0xE200001C, 0x0C184240 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_8022AB18[][2] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xD9C0F9FA, 0x00000000 },
+    { 0xD9FFFFFF, 0x00000404 },
+    { 0xDE000000, (u32)D_8022AAE0 },
+    { 0xDE000000, (u32)s_setup_8022A9A0 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_8022AB48[][2] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xDE000000, (u32)D_8022A9F0 },
+    { 0xE200001C, 0x005041C8 },
+    { 0xFCFFFFFF, 0xFFFE793C },
+    { 0xD9FFFFFF, 0x00200404 },
+    { 0xDF000000, 0x00000000 },
+};
+static u8 s_pad_8022AB78[8] = { 0 };
+
 extern u16 D_80196F60[];
 extern u16 D_800E8100;
 extern u16 D_8018F1A0;
 extern void *D_8018F1A4;
 extern u8 D_8018FC19;
 extern u8 g_chaos_frame;
+extern u8 D_801976DA;
 extern u16 g_stage_clock_hour;
 extern s32 D_801CEAB0;
 extern s8 D_801CFC70;
@@ -52,12 +146,6 @@ extern f32 D_801D0768;
 extern s32 D_801D07D0;
 extern s32 D_801D07D8;
 extern f32 D_801D0814;
-extern s8 D_8022A960;
-extern void *g_cutscene_dispatch_state;
-extern s32 D_8022A990;
-extern s16 D_8022A994;
-extern u8 D_8022A998;
-extern u8 D_8022A99A;
 extern s8 D_8022AC80;
 extern s8 *D_800C47F0;
 extern u16 D_800C4B28;
@@ -67,13 +155,9 @@ extern u8 D_801936A8;
 u32 resource_read_header_size(u32);
 void *resource_dma_read(void *, unsigned int);
 void *resource_free(void *);
-u32 func_8007A7E0(const u8 *source);
+u32 func_0000ABE0(const u8 *source);
 u32 boot_lzss_decompress(u8 *destination, const u8 *source);
-void *func_8009DBB8(void *destination, u32 resource);
-void *func_800712C4(void *pointer);
-u32 func_8009DAF4(u32 resource);
-void *func_80070F30(u32 size);
-u32 func_8007A110(u8 *destination, const u8 *source);
+void *resource_alloc(u32 size);
 void func_00019e10(void);
 void func_00019fc0(void);
 void func_0001a050(void);
@@ -120,7 +204,7 @@ void func_002A1610(s32, f32, f32, f32);
 void cutscene_actor_set_alpha(s32, s32);
 void func_002A2C78(void);
 void *func_002A7010(s32, f32, f32, f32);
-s32 func_8022A428(s32, s32 *);
+s32 func_002861C8_find(s32, s32 *);
 void cutscene_chapter_card_start_fade(void);
 void cutscene_panel_select_three_framebuffers(void);
 void cutscene_panel_select_two_framebuffers(void);
@@ -173,14 +257,10 @@ void func_002B64AC(s32, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_002B6CD0(u8, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_002B6E30(u8, s32, s32, s32);
 s32 func_002B88C8(s16, s16);
-void D_801707F4(void);
-void D_8017230C(short a, s32 b, s32 c);
-void D_80172394(void);
-void D_801725B4(short a);
-TimeStamp *D_8022EC34(u8 i);
-s16 D_802394A0(s32 line);
-void D_8023BD88(s32 a, s32 b);
-void D_8023BC1C(s32 a);
+void story_event_start_group_at_step(short a, s32 b, s32 c);
+void story_event_set_context_halfword_08(short a);
+s16 cutscene_panel_event_index_for_line(s32 line);
+void cutscene_panel_snap_slot_to_target(u8 slot);
 
 static s32 func_002861C8(s32 *nesting, s32 cursor, s32 *stream, s32 value,
                   s32 skip, s32 scan_mode);
@@ -222,7 +302,7 @@ s32 func_00283E14(s32 index)
 
     table = resource_alloc_tree_scan(resource_read_header_size(resource));
     resource_dma_read(table, resource);
-    decoded_size = (s32)func_8007A7E0((const u8 *)table);
+    decoded_size = (s32)func_0000ABE0((const u8 *)table);
     decoded = resource_alloc_tree_scan(decoded_size);
     boot_lzss_decompress((u8 *)decoded, (const u8 *)table);
 
@@ -251,21 +331,21 @@ s32 func_00283E14(s32 index)
      */
     switch (tag & 0xFF) {
     case 1:
-        *(s8 *)0x801976DA = 0x18;
+        D_801976DA = 0x18;
         return -3;
     case 2:
         return -6;
     case 3:
-        *(s8 *)0x801976DA = 0x18;
+        D_801976DA = 0x18;
         return -5;
     case 4:
-        *(s8 *)0x801976DA = 0x18;
+        D_801976DA = 0x18;
         return -4;
     case 5:
-        *(s8 *)0x801976DA = 0x18;
+        D_801976DA = 0x18;
         return -7;
     case 6:
-        *(s8 *)0x801976DA = 0x18;
+        D_801976DA = 0x18;
         return -8;
     case 7:
         return -9;
@@ -298,12 +378,12 @@ void cutscene_script_load(s32 selector, s32 continuation)
 
     /* Primary directory 0x019A8804 also supplies the scene tag probe. */
     if (continuation == 0) {
-        table = func_8009DBB8(0, 0x019A8804);
+        table = resource_dma_read(0, 0x019A8804);
         if (g_cutscene_script_stream != 0) {
-            func_800712C4(g_cutscene_script_stream);
+            resource_free(g_cutscene_script_stream);
         }
         if (g_cutscene_saved_script_stream != 0) {
-            func_800712C4(g_cutscene_saved_script_stream);
+            resource_free(g_cutscene_saved_script_stream);
         }
         g_cutscene_saved_script_stream = 0;
     } else {
@@ -313,23 +393,23 @@ void cutscene_script_load(s32 selector, s32 continuation)
          * current pointer, even if that pointer is null.
          */
         if ((g_cutscene_saved_script_stream != 0) && (g_cutscene_script_stream != 0)) {
-            func_800712C4(g_cutscene_script_stream);
+            resource_free(g_cutscene_script_stream);
         } else {
             D_8022A954 = g_cutscene_script_cursor;
             g_cutscene_saved_script_stream = g_cutscene_script_stream;
         }
-        table = func_8009DBB8(0, 0x0189099E);
+        table = resource_dma_read(0, 0x0189099E);
     }
 
     /* The selected directory must contain this index. No entry count is checked. */
     resource = table[selector];
-    compressed = func_80070F30(func_8009DAF4(resource));
-    func_8009DBB8(compressed, resource);
-    decoded_size = func_8007A7E0(compressed);
-    g_cutscene_script_stream = func_80070F30(decoded_size);
-    func_8007A110((u8 *)g_cutscene_script_stream, compressed);
-    func_800712C4(compressed);
-    func_800712C4(table);
+    compressed = resource_alloc(resource_read_header_size(resource));
+    resource_dma_read(compressed, resource);
+    decoded_size = func_0000ABE0(compressed);
+    g_cutscene_script_stream = resource_alloc(decoded_size);
+    boot_lzss_decompress((u8 *)g_cutscene_script_stream, compressed);
+    resource_free(compressed);
+    resource_free(table);
 
     /* Scan all complete words, including operands, before interpreting them. */
     word_count = decoded_size >> 2;
@@ -389,22 +469,22 @@ void cutscene_script_load_continuation(int selector)
 
 /*
  * Release the current stream and restore the saved pointer and word
- * cursor through their volatile aliases. With no saved pointer this
- * leaves the current stream null. The saved cursor is still copied.
+ * cursor. With no saved pointer this leaves the current stream null.
+ * The saved cursor is still copied.
  */
 void cutscene_script_pop(void)
 {
     s32 saved_cursor;
     s32 *saved_stream;
 
-    resource_free(D_8022A958);
+    resource_free(g_cutscene_script_stream);
     saved_cursor = D_8022A954;
-    saved_stream = D_8022A95C;
-    D_8022A958 = 0;
-    D_8022A950 = 0;
-    D_8022A95C = 0;
-    D_8022A950 = saved_cursor;
-    D_8022A958 = saved_stream;
+    saved_stream = g_cutscene_saved_script_stream;
+    g_cutscene_script_stream = 0;
+    g_cutscene_script_cursor = 0;
+    g_cutscene_saved_script_stream = 0;
+    g_cutscene_script_cursor = saved_cursor;
+    g_cutscene_script_stream = saved_stream;
 }
 
 /* === Word interpreter === */
@@ -751,7 +831,7 @@ s32 func_00284288(void) {
                 (f32) words[3] / 1000.0f,
                 (f32) words[4] / 1000.0f);
             break;
-        /* Read the unsigned byte at 0x8019EE40 plus index a3. */
+        /* Read the unsigned byte at D_8019EE40 plus index a3. */
         case 0x25:
             scan_mode = 1;
             command_result = func_002A05DC(((&stream[cursor])[3])) & 0xFF;
@@ -1087,7 +1167,7 @@ s32 func_00284288(void) {
         /* Replace the published cursor with the search result and yield immediately. */
         case 0x59:
             args_59 = ((&stream[cursor])[1]);
-            g_cutscene_script_cursor = func_8022A428(args_59, stream);
+            g_cutscene_script_cursor = func_002861C8_find(args_59, stream);
             return 0;
         /* Skip one operand without dispatching a handler. */
         case 0x5C:
@@ -1592,14 +1672,14 @@ s32 func_00284288(void) {
          * change 1 to 2, which the block boundary consumes below.
          */
         case 0xB2:
-            state_b2 = g_cutscene_dispatch_state;
+            state_b2 = (u8 *)g_cutscene_dispatch_state;
             if (state_b2 != 0) {
                 state_b2[0x840] = 1;
             }
             break;
         /* Disarm the dispatch byte, including a pending value of 2. */
         case 0xB3:
-            state_b3 = g_cutscene_dispatch_state;
+            state_b3 = (u8 *)g_cutscene_dispatch_state;
             if (state_b3 != 0) {
                 state_b3[0x840] = 0;
             }
@@ -1816,7 +1896,7 @@ s32 func_00284288(void) {
              * the 0x3039 search result. The pop path above changes only
              * globals, so local stream still holds the released address there.
              */
-            dispatch_state = g_cutscene_dispatch_state;
+            dispatch_state = (u8 *)g_cutscene_dispatch_state;
             if (dispatch_state == 0) {
                 return 0;
             }
@@ -1824,7 +1904,7 @@ s32 func_00284288(void) {
                 return 0;
             }
             dispatch_state[0x840] = 0U;
-            g_cutscene_script_cursor = func_8022A428(0x3039, stream);
+            g_cutscene_script_cursor = func_002861C8_find(0x3039, stream);
             return 0;
         /* Return -1 immediately without setting the slot exit request. */
         case 0x80000001:
@@ -2083,7 +2163,7 @@ loop_forward:
  * Scan from word zero for the first pair [0x80000005, value]. Return
  * the label word's index. Failure and a label at index zero both give 0.
  */
-static s32 func_002861C8_find(s32 value, s32 *stream)
+s32 func_002861C8_find(s32 value, s32 *stream)
 {
     s32 cursor;
 
@@ -2159,14 +2239,14 @@ void cutscene_script_save_panel_context(void) {
     memcpy_aligned(D_80197778 + 4, g_cutscene_panel_params->field24, 0x40);
     /*
      * Resolve the selected line through field1C and pass only the first
-     * byte of its timestamp record to D_8017230C before continuation 3.
+     * byte of its timestamp record to story_event_start_group_at_step before continuation 3.
      */
-    e = (u8 *)D_8022EC34(D_802394A0(g_cutscene_panel_params->field1C));
+    e = (u8 *)cutscene_panel_get_event_timestamp(cutscene_panel_event_index_for_line(g_cutscene_panel_params->field1C));
     D_801936A8 = 0x42;
-    D_801725B4(-1);
-    D_80172394();
-    D_8017230C(1, 0, *e);
-    D_801707F4();
+    story_event_set_context_halfword_08(-1);
+    story_event_reload_programs();
+    story_event_start_group_at_step(1, 0, *e);
+    story_event_free_programs();
     cutscene_script_load(3, 1);
 }
 
@@ -2181,10 +2261,10 @@ void cutscene_script_restore_panel_context(void) {
     memcpy_aligned(g_cutscene_panel_params->pad1E, D_80197778 + 0x4A, 6);
     memcpy_aligned(g_cutscene_panel_params->field24, D_80197778 + 4, 0x40);
     /* Process slots 10 and 11 with values 0x11 and 0x12 before clearing the snapshot. */
-    D_8023BD88(10, 0x11);
-    D_8023BC1C(10);
-    D_8023BD88(11, 0x12);
-    D_8023BC1C(11);
+    cutscene_panel_open(10, 0x11);
+    cutscene_panel_snap_slot_to_target(10);
+    cutscene_panel_open(11, 0x12);
+    cutscene_panel_snap_slot_to_target(11);
     D_8018F1A4 = 0;
     g_cutscene_panel_params->field64 = 1;
     cutscene_script_load(4, 1);

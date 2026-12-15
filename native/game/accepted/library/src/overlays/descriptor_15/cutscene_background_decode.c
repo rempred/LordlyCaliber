@@ -96,12 +96,11 @@ extern void *D_800A8204[3];
 
 unsigned int cpu_set_int_mask(unsigned int mask);
 void os_writeback_dcache_all(void);
-extern u32 osSetIntMask(u32 mask);
 extern void osWritebackDCacheAll(void);
 void func_00019e10(void);
-void *func_00001330(u32 size);
+void *resource_alloc(u32 size);
 void *resource_alloc_mode1_wrapper(u32 size);
-void *func_000016C4(void *allocation);
+void *resource_free(void *allocation);
 void bzero(void *destination, s32 bytes);
 void func_0001b650(void *src, void *dst);
 void func_0001b3a0(NUScTaskCallback callback);
@@ -177,11 +176,11 @@ void cutscene_background_submit_draw_task(void *data_ptr, u32 data_size, s32 unu
     t->list.output_buff_size = (u64 *)(D_800A9E70 + (u32)D_800C7970);
     t->list.yield_data_ptr = D_800C6D70;
     t->list.yield_data_size = 0xC00;
-    mask = osSetIntMask(1);
+    mask = cpu_set_int_mask(1);
     D_800E79A4++;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
     osWritebackDCacheAll();
-    func_00023C10(&D_800E8B4C, D_801BA6D0, 1);
+    osSendMesg(&D_800E8B4C, D_801BA6D0, 1);
 }
 
 /* Append one draw per complete tile in row order and return the updated list cursor. */
@@ -395,11 +394,11 @@ static void func_001ED8D4(u8 last) {
     t->list.data_size = (end - start) * sizeof(CombatDrawCommand);
     t->list.yield_data_ptr = D_800C6D70;
     t->list.yield_data_size = 0xC00;
-    mask = osSetIntMask(1);
+    mask = cpu_set_int_mask(1);
     D_800E79A4++;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
     osWritebackDCacheAll();
-    func_00023C10(&D_800E8B4C, D_801BA6D0, 1);
+    osSendMesg(&D_800E8B4C, D_801BA6D0, 1);
 }
 
 /*
@@ -495,7 +494,7 @@ static s32 func_001EDD54(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b) {
     s16 i;
     s16 j;
     if (D_801BA6D0 == 0) {
-        D_801BA6D0 = func_00001330(0x190);
+        D_801BA6D0 = resource_alloc(0x190);
         bzero(D_801BA6D0, 0x190);
         D_801BA6D0->n = 0;
     } else if (D_801BA6D0->n == 0) {
@@ -506,15 +505,15 @@ static s32 func_001EDD54(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b) {
     if (b == 0) {
         D_801BA6D0->out = resource_alloc_mode1_wrapper(w * h * 2 + 8);
     } else {
-        D_801BA6D0->out = func_00001330(w * h * 2);
+        D_801BA6D0->out = resource_alloc(w * h * 2);
     }
     cutscene_background_select_buffers(o);
     D_801BA6D0->framebuffer = D_800A8204[o[0]];
     /* Reserve eight bytes per position and 0x300 bytes per corresponding block. */
-    D_801BA6D0->tiles = func_00001330(n * 8);
+    D_801BA6D0->tiles = resource_alloc(n * 8);
     D_801BA6D0->start = D_800A8204[o[1]];
     D_801BA6D0->field_80 = b;
-    D_801BA6D0->img = func_00001330(n * 0x300);
+    D_801BA6D0->img = resource_alloc(n * 0x300);
     D_801BA6D0->w = w;
     D_801BA6D0->h = h;
     D_801BA6D0->step = 0;
@@ -540,7 +539,7 @@ static s32 func_001EDD54(s32 type, u16 w, u16 h, u8 *data, u8 a, u8 b) {
         /*
          * data points past the input header. Multipart calls keep the outer allocation.
          */
-        func_000016C4(D_801BA6D0->source - 8);
+        resource_free(D_801BA6D0->source - 8);
     }
     func_0001b3a0(cutscene_background_task_complete);
     return 0;
@@ -572,14 +571,14 @@ static s32 func_001EE07C(void) {
     }
     func_0001b3a0(0);
     func_00019e10();
-    func_000016C4(D_801BA6D0->img);
-    func_000016C4(D_801BA6D0->tiles);
+    resource_free(D_801BA6D0->img);
+    resource_free(D_801BA6D0->tiles);
     file = (BgHdr1ED *)D_801BA6D0->out;
     /* For a single image the output survives the job allocation. */
     if (D_801BA6D0->n == 0) {
         s = D_801BA6D0;
         D_801BA6D0 = 0;
-        func_000016C4(s);
+        resource_free(s);
         return (s32)file;
     }
     /*
@@ -606,7 +605,7 @@ static s32 func_001EE07C(void) {
             q = (u8 *)last + (last->size + 16);
         }
         if (D_801BA6D0->own == 1) {
-            func_000016C4(D_801BA6D0->data[0]);
+            resource_free(D_801BA6D0->data[0]);
         }
         /*
          * Type 1 stores two bytes per pixel. Only the first allocation also includes
@@ -632,11 +631,11 @@ static s32 func_001EE07C(void) {
              * Offset 0x88 selects data[1]. Copy and free each raw result in part order.
              */
             memcpy_aligned(blk + 1, *(u8 **)((i * 4) + (s32)D_801BA6D0 + 0x88), bytes);
-            func_000016C4(*(u8 **)((i * 4) + (s32)D_801BA6D0 + 0x88));
+            resource_free(*(u8 **)((i * 4) + (s32)D_801BA6D0 + 0x88));
             sz = 0;
         }
         last->next = 0;
-        func_000016C4(D_801BA6D0);
+        resource_free(D_801BA6D0);
         D_801BA6D0 = 0;
         return (s32)ret;
     }
@@ -688,7 +687,7 @@ s32 cutscene_background_begin_decode(u8 *data, u8 a, u8 b) {
         return 0;
     } else {
         /* The slide loader sends B5 here. Any input other than HU takes this branch. */
-        D_801BA6D0 = func_00001330(0x190);
+        D_801BA6D0 = resource_alloc(0x190);
         bzero(D_801BA6D0, 0x190);
         D_801BA6D0->step = 0;
         D_801BA6D0->data[0] = data;
@@ -722,3 +721,5 @@ void *cutscene_background_finish_decode(void) {
     } while (result == 0);
     return result;
 }
+
+static const u8 s_pad_801BA52C[4] = { 0 };

@@ -44,6 +44,11 @@ typedef struct {
     ArmyOrgSquadSlotView records[sizeof(((ArmyOrgWorkspace *)0)->squads) / sizeof(ArmyOrgSquad)];
 } ArmyOrgSquadWorkspaceView;
 
+typedef struct {
+    u8 reserved_000[0x182];
+    u16 active_page;
+} SelectionPage;
+
 typedef struct ListMenu {
     u16 page;
     u16 unk02;
@@ -57,7 +62,6 @@ typedef struct ListMenu {
     u8 mode;
 } ListMenu;
 
-extern CharacterRecord56 D_80193BC0_copy[];
 extern u8 g_character_roster_order[];
 /* Player row +0x11 is the primary class byte. Each row spans 0x38 bytes. */
 extern u8 D_80193BD1[][0x38];
@@ -65,7 +69,7 @@ extern u8 D_80193BD1[][0x38];
 void bzero(void *memory, s32 bytes);
 
 #define SELECTION (((ArmyOrgListWorkspace *)g_army_org_workspace)->selection)
-#define ACTIVE_PAGE (*(u16 *)(g_army_org_workspace + 0x182))
+#define PAGE_STATE ((SelectionPage *)g_army_org_workspace)
 #define SQUAD(index) (ARMY_ORG_WORKSPACE->squads[(u8)(index)])
 #define LEGION_SLOT(cursor, slot) (((ArmyOrgLegionWorkspaceView *)g_army_org_workspace)->records[SELECTION.legion_indices[(cursor)]].slots[(slot)])
 #define MEMBER_SLOT(squad, slot) (((ArmyOrgSquadWorkspaceView *)g_army_org_workspace)->records[(u8)(squad)].slots[(slot)])
@@ -95,55 +99,67 @@ static inline void restore_selection(s32 list_index, u16 page)
 
     switch (page) {
     case 2:
-        if (!changed) goto member_page;
-        if (!active) goto member_page;
-        if (list->mode != 1) goto member_page;
-        /* Mode 1 can reach a member through a legion or squad without changing pages. */
-        changed = 0;
-        switch (list->page) {
-        case 4:
-            legion_slot = SELECTION.legion_slot;
-            /*
-             * The cursor test accepts values below 6. ArmyOrgLegion has five squad IDs, so
-             * byte 5 here is the next field.
-             */
-            squad = LEGION_SLOT(list->cursor, legion_slot);
-            if (squad != ARMY_ORG_EMPTY_SLOT) {
-                if (legion_slot < 6) goto squad_selected;
+        if (changed) {
+            if (active && list->mode == 1) {
+                /* Mode 1 can reach a member through a legion or squad without changing pages. */
+                changed = 0;
+                switch (list->page) {
+                case 4:
+                    legion_slot = SELECTION.legion_slot;
+                    /*
+                     * The cursor test accepts values below 6. ArmyOrgLegion has five squad IDs, so
+                     * byte 5 here is the next field.
+                     */
+                    squad = LEGION_SLOT(list->cursor, legion_slot);
+                    switch (squad) {
+                    default:
+                        if (legion_slot < 6) {
+                            break;
+                        }
+                    case ARMY_ORG_EMPTY_SLOT:
+                        /*
+                         * An empty or rejected slot falls back to the commander squad and its leader
+                         * cell.
+                         */
+                        SELECTION.legion_slot = 0;
+                        squad = LEGION_SLOT(list->cursor, 0);
+                        SELECTION.formation_slot = SQUAD(squad).leader;
+                        break;
+                    }
+                    formation_slot = SELECTION.formation_slot;
+                    switch (MEMBER_SLOT(squad, formation_slot)) {
+                    default:
+                        if (formation_slot < 9) {
+                            break;
+                        }
+                    case ARMY_ORG_EMPTY_SLOT:
+                        SELECTION.formation_slot = SQUAD(squad).leader;
+                        break;
+                    }
+                    /* The legion path always reads the member ID back from the resolved cell. */
+                    SELECTION.member = MEMBER_SLOT(squad, SELECTION.formation_slot);
+                    restored++;
+                    break;
+                case 3:
+                    squad = SELECTION.squad_indices[list->cursor];
+                    formation_slot = SELECTION.formation_slot;
+                    /* A valid occupied cell on the squad page leaves the saved member ID intact. */
+                    switch (MEMBER_SLOT(squad, formation_slot)) {
+                    default:
+                        if (formation_slot < 9) {
+                            break;
+                        }
+                    case ARMY_ORG_EMPTY_SLOT:
+                        formation_slot = SQUAD(squad).leader;
+                        SELECTION.formation_slot = formation_slot;
+                        SELECTION.member = MEMBER_SLOT(squad, formation_slot);
+                        break;
+                    }
+                    restored++;
+                    break;
+                }
             }
-            /*
-             * An empty or rejected slot falls back to the commander squad and its leader
-             * cell.
-             */
-            SELECTION.legion_slot = 0;
-            squad = LEGION_SLOT(list->cursor, 0);
-            SELECTION.formation_slot = SQUAD(squad).leader;
-        squad_selected:
-            formation_slot = SELECTION.formation_slot;
-            if (MEMBER_SLOT(squad, formation_slot) != ARMY_ORG_EMPTY_SLOT) {
-                if (formation_slot < 9) goto member_selected;
-            }
-            SELECTION.formation_slot = SQUAD(squad).leader;
-        member_selected:
-            /* The legion path always reads the member ID back from the resolved cell. */
-            SELECTION.member = MEMBER_SLOT(squad, SELECTION.formation_slot);
-            restored++;
-            break;
-        case 3:
-            squad = SELECTION.squad_indices[list->cursor];
-            formation_slot = SELECTION.formation_slot;
-            /* A valid occupied cell on the squad page leaves the saved member ID intact. */
-            if (MEMBER_SLOT(squad, formation_slot) != ARMY_ORG_EMPTY_SLOT) {
-                if (formation_slot < 9) goto keep_member;
-            }
-            formation_slot = SQUAD(squad).leader;
-            SELECTION.formation_slot = formation_slot;
-            SELECTION.member = MEMBER_SLOT(squad, formation_slot);
-        keep_member:
-            restored++;
-            break;
         }
-    member_page:
         if (!restored) {
             if (changed) {
                 list->member_cursor = 0;
@@ -160,29 +176,33 @@ static inline void restore_selection(s32 list_index, u16 page)
         break;
     case 3:
         if (ARMY_ORG_WORKSPACE->independent_squads != 0) {
-            if (!changed) goto squad_page;
-            if (!active) goto squad_page;
-            if (list->mode != 2) goto squad_page;
-            changed = 0;
-            /* Mode 2 keeps the legion cursor when it can select a squad inside the legion. */
-            if (list->page == 4) {
-                legion_slot = SELECTION.legion_slot;
-                if (LEGION_SLOT(list->cursor, legion_slot) != ARMY_ORG_EMPTY_SLOT) {
-                    if (legion_slot < 6) goto keep_squad;
+            if (changed) {
+                if (active && list->mode == 2) {
+                    changed = 0;
+                    /* Mode 2 keeps the legion cursor when it can select a squad inside the legion. */
+                    if (list->page == 4) {
+                        legion_slot = SELECTION.legion_slot;
+                        switch (LEGION_SLOT(list->cursor, legion_slot)) {
+                        default:
+                            if (legion_slot < 6) {
+                                break;
+                            }
+                        case ARMY_ORG_EMPTY_SLOT:
+                            SELECTION.legion_slot = 0;
+                            squad = LEGION_SLOT(list->cursor, 0);
+                            SELECTION.formation_slot = SQUAD(squad).leader;
+                            break;
+                        }
+                        restored++;
+                    }
                 }
-                SELECTION.legion_slot = 0;
-                squad = LEGION_SLOT(list->cursor, 0);
-                SELECTION.formation_slot = SQUAD(squad).leader;
-            keep_squad:
-                restored++;
             }
-        squad_page:
             if (!restored) {
                 if (changed) {
                     list->squad_cursor = 0;
                     list->field_0E = 0;
                     list->cursor = 0;
-                    ACTIVE_PAGE = 3;
+                    PAGE_STATE->active_page = 3;
                 }
                 list->page = list->field_04 = 3;
                 SELECTION.squad = SELECTION.squad_indices[list->cursor];
@@ -194,7 +214,7 @@ static inline void restore_selection(s32 list_index, u16 page)
                 list->field_0E = 0;
                 list->cursor = 0;
             }
-            ACTIVE_PAGE = 4;
+            PAGE_STATE->active_page = 4;
             SELECTION.legion_slot = 0;
             list->page = list->field_04 = 4;
             SELECTION.squad = LEGION_SLOT(list->cursor, SELECTION.legion_slot);
@@ -205,7 +225,7 @@ static inline void restore_selection(s32 list_index, u16 page)
             list->legion_cursor = 0;
             list->field_0E = 0;
             list->cursor = 0;
-            ACTIVE_PAGE = 4;
+            PAGE_STATE->active_page = 4;
         }
         list->page = list->field_04 = 4;
         SELECTION.legion = SELECTION.legion_indices[list->cursor];
@@ -213,7 +233,7 @@ static inline void restore_selection(s32 list_index, u16 page)
     }
     /* List zero always publishes the resulting page, including a retained parent page. */
     if (list_index == 0) {
-        ACTIVE_PAGE = list->page;
+        PAGE_STATE->active_page = list->page;
     }
     list->previous_cursor = list->cursor;
     list->previous_page = list->page;
@@ -230,48 +250,49 @@ void func_000BA2C0(s32 list_index, s32 selection)
  * Normalize the menu in place. Reset cursor and scroll on empty page transitions and copy the
  * final page to both menu fields and workspace +0x182.
  */
-void army_org_normalize_list_cursor(ListMenu *m) {
-    if (m->page == 0) {
-        m->page = 2;
+void army_org_normalize_list_cursor(ListMenu *menu)
+{
+    if (menu->page == 0) {
+        menu->page = 2;
     }
-    if (m->page == 4) {
-        s32 n = ARMY_ORG_WORKSPACE->legion_count;
-        if (n == 0) {
-            m->page = 3;
-            m->cur = 0;
-            m->top = 0;
-        } else if (m->cur >= n) {
-            m->cur = n - 1;
+    if (menu->page == 4) {
+        s32 count = ARMY_ORG_WORKSPACE->legion_count;
+        if (count == 0) {
+            menu->page = 3;
+            menu->cur = 0;
+            menu->top = 0;
+        } else if (menu->cur >= count) {
+            menu->cur = count - 1;
         }
     }
     /* An empty legion page can fall through to this second empty list check. */
-    if (m->page == 3) {
-        ArmyOrgWorkspace *b = ARMY_ORG_WORKSPACE;
-        s32 n = b->independent_squads;
-        if (n == 0) {
+    if (menu->page == 3) {
+        ArmyOrgWorkspace *workspace = ARMY_ORG_WORKSPACE;
+        s32 count = workspace->independent_squads;
+        if (count == 0) {
             /* Only mode 2 redirects an empty squad list to an existing legion. */
-            if (m->mode == 2 && b->legion_count != 0) {
-                m->page = 4;
-                m->cur = 0;
-                m->top = 0;
+            if (menu->mode == 2 && workspace->legion_count != 0) {
+                menu->page = 4;
+                menu->cur = 0;
+                menu->top = 0;
                 SELECTION.legion_slot = 0;
             } else {
-                m->page = 2;
-                m->cur = 0;
-                m->top = 0;
+                menu->page = 2;
+                menu->cur = 0;
+                menu->top = 0;
             }
-        } else if (m->cur >= n) {
-            m->cur = n - 1;
+        } else if (menu->cur >= count) {
+            menu->cur = count - 1;
         }
     }
     /* Squads and legions stop at count minus one. Members include an extra leading row. */
-    if (m->page == 2) {
-        ArmyOrgWorkspace *b = ARMY_ORG_WORKSPACE;
-        if (m->cur > b->free_members) {
-            m->cur = b->free_members;
+    if (menu->page == 2) {
+        ArmyOrgWorkspace *workspace = ARMY_ORG_WORKSPACE;
+        if (menu->cur > workspace->free_members) {
+            menu->cur = workspace->free_members;
         }
     }
-    m->hA = m->h4 = ACTIVE_PAGE = m->page;
+    menu->hA = menu->h4 = PAGE_STATE->active_page = menu->page;
 }
 
 /* === Membership searches === */
@@ -281,35 +302,35 @@ void army_org_normalize_list_cursor(ListMenu *m) {
  */
 s32 army_org_find_member_squad(s32 member)
 {
-    s32 outer_index;
-    ArmyOrgSquad *entry;
+    s32 squad_index;
+    ArmyOrgSquad *squad;
     s32 result;
     s32 offset;
-    s32 inner_index;
+    s32 cell;
     s32 sentinel;
     u8 *base;
 
-    outer_index = 0;
-    base = *(u8 **)0x80196AF8;
+    squad_index = 0;
+    base = g_army_org_workspace;
     sentinel = ARMY_ORG_EMPTY_SLOT;
     member &= 0xFF;
     offset = ARMY_ORG_OFFSETOF(ArmyOrgWorkspace, squads);
     do {
-        entry = (ArmyOrgSquad *)(base + offset);
+        squad = (ArmyOrgSquad *)(base + offset);
         /* leader is a formation index. A value of 0xFF excludes the entire squad. */
-        if (entry->leader != sentinel) {
-            inner_index = 0;
-            result = outer_index & ARMY_ORG_EMPTY_SLOT;
+        if (squad->leader != sentinel) {
+            cell = 0;
+            result = squad_index & ARMY_ORG_EMPTY_SLOT;
             do {
-                if (entry->members[inner_index] == member) {
+                if (squad->members[cell] == member) {
                     return result;
                 }
-                inner_index++;
-            } while (inner_index < ARMY_ORG_SQUAD_FORMATION_SLOTS);
+                cell++;
+            } while (cell < ARMY_ORG_SQUAD_FORMATION_SLOTS);
         }
-        outer_index++;
+        squad_index++;
         offset += sizeof(ArmyOrgSquad);
-    } while (outer_index < ARMY_ORG_PLAYER_SQUAD_LIMIT);
+    } while (squad_index < ARMY_ORG_PLAYER_SQUAD_LIMIT);
     return ARMY_ORG_EMPTY_SLOT;
 }
 
@@ -319,75 +340,77 @@ s32 army_org_find_member_squad(s32 member)
  */
 s32 army_org_find_squad_legion(s32 squad)
 {
-    s32 outer_index;
-    ArmyOrgLegion *entry;
+    s32 legion_index;
+    ArmyOrgLegion *legion;
     s32 result;
     s32 offset;
-    s32 inner_index;
+    s32 slot;
     u8 *base;
 
-    outer_index = 0;
-    base = *(u8 **)0x80196AF8;
+    legion_index = 0;
+    base = g_army_org_workspace;
     squad &= 0xFF;
     offset = ARMY_ORG_OFFSETOF(ArmyOrgWorkspace, legions);
     do {
-        entry = (ArmyOrgLegion *)(base + offset);
+        legion = (ArmyOrgLegion *)(base + offset);
         /* A nonzero count enables the search across all five slots, including gaps. */
-        if (entry->count != 0) {
-            inner_index = 0;
-            result = outer_index & ARMY_ORG_EMPTY_SLOT;
+        if (legion->count != 0) {
+            slot = 0;
+            result = legion_index & ARMY_ORG_EMPTY_SLOT;
             do {
-                if (entry->squads[inner_index] == squad) {
+                if (legion->squads[slot] == squad) {
                     return result;
                 }
-                inner_index++;
-            } while (inner_index < ARMY_ORG_LEGION_SQUAD_SLOTS);
+                slot++;
+            } while (slot < ARMY_ORG_LEGION_SQUAD_SLOTS);
         }
-        outer_index++;
+        legion_index++;
         offset += sizeof(ArmyOrgLegion);
-    } while (outer_index < ARMY_ORG_ACTIVE_LEGION_LIMIT);
+    } while (legion_index < ARMY_ORG_ACTIVE_LEGION_LIMIT);
     return ARMY_ORG_EMPTY_SLOT;
 }
 
 /* === Roster numbers and display order === */
 /*
  * Assign consecutive numbers starting at one from the current lists. Use the full lists for
- * these total counts. k selects members (0), squads (1) or legions (2). Other values leave
- * the records alone.
+ * these total counts. list_kind selects members (0), squads (1) or legions (2). Other values
+ * leave the records alone.
  */
-void army_org_renumber_from_list_order(u8 k) {
+void army_org_renumber_from_list_order(u8 list_kind)
+{
     s32 i;
-    u8 r;
-    switch (k) {
-        case 0:
-            /* Skip list row zero and write the roster number to player byte +0x34. */
-            for (i = 1, r = 1; i < ARMY_ORG_WORKSPACE->member_count; i++, r++) {
-                D_80193BC0_copy[(g_army_org_workspace + i)[0x1A2E]].field_34 = r;
-            }
-            break;
-        case 1:
-            for (i = 0, r = 1; i < ARMY_ORG_WORKSPACE->squad_count; i++, r++) {
-                ARMY_ORG_WORKSPACE->squads[(g_army_org_workspace + i)[0x1A92]].number = r;
-            }
-            break;
-        case 2:
-            for (i = 0, r = 1; i < ARMY_ORG_WORKSPACE->legion_count; i++, r++) {
-                ARMY_ORG_WORKSPACE->legions[(g_army_org_workspace + i)[0x1AB0]].number = r;
-            }
-            break;
+    u8 number;
+    switch (list_kind) {
+    case 0:
+        /* Skip list row zero and write the roster number to player byte +0x34. */
+        for (i = 1, number = 1; i < ARMY_ORG_WORKSPACE->member_count; i++, number++) {
+            g_player_character_records[(g_army_org_workspace + i)[0x1A2E]].field_34 = number;
+        }
+        break;
+    case 1:
+        for (i = 0, number = 1; i < ARMY_ORG_WORKSPACE->squad_count; i++, number++) {
+            ARMY_ORG_WORKSPACE->squads[(g_army_org_workspace + i)[0x1A92]].number = number;
+        }
+        break;
+    case 2:
+        for (i = 0, number = 1; i < ARMY_ORG_WORKSPACE->legion_count; i++, number++) {
+            ARMY_ORG_WORKSPACE->legions[(g_army_org_workspace + i)[0x1AB0]].number = number;
+        }
+        break;
     }
 }
 
 /* Build the free member list in roster order. Return its length including the leading zero. */
-u16 army_org_build_free_member_list(void) {
-    s32 n;
+u16 army_org_build_free_member_list(void)
+{
+    s32 count;
     s32 i;
     g_army_org_workspace[0x1A2E] = 0;
-    n = 1;
+    count = 1;
     for (i = 1; i < ARMY_ORG_WORKSPACE->member_count; i++) {
         s32 id = g_character_roster_order[i];
-        u8 *b;
-        ArmyOrgWorkspace *g;
+        u8 *base;
+        ArmyOrgWorkspace *member_view;
         /*
          * The counted prefix must supply usable IDs. Only zero and absent classes are skipped
          * here.
@@ -395,38 +418,40 @@ u16 army_org_build_free_member_list(void) {
         if (id == 0 || D_80193BD1[id][0] == 0) {
             continue;
         }
-        b = g_army_org_workspace;
+        base = g_army_org_workspace;
         /*
          * Biasing the base by id makes members[0] refer to this member. Bit 8 marks
          * assignment.
          */
-        g = (ArmyOrgWorkspace *)(b + id * sizeof(ArmyOrgMember));
-        if (!(g->members[0].flags & 8)) {
-            (b + n)[0x1A2E] = id;
-            n++;
+        member_view = (ArmyOrgWorkspace *)(base + id * sizeof(ArmyOrgMember));
+        if (!(member_view->members[0].flags & 8)) {
+            (base + count)[0x1A2E] = id;
+            count++;
         }
     }
-    return n;
+    return count;
 }
 
 /* Build the member list including assigned characters. Count the leading zero as one row. */
-u16 army_org_build_roster_member_list(void) {
-    s32 n;
+u16 army_org_build_roster_member_list(void)
+{
+    s32 count;
     s32 i;
     g_army_org_workspace[0x1A2E] = 0;
-    n = 1;
+    count = 1;
     for (i = 1; i < ARMY_ORG_WORKSPACE->member_count; i++) {
         s32 id = g_character_roster_order[i];
         if (id != 0 && D_80193BD1[id][0] != 0) {
-            (g_army_org_workspace + n)[0x1A2E] = id;
-            n++;
+            (g_army_org_workspace + count)[0x1A2E] = id;
+            count++;
         }
     }
-    return n;
+    return count;
 }
 
 /* Return the first position of id in the counted member order, including row zero, or 0xFF. */
-u8 army_org_find_member_order_index(u8 id) {
+u8 army_org_find_member_order_index(u8 id)
+{
     s32 i;
     for (i = 0; i < ARMY_ORG_WORKSPACE->member_count; i++) {
         if (g_character_roster_order[i] == id) {
@@ -437,7 +462,8 @@ u8 army_org_find_member_order_index(u8 id) {
 }
 
 /* Return the first position of id in the counted squad order, or 0xFF on a miss. */
-u8 army_org_find_squad_order_index(u8 id) {
+u8 army_org_find_squad_order_index(u8 id)
+{
     s32 i;
     for (i = 0; i < ARMY_ORG_WORKSPACE->squad_count; i++) {
         if (g_army_squad_order[i] == id) {
@@ -448,7 +474,8 @@ u8 army_org_find_squad_order_index(u8 id) {
 }
 
 /* Return the first position of id in the counted legion order, or 0xFF on a miss. */
-u8 army_org_find_legion_order_index(u8 id) {
+u8 army_org_find_legion_order_index(u8 id)
+{
     s32 i;
     for (i = 0; i < ARMY_ORG_WORKSPACE->legion_count; i++) {
         if (g_army_legion_order[i] == id) {
@@ -460,67 +487,70 @@ u8 army_org_find_legion_order_index(u8 id) {
 
 /* === Squad and legion lists === */
 /* Return the number of squads listed from the 30 order entries, excluding legion members. */
-u16 army_org_build_independent_squad_list(void) {
-    s32 n = 0;
+u16 army_org_build_independent_squad_list(void)
+{
+    s32 count = 0;
     s32 i;
     for (i = 0; i < 0x1E; i++) {
-        s32 l = g_army_squad_order[i];
-        u8 *b;
-        ArmyOrgWorkspace *g;
-        if (l == 0xFF) {
+        s32 squad_id = g_army_squad_order[i];
+        u8 *base;
+        ArmyOrgWorkspace *squad_view;
+        if (squad_id == 0xFF) {
             continue;
         }
-        b = g_army_org_workspace;
-        g = (ArmyOrgWorkspace *)(b + l * sizeof(ArmyOrgSquad));
+        base = g_army_org_workspace;
+        squad_view = (ArmyOrgWorkspace *)(base + squad_id * sizeof(ArmyOrgSquad));
         /* Require a leader and a clear assignment bit. A lock alone does not hide a squad. */
-        if (g->squads[0].leader != 0xFF && !(g->squads[0].flags & 8)) {
-            (b + n)[0x1A92] = l;
-            n++;
+        if (squad_view->squads[0].leader != 0xFF && !(squad_view->squads[0].flags & 8)) {
+            (base + count)[0x1A92] = squad_id;
+            count++;
         }
     }
-    return n;
+    return count;
 }
 
 /* Write all ordered squads with a leader to +0x1A92 and return the number written. */
-u16 army_org_build_squad_list(void) {
-    s32 n = 0;
+u16 army_org_build_squad_list(void)
+{
+    s32 count = 0;
     s32 i;
     for (i = 0; i < 0x1E; i++) {
-        s32 l = g_army_squad_order[i];
-        u8 *b;
-        ArmyOrgWorkspace *g;
-        if (l == 0xFF) {
+        s32 squad_id = g_army_squad_order[i];
+        u8 *base;
+        ArmyOrgWorkspace *squad_view;
+        if (squad_id == 0xFF) {
             continue;
         }
-        b = g_army_org_workspace;
-        g = (ArmyOrgWorkspace *)(b + l * sizeof(ArmyOrgSquad));
-        if (g->squads[0].leader != 0xFF) {
-            (b + n)[0x1A92] = l;
-            n++;
+        base = g_army_org_workspace;
+        squad_view = (ArmyOrgWorkspace *)(base + squad_id * sizeof(ArmyOrgSquad));
+        if (squad_view->squads[0].leader != 0xFF) {
+            (base + count)[0x1A92] = squad_id;
+            count++;
         }
     }
-    return n;
+    return count;
 }
 
 /*
  * Copy nonempty legions from the first six order entries to +0x1AB0. No count or end marker
  * is written.
  */
-void army_org_build_legion_list(void) {
-    s32 n = 0;
+void army_org_build_legion_list(void)
+{
+    s32 count = 0;
     s32 i;
     for (i = 0; i < 6; i++) {
-        s32 sq = g_army_legion_order[i];
-        u8 *b;
-        ArmyOrgWorkspace *g;
-        if (sq == 0xFF) {
+        s32 legion_id = g_army_legion_order[i];
+        u8 *base;
+        ArmyOrgWorkspace *legion_view;
+        if (legion_id == 0xFF) {
             continue;
         }
-        b = g_army_org_workspace;
-        g = (ArmyOrgWorkspace *)(b + sq * sizeof(ArmyOrgLegion));
-        if (g->legions[0].count != 0) {
-            (b + n)[0x1AB0] = sq;
-            n++;
+        base = g_army_org_workspace;
+        legion_view = (ArmyOrgWorkspace *)(base + legion_id * sizeof(ArmyOrgLegion));
+        if (legion_view->legions[0].count != 0) {
+            (base + count)[0x1AB0] = legion_id;
+            count++;
         }
     }
 }
@@ -530,52 +560,53 @@ void army_org_build_legion_list(void) {
  * Rebuild positions 1 through 99 in place. Keep the first occurrence of each eligible ID,
  * then append missing populated rows in ID order. The final pass removes zero bytes only.
  */
-void army_org_compact_member_order(void) {
+void army_org_compact_member_order(void)
+{
     u8 seen[100];
     s32 i;
-    s32 n;
+    s32 write_index;
     bzero(seen, 100);
-    n = 1;
+    write_index = 1;
     for (i = 1; i < 100; i++) {
-        s32 c = g_character_roster_order[i];
-        if ((c == 0) & (i != 0)) {
+        s32 id = g_character_roster_order[i];
+        if ((id == 0) & (i != 0)) {
             continue;
         }
-        if (c != 0xFF) {
+        if (id != 0xFF) {
             /* Preserving an old position requires a primary class of at least 2. */
-            if (D_80193BD1[c][0] >= 2) {
-                if (++seen[c] == 1) {
-                    g_character_roster_order[n] = c;
-                    n++;
+            if (D_80193BD1[id][0] >= 2) {
+                if (++seen[id] == 1) {
+                    g_character_roster_order[write_index] = id;
+                    write_index++;
                 }
                 continue;
             }
         }
         /* Leave a marker at the next write position without advancing it. */
-        g_character_roster_order[n] = 0xFF;
+        g_character_roster_order[write_index] = 0xFF;
     }
     {
-        u8 *s = seen;
+        u8 *seen_entry = seen;
         /* The append pass also considers row zero and accepts primary class 1. */
         for (i = 0; i < 100; i++) {
-            if (D_80193BD1[i][0] != 0 && *s == 0) {
-                g_character_roster_order[n] = i;
-                n++;
-                (*s)++;
+            if (D_80193BD1[i][0] != 0 && *seen_entry == 0) {
+                g_character_roster_order[write_index] = i;
+                write_index++;
+                (*seen_entry)++;
             }
-            s++;
+            seen_entry++;
         }
     }
     /* Scan all 99 positions again. A 0xFF byte survives this test just like an ID. */
-    for (n = 1, i = 1; i < 100; i++) {
-        u8 c = g_character_roster_order[i];
-        if (c != 0) {
-            g_character_roster_order[n] = c;
-            n++;
+    for (write_index = 1, i = 1; i < 100; i++) {
+        u8 id = g_character_roster_order[i];
+        if (id != 0) {
+            g_character_roster_order[write_index] = id;
+            write_index++;
         }
     }
     /* Write a single trailing marker when space remains. */
-    if (n < 100) {
-        g_character_roster_order[n] = 0xFF;
+    if (write_index < 100) {
+        g_character_roster_order[write_index] = 0xFF;
     }
 }

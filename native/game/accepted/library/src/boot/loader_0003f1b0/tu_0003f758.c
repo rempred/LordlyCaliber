@@ -28,9 +28,8 @@ typedef struct {
 #define CHANNEL_10(channel) ((ChannelFields10 *)(channel)->unk10)
 #define CHANNEL_40(channel) ((ChannelFields40 *)(channel)->unk40)
 
-extern SoundChannel D_800EB0B0, D_800EB100, D_800EB150, D_800EB1A0;
+extern SoundChannel g_bgm_sound_channel, D_800EB100, D_800EB150, D_800EB1A0;
 extern SoundChannel D_800EB1F0, D_800EB240, D_800EB290;
-extern SoundChannel g_bgm_sound_channel[];
 extern SoundRomRange D_800EB4F0[];
 extern SoundMix D_800EB2E0[];
 extern MusBank D_80104710;
@@ -69,7 +68,7 @@ void func_0003f758(SoundChannel *channel)
         func_00011e54(channel->handle, channel->param);
         break;
     case 6:
-        D_800EB0B0.saved[0] = 0;
+        g_bgm_sound_channel.saved[0] = 0;
         D_800EB100.saved[0] = 0;
         D_800EB150.saved[0] = 0;
         D_800EB1A0.saved[0] = 0;
@@ -82,7 +81,7 @@ void func_0003f758(SoundChannel *channel)
         func_00011d08(1, channel->saved[2]);
         break;
     case 8:
-        D_800EB0B0.saved[0] = 0;
+        g_bgm_sound_channel.saved[0] = 0;
         D_800EB100.saved[0] = 0;
         D_800EB150.saved[0] = 0;
         D_800EB1A0.saved[0] = 0;
@@ -107,7 +106,7 @@ void func_0003f758(SoundChannel *channel)
     }
 }
 
-static void func_0003F94C(SoundChannel *channel)
+void func_0003F94C(SoundChannel *channel)
 {
     channel->saved[0] = channel->request;
     channel->saved[1] = channel->command;
@@ -120,7 +119,7 @@ static void func_0003F94C(SoundChannel *channel)
 void func_0003f974(SoundChannel *channel)
 {
     if (!func_00011f08(channel->handle)) {
-        g_bgm_sound_channel[0].unk38 = 0;
+        g_bgm_sound_channel.unk38 = 0;
         func_0003fa18(channel);
         return;
     }
@@ -181,10 +180,10 @@ void func_0003faf8(SoundChannel *channel)
 void func_0003fb94(SoundChannel *channel, s32 id)
 {
     if (channel == &D_800EB1F0 || channel == &D_800EB240 || channel == 0) {
-        D_800EA924(channel, 1, id, 0x4000);
+        func_0003feb4(channel, 1, id, 0x4000);
     } else if (channel == &D_800EB290) {
-        D_800EA924(channel, 2, 0, 0x4000);
-        D_800EA924(channel, 1, id, 0x4000);
+        func_0003feb4(channel, 2, 0, 0x4000);
+        func_0003feb4(channel, 1, id, 0x4000);
     } else {
         channel->request = id + 1;
         channel->fade = 4;
@@ -192,16 +191,19 @@ void func_0003fb94(SoundChannel *channel, s32 id)
     }
 }
 
-static void func_0003FC40(SoundChannel *channel, s32 id, s32 fade)
+void func_0003FC40(SoundChannel *channel, s32 id, s32 fade)
 {
     channel->request = id + 1;
     channel->fade = fade;
     channel->pending = 1;
 }
 
+/* The seven resident channels are contiguous, starting at 0x800EB0B0. */
+#define BGM_CHANNEL(i) (*(SoundChannel *)((u32)&g_bgm_sound_channel + (i) * sizeof(SoundChannel)))
+
 void func_0003fc58(SoundChannel *channel)
 {
-    if (!D_800EA924(channel, 2, 0, 0x4000)) {
+    if (!func_0003feb4(channel, 2, 0, 0x4000)) {
         channel->command = 5;
         channel->param = 4;
         channel->pending = 1;
@@ -210,43 +212,43 @@ void func_0003fc58(SoundChannel *channel)
 
 void func_0003fca4(void)
 {
-    g_bgm_sound_channel[0].saved[0] = 0;
-    g_bgm_sound_channel[1].saved[0] = 0;
-    g_bgm_sound_channel[2].saved[0] = 0;
-    g_bgm_sound_channel[3].saved[0] = 0;
-    g_bgm_sound_channel[4].saved[0] = 0;
-    g_bgm_sound_channel[5].saved[0] = 0;
-    g_bgm_sound_channel[6].saved[0] = 0;
+    g_bgm_sound_channel.saved[0] = 0;
+    BGM_CHANNEL(1).saved[0] = 0;
+    BGM_CHANNEL(2).saved[0] = 0;
+    BGM_CHANNEL(3).saved[0] = 0;
+    BGM_CHANNEL(4).saved[0] = 0;
+    BGM_CHANNEL(5).saved[0] = 0;
+    BGM_CHANNEL(6).saved[0] = 0;
     func_00011d08(3U, 0);
 }
 
 void func_0003fcfc(void)
 {
-    g_bgm_sound_channel[0].saved[0] = 0;
-    g_bgm_sound_channel[1].saved[0] = 0;
-    g_bgm_sound_channel[2].saved[0] = 0;
-    g_bgm_sound_channel[3].saved[0] = 0;
+    g_bgm_sound_channel.saved[0] = 0;
+    BGM_CHANNEL(1).saved[0] = 0;
+    BGM_CHANNEL(2).saved[0] = 0;
+    BGM_CHANNEL(3).saved[0] = 0;
     func_00011d08(2U, 0);
 }
 
 void func_0003fd3c(void)
 {
-    g_bgm_sound_channel[4].saved[0] = 0;
-    g_bgm_sound_channel[5].saved[0] = 0;
-    g_bgm_sound_channel[6].saved[0] = 0;
+    BGM_CHANNEL(4).saved[0] = 0;
+    BGM_CHANNEL(5).saved[0] = 0;
+    BGM_CHANNEL(6).saved[0] = 0;
     func_00011d08(1U, 0);
 }
 
 void func_0003fd74(SoundChannel *channel, s32 frames)
 {
-    if (!D_800EA924(channel, 2, frames, 0x4000)) {
+    if (!func_0003feb4(channel, 2, frames, 0x4000)) {
         channel->command = 5;
         channel->param = frames;
         channel->pending = 1;
     }
 }
 
-static void func_0003FDC8(SoundChannel *channel, s32 param)
+void func_0003FDC8(SoundChannel *channel, s32 param)
 {
     channel->command = 2;
     channel->param = param;
@@ -258,35 +260,35 @@ void func_0003fde0(SoundChannel *channel)
     func_00011f08(channel->handle);
 }
 
-static void func_0003FDFC(SoundChannel *channel, s32 param)
+void func_0003FDFC(SoundChannel *channel, s32 param)
 {
     channel->command = 11;
     channel->param = param;
     channel->pending = 1;
 }
 
-static void func_0003FE14(SoundChannel *channel, s32 param)
+void func_0003FE14(SoundChannel *channel, s32 param)
 {
     channel->command = 3;
     channel->param = param;
     channel->pending = 1;
 }
 
-static void func_0003FE2C(SoundChannel *channel, s32 param)
+void func_0003FE2C(SoundChannel *channel, s32 param)
 {
     channel->command = 9;
     channel->param = param;
     channel->pending = 1;
 }
 
-static void func_0003FE44(SoundChannel *channel, s32 param)
+void func_0003FE44(SoundChannel *channel, s32 param)
 {
     channel->command = 12;
     channel->param = param;
     channel->pending = 1;
 }
 
-static void func_0003FE5C(s32 value)
+void func_0003FE5C(s32 value)
 {
     D_80164760 = value;
 }

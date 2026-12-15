@@ -18,6 +18,5 @@ typedef struct DmaIoMessage {
 struct OSPiHandle_s;
 
 int func_0001c040(void *handle, DmaIoMessage *message, int direction);
-int D_8008BC40(void *handle, DmaIoMessage *message, int direction);
 
 #endif

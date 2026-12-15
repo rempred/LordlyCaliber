@@ -14,6 +14,9 @@
  */
 #include "common/types.h"
 #include "game/army_org.h"
+#include "game/army_org_formation_rows.h"
+#include "game/army_org_menu_panel.h"
+#include "game/combat_draw.h"
 #include "game/army_org_selection_list.h"
 #include "game/battle_clash.h"
 #include "game/character_equipment_preview.h"
@@ -24,17 +27,171 @@ typedef struct {
     const u8 *requirements;
 } ClassChangeMenu;
 
+u8 class_get_front_row_attack_id(int primary_class, int secondary_class);
+u8 class_get_middle_row_attack_id(int primary_class, int secondary_class);
+u8 class_get_rear_row_attack_id(int primary_class, int secondary_class);
+
+const ArmyOrgFormationRows data_000dbdd8 = {
+    { class_get_front_row_attack_id, class_get_middle_row_attack_id, class_get_rear_row_attack_id },
+    {
+        { 2, 2, 2, 1, 1, 1, 0, 0, 0 },
+        { 0, 0, 0, 1, 1, 1, 2, 2, 2 },
+        { 2, 1, 0, 2, 1, 0, 2, 1, 0 },
+        { 0, 1, 2, 0, 1, 2, 0, 1, 2 },
+    },
+    { 0 }
+};
+static const u8 D_801EF3B0[] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+
+const u8 D_801EF3B8[188] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24, 32, 0, 0, 35, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 8, 6, 18, 13, 39, 31, 25, 21, 0, 0, 0,
+};
+
 /* Each set bit in a cell mask enables the corresponding signed cell offset. */
-extern u8 D_801EF474[];
-extern s8 D_801EF480[];
-extern CharacterRecord56 D_80193BC0_copy[];
-extern u8 D_801EF487[];
-extern const u8 D_801EF3B8[];
-extern u8 D_801EF3B0[];
+static const u8 D_801EF474[] = { 0x0B, 0x1F, 0x16, 0x6B, 0xFF, 0xD6, 0x68, 0xF8, 0xD0 };
+/* Some loop reads use an unqualified view to keep KMC from hoisting the mask. */
+static const s8 D_801EF480[] = { 4, 3, 2, 1, -1, -2, -3, -4 };
+static const u8 s_move_messages[24] = { 0x22, 0x22, 0x21, 0x25, 0x69, 0x69, 0x59, 0x59, 0x23 };
+
+typedef struct {
+    s16 *list;
+    s16 x, y;
+    s32 unknown08;
+} MenuEntry;
+
+/* Each help point stores x, y and a message code. The list ends when x and y are both zero. */
+static const s16 s_menu_member_help_points[][3] = {
+    { 18, 2, 0x8000 }, { 48, 2, 0x8023 }, { 24, 2, 0x8024 },
+    { 32, 2, 0x0017 }, { 50, 2, 0x0018 }, { 72, 2, 0x0001 },
+    { 108, 2, 0x0002 }, { 182, 2, 0x0003 }, { -4, 22, 0xC008 },
+    { 0, 22, 0x0006 }, { 18, 22, 0x0007 }, { 38, 22, 0x002B },
+    { 132, 22, 0x4001 }, { 222, 22, 0x401C }, { 152, 2, 0x0022 },
+    { 182, 2, 0x0025 }, { 38, 22, 0x003C }, { 0, 0, 0 },
+};
+static const s16 s_menu_squad_help_points[][3] = {
+    { 7, 2, 0x0019 }, { 43, 2, 0x001A }, { 64, 4, 0x4006 },
+    { 26, 22, 0x002C }, { 220, 22, 0x001B }, { 154, 4, 0x4009 },
+    { 171, 4, 0x400A }, { 188, 4, 0x400B }, { 205, 4, 0x400C },
+    { 222, 4, 0x400D }, { 135, 23, 0x400E }, { 152, 23, 0x400F },
+    { 169, 23, 0x4010 }, { 186, 23, 0x4011 }, { 202, 23, 0x4012 },
+    { 0, 0, 0 },
+};
+static const s16 s_menu_legion_help_points[][3] = {
+    { 28, 2, 0x001D }, { 102, 2, 0x001F }, { 36, 18, 0x0020 },
+    { 0, 32, 0x001E }, { 104, 32, 0x0021 }, { 0, 0, 0 },
+};
+static const s16 s_menu_member_detail_help_points[][3] = {
+    { 18, 2, 0x8000 }, { 48, 2, 0x8023 }, { 24, 2, 0x8024 },
+    { 32, 2, 0x0017 }, { 50, 2, 0x0018 }, { 72, 2, 0x0001 },
+    { 108, 2, 0x0002 }, { 182, 2, 0x0003 }, { -4, 22, 0xC008 },
+    { 0, 22, 0x0006 }, { 18, 22, 0x0007 }, { 40, 22, 0x002B },
+    { 132, 22, 0x4001 }, { 222, 22, 0x401C }, { 152, 2, 0x0022 },
+    { 182, 2, 0x0025 }, { 38, 22, 0x003C }, { 30, 33, 0x0009 },
+    { 30, 41, 0x000A }, { 30, 49, 0x000B }, { 30, 57, 0x000C },
+    { 30, 65, 0x000D }, { 30, 73, 0x000E }, { 82, 36, 0x000F },
+    { 82, 53, 0x0010 }, { 82, 69, 0x0011 }, { 189, 36, 0x0012 },
+    { 189, 53, 0x0013 }, { 189, 69, 0x0014 }, { 232, 43, 0x0015 },
+    { 232, 64, 0x0016 }, { 92, 90, 0xC002 }, { 148, 90, 0x4003 },
+    { 92, 114, 0xC004 }, { 148, 114, 0x4005 }, { 0, 0, 0 },
+};
+static const s16 s_menu_class_equipment_help_points[][3] = {
+    { -8, 6, 0x4013 }, { 8, 30, 0x0027 }, { 34, 30, 0x0028 },
+    { 58, 30, 0x0029 }, { 16, 54, 0x002A }, { 94, 8, 0x4014 },
+    { 94, 24, 0x4015 }, { 94, 40, 0x4016 }, { 94, 56, 0x4017 },
+    { 0, 0, 0 },
+};
+static const s16 s_menu_class_change_help_points[][3] = {
+    { -10, 6, 0x4013 }, { 86, 6, 0x0027 }, { 122, 6, 0x8029 },
+    { 82, 38, 0x4018 }, { 122, 38, 0xC019 }, { 82, 58, 0x401A },
+    { 122, 58, 0xC01B }, { 66, 90, 0x0039 }, { 0, 0, 0 },
+};
+static const s16 s_menu_main_help_points[][3] = {
+    { -4, 18, 0x003D }, { 64, 18, 0x003E }, { 130, 18, 0x003F },
+    { 200, 18, 0x0040 }, { 0, 0, 0 },
+};
+static const s16 s_menu_formation_help_points[][3] = {
+    { 8, 1, 0x0043 }, { 8, 10, 0x8044 }, { 8, 20, 0x8045 },
+    { 6, 41, 0x801A }, { 16, 41, 0x0046 }, { 60, 41, 0x0047 },
+    { 0, 0, 0 },
+};
+const MenuEntry D_801EF728[] = {
+    { (s16 *)s_menu_member_help_points, 24, 20, 0 },
+    { (s16 *)s_menu_member_help_points, 24, 192, 0 },
+    { (s16 *)s_menu_squad_help_points, 24, 20, 1 },
+    { (s16 *)s_menu_squad_help_points, 24, 188, 1 },
+    { (s16 *)s_menu_legion_help_points, 144, 20, 2 },
+    { (s16 *)s_menu_member_detail_help_points, 24, 20, 3 },
+    { (s16 *)s_menu_member_detail_help_points, 24, 20, 3 },
+    { (s16 *)s_menu_class_equipment_help_points, 24, 20, 2 },
+    { (s16 *)s_menu_class_change_help_points, 152, 24, 4 },
+    { (s16 *)s_menu_main_help_points, 24, 20, 0 },
+    { (s16 *)s_menu_formation_help_points, 24, 170, 0 },
+};
+static const u8 s_menu_padding[4] = { 0 };
+const u16 D_801EF7B0[] = { 0, 7, 18, 25, 0, 0, 0, 0 };
+const s16 D_801EF7C0[][2] = {
+    { 0, 0 }, { -19, 6 }, { -38, 12 },
+    { 10, 15 }, { -9, 21 }, { -28, 27 },
+    { 20, 30 }, { 1, 36 }, { -18, 42 },
+};
+static const u8 s_cell_padding[28] = { 0 };
+const CombatDrawVertex D_801EF800[] = {
+    { 100, 69, 0, 0, 0, 0, { 255, 255, 255, 250 } },
+    { 100, 69, 0, 0, 0, 0, { 40, 88, 16, 192 } },
+    { 100, 69, 0, 0, 0, 0, { 255, 230, 64, 255 } },
+    { 100, 69, 0, 0, 0, 0, { 152, 48, 0, 255 } },
+    { 100, 69, 0, 0, 0, 0, { 224, 72, 14, 255 } },
+    { 100, 69, 0, 0, 0, 0, { 79, 138, 43, 255 } },
+    { 100, 69, 0, 0, 0, 0, { 128, 128, 128, 128 } },
+};
+const u8 D_801EF870[32] = {
+    0, 3, 0, 2, 0, 0, 4, 1,
+    0, 1, 1, 0, 0, 4, 0, 2,
+    0, 3, 0, 1,
+};
+const u8 D_801EF890[4] = "";
+const u8 D_801EF894[20] = "\201|\201|\201|\201|\201|\201|\201|\201|";
+
+typedef struct {
+    u32 c[4][4];
+} Pal87;
+
+typedef struct {
+    u8 v[8][5];
+} Mark87;
+
+typedef struct {
+    u16 offsets[3];
+} PanelBorderPalettes;
+
+const Pal87 D_801EF8A8 = { {
+    { 255, 255, 255, 255 },
+    { 112, 112, 112, 255 },
+    { 72, 126, 108, 255 },
+    { 48, 84, 72, 255 },
+} };
+const ArmyOrgCursorOffsets D_801EF8E8 = { { 0, 1, 2, 3, 3, 3, 2, 1, 99, 4, 5, 6, 8, 8, 6, 5, 4, 3, 2, 1, 99 } };
+const Mark87 D_801EF900 = { {
+    { 38, 22, 54, 6, 70 }, { 38, 51, 25, 64, 12 },
+    { 38, 19, 57, 0, 76 }, { 38, 35, 41, 32, 44 },
+    { 35, 22, 54, 9, 73 }, { 40, 20, 52, 8, 72 },
+    { 41, 22, 54, 3, 67 }, { 36, 24, 56, 4, 68 },
+} };
+const PanelBorderPalettes D_801EF928 = { { 0x0060, 0x00C0, 0x0040 } };
+const double D_801EF930 = 3.141592;
+const s8 D_801EF938[4] = "\020v";
+const s8 D_801EF93C[4] = " ";
+
 extern u8 g_unlocked_class_flags[];
 extern u16 g_class_change_table[];
 
-unsigned char D_8016DE1C(int, int);
 u8 class_get_unit_size(s32 primary, s32 secondary);
 u8 class_get_leadership(s32 primary, s32 secondary);
 u8 army_org_squad_contains_member(u8 squad, u8 member, u8 slot);
@@ -154,7 +311,7 @@ u8 army_org_previous_slot_has_neighbor(u8 member)
 
 /*
  * Return 1 if a different occupant next to this grid cell yields 2 from
- * D_8016DE1C. The caller supplies a valid squad and cell.
+ * class_get_unit_size. The caller supplies a valid squad and cell.
  */
 u8 army_org_formation_slot_has_large_neighbor(u16 squad_index, u8 member, u8 slot)
 {
@@ -162,15 +319,15 @@ u8 army_org_formation_slot_has_large_neighbor(u16 squad_index, u8 member, u8 slo
     s32 direction;
     ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[squad_index];
     for (direction = 0; direction < 8; direction++) {
-        if ((D_801EF474[slot] >> direction) & 1) {
+        if ((((u8 *)D_801EF474)[slot] >> direction) & 1) {
             u8 neighbor = squad->members[slot + D_801EF480[direction]];
             if ((neighbor != ARMY_ORG_EMPTY_SLOT) & (neighbor != member)) {
                 /* Soldier IDs use the class pair in character row zero. */
-                CharacterRecord *character = &D_80193BC0_copy[0].record;
+                CharacterRecord *character = &g_player_character_records[0].record;
                 if (neighbor < 100) {
-                    character = &D_80193BC0_copy[neighbor].record;
+                    character = &g_player_character_records[neighbor].record;
                 }
-                if ((unsigned char)D_8016DE1C(character->primary_class_id, character->secondary_class_id) == 2) {
+                if ((unsigned char)class_get_unit_size(character->primary_class_id, character->secondary_class_id) == 2) {
                     found++;
                     break;
                 }
@@ -188,14 +345,14 @@ u8 army_org_selected_slot_has_large_neighbor(u8 member)
     u8 slot = (u8)SELECTION->formation_slot;
     ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[SELECTION->squad];
     for (direction = 0; direction < 8; direction++) {
-        if ((D_801EF474[slot] >> direction) & 1) {
+        if ((((u8 *)D_801EF474)[slot] >> direction) & 1) {
             u8 neighbor = squad->members[slot + D_801EF480[direction]];
             if ((neighbor != ARMY_ORG_EMPTY_SLOT) & (neighbor != member)) {
-                CharacterRecord *character = &D_80193BC0_copy[0].record;
+                CharacterRecord *character = &g_player_character_records[0].record;
                 if (neighbor < 100) {
-                    character = &D_80193BC0_copy[neighbor].record;
+                    character = &g_player_character_records[neighbor].record;
                 }
-                if ((unsigned char)D_8016DE1C(character->primary_class_id, character->secondary_class_id) == 2) {
+                if ((unsigned char)class_get_unit_size(character->primary_class_id, character->secondary_class_id) == 2) {
                     found++;
                     break;
                 }
@@ -208,7 +365,7 @@ u8 army_org_selected_slot_has_large_neighbor(u8 member)
 /* === Move results and messages === */
 /*
  * Return 1 and clear *out for a valid paired move. On failure return 0
- * and translate its reason through D_801EF487. The caller handles a zero
+ * and translate its reason through the one-based move message list. The caller handles a zero
  * message on failure by playing effect 7.
  */
 s32 army_org_check_member_move_message(u8 *out)
@@ -219,7 +376,7 @@ s32 army_org_check_member_move_message(u8 *out)
     r = army_org_validate_member_move();
     none = r == 0;
     if (!none) {
-        *out = D_801EF487[r];
+        *out = s_move_messages[r - 1];
     }
     return none;
 }
@@ -301,7 +458,9 @@ u8 army_org_check_formation_action(u8 *message)
     other_member = SELECTED_SQUAD.members[MOVE_MENU->second_slot];
 
     /* Modes 1 and 2 share spacing checks. Mode 1 swaps cells and mode 2 places a member. */
-    if ((u32)(mode - 1) < 2) {
+    switch ((u32)mode - 1) {
+    case 0:
+    case 1: {
         s16 selected = (s16)SELECTION->member;
         /* Use player row zero for the class pair of an incoming soldier ID. */
         CharacterRecord *record = &g_player_character_records[0].record;
@@ -317,13 +476,13 @@ u8 army_org_check_formation_action(u8 *message)
             && MOVE_MENU->list_mode == 2) {
             *message = 0x52;
             result = 0;
-            goto done;
+            break;
         }
         /* Selecting ID zero requests soldiers from reserve. */
         if ((s16)SELECTION->member == 0 && !g_player_soldier_pool.reserve_count && MOVE_MENU->list_mode == 2) {
             *message = 0x73;
             result = 0;
-            goto done;
+            break;
         }
         /*
          * A size 2 entrant needs clear neighbors. Even a size 1 entrant must
@@ -332,12 +491,12 @@ u8 army_org_check_formation_action(u8 *message)
         if (size == 2 && has_formation_neighbor((u8)SELECTION->member)) {
             *message = 0x22;
             result = 0;
-            goto done;
+            break;
         }
         if (army_org_selected_slot_has_large_neighbor((u8)SELECTION->member)) {
             *message = 0x21;
             result = 0;
-            goto done;
+            break;
         }
         if (member != ARMY_ORG_EMPTY_SLOT) {
             /*
@@ -350,7 +509,7 @@ u8 army_org_check_formation_action(u8 *message)
                     && (u8)has_second_slot_neighbor(other_member)) {
                     *message = 0x22;
                     result = 0;
-                    goto done;
+                    break;
                 }
             }
         }
@@ -358,7 +517,7 @@ u8 army_org_check_formation_action(u8 *message)
             if (MOVE_MENU->list_mode == 2 && (u8)army_org_is_protected_member(member)) {
                 *message = 0x25;
                 result = 0;
-                goto done;
+                break;
             }
         }
         /*
@@ -370,14 +529,14 @@ u8 army_org_check_formation_action(u8 *message)
                 && !class_get_leadership(primary, secondary)) {
                 *message = 0x24;
                 result = 0;
-                goto done;
+                break;
             }
         }
         if (member < PLAYER_CHARACTER_TABLE_COUNT && MOVE_MENU->list_mode == 2
             && SELECTED_SQUAD.leader == SELECTION->formation_slot && !(u8)army_org_is_character_available(record)) {
             *message = 0x78;
             result = 0;
-            goto done;
+            break;
         }
         /*
          * Find the old leader through the occupant's squad. Only the squad
@@ -399,7 +558,7 @@ u8 army_org_check_formation_action(u8 *message)
             if (leads_legion && class_get_leadership(primary, secondary) != 2) {
                 *message = 0x81;
                 result++;
-                goto done;
+                break;
             }
         }
         /*
@@ -430,46 +589,48 @@ u8 army_org_check_formation_action(u8 *message)
                 if (legion->capacity == legion->count) {
                     *message = 0x80;
                     result++;
-                    goto done;
                 }
             }
         }
-    } else if ((u16)mode == 0) {
-        /* Removal rejects a vacancy silently and a protected member with 0x25. */
-        if (member == ARMY_ORG_EMPTY_SLOT) {
-            *message = 0;
-        } else if ((u8)army_org_is_protected_member(member)) {
-            *message = 0x25;
-        } else {
-            if (member >= PLAYER_CHARACTER_TABLE_COUNT && (u8)army_org_is_soldier_in_commander_squad(member)) {
-                u8 old_squad = army_org_find_member_squad(member);
-                u8 legion = army_org_find_squad_legion(old_squad);
-                /*
-                 * Count the other squads directly. Equality means every
-                 * soldier slot is needed, but removal still returns 1.
-                 */
-                s32 slots = army_org_count_legion_squads(legion) - 1;
-                if (slots == army_org_count_squad_soldier_slots(SELECTION->squad)) {
-                    *message = 0x80;
-                }
-                result = 1;
+        break;
+    }
+    default:
+        if ((u16)mode == 0) {
+            /* Removal rejects a vacancy silently and a protected member with 0x25. */
+            if (member == ARMY_ORG_EMPTY_SLOT) {
+                *message = 0;
+            } else if ((u8)army_org_is_protected_member(member)) {
+                *message = 0x25;
             } else {
+                if (member >= PLAYER_CHARACTER_TABLE_COUNT && (u8)army_org_is_soldier_in_commander_squad(member)) {
+                    u8 old_squad = army_org_find_member_squad(member);
+                    u8 legion = army_org_find_squad_legion(old_squad);
+                    /*
+                     * Count the other squads directly. Equality means every
+                     * soldier slot is needed, but removal still returns 1.
+                     */
+                    s32 slots = army_org_count_legion_squads(legion) - 1;
+                    if (slots == army_org_count_squad_soldier_slots(SELECTION->squad)) {
+                        *message = 0x80;
+                    }
+                    result = 1;
+                } else {
+                    result++;
+                }
+            }
+        } else if ((u16)mode == 6) {
+            /* Leader selection here checks only the unavailable bit on the member row. */
+            if (!(ARMY_ORG_WORKSPACE->members[member].flags & 0x80)) {
                 result++;
             }
+        } else if ((u16)mode == 1) {
+            if (member != ARMY_ORG_EMPTY_SLOT) {
+                result++;
+            }
+        } else {
+            result = 1;
         }
-    } else if ((u16)mode == 6) {
-        /* Leader selection here checks only the unavailable bit on the member row. */
-        if (!(ARMY_ORG_WORKSPACE->members[member].flags & 0x80)) {
-            result++;
-        }
-    } else if ((u16)mode == 1) {
-        if (member != ARMY_ORG_EMPTY_SLOT) {
-            result++;
-        }
-    } else {
-        result = 1;
     }
-done:
     return (u8)result;
 }
 
@@ -506,7 +667,7 @@ static inline u8 neighbor_occupied(u8 moving, u16 squad, u8 slot)
     if (slot < 9) {
         ArmyOrgSquad *row = &ARMY_ORG_WORKSPACE->squads[squad];
         for (direction = 0; direction < 8; direction++) {
-            if ((D_801EF474[slot] >> direction) & 1) {
+            if ((((u8 *)D_801EF474)[slot] >> direction) & 1) {
                 u8 id = row->members[slot + D_801EF480[direction]];
                 if ((id != 255) & (id != moving)) {
                     found++;
@@ -534,7 +695,7 @@ static inline u8 has_large_neighbor(u8 moving_id)
     /* KMC barrier: preserves register allocation for row in the neighbor scan. */
     do { row = &ARMY_ORG_WORKSPACE->squads[squad]; } while (0);
     for (; direction < 8; direction++) {
-        if ((D_801EF474[slot] >> direction) & 1) {
+        if ((((u8 *)D_801EF474)[slot] >> direction) & 1) {
             u8 id = row->members[slot + D_801EF480[direction]];
             if ((id != 255) & (id != moving)) {
                 CharacterRecord *character = &g_player_character_records[id < 100 ? id : 0].record;
@@ -674,58 +835,44 @@ s32 army_org_class_change_masks_compatible(s32 first_class, s32 second_class)
     kind = mask_a & 0xFFFF;
 
     /* Only source masks 1, 2 and 8 can pass. */
-    if (kind < 5) {
-        goto small_kind;
+    switch (kind) {
+    case 1:
+    case 2:
+        /*
+         * For mask 1 or 2, changing IDs requires a nonzero source family.
+         * Both equal and different IDs still need a shared category bit.
+         */
+        if (class_a == class_b) {
+            intersection = mask_a & mask_b;
+        } else if ((army_org_get_class_change_family(class_a) & 0xFFFF) != 0) {
+            intersection = mask_a & mask_b;
+        } else {
+            break;
+        }
+        if (((mask_a & intersection) & 0xFFFF) != 0) {
+            result++;
+            break;
+        }
+        return result & 0xFF;
+    case 8:
+        /* Mask 8 requires family 5 on both sides. This branch skips mask overlap. */
+        class_group = army_org_get_class_change_family(class_a) & 0xFFFF;
+        if (class_group != 5) {
+            break;
+        }
+        if ((army_org_get_class_change_family(class_b) & 0xFFFF) == class_group) {
+            result = 1;
+        }
+        break;
+    case 0:
+    case 3:
+    case 4:
+    case 0x20:
+    case 0x40:
+    case 0x80:
+    default:
+        break;
     }
-    if (kind == 0x20) {
-        goto done;
-    }
-    if (kind >= 0x21) {
-        goto done;
-    }
-    if (kind == 8) {
-        goto kind_eight;
-    }
-    goto done;
-
-small_kind:
-    if (kind >= 3) {
-        goto done;
-    }
-    if (kind == 0) {
-        goto done;
-    }
-    if (kind < 0) {
-        goto done;
-    }
-    /*
-     * For mask 1 or 2, changing IDs requires a nonzero source family.
-     * Both equal and different IDs still need a shared category bit.
-     */
-    if (class_a == class_b) {
-        intersection = mask_a & mask_b;
-    } else if ((army_org_get_class_change_family(class_a) & 0xFFFF) != 0) {
-        intersection = mask_a & mask_b;
-    } else {
-        goto done;
-    }
-    if (((mask_a & intersection) & 0xFFFF) != 0) {
-        result++;
-        goto done;
-    }
-    return result & 0xFF;
-
-kind_eight:
-    /* Mask 8 requires family 5 on both sides. This branch skips mask overlap. */
-    class_group = army_org_get_class_change_family(class_a) & 0xFFFF;
-    if (class_group != 5) {
-        goto done;
-    }
-    if ((army_org_get_class_change_family(class_b) & 0xFFFF) == class_group) {
-        result = 1;
-    }
-
-done:
     return result & 0xFF;
 }
 
@@ -753,53 +900,39 @@ static inline s32 class_masks_compatible(s32 first_class, s32 second_class)
     mask_b = army_org_get_class_category_mask(class_b);
     kind = mask_a & 0xFFFF;
 
-    if (kind < 5) {
-        goto small_kind;
+    switch (kind) {
+    case 1:
+    case 2:
+        if (class_a == class_b) {
+            intersection = mask_a & mask_b;
+        } else if ((army_org_get_class_change_family(class_a) & 0xFFFF) != 0) {
+            intersection = mask_a & mask_b;
+        } else {
+            break;
+        }
+        if (((mask_a & intersection) & 0xFFFF) != 0) {
+            result++;
+            break;
+        }
+        return result & 0xFF;
+    case 8:
+        class_group = army_org_get_class_change_family(class_a) & 0xFFFF;
+        if (class_group != 5) {
+            break;
+        }
+        if ((army_org_get_class_change_family(class_b) & 0xFFFF) == class_group) {
+            result = 1;
+        }
+        break;
+    case 0:
+    case 3:
+    case 4:
+    case 0x20:
+    case 0x40:
+    case 0x80:
+    default:
+        break;
     }
-    if (kind == 0x20) {
-        goto done;
-    }
-    if (kind >= 0x21) {
-        goto done;
-    }
-    if (kind == 8) {
-        goto kind_eight;
-    }
-    goto done;
-
-small_kind:
-    if (kind >= 3) {
-        goto done;
-    }
-    if (kind == 0) {
-        goto done;
-    }
-    if (kind < 0) {
-        goto done;
-    }
-    if (class_a == class_b) {
-        intersection = mask_a & mask_b;
-    } else if ((army_org_get_class_change_family(class_a) & 0xFFFF) != 0) {
-        intersection = mask_a & mask_b;
-    } else {
-        goto done;
-    }
-    if (((mask_a & intersection) & 0xFFFF) != 0) {
-        result++;
-        goto done;
-    }
-    return result & 0xFF;
-
-kind_eight:
-    class_group = army_org_get_class_change_family(class_a) & 0xFFFF;
-    if (class_group != 5) {
-        goto done;
-    }
-    if ((army_org_get_class_change_family(class_b) & 0xFFFF) == class_group) {
-        result = 1;
-    }
-
-done:
     return result & 0xFF;
 }
 

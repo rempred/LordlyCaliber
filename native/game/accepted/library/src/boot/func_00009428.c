@@ -35,7 +35,7 @@ static inline void transform_point(float matrix[4][4], void *fixed, float x, flo
     *out_w = matrix[0][3] * x + matrix[1][3] * y + matrix[2][3] * z + matrix[3][3];
 }
 
-static s32 func_0000953C(float x, float y, float z)
+s32 func_0000953C(float x, float y, float z)
 {
     Vector4 local;
     float matrix[4][4];
@@ -56,7 +56,7 @@ static u32 func_00009758(const u32 *words)
     return sum;
 }
 
-static void func_00009780(void)
+void func_00009780(void)
 {
     g_command_resource_root = 0;
 }

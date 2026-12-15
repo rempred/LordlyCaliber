@@ -46,7 +46,7 @@ QByteArray rebuildShops(const Rom &rom, const Shops &shops, const Compiler &comp
         {{"common/types.h", source("accepted/library/include/common/types.h")},
          {"game/boot_command_stream.h", source("accepted/library/include/game/boot_command_stream.h")}},
         {{"lc_shop_rows", offset}, {"lc_dma_read", 0x8009da50},
-         {"resource_alloc", 0x80070f30}, {"memset_00023780", 0x80093380},
+         {"resource_alloc", 0x80070f30}, {"bzero", 0x80093380},
          {"boot_command_stream_dispatch", 0x8007938c},
          {"boot_command_stream_resource_node_dispatch", 0x80079618},
          {"D_8018F481", 0x8018f481}, {"D_801E7E15", 0x801e7e15},

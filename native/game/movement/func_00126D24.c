@@ -15,10 +15,10 @@ extern u16 D_801F36D8[], D_801F3758[];
 /* The second dimension records the observed byte-row stride only. */
 extern u8 D_801EB520[][32];
 extern f32 D_801F0D98, D_801F0D9C, D_801F0DA0, D_801F0DA4;
-extern f32 func_800907F0(f32 value);
-extern f32 func_80092DB0(f32 value);
-extern s32 func_801DBE74(MapUnit *unit);
-extern void func_801D376C(MapUnit *unit);
+extern f32 func_00020bf0(f32 value);
+extern f32 sinf(f32 value);
+extern s32 map_unit_reset_to_node_1_if_first_member_unavailable(MapUnit *unit);
+extern void map_unit_acquire_pursuit_target(MapUnit *unit);
 extern void func_00106F34(MapUnit *unit);
 
 /* Returning the shared row preserves its actual lifetime through the
@@ -52,8 +52,8 @@ void func_00126D24(MapUnit *unit)
 {
     f32 angle = unit->floats_ac[0] * 6.2831855f;
     f32 step = 0.1171875f;
-    f32 dx = func_800907F0(angle) * step;
-    f32 dz = -(func_80092DB0(angle) * step);
+    f32 dx = func_00020bf0(angle) * step;
+    f32 dz = -(sinf(angle) * step);
     f32 x = unit->pos[0] + dx;
     f32 z = unit->pos[2] + dz;
     u16 *row;
@@ -96,9 +96,9 @@ bounds_ready:
             newZ = unit->pos[2] + dz;
             unit->pos[2] = newZ;
             if (lc_movement_rule(unit->unit_kind, 1))
-                height = func_801A66C8(D_800E7AB9, unit->pos[0], newZ);
+                height = func_000F3428(D_800E7AB9, unit->pos[0], newZ);
             else
-                height = func_801A63FC(D_800E7AB9, unit->pos[0], newZ);
+                height = func_000F315C(D_800E7AB9, unit->pos[0], newZ);
             unit->pos[1] = height;
             unit->map_cell = index;
             update_expiry(unit, step);
@@ -110,11 +110,11 @@ remaining_ready:
     if (unit->flags & 0x1000)
         return;
     func_001072B8(unit);
-    if (!(unit->flags & 8) && func_801DBE74(unit) != 0)
+    if (!(unit->flags & 8) && map_unit_reset_to_node_1_if_first_member_unavailable(unit) != 0)
         return;
     if (unit->bytes_90[1] == 1 && FIELD(unit, s32, 0x84) != -1) {
         FIELD(unit, s32, 0x84) = -1;
-        func_801D376C(unit);
+        map_unit_acquire_pursuit_target(unit);
         if (FIELD(unit, s32, 0x84) != -1)
             return;
     }

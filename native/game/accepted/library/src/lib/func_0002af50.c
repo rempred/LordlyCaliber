@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 typedef struct ViModeView {
     unsigned int field_00;
     unsigned int control;
@@ -14,8 +15,7 @@ extern ViContextView D_800ABB70[2];
 extern ViContextView *D_800ABBD0, *D_800ABBD4;
 extern unsigned int osTvType;
 extern ViModeView osViModePalLan1, osViModeMpalLan1, osViModeNtscLan1;
-extern void bzero(void *memory, int bytes);
-extern void __osViSwapContext(void);
+extern void os_vi_swap_context(void);
 
 void func_0002af50(void)
 {
@@ -35,5 +35,5 @@ void func_0002af50(void)
     while (*(volatile unsigned int *)0xA4400010 > 10)
         ;
     *(volatile unsigned int *)0xA4400000 = 0;
-    __osViSwapContext();
+    os_vi_swap_context();
 }

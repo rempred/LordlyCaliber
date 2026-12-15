@@ -21,6 +21,7 @@
 #include "game/boot_memory_copy.h"
 #include "game/clock420.h"
 #include "game/cutscene_panel_timestamp.h"
+#include "game/cutscene_panel_labels.h"
 #include "game/cutscene_panels.h"
 #include "game/ovl02_dialogue.h"
 #include "game/ovl14_names.h"
@@ -30,16 +31,33 @@ extern Clock420 D_80196A28;
 extern u8 D_80196A2A;
 extern u8 D_80196A2B;
 
-/* Play time uses a string per digit and a shared separator after hours and minutes. */
-static signed char *D_8023E0B0[10] = {
-    (signed char *)0x8023E300, (signed char *)0x8023E2FC, (signed char *)0x8023E2F8,
-    (signed char *)0x8023E2F4, (signed char *)0x8023E2F0, (signed char *)0x8023E2EC,
-    (signed char *)0x8023E2E8, (signed char *)0x8023E2E4, (signed char *)0x8023E2E0,
-    (signed char *)0x8023E2DC,
+const char D_8023E260[15][8] = {
+    "Raio  ", "Fogo  ", "Gemeo ", "Preta ", "Oceano",
+    "Trevas", "Trueno", "Ouro  ", "Vento ", "Flama ",
+    "Branca", "Sombra", "Agua  ", "Tierra", "Deus  ",
 };
-static signed char *D_8023E0D8 = (signed char *)0x8023E2D8;
 
-extern s8 *D_8023E060[];
+/* Two-byte characters for the time separator and digits 9 through 0. */
+static const u8 D_8023E2D8[4] = { 0x81, 0x46 };
+static const u8 D_8023E2DC[4] = { 0x82, 0x58 };
+static const u8 D_8023E2E0[4] = { 0x82, 0x57 };
+static const u8 D_8023E2E4[4] = { 0x82, 0x56 };
+static const u8 D_8023E2E8[4] = { 0x82, 0x55 };
+static const u8 D_8023E2EC[4] = { 0x82, 0x54 };
+static const u8 D_8023E2F0[4] = { 0x82, 0x53 };
+static const u8 D_8023E2F4[4] = { 0x82, 0x52 };
+static const u8 D_8023E2F8[4] = { 0x82, 0x51 };
+static const u8 D_8023E2FC[4] = { 0x82, 0x50 };
+static const u8 D_8023E300[4] = { 0x82, 0x4F };
+
+/* Play time uses a string per digit and a shared separator after hours and minutes. */
+static const u8 *D_8023E0B0[10] = {
+    D_8023E300, D_8023E2FC, D_8023E2F8,
+    D_8023E2F4, D_8023E2F0, D_8023E2EC,
+    D_8023E2E8, D_8023E2E4, D_8023E2E0,
+    D_8023E2DC,
+};
+static const u8 *D_8023E0D8 = D_8023E2D8;
 
 /* The group list includes the month number. Event rows align their titles at {X40}. */
 static const char D_8023E304[28] = "   {C2}%s{X81}%2d{C0} %4d";
@@ -53,34 +71,43 @@ static const char D_8023E378[20] = " %s %4d    %s %2d";
 static const char D_8023E38C[8] = "{X%d}";
 static const char D_8023E394[8] = "\"%s\"";
 
-extern signed char D_8023E0A0[];
-extern u8 D_8023E0DC[];
-extern s8 D_8023E040[];
+static const u32 s_label_padding = 0;
+const PanelSubjectLabels D_8023E3A0 = {
+    "\016Rebel\017",
+    "",
+    "\016Second Prince\017",
+    "\016Heir to\020cthe Throne\017",
+    "\016The Progenitor\017",
+    "\016King\017",
+    "\016Pope\017",
+    "\016Caliginous\020cOrder\017",
+    "\016Holy Lodis\020cEmpire\017",
+    "\016Revolutionary\020cArmy\017",
+    "\016Eastern\020" "1Orthodox Church\017",
+    "\016Southern\020cDivision\017",
+    "\016Eastern\020cDivision\017",
+    "\016Western\020cDivision\017",
+    "\016Central\020cDivision\017",
+    "\016Kingdom of\020cPalatinus\017",
+};
+
 extern s8 D_80196A58[];
 
 extern void *cutscene_load_archive_entry(s32 id, s32 mode);
-extern void bzero(void *dst, s32 bytes);
 extern void *resource_free(void *ptr);
 extern u32 resource_read_header_size(u32 key);
 extern void *resource_dma_read(void *buffer, u32 key);
-extern u32 func_8007A7E0(const u8 *source);
+extern u32 func_0000ABE0(const u8 *source);
 extern void *resource_alloc(u32 bytes);
 extern u32 boot_lzss_decompress(u8 *destination, const u8 *source);
 extern s32 cutscene_panel_test_line_visibility(s16 index);
-void *func_00001330(unsigned int size);
 extern s32 sprintf(char *destination, const char *format, ...);
 extern int strlen(const signed char *text);
-int func_000238B0(char *, const char *, ...);
 extern u16 func_0004f3c8(s8 *text);
 extern void *cutscene_find_character_by_class(s32 class_id);
 extern s16 cutscene_panel_calculate_subject_age(s16 id);
-u16 D_801794C8(signed char *s);
-void *func_000016C4(void *ptr);
-u8 *D_80227A18(s32 id, s32 n);
 s32 cutscene_panel_get_subject_paragraph(s32 id);
 extern u8 *cutscene_panel_get_subject_name(s16);
-extern unsigned char *func_8009C550(unsigned char *destination, const unsigned char *source);
-extern u8 *func_8009C620(u8 *, const u8 *);
 
 static s32 func_002962D8(s32 columns, signed char *text, signed char *end);
 
@@ -142,7 +169,7 @@ void *cutscene_panel_load_filtered_titles(s32 entry, u16 *count, PanelSlot *slot
     resource_free(archive);
     compressed = resource_alloc_tree_scan(length);
     resource_dma_read(compressed, offset);
-    length = func_8007A7E0(compressed);
+    length = func_0000ABE0(compressed);
     text = resource_alloc(length);
     boot_lzss_decompress(text, compressed);
     resource_free(compressed);
@@ -269,20 +296,20 @@ void cutscene_panel_format_play_time(void *text)
     }
     *(u8 *)text = 0;
     /* Quotient and remainder index the tens and units strings, including leading zeros. */
-    func_0002C950(text, (const unsigned char *)D_8023E0B0[hours / 10]);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0B0[hours % 10]);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0D8);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0B0[minutes / 10]);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0B0[minutes % 10]);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0D8);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0B0[seconds / 10]);
-    strcat_0002ca20(text, (const unsigned char *)D_8023E0B0[seconds % 10]);
+    strcpy_0002c950(text, D_8023E0B0[hours / 10]);
+    strcat_0002ca20(text, D_8023E0B0[hours % 10]);
+    strcat_0002ca20(text, D_8023E0D8);
+    strcat_0002ca20(text, D_8023E0B0[minutes / 10]);
+    strcat_0002ca20(text, D_8023E0B0[minutes % 10]);
+    strcat_0002ca20(text, D_8023E0D8);
+    strcat_0002ca20(text, D_8023E0B0[seconds / 10]);
+    strcat_0002ca20(text, D_8023E0B0[seconds % 10]);
 }
 
 /* Return the initial play time buffer for preset 13. Its draw callback refreshes the text. */
 void *cutscene_panel_alloc_play_time_text(void)
 {
-    void *text = func_00001330(0x500);
+    void *text = resource_alloc(0x500);
     bzero(text, 0x500);
     cutscene_panel_format_play_time(text);
     return text;
@@ -378,7 +405,7 @@ s16 cutscene_panel_format_event_groups(PanelContent *content, s32 section, Panel
     }
     index = 0;
     rows = 0;
-    do {
+    for (has_room = 1; has_room; index++) {
         bzero(buffer, sizeof(buffer));
         stamp = cutscene_panel_get_event_timestamp(first + index);
         if (!stamp) {
@@ -388,14 +415,15 @@ s16 cutscene_panel_format_event_groups(PanelContent *content, s32 section, Panel
         if (last_hi != stamp->hi) {
             last_mid = stamp->mid;
             last_hi = stamp->hi;
-            sprintf((char *)buffer, D_8023E304, D_8023E060[last_mid], last_mid, last_hi);
+            /* Preserve KMC scheduling of the fifth argument around the month lookup. */
+            sprintf((char *)buffer, D_8023E304, ((const char **)D_8023E060)[last_mid], last_mid, last_hi);
         } else if (last_mid != stamp->mid) {
             sprintf((char *)buffer, D_8023E320, D_8023E060[stamp->mid], stamp->mid);
             last_mid = stamp->mid;
         } else {
             /* Another event in the same group does not consume a label row. */
             has_room = rows < 5;
-            goto next_stamp;
+            continue;
         }
         ((u8 **)slot->field04)[rows] = text + offset;
         content->rows[rows] = content->text + offset;
@@ -408,9 +436,7 @@ s16 cutscene_panel_format_event_groups(PanelContent *content, s32 section, Panel
         do {
             has_room = rows < 5;
         } while (0);
-next_stamp:
-        index++;
-    } while (has_room);
+    }
     memcpy_aligned(content->text, text, offset);
     return rows;
 }
@@ -426,9 +452,9 @@ PanelContent *cutscene_panel_format_group_year(PanelContent *content, s32 sectio
     bzero(content->text, sizeof(content->text));
     stamp = cutscene_panel_get_event_timestamp(group_start(section));
     bzero(buffer, sizeof(buffer));
-    func_000238B0((char *)buffer, D_8023E338, D_8023E0A0, stamp->hi);
+    sprintf((char *)buffer, D_8023E338, D_8023E0A0, stamp->hi);
     content->rows[0] = content->text;
-    func_0002C950(content->text, (const unsigned char *)buffer);
+    strcpy_0002c950(content->text, (const unsigned char *)buffer);
     return content;
 }
 
@@ -554,7 +580,7 @@ s32 cutscene_panel_is_first_event_line_in_group(s32 line)
     u16 hi = 0;
     s32 index;
     TimeStamp *stamp;
-    for (index = 0; index < 121; index++) {
+    for (index = 0; index < 121; index++, row++) {
         stamp = cutscene_panel_get_event_timestamp(index);
         if (stamp == 0) {
             return 0;
@@ -563,29 +589,27 @@ s32 cutscene_panel_is_first_event_line_in_group(s32 line)
             mid = stamp->mid;
             hi = stamp->hi;
             if (line == row) {
-                return 0;
+                break;
             }
             row++;
             if (line == row) {
-            last:
                 return 1;
             }
-        } else {
-            if (mid != stamp->mid) {
-                if (line == row) {
-                    return 0;
-                }
-                row++;
-                mid = stamp->mid;
-                if (line == row) {
-                    goto last;
-                }
-            }
-            if (line == row) {
-                return 0;
-            }
+            continue;
         }
-        row++;
+        if (mid != stamp->mid) {
+            if (line == row) {
+                break;
+            }
+            row++;
+            if (line == row) {
+                return 1;
+            }
+            mid = stamp->mid;
+        }
+        if (line == row) {
+            return 0;
+        }
     }
     return 0;
 }
@@ -736,21 +760,18 @@ s16 cutscene_panel_format_event_lines(PanelContent *content, s32 line, PanelSlot
         /* Skip the heading if the window begins on the event just below it. */
         if ((rows == 0) & (started == 0)) {
             s32 heading = line_is_heading(line);
-            if (heading != 1) {
-                goto copy_record;
+            if (heading == 1) {
+                started = 1;
+                continue;
             }
-            started = 1;
-        } else {
-copy_record:
-            content->rows[rows] = content->text + offset;
-            strcpy_0002c950((unsigned char *)content->text + offset, (const unsigned char *)buffer);
-            /* Leave two cleared bytes after each string. */
-            offset += strlen(buffer);
-            offset += 2;
-            rows++;
         }
-        index++;
-    } while (rows < 8);
+        content->rows[rows] = content->text + offset;
+        strcpy_0002c950((unsigned char *)content->text + offset, (const unsigned char *)buffer);
+        /* Leave two cleared bytes after each string. */
+        offset += strlen(buffer);
+        offset += 2;
+        rows++;
+    } while (++index, rows < 8);
     return rows;
 }
 
@@ -765,9 +786,9 @@ PanelContent *cutscene_panel_format_event_date(PanelContent *content, s32 line)
     bzero(content->text, sizeof(content->text));
     stamp = cutscene_panel_get_event_timestamp(first_stamp_for_line(line));
     bzero(buffer, sizeof(buffer));
-    func_000238B0((char *)buffer, D_8023E378, D_8023E0A0, stamp->hi, D_8023E060[stamp->mid], stamp->lo);
+    sprintf((char *)buffer, D_8023E378, D_8023E0A0, stamp->hi, D_8023E060[stamp->mid], stamp->lo);
     content->rows[0] = content->text;
-    func_0002C950(content->text, (const unsigned char *)buffer);
+    strcpy_0002c950(content->text, (const unsigned char *)buffer);
     return content;
 }
 
@@ -798,12 +819,12 @@ PanelContent *cutscene_panel_format_event_date_and_title(PanelContent *content, 
             last_mid = record->mid;
             last_hi = record->hi;
             if (line == row) {
-                goto matched;
+                goto matched_heading;
             }
             row++;
         } else if (last_mid != record->mid) {
             if (line == row) {
-                goto matched;
+                goto matched_heading;
             }
             row++;
             last_mid = record->mid;
@@ -828,18 +849,15 @@ use_stamp:
     /* Center the unquoted width in 242 units. Omit nonpositive X offsets. */
     width = func_0004f3c8((s8 *)g_cutscene_panel_params->field24);
     width = (242 - width) / 2;
-    if (width > 0) {
-        goto center_title;
+    switch (width > 0) {
+    matched_heading:
+        selected = index;
+        goto use_stamp;
+
+    case 1:
+        sprintf((char *)buffer, D_8023E38C, width);
+        break;
     }
-    goto append_title;
-
-matched:
-    selected = index;
-    goto use_stamp;
-
-center_title:
-    sprintf((char *)buffer, D_8023E38C, width);
-append_title:
     /* The quotation marks are added after measuring and positioning the title. */
     sprintf((char *)buffer + strlen(buffer), D_8023E394, g_cutscene_panel_params->field24);
     content->rows[1] = content->text + offset;
@@ -856,7 +874,7 @@ append_title:
 void cutscene_panel_write_decimal(s32 value, signed char *out)
 {
     signed char reversed[20];
-    u8 *digits = D_8023E0DC;
+    const u8 *digits = D_8023E0DC;
     s32 count;
     s32 digit;
     for (count = 0; count < 20; count++) {
@@ -873,19 +891,13 @@ void cutscene_panel_write_decimal(s32 value, signed char *out)
     }
 }
 
-/*
- * PanelContent begins at data. row_offset counts bytes from rows[0] to the next free
- * pointer. Subtracting sizeof(u8 *) selects the current row.
- */
 #define TEXT_LIMIT 0x500
-#define ROWS_OFFSET ((s32)(u32)&((PanelContent *)0)->rows)
-#define ROW_SLOT(bias) (*(u8 **)(data + row_offset + (ROWS_OFFSET + (bias))))
+
 /* Explicit breaks consume two bytes and stop the scan once 48 rows have been registered. */
 #define END_TEXT_LINE() { \
     *cursor = 0; \
     cursor += 2; \
-    ROW_SLOT(0) = cursor; \
-    row_offset += sizeof(u8 *); \
+    content->rows[row_count] = cursor; \
     row_count++; \
     offset += 2; \
     if (row_count >= 48) { \
@@ -906,7 +918,7 @@ void cutscene_panel_write_decimal(s32 value, signed char *out)
 static inline void write_decimal(s32 value, s8 *buffer)
 {
     s8 *out;
-    u8 *digits;
+    const u8 *digits;
     s32 number;
     s8 reversed[20];
     s32 count;
@@ -943,12 +955,10 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
     s8 *name;
     u8 *next;
     u8 line_action;
-    s32 row_offset;
     s32 row_count;
     s32 offset;
 
     row_count = 1;
-    row_offset = sizeof(u8 *);
     offset = 0;
     content->rows[0] = data;
     while (offset < TEXT_LIMIT) {
@@ -986,7 +996,6 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
             }
             break;
         case 0x814F: {
-            s32 row;
             PanelParameters *params;
 
             /*
@@ -994,12 +1003,9 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
              * here. Counts from 43 through 47 round up to 49, past the 48 pointer array.
              */
             *cursor++ = 0;
-            row = row_count;
+            /* Using data here keeps the original buffer base in a register in KMC. */
             while (row_count % 7 != 0) {
-                row_count++;
-                content->rows[row] = cursor;
-                row++;
-                row_offset += sizeof(u8 *);
+                ((PanelContent *)data)->rows[row_count++] = cursor;
             }
             *cursor++ = 0;
             /*
@@ -1008,7 +1014,7 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
              */
             strcpy_0002c950((unsigned char *)cursor, (const unsigned char *)D_8023E040);
             params = g_cutscene_panel_params;
-            ROW_SLOT(-(s32)sizeof(u8 *)) = cursor;
+            content->rows[row_count - 1] = cursor;
             offset = TEXT_LIMIT;
             params->field64 = 1;
             break;
@@ -1022,7 +1028,7 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
             if (number >= 100) {
                 number = 99;
             }
-            memset_00023780(digits, sizeof(digits));
+            bzero(digits, sizeof(digits));
             write_decimal(number, digits);
             INSERT_TEXT(digits);
             break;
@@ -1051,9 +1057,9 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
                 }
                 /* Test 198 units for subject rows 1 to 3, then 253 in general. */
                 if (((row_count < 4) & ((u8)mode == 1)) &&
-                    func_002962D8(18, (s8 *)ROW_SLOT(-(s32)sizeof(u8 *)), (s8 *)next)) {
+                    func_002962D8(18, (s8 *)content->rows[row_count - 1], (s8 *)next)) {
                     line_action = 2;
-                } else if (func_002962D8(23, (s8 *)ROW_SLOT(-(s32)sizeof(u8 *)), (s8 *)next)) {
+                } else if (func_002962D8(23, (s8 *)content->rows[row_count - 1], (s8 *)next)) {
                     line_action = 2;
                 }
                 if (line_action == 2) {
@@ -1061,8 +1067,7 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
                     strcpy_0002c950((unsigned char *)remaining, (const unsigned char *)cursor);
                     *cursor++ = 0;
                     strcpy_0002c950((unsigned char *)cursor, (const unsigned char *)remaining);
-                    ROW_SLOT(0) = cursor;
-                    row_offset += sizeof(u8 *);
+                    content->rows[row_count] = cursor;
                     row_count++;
                     offset++;
                     if (row_count >= 48) {
@@ -1082,8 +1087,6 @@ u8 cutscene_panel_expand_and_wrap_text(u8 mode, u8 *data, s16 id)
 }
 
 #undef TEXT_LIMIT
-#undef ROWS_OFFSET
-#undef ROW_SLOT
 #undef END_TEXT_LINE
 #undef INSERT_TEXT
 
@@ -1100,7 +1103,7 @@ static s32 func_002962D8(s32 columns, signed char *text, signed char *end)
     length = strlen(text);
     width = 0;
     if (length != 0) {
-        width = D_801794C8(text);
+        width = func_0004f3c8(text);
     }
     *end = saved;
     if (length != 0) {
@@ -1127,7 +1130,7 @@ PanelContent *cutscene_panel_load_subject_text(Panel *panel, s32 mode)
     s32 section;
     s32 offset;
     {
-        PanelContent *storage = func_00001330(sizeof(*storage));
+        PanelContent *storage = resource_alloc(sizeof(*storage));
         panel->content = storage;
         bzero(storage, sizeof(*storage));
     }
@@ -1149,7 +1152,7 @@ PanelContent *cutscene_panel_load_subject_text(Panel *panel, s32 mode)
      * variant minus one. This scan counts from one, so it needs a nonzero result.
      */
     wanted = cutscene_panel_get_subject_paragraph((u8)subject->field2C) & 0xFF;
-    archive = D_80227A18(0x018855FE, 2);
+    archive = cutscene_load_archive_entry(0x018855FE, 2);
     section = 0;
     for (offset = 0; offset < 0x0FFFFFFF; offset++) {
         if (archive[offset] == '\r' && archive[offset + 1] == '\n' && archive[offset + 2] == '\r' && archive[offset + 3] == '\n') {
@@ -1163,7 +1166,7 @@ PanelContent *cutscene_panel_load_subject_text(Panel *panel, s32 mode)
             start = offset + 4;
         }
     }
-    func_000016C4(archive);
+    resource_free(archive);
     bcopy(scratch, content->text, sizeof(scratch));
     /* The draw callback uses field5F5 and renders at most seven rows. */
     panel->field25 = 1;
@@ -1218,34 +1221,30 @@ PanelContent *cutscene_panel_load_content(Panel *panel, s32 key)
         if (cr == 13 && (lf = cursor[1], lf == 10) && cursor[2] == cr && cursor[3] == lf) {
             seen++;
             if (section == seen) {
-                goto found;
+                goto copy_section;
             }
             start = offset + 4;
         }
     } while (++offset <= 0x0FFFFFFE);
 
-release:
+release_archive:
     resource_free(archive);
 
     /* Upper halfword 2 starts the choice handler in state 6. Other keys keep state zero. */
-    if ((kind << 16) == 0x20000) {
-        goto alternate;
-    }
-    goto fill;
-
-found:
-    {
+    switch (kind << 16) {
+    copy_section: {
         u8 *destination = buffer;
         s32 length = offset - start;
 
         bzero(destination, length + 2);
-        func_80080998(destination, archive + start, length);
+        memcpy_aligned(destination, archive + start, length);
+        goto release_archive;
     }
-    goto release;
 
-alternate:
-    content->field5F0 = 6;
-fill:
+    case 0x20000:
+        content->field5F0 = 6;
+        break;
+    }
     bcopy(scratch, content->text, 0x500);
 
     /* The last two-byte lookahead can reach offset 0x500 in the content object. */
@@ -1309,8 +1308,6 @@ PanelContent *cutscene_panel_load_section(Panel *panel, s32 section)
     s32 seen;
     s32 start;
     s32 rows;
-    s32 subject_marker;
-    s32 buffer_size;
     u16 wanted;
     s32 index;
     const u8 *name;
@@ -1335,7 +1332,7 @@ PanelContent *cutscene_panel_load_section(Panel *panel, s32 section)
                 s32 length = offset - start;
 
                 bzero(destination, length + 2);
-                func_80080998(destination, archive + start, length);
+                memcpy_aligned(destination, archive + start, length);
                 break;
             }
             start = offset + 4;
@@ -1349,60 +1346,46 @@ PanelContent *cutscene_panel_load_section(Panel *panel, s32 section)
     content->rows[0] = scan;
     rows = 1;
     index = 0;
-    subject_marker = 0x878D;
-    buffer_size = 0x500;
 
     do {
         s32 marker = scan[1] | (scan[0] << 8);
 
-        if (marker != subject_marker) {
-            if (marker <= subject_marker) {
-                if (marker == 0x8197) {
-                    goto newline;
-                }
-                scan++;
-                index++;
-                continue;
+        switch (marker) {
+        case 0x878D:
+            /* 0x878D uses the focused subject, even if the grid candidate has since changed. */
+            {
+                PanelPositionState *state = g_cutscene_panel_position_state;
+                s16 id = state->subjects[state->field23D]->field2C;
+
+                name = cutscene_panel_get_subject_name(id);
             }
-            if (marker > 0x878F) {
-                goto ordinary;
+            memcpy_aligned(scratch, scan + 2, 0x500 - index);
+            strcpy_0002c950(scan, name);
+            strcat_0002ca20(scan, scratch);
+            continue;
+        case 0x878E:
+        case 0x878F:
+            /* Both 0x878E and 0x878F insert the same saved selection text. */
+            memcpy_aligned(scratch, scan + 2, 0x500 - index);
+            strcpy_0002c950(scan, g_cutscene_panel_params->field24);
+            /* Append the saved suffix and rescan from the start of the insertion. */
+            strcat_0002ca20(scan, scratch);
+            continue;
+        case 0x8197:
+            *scan++ = 0;
+            scan++;
+            content->rows[rows] = scan;
+            rows++;
+            index += 2;
+            if (rows >= 48) {
+                index = 0x500;
             }
-            goto selected;
+            continue;
+        default:
+            scan++;
+            index++;
+            continue;
         }
-
-        /* 0x878D uses the focused subject, even if the grid candidate has since changed. */
-        {
-            PanelPositionState *state = g_cutscene_panel_position_state;
-            s16 id = state->subjects[state->field23D]->field2C;
-
-            name = cutscene_panel_get_subject_name(id);
-        }
-        func_80080998(scratch, scan + 2, buffer_size - index);
-        func_8009C550(scan, name);
-        goto append;
-
-selected:
-        /* Both 0x878E and 0x878F insert the same saved selection text. */
-        func_80080998(scratch, scan + 2, buffer_size - index);
-        func_8009C550(scan, g_cutscene_panel_params->field24);
-append:
-        /* Append the saved suffix and rescan from the start of the insertion. */
-        func_8009C620(scan, scratch);
-        continue;
-
-newline:
-        scan[0] = 0;
-        scan += 2;
-        content->rows[rows] = scan;
-        rows++;
-        index += 2;
-        if (rows >= 48) {
-            index = 0x500;
-        }
-        continue;
-ordinary:
-        scan++;
-        index++;
     } while (index < 0x500);
 
     /* Use the new row count for choices, visible rows and total rows. */
@@ -1420,7 +1403,7 @@ PanelContent *cutscene_panel_init_wrapped_content(Panel *panel, s32 kind, void *
 {
     PanelContent *content;
     (void)selection;
-    panel->content = func_00001330(sizeof(PanelContent));
+    panel->content = resource_alloc(sizeof(PanelContent));
     bzero(panel->content, sizeof(PanelContent));
     content = panel->content;
     content->field5F3 = 0x3F;
@@ -1514,7 +1497,7 @@ PanelContent *cutscene_panel_init_list_content(Panel *panel, s32 key, PanelSlot 
 PanelContent *cutscene_panel_alloc_content(Panel *panel, s32 key, u8 rows)
 {
     PanelContent *content;
-    panel->content = content = func_00001330(sizeof(PanelContent));
+    panel->content = content = resource_alloc(sizeof(PanelContent));
     bzero(content, sizeof(PanelContent));
     content = panel->content;
     content->key = key;

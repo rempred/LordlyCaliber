@@ -7,6 +7,7 @@
  * capacity.
  */
 #include "game/army_org.h"
+#include "game/class_sprite_table.h"
 #include "game/army_org_draw_calls.h"
 #include "game/army_org_menu_list.h"
 #include "game/army_org_menu_panel.h"
@@ -37,6 +38,7 @@ typedef struct {
     u8 *frames;
     u8 reserved_30[0x30];
     u8 *background;
+    u32 frame_bank;
 } SpritePanelImages;
 
 typedef struct {
@@ -62,13 +64,11 @@ typedef struct {
     u16 offsets[3];
 } PanelBorderPalettes;
 
-extern u8 D_801EE868[];
 extern CombatDrawCommand D_06004AB8[];
 extern CombatDrawCommand D_06004C10[];
 extern u8 D_06004BF0[];
-extern u8 D_8018ECE4[][6];
 extern CombatDrawCommand D_06004830[];
-extern Mark87 D_801EF900;
+extern const Mark87 D_801EF900;
 /* The RSP consumes this display-list address in segment 6. */
 extern u8 D_060047A0[];
 extern void *D_801EE4E8;
@@ -95,7 +95,7 @@ void army_org_draw_scaled_strip_row_0(s32 x0, s32 y0, s32 x1, s32 y1);
 extern void army_org_load_difference_palette(s32 adjustment_delta);
 extern s32 func_00090e40(s32 value, s32 limit);
 extern s16 army_org_sum_class_equipment_stat_bonus(s32 table_mode, s32 character_index, s32 stat_index);
-extern void *D_8016B070(u8 strategy);
+extern void *func_00040F70(u8 strategy);
 extern u8 class_get_item_capacity(s32 primary, s32 secondary);
 extern u16 army_org_count_soldiers_from_hp(u8 member);
 extern s32 army_org_find_member_squad(s32 member);
@@ -119,7 +119,7 @@ extern s32 strlen(const s8 *text);
 /* Draw at width 144 in mode zero or 96 otherwise, with alpha capped at 80. */
 void army_org_draw_empty_panel_overlay(s32 x, s32 y, s32 alpha, u8 mode)
 {
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     COMBAT_DRAW_PAIR(0xE3001201, 0x2000);
     COMBAT_DRAW_PAIR(0xFA000000, alpha <= 80 ? alpha | 0xFFFFFF00 : 0xFFFFFF50);
     COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
@@ -139,7 +139,7 @@ void army_org_draw_empty_panel_overlay(s32 x, s32 y, s32 alpha, u8 mode)
 
 /* Draw the lock overlay and select the following render mode from the incoming alpha. */
 void army_org_draw_locked_panel_overlay(s32 x, s32 y, s32 alpha) {
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     COMBAT_DRAW_PAIR(0xE3001201, 0x2000);
     COMBAT_DRAW_PAIR(0xFA000000, ((alpha <= 0x50) ? (alpha | 0xFFFFFF00) : 0xFFFFFF50));
     COMBAT_DRAW_PAIR(0xE200001C, 0x504240);
@@ -328,7 +328,7 @@ void army_org_draw_class_sprite_icon(u8 class_id, s32 x, s32 y)
     } else {
         class_get_leadership(class_id, class_id);
         /* Table bit 0x80 selects the alternate bank of 16 by 24 images. */
-        if (D_8018ECE4[class_id][0] & 0x80) {
+        if (g_class_sprite_table[class_id].flags & 0x80) {
             bank = SPRITE_IMAGES->alternate;
         } else {
             bank = SPRITE_IMAGES->small;
@@ -420,7 +420,7 @@ void army_org_draw_member_equipment(s32 x, s32 y, s32 member, s32 alpha)
     assets = ARMY_ORG_PANEL_ASSETS;
     character = lookup_character(player);
     cmd->first = 0xDE000000;
-    cmd->second = (u32)D_801EE868;
+    cmd->second = (u32)D_801EE7E8.squad;
     g_display_list_cursor = cmd + 1;
     army_org_load_4bit_panel_texture(assets->palette + 0x3E0, assets->image + 0x34C8, 16, 16, 2);
     army_org_draw_panel_icon(x + 90, y + 6, 0x13);
@@ -628,7 +628,7 @@ void army_org_draw_alignment_gauge(s32 x, s32 y, u8 value) {
 /* Draw the base alone for zero. Other indices start at 1 on a three column sheet. */
 void army_org_draw_movement_type_icon(u8 index, s32 x, s32 y) {
     s32 frame = index - 1;
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x80, ARMY_ORG_PANEL_ASSETS->image + 0x5D0, 0x10, 0xC, 2);
     army_org_draw_panel_icon(x, y, 0x4F);
     if (index == 0) {
@@ -749,7 +749,7 @@ void army_org_draw_squad_item_icons(u16 squad_index, s32 x, s32 y)
     s32 column_x, offset;
     s32 count;
 
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0,
                   ARMY_ORG_PANEL_ASSETS->image + 0x34C8, 16, 16, 2);
     /*
@@ -987,7 +987,7 @@ void army_org_draw_squad_summary(u8 index, s32 x, s32 y, s32 alpha)
          */
         army_org_draw_movement_type_icon(squad->field_1D, x + 237, y + 20);
     }
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x420,
                   ARMY_ORG_PANEL_ASSETS->image + 0x39C8, 64, 16, 2);
     {
@@ -1018,7 +1018,7 @@ void army_org_draw_squad_summary(u8 index, s32 x, s32 y, s32 alpha)
     }
     if (squad_index != ARMY_ORG_EMPTY_SLOT) {
         army_org_draw_squad_item_icons(squad_index, x + 162, y + 1);
-        func_0004ef34(D_8016B070(squad->field_1E), x + 96, y + 2);
+        func_0004ef34(func_00040F70(squad->field_1E), x + 96, y + 2);
         /*
          * The leader byte selects a formation cell. Its contents index the player
          * table. Unpacking obtains this cell from the first saved member position.
@@ -1117,7 +1117,7 @@ static inline void draw_element(s32 x, s32 y, s32 element)
     CombatDrawCommand *cmd = g_display_list_cursor;
     ArmyOrgPanelAssets *assets = ARMY_ORG_PANEL_ASSETS;
     cmd->first = 0xDE000000;
-    cmd->second = (u32)D_801EE868;
+    cmd->second = (u32)D_801EE7E8.squad;
     g_display_list_cursor = cmd + 1;
     army_org_load_4bit_panel_texture(assets->palette + ((element << 5) + 0x1E0),
                   assets->image + ((element << 7) + 0x1868), 16, 80, 2);
@@ -1353,11 +1353,10 @@ void army_org_draw_sort_criterion_row(PanelBorderAssets *assets, PanelMenuSelect
     func_00050614();
 }
 
-#define FIELD COMBAT_DRAW_FIELD
 #define WORDS_PER_LINE(w) (1 > (w) / 8 ? 1 : (w) / 8)
 #define LOAD_COUNT(w, h) ((((w) * (h) + 1) >> 1) - 1)
 #define DXT(w) ((2048 + WORDS_PER_LINE(w) - 1) / WORDS_PER_LINE(w))
-#define RECT_FIRST(x, y) ((0xE4000000 | FIELD((x) * 4, 12, 12)) | FIELD((y) * 4, 0, 12))
+#define RECT_FIRST(x, y) ((0xE4000000 | COMBAT_DRAW_FIELD((x) * 4, 12, 12)) | COMBAT_DRAW_FIELD((y) * 4, 0, 12))
 
 /* Draw a nonzero frame index in strips of at most 2048 image bytes. */
 void army_org_draw_sprite_frame_strips(s32 x, s32 y, u8 index)
@@ -1379,20 +1378,22 @@ void army_org_draw_sprite_frame_strips(s32 x, s32 y, u8 index)
                 CombatDrawCommand *command = g_display_list_cursor;
                 u32 address;
                 command->first = 0xFD500000;
-                address = *(u32 *)(g_army_org_workspace + 0x64) + image_offset + width * row;
+                address = SPRITE_IMAGES->frame_bank + image_offset + width * row;
                 g_display_list_cursor = command + 1;
                 command->second = address;
             }
             COMBAT_DRAW_PAIR(0xF5500000, 0x07080200);
             COMBAT_DRAW_PAIR(0xE6000000, 0);
             COMBAT_DRAW_PAIR(0xF3000000, 0x07000000 |
-                FIELD(LOAD_COUNT(width, strip) < 2047 ? LOAD_COUNT(width, strip) : 2047, 12, 12) |
-                FIELD(DXT(width), 0, 12));
+                COMBAT_DRAW_FIELD(LOAD_COUNT(width, strip) < 2047 ? LOAD_COUNT(width, strip) : 2047, 12, 12) |
+                COMBAT_DRAW_FIELD(DXT(width), 0, 12));
             COMBAT_DRAW_PAIR(0xE7000000, 0);
-            COMBAT_DRAW_PAIR(0xF5480000 | FIELD((width + 7) >> 3, 9, 9), 0x00080200);
-            COMBAT_DRAW_PAIR(0xF2000000, FIELD((width - 1) * 4, 12, 12) | FIELD((strip - 1) * 4, 0, 12));
+            COMBAT_DRAW_PAIR(0xF5480000 | COMBAT_DRAW_FIELD((width + 7) >> 3, 9, 9), 0x00080200);
+            COMBAT_DRAW_PAIR(0xF2000000,
+                COMBAT_DRAW_FIELD((width - 1) * 4, 12, 12) | COMBAT_DRAW_FIELD((strip - 1) * 4, 0, 12));
             COMBAT_DRAW_PAIR(0xE7000000, 0);
-            COMBAT_DRAW_PAIR(RECT_FIRST(x + width, y + row + strip), FIELD(x * 4, 12, 12) | FIELD((y + row) * 4, 0, 12));
+            COMBAT_DRAW_PAIR(RECT_FIRST(x + width, y + row + strip),
+                COMBAT_DRAW_FIELD(x * 4, 12, 12) | COMBAT_DRAW_FIELD((y + row) * 4, 0, 12));
             COMBAT_DRAW_PAIR(0xE1000000, 0);
             COMBAT_DRAW_PAIR(0xF1000000, 0x04000400);
             COMBAT_DRAW_PAIR(0xE7000000, 0);

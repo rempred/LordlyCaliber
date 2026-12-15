@@ -14,7 +14,7 @@
     "battle_write_back_and_query_result_flags": "0x801df224",
     "battle_evaluate_playback_length": "0x801df2ac",
     "battle_actor_matches_result_selector": "0x801f67d4",
-    "func_0002CBCC": "0x8009c7cc",
+    "rand": "0x8009c7cc",
     "func_0022B06C": "0x801e7d9c",
     "g_battle_scene_context": "0x801ce8bc"
   }

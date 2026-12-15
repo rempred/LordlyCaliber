@@ -124,7 +124,7 @@
       "id": "accepted-squad-scheduler", "priority": 2,
       "behavior": "Squad scheduling and order progression",
       "symbols": ["func_00108AA0", "func_00108C1C", "func_001094BC", "func_00109A48", "func_00109C04", "func_00109C3C", "func_0010A128", "func_0010A718", "func_0010ADB8"],
-      "editorFiles": ["game/accepted/library/src/lib/func_00108AA0_group.c", "engine/scenario_routes.cpp", "engine/route_preview.cpp"],
+      "editorFiles": ["game/accepted/library/src/lib/stage_map_cursor_hits_contacts_and_event_checks.c", "engine/scenario_routes.cpp", "engine/route_preview.cpp"],
       "editorUse": "imported",
       "benefit": "The complete nine-function producer can be used to audit live order progression beyond the editor's planned waypoint route.",
       "preserve": "Keep the complete coupled producer and its scenario-state dependencies. Planned routes do not simulate the live scheduler, pursuit or evasion."
@@ -133,7 +133,7 @@
       "id": "accepted-terrain-policy", "priority": 2,
       "behavior": "Scenario-dependent terrain policy helpers",
       "symbols": ["func_0013A558", "func_0013AA40", "func_0013B350"],
-      "editorFiles": ["game/accepted/library/src/lib/q1_terrain_policy.c", "game/scenarios/capacity/squad_supply_end.c", "engine/route_preview.cpp"],
+      "editorFiles": ["game/accepted/library/src/lib/stage_map_tile_pair_queries.c", "game/scenarios/capacity/squad_supply_end.c", "engine/route_preview.cpp"],
       "editorUse": "imported",
       "benefit": "The supply-destination selector calls these flag-dependent helpers. Their accepted source makes those conditions inspectable; the general route preview still uses its existing pathfinder.",
       "preserve": "Keep all three bodies, byte arguments and both output bytes. Some field meanings remain unknown. Do not treat their output bytes as movement costs or rename queried flags without evidence."
@@ -562,7 +562,7 @@
         "func_0012FB64"
       ],
       "editorFiles": [
-        "game/accepted/library/src/lib/squad_pursuit_producer.c",
+        "game/accepted/library/src/lib/stage_map_squad_routes_and_pursuit.c",
         "engine/scenario_routes.cpp"
       ],
       "editorUse": "imported",

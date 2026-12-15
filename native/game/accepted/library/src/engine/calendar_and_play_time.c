@@ -25,14 +25,14 @@ typedef struct {
 typedef unsigned long long u64;
 
 extern u8 D_80187010[], D_80187000[];
-extern u8 D_80186FFF[];
+extern u8 D_80186FFF;
 extern Clock420 g_stage_clock_hour;
 extern Date420 g_calendar_date;
 extern u8 D_80196A34;
 
-u8 D_801936AD;
-u8 D_80196A35;
-u8 D_80196A36;
+extern u8 D_801936AD;
+extern u8 D_80196A35;
+extern u8 D_80196A36;
 
 extern u8 D_80196A28[];
 extern u8 D_80196A32;
@@ -54,7 +54,7 @@ void bzero(void *p, s32 n);
 void *func_0002CD70(void *destination, int value, unsigned int count);
 void event_flag_set(int flag, int value);
 void func_00025120(u64 ticks);
-u64 osGetTime(void);
+u64 func_00025090(void);
 
 static void calendar_reset_play_time(void *p);
 
@@ -194,7 +194,7 @@ s32 calendar_increment_day(Date420 *date)
         leap = 1;
     }
     /* D_80186FFF is one byte before the game table, so month 1 reads entry 0. */
-    if (++date->day > leap + D_80186FFF[date->month]) {
+    if (++date->day > leap + (&D_80186FFF)[date->month]) {
         date->day = 1;
         if (++date->month >= 16) {
             date->month = 1;
@@ -230,7 +230,7 @@ s32 calendar_decrement_day(Date420 *date)
             date->month = 15;
             date->year--;
         }
-        date->day = D_80186FFF[date->month] + leap;
+        date->day = (&D_80186FFF)[date->month] + leap;
     }
     return 0;
 }
@@ -343,7 +343,7 @@ void calendar_read_play_time(Clock420 *clock)
      * Integer division drops the partial second before splitting the time into
      * fields.
      */
-    u64 elapsed = osGetTime() / 46875000;
+    u64 elapsed = func_00025090() / 46875000;
     clock->seconds = elapsed % 60;
     clock->minutes = elapsed / 60 % 60;
     elapsed /= 3600;

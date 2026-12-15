@@ -29,9 +29,9 @@ You can trace functions, read C/ASM sources, search literal struct offsets, and 
 
 ### Extracting the US Rev 0 catalog
 
-Run `LordlyCaliber-cli --rom game.v64 --extract-sources "OB64 Sources"` with a new destination folder. Select a different library with `--library PATH` or `Client(cli, rom, library=path).extract_sources(destination)`. Extraction checks the selected library's indexes and authenticates **1,208 source and header files**. A missing or changed input fails extraction. The catalog covers **4,795 targets** from **872 producers**. These include 848 KMC producers and 24 IDO producers excluded from named patching. IDO code is still indexed and authenticated.
+Run `LordlyCaliber-cli --rom game.v64 --extract-sources "OB64 Sources"` with a new destination folder. Select a different library with `--library PATH` or `Client(cli, rom, library=path).extract_sources(destination)`. Extraction checks the selected library's indexes and authenticates **1,241 source and header files**. A missing or changed input fails extraction. The catalog covers **4,792 targets** from **868 producers**. These include 844 KMC producers and 24 IDO producers excluded from named patching. IDO code is still indexed and authenticated.
 
-Use `source-workspace.json` to check the library revision, normalized ROM digest, 872 matching C units, 336 included files and the changed part count. `matching-c.tsv` identifies the specific member for each placed part. Use `regions.tsv`, `callees.tsv`, `assets.tsv` and the annotated assembly under `asm/original/rev0` to trace those parts back to the ROM.
+Use `source-workspace.json` to check the library revision, normalized ROM digest, 868 matching C units, 373 included files and the changed part count. `matching-c.tsv` identifies the specific member for each placed part. Use `regions.tsv`, `callees.tsv`, `assets.tsv` and the annotated assembly under `asm/original/rev0` to trace those parts back to the ROM.
 
 ---
 

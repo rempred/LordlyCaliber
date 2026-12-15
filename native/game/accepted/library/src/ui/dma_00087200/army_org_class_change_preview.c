@@ -38,17 +38,19 @@ typedef struct ClassChangeMenu {
     u16 class_count;
     u16 equipment_slots[4];
     u8 reserved_1C06[0x1C0E - 0x1C06];
-    u16 class_list[1];
+    u16 class_list[(0x1DEC - 0x1C0E) / sizeof(u16)];
+    u8 reserved_1DEC[0x1ED0 - 0x1DEC];
+    CombatDrawVertex *radial_vertices;
 } ClassChangeMenu;
 
 u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 extern int __builtin_abs(int);
+extern const u8 D_801EF3B8[];
 s32 army_org_get_class_change_family(s32);
 void army_org_build_class_change_list(void);
 void army_org_count_class_change_availability(void);
 void army_org_prepare_member_sprite_preview(u16);
 
-#define RADIAL_VERTICES (*(CombatDrawVertex **)(g_army_org_workspace + 0x1ED0))
 #define CLASS_CHANGE_MENU ((ClassChangeMenu *)g_army_org_workspace)
 
 /* === Chart geometry === */
@@ -72,12 +74,18 @@ static inline s32 higher_stat(s32 value, s32 base)
     return value < base ? base : value;
 }
 
+/* KMC keeps the chart loop's byte stride when both coordinates use this offset. */
+static inline CombatDrawVertex *axis_vertices(s32 offset)
+{
+    return (CombatDrawVertex *)(offset + (u32)CLASS_CHANGE_MENU->radial_vertices);
+}
+
 /* Write one corner relative to the center, truncating each coordinate before narrowing. */
 static inline void plot_corner(s32 offset, s32 corner, CombatDrawVertex *vertices,
                                float angle, float radius, float center_y, float center_x)
 {
     vertices[corner].x = (s16)(s32)(center_x - func_00020bf0(angle) * radius);
-    vertices = (CombatDrawVertex *)(offset + (u32)RADIAL_VERTICES);
+    vertices = axis_vertices(offset);
     vertices[corner].y = (s16)(s32)(sinf(angle) * radius + center_y);
 }
 
@@ -155,7 +163,7 @@ void army_org_build_class_requirement_chart(s32 class_index)
         /* Six 60 degree steps start at 90 degrees around (100, 69). */
         degrees = (float)(s32)axis * 60.0f + 90.0f;
         base_angle = (float)((double)(degrees / 180.0f) * 3.141592);
-        plot_corner(vertex_offset, 1, (CombatDrawVertex *)(vertex_offset + (u32)RADIAL_VERTICES),
+        plot_corner(vertex_offset, 1, axis_vertices(vertex_offset),
                     base_angle, outer_radius, center_y, center_x);
 
         /* The current class pair picks the scale, even while inspecting another class. */
@@ -186,9 +194,9 @@ void army_org_build_class_requirement_chart(s32 class_index)
          * Vertices 1 through 6 trace the outer edge. The next two rings start at
          * 8 and 15 and scale the clipped fractions by 24.0 and 24.5 respectively.
          */
-        plot_corner(vertex_offset, 8, (CombatDrawVertex *)(vertex_offset + (u32)RADIAL_VERTICES),
+        plot_corner(vertex_offset, 8, axis_vertices(vertex_offset),
                     angle, base_radius, center_y, center_x);
-        plot_corner(vertex_offset, 15, (CombatDrawVertex *)(vertex_offset + (u32)RADIAL_VERTICES),
+        plot_corner(vertex_offset, 15, axis_vertices(vertex_offset),
                     angle, scaled_radius, center_y, center_x);
 
         /*
@@ -227,8 +235,8 @@ void army_org_build_class_requirement_chart(s32 class_index)
             s32 prev = axis ? ((s32)axis - 1) % 6 : 5;
 
             if (stats.base[next] == stats.preview[next] && stats.base[prev] == stats.preview[prev]) {
-                RADIAL_VERTICES[axis + 15].x = 100;
-                RADIAL_VERTICES[axis + 15].y = 69;
+                CLASS_CHANGE_MENU->radial_vertices[axis + 15].x = 100;
+                CLASS_CHANGE_MENU->radial_vertices[axis + 15].y = 69;
             }
         }
     }
@@ -278,16 +286,16 @@ void func_000d0150(u8 keep_previous) {
     }
 
     /*
-     * Use the nonzero mapping at 0x801EF3B8 only when the primary row's
+     * Use the nonzero mapping in D_801EF3B8 only when the primary row's
      * related class byte (stride 0x48) matches the secondary class.
      */
     primary_class = g_player_character_records[member].record.primary_class_id;
-    mapped_class = *(u8 *)(primary_class + 0x801EF3B8);
+    mapped_class = D_801EF3B8[primary_class];
     fallback_class = g_player_character_records[member].record.secondary_class_id;
 
     if (mapped_class == 0) {
         selected_class = fallback_class;
-    } else if (*(u8 *)(primary_class * 0x48 + 0x80187C59) == fallback_class) {
+    } else if (g_class_records[primary_class].related_class_id == fallback_class) {
         selected_class = mapped_class;
     } else {
         selected_class = fallback_class;

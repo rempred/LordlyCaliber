@@ -17,10 +17,4 @@ void func_000687bc(struct NUScTask_s *task);
 s32 func_00069328(u8 *data, u8 owned, u8 mode);
 void *func_0006947c(void);
 
-/* Existing callers use these address aliases for the same overlay entries. */
-s32 func_80198360(u32 selector);
-void func_801988A8(void);
-void *func_80198B04(u32 resource);
-void D_8019951C(struct NUScTask_s *task);
-
 #endif

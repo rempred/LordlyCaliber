@@ -10,7 +10,7 @@ typedef struct {
     u8 pixels[0];
 } OverlayTexture;
 
-extern const s32 D_8019E1B0[];
+extern s32 D_8019E1B0[];
 void func_000E5170(u8 size, u8 *pixels, s32 format, u32 width, u32 height,
                    u8 mask_s, u8 mask_t, s32 wrap_s, s32 wrap_t);
 void func_000E5780(u8 *image);

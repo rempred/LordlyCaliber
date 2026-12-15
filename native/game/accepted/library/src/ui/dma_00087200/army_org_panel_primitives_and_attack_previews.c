@@ -35,8 +35,64 @@ typedef struct {
     s32 preview_power[4];
 } AttackPanel;
 
-extern TileMode D_801EECD8[];
-extern Pal87 D_801EF8A8;
+/* Unqualified views in the draw routines preserve KMC load scheduling. */
+const Icon151 D_801EE888[] = {
+    { 15, 7, 25, 27 }, { 14, 7, 20, 8 }, { 17, 7, 7, 27 },
+    { 18, 8, 35, 8 }, { 18, 7, 0, 36 }, { 33, 8, 30, 38 },
+    { 30, 10, 0, 54 }, { 7, 7, 7, 8 }, { 29, 10, 0, 44 },
+    { 19, 15, 0, 0 }, { 7, 7, 31, 48 }, { 7, 7, 39, 48 },
+    { 7, 7, 47, 48 }, { 10, 16, 0, 0 }, { 22, 48, 0, 0 },
+    { 23, 50, 0, 0 }, { 21, 8, 0, 0 }, { 21, 8, 0, 8 },
+    { 31, 39, 0, 0 }, { 15, 15, 0, 0 }, { 9, 10, 0, 0 },
+    { 12, 10, 16, 0 }, { 18, 15, 0, 0 }, { 20, 15, 19, 0 },
+    { 15, 15, 48, 0 }, { 7, 8, 73, 0 }, { 23, 8, 25, 0 },
+    { 16, 16, 0, 0 }, { 40, 48, 0, 0 }, { 48, 46, 0, 0 },
+    { 22, 8, 0, 0 }, { 33, 8, 0, 8 }, { 32, 8, 0, 8 },
+    { 16, 16, 0, 0 }, { 31, 8, 0, 0 }, { 31, 8, 0, 16 },
+    { 30, 8, 0, 16 }, { 12, 16, 17, 0 }, { 12, 16, 3, 0 },
+    { 3, 8, 19, 0 }, { 16, 8, 32, 8 }, { 14, 8, 34, 0 },
+    { 18, 8, 0, 24 }, { 17, 8, 0, 24 }, { 27, 8, 0, 0 },
+    { 27, 8, 0, 0 }, { 45, 8, 0, 8 }, { 19, 8, 0, 8 },
+    { 7, 8, 21, 8 }, { 34, 8, 0, 16 }, { 18, 8, 28, 0 },
+    { 32, 8, 0, 32 }, { 28, 8, 0, 40 }, { 34, 8, 0, 24 },
+    { 38, 8, 0, 48 }, { 24, 8, 0, 0 }, { 27, 7, 0, 56 },
+    { 6, 3, 38, 13 }, { 37, 8, 0, 9 }, { 4, 4, 0, 0 },
+    { 4, 4, 4, 0 }, { 16, 16, 16, 0 }, { 16, 16, 0, 0 },
+    { 11, 11, 0, 0 }, { 11, 7, 53, 57 }, { 21, 7, 32, 57 },
+    { 7, 8, 20, 36 }, { 7, 8, 55, 49 }, { 6, 6, 54, 9 },
+    { 15, 17, 0, 14 }, { 16, 12, 16, 0 }, { 42, 8, 0, 16 },
+    { 62, 16, 0, 0 }, { 47, 16, 0, 0 }, { 48, 16, 0, 0 },
+    { 30, 8, 0, 8 }, { 6, 6, 14, 8 }, { 8, 8, 0, 0 },
+    { 25, 8, 0, 24 }, { 9, 12, 0, 0 }, { 17, 8, 0, 8 },
+    { 7, 7, 0, 0 }, { 7, 7, 8, 0 }, { 21, 8, 27, 24 },
+    { 15, 15, 0, 0 }, { 32, 32, 0, 0 }, { 99, 5, 15, 0 },
+    { 88, 8, 0, 0 }, { 64, 13, 0, 0 }, { 18, 22, 0, 0 },
+    { 20, 7, 0, 0 }, { 16, 7, 0, 0 }, { 16, 7, 0, 8 },
+    { 16, 7, 0, 16 }, { 16, 7, 0, 24 }, { 16, 7, 0, 32 },
+    { 16, 7, 0, 40 }, { 16, 7, 0, 48 }, { 4, 4, 4, 61 },
+    { 4, 4, 12, 61 }, { 1, 2, 0, 61 }, { 16, 9, 0, 0 },
+    { 16, 24, 0, 0 }, { 16, 24, 16, 0 }, { 32, 21, 0, 24 },
+    { 8, 4, 0, 0 }, { 1, 4, 0, 4 }, { 8, 4, 0, 4 },
+    { 3, 3, 12, 0 }, { 5, 3, 0, 56 }, { 41, 8, 0, 24 },
+    { 56, 8, 0, 16 }, { 26, 8, 0, 0 }, { 54, 8, 0, 0 },
+    { 37, 8, 0, 8 }, { 16, 16, 0, 0 }, { 20, 16, 16, 0 },
+    { 16, 16, 0, 0 }, { 16, 16, 16, 0 }, { 26, 27, 0, 0 },
+    { 6, 27, 27, 0 }, { 60, 27, 0, 0 }, { 11, 3, 18, 0 },
+    { 16, 8, 0, 0 }, { 14, 8, 16, 0 }, { 28, 8, 0, 8 },
+    { 25, 8, 0, 16 }, { 22, 8, 0, 24 }, { 22, 8, 0, 32 },
+    { 2, 7, 25, 24 }, { 36, 32, 13, 0 }, { 28, 28, 2, 0 },
+    { 16, 24, 0, 0 }, { 9, 11, 0, 0 }, { 9, 11, 8, 0 },
+    { 9, 11, 16, 0 }, { 9, 11, 24, 0 }, { 112, 13, 0, 0 },
+};
+static const TileMode D_801EECD8[] = {
+    { 0, 0, 6, 6 }, { 2, 2, 0, 0 }, { 0, 0, 0, 0 },
+    { 1, 1, 5, 5 }, { 2, 0, 4, 4 }, { 0, 0, 4, 4 },
+    { 2, 0, 4, 0 }, { 2, 2, 4, 3 }, { 0, 0, 6, 3 },
+    { 1, 1, 0, 0 }, { 0, 0, 5, 0 }, { 0, 2, 0, 3 },
+    { 0, 0, 4, 0 },
+};
+
+extern const Pal87 D_801EF8A8;
 extern u8 D_060000C0[];
 extern u8 D_06000100[];
 extern u8 D_06000120[];
@@ -58,20 +114,20 @@ static void func_0008a3e0(s32 x, s32 y, u8 *modes, s32 alpha);
 /* Draw the indexed icon at its table dimensions and texture coordinates. */
 void army_org_draw_panel_icon(s32 x, s32 y, s32 index)
 {
-    Icon151 *icon = &D_801EE888[(u16)index];
+    Icon151 *icon = &((Icon151 *)D_801EE888)[(u16)index];
     PANEL_RECT(x, y, x + icon->w, y + icon->h, icon->s, icon->t);
 }
 
 /* Draw up to the supplied right edge and append a pipe sync. */
 void army_org_draw_panel_icon_to_right_and_sync(s32 x, s32 y, s32 right, s32 index) {
-    Icon151 *icon = &D_801EE888[(u16)index];
+    Icon151 *icon = &((Icon151 *)D_801EE888)[(u16)index];
     PANEL_RECT(x, y, right, y + icon->h, icon->s, icon->t);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
 }
 
 /* Use the icon height and texture origin with a caller supplied right edge. */
 void army_org_draw_panel_icon_to_right(s32 x, s32 y, s32 right, s32 index) {
-    Icon151 *icon = &D_801EE888[(u16)index];
+    Icon151 *icon = &((Icon151 *)D_801EE888)[(u16)index];
     PANEL_RECT(x, y, right, y + icon->h, icon->s, icon->t);
 }
 
@@ -100,11 +156,9 @@ void army_org_draw_scaled_strip_row_1(s32 x0, s32 y0, s32 x1, s32 y1) {
     DRAW_STRIP(x0, y0, x1, y1, 1);
 }
 
-#define FIELD COMBAT_DRAW_FIELD
-
-#define FLAGS(tile, mode) (FIELD(tile, 24, 3) | FIELD((mode)->cmt, 18, 2) | \
-                           FIELD((mode)->mask_t, 14, 4) | FIELD((mode)->cms, 8, 2) | \
-                           FIELD((mode)->mask_s, 4, 4))
+#define FLAGS(tile, mode) (COMBAT_DRAW_FIELD(tile, 24, 3) | \
+                           COMBAT_DRAW_FIELD((mode)->cmt, 18, 2) | COMBAT_DRAW_FIELD((mode)->mask_t, 14, 4) | \
+                           COMBAT_DRAW_FIELD((mode)->cms, 8, 2) | COMBAT_DRAW_FIELD((mode)->mask_s, 4, 4))
 #define MAX_ONE(v) ((v) < 1 ? 1 : (v))
 #define LOAD_COUNT(w, h) ((((w) * (h) + 3) >> 2) - 1)
 #define DXT(w) ((2048 + MAX_ONE((w) / 16) - 1) / MAX_ONE((w) / 16))
@@ -112,7 +166,7 @@ void army_org_draw_scaled_strip_row_1(s32 x0, s32 y0, s32 x1, s32 y1) {
 /* Load a 4 bit image and palette with the indexed tile masks and addressing modes. */
 void army_org_load_4bit_panel_texture(void *palette, void *image, u16 width, u16 height, u16 index)
 {
-    TileMode *mode = &D_801EECD8[index];
+    TileMode *mode = &((TileMode *)D_801EECD8)[index];
     COMBAT_DRAW_PAIR(0xFD100000, (u32)palette);
     COMBAT_DRAW_PAIR(0xE8000000, 0);
     COMBAT_DRAW_PAIR(0xF5000100, 0x07000000);
@@ -123,11 +177,12 @@ void army_org_load_4bit_panel_texture(void *palette, void *image, u16 width, u16
     COMBAT_DRAW_PAIR(0xF5500000, FLAGS(7, mode));
     COMBAT_DRAW_PAIR(0xE6000000, 0);
     COMBAT_DRAW_PAIR(0xF3000000, 0x07000000 |
-        FIELD(LOAD_COUNT(width, height) < 2047 ? LOAD_COUNT(width, height) : 2047, 12, 12) |
-        FIELD(DXT(width), 0, 12));
+        COMBAT_DRAW_FIELD(LOAD_COUNT(width, height) < 2047 ? LOAD_COUNT(width, height) : 2047, 12, 12) |
+        COMBAT_DRAW_FIELD(DXT(width), 0, 12));
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    COMBAT_DRAW_PAIR(0xF5400000 | FIELD(((width >> 1) + 7) >> 3, 9, 9), FLAGS(0, mode));
-    COMBAT_DRAW_PAIR(0xF2000000, FIELD((width - 1) * 4, 12, 12) | FIELD((height - 1) * 4, 0, 12));
+    COMBAT_DRAW_PAIR(0xF5400000 | COMBAT_DRAW_FIELD(((width >> 1) + 7) >> 3, 9, 9), FLAGS(0, mode));
+    COMBAT_DRAW_PAIR(0xF2000000,
+        COMBAT_DRAW_FIELD((width - 1) * 4, 12, 12) | COMBAT_DRAW_FIELD((height - 1) * 4, 0, 12));
 }
 
 #define LOAD_COUNT_8(w, h) ((((w) * (h) + 1) >> 1) - 1)
@@ -145,11 +200,12 @@ void army_org_load_8bit_panel_texture(void *palette, void *image, u16 width, u16
     COMBAT_DRAW_PAIR(0xF5500000, 0x07080200);
     COMBAT_DRAW_PAIR(0xE6000000, 0);
     COMBAT_DRAW_PAIR(0xF3000000, 0x07000000 |
-        FIELD(LOAD_COUNT_8(width, height) < 2047 ? LOAD_COUNT_8(width, height) : 2047, 12, 12) |
-        FIELD(DXT_8(width), 0, 12));
+        COMBAT_DRAW_FIELD(LOAD_COUNT_8(width, height) < 2047 ? LOAD_COUNT_8(width, height) : 2047, 12, 12) |
+        COMBAT_DRAW_FIELD(DXT_8(width), 0, 12));
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    COMBAT_DRAW_PAIR(0xF5480000 | FIELD((width + 7) >> 3, 9, 9), 0x00080200);
-    COMBAT_DRAW_PAIR(0xF2000000, FIELD((width - 1) * 4, 12, 12) | FIELD((height - 1) * 4, 0, 12));
+    COMBAT_DRAW_PAIR(0xF5480000 | COMBAT_DRAW_FIELD((width + 7) >> 3, 9, 9), 0x00080200);
+    COMBAT_DRAW_PAIR(0xF2000000,
+        COMBAT_DRAW_FIELD((width - 1) * 4, 12, 12) | COMBAT_DRAW_FIELD((height - 1) * 4, 0, 12));
 }
 
 /* Use workspace intensity for indices 0 to 2, then the 0x5E6 override or table RGBA. */

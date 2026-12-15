@@ -29,18 +29,18 @@ extern u8 D_802115A0[], D_80212318[], D_80211DD0[];
 
 extern u8 func_0019B21C(u8 category);
 extern void func_0019AF78(s32 x, s32 y, s32 item, u32 slot);
-extern void func_8017C4B4(int);
-extern void func_80201384(s32 a, s32 b, s32 c, s32 d);
-extern void func_80200F70(void *a, void *b, s32 width, s32 height, s32 mode);
-extern void func_80200DD0(s32 x, s32 y, s32 size);
-extern void func_802012D8(void *data);
-extern void func_8020122C(void *data);
-extern void func_80204050(s32 value);
-extern void func_8017A704(void);
-extern void func_8017A714(void);
-extern signed char *func_8016F5B0(s32 item);
-extern void func_80179034(void *text, s32 x, s32 y);
-extern void func_801818A0(s32 x, s32 y);
+extern void func_000523b4(int);
+extern void stage_map_set_scissor(s32 a, s32 b, s32 c, s32 d);
+extern void stage_map_load_icon_texture(void *a, void *b, s32 width, s32 height, s32 mode);
+extern void stage_map_draw_icon(s32 x, s32 y, s32 size);
+extern void stage_map_load_palette_16(void *data);
+extern void stage_map_load_palette_256(void *data);
+extern void stage_map_set_draw_alpha(s32 value);
+extern void func_00050604(void);
+extern void func_00050614(void);
+extern signed char *equipment_get_name(s32 item);
+extern void func_0004ef34(void *text, s32 x, s32 y);
+extern void panel_draw_selection_cursor(s32 x, s32 y);
 
 #define W32(off) (*(s32 *)(window + (off)))
 #define W16(off) (*(u16 *)(window + (off)))
@@ -91,9 +91,9 @@ void func_001989C4(Panel *panel, s32 slot)
         g_display_list_cursor = (u32 *)(g + 1);
     }
     if (setup_mode != 3) {
-        func_8017C4B4(VISIBLE());
+        func_000523b4(VISIBLE());
     } else {
-        func_80201384(W32(0x7C), W32(0x80), W32(0x84), W32(0x88));
+        stage_map_set_scissor(W32(0x7C), W32(0x80), W32(0x84), W32(0x88));
     }
 
     row_count = ROW_BYTE(ROW(), 5);
@@ -125,10 +125,10 @@ void func_001989C4(Panel *panel, s32 slot)
             continue;
         }
         COMMAND(0xDE000000, D_80213648);
-        func_80200F70(D_80210AA8, D_80210A20, 16, 16, 2);
-        func_80200DD0(x + 4, y + 21, 19);
+        stage_map_load_icon_texture(D_80210AA8, D_80210A20, 16, 16, 2);
+        stage_map_draw_icon(x + 4, y + 21, 19);
         COMMAND(0xDE000000, D_80213648);
-        func_802012D8(D_80210258);
+        stage_map_load_palette_16(D_80210258);
         {
             /* Capture the head before materializing the consumed sync word.
              * The explicit row consumers retain the neighboring local lifetimes. */
@@ -142,22 +142,22 @@ void func_001989C4(Panel *panel, s32 slot)
         field00_word = ROW()->field00;
         field00_word = (s16)field00_word;
         if (field00_word == item_index && D_80219D24 >= 3) {
-            func_8020E7F4(W32(0x2C), W32(0x34), y + 20, y + 36, D_80219D26);
+            stage_map_draw_selection_highlight(W32(0x2C), W32(0x34), y + 20, y + 36, D_80219D26);
             if (W16(0x28) != 3) {
-                func_80204050(VISIBLE());
+                stage_map_set_draw_alpha(VISIBLE());
             }
-            func_8017A704();
-            func_802012D8(D_80211530);
+            func_00050604();
+            stage_map_load_palette_16(D_80211530);
         }
         if (D_8021A121 == D_8021A122) {
             item = (u16)D_8021A0D8[item_index];
-            text = func_8016F4E0(item);
+            text = item_get_name(item);
         } else {
             item = (u16)D_8021A010[item_index + func_0019B21C(D_8021A121)];
-            text = func_8016F5B0(item);
+            text = equipment_get_name(item);
         }
-        func_80179034(text, x + 20, y + 21);
-        func_8017A714();
+        func_0004ef34(text, x + 20, y + 21);
+        func_00050614();
         item &= 0xFFFF;
         if (item != 0) {
             COMMAND(0xE3001001, 0x8000);
@@ -177,14 +177,14 @@ void func_001989C4(Panel *panel, s32 slot)
                     offset = 7 - blink;
                 }
             }
-            func_80201384(W32(0x2C) - 16, W32(0x80), W32(0x34), W32(0x88));
-            func_801818A0(x + offset - 12, vertical + y_base + 23);
+            stage_map_set_scissor(W32(0x2C) - 16, W32(0x80), W32(0x34), W32(0x88));
+            panel_draw_selection_cursor(x + offset - 12, vertical + y_base + 23);
         }
     }
 
     }
     COMMAND(0xDE000000, D_80213648);
-    func_80200F70(D_80211558, D_8021A128, 80, 17, 2);
+    stage_map_load_icon_texture(D_80211558, D_8021A128, 80, 17, 2);
     {
     s32 price_y;
     u16 *consumable_ids;
@@ -207,9 +207,9 @@ void func_001989C4(Panel *panel, s32 slot)
             continue;
         }
         if ((((s16)price_info->field00) == item_index || ((s16)price_info->field08) == item_index) && D_80219D24 >= 3) {
-            func_802012D8(D_80211578);
+            stage_map_load_palette_16(D_80211578);
         } else {
-            func_802012D8(D_80211558);
+            stage_map_load_palette_16(D_80211558);
         }
         if (D_8021A121 == D_8021A122) {
             item = consumable_ids[item_index];
@@ -222,14 +222,14 @@ void func_001989C4(Panel *panel, s32 slot)
                 value = g_equipment_table[item].price;
             }
         }
-        func_8020E0F0(x + 111, price_y + 25, value, -5);
+        stage_map_draw_magnitude_digits(x + 111, price_y + 25, value, -5);
     }
 
     }
     }
     x = W32(0x2C);
     COMMAND(0xDE000000, D_80213648);
-    func_8020122C(D_80211BC8);
+    stage_map_load_palette_256(D_80211BC8);
     row = 0;
     {
         u32 load_block = 0x0730F093;
@@ -324,7 +324,7 @@ void func_001989C4(Panel *panel, s32 slot)
         }
     }
     COMMAND(0xFA000000, 0xFFFFFF00 | ALPHA());
-    func_80201384(W32(0x2C), W32(0x30) - 8, W32(0x34) + 8, W32(0x38));
+    stage_map_set_scissor(W32(0x2C), W32(0x30) - 8, W32(0x34) + 8, W32(0x38));
     {
         u32 mode_word = 0xE3001201;
         ShopGfx *tail = (ShopGfx *)g_display_list_cursor;
@@ -335,10 +335,10 @@ void func_001989C4(Panel *panel, s32 slot)
         tail[1].w0 = mode_word;
         tail[1].w1 = 0;
     }
-    func_80200F70(D_80212318, D_80211DD0, 48, 56, 2);
-    func_80200DD0(x + 32, y_base - 3, 42);
-    func_80200F70(D_801F36C0 + 0x320, D_801F0B90 + 0x2828, 48, 32, 2);
-    func_80200DD0(x + 115, y_base - 3, 35);
+    stage_map_load_icon_texture(D_80212318, D_80211DD0, 48, 56, 2);
+    stage_map_draw_icon(x + 32, y_base - 3, 42);
+    stage_map_load_icon_texture(D_801F36C0 + 0x320, D_801F0B90 + 0x2828, 48, 32, 2);
+    stage_map_draw_icon(x + 115, y_base - 3, 35);
     if (D_80219D24 == 3) {
         info = ROW();
         if (((s16)info->field04) <= ((s16)info->field06)) {

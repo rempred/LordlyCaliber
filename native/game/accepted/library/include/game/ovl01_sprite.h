@@ -41,12 +41,10 @@ SpriteTable *func_000702c0(s32, s32, s32, s32, s32, u32, s32);
 SpriteTable *func_00070864(s32, s32, s32, s32, s32, u32);
 SpriteTable *func_00070890(s32, s32, s32, s32, s32, u32);
 SpriteTable *func_000708c0(s32, s32, s32, s32, s32, u32);
-void func_000708f0(SpriteTable *);
+void func_000708f0(SpriteTable *table);
 void func_00070988(SpriteTable *, s32, s32);
 u8 *func_0006e8d4(u8 *, u32);
-u8 *func_0006e9f8(u8 *, u32);
+u8 *func_0006e9f8(u8 *descriptor, u32 page);
 u8 *func_0006eb9c(u8 *, u32);
 u8 *func_0006f53c(u8 *, u32, u16 *, u8 *);
-void D_80199E00(SpriteTable *);
-u8 *D_80197F08(u8 *, u32);
 #endif

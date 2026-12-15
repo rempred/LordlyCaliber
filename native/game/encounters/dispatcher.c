@@ -1,7 +1,9 @@
 #include "game/stage_map_camera.h"
 #include "game/map_unit.h"
 extern u8 D_8018F481, D_800E7AC3;
-extern u8 D_801E7E18[];
+#include "game/stage_map_parameters.h"
+#include "game/stage_map_encounter_choices.h"
+#include "game/unit_record_lookup.h"
 extern u8 D_802305CC, D_802305CD;
 extern u16 D_802305C0;
 extern volatile s32 D_801F0E00;
@@ -10,11 +12,10 @@ extern void *D_8018F58C;
 extern s32 D_801F0DE0, D_801F0DFC, D_801F3610;
 extern u8 D_801F365D, D_801976BA, D_801968BD;
 extern u8 *g_scenario_resource_containers[];
-extern u8 D_801ED740[], D_801ED760[], D_801ED77E[];
-extern s32 func_0016C454(void);
+extern const u8 D_801ED740[];
+extern s32 stage_is_id_3f_to_42(void);
 extern s32 func_0005c110(s32);
 extern u32 func_00022e60(void);
-extern s32 func_801D935C(void *), func_801D92D0(void *);
 extern s32 map_unit_squad_has_equipment(void *, u16);
 
 extern void func_0002de50(u32 rom, void *destination, u32 size);
@@ -39,9 +40,9 @@ void func_0013C060(void)
     u8 *lookup;
     u32 row;
 
-    row = D_801E7E18[D_8018F481 * 12];
+    row = D_801E7E10[D_8018F481].encounter_index;
     if (row < 3) return;
-    if (func_0016C454() && D_8018F481 == 0x3F && D_802305CD) {
+    if (stage_is_id_3f_to_42() && D_8018F481 == 0x3F && D_802305CD) {
         MapUnit *early_unit;
         s32 early_value, early_index;
         void *early_parameter;
@@ -80,14 +81,14 @@ void func_0013C060(void)
         if ((unit->flags & (MAP_UNIT_FLAG_MOVING | MAP_UNIT_FLAG_CLASH_ALT |
                             MAP_UNIT_FLAG_ACTIVE | MAP_UNIT_FLAG_WAKEABLE)) ==
             (MAP_UNIT_FLAG_MOVING | MAP_UNIT_FLAG_ACTIVE | MAP_UNIT_FLAG_WAKEABLE) &&
-            !unit->word_78 && !func_801D935C(unit) && func_801D92D0(unit)) {
+            !unit->word_78 && !func_0012DA9C(unit) && func_0012DA10(unit)) {
             lookup = g_scenario_resource_containers[D_800E7AC3];
             weight = D_801ED740[lookup[unit->map_cell]];
             if (map_unit_squad_has_equipment(unit, 0xF2)) weight *= 2;
             if (func_00022e60() % 100 < (u32)weight) {
                 u32 pool = row - 3;
-                u32 pair = D_801ED760[lookup[unit->map_cell]] * 2 + (func_00022e60() & 1);
-                u32 value = pair < 20 ? D_801ED77E[pool * 20 + pair] : 0;
+                u32 pair = D_801ED760.kind[lookup[unit->map_cell]] * 2 + (func_00022e60() & 1);
+                u32 value = pair < 20 ? D_801ED760.choices[pool][pair] : 0;
                 if (lc_rates.select) value = lc_rates.select(value, pool, pair);
                 if (value) {
                     D_801F0E04 = value + 0x100;

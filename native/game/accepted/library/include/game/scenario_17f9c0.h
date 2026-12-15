@@ -1,6 +1,7 @@
 #ifndef OB64_GAME_SCENARIO_17F9C0_H
 #define OB64_GAME_SCENARIO_17F9C0_H
 
+#include "game/stage_map_camera_pointer.h"
 #include "common/types.h"
 #include "game/cutscene_panels.h"
 
@@ -18,7 +19,6 @@ typedef struct {
     s32 unk14;
 } Ovl17F9C0Ctx;
 
-extern Camera *D_8018F58C;
 extern Ovl17F9C0Ctx *D_8021AF00;
 extern u8 D_8021AF04;
 

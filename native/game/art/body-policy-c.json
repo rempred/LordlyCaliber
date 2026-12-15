@@ -36,8 +36,8 @@
       "size": 1124,
       "symbol": "func_00205C88",
       "ownerSymbol": "func_00205C88",
-      "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-      "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+      "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+      "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
       "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95",
       "text": [
         {
@@ -65,24 +65,29 @@
         }
       ],
       "producer": {
-        "source": "game/accepted/library/src/overlays/descriptor_10/tu_00205220.c",
+        "source": "game/accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
         "tuId": "tu_00205220",
         "compilerProfile": "kmc-o2",
         "address": 2149326224,
         "memberOffset": 2664,
         "textSection": ".ob64.tu.tu_00205220",
-        "proofSha256": "24BAB409451F8C0488DA4D6053686A6322FA0EE0E2B86D1C4DA250826AE04BDD"
+        "proofSha256": "E180E6E98A866C1FB2A5B9EF34D8A2C53B0FC0BFE3EB995C1BFE70EFEFBFAA63"
       },
       "headers": [
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -92,7 +97,7 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
         },
         {
           "name": "game/combat_pose_record.h",
@@ -107,26 +112,24 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "D_801CEF00": 2149379840,
-        "func_00001330": 2147946288,
+        "resource_alloc": 2147946288,
         "D_801D0728": 2149386024,
-        "func_00023780": 2148086656,
-        "func_000016C4": 2147947204,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
+        "bzero": 2148086656,
+        "resource_free": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "battle_art_get_body_variant": 2149310860,
         "battle_art_get_equipment_variant": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023460": 2148085856,
+        "bcopy": 2148085856,
         "func_00204A70": 2149324256,
         "func_002043E0": 2149322576,
         "func_00201E38": 2149312936,
         "func_00201E08": 2149312888,
-        "sqrtf": 2148075488,
-        "memcpy": 2148085856
+        "sqrtf": 2148075488
       }
     },
     {
@@ -136,8 +139,8 @@
       "size": 1352,
       "symbol": "func_00206340",
       "ownerSymbol": "func_00206340",
-      "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-      "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+      "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+      "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
       "sha256": "6753b83ff5572518870614acf12801a678ad7e32a1b982d237d5db606969f9ef",
       "text": [
         {
@@ -165,24 +168,29 @@
         }
       ],
       "producer": {
-        "source": "game/accepted/library/src/overlays/descriptor_10/tu_00205220.c",
+        "source": "game/accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
         "tuId": "tu_00205220",
         "compilerProfile": "kmc-o2",
         "address": 2149326224,
         "memberOffset": 4384,
         "textSection": ".ob64.tu.tu_00205220",
-        "proofSha256": "DD8430E7DA73C3A976B89948DC742C3BA47C54DB281E7B54E1CE712FF6FAD5E3"
+        "proofSha256": "39EEAF7A33914D13C669947C02FA360403DF2502123ABC1660CDDBB96BA107FF"
       },
       "headers": [
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -192,7 +200,7 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
         },
         {
           "name": "game/combat_pose_record.h",
@@ -207,26 +215,24 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "D_801CEF00": 2149379840,
-        "func_00001330": 2147946288,
+        "resource_alloc": 2147946288,
         "D_801D0728": 2149386024,
-        "func_00023780": 2148086656,
-        "func_000016C4": 2147947204,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
+        "bzero": 2148086656,
+        "resource_free": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "battle_art_get_body_variant": 2149310860,
         "battle_art_get_equipment_variant": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023460": 2148085856,
+        "bcopy": 2148085856,
         "func_00204A70": 2149324256,
         "func_002043E0": 2149322576,
         "func_00201E38": 2149312936,
         "func_00201E08": 2149312888,
-        "sqrtf": 2148075488,
-        "memcpy": 2148085856
+        "sqrtf": 2148075488
       }
     },
     {
@@ -236,8 +242,8 @@
       "size": 1048,
       "symbol": "func_00207658",
       "ownerSymbol": "func_00207658",
-      "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-      "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+      "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+      "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
       "sha256": "9ee0cd8ae020a0bd45351f069b10b8d4535ba3edfe2d389eaf02758f64dd2b95",
       "text": [
         {
@@ -265,24 +271,29 @@
         }
       ],
       "producer": {
-        "source": "game/accepted/library/src/overlays/descriptor_10/tu_00205220.c",
+        "source": "game/accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
         "tuId": "tu_00205220",
         "compilerProfile": "kmc-o2",
         "address": 2149326224,
         "memberOffset": 9272,
         "textSection": ".ob64.tu.tu_00205220",
-        "proofSha256": "7B3350FACBDE6D818714D28F2F09FEE08C4BD43A01D1F08AEFCBD9ECBDBA9AAA"
+        "proofSha256": "B754F739A1C208C0F687588D3607E50C8D62527272579099E2304CF4B5F901D7"
       },
       "headers": [
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -292,7 +303,7 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
         },
         {
           "name": "game/combat_pose_record.h",
@@ -307,26 +318,24 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "D_801CEF00": 2149379840,
-        "func_00001330": 2147946288,
+        "resource_alloc": 2147946288,
         "D_801D0728": 2149386024,
-        "func_00023780": 2148086656,
-        "func_000016C4": 2147947204,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
+        "bzero": 2148086656,
+        "resource_free": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "battle_art_get_body_variant": 2149310860,
         "battle_art_get_equipment_variant": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023460": 2148085856,
+        "bcopy": 2148085856,
         "func_00204A70": 2149324256,
         "func_002043E0": 2149322576,
         "func_00201E38": 2149312936,
         "func_00201E08": 2149312888,
-        "sqrtf": 2148075488,
-        "memcpy": 2148085856
+        "sqrtf": 2148075488
       }
     },
     {
@@ -337,7 +346,7 @@
       "symbol": "cutscene_create_roster_actor_bodies",
       "ownerSymbol": "func_002AB810",
       "source": "accepted/library/src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
-      "sourceSha256": "2d7eb1c12bf801ed3dc9df767c10bda345038e2431ee1ca6017bb132b3ce4ae6",
+      "sourceSha256": "8a5bc57933385ec8936782eeee9bd0158857ca09c42ef78077a5a5d79c0d9524",
       "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31",
       "text": [
         {
@@ -359,9 +368,19 @@
         "address": 2149819248,
         "memberOffset": 7488,
         "textSection": ".ob64.tu.tu_002a9ad0",
-        "proofSha256": "5AE6A3B347533271AF76A181AFC2F283B81C9C076C668DAFF438CE474B4FEC5C"
+        "proofSha256": "5620F05C0A6EBD25ECD1F6BD208716F489733F0F29ABF45FC424039476C604F6"
       },
       "headers": [
+        {
+          "name": "common/bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/mus_types.h",
+          "source": "accepted/library/include/common/mus_types.h",
+          "sha256": "d9666d4bd3cd2c6b1e2b29b84288fa1b3a99ecefb7dc013f09dea376648b18d7"
+        },
         {
           "name": "common/reflect_light.h",
           "source": "accepted/library/include/common/reflect_light.h",
@@ -415,17 +434,17 @@
         {
           "name": "game/boot_memory_copy.h",
           "source": "accepted/library/include/game/boot_memory_copy.h",
-          "sha256": "77d80126a2c9d75b74342c117e01603b3bbf8c2beb93b8747970f4c65aaf6506"
+          "sha256": "04d54d5ceff676f552837f6ba0c2b75004b5112e01801a07e85e176faa1975c1"
         },
         {
           "name": "game/camera_f63_view.h",
           "source": "accepted/library/include/game/camera_f63_view.h",
-          "sha256": "6ef28689103b6b8bbe2f38c02564f9a80ad2fb247528f8a1ed360b072c30cbd4"
+          "sha256": "5e4d4d3066d56220ac71a34cc17be208b78bf3e2e9b6d51cdd3f6f6e83266c9b"
         },
         {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+          "sha256": "8180ffa4cd9eb6483dd96a7c802105ed90d41911b9fc6e4924154641d30625d9"
         },
         {
           "name": "game/combat_draw_commands.h",
@@ -435,12 +454,12 @@
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -450,7 +469,7 @@
         {
           "name": "game/loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+          "sha256": "082769bc22caa1feb9921ec0c18670c10a6abd4865ace6a29ccd2b435d10a5c7"
         },
         {
           "name": "game/resource_dispatcher_types.h",
@@ -460,7 +479,7 @@
         {
           "name": "game/resource_dispatcher.h",
           "source": "accepted/library/include/game/resource_dispatcher.h",
-          "sha256": "ba4f07853dd94262aaeef8123e9acbde0e5c84b303043a50194292bbb982353c"
+          "sha256": "68a2ec2c8301c48c3169fba92196ce0215cfabe0866e5d0149ba85bec21e4690"
         }
       ],
       "symbols": {
@@ -471,8 +490,6 @@
         "guMtxCatF": 2148108704,
         "func_00022e90": 2148084368,
         "guMtxF2L": 2148108448,
-        "D_8023EC10": 2149837840,
-        "D_8023EC18": 2149837848,
         "D_801D0814": 2149386260,
         "D_801D0768": 2149386088,
         "func_0002d3b0": 2148126640,
@@ -480,26 +497,19 @@
         "D_801D0764": 2149386084,
         "D_801D06F0": 2149385968,
         "D_801D0740": 2149386048,
-        "D_8023EC20": 2149837856,
-        "D_8023EC28": 2149837864,
         "func_0029D158": 2149767464,
         "func_0029D1B8": 2149767560,
         "D_801CE8F4": 2149378292,
         "sqrtf": 2148075488,
         "func_0002d3e0": 2148126688,
-        "D_8023EC30": 2149837872,
-        "D_8023EC38": 2149837880,
         "D_801CE8EC": 2149378284,
-        "D_8023EC40": 2149837888,
-        "D_8023EC48": 2149837896,
         "D_801CE8F0": 2149378288,
         "D_8022A720": 2149754656,
         "D_801D06FC": 2149385980,
-        "func_00028F60": 2148109152,
         "g_battle_scene_context": 2149378236,
-        "D_801C8C90": 2149354640,
+        "battle_actor_secondary_class_is_10_25_or_123": 2149354640,
         "D_801CFC70": 2149383280,
-        "func_8007337C": 2147955580,
+        "func_0000377C": 2147955580,
         "func_0025FCB4": 2149626116,
         "func_001FFE80": 2149304816,
         "cutscene_camera_emit_view": 2149816260,
@@ -519,14 +529,12 @@
         "func_0029BBD8": 2149761960,
         "func_0029B87C": 2149761100,
         "cutscene_actor_emit_position_tint": 2149836860,
-        "func_00001330": 2147946288,
         "resource_alloc": 2147946288,
         "D_801CEAB0": 2149378736,
         "resource_load_decompressed": 2148130104,
         "resource_free": 2147947204,
         "D_8022A980": 2149755264,
         "battle_actor_is_side_one": 2149354344,
-        "battle_actor_secondary_class_is_10_25_or_123": 2149354640,
         "cutscene_actor_set_battle_pose": 2149817348,
         "func_002A0A68": 2149782072,
         "func_0002CD70": 2148125040,
@@ -534,43 +542,35 @@
         "battle_art_get_movement_speed_0": 2149310944,
         "cutscene_start_actor_motion": 2149782244,
         "battle_art_get_movement_speed_1": 2149311076,
-        "D_8023EC50": 2149837904,
-        "D_80227B80": 2149743488,
+        "cutscene_disable_script_only_update": 2149743488,
         "battle_actor_has_flag_9": 2149354584,
-        "D_801C8B68": 2149354344,
-        "D_801C8C58": 2149354584,
-        "D_8016FF5C": 2148990812,
+        "class_ids_are_equivalent": 2148990812,
         "battle_actor_secondary_class_is_one": 2149354612,
-        "func_00023780": 2148086656,
+        "bzero": 2148086656,
         "D_801CE8FC": 2149378300,
         "func_0029EAFC": 2149774028,
-        "class_ids_are_equivalent": 2148990812,
         "D_8022A994": 2149755284,
         "battle_actor_has_flag_1": 2149355164,
         "func_0029E70C": 2149773020,
         "D_8022A981": 2149755265,
         "D_80196AED": 2149149421,
-        "func_801BE71C": 2149312284,
-        "func_80070F30": 2147946288,
-        "func_80093380": 2148086656,
+        "battle_art_load_scene_tables": 2149312284,
         "g_battle_clash_descriptor": 2149152472,
         "g_battle_command_stream": 2149378240,
         "D_80197B60": 2149153632,
         "g_player_soldier_pool": 2149126016,
-        "func_80080998": 2148010392,
         "D_80193BD8": 2149137368,
         "D_80193BF3": 2149137395,
-        "func_801C1D90": 2149326224,
-        "func_801C1A94": 2149325460,
-        "func_801C2310": 2149327632,
-        "func_801BC5FC": 2149303804,
-        "func_801BC640": 2149303872,
-        "func_801B7E9C": 2149285532,
-        "func_801C5CE0": 2149342432,
-        "func_801AECA4": 2149248164,
+        "func_00205220": 2149326224,
+        "func_00204F24": 2149325460,
+        "func_002057A0": 2149327632,
+        "func_001FFA8C": 2149303804,
+        "func_001FFAD0": 2149303872,
+        "func_001FB32C": 2149285532,
+        "func_00209170": 2149342432,
+        "battle_scene_prepare_roster": 2149248164,
         "D_8022A7F0": 2149754864,
-        "func_8020B29C": 2149626524,
-        "func_000016C4": 2147947204,
+        "func_0025FE4C": 2149626524,
         "g_active_frame_buffers": 2148441056,
         "D_800A81F0": 2148172272,
         "gCardMatrixCount": 2148289508,
@@ -597,6 +597,7 @@
         "func_002A2AD0": 2149790368,
         "D_80193BD4": 2149137364,
         "D_80195574": 2149143924,
+        "D_8022A921": 2149755169,
         "table_002868F0": 2149755168,
         "g_squad_records": 2149151216,
         "class_get_leadership": 2148982468,
@@ -634,7 +635,7 @@
       "symbol": "cutscene_start_roster_entry_motion",
       "ownerSymbol": "func_002AAC60",
       "source": "accepted/library/src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
-      "sourceSha256": "2d7eb1c12bf801ed3dc9df767c10bda345038e2431ee1ca6017bb132b3ce4ae6",
+      "sourceSha256": "8a5bc57933385ec8936782eeee9bd0158857ca09c42ef78077a5a5d79c0d9524",
       "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf",
       "text": [
         {
@@ -656,9 +657,19 @@
         "address": 2149819248,
         "memberOffset": 4496,
         "textSection": ".ob64.tu.tu_002a9ad0",
-        "proofSha256": "D3912D7A675EF48117675EEBE8BAC949F23DD8A2C29D1C3B55879AC359A75D75"
+        "proofSha256": "BB9ED8EE23CCE9A304139ACC27C7F33FF0F6853422C7F996FA86C054A955ACDB"
       },
       "headers": [
+        {
+          "name": "common/bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/mus_types.h",
+          "source": "accepted/library/include/common/mus_types.h",
+          "sha256": "d9666d4bd3cd2c6b1e2b29b84288fa1b3a99ecefb7dc013f09dea376648b18d7"
+        },
         {
           "name": "common/reflect_light.h",
           "source": "accepted/library/include/common/reflect_light.h",
@@ -712,17 +723,17 @@
         {
           "name": "game/boot_memory_copy.h",
           "source": "accepted/library/include/game/boot_memory_copy.h",
-          "sha256": "77d80126a2c9d75b74342c117e01603b3bbf8c2beb93b8747970f4c65aaf6506"
+          "sha256": "04d54d5ceff676f552837f6ba0c2b75004b5112e01801a07e85e176faa1975c1"
         },
         {
           "name": "game/camera_f63_view.h",
           "source": "accepted/library/include/game/camera_f63_view.h",
-          "sha256": "6ef28689103b6b8bbe2f38c02564f9a80ad2fb247528f8a1ed360b072c30cbd4"
+          "sha256": "5e4d4d3066d56220ac71a34cc17be208b78bf3e2e9b6d51cdd3f6f6e83266c9b"
         },
         {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+          "sha256": "8180ffa4cd9eb6483dd96a7c802105ed90d41911b9fc6e4924154641d30625d9"
         },
         {
           "name": "game/combat_draw_commands.h",
@@ -732,12 +743,12 @@
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -747,7 +758,7 @@
         {
           "name": "game/loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+          "sha256": "082769bc22caa1feb9921ec0c18670c10a6abd4865ace6a29ccd2b435d10a5c7"
         },
         {
           "name": "game/resource_dispatcher_types.h",
@@ -757,7 +768,7 @@
         {
           "name": "game/resource_dispatcher.h",
           "source": "accepted/library/include/game/resource_dispatcher.h",
-          "sha256": "ba4f07853dd94262aaeef8123e9acbde0e5c84b303043a50194292bbb982353c"
+          "sha256": "68a2ec2c8301c48c3169fba92196ce0215cfabe0866e5d0149ba85bec21e4690"
         }
       ],
       "symbols": {
@@ -768,8 +779,6 @@
         "guMtxCatF": 2148108704,
         "func_00022e90": 2148084368,
         "guMtxF2L": 2148108448,
-        "D_8023EC10": 2149837840,
-        "D_8023EC18": 2149837848,
         "D_801D0814": 2149386260,
         "D_801D0768": 2149386088,
         "func_0002d3b0": 2148126640,
@@ -777,26 +786,19 @@
         "D_801D0764": 2149386084,
         "D_801D06F0": 2149385968,
         "D_801D0740": 2149386048,
-        "D_8023EC20": 2149837856,
-        "D_8023EC28": 2149837864,
         "func_0029D158": 2149767464,
         "func_0029D1B8": 2149767560,
         "D_801CE8F4": 2149378292,
         "sqrtf": 2148075488,
         "func_0002d3e0": 2148126688,
-        "D_8023EC30": 2149837872,
-        "D_8023EC38": 2149837880,
         "D_801CE8EC": 2149378284,
-        "D_8023EC40": 2149837888,
-        "D_8023EC48": 2149837896,
         "D_801CE8F0": 2149378288,
         "D_8022A720": 2149754656,
         "D_801D06FC": 2149385980,
-        "func_00028F60": 2148109152,
         "g_battle_scene_context": 2149378236,
-        "D_801C8C90": 2149354640,
+        "battle_actor_secondary_class_is_10_25_or_123": 2149354640,
         "D_801CFC70": 2149383280,
-        "func_8007337C": 2147955580,
+        "func_0000377C": 2147955580,
         "func_0025FCB4": 2149626116,
         "func_001FFE80": 2149304816,
         "cutscene_camera_emit_view": 2149816260,
@@ -816,14 +818,12 @@
         "func_0029BBD8": 2149761960,
         "func_0029B87C": 2149761100,
         "cutscene_actor_emit_position_tint": 2149836860,
-        "func_00001330": 2147946288,
         "resource_alloc": 2147946288,
         "D_801CEAB0": 2149378736,
         "resource_load_decompressed": 2148130104,
         "resource_free": 2147947204,
         "D_8022A980": 2149755264,
         "battle_actor_is_side_one": 2149354344,
-        "battle_actor_secondary_class_is_10_25_or_123": 2149354640,
         "cutscene_actor_set_battle_pose": 2149817348,
         "func_002A0A68": 2149782072,
         "func_0002CD70": 2148125040,
@@ -831,43 +831,35 @@
         "battle_art_get_movement_speed_0": 2149310944,
         "cutscene_start_actor_motion": 2149782244,
         "battle_art_get_movement_speed_1": 2149311076,
-        "D_8023EC50": 2149837904,
-        "D_80227B80": 2149743488,
+        "cutscene_disable_script_only_update": 2149743488,
         "battle_actor_has_flag_9": 2149354584,
-        "D_801C8B68": 2149354344,
-        "D_801C8C58": 2149354584,
-        "D_8016FF5C": 2148990812,
+        "class_ids_are_equivalent": 2148990812,
         "battle_actor_secondary_class_is_one": 2149354612,
-        "func_00023780": 2148086656,
+        "bzero": 2148086656,
         "D_801CE8FC": 2149378300,
         "func_0029EAFC": 2149774028,
-        "class_ids_are_equivalent": 2148990812,
         "D_8022A994": 2149755284,
         "battle_actor_has_flag_1": 2149355164,
         "func_0029E70C": 2149773020,
         "D_8022A981": 2149755265,
         "D_80196AED": 2149149421,
-        "func_801BE71C": 2149312284,
-        "func_80070F30": 2147946288,
-        "func_80093380": 2148086656,
+        "battle_art_load_scene_tables": 2149312284,
         "g_battle_clash_descriptor": 2149152472,
         "g_battle_command_stream": 2149378240,
         "D_80197B60": 2149153632,
         "g_player_soldier_pool": 2149126016,
-        "func_80080998": 2148010392,
         "D_80193BD8": 2149137368,
         "D_80193BF3": 2149137395,
-        "func_801C1D90": 2149326224,
-        "func_801C1A94": 2149325460,
-        "func_801C2310": 2149327632,
-        "func_801BC5FC": 2149303804,
-        "func_801BC640": 2149303872,
-        "func_801B7E9C": 2149285532,
-        "func_801C5CE0": 2149342432,
-        "func_801AECA4": 2149248164,
+        "func_00205220": 2149326224,
+        "func_00204F24": 2149325460,
+        "func_002057A0": 2149327632,
+        "func_001FFA8C": 2149303804,
+        "func_001FFAD0": 2149303872,
+        "func_001FB32C": 2149285532,
+        "func_00209170": 2149342432,
+        "battle_scene_prepare_roster": 2149248164,
         "D_8022A7F0": 2149754864,
-        "func_8020B29C": 2149626524,
-        "func_000016C4": 2147947204,
+        "func_0025FE4C": 2149626524,
         "g_active_frame_buffers": 2148441056,
         "D_800A81F0": 2148172272,
         "gCardMatrixCount": 2148289508,
@@ -894,6 +886,7 @@
         "func_002A2AD0": 2149790368,
         "D_80193BD4": 2149137364,
         "D_80195574": 2149143924,
+        "D_8022A921": 2149755169,
         "table_002868F0": 2149755168,
         "g_squad_records": 2149151216,
         "class_get_leadership": 2148982468,
@@ -931,7 +924,7 @@
       "symbol": "cutscene_place_filtered_battle_roster",
       "ownerSymbol": "func_002ABB3C",
       "source": "accepted/library/src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
-      "sourceSha256": "2d7eb1c12bf801ed3dc9df767c10bda345038e2431ee1ca6017bb132b3ce4ae6",
+      "sourceSha256": "8a5bc57933385ec8936782eeee9bd0158857ca09c42ef78077a5a5d79c0d9524",
       "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604",
       "text": [
         {
@@ -953,9 +946,19 @@
         "address": 2149819248,
         "memberOffset": 8300,
         "textSection": ".ob64.tu.tu_002a9ad0",
-        "proofSha256": "B42C0A7CB299C9F3DDF912AF3685133DC5D063E0CB1712C3EAA74FBAD640216C"
+        "proofSha256": "DCC09D3A35EEA43DC498125D6C30E14B925F8846DE792EC1BC6CD3B70275928F"
       },
       "headers": [
+        {
+          "name": "common/bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/mus_types.h",
+          "source": "accepted/library/include/common/mus_types.h",
+          "sha256": "d9666d4bd3cd2c6b1e2b29b84288fa1b3a99ecefb7dc013f09dea376648b18d7"
+        },
         {
           "name": "common/reflect_light.h",
           "source": "accepted/library/include/common/reflect_light.h",
@@ -1009,17 +1012,17 @@
         {
           "name": "game/boot_memory_copy.h",
           "source": "accepted/library/include/game/boot_memory_copy.h",
-          "sha256": "77d80126a2c9d75b74342c117e01603b3bbf8c2beb93b8747970f4c65aaf6506"
+          "sha256": "04d54d5ceff676f552837f6ba0c2b75004b5112e01801a07e85e176faa1975c1"
         },
         {
           "name": "game/camera_f63_view.h",
           "source": "accepted/library/include/game/camera_f63_view.h",
-          "sha256": "6ef28689103b6b8bbe2f38c02564f9a80ad2fb247528f8a1ed360b072c30cbd4"
+          "sha256": "5e4d4d3066d56220ac71a34cc17be208b78bf3e2e9b6d51cdd3f6f6e83266c9b"
         },
         {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+          "sha256": "8180ffa4cd9eb6483dd96a7c802105ed90d41911b9fc6e4924154641d30625d9"
         },
         {
           "name": "game/combat_draw_commands.h",
@@ -1029,12 +1032,12 @@
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -1044,7 +1047,7 @@
         {
           "name": "game/loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+          "sha256": "082769bc22caa1feb9921ec0c18670c10a6abd4865ace6a29ccd2b435d10a5c7"
         },
         {
           "name": "game/resource_dispatcher_types.h",
@@ -1054,7 +1057,7 @@
         {
           "name": "game/resource_dispatcher.h",
           "source": "accepted/library/include/game/resource_dispatcher.h",
-          "sha256": "ba4f07853dd94262aaeef8123e9acbde0e5c84b303043a50194292bbb982353c"
+          "sha256": "68a2ec2c8301c48c3169fba92196ce0215cfabe0866e5d0149ba85bec21e4690"
         }
       ],
       "symbols": {
@@ -1065,8 +1068,6 @@
         "guMtxCatF": 2148108704,
         "func_00022e90": 2148084368,
         "guMtxF2L": 2148108448,
-        "D_8023EC10": 2149837840,
-        "D_8023EC18": 2149837848,
         "D_801D0814": 2149386260,
         "D_801D0768": 2149386088,
         "func_0002d3b0": 2148126640,
@@ -1074,26 +1075,19 @@
         "D_801D0764": 2149386084,
         "D_801D06F0": 2149385968,
         "D_801D0740": 2149386048,
-        "D_8023EC20": 2149837856,
-        "D_8023EC28": 2149837864,
         "func_0029D158": 2149767464,
         "func_0029D1B8": 2149767560,
         "D_801CE8F4": 2149378292,
         "sqrtf": 2148075488,
         "func_0002d3e0": 2148126688,
-        "D_8023EC30": 2149837872,
-        "D_8023EC38": 2149837880,
         "D_801CE8EC": 2149378284,
-        "D_8023EC40": 2149837888,
-        "D_8023EC48": 2149837896,
         "D_801CE8F0": 2149378288,
         "D_8022A720": 2149754656,
         "D_801D06FC": 2149385980,
-        "func_00028F60": 2148109152,
         "g_battle_scene_context": 2149378236,
-        "D_801C8C90": 2149354640,
+        "battle_actor_secondary_class_is_10_25_or_123": 2149354640,
         "D_801CFC70": 2149383280,
-        "func_8007337C": 2147955580,
+        "func_0000377C": 2147955580,
         "func_0025FCB4": 2149626116,
         "func_001FFE80": 2149304816,
         "cutscene_camera_emit_view": 2149816260,
@@ -1113,14 +1107,12 @@
         "func_0029BBD8": 2149761960,
         "func_0029B87C": 2149761100,
         "cutscene_actor_emit_position_tint": 2149836860,
-        "func_00001330": 2147946288,
         "resource_alloc": 2147946288,
         "D_801CEAB0": 2149378736,
         "resource_load_decompressed": 2148130104,
         "resource_free": 2147947204,
         "D_8022A980": 2149755264,
         "battle_actor_is_side_one": 2149354344,
-        "battle_actor_secondary_class_is_10_25_or_123": 2149354640,
         "cutscene_actor_set_battle_pose": 2149817348,
         "func_002A0A68": 2149782072,
         "func_0002CD70": 2148125040,
@@ -1128,43 +1120,35 @@
         "battle_art_get_movement_speed_0": 2149310944,
         "cutscene_start_actor_motion": 2149782244,
         "battle_art_get_movement_speed_1": 2149311076,
-        "D_8023EC50": 2149837904,
-        "D_80227B80": 2149743488,
+        "cutscene_disable_script_only_update": 2149743488,
         "battle_actor_has_flag_9": 2149354584,
-        "D_801C8B68": 2149354344,
-        "D_801C8C58": 2149354584,
-        "D_8016FF5C": 2148990812,
+        "class_ids_are_equivalent": 2148990812,
         "battle_actor_secondary_class_is_one": 2149354612,
-        "func_00023780": 2148086656,
+        "bzero": 2148086656,
         "D_801CE8FC": 2149378300,
         "func_0029EAFC": 2149774028,
-        "class_ids_are_equivalent": 2148990812,
         "D_8022A994": 2149755284,
         "battle_actor_has_flag_1": 2149355164,
         "func_0029E70C": 2149773020,
         "D_8022A981": 2149755265,
         "D_80196AED": 2149149421,
-        "func_801BE71C": 2149312284,
-        "func_80070F30": 2147946288,
-        "func_80093380": 2148086656,
+        "battle_art_load_scene_tables": 2149312284,
         "g_battle_clash_descriptor": 2149152472,
         "g_battle_command_stream": 2149378240,
         "D_80197B60": 2149153632,
         "g_player_soldier_pool": 2149126016,
-        "func_80080998": 2148010392,
         "D_80193BD8": 2149137368,
         "D_80193BF3": 2149137395,
-        "func_801C1D90": 2149326224,
-        "func_801C1A94": 2149325460,
-        "func_801C2310": 2149327632,
-        "func_801BC5FC": 2149303804,
-        "func_801BC640": 2149303872,
-        "func_801B7E9C": 2149285532,
-        "func_801C5CE0": 2149342432,
-        "func_801AECA4": 2149248164,
+        "func_00205220": 2149326224,
+        "func_00204F24": 2149325460,
+        "func_002057A0": 2149327632,
+        "func_001FFA8C": 2149303804,
+        "func_001FFAD0": 2149303872,
+        "func_001FB32C": 2149285532,
+        "func_00209170": 2149342432,
+        "battle_scene_prepare_roster": 2149248164,
         "D_8022A7F0": 2149754864,
-        "func_8020B29C": 2149626524,
-        "func_000016C4": 2147947204,
+        "func_0025FE4C": 2149626524,
         "g_active_frame_buffers": 2148441056,
         "D_800A81F0": 2148172272,
         "gCardMatrixCount": 2148289508,
@@ -1191,6 +1175,7 @@
         "func_002A2AD0": 2149790368,
         "D_80193BD4": 2149137364,
         "D_80195574": 2149143924,
+        "D_8022A921": 2149755169,
         "table_002868F0": 2149755168,
         "g_squad_records": 2149151216,
         "class_get_leadership": 2148982468,
@@ -1229,12 +1214,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88.c",
-      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
+      "sourceSha256": "9fc1ee761ec1ddbef78b42f670f770107986459e55a0316de8b78133cc1ca122",
       "sha256": "9ff2c688adbf3b513dfb0595826b7d2fdc195786be8171d27160af01f42e18a9",
       "padToOwner": true,
       "original": {
-        "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-        "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+        "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+        "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -1242,7 +1227,7 @@
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -1252,7 +1237,12 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_types.h",
@@ -1262,7 +1252,7 @@
         {
           "name": "bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -1272,7 +1262,12 @@
         {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "combat_types.h",
@@ -1282,18 +1277,18 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
-        "func_00001330": 2147946288,
-        "func_000016C4": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
+        "resource_alloc": 2147946288,
+        "resource_free": 2147947204,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023780": 2148086656,
-        "func_00023460": 2148085856,
+        "bzero": 2148086656,
+        "bcopy": 2148085856,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
@@ -1318,12 +1313,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88.c",
-      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
+      "sourceSha256": "9fc1ee761ec1ddbef78b42f670f770107986459e55a0316de8b78133cc1ca122",
       "sha256": "728ae6f71e91d363d01868138f6940e1f554c2dbd7038ed79572805a24c9f72c",
       "padToOwner": true,
       "original": {
-        "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-        "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+        "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+        "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -1331,7 +1326,7 @@
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -1341,7 +1336,12 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_types.h",
@@ -1351,7 +1351,7 @@
         {
           "name": "bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -1361,7 +1361,12 @@
         {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "combat_types.h",
@@ -1371,18 +1376,18 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
-        "func_00001330": 2147946288,
-        "func_000016C4": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
+        "resource_alloc": 2147946288,
+        "resource_free": 2147947204,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023780": 2148086656,
-        "func_00023460": 2148085856,
+        "bzero": 2148086656,
+        "bcopy": 2148085856,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
@@ -1407,12 +1412,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88.c",
-      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
+      "sourceSha256": "9fc1ee761ec1ddbef78b42f670f770107986459e55a0316de8b78133cc1ca122",
       "sha256": "bf04c0f0a5bc2394dbff85b1d101a9f887990891863147f2b0b5e60eb235a130",
       "padToOwner": true,
       "original": {
-        "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-        "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+        "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+        "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -1420,7 +1425,7 @@
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -1430,7 +1435,12 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_types.h",
@@ -1440,7 +1450,7 @@
         {
           "name": "bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -1450,7 +1460,12 @@
         {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "combat_types.h",
@@ -1460,18 +1475,18 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
-        "func_00001330": 2147946288,
-        "func_000016C4": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
+        "resource_alloc": 2147946288,
+        "resource_free": 2147947204,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023780": 2148086656,
-        "func_00023460": 2148085856,
+        "bzero": 2148086656,
+        "bcopy": 2148085856,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
@@ -1488,12 +1503,12 @@
       "size": 1120,
       "address": 2149328888,
       "source": "art/body-policy-00205C88.c",
-      "sourceSha256": "3056bec78cc051757bcd29c4bc81712f5c6fa2a9f289543ec526a2548a983bb8",
+      "sourceSha256": "9fc1ee761ec1ddbef78b42f670f770107986459e55a0316de8b78133cc1ca122",
       "sha256": "4c10dfd62520a1ff6c849ed55bbfba580504c4e87c97c8db5985741bc9f60e91",
       "padToOwner": true,
       "original": {
-        "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-        "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+        "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+        "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
         "size": 1124,
         "sha256": "e19428f37be11fef7fc305b8c00656a123a2ee8fc29ce141faf0de09e572ba95"
       },
@@ -1501,7 +1516,7 @@
         {
           "name": "common/bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "game/combat_pose_lookup.h",
@@ -1511,7 +1526,12 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_types.h",
@@ -1521,7 +1541,7 @@
         {
           "name": "bcopy.h",
           "source": "accepted/library/include/common/bcopy.h",
-          "sha256": "5f864cb010957c852b089d22f978f59808b77fd6ca9f80eaf3e0e2b4715db159"
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
         },
         {
           "name": "combat_pose_lookup.h",
@@ -1531,7 +1551,12 @@
         {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "combat_types.h",
@@ -1541,18 +1566,18 @@
       ],
       "symbols": {
         "func_002015C8": 2149310776,
-        "func_8009DAF4": 2148129524,
-        "func_80071C04": 2147949572,
-        "func_8009DBB8": 2148129720,
-        "func_00001330": 2147946288,
-        "func_000016C4": 2147947204,
+        "resource_read_header_size": 2148129524,
+        "resource_alloc_tree_scan": 2147949572,
+        "resource_dma_read": 2148129720,
+        "resource_alloc": 2147946288,
+        "resource_free": 2147947204,
         "resource_load_decompressed": 2148130104,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
         "equipment_get_element": 2148988384,
-        "func_00023780": 2148086656,
-        "func_00023460": 2148085856,
+        "bzero": 2148086656,
+        "bcopy": 2148085856,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
@@ -1569,12 +1594,12 @@
       "size": 1352,
       "address": 2149330608,
       "source": "art/body-policy-00206340-policy.c",
-      "sourceSha256": "afcd2012930a1548040b2bf773d2f335157712c140ef93cc701fa356b9081163",
+      "sourceSha256": "082097da0220e0688a025c2aef8579698485683719a19e38a85ae948dc7dbc49",
       "sha256": "a4b2632b52f6b078d25c39e9c93eb93f52c68ae850b6438e1ccf07268f0b5f2d",
       "padToOwner": true,
       "original": {
-        "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-        "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+        "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+        "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
         "size": 1352,
         "sha256": "6753b83ff5572518870614acf12801a678ad7e32a1b982d237d5db606969f9ef"
       },
@@ -1587,7 +1612,17 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "common/bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_pose_record.h",
@@ -1607,7 +1642,17 @@
         {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "combat_pose_record.h",
@@ -1626,12 +1671,12 @@
         "D_801D0728": 2149386024,
         "func_0020161C": 2149310860,
         "func_0020156C": 2149310684,
-        "func_0002E348": 2148130632,
+        "func_0002e348": 2148130632,
         "func_00204A70": 2149324256,
         "equipment_get_element": 2148988384,
         "resource_load_decompressed": 2148130104,
         "func_002043E0": 2149322576,
-        "func_000016C4": 2147947204,
+        "resource_free": 2147947204,
         "lc_visual_policy": 2149336480,
         "lc_body_directory_key": 2149330008,
         "battle_art_get_body_variant": 2149310860,
@@ -1650,8 +1695,8 @@
       "sha256": "3075131733e7b3bf67a71ce7aded7cca696cfdf2ea497a149c1f7b87f45cdc9f",
       "padToOwner": true,
       "original": {
-        "source": "accepted/library/src/overlays/descriptor_10/tu_00205220.c",
-        "sourceSha256": "0f3358dd006452ee571b2d6d59de5b5a8e92bcde585983e312bb865dbcb169bd",
+        "source": "accepted/library/src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c",
+        "sourceSha256": "7e9dcb2342e2827064b9139b835a02563c2c8104c00c76fedcaf228870544db9",
         "size": 1048,
         "sha256": "9ee0cd8ae020a0bd45351f069b10b8d4535ba3edfe2d389eaf02758f64dd2b95"
       },
@@ -1664,7 +1709,17 @@
         {
           "name": "game/combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "common/bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "common/types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "game/combat_types.h",
@@ -1679,7 +1734,17 @@
         {
           "name": "combat_pose_pool.h",
           "source": "accepted/library/include/game/combat_pose_pool.h",
-          "sha256": "cee2400f08728cd9998777a5f3423d656c9e18afb3f2361013f540724d38362e"
+          "sha256": "57a275937ed1a8fd82fcd9d7f18729257b4b29951ee264c919650536ab1177e8"
+        },
+        {
+          "name": "bcopy.h",
+          "source": "accepted/library/include/common/bcopy.h",
+          "sha256": "5d938af9717c218a36dbe14d9ab8f609bc67df30f9d9c2de0ce1cb2f76441c86"
+        },
+        {
+          "name": "types.h",
+          "source": "accepted/library/include/common/types.h",
+          "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
           "name": "combat_types.h",
@@ -1708,12 +1773,12 @@
       "size": 812,
       "address": 2149826736,
       "source": "art/body-policy-002AB810-policy.c",
-      "sourceSha256": "d4098a8aec967b9e7f4fc5b0bbabe7a45929ccd4c5e863373aeb0872e399fd33",
+      "sourceSha256": "8debb1823fc73a05182ad3088fea1086911d3d31f2275c9034e28db9985e47cf",
       "sha256": "f6be442f14104f83c3546cb358c19c845430d92272f5830b0a2dfd04c38d5f38",
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
-        "sourceSha256": "2d7eb1c12bf801ed3dc9df767c10bda345038e2431ee1ca6017bb132b3ce4ae6",
+        "sourceSha256": "8a5bc57933385ec8936782eeee9bd0158857ca09c42ef78077a5a5d79c0d9524",
         "size": 812,
         "sha256": "a7f63418950ee849795e64ef0347e01efc79301b8e3e9da77c1d0c82cc69be31"
       },
@@ -1774,7 +1839,7 @@
         "func_0020C120": 2149354640,
         "g_cutscene_scene_manager": 2149755252,
         "resource_alloc": 2147946288,
-        "func_00023780": 2148086656,
+        "bzero": 2148086656,
         "D_801CE8FC": 2149378300,
         "func_0029EAFC": 2149774028,
         "func_0002CD70": 2148125040,
@@ -1797,7 +1862,7 @@
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
-        "sourceSha256": "2d7eb1c12bf801ed3dc9df767c10bda345038e2431ee1ca6017bb132b3ce4ae6",
+        "sourceSha256": "8a5bc57933385ec8936782eeee9bd0158857ca09c42ef78077a5a5d79c0d9524",
         "size": 1176,
         "sha256": "efa5492bfa568946dc485cd49e96fd6bfb58911d9a7e5fc5e3fe37fdbcd29fdf"
       },
@@ -1835,7 +1900,7 @@
         {
           "name": "game/loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+          "sha256": "082769bc22caa1feb9921ec0c18670c10a6abd4865ace6a29ccd2b435d10a5c7"
         },
         {
           "name": "types.h",
@@ -1870,7 +1935,7 @@
         {
           "name": "loader_scene.h",
           "source": "accepted/library/include/game/loader_scene.h",
-          "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+          "sha256": "082769bc22caa1feb9921ec0c18670c10a6abd4865ace6a29ccd2b435d10a5c7"
         }
       ],
       "symbols": {
@@ -1913,7 +1978,7 @@
       "padToOwner": true,
       "original": {
         "source": "accepted/library/src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
-        "sourceSha256": "2d7eb1c12bf801ed3dc9df767c10bda345038e2431ee1ca6017bb132b3ce4ae6",
+        "sourceSha256": "8a5bc57933385ec8936782eeee9bd0158857ca09c42ef78077a5a5d79c0d9524",
         "size": 1064,
         "sha256": "c929df3aaf03d0de0969c4ec5acbbcbb3307e6c35fab22597f40097cfe1b4604"
       },
@@ -1946,7 +2011,7 @@
         {
           "name": "game/class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+          "sha256": "8180ffa4cd9eb6483dd96a7c802105ed90d41911b9fc6e4924154641d30625d9"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -1981,7 +2046,7 @@
         {
           "name": "class_comparison.h",
           "source": "accepted/library/include/game/class_comparison.h",
-          "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+          "sha256": "8180ffa4cd9eb6483dd96a7c802105ed90d41911b9fc6e4924154641d30625d9"
         },
         {
           "name": "cutscene_scene.h",

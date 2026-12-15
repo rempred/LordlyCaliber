@@ -66,10 +66,10 @@ extern Clock420 g_stage_clock;
 void lc_campaign_action(u16 *words, u32 operation);
 int lc_event_gate_lookup(const u8 *program, u16 *words, u32 selector);
 
-void func_00023780(void *, u32);
+#include "common/bcopy.h"
 s32 rand(void);
 void *memmove_0002cc00(void *destination, const void *source, unsigned int count);
-void func_8016FE78(s32, s32);
+void event_flag_set(s32, s32);
 u8 func_0004890C(u8);
 void army_remove_class_or_queue_roster_request(s32 mode, s32 kind, s32 value, u8 extra);
 void character_promote_matching_class(u8, u8, u8);
@@ -247,7 +247,7 @@ s32 story_event_run_program(const struct EventInstruction *program)
             u16 range = frame.words[0];
             rangeIndex = range & 0xFF;
             while (rangeIndex < (s32)(range >> 8)) {
-                func_8016FE78(rangeIndex, 0);
+                event_flag_set(rangeIndex, 0);
                 range = frame.words[0];
                 rangeIndex++;
             }
@@ -391,7 +391,7 @@ s32 story_event_run_program(const struct EventInstruction *program)
         case 0x21:
             if ((D_80196AE9 = (u8)frame.instruction.operand) == 0) {
                 /* A zero operand also clears all ten 11 byte LegionRecord rows. */
-                func_00023780(g_legion_records, 0x6E);
+                bzero(g_legion_records, 0x6E);
             }
             break;
         case 0x22:

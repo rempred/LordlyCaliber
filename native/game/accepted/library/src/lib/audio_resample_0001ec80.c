@@ -4,7 +4,7 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 #include "common/audio_filter.h"
 
-extern u32 osVirtualToPhysical(void *);
+extern u32 os_virtual_to_physical(void *);
 
 L4Command *func_0001ec80(void *filter, short *output, int count, int offset,
                          L4Command *inputCommands)
@@ -45,7 +45,7 @@ L4Command *func_0001ec80(void *filter, short *output, int count, int offset,
             L4Command *command = commands++;
             command->word0 = 0x05000000 | ((u8)resample->first << 16)
                           | (u16)(int)outputRatio;
-            command->word1 = osVirtualToPhysical(resample->state);
+            command->word1 = os_virtual_to_physical(resample->state);
         }
         resample->first = 0;
     }

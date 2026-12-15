@@ -68,7 +68,7 @@ traversal_done:
     output->size = count << 8;
     output->company_code = entry.field04;
     output->game_code = entry.field00;
-    func_00023460(entry.field10, output->name, 16);
-    func_00023460(entry.field0c, output->extension, 4);
+    bcopy(entry.field10, output->name, 16);
+    bcopy(entry.field0c, output->extension, 4);
     return func_000272c0(state->queue, state->channel);
 }

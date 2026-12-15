@@ -32,6 +32,7 @@ void lc_luck_draw(const CharacterRecord *character)
 #else
 extern const SquadRecord *lc_active_squads;
 extern const s32 *lc_selection_order;
+extern SelectionState *D_80213778;
 
 static inline int player_row(const SelectionDisplayRow *row)
 {

@@ -13,19 +13,19 @@ void func_00005D9C(s32 id, void *record)
         payload = (const u8 *)record + 0x0C;
         ((ProbeRecordPrefix *)record)->word_00 = func_00005E84(payload, 4, 0);
         ((ProbeRecordPrefix *)record)->word_02 = func_00005F00(payload, 4, 0);
-        func_00023460(D_800A8240, ((ProbeRecordPrefix *)record)->bytes_04, 8);
+        bcopy(D_800A8240, ((ProbeRecordPrefix *)record)->bytes_04, 8);
     } else {
         payload = (const u8 *)record + 0x0C;
         if (id == 0x0F) {
             ((ProbeRecordPrefix *)record)->word_00 = func_00005E84(payload, 0x4ADC, 0x30B0);
             ((ProbeRecordPrefix *)record)->word_02 = func_00005F00(payload, 0x4ADC, 0x30B0);
-            func_00023460(D_800A8240, ((ProbeRecordPrefix *)record)->bytes_04, 8);
+            bcopy(D_800A8240, ((ProbeRecordPrefix *)record)->bytes_04, 8);
         } else {
             /* Unsigned arithmetic retains the observed low-word shift/add value. */
             u32 seed = (u32)id * 0x1850U + 0x10U;
             ((ProbeRecordPrefix *)record)->word_00 = func_00005E84(payload, 0x1844, seed);
             ((ProbeRecordPrefix *)record)->word_02 = func_00005F00(payload, 0x1844, seed);
-            func_00023460(D_800A8240, ((ProbeRecordPrefix *)record)->bytes_04, 8);
+            bcopy(D_800A8240, ((ProbeRecordPrefix *)record)->bytes_04, 8);
         }
     }
 }

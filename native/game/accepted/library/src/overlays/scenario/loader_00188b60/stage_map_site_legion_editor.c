@@ -12,6 +12,8 @@
  * consuming soldiers.
  */
 
+#include "common/bcopy.h"
+#include "game/class_sprite_table.h"
 #include "game/army_records.h"
 #include "game/boot_command_stream.h"
 #include "game/character_display_records.h"
@@ -30,11 +32,6 @@
 #include "game/stage_map_command_data.h"
 #include "game/unit_cleanup.h"
 #include "game/unit_record_lookup.h"
-
-/* Keep the alternate header declarations separate. The code uses the shared character records. */
-#define g_player_character_records ovl14_character_names
-#include "game/ovl14_names.h"
-#undef g_player_character_records
 
 /* === Editor state === */
 
@@ -95,29 +92,25 @@ extern u8 D_80210219;
 /* Panel delay and pending commit. Cancel clears the commit byte. */
 extern u8 D_8021B4E0;
 extern u8 D_8021B4E1;
-extern SlotTextures *D_801ED5C0;
+extern struct SquadScreenState *D_801ED5C0;
 extern Gfx *gTitleCardDisplayListCursor;
-extern Gfx D_801EB1D0[];
-extern u8 D_80193BC0_copy[][0x38];
-extern u8 D_8018ECE4[][6];
+#include "game/stage_map_tile_setup.h"
 extern u8 D_80187C59[][0x48];
 extern s32 D_8021B4B8[][2];
 extern u8 D_80213648[];
-extern u8 D_80212768[];
+extern const u16 D_80212768[];
 extern u8 D_801F39B0[];
-extern u8 D_80212518[];
-extern u8 D_80212410[];
+extern const u16 D_80212518[];
+extern const u8 D_80212410[];
 extern u8 D_8021B4E2;
 extern u8 D_8021B4E3;
 extern s32 D_80214F4C;
 extern u8 D_8021B4B0[];
-extern u8 D_80211530[];
-extern u8 D_80212920[];
-extern u8 D_80212898[];
-extern void *D_801ED3F4;
-extern void *D_801ED3F8;
-extern void *D_801ED3FC;
-extern void *D_801ED400;
+extern const u16 D_80211530[];
+extern const u16 D_80212920[];
+extern const u8 D_80212898[];
+#include "game/stage_map_message_table.h"
+
 extern s32 D_801F0DE0;
 extern u8 D_801F0FDF;
 extern u8 D_801F0FE0;
@@ -129,18 +122,8 @@ extern u16 *D_801F0CA0;
 void func_00052284(Panel *panel);
 void func_0015DF10(u32 value);
 u8 stage_legion_get_movement_type(u8 *record);
-void D_8017C4B4(int);
-void D_802027DC(void);
-void D_80200DD0(s32 x, s32 y, s32 icon);
-void D_802001A8(s32 x, s32 y, s32 n, s32 digits);
-void D_80200A38(s32 x, s32 y);
-void D_8020078C(u8 n, s32 x, s32 y);
-void D_80200F70(void *pal, void *img, u16 w, u16 h, u16 mode);
-void D_801D66D0(u8 *dst, u8 *legion, u8 formation);
-void *D_8016B070(u8 strategy);
-void D_80179034(void *s, s32 x, s32 y);
-void D_802012D8(void *pal);
-void D_80201384(s32 a, s32 b, s32 c, s32 d);
+void stage_map_draw_icon_24(s32 x, s32 y);
+void *func_00040F70(u8 strategy);
 s32 class_get_icon_index(s32 primary, s32 secondary);
 void stage_map_load_palette_256(u32 palette);
 
@@ -194,7 +177,7 @@ void stage_map_init_site_legion_editor(s32 *list)
      * the result directly, without handling a miss of -1.
      */
     D_8021B5B4 = func_0012E968(*(MapUnit **)((u32)g_map_unit_ptrs + D_801F3658 * sizeof(MapUnit *)));
-    memset_00023780(D_8021B598, 5);
+    bzero(D_8021B598, 5);
     for (index = 0; index < 5; index++) {
         D_8021B598[index] = D_801969BA[D_8021B5B4][index];
     }
@@ -562,7 +545,7 @@ void stage_map_apply_legion_slot_edit(void)
 static void func_0018D06C(void) {
     Panel **p = &D_8021B588[0];
     if (*p == ((void *)0)) {
-        *p = D_8017BFB0(0, 0, stage_map_draw_legion_squad_comparison, 0x18, 0x18, 0x1C, 0x1C, 0x18, 0x18, 0x91, 0x4A);
+        *p = func_00051eb0(0, 0, stage_map_draw_legion_squad_comparison, 0x18, 0x18, 0x1C, 0x1C, 0x18, 0x18, 0x91, 0x4A);
     }
 }
 
@@ -570,7 +553,7 @@ static void func_0018D06C(void) {
 static void func_0018D0E0(void) {
     if (D_8021B5A4 == -1) {
         D_8021B5A4 = D_8021B5B0;
-        D_8021B58C = D_8017BFB0(0, 0, stage_map_draw_legion_squad_comparison, 0x124, 0x18, 0x128, 0x1C, 0xAF, 0x18, 0x128, 0x4A);
+        D_8021B58C = func_00051eb0(0, 0, stage_map_draw_legion_squad_comparison, 0x124, 0x18, 0x128, 0x1C, 0xAF, 0x18, 0x128, 0x4A);
     }
 }
 
@@ -602,18 +585,18 @@ void stage_map_draw_legion_squad_comparison(Panel *panel, s32 page) {
     x = panel->field2C;
     y = panel->field30;
     TITLE_PAIR(0xE7000000U, 0U);
-    D_8017C4B4(PANEL_ALPHA(panel, page));
+    func_000523b4(PANEL_ALPHA(panel, page));
     if (panel == D_8021B588[0]) {
         squad = D_8021B5AC;
     } else {
         squad = D_8021B5B0;
     }
-    D_802027DC();
+    stage_map_load_digit_sheet();
     if (squad != 0xFF) {
-        D_80200DD0(x + 4, y + 4, 4);
-        D_80200DD0(x + 0x17, y + 4, 0);
-        D_802001A8(x + 0x28, y + 4, g_squad_records[squad].number, 2);
-        D_80200A38(x + 6, y + 0x20);
+        stage_map_draw_icon(x + 4, y + 4, 4);
+        stage_map_draw_icon(x + 0x17, y + 4, 0);
+        stage_map_draw_signed_digits(x + 0x28, y + 4, g_squad_records[squad].number, 2);
+        stage_map_draw_icon_24(x + 6, y + 0x20);
         /* Only the current panel can show the slot zero marker. */
         if (D_8021B59E == 0 && panel == D_8021B588[0]) {
             D_8018F480 = 1;
@@ -639,16 +622,16 @@ void stage_map_draw_legion_squad_comparison(Panel *panel, s32 page) {
             TITLE_PAIR(0xE3001001U, 0x8000U);
         }
         if (panel == D_8021B588[0]) {
-            D_8020078C(g_legion_records[D_8021B5B4].move_type - 1, x + 0x58, y + 4);
+            stage_map_draw_movement_type(g_legion_records[D_8021B5B4].move_type - 1, x + 0x58, y + 4);
             /* Each formation image occupies 0x80 bytes from the base at +0x11C8. */
-            D_80200F70(D_801F36C0 + 0x360, D_801F0B90 + ((g_legion_records[D_8021B5B4].formation << 7) + 0x11C8), 16, 16, 2);
-            D_80200DD0(x + 0x44, y + 2, 0x21);
-            D_80200F70(D_801F36C0 + 0x1A0, D_801F0B90 + 0x1648, 16, 4, 2);
+            stage_map_load_icon_texture(D_801F36C0 + 0x360, D_801F0B90 + ((g_legion_records[D_8021B5B4].formation << 7) + 0x11C8), 16, 16, 2);
+            stage_map_draw_icon(x + 0x44, y + 2, 0x21);
+            stage_map_load_icon_texture(D_801F36C0 + 0x1A0, D_801F0B90 + 0x1648, 16, 4, 2);
             /*
              * Find this squad in formation order before indexing the five marker
              * positions. The lookup assumes a match.
              */
-            D_801D66D0(slots, (u8 *)&g_legion_records[D_8021B5B4], g_legion_records[D_8021B5B4].formation);
+            func_0012AE10(slots, (u8 *)&g_legion_records[D_8021B5B4], g_legion_records[D_8021B5B4].formation);
             for (i = 0; i < 5; i++) {
                 if (slots[i] == squad) {
                     break;
@@ -658,15 +641,16 @@ void stage_map_draw_legion_squad_comparison(Panel *panel, s32 page) {
              * The high nibble counts three pixel steps in X. The low nibble adds
              * directly to Y.
              */
-            packed_position = D_80210217[g_legion_records[D_8021B5B4].formation][i];
+            packed_position = D_8021021C[g_legion_records[D_8021B5B4].formation - 1][i];
             column = (packed_position >> 4) * 3 + 0x44;
             row = (packed_position & 0xF) + 2;
-            D_80200DD0(x + column, y + row, 0x36);
+            stage_map_draw_icon(x + column, y + row, 0x36);
         } else {
-            D_8020078C(g_squad_records[squad].field_18 - 1, x + 0x58, y + 4);
+            stage_map_draw_movement_type(g_squad_records[squad].field_18 - 1, x + 0x58, y + 4);
         }
-        D_80179034(D_8016B070(g_squad_records[squad].field_17), x + 0x1C, y + 0x20);
-        D_80179034(D_80193BC0_copy[g_squad_records[squad].members[0]], x + 0x1C, y + 0x10);
+        func_0004ef34(func_00040F70(g_squad_records[squad].field_17), x + 0x1C, y + 0x20);
+        func_0004ef34(g_player_character_records[g_squad_records[squad].members[0]].record.name,
+                   x + 0x1C, y + 0x10);
     } else {
         /* Use a placeholder capped at alpha 80 for a vacancy or removal. */
         TITLE_PAIR(0xE3001001U, 0x8000U);
@@ -675,7 +659,7 @@ void stage_map_draw_legion_squad_comparison(Panel *panel, s32 page) {
         TITLE_PAIR(0xFA000000, 0xFFFFFF00 | ((PANEL_ALPHA(panel, page) > 80 ? 80 : PANEL_ALPHA(panel, page)) & 255));
         TITLE_PAIR(0xE200001CU, 0x00504240U);
         TITLE_PAIR(0xFC119623U, 0xFF2FFFFFU);
-        D_802012D8(D_801F36C0 + 0x2C0);
+        stage_map_load_palette_16((u32)(D_801F36C0 + 0x2C0));
         TITLE_PAIR(0xE7000000U, 0U);
         {
             TITLE_PAIR(0xFD500000, (u32)(D_801F0B90 + 0x20E8));
@@ -697,7 +681,7 @@ void stage_map_draw_legion_squad_comparison(Panel *panel, s32 page) {
         TITLE_PAIR(0xE7000000U, 0U);
     }
     gTitleCardDisplayListCursor->w0 = 0xDE000000;
-    gTitleCardDisplayListCursor->w1 = (u32)D_801EB1D0;
+    gTitleCardDisplayListCursor->w1 = (u32)&D_801EB1D0;
     gTitleCardDisplayListCursor++;
     /*
      * The comparison panel shows icon 0x25 for removal, 0x24 for addition and both for
@@ -705,15 +689,15 @@ void stage_map_draw_legion_squad_comparison(Panel *panel, s32 page) {
      */
     if (panel == D_8021B588[1] && D_8021B5A8 != -1 && D_8021B59E != 0) {
         if (D_8021B5E6 == D_8021B5EC) {
-            D_80201384(PANEL_RECT(panel, 0) - 0x20, PANEL_RECT(panel, 1), PANEL_RECT(panel, 2), PANEL_RECT(panel, 3));
-            D_80200DD0(x - 0x15, y + 0x10, 0x25);
+            stage_map_set_scissor(PANEL_RECT(panel, 0) - 0x20, PANEL_RECT(panel, 1), PANEL_RECT(panel, 2), PANEL_RECT(panel, 3));
+            stage_map_draw_icon(x - 0x15, y + 0x10, 0x25);
         } else if (D_8021B5AC == 0xFF) {
-            D_80201384(PANEL_RECT(panel, 0) - 0x20, PANEL_RECT(panel, 1), PANEL_RECT(panel, 2), PANEL_RECT(panel, 3));
-            D_80200DD0(x - 0x15, y + 0x10, 0x24);
+            stage_map_set_scissor(PANEL_RECT(panel, 0) - 0x20, PANEL_RECT(panel, 1), PANEL_RECT(panel, 2), PANEL_RECT(panel, 3));
+            stage_map_draw_icon(x - 0x15, y + 0x10, 0x24);
         } else {
-            D_80201384(PANEL_RECT(panel, 0) - 0x20, PANEL_RECT(panel, 1), PANEL_RECT(panel, 2), PANEL_RECT(panel, 3));
-            D_80200DD0(x - 0x15, y + 0x19, 0x24);
-            D_80200DD0(x - 0x15, y + 7, 0x25);
+            stage_map_set_scissor(PANEL_RECT(panel, 0) - 0x20, PANEL_RECT(panel, 1), PANEL_RECT(panel, 2), PANEL_RECT(panel, 3));
+            stage_map_draw_icon(x - 0x15, y + 0x19, 0x24);
+            stage_map_draw_icon(x - 0x15, y + 7, 0x25);
         }
     }
 }
@@ -740,7 +724,7 @@ static void func_0018DB64(void) {
         D_8021B5EA[0] = n + 1;
     }
     /* Center shorter lists by half of the missing height at 15 pixels per row. */
-    D_8021B590 = D_8017BFB0(0x400, 0, stage_map_draw_legion_candidate_list, 0x30, 0xE8, 0x9C, 0xF0, 0x30,
+    D_8021B590 = func_00051eb0(0x400, 0, stage_map_draw_legion_candidate_list, 0x30, 0xE8, 0x9C, 0xF0, 0x30,
                                           (s16)((4 - D_8021B5EA[0]) * 15 / 2 + 99), 0x9C,
                                           (s16)((4 - D_8021B5EA[0]) * 15 / 2 + (s16)(D_8021B5EA[0] * 15 + 141)));
 }
@@ -776,7 +760,7 @@ void stage_map_draw_site_legion_editor(void)
     }
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
-    COMBAT_DRAW_PAIR(0xFD500000, (u32)D_801ED5C0->slot_texture);
+    COMBAT_DRAW_PAIR(0xFD500000, (u32)((SlotTextures *)D_801ED5C0)->slot_texture);
     COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
     COMBAT_DRAW_PAIR(0xE6000000, 0);
     COMBAT_DRAW_PAIR(0xF3000000, 0x073FF400);
@@ -787,13 +771,13 @@ void stage_map_draw_site_legion_editor(void)
     origin_y = 114;
     for (index = 0; index < 5; index++) {
         /* The grid highlight takes priority over the open slot palette. */
-        if (index == D_8021B59E) palette = D_80212768;
+        if (index == D_8021B59E) palette = (u8 *)D_80212768;
         else if (index == D_8021B5A8) palette = D_801F39B0 + 96;
         else palette = D_801F39B0;
         stage_map_load_palette_16((u32)palette);
         stage_map_draw_icon(origin_x + D_8021B4B8[index][0] + 1, origin_y + D_8021B4B8[index][1] + 1, 92);
     }
-    textures = D_801ED5C0;
+    textures = ((SlotTextures *)D_801ED5C0);
     for (index = 0; index < 5; index++) {
         {
             /* Read live squad IDs at the 11 byte legion stride. */
@@ -826,7 +810,7 @@ void stage_map_draw_site_legion_editor(void)
                 primary = display_class;
             }
             display_class = primary;
-            bank = (D_8018ECE4[display_class][0] & 0x80) ? textures->second : textures->first;
+            bank = (g_class_sprite_table[display_class].flags & 0x80) ? textures->second : textures->first;
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             stage_map_load_palette_256((u32)(bank + 0x200));
             COMBAT_DRAW_PAIR(0xFD500000, (u32)(bank + 0x400 + sprite * 0x180));
@@ -870,7 +854,7 @@ void stage_map_draw_site_legion_editor(void)
     COMBAT_DRAW_PAIR(0xE3000C00, 0);
     {
         s32 offset = D_8021B5C0 & 15;
-        stage_map_load_icon_texture(D_80212518, D_80212410, 16, 32, 2);
+        stage_map_load_icon_texture((void *)D_80212518, (void *)D_80212410, 16, 32, 2);
         stage_map_draw_icon(x, y + offset, 63);
     }
     COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -920,11 +904,11 @@ void stage_map_draw_legion_candidate_list(Panel *panel, s32 slot)
 
         /* The final row selects a separate pair of heading strings. */
         if (D_8021B5E6 == D_8021B5EC) {
-            func_0004ef34(D_801ED3FC, x + 8, y + 6);
-            func_0004ef34(D_801ED400, x + 8, y + 21);
+            func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_REMOVE_LEGION_UNIT_0], x + 8, y + 6);
+            func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_REMOVE_LEGION_UNIT_1], x + 8, y + 21);
         } else {
-            func_0004ef34(D_801ED3F4, x + 8, y + 6);
-            func_0004ef34(D_801ED3F8, x + 8, y + 21);
+            func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ADD_LEGION_UNIT_0], x + 8, y + 6);
+            func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ADD_LEGION_UNIT_1], x + 8, y + 21);
         }
         row = 0;
         if (row < count) {

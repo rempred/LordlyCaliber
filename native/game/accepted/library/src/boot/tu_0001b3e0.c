@@ -20,10 +20,10 @@ void func_0001b3e0(void *unused)
 {
     NUScClient gfxClient;
     void *message;
-    osCreateMesgQueue(&D_800C4C28, D_800BE1A0, 8);
+    func_00023970(&D_800C4C28, D_800BE1A0, 8);
     func_00019454(&gfxClient, &D_800C4C28, 3);
     while (1) {
-        func_00023AE0(&D_800C4C28, &message, 1);
+        osRecvMesg(&D_800C4C28, &message, 1);
         switch (*(NUScMsg *)message) {
         case 1:
             if (D_800AA090 != 0) {
@@ -43,6 +43,6 @@ void func_0001b3e0(void *unused)
 
 void func_0001b4b0(void)
 {
-    osCreateThread(&D_800BE1C0, 4, func_0001b3e0, 0, D_800C2370, 0x32);
-    osStartThread(&D_800BE1C0);
+    func_00024C60(&D_800BE1C0, 4, func_0001b3e0, 0, D_800C2370, 0x32);
+    func_00024e20(&D_800BE1C0);
 }

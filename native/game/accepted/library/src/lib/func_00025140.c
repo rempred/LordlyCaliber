@@ -10,8 +10,8 @@ struct Timer {
     void *message;
 };
 extern Timer *__osTimerList;
-extern TimerTicks __osInsertTimer(Timer *timer);
-extern void __osSetTimerIntr(TimerTicks value);
+extern TimerTicks func_000253d0(Timer *timer);
+extern void func_00025370(TimerTicks value);
 
 int func_00025140(Timer *timer, TimerTicks countdown, TimerTicks interval,
                   void *queue, void *message)
@@ -25,8 +25,8 @@ int func_00025140(Timer *timer, TimerTicks countdown, TimerTicks interval,
         timer->value = interval;
     timer->queue = queue;
     timer->message = message;
-    next = __osInsertTimer(timer);
+    next = func_000253d0(timer);
     if (__osTimerList->next == timer)
-        __osSetTimerIntr(next);
+        func_00025370(next);
     return 0;
 }

@@ -1,26 +1,26 @@
 #include "common/os_message_queue.h"
 
-extern MessageQueue D_800C4CC8;
+extern MessageQueue __osPiAccessQueue;
 extern void *D_800C3550[];
-extern int D_800AA440;
+extern int __osPiAccessQueueEnabled;
 
 /* The callable initializer is also embedded in the access acquisition body. */
 __inline__ void func_0001c670(void)
 {
-    D_800AA440 = 1;
-    osCreateMesgQueue(&D_800C4CC8, D_800C3550, 1);
-    osSendMesg(&D_800C4CC8, 0, 0);
+    __osPiAccessQueueEnabled = 1;
+    func_00023970(&__osPiAccessQueue, D_800C3550, 1);
+    osSendMesg(&__osPiAccessQueue, 0, 0);
 }
 
 void func_0001c6c4(void)
 {
     void *message;
-    if (!D_800AA440)
+    if (!__osPiAccessQueueEnabled)
         func_0001c670();
-    osRecvMesg(&D_800C4CC8, &message, 1);
+    osRecvMesg(&__osPiAccessQueue, &message, 1);
 }
 
 void func_0001c730(void)
 {
-    osSendMesg(&D_800C4CC8, 0, 0);
+    osSendMesg(&__osPiAccessQueue, 0, 0);
 }

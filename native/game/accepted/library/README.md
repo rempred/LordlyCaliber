@@ -1,9 +1,9 @@
 # Accepted matching C library
 
-This directory retains the complete `PURE_C` and `HYBRID_C` source closure from Decomp's passing
+This directory retains the matching C sources and dependencies from Decomp's passing
 verification. [`../library-imports.json`](../library-imports.json) is authoritative
-for its current revision, verification time, counts and file membership. Exact
-hybrid C/assembly sources retain their accepted inline assembly unchanged.
+for its current revision, verification time, counts and file membership. Revision
+`4a7b150a` has 4,792 pure C targets and no hybrid C targets.
 
 [`../library-imports.json`](../library-imports.json) records the upstream Git
 revision, verification identity, owner/function membership, source paths and

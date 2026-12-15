@@ -10,6 +10,7 @@
  */
 
 #include "common/types.h"
+#include "game/stage_map_camera_pointer.h"
 #include "game/combat_draw_commands.h"
 #include "game/map_unit.h"
 #include "game/stage_map_clock.h"
@@ -36,27 +37,69 @@ typedef struct {
 } PointUnit;
 
 extern s32 D_801F0BAC;
-extern s32 D_801E9174;
-extern s32 D_801E9178;
-extern s32 D_801E917C;
-extern s32 D_801E9180;
-extern s32 D_801E9184;
+
 extern u32 D_801E9010;
-extern u8 D_801E9189;
-extern u8 D_801E9188;
-extern s8 D_801E918A;
-extern s32 D_801E915C[];
+
+extern s32 D_801E9014[];
 extern s32 D_801E9028[];
+extern s32 D_801E9038[];
+extern s32 D_801E9054[];
 extern s32 D_801E9068[];
+extern s32 D_801E9078[];
+extern s32 D_801E908C[];
+extern s32 D_801E90A0[];
+extern s32 D_801E90B8[];
+extern s32 D_801E90D0[];
 
 /* A nonnull transition entry points to a count followed by frame IDs. */
 static FrameList *D_801E90E4[] = {
-    0, (FrameList *)0x801E9014, 0, (FrameList *)0x801E9038, (FrameList *)D_801E9028,
-    (FrameList *)0x801E9054, 0, 0, (FrameList *)0x801E90B8, (FrameList *)D_801E9068,
-    (FrameList *)0x801E9054, 0, 0, (FrameList *)0x801E90B8, 0,
-    (FrameList *)0x801E90A0, (FrameList *)0x801E90D0, (FrameList *)0x801E90D0, 0, 0,
-    (FrameList *)0x801E9078, (FrameList *)0x801E908C, 0,
+    0, (FrameList *)D_801E9014, 0, (FrameList *)D_801E9038, (FrameList *)D_801E9028,
+    (FrameList *)D_801E9054, 0, 0, (FrameList *)D_801E90B8, (FrameList *)D_801E9068,
+    (FrameList *)D_801E9054, 0, 0, (FrameList *)D_801E90B8, 0,
+    (FrameList *)D_801E90A0, (FrameList *)D_801E90D0, (FrameList *)D_801E90D0, 0, 0,
+    (FrameList *)D_801E9078, (FrameList *)D_801E908C, 0,
 };
+static u32 s_padding_801E9140[2] = { 0 };
+static u32 D_801E9148 = 4;
+static s32 D_801E914C[4] = { 32, 33, 34, 31 };
+static s32 D_801E915C[6] = { 5, 0, 15, 31, 48, 64 };
+static s32 D_801E9174 = 0;
+static s32 D_801E9178 = 0;
+static s32 D_801E917C = 0;
+static s32 D_801E9180 = 1;
+static s32 D_801E9184 = 0;
+static u8 D_801E9188 = 128;
+static u8 D_801E9189 = 128;
+static s8 D_801E918A = 15;
+
+/* Each hour selects a pair of clock images. */
+static u8 s_clock_images[24][2] = {
+    { 5, 6 },
+    { 5, 6 },
+    { 5, 6 },
+    { 6, 7 },
+    { 6, 7 },
+    { 6, 7 },
+    { 7, 8 },
+    { 7, 8 },
+    { 7, 8 },
+    { 8, 1 },
+    { 8, 1 },
+    { 8, 1 },
+    { 1, 2 },
+    { 1, 2 },
+    { 1, 2 },
+    { 2, 3 },
+    { 2, 3 },
+    { 2, 3 },
+    { 3, 4 },
+    { 3, 4 },
+    { 3, 4 },
+    { 4, 5 },
+    { 4, 5 },
+    { 4, 5 },
+};
+static u32 s_padding_801E91BC = 0;
 
 extern struct {
     ScreenCoordinate x, y;
@@ -65,24 +108,16 @@ extern struct {
     ClockByte hour, minute, other_hour, other_minute;
 } gStageMapClock;
 extern u8 D_801F106C;
-extern struct {
-    u8 prefix[0x4C];
-    u8 images[24][2];
-    u8 tail[4];
-} data_0013D880;
 extern int D_801F3658;
 extern int D_801F0DE0;
 extern int D_801F36C4[];
 extern unsigned char D_801F3600;
 extern float D_801F3664[];
-extern void *D_8018F58C;
-extern unsigned D_801E9148;
-extern int D_801E914C[];
 
 extern void func_0004cb6c(s32 x0, s32 y0, s32 x1, s32 y1, s32 s0, s32 t0, s32 tile);
-extern s32 func_801DD244(void);
+extern s32 func_00131984(void);
 extern void func_000f6b10(void *, float *, float *, float *);
-extern int func_8007913C(float, float, float);
+extern int func_0000953C(float, float, float);
 
 /* === Cursor animation === */
 
@@ -419,7 +454,7 @@ static __inline__ u8 clock_value(ClockByte field)
  * The simulation's Clock420 has a 16 bit hour, minutes and seconds.
  *
  * func_00105A6C normally makes 20 calendar_step_stage_clock calls per
- * speed step with a threshold of one tick per second. When func_801DD244
+ * speed step with a threshold of one tick per second. When func_00131984
  * is true it makes two calls per step with a threshold of four. The step
  * count is D_800E9C13 + 1. A nonzero D_801F105A halves the call count.
  * Hour changes tick the battle option timers. A day change increments
@@ -445,7 +480,7 @@ void stage_map_draw_clock_hud(void)
     SYNC();
     DRAW_IMAGE(0, 32, 64, 32);
     SYNC();
-    if (func_801DD244()) {
+    if (func_00131984()) {
         func_000E4FE4(CLOCK_RESOURCE, 2, 0, 2, 32);
         SYNC();
         DRAW_IMAGE(0, 53, 64, 32);
@@ -474,7 +509,7 @@ void stage_map_draw_clock_hud(void)
      * The mission time test in func_00139D74 compares hours and minutes
      * separately from this display. Reaching the limit fails that test.
      */
-    if (func_801DD244()) {
+    if (func_00131984()) {
         DRAW_OTHER_DIGIT(28, TENS(gStageMapClock.other_hour.value));
         DRAW_OTHER_DIGIT(33, ONES(gStageMapClock.other_hour.value));
         DRAW_OTHER_DIGIT(40, TENS(gStageMapClock.other_minute.value));
@@ -483,7 +518,7 @@ void stage_map_draw_clock_hud(void)
 
     SYNC();
     /* Each of 24 hours supplies the two image IDs for the same rectangle. */
-    func_000E4BE0(CLOCK_RESOURCE, 2, data_0013D880.images[gStageMapClock.hour.value][0]);
+    func_000E4BE0(CLOCK_RESOURCE, 2, s_clock_images[gStageMapClock.hour.value][0]);
     SYNC();
     DRAW_IMAGE(24, 10, 16, 16);
     SYNC();
@@ -492,7 +527,7 @@ void stage_map_draw_clock_hud(void)
     /* Elapsed minutes run from 0 to 179, so integer alpha tops out at 253. */
     draw_value = (gStageMapClock.minute.value +
                   (u8)(gStageMapClock.hour.value % 3U) * 60) * 255 / 180;
-    func_000E4BE0(CLOCK_RESOURCE, 2, data_0013D880.images[gStageMapClock.hour.value][1]);
+    func_000E4BE0(CLOCK_RESOURCE, 2, s_clock_images[gStageMapClock.hour.value][1]);
     COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
     COMBAT_DRAW_PAIR(0xFCFF9BFF, 0xFF34FE7F);
     COMBAT_DRAW_PAIR(0xFB000000, (u8)draw_value);
@@ -512,7 +547,7 @@ void stage_map_draw_clock_hud(void)
     if (25.0f <= height) { \
         COMBAT_DRAW_PAIR(0xEE000000, 0x00110000); \
     } else { \
-        COMBAT_DRAW_PAIR(0xEE000000, (unsigned)func_8007913C(point[0], point[1], point[2] + 0.5f) << 16); \
+        COMBAT_DRAW_PAIR(0xEE000000, (unsigned)func_0000953C(point[0], point[1], point[2] + 0.5f) << 16); \
     } \
     func_0004cb6c(x, y - 16.0f, x + 15.0f, y + 15.0f - 16.0f, 0, 0, 0); \
     if ((ordinal) == 0) tile = 0; \

@@ -32,16 +32,16 @@ extern f32 D_801F0D98;
 extern f32 D_801F0D9C;
 extern f32 D_801F0DA0;
 extern f32 D_801F0DA4;
-extern f64 D_801EE780;
-extern f64 D_801EE788;
-extern f64 D_801EE790;
-extern f64 D_801EE798;
-extern f64 D_801EE7A0;
-extern f64 D_801EE7A8;
-extern f64 D_801EE7B0;
-extern f64 D_801EE7B8;
-extern f64 D_801EE7C0;
-extern f64 D_801EE7C8;
+extern const f64 D_801EE780;
+extern const f64 D_801EE788;
+extern const f64 D_801EE790;
+extern const f64 D_801EE798;
+extern const f64 D_801EE7A0;
+extern const f64 D_801EE7A8;
+extern const f64 D_801EE7B0;
+extern const f64 D_801EE7B8;
+extern const f64 D_801EE7C0;
+extern const f64 D_801EE7C8;
 extern f32 D_801F3A38;
 extern s8 D_801F1039[];
 extern u16 D_801F1042[];
@@ -49,12 +49,13 @@ extern u8 D_801F1052[];
 
 extern s32 map_unit_find_legion_slot(void *unit);
 extern s32 map_unit_index_below_limit_or_minus_one(s32 index);
-extern f32 func_800907F0(f32 value);
-extern f32 func_80092DB0(f32 value);
-extern s32 func_801DBE74(RuntimeUnit *unit);
-extern void func_801D376C(RuntimeUnit *unit);
+extern f32 func_00020bf0(f32 value);
+extern f32 sinf(f32 value);
+extern s32 map_unit_reset_to_node_1_if_first_member_unavailable(RuntimeUnit *unit);
+extern void map_unit_acquire_pursuit_target(RuntimeUnit *unit);
 extern void func_00106F34(RuntimeUnit *unit);
-extern f32 func_8009CFE0(f32, f32);
+extern f32 func_0002d3e0(f32, f32);
+
 
 /* === Formation heading === */
 
@@ -286,8 +287,8 @@ void map_unit_step_displacement(RuntimeUnit *runtime)
     /* Convert turns to radians. The XZ step is 30/256 times (cosine, negative sine). */
     f32 angle = unit->floats_ac[0] * 6.2831855f;
     f32 step = 0.1171875f;
-    f32 dx = func_800907F0(angle) * step;
-    f32 dz = -(func_80092DB0(angle) * step);
+    f32 dx = func_00020bf0(angle) * step;
+    f32 dz = -(sinf(angle) * step);
     f32 x = unit->pos[0] + dx;
     f32 z = unit->pos[2] + dz;
     u16 *row;
@@ -343,9 +344,9 @@ bounds_ready:
              * its cost row.
              */
             if (unit->unit_kind == 1)
-                height = func_801A66C8(D_800E7AB9, unit->pos[0], newZ);
+                height = func_000F3428(D_800E7AB9, unit->pos[0], newZ);
             else
-                height = func_801A63FC(D_800E7AB9, unit->pos[0], newZ);
+                height = func_000F315C(D_800E7AB9, unit->pos[0], newZ);
             unit->pos[1] = height;
             unit->map_cell = index;
             update_expiry(unit, step);
@@ -358,7 +359,7 @@ remaining_ready:
     if (unit->flags & MAP_UNIT_FLAG_NO_DORMANT)
         return;
     func_001072B8(unit);
-    if (!(unit->flags & MAP_UNIT_FLAG_PLAYER) && func_801DBE74((RuntimeUnit *)unit) != 0)
+    if (!(unit->flags & MAP_UNIT_FLAG_PLAYER) && map_unit_reset_to_node_1_if_first_member_unavailable((RuntimeUnit *)unit) != 0)
         return;
     /*
      * For route mode 1, clear an old acquisition before retrying. A new index at +0x84
@@ -366,7 +367,7 @@ remaining_ready:
      */
     if (unit->bytes_90[1] == 1 && (s32)unit->words_7c[2] != -1) {
         unit->words_7c[2] = -1;
-        func_801D376C((RuntimeUnit *)unit);
+        map_unit_acquire_pursuit_target((RuntimeUnit *)unit);
         if ((s32)unit->words_7c[2] != -1)
             return;
     }
@@ -455,7 +456,7 @@ void func_00127154(s32 first_index, s32 second_index, s32 mode)
         else
             base = 0.0f;
     } else {
-        base = (f32)((f64)func_8009CFE0(first, second) / (double_work = D_801EE780));
+        base = (f32)((f64)func_0002d3e0(first, second) / (double_work = D_801EE780));
     }
     while (base < 0.0f)
         base += 1.0f;

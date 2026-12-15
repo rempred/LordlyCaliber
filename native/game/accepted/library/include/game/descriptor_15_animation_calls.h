@@ -7,7 +7,9 @@
 typedef struct {
     u32 field00, count;
     Curve ***curves;
-    u8 pad0C[0x0C];
+    u16 (*records)[5];
+    void *field_10;
+    u32 *field_14;
     float **values;
 } CurveInput;
 

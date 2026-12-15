@@ -1,9 +1,8 @@
 #ifndef OB64_GAME_SCENARIO_1B_SPRITE_H
 #define OB64_GAME_SCENARIO_1B_SPRITE_H
 
-#include "common/types.h"
+#include "common/mus_types.h"
 
-typedef float f32;
 typedef struct {
     u32 id;
     s32 chunk;

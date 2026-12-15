@@ -1,6 +1,8 @@
 #ifndef COMBAT_DRAW_H
 #define COMBAT_DRAW_H
 
+#include "common/types.h"
+
 /* Sixteen-byte records populated by func_002103EC. */
 typedef struct CombatDrawVertex {
     short x;
@@ -14,7 +16,6 @@ typedef struct CombatDrawVertex {
 
 extern void func_002103EC(CombatDrawVertex *, int, int, int, int);
 
-int func_00201E08(int size, int width, int height);
-int D_801BE978(int size, int width, int height);
+s32 func_00201E08(s32 format, s32 width, s32 height);
 
 #endif

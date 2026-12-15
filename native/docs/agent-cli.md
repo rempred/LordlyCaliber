@@ -131,7 +131,7 @@ The suite supplies `portrait.png` (40 by 48), `hero.png`, `hit_0.png`, `hit_1.pn
 | --- | --- | --- |
 | Published requests and the fixtures listed here | All 105 results and every supported page match the advertised schemas. Malformed nested requests fail before execution. | 105 examples and 36 paged requests passed both the native validator and an independent Draft 2020-12 check. No skips. |
 | Class 8 player sequence 22, a scripted track and a saved project | Inspection leaves the retail project unchanged. A loop edit persists after reopening. Scripted tracks reject the edit. | Sequence 22 changed from play once to loop. The reopened project retained it, Heal Leaf at 150, the XP scale, map name and terrain edit. Sequence 5 rejected the edit. |
-| Custom library, noisy workspace and a stalled reply | Extraction uses the selected library. Diagnostics drain while replies arrive. A stalled call times out. | The client rejected an empty library and extracted 1,208 files from the selected library. It drained over 1 MiB per reply and enforced both startup and request timeouts. |
+| Custom library, noisy workspace and a stalled reply | Extraction uses the selected library. Diagnostics drain while replies arrive. A stalled call times out. | The client rejected an empty library and extracted 1,241 files from the selected library. It drained over 1 MiB per reply and enforced both startup and request timeouts. |
 | Actor identity and roster scan members in shared C files | Both patches fit, the exported instructions match and the five predicate cases pass. | The disabled baseline matched byte for byte. Five predicate cases passed. The no-match scan visited 100 retail rows and 50 patched rows. Gameplay was outside this check. |
 
 ## Wave 6.3 verification recipe
@@ -140,8 +140,8 @@ Run the Release `native_agent_cli` test with a clean US Rev 0 ROM and the N64 to
 
 | Input | Expected behavior | Observed |
 | --- | --- | --- |
-| Extract sources and look up calendar siblings, a legacy name and IDO code | 872 units and 1,208 authenticated files, member-specific rows and matching owner searches | 5,178 parts matched. Editing the copied IDO source blocked extraction. |
+| Extract sources and look up calendar siblings, a legacy name and IDO code | 868 units and 1,241 authenticated files, member-specific rows and matching owner searches | 5,626 parts matched. Editing the copied IDO source blocked extraction. |
 | Disassemble func_0021EBBC and ambiguous overlays, filter xrefs and decode conditional stores | Both ranges, explicit overlay choice, bounded references and no stale register values | 2,568 instructions. Both overlay choices, reference filters and conditional stores passed. |
-| Check and export a calendar member and an Expansion Pak module | Reopened bytes match preflight, adjacent members retain their original bytes | All 4,317 shared members matched retail. Both placements passed. A conflicting patch failed preflight. |
+| Check and export a calendar member and an Expansion Pak module | Reopened bytes match preflight, adjacent members retain their original bytes | All 4,319 shared members matched retail. Both placements passed. A conflicting patch failed preflight. |
 | Inspect workspace schemas and navigate effects, events and scenes | 27 operations, selected IDs and controller state, rejected changes report errors | All 27 schemas passed. Both effects editors, Trigger Board and Stage reported the selection. Vetoes preserved it. |
 | Export with a pending draft and query project uses | Valid changes reach the ROM, invalid edits block export, each reference kind resolves | Heal Seed reopened at 142. An invalid Stage field blocked export. All eight added kinds matched the engine. |

@@ -19,6 +19,7 @@
 #include "game/character_equipment.h"
 #include "game/character_equipment_preview.h"
 #include "game/character_record.h"
+#include "game/combat_draw.h"
 #include "game/combat_draw_commands.h"
 #include "game/equipment_data.h"
 #include "game/ovl01_sprite.h"
@@ -45,6 +46,8 @@ typedef struct {
     u16 values_1BF6[3];
     u16 field_1BFC;
     u16 equipment[4];
+    u8 pad_1C06[0x1ED0 - 0x1C06];
+    CombatDrawVertex *radial_vertices;
 } PanelAssets;
 
 typedef char PanelEquipmentOffsetCheck[ARMY_ORG_OFFSETOF(PanelAssets, equipment) == 0x1BFE ? 1 : -1];
@@ -62,21 +65,58 @@ typedef struct {
 } PanelText;
 
 #define PANEL_ASSETS ((PanelAssets *)g_army_org_workspace)
-#define PANEL_ALPHA(win, layer) ((s16 *)((u8 *)(win) + ARMY_ORG_OFFSETOF(ArmyOrgWindow, alpha)))[layer]
 
-extern u8 data_000db980[];
-extern const u8 data_000dbed4[];
+const ArmyOrgPanelLists D_801EE7E8 = {
+    {
+        { 0xE7000000, 0x00000000 },
+        { 0xE7000000, 0x00000000 },
+        { 0xE3000A01, 0x00000000 },
+        { 0xE7000000, 0x00000000 },
+        { 0xD9000000, 0x00000000 },
+        { 0xD9FFFFFF, 0x00200404 },
+        { 0xE200001C, 0x0F0A4000 },
+        { 0xFC121824, 0xFF33FFFF },
+        { 0xFA000000, 0xFFFFFFFF },
+        { 0xE3000F00, 0x00000000 },
+        { 0xE3000C00, 0x00080000 },
+        { 0xE3001001, 0x00000000 },
+        { 0xE3001201, 0x00003000 },
+        { 0xE3001402, 0x00000C00 },
+        { 0xE7000000, 0x00000000 },
+        { 0xDF000000, 0x00000000 },
+    },
+    {
+        { 0xE7000000, 0x00000000 },
+        { 0xE3001001, 0x00008000 },
+        { 0xD7000002, 0x80008000 },
+        { 0xDF000000, 0x00000000 },
+    }
+};
+
+extern CombatDrawCommand data_000db980[];
+extern const double D_801EF930;
 extern u8 D_06003FE8[];
-extern u32 g_player_goth[];
+extern u32 g_player_goth;
 extern u8 D_06000120[];
 extern u8 D_060000C0[];
 
-void D_80179034(void *, int, int);
 s32 army_org_get_roster_excess_counts(u8 *a, u8 *b);
 void army_org_draw_panel_icon_to_right(s32 x, s32 y, s32 right, s32 index);
 void army_org_draw_sprite_frame_strips(s32 x, s32 y, u8 index);
 void army_org_step_class_change_motion(ArmyOrgMotion *motion, s32 *x, s32 *y);
 extern void army_org_draw_scaled_strip_row_1(s32 x0, s32 y0, s32 x1, s32 y1);
+
+typedef struct {
+    u8 pad_00[ARMY_ORG_OFFSETOF(ArmyOrgWindow, alpha)];
+    s16 alpha[2];
+} WindowLayers;
+
+static inline s16 window_alpha(const ArmyOrgWindow *window, u8 page)
+{
+    const WindowLayers *layers = (const WindowLayers *)window;
+
+    return layers->alpha[page];
+}
 
 /* === Messages and roster limits === */
 /*
@@ -86,7 +126,7 @@ extern void army_org_draw_scaled_strip_row_1(s32 x0, s32 y0, s32 x1, s32 y1);
 void army_org_draw_portrait_message(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
-    s16 alpha = PANEL_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     s32 x;
     s32 y;
     PanelText *text;
@@ -102,7 +142,7 @@ void army_org_draw_portrait_message(s32 unused, s32 window_address, u8 page)
         /* The active halfword at 0x24EC selects both image and palette. */
         u16 portrait = ARMY_ORG_SPRITE_PREVIEW->active;
         if (assets->images[portrait] != 0) {
-            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
             army_org_load_8bit_panel_texture(assets->palettes[portrait], assets->images[portrait], 0x28, 0x30);
             army_org_draw_panel_icon(x + 4, y + 4, 0x1C);
             army_org_draw_panel_border(x + 4, y + 4, x + 0x2C, y + 0x34);
@@ -112,7 +152,7 @@ void army_org_draw_portrait_message(s32 unused, s32 window_address, u8 page)
     for (row = 0; row < text->visible; row++) {
         /* Stop issuing text calls at count even on a partially filled last page. */
         if (text->first + row < text->count) {
-            D_80179034(((PanelText *)window->data)->rows[text->first + row], x + 0x34,
+            func_0004ef34(((PanelText *)window->data)->rows[text->first + row], x + 0x34,
                        y + 6 + row * text->row_height);
         }
     }
@@ -125,7 +165,7 @@ void army_org_draw_portrait_message(s32 unused, s32 window_address, u8 page)
 void army_org_draw_roster_excess_counts(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)(u32)window_address;
-    s16 alpha = PANEL_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     s32 x;
     s32 y;
     u8 values[2];
@@ -136,7 +176,7 @@ void army_org_draw_roster_excess_counts(s32 unused, s32 window_address, u8 page)
     y = window->current[1];
     army_org_panel_set_alpha(alpha);
     load_panel_numbers();
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     /*
      * Only the two output bytes feed the panel. The helper also returns an excess flag.
      */
@@ -216,7 +256,7 @@ void army_org_draw_squad_pack_list(s32 unused, s32 window_address, u8 page)
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
     s32 x = window->current[0];
     s32 y = window->current[1];
-    s16 alpha = PANEL_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     PanelScrollRange *range = &PANEL_ASSETS->range;
     s32 count, row;
     u32 squad_slot;
@@ -261,7 +301,7 @@ void army_org_draw_squad_pack_list(s32 unused, s32 window_address, u8 page)
             s32 slot = row + range->first;
             s32 item = selected_squad_origin()->squads[0].items[slot];
 
-            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
             army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0,
                           ARMY_ORG_PANEL_ASSETS->image + 0x34C8, 16, 16, 2);
             army_org_draw_panel_icon(x + 4, y + row * 16 + 24, 0x13);
@@ -269,7 +309,7 @@ void army_org_draw_squad_pack_list(s32 unused, s32 window_address, u8 page)
             /* Mode 1 highlights the destination even when its item ID is zero. */
             if ((s16)range->field_00 == slot && PANEL_ASSETS->field_9A == 1) {
                 army_org_draw_blue_highlight(x, y + row * 16 + 24, window->current[2], y + row * 16 + 40,
-                              PANEL_ALPHA(window, page));
+                              window_alpha(window, page));
                 if (item) {
                     load_highlight_palette();
                     func_0004ef34(item_get_name(item), x + 20, y + row * 16 + 25);
@@ -310,10 +350,14 @@ void army_org_draw_squad_pack_list(s32 unused, s32 window_address, u8 page)
 }
 
 /* === Class requirements and equipment animation === */
-#define RING_PI (*(const double *)(data_000dbed4 + 0x4BC))
 #define WORK g_army_org_workspace
 #define ASSETS (PANEL_ASSETS->assets_64)
 #define BANK (PANEL_ASSETS->equipment_bank)
+
+static inline double ring_pi(void)
+{
+    return D_801EF930;
+}
 
 /* Load a small palette for the chart or price digits. */
 static inline void load_palette(u32 address)
@@ -398,20 +442,20 @@ static inline void draw_equipment_panel(u8 *buffer, ArmyOrgWindow *window, u8 pa
     const CharacterRecord *character;
     SpriteSequence *sequence;
 
-    if (!PANEL_ALPHA(window, page))
+    if (!window_alpha(window, page))
         return;
     x = window->current[0];
     y = window->current[1];
     /*
-     * This project's memcpy takes the source first. Copy the prepared vertices from the
+     * This project's bcopy takes the source first. Copy the prepared vertices from the
      * pointer at 0x1ED0 into the draw buffer at +0x4C0.
      */
-    memcpy(*(void **)(WORK + 0x1ED0), buffer + 0x4C0, 0x210);
+    bcopy(PANEL_ASSETS->radial_vertices, buffer + 0x4C0, 0x210);
     portrait = ARMY_ORG_SPRITE_PREVIEW->active;
     member = (s16)((ArmyOrgSelection *)WORK)->member;
     character = &g_player_character_records[member].record;
     army_org_panel_reset_scissor();
-    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)PANEL_ALPHA(window, page));
+    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)window_alpha(window, page));
     COMBAT_DRAW_PAIR(0xDE000000, (u32)data_000db980);
     if ((member != 0) & (member < PLAYER_CHARACTER_TABLE_COUNT)) {
         COMBAT_DRAW_PAIR(0x0100700E, (u32)(buffer + 0x4C0));
@@ -448,7 +492,7 @@ static inline void draw_equipment_panel(u8 *buffer, ArmyOrgWindow *window, u8 pa
         COMBAT_DRAW_PAIR(0x06101214, 0x00101416);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-        set_ring_alpha(PANEL_ALPHA(window, page));
+        set_ring_alpha(window_alpha(window, page));
         army_org_load_4bit_panel_texture(ASSETS + 0x260, ASSETS + 0xB920, 16, 8, 6);
         army_org_draw_panel_icon_to_right(108, 33, 134, 0x69);
         /* Omit the interval when both bound bytes at 0x7D and 0x7E are 0xFF. */
@@ -485,7 +529,7 @@ static inline void draw_equipment_panel(u8 *buffer, ArmyOrgWindow *window, u8 pa
              */
             if (((index == 0) | (index == 3)) != 0)
                 radius = 28.0f;
-            angle = (index * 60.0f + 90.0f) / 180.0f * RING_PI;
+            angle = (index * 60.0f + 90.0f) / 180.0f * ring_pi();
             left = (s32)(func_00020bf0(angle) * radius);
             top = (s32)(-sinf(angle) * radius);
             if (mask & WORK[0x7C]) {
@@ -498,7 +542,7 @@ static inline void draw_equipment_panel(u8 *buffer, ArmyOrgWindow *window, u8 pa
         }
     } else {
         COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-        set_ring_alpha(PANEL_ALPHA(window, page));
+        set_ring_alpha(window_alpha(window, page));
     }
 
     load_equipment_palette((u32)ASSETS + 0x20);
@@ -562,7 +606,7 @@ static inline void draw_equipment_panel(u8 *buffer, ArmyOrgWindow *window, u8 pa
         COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
     }
-    army_org_panel_set_alpha(PANEL_ALPHA(window, page));
+    army_org_panel_set_alpha(window_alpha(window, page));
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     load_equipment_palette((u32)ASSETS + 0x20);
     draw_panel_sprite(0x1E40, x, y, 20);
@@ -710,7 +754,7 @@ static inline void draw_stock_values(int index, s32 y, s32 x, long row_offset)
  */
 static inline void draw_class_equipment_panel(ArmyOrgWindow *window, u8 page)
 {
-    s32 alpha = PANEL_ALPHA(window, page);
+    s32 alpha = window_alpha(window, page);
     s32 x, y, slot, row;
     u16 selected_class;
     u8 class_id;
@@ -724,7 +768,7 @@ static inline void draw_class_equipment_panel(ArmyOrgWindow *window, u8 page)
     selected_class = PANEL_ASSETS->selected_class;
 
     army_org_panel_set_alpha(alpha);
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0, ARMY_ORG_PANEL_ASSETS->image + 0x34C8, 16, 16, 2);
     class_id = ((u32)selected_class) & 0xff;
     for (slot = 0; slot < 4; slot++) {
@@ -768,7 +812,7 @@ static inline void draw_class_equipment_panel(ArmyOrgWindow *window, u8 page)
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
             } else {
                 COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-                restore_slot_alpha(PANEL_ALPHA(window, page));
+                restore_slot_alpha(window_alpha(window, page));
                 COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
             }
@@ -797,7 +841,7 @@ void army_org_draw_class_set_stock(s32 unused, s32 window_address, u8 page)
 void army_org_draw_class_set_price_and_counts(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
-    s16 alpha = PANEL_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     s32 x, y, slot;
     s32 price;
     u8 class_id;
@@ -820,7 +864,7 @@ void army_org_draw_class_set_price_and_counts(s32 unused, s32 window_address, u8
         }
     }
     /* Exact funds use the ordinary palette. Compare before formatting six digits. */
-    if (price > g_player_goth[0]) {
+    if (price > g_player_goth) {
         load_palette((u32)D_06000120);
     } else {
         load_palette((u32)D_060000C0);

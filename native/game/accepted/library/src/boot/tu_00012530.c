@@ -104,7 +104,7 @@ static f32 func_000134e4(MusChannel *cp);
 static f32 func_0001353c(MusChannel *cp);
 void func_00013664(MusChannel *channel);
 static float sin_cos_approx(float value);
-static void func_00013e3c(void *table, void *base, s32 n);
+static inline void func_00013e3c(void *table, void *base, s32 n);
 static void func_00014338(s32 handle, s32 and, s32 or);
 
 void func_00012530(s32 n) {

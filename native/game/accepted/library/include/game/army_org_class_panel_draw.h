@@ -3,6 +3,18 @@
 
 #include "game/army_org_menu_panel.h"
 
+/* The ninth animation step is the high byte of the first palette offset. */
+typedef union {
+    struct {
+        u8 steps[8];
+        u16 offsets[8];
+        u16 panel_offset;
+        u16 padding;
+    } palettes;
+    u8 animation[9];
+} ArmyOrgPanelPalettes;
+
+extern ArmyOrgPanelPalettes data_000dadd0;
 extern u8 D_060047A0[];
 
 void army_org_load_8bit_panel_texture(void *palette, void *image, u16 width, u16 height);

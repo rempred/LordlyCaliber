@@ -50,10 +50,16 @@ typedef struct {
     s16 x, y;
 } CellOrigin;
 
+const u8 data_000dc3e8[] = {
+    0, 0, 0, 2,
+    0, 0, 0, 1,
+    0, 0, 0, 4,
+    0, 0, 0, 3,
+};
+
 extern CellOrigin D_801EE38C[];
-extern const s32 D_801EF160[];
-extern s16 D_801EF1BC[];
-extern s16 D_801EF1BE[];
+extern s32 D_801EF160[];
+extern const s16 D_801EF1BC[];
 
 /* === Legion coordinates on the roster === */
 
@@ -335,11 +341,12 @@ void army_org_project_legion_slot_local(float *x, float *y, s32 legion_index, s3
 void army_org_update_cursor_bob(s32 x, s32 y, s32 index) {
     CursorOffset *offset = &LIST->offsets[index];
     s32 frame = offset->frame++;
-    s32 y_offset = D_801EF1BC[frame];
+    /* Keep both loads after their frame stores under KMC. */
+    s32 y_offset = ((s16 *)D_801EF1BC)[frame];
     /* At marker 99 use entry 1 immediately and resume at entry 2 on the next call. */
     if (y_offset == 99) {
         offset->frame = 2;
-        y_offset = D_801EF1BC[1];
+        y_offset = ((s16 *)D_801EF1BC)[1];
     }
     offset->x = x;
     offset->y = y + y_offset;
@@ -348,7 +355,7 @@ void army_org_update_cursor_bob(s32 x, s32 y, s32 index) {
 /* Place cursor zero using the shared counter modulo ten instead of its own frame. */
 void army_org_set_cursor_position_by_phase(s32 x, s32 y) {
     ListState *state = LIST;
-    s32 y_offset = D_801EF1BE[state->field_12C % 10];
+    s32 y_offset = D_801EF1BC[1 + state->field_12C % 10];
     state->offsets[0].x = x;
     state->offsets[0].y = y + y_offset;
 }

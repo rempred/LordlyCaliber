@@ -10,6 +10,9 @@
  * Complete preserved physical owner. */
 #include "huf.h"
 
+void boot_decode_build_huffman_table(short nchar, unsigned char bitlen[], short tablebits,
+                                     unsigned short table[]);
+
 void func_0000CB4C(short nn, short nbit, short i_special)
 {
 	short           i, c, n;
@@ -43,6 +46,6 @@ void func_0000CB4C(short nn, short nbit, short i_special)
 		}
 		while (i < nn)
 			pt_len[i++] = 0;
-		make_table(nn, pt_len, 8, pt_table);
+		boot_decode_build_huffman_table(nn, pt_len, 8, pt_table);
 	}
 }

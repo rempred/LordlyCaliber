@@ -10,7 +10,10 @@
  * Squad deployment, unit activity and eligibility for recovery are separate.
  */
 
+#include "common/bcopy.h"
+#include "game/stage_map_camera_pointer.h"
 #include "common/types.h"
+#include "game/army_org_inventory_menu.h"
 #include "game/army_records.h"
 #include "game/character_record.h"
 #include "game/map_unit.h"
@@ -32,19 +35,30 @@ typedef struct {
 } UnitFlagBits;
 
 /* Word-aligned copy extents observed in this body; no field meanings implied. */
-typedef struct { MapUnit units[50]; } Q7Copy2580;
+typedef struct { MapUnit units[50]; } MapUnitPoolCopy;
 
-typedef struct { u32 words[184]; } Q7Copy2E0;
+typedef struct { u32 words[184]; } StageSiteStateCopy;
 
-typedef struct { u32 words[22]; } Q7Copy58;
+typedef struct {
+    u8 byte_00;
+    u8 pad_01[3];
+    float floats_04[5];
+    u32 words_18[2];
+    u32 runtime_20[2];
+    float floats_28[10];
+    u32 words_50[10];
+    u8 bytes_78[17];
+    u8 rows_89[16][10];
+    u8 pad_129;
+} SuspendStageState;
+
+typedef struct { u32 words[22]; } MapUnitTemplateCopy;
 
 typedef struct {
     u8 reserved[0xA8];
     void *allocation;
     u8 tail[0x14];
 } StageUnit;
-
-typedef float f32;
 
 typedef struct RuntimeUnit RuntimeUnit;
 
@@ -54,12 +68,11 @@ extern u8 D_8018F481;
 extern u8 D_801971F1[][25];
 extern u16 D_8019532C[];
 extern u16 g_player_soldier_hp_table[];
-extern Q7Copy2580 g_map_unit_pool;
-extern Q7Copy2580 D_801910F0;
-extern Q7Copy2E0 D_801F0D90;
-extern Q7Copy2E0 D_801936E8;
-extern Q7Copy58 D_80193B60;
-extern Q7Copy58 *D_8018F58C;
+extern MapUnitPoolCopy g_map_unit_pool;
+extern MapUnit suspend_records_801910F0[50];
+extern StageSiteStateCopy D_801F0D90;
+extern SuspendStageState suspend_state_801936E8;
+extern MapUnitTemplateCopy D_80193B60;
 extern s32 D_801951A8;
 extern u8 D_801977F6[];
 extern u8 D_801F1038;
@@ -71,15 +84,11 @@ extern u8 D_801969BA[];
 extern u8 D_801969BC[];
 extern u8 D_801969BD[];
 extern u8 D_80195480[];
-extern u8 g_item_inventory[];
 
 extern int army_resolve_squad_movement_type(u8, u8, u8, u8, u8);
-extern s32 func_80186210(s32);
+extern s32 func_0005c110(s32);
 extern void stage_update_day_night_class_forms(s32);
 extern void *resource_free(void *resource);
-extern void memset_00023780(void *destination, s32 bytes);
-extern int D_8016B088(unsigned char, unsigned char, unsigned char, unsigned char, unsigned char);
-extern void D_801B2D2C(u32 *o);
 extern s32 map_unit_find_legion_slot(void *unit);
 extern u32 stage_map_calc_squad_item_capacity(s32 source_word);
 
@@ -99,7 +108,7 @@ void stage_rebuild_character_recovery_exclusions(void)
      * allows stage_update_units_fatigue_and_recovery to restore up to 4 HP
      * and remove up to 4 fatigue when its rotating scan reaches the row.
      */
-    func_80093380(D_801F0BD8, 200);
+    bzero(D_801F0BD8, 200);
     D_801F0BD8[0] |= 1;
     D_801F0C3C |= 1;
     for (character_index = 1; character_index < 100; character_index++) {
@@ -349,7 +358,7 @@ void map_unit_init_from_squad(int squad_source_index)
     /* Clear squad deployment even if the source is disabled. */
     source_record->flags &= 0xFB;
     object = &g_map_unit_pool.units[squad_source_index];
-    func_80093380(object, sizeof(*object));
+    bzero(object, sizeof(*object));
     has_member_with_hp = 0;
     first_member_unavailable = 0;
     /* The source index selects the HP tables independently of the side flag. */
@@ -482,15 +491,16 @@ void map_unit_set_squad_deployed_flag(const void *unit) {
 /* Restore the 50 unit records and the accompanying 0x2E0 byte block. */
 static __inline__ void restore_first_blocks(void)
 {
-    g_map_unit_pool = D_801910F0;
-    D_801F0D90 = D_801936E8;
+    g_map_unit_pool = *(const MapUnitPoolCopy *)suspend_records_801910F0;
+    /* The 0x2E0 transfer spans the stage state and the tables that follow it. */
+    D_801F0D90 = *(const StageSiteStateCopy *)&suspend_state_801936E8;
 }
 
 /* Restore the iteration bound and the additional 0x58 byte block. */
 static __inline__ void restore_last_block(void)
 {
     g_map_unit_active_count = D_801951A8;
-    *D_8018F58C = D_80193B60;
+    *((MapUnitTemplateCopy *)D_8018F58C) = D_80193B60;
 }
 
 /*
@@ -515,7 +525,7 @@ static __inline__ void select_records(void)
 /* Mirror the result of test 18 into bit 0x02 without disturbing other bits. */
 static __inline__ void update_flag(void)
 {
-    if (func_80186210(18))
+    if (func_0005c110(18))
         D_801F365D |= 2;
     else
         D_801F365D &= 0xFD;
@@ -564,7 +574,7 @@ void stage_init_or_restore_map_units(s32 mode)
         g_map_unit_active_count = D_801951A8;
         /* Only this restore mode can leave the 0x58 byte block in place. */
         if (D_801F1038 == 0)
-            *D_8018F58C = D_80193B60;
+            *((MapUnitTemplateCopy *)D_8018F58C) = D_80193B60;
         select_records();
     } else {
         goto finalize;
@@ -649,7 +659,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
         if (allocation != 0) {
             resource_free(allocation);
         }
-        memset_00023780(unit, sizeof(*unit));
+        bzero(unit, sizeof(*unit));
     }
 
     index = 1;
@@ -660,7 +670,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
     status_flags = (u8 *)(address + 0x67);
     character_bytes = (u8 *)(address + 0x34);
     for (; index < 99; index++) {
-        memset_00023780(character_bytes, 0x34);
+        bzero(character_bytes, 0x34);
         character_bytes += 0x34;
         /* Keep the flag publication after the clear call, as in the ROM. */
         *status_flags &= 0x7F;
@@ -676,7 +686,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
     {
         u8 *rows25 = D_801974DE;
         for (; index < 50; index++) {
-            memset_00023780(rows25, 25);
+            bzero(rows25, 25);
             rows25 += 25;
         }
     }
@@ -686,7 +696,7 @@ void stage_cleanup_runtime_units_and_enemies(void)
     offset = 0;
     for (; index < 10; index++, offset += 11) {
         if (D_801969B9[offset] & 0x80) {
-            memset_00023780(last_record, 11);
+            bzero(last_record, 11);
         }
         last_record++;
     }
@@ -714,10 +724,10 @@ void stage_cleanup_post_stage_player_army(void)
     u8 *squad_slot_one;
 
     for (index = 0; index < D_801951A8; index++) {
-        StageUnit *unit = (StageUnit *)&D_801910F0.units[index];
+        StageUnit *unit = (StageUnit *)&suspend_records_801910F0[index];
         func_0010746C(unit);
         if (unit->allocation) resource_free(unit->allocation);
-        func_80093380(unit, sizeof(*unit));
+        bzero(unit, sizeof(*unit));
     }
 
     index = 0;
@@ -756,7 +766,7 @@ void stage_cleanup_post_stage_player_army(void)
                     if (slot == 0) {
                         SQUADS[member].flags &= ~2;
                         legion_base = squad_slot_zero - 2;
-                        func_80093380((u8 *)((u32)legion_offset + (u32)legion_base), sizeof(LegionRecord));
+                        bzero((u8 *)((u32)legion_offset + (u32)legion_base), sizeof(LegionRecord));
                         break;
                     }
                     /*
@@ -871,7 +881,7 @@ void map_unit_detach_from_legion_on_undeploy(u32 *u) {
         for (i = 0; i < 5; i++) {
             if (((u8 *)l + i)[2] != 0xFF) {
                 MapUnit *m = g_map_unit_ptrs[((u8 *)l + i)[2]];
-                D_801B2D2C((u32 *)m);
+                func_0010746C(m);
                 m->flags &= ~0x80;
                 m->flags &= ~0x40;
                 m->flags &= ~0x4000;
@@ -900,7 +910,7 @@ void map_unit_detach_from_legion_on_undeploy(u32 *u) {
                 l->squads[4] = 0xFF;
                 break;
         }
-        D_801B2D2C(u);
+        func_0010746C(u);
         *u &= ~0x40;
         *u &= ~0x4000;
         *u &= ~0x8000;
@@ -912,7 +922,7 @@ void map_unit_detach_from_legion_on_undeploy(u32 *u) {
                 cls[i] = stage_squad_get_movement_type((u8 *)&g_squad_records[((u8 *)l + i)[2]]);
             }
         }
-        l->move_type = (unsigned char)D_8016B088((unsigned char)(cls[0]),(unsigned char)(cls[1]),(unsigned char)(cls[2]),(unsigned char)(cls[3]),(unsigned char)(cls[4]));
+        l->move_type = (unsigned char)army_resolve_squad_movement_type((unsigned char)(cls[0]),(unsigned char)(cls[1]),(unsigned char)(cls[2]),(unsigned char)(cls[3]),(unsigned char)(cls[4]));
     }
     /*
      * Count via a fresh anchor lookup even on the disband path. That path
@@ -937,11 +947,11 @@ void stage_clear_scenario_squad(s32 source_index)
                     D_8019532C[member_index] = 0;
                     D_80195480[member_index] = 0;
                 } else {
-                    func_80093380(&g_scenario_character_records[member_index], 52);
+                    bzero(&g_scenario_character_records[member_index], 52);
                 }
             }
         }
-        func_80093380(source_record, sizeof(*source_record));
+        bzero(source_record, sizeof(*source_record));
     }
     /* Even a disabled source gets this flag reset. Clear active, wakeable and player. */
     source_record->flags = 0x80;
@@ -980,17 +990,10 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
             else
                 g_player_soldier_hp_table[value] = 0;
         } else {
-            /*
-             * Both HP fields are at +0x18. Scenario records start at
-             * 0x80195560 with stride 52, player records at 0x80193BC0
-             * with stride 56.
-             */
             if (((MapUnit *)unit)->squad_index >= 30) {
-                u8 *class_row = (u8 *)0x80190000 + value * 52;
-                *(u16 *)(class_row + 0x5578) = 0;
+                g_scenario_character_records[value].hp = 0;
             } else {
-                u8 *class_row = (u8 *)0x80190000 + value * 56;
-                *(u16 *)(class_row + 0x3BD8) = 0;
+                g_player_character_records[value].record.hp = 0;
             }
         }
     }
@@ -1012,17 +1015,17 @@ void map_unit_defeat_and_cleanup(RuntimeUnit *unit)
                  * Search 40 four byte rows by ID at +0. Decrease +2
                  * only if positive. The squad slot clears even on a miss.
                  */
-                inventory = g_item_inventory + 2;
+                inventory = &g_item_inventory[0].field02;
                 offset = 0;
                 end = inventory + 160;
                 do {
-                    if (*(u16 *)((u8 *)0x80190000 + offset + 0x3AC0) == value) {
+                    if (((ScenarioInventory *)((u8 *)g_item_inventory + offset))->field00 == value) {
                         if (*inventory != 0)
                             --*inventory;
                         break;
                     }
                     inventory += 4;
-                    offset += 4;
+                    offset += sizeof(ScenarioInventory);
                 } while ((s32)inventory < (s32)end);
                 source_record->items[slot] = 0;
             }

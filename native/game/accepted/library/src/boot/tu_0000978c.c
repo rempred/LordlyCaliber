@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "game/boot_archive_record.h"
 #include "game/boot_command_stream.h"
 #include "game/ovl03_block.h"
@@ -9,16 +10,14 @@ extern ResourceNode28 *g_command_resource_root;
 extern ResourceNode28 *g_node28_current;
 extern void *g_resource_context_output;
 
-extern void *func_000016C4(void *pointer);
+extern void *resource_free(void *pointer);
 extern void *__builtin_next_arg(u32);
 extern u32 resource_read_header_size(u32 key);
-extern void *func_00001330(u32 bytes);
+extern void *resource_alloc(u32 bytes);
 extern void *resource_dma_read(void *destination, u32 key);
-extern void *func_80071288(u32 bytes);
-extern void func_00023780(void *destination, u32 bytes);
+extern void *resource_alloc_mode1_wrapper(u32 bytes);
 extern u32 func_0000ABE0(const u8 *buffer);
-extern u32 func_0000A510(u8 *destination, const u8 *source);
-extern u32 func_801AB720(void *buffer);
+extern u32 boot_lzss_decompress(u8 *destination, const u8 *source);
 
 static ResourceNode28 **func_0000A160(ResourceNode28 **slot, u32 key);
 
@@ -89,7 +88,7 @@ void *boot_command_stream_dispatch(u32 resourceKey, ...)
                 break;
             }
             if ((key == (u32)-8) | (key == (u32)-12)) {
-                func_000016C4(node->field_04);
+                resource_free(node->field_04);
                 node->field_04 = 0;
             }
         }
@@ -105,7 +104,7 @@ void *boot_command_stream_dispatch(u32 resourceKey, ...)
     case (u32)-6:
     case (u32)-4:
     case (u32)-3:
-        func_000016C4(node->field_04);
+        resource_free(node->field_04);
         node->field_04 = 0;
         break;
     }
@@ -169,13 +168,13 @@ void boot_command_stream_resource_node_dispatch(u32 resourceKey, ...)
         }
         boot_resource_node_recursive_cleanup_free(node->field_10);
         boot_resource_node_recursive_child_free(node->field_0C);
-        func_000016C4(node->field_04);
-        func_000016C4(node);
+        resource_free(node->field_04);
+        resource_free(node);
         break;
     case (u32)-18:
         func_0000A1F8(node->field_10);
         if (node->field_0C != 0) {
-            func_000016C4(node->field_04);
+            resource_free(node->field_04);
             node->field_04 = 0;
         }
         break;
@@ -194,7 +193,7 @@ static inline void load_node_payload(ResourceNode28 *node)
     if (node->field_04 == 0) {
         node->field_08 = resource_read_header_size(node->field_00);
         if (node->field_08 != 0) {
-            node->field_04 = func_00001330(node->field_08);
+            node->field_04 = resource_alloc(node->field_08);
             resource_dma_read(node->field_04, node->field_00);
         }
     }
@@ -219,9 +218,9 @@ ResourceNode28 *boot_resource_node_insert_find(ResourceNode28 *node, u32 key)
             node->field_18 = boot_resource_node_insert_find(node->field_18, key);
         }
     } else {
-        node = func_80071288(sizeof(*node));
+        node = resource_alloc_mode1_wrapper(sizeof(*node));
         g_node28_current = node;
-        func_00023780(node, sizeof(*node));
+        bzero(node, sizeof(*node));
         node->field_00 = key;
     }
     return node;
@@ -262,7 +261,7 @@ void boot_resource_node_context_materialize(ResourceNode28 *node, u32 mode)
     }
 
     for (; index < limit; index++) {
-        node->field_0C = func_00009CB4(node->field_0C, index);
+        node->field_0C = boot_resource_node_recursive_insert_slot_search(node->field_0C, index);
         if (g_boot_resource_context->field_04 == 0) {
             if (mode != (u32)-22) {
                 load_node_payload(node);
@@ -271,7 +270,7 @@ void boot_resource_node_context_materialize(ResourceNode28 *node, u32 mode)
             }
             output.name = 0;
             output.record_index = index;
-            func_8007ACB0(&input, &output, 1);
+            boot_resource_archive_load_many(&input, &output, 1);
             g_boot_resource_context->field_04 = output.buffer;
             g_boot_resource_context->field_08 = output.size;
             g_boot_resource_context->field_0C = 1;
@@ -282,14 +281,14 @@ void boot_resource_node_context_materialize(ResourceNode28 *node, u32 mode)
 
 void func_00009EFC(ResourceNode28 *node)
 {
-    node->field_0C = func_00009CB4(node->field_0C, 0);
+    node->field_0C = boot_resource_node_recursive_insert_slot_search(node->field_0C, 0);
     if (g_boot_resource_context->field_04 == 0) {
         load_node_payload(node);
         if (node->field_04 != 0) {
             u32 size = func_0000ABE0(node->field_04);
             g_boot_resource_context->field_08 = size;
-            g_boot_resource_context->field_04 = func_00001330(size);
-            func_0000A510(g_boot_resource_context->field_04, node->field_04);
+            g_boot_resource_context->field_04 = resource_alloc(size);
+            boot_lzss_decompress(g_boot_resource_context->field_04, node->field_04);
             g_boot_resource_context->field_0C = 2;
         }
     }
@@ -298,14 +297,14 @@ void func_00009EFC(ResourceNode28 *node)
 
 void boot_resource_node_overlay_context_materialize(ResourceNode28 *node)
 {
-    node->field_0C = func_00009CB4(node->field_0C, 0);
+    node->field_0C = boot_resource_node_recursive_insert_slot_search(node->field_0C, 0);
     if (g_boot_resource_context->field_04 == 0) {
         load_node_payload(node);
         if (node->field_04 != 0) {
-            u32 size = func_801AB720(node->field_04);
+            u32 size = func_000F8480(node->field_04);
             g_boot_resource_context->field_08 = size;
-            g_boot_resource_context->field_04 = func_00001330(size);
-            func_801AB74C(g_boot_resource_context->field_04, node->field_04);
+            g_boot_resource_context->field_04 = resource_alloc(size);
+            func_000f84ac(g_boot_resource_context->field_04, node->field_04);
             g_boot_resource_context->field_0C = 3;
         }
     }
@@ -325,7 +324,7 @@ ContextNode24 *boot_resource_node_recursive_insert_slot_search(ContextNode24 *no
             node->field_14 = boot_resource_node_recursive_insert_slot_search(node->field_14, key);
         }
     } else {
-        node = func_80071288(sizeof(*node));
+        node = resource_alloc_mode1_wrapper(sizeof(*node));
         g_boot_resource_context = node;
         node->field_00 = key;
         node->field_0C = 0;
@@ -360,8 +359,8 @@ ResourceNode28 *boot_resource_node_recursive_cleanup_free(ResourceNode28 *node)
         boot_resource_node_recursive_cleanup_free(node->field_14);
         boot_resource_node_recursive_cleanup_free(node->field_18);
         boot_resource_node_recursive_child_free(node->field_0C);
-        func_000016C4(node->field_04);
-        func_000016C4(node);
+        resource_free(node->field_04);
+        resource_free(node);
         node = 0;
     }
     return node;
@@ -374,7 +373,7 @@ void func_0000A1F8(ResourceNode28 *node)
         func_0000A1F8(node->field_14);
         func_0000A1F8(node->field_18);
         if (node->field_0C != 0) {
-            func_000016C4(node->field_04);
+            resource_free(node->field_04);
             node->field_04 = 0;
         }
     }

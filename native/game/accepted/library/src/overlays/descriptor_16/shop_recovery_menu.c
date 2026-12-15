@@ -13,6 +13,7 @@
  */
 
 #include "game/battle_image_record.h"
+#include "game/class_sprite_table.h"
 #include "game/combat_draw_commands.h"
 #include "game/member_sprite_count.h"
 #include "game/ovl16_callbacks.h"
@@ -79,9 +80,8 @@ static void *D_8022D11C;
 extern TexMode27 D_8022C918[];
 extern Icon27A D_8022C8A0[];
 extern Atlas27 D_8022CA38[];
-extern u8 D_8022CA98[];
+extern u16 D_8022CA98[];
 extern u8 D_80187C59[];
-extern struct { u8 flags; u8 rest[5]; } D_8018ECE4[];
 extern u16 D_800E9BE4[];
 extern u8 D_800EB1F0[];
 extern u16 D_800E8100;
@@ -94,22 +94,22 @@ static Rect27 D_8022D0A0 = { 30, 240, 0, 240 };
 static u8 padD0A8[8] = { 0 };
 
 extern u8 *D_8022D120;
-extern u8 D_8022C9D8[][64];
+extern u16 D_8022C9D8[][16];
 extern u16 D_800E79B0;
 extern s16 D_8022CB64[2][8];
 extern BattleRosterRecord *D_8022D134[];
 extern u8 D_8022CB84[];
 
 int __builtin_abs(int value);
-BattleImageRecord *D_801AD60C(s32 id);
-s32 D_801BE9A8(s32 siz, s32 w);
+void *battle_scene_get_cached_resource(s32 id);
+u32 func_00201E38(s32 format, u32 width);
 int class_get_icon_index(int primary, int secondary);
-void D_8017C384(struct Panel *);
-void *D_8009DD38(unsigned int id);
-void D_8017BDC0(void);
-void *func_000016C4(void *p);
-void D_8017BED4(void);
-void D_80184130(void *w);
+void func_00052284(struct Panel *);
+void *resource_load_decompressed(unsigned int id);
+void func_00051cc0(void);
+void *resource_free(void *p);
+void panel_destroy_all(void);
+void panel_init_rect_motion(void *w);
 
 void shop_recovery_draw_balance_panel(Panel *panel, int selector);
 void shop_recovery_draw_confirmation_panel(Panel *panel, int selector);
@@ -280,11 +280,11 @@ void shop_recovery_draw_status_strip(s32 x, s32 y, s16 icon)
     u8 *tex;
     s32 row;
     if (icon != -1) {
-        img = D_801AD60C(0x321B8C);
+        img = battle_scene_get_cached_resource(0x321B8C);
         row = icon * 8;
-        tex = (u8 *)img + (D_801BE9A8(img->siz, img->w) * row + 8);
+        tex = (u8 *)img + (func_00201E38(img->siz, img->w) * row + 8);
         OVL16_GFX(0xE7000000, 0);
-        OVL16_GFX(0xFD100000, (u32)((u8 *)img + (D_801BE978(1, img->w, img->h) + 8)));
+        OVL16_GFX(0xFD100000, (u32)((u8 *)img + (func_00201E08(1, img->w, img->h) + 8)));
         OVL16_GFX(0xE8000000, 0);
         OVL16_GFX(0xF5000100, 0x07000000);
         OVL16_GFX(0xE6000000, 0);
@@ -354,7 +354,7 @@ void shop_recovery_draw_member_icon(Ovl16ListEntry *entry, s32 x, s32 y, s16 mar
         /* Fall through to the 16-pixel icon. */
     case 1:
         /* Mask 0x80 chooses the alternate bank for the 16 by 24 icon. */
-        bank = (D_8018ECE4[(u8)secondary].flags & 0x80) ? D_8022D114 : D_8022D10C;
+        bank = (g_class_sprite_table[(u8)secondary].flags & 0x80) ? D_8022D114 : D_8022D10C;
         LOAD_ICON(bank, icon, 0x180, 0x070BF400, 0xF5480400, 0x80200, 0x3C05C);
         OVL16_RECT(x + 6, y, x + 22, y + 24, 0, 0, 1024, 1024);
         OVL16_GFX(0xE7000000, 0);
@@ -417,7 +417,7 @@ static s32 func_0027E8B0(void *record)
         }
         if (ovl16_entry_mark(list, list->entries[SELECTED_SLOT(object) + delta]) != 0) {
             SELECTED_SLOT(object) += delta;
-            D_800EA604((SoundChannel *)D_800EB1F0, 2);
+            func_0003fb94((SoundChannel *)D_800EB1F0, 2);
             break;
         }
     }
@@ -517,7 +517,7 @@ void shop_recovery_draw_fee_list(Obj27 *object)
              * includes exact payment.
              */
             palette = ((u32)g_player_goth[0] < cost);
-            shop_recovery_load_indexed_texture(D_8022C9D8[palette], D_8022D120, 80, 17, 2);
+            shop_recovery_load_indexed_texture(D_8022C9D8[palette * 2], D_8022D120, 80, 17, 2);
             shop_recovery_draw_number(right - 80, baseY + offset, cost, -7);
             if (class_get_unit_size(entry->primary_class_id.bytes.low, entry->secondary_class_id.bytes.low) == 2) {
                 y += 28 + 8;
@@ -711,12 +711,12 @@ static inline s16 ShopYesNo27(void)
     }
     if (D_800E9BE4[0] & 0x800) {
         if (D_8022CB2A != 1) {
-            D_800EA604((SoundChannel *)D_800EB1F0, 2);
+            func_0003fb94((SoundChannel *)D_800EB1F0, 2);
         }
         D_8022CB2A = 1;
     } else if (D_800E9BE4[0] & 0x400) {
         if (D_8022CB2A != 0) {
-            D_800EA604((SoundChannel *)D_800EB1F0, 2);
+            func_0003fb94((SoundChannel *)D_800EB1F0, 2);
         }
         D_8022CB2A = 0;
     }
@@ -741,17 +741,17 @@ s32 shop_recovery_poll_confirmation(void)
     }
     r = ShopYesNo27();
     if (r == 1) {
-        D_800EA604((SoundChannel *)D_800EB1F0, 0);
+        func_0003fb94((SoundChannel *)D_800EB1F0, 0);
         if (windows->second != 0 && !(windows->second->field28 & 2)) {
-            D_8017C384(windows->second);
+            func_00052284(windows->second);
             return 1;
         }
         return 1;
     }
     if (r == 0) {
-        D_800EA604((SoundChannel *)D_800EB1F0, 1);
+        func_0003fb94((SoundChannel *)D_800EB1F0, 1);
         if (windows->second != 0 && !(windows->second->field28 & 2)) {
-            D_8017C384(windows->second);
+            func_00052284(windows->second);
             return 2;
         }
         return 2;
@@ -769,11 +769,11 @@ void shop_recovery_open_confirmation(s16 mode)
     D_8022CB2A = 1;
     { Ovl16Gfx *_g = (Ovl16Gfx *)(gTitleCardDisplayListCursor++); _g->command = ((unsigned int)(((unsigned int)(0xDE) & ((0x01 << (8)) - 1)) << (24))); _g->argument = (unsigned int)(D_8022CAB8); };
     if (mode == 0) {
-        o->w24 = D_8017BFB0(4, 0, shop_recovery_draw_confirmation_panel, D_8022CB64[0][0], D_8022CB64[0][1],
+        o->w24 = func_00051eb0(4, 0, shop_recovery_draw_confirmation_panel, D_8022CB64[0][0], D_8022CB64[0][1],
                                D_8022CB64[0][2], D_8022CB64[0][3], D_8022CB64[0][4],
                                D_8022CB64[0][5], D_8022CB64[0][6], D_8022CB64[0][7]);
     } else if (mode == 1) {
-        o->w24 = D_8017BFB0(4, 0, shop_recovery_draw_confirmation_panel, D_8022CB64[1][0], D_8022CB64[1][1],
+        o->w24 = func_00051eb0(4, 0, shop_recovery_draw_confirmation_panel, D_8022CB64[1][0], D_8022CB64[1][1],
                                D_8022CB64[1][2], D_8022CB64[1][3], D_8022CB64[1][4],
                                D_8022CB64[1][5], D_8022CB64[1][6], D_8022CB64[1][7]);
     }
@@ -784,31 +784,31 @@ void shop_recovery_open_confirmation(s16 mode)
 /* Load the shared menu images, including the icon banks and the digit texture. */
 void shop_recovery_load_menu_resources(void)
 {
-    D_8022D108 = D_8009DD38(0x1DB3672);
-    D_8022D10C = D_8009DD38(0x1DBB2AC);
-    D_8022D110 = D_8009DD38(0x1DB47A0);
-    D_8022D114 = D_8009DD38(0x1DC3320);
-    D_8022D118 = D_8009DD38(0x1DF98EA);
-    D_8022D11C = D_8009DD38(0x1DB156C);
-    D_8022D120 = D_8009DD38(0x1DC2EE8);
-    D_8022D100 = D_8009DD38(0x1DC873E);
-    D_8022D104 = D_8009DD38(0x1DCB92C);
-    D_8017BDC0();
+    D_8022D108 = resource_load_decompressed(0x1DB3672);
+    D_8022D10C = resource_load_decompressed(0x1DBB2AC);
+    D_8022D110 = resource_load_decompressed(0x1DB47A0);
+    D_8022D114 = resource_load_decompressed(0x1DC3320);
+    D_8022D118 = resource_load_decompressed(0x1DF98EA);
+    D_8022D11C = resource_load_decompressed(0x1DB156C);
+    D_8022D120 = resource_load_decompressed(0x1DC2EE8);
+    D_8022D100 = resource_load_decompressed(0x1DC873E);
+    D_8022D104 = resource_load_decompressed(0x1DCB92C);
+    func_00051cc0();
 }
 
 /* Free the nine resources acquired by shop_recovery_load_menu_resources. */
 void shop_recovery_free_menu_resources(void)
 {
-    func_000016C4(D_8022D108);
-    func_000016C4(D_8022D10C);
-    func_000016C4(D_8022D110);
-    func_000016C4(D_8022D114);
-    func_000016C4(D_8022D118);
-    func_000016C4(D_8022D11C);
-    func_000016C4(D_8022D120);
-    func_000016C4(D_8022D100);
-    func_000016C4(D_8022D104);
-    D_8017BED4();
+    resource_free(D_8022D108);
+    resource_free(D_8022D10C);
+    resource_free(D_8022D110);
+    resource_free(D_8022D114);
+    resource_free(D_8022D118);
+    resource_free(D_8022D11C);
+    resource_free(D_8022D120);
+    resource_free(D_8022D100);
+    resource_free(D_8022D104);
+    panel_destroy_all();
 }
 
 /* Set the destination rectangle and request a panel move when both arguments exist. */
@@ -823,7 +823,7 @@ static inline void Win27_MoveTo(Panel *w, s16 *r)
     w->field40 = r[1];
     w->field44 = r[2];
     w->field48 = r[3];
-    D_80184130(w);
+    panel_init_rect_motion(w);
 }
 
 /* Copy the four coordinates into the panel's second rectangle at +0x4C. */
@@ -839,7 +839,7 @@ static inline void Win27_SetRect4C(Panel *w, Rect27 *r)
 static inline void Win27_Close(Panel *w)
 {
     if (w != 0 && !(w->field28 & 2)) {
-        D_8017C384(w);
+        func_00052284(w);
     }
 }
 
@@ -892,7 +892,7 @@ s32 shop_recovery_run_menu_task(u16 msg, Task27 *t)
             a.y1 = b.y1 = 0xE1;
             b.x0 = a.x0 = a.x1 = 0x1E;
             b.x1 = 0x74;
-            o->w20 = D_8017BFB0(2, 0, shop_recovery_draw_balance_panel, a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1);
+            o->w20 = func_00051eb0(2, 0, shop_recovery_draw_balance_panel, a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1);
             t->state = 0x109;
             break;
         case 0x102:
@@ -906,7 +906,7 @@ s32 shop_recovery_run_menu_task(u16 msg, Task27 *t)
             }
             r.x1 = o->x + o->w;
             if (o->win == 0) {
-                o->win = D_8017BFB0(0x401, 0, o->fn, r.x0, r.y0, r.x1, r.y1, o->x, o->y, (s16)(o->x + o->w),
+                o->win = func_00051eb0(0x401, 0, o->fn, r.x0, r.y0, r.x1, r.y1, o->x, o->y, (s16)(o->x + o->w),
                                        (s16)(o->y + o->h));
             }
             r.x1 = r.x0 + o->w;
@@ -930,17 +930,17 @@ s32 shop_recovery_run_menu_task(u16 msg, Task27 *t)
             res = func_0027E8B0(o);
             D_8022CB28 = 1;
             if (res == 1) {
-                D_800EA604((SoundChannel *)D_800EB1F0, 0);
+                func_0003fb94((SoundChannel *)D_800EB1F0, 0);
                 t->state = 0x10A;
             } else if (res == 2) {
-                D_800EA604((SoundChannel *)D_800EB1F0, 1);
+                func_0003fb94((SoundChannel *)D_800EB1F0, 1);
                 t->state = 0x10B;
             } else if (res == 3) {
                 /*
                  * The dialogue task sends this response back to list input
                  * without opening a quote.
                  */
-                D_800EA604((SoundChannel *)D_800EB1F0, 9);
+                func_0003fb94((SoundChannel *)D_800EB1F0, 9);
                 t->state = 0x10C;
             }
             break;
@@ -982,9 +982,9 @@ s32 shop_recovery_run_menu_task(u16 msg, Task27 *t)
             break;
     }
     /* Refresh the handles by panel ID even on updates that only publish a response. */
-    o->win = D_8017F334(0x401);
-    o->w20 = D_8017F334(2);
-    o->w24 = D_8017F334(4);
+    o->win = panel_find_by_id(0x401);
+    o->w20 = panel_find_by_id(2);
+    o->w24 = panel_find_by_id(4);
     return 0;
 }
 

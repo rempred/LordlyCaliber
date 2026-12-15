@@ -13,20 +13,18 @@
 #include "game/character_record.h"
 #include "game/scenario_item_effect.h"
 
-extern CharacterRecord56 D_80193BC0_copy[];
 extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 
-unsigned char D_8016DEC4(int, int);
+unsigned char class_get_leadership(int, int);
 s32 army_org_is_character_available(void *entry);
-u8 class_get_leadership(s32 primary_class, s32 secondary_class);
 u8 army_org_squad_has_protected_leader(u8 squad);
 s32 event_flag_test(s16 flag);
 
 /* === Leadership and legion candidates === */
 /*
  * Count potential leaders among the nine cells of squad_index. Mark
- * soldier IDs and zero D_8016DEC4 results unavailable. Clear bit 0x80
+ * soldier IDs and zero class_get_leadership results unavailable. Clear bit 0x80
  * on each counted character. This scan has no separate HP or lock test.
  */
 u16 army_org_count_squad_leader_candidates(u16 squad_index)
@@ -37,12 +35,12 @@ u16 army_org_count_squad_leader_candidates(u16 squad_index)
     for (slot = 0, count = 0; slot < ARMY_ORG_SQUAD_FORMATION_SLOTS; slot++) {
         u8 member = squad->members[slot];
         if (member != ARMY_ORG_EMPTY_SLOT) {
-            CharacterRecord *character = &D_80193BC0_copy[member].record;
+            CharacterRecord *character = &g_player_character_records[member].record;
             u8 *flags = &ARMY_ORG_WORKSPACE->members[member].flags;
             u8 primary_class = character->primary_class_id;
             u8 secondary_class = character->secondary_class_id;
             /* For a character, any nonzero result passes this leadership test. */
-            if (member >= PLAYER_CHARACTER_TABLE_COUNT || D_8016DEC4(primary_class, secondary_class) == 0) {
+            if (member >= PLAYER_CHARACTER_TABLE_COUNT || class_get_leadership(primary_class, secondary_class) == 0) {
                 *flags |= 0x80;
             } else {
                 count++;
@@ -121,7 +119,7 @@ u16 army_org_count_legion_squad_candidates(void)
 
 /*
  * Disable member zero. Return the number of remaining character rows
- * that pass the class and flag filters and yield nonzero D_8016DEC4.
+ * that pass the class and flag filters and yield nonzero class_get_leadership.
  * Recompute bit 0x80 only on tested rows. HP is not checked here.
  */
 u16 army_org_count_unassigned_leader_candidates(void)
@@ -129,7 +127,7 @@ u16 army_org_count_unassigned_leader_candidates(void)
     s32 member;
     u16 count;
     for (member = 0, count = 0; member < PLAYER_CHARACTER_TABLE_COUNT; member++) {
-        CharacterRecord *character = &D_80193BC0_copy[member].record;
+        CharacterRecord *character = &g_player_character_records[member].record;
         u8 primary_class = character->primary_class_id;
         u8 secondary_class = character->secondary_class_id;
         u8 *flags = &ARMY_ORG_WORKSPACE->members[member].flags;
@@ -140,7 +138,7 @@ u16 army_org_count_unassigned_leader_candidates(void)
             if (secondary_class == 0 || (*flags & 0xA)) {
                 continue;
             }
-            if (D_8016DEC4(primary_class, secondary_class) == 0) {
+            if (class_get_leadership(primary_class, secondary_class) == 0) {
                 *flags |= 0x80;
             } else {
                 count++;
@@ -288,8 +286,10 @@ u16 func_000c4650(u16 item_id)
     u16 available = 0;
     s32 index;
     u8 capped;
+
     if (item_get_target_mode(item_id) == 1) {
-        for (index = 0; index < ARMY_ORG_MEMBER_INIT_COUNT; index++) {
+        index = -1;
+        while (++index < ARMY_ORG_MEMBER_INIT_COUNT) {
             CharacterRecord *character = &g_player_character_records[index].record;
             u8 *flags = &ARMY_ORG_WORKSPACE->members[index].flags;
             switch (item_id) {
@@ -297,7 +297,7 @@ u16 func_000c4650(u16 item_id)
             case 1:
             case 2:
                 if (index == 0 || (*flags & ARMY_ORG_FLAG_LOCKED)) {
-                    goto disabled;
+                    break;
                 }
                 if (index >= PLAYER_CHARACTER_TABLE_COUNT) {
                     /*
@@ -333,17 +333,17 @@ u16 func_000c4650(u16 item_id)
             /* Item 6 needs nonzero HP and petrification bit 0x04 in either status table. */
             case 6:
                 if (index == 0 || (*flags & ARMY_ORG_FLAG_LOCKED)) {
-                    goto disabled;
+                    break;
                 }
                 if (index >= PLAYER_CHARACTER_TABLE_COUNT) {
                     if (g_player_soldier_hp_table[index] == 0 || !(D_80191010[index] & 4)) {
-                        goto disabled;
+                        break;
                     }
                     *flags &= 0x7F;
                     available++;
                 } else if (character->secondary_class_id != 0) {
                     if (character->hp == 0 || !(character->status_flags & CHARACTER_STATUS_PETRIFIED)) {
-                        goto disabled;
+                        break;
                     }
                     *flags &= 0x7F;
                     available++;
@@ -352,7 +352,7 @@ u16 func_000c4650(u16 item_id)
             /* Item 7 accepts only characters at zero HP, excluding all soldier IDs. */
             case 7:
                 if (index == 0 || (*flags & ARMY_ORG_FLAG_LOCKED) || index >= PLAYER_CHARACTER_TABLE_COUNT) {
-                    goto disabled;
+                    break;
                 }
                 if (character->secondary_class_id != 0) {
                     if (character->hp != 0) {
@@ -366,87 +366,61 @@ u16 func_000c4650(u16 item_id)
             /* Other single target items proceed to the character cap checks. */
             default:
                 if (index == 0 || (*flags & ARMY_ORG_FLAG_LOCKED) || index >= PLAYER_CHARACTER_TABLE_COUNT) {
-                    goto disabled;
+                    break;
                 }
-                if (character->secondary_class_id == 0) continue;
-                break;
+                if (character->secondary_class_id == 0) {
+                    continue;
+                }
+
+                /* Separate cap checks preserve the branch delay slot after the class test. */
+                capped = 0;
+                /*
+                 * Item 9 stops at level 99. Items 10 to 16 stop at 999 for
+                 * max HP or the corresponding stat. Test the stored value before use.
+                 */
+                switch (item_id) {
+                case 9:
+                    if (character->level >= 99) capped++;
+                    break;
+                case 10:
+                    if (character->max_hp >= 999) capped++;
+                    break;
+                case 11:
+                    if (character->strength >= 999) capped++;
+                    break;
+                case 12:
+                    if (character->vitality >= 999) capped++;
+                    break;
+                case 13:
+                    if (character->intelligence >= 999) capped++;
+                    break;
+                case 14:
+                    if (character->mentality >= 999) capped++;
+                    break;
+                case 15:
+                    if (character->agility >= 999) capped++;
+                    break;
+                case 16:
+                    if (character->dexterity >= 999) capped++;
+                    break;
+                /* The two alignment items stop at opposite ends of the 0 to 100 range. */
+                case 17:
+                    if (character->alignment >= 100) capped++;
+                    break;
+                case 18:
+                    if (character->alignment == 0) capped++;
+                    /* Fall through to the shared final cap check. */
+                default:
+                    /* Other IDs, including 19, have no extra cap test here. */
+                    break;
+                }
+                if (capped) {
+                    break;
+                }
+                *flags &= 0x7F;
+                available++;
+                continue;
             }
-            /* Separate cap checks preserve the branch delay slot after the class test. */
-            capped = 0;
-            /*
-             * Item 9 stops at level 99. Items 10 to 16 stop at 999 for
-             * max HP or the corresponding stat. Test the stored value before use.
-             */
-            switch (item_id) {
-            case 9:
-                if (character->level >= 99) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 10:
-                if (character->max_hp >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 11:
-                if (character->strength >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 12:
-                if (character->vitality >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 13:
-                if (character->intelligence >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 14:
-                if (character->mentality >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 15:
-                if (character->agility >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 16:
-                if (character->dexterity >= 999) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            /* The two alignment items stop at opposite ends of the 0 to 100 range. */
-            case 17:
-                if (character->alignment >= 100) capped++;
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            case 18:
-                if (character->alignment == 0) capped++;
-                /* Fall through to the shared final cap check. */
-            default:
-                /* Other IDs, including 19, have no extra cap test here. */
-                if (capped) {
-                    goto disabled;
-                }
-                break;
-            }
-            *flags &= 0x7F;
-            available++;
-            continue;
-disabled:
             *flags |= 0x80;
         }
     } else {

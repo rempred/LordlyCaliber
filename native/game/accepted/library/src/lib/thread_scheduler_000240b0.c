@@ -63,20 +63,20 @@ extern ViMode osViModeTable[];
 extern int D_800AA774;
 extern int D_800AA778;
 extern int D_800AA77C;
-extern void osCreateViManager(int);
-extern void osViSetMode(void *);
-extern void osViBlack(unsigned char);
-extern void osViSetEvent(void *, void *, unsigned int);
-extern unsigned int osSetIntMask(unsigned int);
-extern unsigned int osSpTaskYielded(SpTaskView *);
-extern void *osViGetCurrentFramebuffer(void);
-extern void *osViGetNextFramebuffer(void);
-extern void osViSwapBuffer(void *);
+extern void func_00025620(int);
+extern void func_000259c0(void *);
+extern void func_00025f30(unsigned char);
+extern void func_00025960(void *, void *, unsigned int);
+extern unsigned int cpu_set_int_mask(unsigned int);
+extern unsigned int func_00024060(SpTaskView *);
+extern void *func_000255a0(void);
+extern void *func_000255e0(void);
+extern void func_00025bd0(void *);
 extern void osWritebackDCacheAll(void);
-extern void osSpTaskLoad(SpTaskView *);
-extern void osSpTaskStartGo(SpTaskView *);
-extern int osDpSetNextBuffer(void *, unsigned long long);
-extern void osSpTaskYield(void);
+extern void func_00023e00(SpTaskView *);
+extern void func_0002400c(SpTaskView *);
+extern int func_0002aa30(void *, unsigned long long);
+extern void func_00024040(void);
 void func_000242e8(void *);
 void func_000243ec(Scheduler *);
 void func_000244ec(Scheduler *);
@@ -100,33 +100,33 @@ void func_000240b0(Scheduler *sc, void *stack, int priority,
     sc->audio_tail = 0;
     sc->graphics_tail = 0;
     sc->prenmi_message = 4;
-    osCreateMesgQueue(&sc->interrupt_queue, sc->interrupt_messages, 8);
-    osCreateMesgQueue(&sc->command_queue, sc->command_messages, 8);
-    osCreateViManager(254);
-    osViSetMode(&osViModeTable[mode]);
-    osViBlack(1);
-    osSetEventMesg(4, &sc->interrupt_queue, (void *)0x29B);
-    osSetEventMesg(9, &sc->interrupt_queue, (void *)0x29C);
-    osSetEventMesg(14, &sc->interrupt_queue, (void *)0x29D);
-    osViSetEvent(&sc->interrupt_queue, (void *)0x29A, retrace_count);
-    osCreateThread(&sc->thread, 4, func_000242e8, sc, stack, priority);
-    osStartThread(&sc->thread);
+    func_00023970(&sc->interrupt_queue, sc->interrupt_messages, 8);
+    func_00023970(&sc->command_queue, sc->command_messages, 8);
+    func_00025620(254);
+    func_000259c0(&osViModeTable[mode]);
+    func_00025f30(1);
+    func_00023d40(4, &sc->interrupt_queue, (void *)0x29B);
+    func_00023d40(9, &sc->interrupt_queue, (void *)0x29C);
+    func_00023d40(14, &sc->interrupt_queue, (void *)0x29D);
+    func_00025960(&sc->interrupt_queue, (void *)0x29A, retrace_count);
+    func_00024C60(&sc->thread, 4, func_000242e8, sc, stack, priority);
+    func_00024e20(&sc->thread);
 }
 
 void func_000241f8(Scheduler *sc, Client *client, MessageQueue *queue)
 {
-    unsigned int mask = osSetIntMask(1);
+    unsigned int mask = cpu_set_int_mask(1);
     client->queue = queue;
     client->next = sc->clients;
     sc->clients = client;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
 }
 
 void func_00024250(Scheduler *sc, Client *client)
 {
     Client *current = sc->clients;
     Client *previous = 0;
-    unsigned int mask = osSetIntMask(1);
+    unsigned int mask = cpu_set_int_mask(1);
     while (current != 0) {
         if (current == client) {
             if (previous != 0)
@@ -138,7 +138,7 @@ void func_00024250(Scheduler *sc, Client *client)
         previous = current;
         current = current->next;
     }
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
 }
 
 MessageQueue *func_000242e0(Scheduler *scheduler)
@@ -195,7 +195,7 @@ void func_000244ec(Scheduler *sc)
     Task *rdp = 0;
     int available;
     sc->rsp_task = 0;
-    if ((task->state & 0x10) && osSpTaskYielded(&task->work)) {
+    if ((task->state & 0x10) && func_00024060(&task->work)) {
         task->state |= 0x20;
         if ((task->flags & 7) == 3) {
             task->next = sc->graphics_head;
@@ -233,7 +233,7 @@ void func_000245dc(Scheduler *sc)
 __inline__ Task *func_0002466c(Task *task)
 {
     if (task != 0)
-        return osViGetCurrentFramebuffer() == osViGetNextFramebuffer() ? task : 0;
+        return func_000255a0() == func_000255e0() ? task : 0;
     return 0;
 }
 
@@ -243,10 +243,10 @@ int func_000246C0(Scheduler *sc, Task *task)
         osSendMesg(task->queue, task->message, 1);
         if (task->work.type == 1 && (task->flags & 0x60) == 0x60) {
             if (D_800AA77C) {
-                osViBlack(0);
+                func_00025f30(0);
                 D_800AA77C = 0;
             }
-            osViSwapBuffer(task->framebuffer);
+            func_00025bd0(task->framebuffer);
         }
         return 1;
     }
@@ -279,14 +279,14 @@ void func_000247a4(Scheduler *sc, Task *rsp, Task *rdp)
         if (rsp->work.type == 2)
             osWritebackDCacheAll();
         rsp->state &= ~0x30;
-        osSpTaskLoad(&rsp->work);
-        osSpTaskStartGo(&rsp->work);
+        func_00023e00(&rsp->work);
+        func_0002400c(&rsp->work);
         sc->rsp_task = rsp;
         if (rsp == rdp)
             sc->rdp_task = rdp;
     }
     if (rdp != 0 && rdp != rsp) {
-        osDpSetNextBuffer(rdp->work.outputBuffer, *rdp->work.outputSize);
+        func_0002aa30(rdp->work.outputBuffer, *rdp->work.outputSize);
         D_800AA774 = 1;
         D_800AA778 = 0;
         sc->rdp_task = rdp;
@@ -297,7 +297,7 @@ void func_00024874(Scheduler *sc)
 {
     if (sc->rsp_task->work.type == 1) {
         sc->rsp_task->state |= 0x10;
-        osSpTaskYield();
+        func_00024040();
     }
 }
 

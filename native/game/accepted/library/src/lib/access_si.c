@@ -8,7 +8,7 @@ extern int D_800AA780;
 __inline__ void func_00024b70(void)
 {
     D_800AA780 = 1;
-    osCreateMesgQueue(&D_800E9BC8, D_800C35A0, 1);
+    func_00023970(&D_800E9BC8, D_800C35A0, 1);
     osSendMesg(&D_800E9BC8, 0, 0);
 }
 

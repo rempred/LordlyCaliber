@@ -49,31 +49,29 @@ extern s32 D_8022A798;
 extern s32 D_8022A79C;
 extern s32 D_8022A7A0;
 extern s16 D_8022A994;
-extern SoundChannel D_800EB0B0;
+extern SoundChannel g_bgm_sound_channel;
 extern AudioGainEntry D_800EB2E0[];
 extern SoundChannel D_800EB100, D_800EB150, D_800EB1A0;
 extern SoundChannel D_800EB1F0, D_800EB240, D_800EB290;
 
 /* Only indices 0 through 6 address this table. The callers supply the index unchecked. */
 static SoundChannel *cutscene_channels[] = {
-    &D_800EB0B0, &D_800EB100, &D_800EB150, &D_800EB1A0,
+    &g_bgm_sound_channel, &D_800EB100, &D_800EB150, &D_800EB1A0,
     &D_800EB1F0, &D_800EB240, &D_800EB290
 };
 static CutsceneAudioEnvelope *audio_envelope = 0;
 
 s32 func_00284288(void);
 s32 func_00011f08(s32 handle);
-void D_800EA6C8(SoundChannel *channel);
-void D_800EA714(void);
-void D_801C5938(void *channel, s32 sound_id);
-void D_800EA838(SoundChannel *p, s32 gain);
-void D_800EA884(SoundChannel *p, s32 gain);
-void *func_00070F30(u32 size);
+void func_0003fc58(SoundChannel *channel);
+void func_0003fca4(void);
+void func_0003FDC8(SoundChannel *p, s32 gain);
+void func_0003FE14(SoundChannel *p, s32 gain);
+void *resource_alloc(u32 size);
 void bzero(void *memory, s32 size);
-void *func_000016C4(void *p);
-void *resource_free(void *memory);
-s32 D_8016FEF4(s16 flag);
-void D_800EA7E4(SoundChannel *channel, s32 gain);
+void *resource_free(void *p);
+s32 event_flag_test(s16 flag);
+void func_0003fd74(SoundChannel *channel, s32 gain);
 
 /* === Initial views and script entry === */
 /*
@@ -115,7 +113,7 @@ void cutscene_sound_handle_request(s32 channel_index, s32 command, s32 sound_id)
     /* Selector 7 accepts only command 1 and calls the shared service once. */
     if (channel_index == 7) {
         if (command == 1) {
-            D_800EA714();
+            func_0003fca4();
         }
         return;
     }
@@ -128,29 +126,29 @@ void cutscene_sound_handle_request(s32 channel_index, s32 command, s32 sound_id)
              * one. A low byte of zero leaves nothing for the update loop to issue.
              */
             ((CutscenePendingAudio *)g_cutscene_scene_manager)->requests[channel_index] = sound_id;
-            D_800EA6C8(cutscene_channels[channel_index]);
+            func_0003fc58(cutscene_channels[channel_index]);
             return;
         }
         /* Resource ID zero selects the immediate call with a fade argument of 5. */
         if (D_8022A994 == 0) {
-            D_800EA6B0(cutscene_channels[channel_index], sound_id, 5);
+            func_0003FC40(cutscene_channels[channel_index], sound_id, 5);
             return;
         }
-        D_801C5938(cutscene_channels[channel_index], sound_id);
+        func_00208DC8(cutscene_channels[channel_index], sound_id);
         return;
     }
 
     if (command == 1) {
-        D_800EA6C8(cutscene_channels[channel_index]);
+        func_0003fc58(cutscene_channels[channel_index]);
         return;
     }
 
     if (channel_index != 5) {
-        D_800EA6B0(cutscene_channels[channel_index], sound_id, 0xA);
+        func_0003FC40(cutscene_channels[channel_index], sound_id, 0xA);
         return;
     }
 
-    D_800EA604(cutscene_channels[5], sound_id);
+    func_0003fb94(cutscene_channels[5], sound_id);
 }
 
 /*
@@ -159,9 +157,9 @@ void cutscene_sound_handle_request(s32 channel_index, s32 command, s32 sound_id)
  */
 void func_002831E0(s32 channel_index, s32 gain) {
     if (channel_index == 7) {
-        D_800EA838(&D_800EB0B0, gain);
+        func_0003FDC8(&g_bgm_sound_channel, gain);
     } else {
-        D_800EA884(cutscene_channels[channel_index], gain);
+        func_0003FE14(cutscene_channels[channel_index], gain);
     }
 }
 
@@ -178,7 +176,7 @@ void cutscene_audio_envelope_start(s32 route, s32 gainIndex, s32 step, s32 durat
 
     if (audio_envelope == 0) {
         /* Retail passes 4 to both calls before writing the four halfwords. */
-        audio_envelope = func_00070F30(4);
+        audio_envelope = resource_alloc(4);
         bzero(audio_envelope, 4);
         /* Routes 2 through 6 start at full gain. All others, including 7, use the table. */
         if ((u32)route - 2U < 5U) {
@@ -201,7 +199,7 @@ void cutscene_audio_envelope_start(s32 route, s32 gainIndex, s32 step, s32 durat
 
 /* Discard the envelope and restore only output mask 1 to full gain. */
 void cutscene_audio_envelope_clear(void) {
-    func_000016C4(audio_envelope);
+    resource_free(audio_envelope);
     audio_envelope = 0;
     func_000118c4(1, 0x7FFF);
 }
@@ -269,7 +267,7 @@ void cutscene_audio_envelope_update(void) {
 
             output = audio_envelope;
             route = output->route;
-            /* Mask 1 writes 0x800B181C and mask 2 writes 0x800B181E. Route 7 writes both. */
+            /* Mask 1 writes D_800B181C and mask 2 writes D_800B181E. Route 7 writes both. */
             if (route == 7) {
                 func_000118c4(3, output->gain);
             } else if (route >= 2) {
@@ -290,7 +288,7 @@ void cutscene_sound_apply_gated_channel_command(s32 channel_index, s32 gain) {
     s32 index;
     s32 end;
     index = 0;
-    if (D_8016FEF4(0xB5) == 1) {
+    if (event_flag_test(0xB5) == 1) {
         return;
     }
     if (channel_index == 7) {
@@ -300,7 +298,7 @@ void cutscene_sound_apply_gated_channel_command(s32 channel_index, s32 gain) {
         end = channel_index + 1;
     }
     for (; index < end; index++) {
-        D_800EA7E4(cutscene_channels[index], gain);
+        func_0003fd74(cutscene_channels[index], gain);
     }
 }
 
@@ -319,14 +317,14 @@ void cutscene_sound_set_channel_params(s32 channel_index, s32 first, s32 second,
     }
     for (; index < end; index++) {
         if (first != -1) {
-            D_800EA86C(cutscene_channels[index], first);
+            func_0003FDFC(cutscene_channels[index], first);
         }
         if (second != -1) {
-            D_800EA89C(cutscene_channels[index], second);
+            func_0003FE2C(cutscene_channels[index], second);
         }
         /* Test the original word before dividing. For example, -2 sends zero. */
         if (scaled_value != -1) {
-            D_800EA8B4(cutscene_channels[index], scaled_value / 128);
+            func_0003FE44(cutscene_channels[index], scaled_value / 128);
         }
     }
 }
@@ -343,7 +341,7 @@ void func_0028364C(void)
  */
 void cutscene_script_timer_start(void)
 {
-    *(int *)0x8022A990 = 1;
+    D_8022A990 = 1;
 }
 
 /*
@@ -362,11 +360,11 @@ void cutscene_script_timer_tick(void) {
  */
 int cutscene_script_timer_get_elapsed(void)
 {
-    return *(int *)0x8022A990 - 1;
+    return D_8022A990 - 1;
 }
 
 /* Opcode 0x02 writes the inactive value. Ticks alone cannot restart it. */
 void cutscene_script_timer_clear(void)
 {
-    *(int *)0x8022A990 = 0;
+    D_8022A990 = 0;
 }

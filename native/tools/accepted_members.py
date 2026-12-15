@@ -44,7 +44,18 @@ class AcceptedMembers:
         return text.encode("utf-8")
 
     def adaptation_headers(self, prior):
-        result = [self.headers[h["file"]] for h in prior.get("headers", [])]
-        for h in result:
-            self.authenticated(h["file"], h["sha256"])
-        return result
+        result = {}
+
+        def include(file):
+            if file in result:
+                return
+            header = self.headers[file]
+            result[file] = header
+            body = self.authenticated(file, header["sha256"])
+            for name in re.findall(r'^\s*#include "([^"]+)"', body.decode(), re.M):
+                root = "game/accepted/library/include/" + name
+                include(root if root in self.headers else (Path(file).parent / name).as_posix())
+
+        for header in prior.get("headers", []):
+            include(header["file"])
+        return list(result.values())

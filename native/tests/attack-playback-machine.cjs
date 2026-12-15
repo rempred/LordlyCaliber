@@ -142,7 +142,7 @@ class AttackPlaybackMachine {
   named('battle_effect_spawn',c=>this.presentations.push({actor:this.id(c.get('a0')),kind:c.get('a1'),amount:c.get('a2'),wall:this.wall}));
   if(!this.nativeEffects)named('func_0025FC94',c=>this.visualSubmission(c));
   // Keep source-first copy and destination-first move semantics explicit.
-  named('memcpy',c=>{const a=c.get('a0'),b=c.get('a1'),n=c.get('a2');c.load(b,c.ram.slice(c.phys(a),c.phys(a)+n));c.set('v0',b);});
+  named('bcopy',c=>{const a=c.get('a0'),b=c.get('a1'),n=c.get('a2');c.load(b,c.ram.slice(c.phys(a),c.phys(a)+n));c.set('v0',b);});
   m.trap(0x801cd01c,c=>{const a=c.get('a0'),b=c.get('a1'),n=c.get('a2');c.load(a,c.ram.slice(c.phys(b),c.phys(b)+n));c.set('v0',a);});
  }
  visualSubmission(m) {
@@ -193,7 +193,7 @@ class AttackPlaybackMachine {
   if(this.nativePoses)this.call(0x801c3f3c,[5,0]); // Native shared status artwork, func_002073CC.
   if(!c.retail)this.configureAttack(this.action,c);
   if(c.route==='pedra')m.load(this.actor(0),new Uint8Array(248));
-  m.w8(romSymbols.D_801971F0+12,100);
+  m.w8(romSymbols.g_squad_records+12,100);
   // Unused end padding and a stack boundary must never become spill storage.
   this.guards=[this.e.lc_strike_state+4128,this.stack-0x4000];
   for(const at of this.guards)m.load(at,new Uint8Array(32).fill(0xa5));

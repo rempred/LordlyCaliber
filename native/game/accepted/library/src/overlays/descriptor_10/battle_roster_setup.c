@@ -18,6 +18,7 @@
  * which active flag takes visual priority.
  */
 
+#include "common/bcopy.h"
 #include "common/types.h"
 #include "game/army_records.h"
 #include "game/battle_callbacks.h"
@@ -117,19 +118,45 @@ typedef struct {
     int words[20];
 } Func0020F3D4Block;
 
+extern u8 D_800E9C12;
+extern u16 D_80197B60;
+extern u8 D_80197B62;
+extern u8 D_801CFC8C[];
+extern float D_801CE8EC;
+extern float D_801CE8F0;
+extern float D_801CE8F4;
+extern float D_801D06FC;
+extern float D_801D0700;
+extern float D_801D0704;
+extern float D_801D0710;
+extern float D_801D0720;
+extern float D_801D072C;
+extern float D_801D0730;
+extern float D_801D083C;
 extern BattleCallbacks D_801CFC74;
+static s8 s_801CFC90[] = { -1, -1, 0, 1, 2, 0, 0, 0 };
+static u8 D_801CFC98[] = { 6, 3, 0, 7, 4, 1, 8, 5, 2, 0, 0, 0 };
+static u8 D_801CFCA4[] = { 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0 };
+static u8 D_801CFCB0[] = { 2, 5, 8, 1, 4, 7, 0, 3, 6, 0, 0, 0 };
+static u32 s_801CFCBC = 0;
+u8 *D_801CFCC0 = 0;
+static u32 s_801CFCC4[3] = { 0 };
+u8 D_801CFCD0[] = {
+    0, 0, 4, 0, 2, 0, 0, 0,
+    0, 0, 4, 0, 2, 0, 0, 0,
+    0, 2, 0, 0, 1, 2, 0, 0,
+};
+u8 D_801CFCE8[] = { 0, 16, 0, 0, 0, 0, 0, 0 };
+
 extern s8 D_801CFC70;
 extern s32 D_801CE8FC;
-extern const int D_801CEDFC[6];
+extern int D_801CEDFC[6];
 static const double D_801D05B0;
 static const double D_801D05B8;
 static const double D_801D05C0;
 static const double D_801D05C8;
 static const double D_801D05D0;
 static const double D_801D05D8;
-extern const u8 D_801CFC98[];
-extern const u8 D_801CFCA4[];
-extern const u8 D_801CFCB0[];
 void *D_801D0824;
 extern Node20B *D_801D0708;
 extern s16 g_battle_effect_free_head;
@@ -141,13 +168,9 @@ static const double SIDE1_REMAP_BANDS[6];
 static const double SIDE0_REMAP_BANDS[6];
 static const ResourceArchiveTemplate D_801D0640;
 
-int D_8016E230(int,int,int);
-int D_8016E458(int);
-unsigned char D_8016E470(int,int,int,int,unsigned short);
-unsigned char D_8016E50C(unsigned char *,int,int,int,unsigned char,unsigned short,unsigned short,unsigned short,unsigned short);
-int D_8016F5E0(int);
-u8 D_8016DE1C(s32 a, s32 b);
-u8 func_00195410_helper(s32 id);
+int class_get_row_attack_id(int,int,int);
+unsigned char attack_resolve_effective_category(unsigned char *,int,int,int,unsigned char,unsigned short,unsigned short,unsigned short,unsigned short);
+u8 class_get_unit_size(s32 a, s32 b);
 void guTranslate(void *matrix, float x, float y, float z);
 void guScale(void *matrix, float x, float y, float z);
 extern void func_00028740(void *, void *, void *);
@@ -155,13 +178,11 @@ extern void func_00023018(void *, float, float, float);
 extern void guMtxL2F(float [4][4], DrawMatrix *);
 extern u32 func_002050AC(u32 handle, u32 directoryIndex, u32 selected,
                          u8 *out0, u8 *out1, u8 *out2);
-void func_80093380(void *destination, u32 bytes);
-extern float func_001BC35C(short, short);
+extern float func_001FF7EC(short, short);
 extern int func_002015C8(int, int, int, int);
 extern u32 func_00204F34(int, int, int, int, u32, u32,
                        unsigned char *, unsigned char *, unsigned char *);
 extern CombatPoseBounds func_00205378(int, int);
-extern void func_00023780(void *destination, u32 size);
 extern void battle_scene_append_primary_node(void *node);
 extern void battle_scene_append_secondary_node(void *node);
 extern void battle_actor_advance_child_poses(void *actor);
@@ -171,13 +192,12 @@ extern void func_002073CC(int kind, int param);
 extern int battle_class_has_status_immunity(int primary_class, int secondary_class, int mode);
 extern void battle_load_lookup_tables(void);
 extern void battle_free_lookup_tables(void);
-void bzero(void *destination, int bytes);
-void *func_00001330(unsigned int);
-void *func_000016C4(void *p);
-u32 D_8009DAF4(u32 id);
-void *D_8009DBB8(void *dst, unsigned int id);
+void *resource_alloc(unsigned int);
+void *resource_free(void *p);
+u32 resource_read_header_size(u32 id);
+void *resource_dma_read(void *dst, unsigned int id);
 u32 func_0000ABE0(const u8 *p);
-u32 func_0000A510(u8 *dst, const u8 *src);
+u32 boot_lzss_decompress(u8 *dst, const u8 *src);
 
 unsigned char battle_formation_row_to_rank(int index);
 unsigned short battle_actor_find_weapon(void *object);
@@ -218,7 +238,7 @@ void battle_dispatch_state_selector(s32 selector) {
 /* Pass the low signed halfword to f3, or clear D_801CFC70 if f3 is absent. */
 void battle_call_callback_f3(s32 value)
 {
-    Callback callback = (*(BattleCallbacks **)0x801D0810)->f3;
+    Callback callback = D_801D0810->f3;
 
     if (callback != 0) {
         callback((s16)value);
@@ -249,8 +269,8 @@ s32 battle_actor_resolve_row_attack_element(BattleRosterRecord *u) {
         return u->element;
     }
     /* Use the low class bytes and the rank mapped from the current formation row. */
-    a = (unsigned char)D_8016E230((unsigned char)(u->primary_class_id.word),(unsigned char)(u->secondary_class_id.word),(unsigned char)(battle_formation_row_to_rank(u->formation_row)));
-    k = (unsigned char)D_8016E458((unsigned char)(a));
+    a = (unsigned char)class_get_row_attack_id((unsigned char)(u->primary_class_id.word),(unsigned char)(u->secondary_class_id.word),(unsigned char)(battle_formation_row_to_rank(u->formation_row)));
+    k = (unsigned char)attack_get_category((unsigned char)(a));
     /*
      * Only categories 3, 4 and 5 take the special paths. Attacks 0x31 and 0x32 inherit the
      * actor element directly.
@@ -260,7 +280,7 @@ s32 battle_actor_resolve_row_attack_element(BattleRosterRecord *u) {
             return u->element;
         }
         if (a == 0x91) {
-            t = (unsigned char)D_8016F5E0((unsigned short)(battle_actor_find_weapon(u)));
+            t = (unsigned char)equipment_get_element((unsigned short)(battle_actor_find_weapon(u)));
             /* For attack 0x91 only weapon results 0 through 14 override the actor. */
             if (t >= 15) {
                 return u->element;
@@ -271,9 +291,9 @@ s32 battle_actor_resolve_row_attack_element(BattleRosterRecord *u) {
          * The helper receives the address of a. The final equipment lookup uses the resulting
          * byte.
          */
-        D_8016E50C(&a,(unsigned char)(u->primary_class_id.word),(unsigned char)(u->secondary_class_id.word),(unsigned char)(a),(unsigned char)(u->element),(unsigned short)(u->equipment_slot_0),(unsigned short)(u->equipment_slot_1),(unsigned short)(u->equipment_slot_2),(unsigned short)(u->equipment_slot_3));
+        attack_resolve_effective_category(&a,(unsigned char)(u->primary_class_id.word),(unsigned char)(u->secondary_class_id.word),(unsigned char)(a),(unsigned char)(u->element),(unsigned short)(u->equipment_slot_0),(unsigned short)(u->equipment_slot_1),(unsigned short)(u->equipment_slot_2),(unsigned short)(u->equipment_slot_3));
     }
-    return D_8016E470(a, u->equipment_slot_0, u->equipment_slot_1, u->equipment_slot_2, u->equipment_slot_3);
+    return attack_get_effective_element(a, u->equipment_slot_0, u->equipment_slot_1, u->equipment_slot_2, u->equipment_slot_3);
 }
 
 /* === Formation coordinates and battle flags === */
@@ -291,25 +311,25 @@ int battle_formation_row_to_world_x(int row) {
 /* Return 0 or 0x40 from the clash flags. Persuasion eligibility requires this mask. */
 int battle_get_clash_flag_40(void)
 {
-    return *(unsigned char *)0x801976D8 & 0x40;
+    return g_battle_clash_descriptor.flags & 0x40;
 }
 
 /* Return 0 or 8 from the clash flags. This mask selects the scene environment override. */
 int battle_get_clash_flag_08(void)
 {
-    return *(unsigned char *)0x801976D8 & 8;
+    return g_battle_clash_descriptor.flags & 8;
 }
 
 /* Read the full session halfword. Bit 0x8000 restricts side zero to squad slot zero. */
 int battle_get_session_flags(void)
 {
-    return *(unsigned short *)0x80197B60;
+    return D_80197B60;
 }
 
 /* Return the separate class selector byte immediately after the session flags. */
 int battle_get_session_class_selector(void)
 {
-    return *(unsigned char *)0x80197B62;
+    return D_80197B62;
 }
 
 /*
@@ -325,9 +345,9 @@ u8 battle_actor_get_side_source_flag_02(BattleUnit *u) {
     return p->flags & 2;
 }
 
-/* Return true only when the byte at 0x800E9C12 equals 1. */
+/* Return true only when D_800E9C12 equals 1. */
 int func_0020BFE4(void) {
-    return *(unsigned char *)0x800E9C12 == 1;
+    return D_800E9C12 == 1;
 }
 
 /* === Actor side and class tests === */
@@ -516,7 +536,7 @@ s32 battle_actor_unit_size_is_two(void *record) {
     if (record == ((void *)0)) {
         return 0;
     }
-    return D_8016DE1C(((const BattleRosterRecord *)record)->primary_class_id.bytes.low, ((const BattleRosterRecord *)record)->secondary_class_id.bytes.low) == 2;
+    return class_get_unit_size(((const BattleRosterRecord *)record)->primary_class_id.bytes.low, ((const BattleRosterRecord *)record)->secondary_class_id.bytes.low) == 2;
 }
 
 /* === Status bits and equipment === */
@@ -596,14 +616,14 @@ int func_0020C3A8(int value)
 /* Test a valid actor's four slots in order and stop at the first category 14 or 15. */
 s32 battle_actor_has_equipment_category_14_or_15(void *u) {
     s32 r;
-    if ((u8)(func_00195410_helper(((BattleRosterRecord *)u)->equipment_slot_0) - 14) < 2) {
+    if ((u8)(equipment_get_category(((BattleRosterRecord *)u)->equipment_slot_0) - 14) < 2) {
         r = 1;
-    } else if ((u8)(func_00195410_helper(((BattleRosterRecord *)u)->equipment_slot_1) - 14) < 2) {
+    } else if ((u8)(equipment_get_category(((BattleRosterRecord *)u)->equipment_slot_1) - 14) < 2) {
         r = 1;
-    } else if ((u8)(func_00195410_helper(((BattleRosterRecord *)u)->equipment_slot_2) - 14) < 2) {
+    } else if ((u8)(equipment_get_category(((BattleRosterRecord *)u)->equipment_slot_2) - 14) < 2) {
         r = 1;
     } else {
-        r = (u8)(func_00195410_helper(((BattleRosterRecord *)u)->equipment_slot_3) - 14) < 2;
+        r = (u8)(equipment_get_category(((BattleRosterRecord *)u)->equipment_slot_3) - 14) < 2;
     }
     return r;
 }
@@ -665,10 +685,9 @@ void func_0020C4B8(int x, int y, int z, int *outX, int *outY)
     guTranslate(&translationMatrix, (float)x, (float)y, (float)z);
     guScale(&scaleMatrix, 0.63f, 0.63f, 0.63f);
     func_00028740(&scaleMatrix, &translationMatrix, &translationMatrix);
-    func_00023018(&combinedMatrix, *(float *)0x801CE8EC,
-                 *(float *)0x801CE8F0, *(float *)0x801CE8F4);
+    func_00023018(&combinedMatrix, D_801CE8EC, D_801CE8F0, D_801CE8F4);
     func_00028740(&combinedMatrix, &translationMatrix, &scaleMatrix);
-    scale = *(float *)0x801D06FC;
+    scale = D_801D06FC;
     guScale(&translationMatrix, scale, scale, scale);
     func_00028740(&scaleMatrix, &translationMatrix, &combinedMatrix);
     /* Chained stores retain the shared floating zero across guMtxL2F.
@@ -678,16 +697,15 @@ void func_0020C4B8(int x, int y, int z, int *outX, int *outY)
     point[0] = point[2] = 0.0f;
     point[1] = 30.0f;
     guMtxL2F(matrix, &combinedMatrix);
-    first[0] = *(float *)0x801D0730;
-    first[1] = *(float *)0x801D083C;
-    first[2] = *(float *)0x801D0700;
-    second[0] = *(float *)0x801D0720;
-    second[1] = *(float *)0x801D072C;
-    second[2] = *(float *)0x801D0704;
+    first[0] = D_801D0730;
+    first[1] = D_801D083C;
+    first[2] = D_801D0700;
+    second[0] = D_801D0720;
+    second[1] = D_801D072C;
+    second[2] = D_801D0704;
     third[2] = third[0] = 0.0f;
     third[1] = 1.0f;
-    func_00210200(output, point, matrix, first, second, third,
-                  *(float *)0x801D0710);
+    func_00210200(output, point, matrix, first, second, third, D_801D0710);
     if (outX != 0) {
         *outX = (int)output[0];
     }
@@ -796,7 +814,7 @@ void battle_roster_init_actor_from_scenario_member(BattleRosterRecord *actor, in
      * Start from a cleared actor and copy the indexed 0x34 byte record. Unlike an army row,
      * this source has no experience byte, so experience stays zero.
      */
-    func_80093380(actor, sizeof(*actor));
+    bzero(actor, sizeof(*actor));
     actor->primary_class_id.word = scenario_character->primary_class_id;
     secondary_class_id = scenario_character->secondary_class_id;
     actor->member_index = member_index;
@@ -878,7 +896,7 @@ void battle_actor_apply_class_33_peer_attack_bonus(BattleUnit *u, BattleUnit *t)
                          * Narrow the base to a byte before adding one. Repeated calls replace
                          * the limit.
                          */
-                        u->actsMax = (u8)D_8016E338((u8)u->unk48, (u8)u->cls, battle_formation_row_to_rank(u->unk58)) + 1;
+                        u->actsMax = (u8)class_get_row_attack_count((u8)u->unk48, (u8)u->cls, battle_formation_row_to_rank(u->unk58)) + 1;
                     }
                 }
             }
@@ -1030,7 +1048,7 @@ void battle_roster_setup_actor_at_formation_position(BattleRosterRecord *record,
     actor->field_AB = 255;
     actor->z = (int)(((u32)formation_column - 1u) * 38u);
     /* Sample Y with signed halfword X and Z and truncate the floating result. */
-    actor->y = (int)func_001BC35C((short)actor->x,
+    actor->y = (int)func_001FF7EC((short)actor->x,
                                  (short)actor->z);
     /* This lookup passes bit 8 twice. The later resource sort passes bit 10 then bit 8. */
     actor->resource = func_002015C8(primary_class_id, secondary_class_id, flag8(actor), flag8(actor));
@@ -1138,10 +1156,10 @@ children_done:
     } while (cursor < end);
 }
 
-/* Read the attack rank at 0x801CFC8C + index using the formation row as an unchecked index. */
+/* Read the attack rank in D_801CFC8C using the formation row as an unchecked index. */
 unsigned char battle_formation_row_to_rank(int index)
 {
-    return *(unsigned char *)((signed char *)(index + 0x801D0000) - 0x374);
+    return D_801CFC8C[index];
 }
 
 /* === Soldier groups and healing === */
@@ -1377,7 +1395,7 @@ void battle_roster_init_actor_from_army_member(BattleRosterRecord *actor, s32 me
      * existing stats into the cleared actor and retain an initial alignment for comparison.
      */
     army_character = &g_player_character_records[member_index];
-    func_00023780(actor, sizeof(*actor));
+    bzero(actor, sizeof(*actor));
     actor->primary_class_id.word = army_character->record.primary_class_id;
     secondary_class_id = army_character->record.secondary_class_id;
     actor->member_index = member_index;
@@ -1458,13 +1476,6 @@ int battle_formation_remap_position_by_angle(int position, float angle)
     return index;
 }
 
-/* Direct-address resident views (preserve zero symbol relocations). */
-#define BATTLE_CLASH_DESCRIPTOR ((BattleClashDescriptor *)0x801976D8U)
-#define BATTLE_SESSION_FLAGS (*(u16 *)0x80197B60U)
-#define FORMATION_REMAP_TABLE_0 ((const u8 *)0x801CFC98U)
-#define FORMATION_REMAP_TABLE_1 ((const u8 *)0x801CFCA4U)
-#define FORMATION_REMAP_TABLE_2 ((const u8 *)0x801CFCB0U)
-
 /*
  * Clear the destination and copy the supplied army row, including experience. The builder
  * passes row zero as a soldier template and later substitutes the pool member ID and HP.
@@ -1478,7 +1489,7 @@ static inline void init_actor_from_player_character(BattleRosterRecord *actor,
     int secondary_class_id;
     int is_secondary_class_one;
 
-    func_00023780(actor, sizeof(*actor));
+    bzero(actor, sizeof(*actor));
     actor->primary_class_id.word = source->record.primary_class_id;
     secondary_class_id = source->record.secondary_class_id;
     actor->member_index = member_index;
@@ -1659,7 +1670,7 @@ static inline u8 remap_formation_token(float position, u8 input, const double *b
     if (position >= boundary) {
         boundary = bands[1];
         if (position < boundary) {
-            return FORMATION_REMAP_TABLE_0[input];
+            return D_801CFC98[input];
         }
     } else {
         boundary = bands[2];
@@ -1668,14 +1679,14 @@ static inline u8 remap_formation_token(float position, u8 input, const double *b
     if (position >= boundary) {
         boundary = bands[3];
         if (position < boundary) {
-            return FORMATION_REMAP_TABLE_1[input];
+            return D_801CFCA4[input];
         }
     } else {
         boundary = bands[4];
     }
 
     if (position >= boundary && position < bands[5]) {
-        return FORMATION_REMAP_TABLE_2[input];
+        return D_801CFCB0[input];
     }
 
     return input;
@@ -1745,9 +1756,9 @@ void battle_roster_build_scene_actors(int selector)
     leadership_latch = 0;
 
     /* Terrain zero skips side one entirely. Side zero is processed in either case. */
-    if (BATTLE_CLASH_DESCRIPTOR->terrain) {
+    if (g_battle_clash_descriptor.terrain) {
         for (slot = 0; slot < 5; slot++) {
-            u8 squad_index = BATTLE_CLASH_DESCRIPTOR->side1.squad_index;
+            u8 squad_index = g_battle_clash_descriptor.side1.squad_index;
             u8 member_index;
             u8 member_index_arg;
 
@@ -1769,14 +1780,14 @@ void battle_roster_build_scene_actors(int selector)
                     soldier_pool = &g_scenario_soldier_pool;
                 }
 
-                position = BATTLE_CLASH_DESCRIPTOR->side1.angle;
+                position = g_battle_clash_descriptor.side1.angle;
                 token = remap_formation_token(position, squad->positions[slot], SIDE1_REMAP_BANDS);
                 member_index_arg = squad->members[slot];
                 member_index_or_count = member_index_arg;
                 /* Member zero is empty. IDs 1 through 99 select characters directly. */
                 if (member_index_or_count < 100) {
                     if ((member_record->hp != 0) | (selector != 0)) {
-                        if (BATTLE_CLASH_DESCRIPTOR->side1.squad_index < 30) {
+                        if (g_battle_clash_descriptor.side1.squad_index < 30) {
                             init_actor_from_player_character(
                                 actor, &g_player_character_records[member_index_or_count], member_index_or_count);
                         } else {
@@ -1787,7 +1798,7 @@ void battle_roster_build_scene_actors(int selector)
                          * destination slot.
                          */
                         if (!g_battle_scene_context->field_6084 && (actor->battle_flags & 2)) {
-                            func_00023780(actor, sizeof(*actor));
+                            bzero(actor, sizeof(*actor));
                             continue;
                         }
                         /*
@@ -1846,7 +1857,7 @@ void battle_roster_build_scene_actors(int selector)
                      * checked here. Row zero supplies the common stats and equipment.
                      */
                     if (soldier_pool->hp[member_index_or_count - 100]) {
-                        if (BATTLE_CLASH_DESCRIPTOR->side1.squad_index < 30) {
+                        if (g_battle_clash_descriptor.side1.squad_index < 30) {
                             init_actor_from_player_character(actor, &g_player_character_records[0], 0);
                         } else {
                             battle_roster_init_actor_from_scenario_member(actor, 0);
@@ -1856,7 +1867,7 @@ void battle_roster_build_scene_actors(int selector)
                          * bit 1.
                          */
                         if (!g_battle_scene_context->field_6084 && (actor->battle_flags & 2)) {
-                            func_00023780(actor, sizeof(*actor));
+                            bzero(actor, sizeof(*actor));
                             continue;
                         }
                         actor->battle_flags |= 0x500;
@@ -1892,7 +1903,7 @@ void battle_roster_build_scene_actors(int selector)
         leadership_latch = 0;
 
         for (slot = 0; slot < 5; slot++) {
-            u8 squad_index = BATTLE_CLASH_DESCRIPTOR->side0.squad_index;
+            u8 squad_index = g_battle_clash_descriptor.side0.squad_index;
             u8 member_index;
             u8 member_index_arg;
 
@@ -1902,7 +1913,7 @@ void battle_roster_build_scene_actors(int selector)
                 float position;
 
                 /* Session bit 15 admits only squad slot zero, even when that slot is empty. */
-                if (BATTLE_SESSION_FLAGS & 0x8000) {
+                if (D_80197B60 & 0x8000) {
                     if (slot != 0) {
                         continue;
                     }
@@ -1916,20 +1927,20 @@ void battle_roster_build_scene_actors(int selector)
                     soldier_pool = &g_scenario_soldier_pool;
                 }
 
-                position = BATTLE_CLASH_DESCRIPTOR->side0.angle;
+                position = g_battle_clash_descriptor.side0.angle;
                 token = remap_formation_token(position, squad->positions[slot], SIDE0_REMAP_BANDS);
                 member_index_arg = squad->members[slot];
                 member_index_or_count = member_index_arg;
                 if (member_index_or_count < 100) {
                     if ((member_record->hp != 0) | (selector != 0)) {
-                        if (BATTLE_CLASH_DESCRIPTOR->side0.squad_index < 30) {
+                        if (g_battle_clash_descriptor.side0.squad_index < 30) {
                             init_actor_from_player_character(
                                 actor, &g_player_character_records[member_index_or_count], member_index_or_count);
                         } else {
                             battle_roster_init_actor_from_scenario_member(actor, member_index_arg);
                         }
                         if (!g_battle_scene_context->field_6084 && (actor->battle_flags & 2)) {
-                            func_00023780(actor, sizeof(*actor));
+                            bzero(actor, sizeof(*actor));
                             continue;
                         }
                         /*
@@ -1951,13 +1962,13 @@ void battle_roster_build_scene_actors(int selector)
                 } else {
                     /* Follow the same pool HP gate and row zero template rule for side zero. */
                     if (soldier_pool->hp[member_index_or_count - 100]) {
-                        if (BATTLE_CLASH_DESCRIPTOR->side0.squad_index < 30) {
+                        if (g_battle_clash_descriptor.side0.squad_index < 30) {
                             init_actor_from_player_character(actor, &g_player_character_records[0], 0);
                         } else {
                             battle_roster_init_actor_from_scenario_member(actor, 0);
                         }
                         if (!g_battle_scene_context->field_6084 && (actor->battle_flags & 2)) {
-                            func_00023780(actor, sizeof(*actor));
+                            bzero(actor, sizeof(*actor));
                             continue;
                         }
                         actor->battle_flags &= ~0x500;
@@ -2151,7 +2162,7 @@ void battle_effect_init_pool(void) {
     s32 i;
     D_801D0834 = 16;
     /* The 0x8E0 bytes cover 16 nodes of 0x84 bytes plus the 0xA0 bytes at D_801D0708. */
-    n = func_00001330(0x8E0);
+    n = resource_alloc(0x8E0);
     D_801D0824 = n;
     g_battle_effect_pool = n;
     D_801D0708 = n + D_801D0834;
@@ -2172,7 +2183,7 @@ void battle_effect_init_pool(void) {
 
 /* Release the combined allocation through its saved base. The globals retain their values. */
 void battle_effect_free_pool(void) {
-    func_000016C4(D_801D0824);
+    resource_free(D_801D0824);
 }
 
 /*
@@ -2360,10 +2371,10 @@ void func_0020F3D4(void)
  * Read resource id and return its unpacked buffer. Release the temporary input on either path.
  */
 void *battle_load_resource_by_id(s32 id) {
-    s32 size = D_8009DAF4(id);
+    s32 size = resource_read_header_size(id);
     u8 *raw = resource_alloc_tree_scan(size);
     void *out;
-    D_8009DBB8(raw, id);
+    resource_dma_read(raw, id);
     /*
      * Bytes 2 through 4 identify the one request archive path. Otherwise size the output from
      * the input header and decode into a fresh allocation.
@@ -2376,10 +2387,10 @@ void *battle_load_resource_by_id(s32 id) {
         boot_resource_archive_load_many(&arc, &req, 1);
         out = req.buffer;
     } else {
-        out = func_00001330(func_0000ABE0(raw));
-        func_0000A510(out, raw);
+        out = resource_alloc(func_0000ABE0(raw));
+        boot_lzss_decompress(out, raw);
     }
-    func_000016C4(raw);
+    resource_free(raw);
     return out;
 }
 
@@ -2388,18 +2399,18 @@ void *battle_load_resource_by_id(s32 id) {
  * Load and unpack the selected resource as above. The caller supplies a valid k.
  */
 void *battle_load_indexed_resource(s32 id, s32 k) {
-    s32 *index = resource_alloc_tree_scan(D_8009DAF4(id));
+    s32 *index = resource_alloc_tree_scan(resource_read_header_size(id));
     s32 size;
     u8 *raw;
     void *out;
     raw = (u8 *)index;
-    D_8009DBB8(raw, id);
+    resource_dma_read(raw, id);
     {
         s32 e = index[k];
-        func_000016C4(raw);
-        size = D_8009DAF4(e);
+        resource_free(raw);
+        size = resource_read_header_size(e);
         raw = resource_alloc_tree_scan(size);
-        D_8009DBB8(raw, e);
+        resource_dma_read(raw, e);
     }
     if (raw[2] == '-' && raw[3] == 'l' && raw[4] == 'h') {
         ResourceArchiveInput arc = D_801D0640.input;
@@ -2409,10 +2420,10 @@ void *battle_load_indexed_resource(s32 id, s32 k) {
         boot_resource_archive_load_many(&arc, &req, 1);
         out = req.buffer;
     } else {
-        out = func_00001330(func_0000ABE0(raw));
-        func_0000A510(out, raw);
+        out = resource_alloc(func_0000ABE0(raw));
+        boot_lzss_decompress(out, raw);
     }
-    func_000016C4(raw);
+    resource_free(raw);
     return out;
 }
 
@@ -2514,7 +2525,7 @@ void func_0020FA04(void *unit, s32 kind) {
         actor->child_1C->handle = 0;
     }
     /* Unit size 2 moves both requests to the set 12 selectors higher. */
-    if ((u8)D_8016DE1C((u8)actor->primary_class_id, (u8)actor->secondary_class_id) == 2) {
+    if ((u8)class_get_unit_size((u8)actor->primary_class_id, (u8)actor->secondary_class_id) == 2) {
         kind += 12;
     }
 

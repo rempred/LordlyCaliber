@@ -36,7 +36,6 @@ typedef union {
 } TablePanelState;
 
 extern TablePanelState D_802305C6;
-extern TablePanel D_8022D0C0[];
 void func_001C3EBC(u32 index);
 void func_001C4298(void);
 

@@ -5,6 +5,7 @@ typedef struct {
     unsigned char b[6];
 } Arg167;
 
+void func_0016B2B0(Arg167 settings);
 void func_0016B3BC(Arg167 request, int mode);
 
 #endif

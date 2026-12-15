@@ -12,9 +12,12 @@
  */
 
 #include "common/types.h"
+#include "game/stage_map_camera_pointer.h"
+#include "game/dialogue_inserts.h"
 #include "game/boot_command_stream.h"
 #include "game/boot_euler_matrix.h"
 #include "game/camera_f63_view.h"
+#include "game/character_record.h"
 #include "game/combat_draw_commands.h"
 #include "game/dialog134.h"
 #include "game/map_unit.h"
@@ -66,8 +69,8 @@ extern s32 D_801F0DE0;
 extern s32 D_801F0DE8;
 extern s32 D_80214F64;
 extern float D_8018F574[];
-extern MapZoom *D_801AB850;
-extern CamF63 *D_8018F58C;
+extern void *D_801AB850;
+#define D_801AB850 ((MapZoom *)D_801AB850)
 extern float D_8018F570;
 extern float D_8018F578;
 extern float D_8018F580;
@@ -77,31 +80,44 @@ extern u8 D_80197AE6;
 extern u8 D_801F1038;
 extern u8 D_8018F481;
 
+static const u8 sOverviewTextPadding[8] = { 0 };
+
+/* D_8021AC24 supplies the help text to the panel constructor. */
+static char sOverviewHelp[] =
+    "When you move the cursor on the unit\x81\x97"
+    "icon and press the A Button,\x81\x97"
+    "the unit command is displayed.\x81\x97"
+    "Use this to give orders to the unit.\x81\x97"
+    "The main command is displayed when\x81\x97"
+    "you press the R Button. With this,\x81\x97"
+    "you can organize and dispatch units\x81\x97"
+    "located in the headquarters.\x81\x97"
+    "Each command has an accompanying\x81\x97"
+    "online explanatory statement called\x81\x97"
+    "Help Message. To view, select\x81\x97"
+    "the command and press START.";
+
 static u8 D_8021AC18 = 0;
 static s32 D_8021AC1C = 0;
 static Panel *D_8021AC20 = 0;
+static char *D_8021AC24 = sOverviewHelp;
+static s32 D_8021AC28 = 0;
+static u8 D_8021AC2C = 0;
 
 extern s32 D_801F3658;
-extern s32 D_8021AC28;
-extern u8 D_8021AC2C;
 extern u8 D_80214E84;
 extern u8 D_801F365D;
 extern u8 D_801F0FE0;
 extern u8 D_801F0E0C;
-extern void *D_8018F500;
-extern void *D_8018F504;
-extern void *D_8018F508;
-extern void *D_8021AC24;
-extern Panel *D_801ED56C;
+
 extern u16 *D_800C4BDC;
 extern u16 *D_801F0CA0;
 extern u8 D_80193BF8[];
 extern s32 D_801F1070;
-extern CombatDrawCommand D_80186BD0[];
+extern const CombatDrawCommand D_80186BD0[];
 extern float *D_801F0D28;
 extern u8 D_801974E0;
 extern u8 D_801974F9;
-extern u8 g_scenario_character_records[][0x34];
 
 s32 stage_is_id_3f_to_42(void);
 s32 func_0005c110(s32 flag);
@@ -113,7 +129,6 @@ void func_0015DF10(u32 value);
 s32 func_00131660(void);
 Panel *func_00054f10(void *, u16, s16, s16, s16, s16, s16, s16, s16, s16);
 int stage_site_find_boss_location(void);
-struct Panel *D_8017F36C(unsigned short id);
 
 /* === Initial camera and lighting === */
 
@@ -375,7 +390,7 @@ void stage_map_update_site_overview(void)
             if (!D_8021AFE9) {
                 if (D_80214E84) break;
             } else if (!PRESSED()) break;
-            func_00052284(D_801ED56C);
+            func_00052284(D_801ED540.win);
             D_801ED540.id = -1;
             stage_map_reset_site_overview_delay();
             D_8021AC2C = 1;
@@ -395,7 +410,7 @@ void stage_map_update_site_overview(void)
         break;
     case 4:
         if (!D_80214E84) {
-            func_00052284(D_801ED56C);
+            func_00052284(D_801ED540.win);
             D_801ED540.id = -1;
             stage_map_reset_site_overview_delay();
             ++D_80214F64;
@@ -418,8 +433,8 @@ void stage_map_update_site_overview(void)
         /* Fall through to process the dialog in the same update. */
     case 6:
         /* Require a live dialog with field26 clear and either action pressed. */
-        if (D_801ED540.id != -1 && !D_801ED56C->field26 && PRESSED()) {
-            func_00052284(D_801ED56C);
+        if (D_801ED540.id != -1 && !D_801ED540.win->field26 && PRESSED()) {
+            func_00052284(D_801ED540.win);
             D_801ED540.id = -1;
             if (D_8018F481 == 4) ++D_80214F64;
             else {
@@ -440,8 +455,8 @@ void stage_map_update_site_overview(void)
         }
         break;
     case 21:
-        if (D_801ED540.id != -1 && !D_801ED56C->field26 && PRESSED()) {
-            func_00052284(D_801ED56C);
+        if (D_801ED540.id != -1 && !D_801ED540.win->field26 && PRESSED()) {
+            func_00052284(D_801ED540.win);
             D_801ED540.id = -1;
             D_8021AFE8 = 0;
             D_80214F64 = 7;
@@ -679,8 +694,8 @@ void stage_map_draw_site_overview_strips(void)
 /* Reset the result and elapsed call count together. */
 void stage_map_reset_site_overview_delay(void)
 {
-    *(int *)0x8021AFC0 = 0;
-    *(int *)0x8021AFC4 = 0;
+    D_8021AFC0 = 0;
+    D_8021AFC4 = 0;
 }
 
 /*
@@ -775,10 +790,10 @@ void stage_map_show_site_overview_message(void)
         if (((D_8018F481 == 0x27) | (D_8018F481 == 0x30)) ||
             ((D_8018F481 == 0x3D) | (D_8018F481 == 0x33)) || func_0005c110(0))
             goto primary;
-        args[0] = g_scenario_character_records[D_801974F9];
+        args[0] = g_scenario_character_records[D_801974F9].name;
         goto selected;
     primary:
-        args[0] = g_scenario_character_records[D_801974E0];
+        args[0] = g_scenario_character_records[D_801974E0].name;
     selected:
         args[1] = D_8018F504;
         args[2] = D_8018F508;
@@ -807,7 +822,7 @@ void stage_map_show_site_overview_message(void)
 /* Return state 47 to idle and unlock the cursor once panel 0x100 is absent. */
 void stage_map_wait_for_overview_panel_close(void)
 {
-    if (D_8017F36C(0x100) == 0) {
+    if (func_0005526c(0x100) == 0) {
         D_801F0DE0 = 0;
         D_801F365D &= 0xFE;
     }

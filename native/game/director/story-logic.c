@@ -17,6 +17,7 @@
  * first word after it, a2 the second, and so on. Preserve skipped operands,
  * the block markers and the final scene tag when editing a stream.
  */
+#include "game/dispatch_edges.h"
 #define SCRIPT_CONTROL(op) ((1u << 31) | (op))
 #include "game/battle_panel_record.h"
 #include "game/boot_memory_copy.h"
@@ -30,23 +31,50 @@
 #include "game/loader_scene.h"
 #include "game/resource_arena.h"
 #include "game/resource_dispatcher.h"
+#include "game/resource_dispatcher_types.h"
 
 typedef float f32;
 
-/* Volatile aliases preserve the intermediate clears during script pop. */
-extern volatile s32 D_8022A950;
-extern s32 *volatile D_8022A958;
-extern s32 *volatile D_8022A95C;
-extern s32 *g_cutscene_script_stream;
-extern s32 *g_cutscene_saved_script_stream;
 extern s32 g_cutscene_script_cursor;
 extern volatile s32 D_8022A954;
+extern s32 *g_cutscene_script_stream;
+extern s32 *g_cutscene_saved_script_stream;
+extern u8 D_8022A960;
+extern u8 s_pad_8022A964[12];
+extern DispatchEdges *g_cutscene_dispatch_state;
+extern CutsceneSceneManager *g_cutscene_scene_manager;
+extern DispatchScissor *D_8022A978;
+extern s16 *D_8022A97C;
+extern u8 D_8022A980;
+extern u8 D_8022A981;
+extern float D_8022A984;
+extern float D_8022A988;
+extern float D_8022A98C;
+extern s32 D_8022A990;
+extern s16 D_8022A994;
+extern u8 D_8022A996;
+extern u8 D_8022A997;
+extern u8 D_8022A998;
+extern u8 D_8022A999;
+extern u8 D_8022A99A;
+extern u8 s_pad_8022A99C[4];
+
+extern CombatDrawCommand s_setup_8022A9A0[10];
+extern s32 D_8022A9F0[][2];
+extern CombatDrawCommand D_8022AA40[10];
+extern s32 D_8022AA90[][2];
+extern s32 D_8022AAE0[][2];
+extern s32 D_8022AB18[][2];
+extern s32 D_8022AB48[][2];
+extern u8 s_pad_8022AB78[8];
+
 extern u16 D_80196F60[];
 extern u16 D_800E8100;
 extern u16 D_8018F1A0;
 extern void *D_8018F1A4;
 extern u8 D_8018FC19;
 extern u8 g_chaos_frame;
+extern u8 D_801976DA;
 extern u16 g_stage_clock_hour;
 extern s32 D_801CEAB0;
 extern s8 D_801CFC70;
@@ -56,12 +84,6 @@ extern f32 D_801D0768;
 extern s32 D_801D07D0;
 extern s32 D_801D07D8;
 extern f32 D_801D0814;
-extern s8 D_8022A960;
-extern void *g_cutscene_dispatch_state;
-extern s32 D_8022A990;
-extern s16 D_8022A994;
-extern u8 D_8022A998;
-extern u8 D_8022A99A;
 extern s8 D_8022AC80;
 extern s8 *D_800C47F0;
 extern u16 D_800C4B28;
@@ -71,13 +93,9 @@ extern u8 D_801936A8;
 u32 resource_read_header_size(u32);
 void *resource_dma_read(void *, unsigned int);
 void *resource_free(void *);
-u32 func_8007A7E0(const u8 *source);
+u32 func_0000ABE0(const u8 *source);
 u32 boot_lzss_decompress(u8 *destination, const u8 *source);
-void *func_8009DBB8(void *destination, u32 resource);
-void *func_800712C4(void *pointer);
-u32 func_8009DAF4(u32 resource);
-void *func_80070F30(u32 size);
-u32 func_8007A110(u8 *destination, const u8 *source);
+void *resource_alloc(u32 size);
 void func_00019e10(void);
 void func_00019fc0(void);
 void func_0001a050(void);
@@ -124,7 +142,7 @@ void func_002A1610(s32, f32, f32, f32);
 void cutscene_actor_set_alpha(s32, s32);
 void func_002A2C78(void);
 void *func_002A7010(s32, f32, f32, f32);
-s32 func_8022A428(s32, s32 *);
+s32 func_002861C8_find(s32, s32 *);
 void cutscene_chapter_card_start_fade(void);
 void cutscene_panel_select_three_framebuffers(void);
 void cutscene_panel_select_two_framebuffers(void);
@@ -177,14 +195,10 @@ void func_002B64AC(s32, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_002B6CD0(u8, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_002B6E30(u8, s32, s32, s32);
 s32 func_002B88C8(s16, s16);
-void D_801707F4(void);
-void D_8017230C(short a, s32 b, s32 c);
-void D_80172394(void);
-void D_801725B4(short a);
-TimeStamp *D_8022EC34(u8 i);
-s16 D_802394A0(s32 line);
-void D_8023BD88(s32 a, s32 b);
-void D_8023BC1C(s32 a);
+void story_event_start_group_at_step(short a, s32 b, s32 c);
+void story_event_set_context_halfword_08(short a);
+s16 cutscene_panel_event_index_for_line(s32 line);
+void cutscene_panel_snap_slot_to_target(u8 slot);
 
 s32 func_002861C8(s32 *nesting, s32 cursor, s32 *stream, s32 value,
                   s32 skip, s32 scan_mode);
@@ -227,8 +241,8 @@ void cutscene_script_load_continuation(int selector);
 
 /*
  * Release the current stream and restore the saved pointer and word
- * cursor through their volatile aliases. With no saved pointer this
- * leaves the current stream null. The saved cursor is still copied.
+ * cursor. With no saved pointer this leaves the current stream null.
+ * The saved cursor is still copied.
  */
 void cutscene_script_pop(void);
 
@@ -585,7 +599,7 @@ s32 func_00284288(void) {
                 (f32) words[3] / 1000.0f,
                 (f32) words[4] / 1000.0f);
             break;
-        /* Read the unsigned byte at 0x8019EE40 plus index a3. */
+        /* Read the unsigned byte at D_8019EE40 plus index a3. */
         case 0x25:
             scan_mode = 1;
             command_result = func_002A05DC(((&stream[cursor])[3])) & 0xFF;
@@ -698,7 +712,7 @@ s32 func_00284288(void) {
             func_0029A4C0((s32 *)((u8 *)stream + (cursor * 4 + 4)));
             cursor += 7;
             break;
-        /* Zero sets dispatch status 0xD7. A nonzero operand clears it and calls D_80227B80. */
+        /* Zero sets dispatch status 0xD7. A nonzero operand clears it and calls cutscene_disable_script_only_update. */
         case 0x39:
             cursor += 1;
             cutscene_set_battle_handoff_state(words[1]);
@@ -921,7 +935,7 @@ s32 func_00284288(void) {
         /* Replace the published cursor with the search result and yield immediately. */
         case 0x59:
             args_59 = ((&stream[cursor])[1]);
-            g_cutscene_script_cursor = func_8022A428(args_59, stream);
+            g_cutscene_script_cursor = func_002861C8_find(args_59, stream);
             return 0;
         /* Skip one operand without dispatching a handler. */
         case 0x5C:
@@ -1437,14 +1451,14 @@ s32 func_00284288(void) {
          * change 1 to 2, which the block boundary consumes below.
          */
         case 0xB2:
-            state_b2 = g_cutscene_dispatch_state;
+            state_b2 = (u8 *)g_cutscene_dispatch_state;
             if (state_b2 != 0) {
                 state_b2[0x840] = 1;
             }
             break;
         /* Disarm the dispatch byte, including a pending value of 2. */
         case 0xB3:
-            state_b3 = g_cutscene_dispatch_state;
+            state_b3 = (u8 *)g_cutscene_dispatch_state;
             if (state_b3 != 0) {
                 state_b3[0x840] = 0;
             }
@@ -1661,7 +1675,7 @@ s32 func_00284288(void) {
              * the 0x3039 search result. The pop path above changes only
              * globals, so local stream still holds the released address there.
              */
-            dispatch_state = g_cutscene_dispatch_state;
+            dispatch_state = (u8 *)g_cutscene_dispatch_state;
             if (dispatch_state == 0) {
                 return 0;
             }
@@ -1669,7 +1683,7 @@ s32 func_00284288(void) {
                 return 0;
             }
             dispatch_state[0x840] = 0U;
-            g_cutscene_script_cursor = func_8022A428(0x3039, stream);
+            g_cutscene_script_cursor = func_002861C8_find(0x3039, stream);
             return 0;
         /* Return -1 immediately without setting the slot exit request. */
         case SCRIPT_CONTROL(1):

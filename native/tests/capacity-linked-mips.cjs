@@ -29,11 +29,10 @@ if(f.custom)m.load(f.customAddress,Buffer.from(f.custom,'hex'));
 for(const o of owners)for(const [name,a] of Object.entries(o.symbols))
  if(/^(func_|boot_|memset_)/.test(name))m.trap(a,c=>c.set('v0',0));
 const clear=c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1')));
-m.trap(0x80093380,clear);m.trap(setup.memset_00023780,clear);
+m.trap(0x80093380,clear);m.trap(setup.bzero,clear);
 m.trap(setup.boot_command_stream_dispatch,c=>c.set('v0',0x80361000));
 m.trap(0x801d4928,c=>c.set('v0',7));
 m.trap(setup.func_0012EA80,c=>m.load(c.get('a1'),Buffer.alloc(12)));
-m.trap(setup.func_0012EA80_row,c=>m.load(c.get('a1'),Buffer.alloc(12)));
 // Follow the installed constructor entry into the compiled C owner.
 const constructor = setup.func_001957D0;
 m.w32(constructor, (0x08000000 | ((e.func_001957D0 >>> 2) & 0x3ffffff)) >>> 0);

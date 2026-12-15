@@ -1,4 +1,8 @@
 #include "common/task_framebuffer.h"
+
+/* Fixed N64 low RAM after the boot and exception area, below the ROM load base. */
+#define N64_LOW_RAM_ARENA_BASE 0x80000400U
+
 typedef struct {
     u32 w0;
     u32 w1;
@@ -19,7 +23,7 @@ void func_0001a5b0(void) {
     Gfx *gfxList_ptr;
     func_0001b4b0();
     func_00019eb0(D_800A9EE0, 3);
-    g_resource_state_word = (void *)0x80000400;
+    g_resource_state_word = (void *)N64_LOW_RAM_ARENA_BASE;
     func_00019dd0(func_0001b510);
     D_800C4CE0 = D_800A9EB0;
     func_00019a60();

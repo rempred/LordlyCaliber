@@ -16,10 +16,12 @@ typedef struct ALPlayer_s {
 } ALPlayer;
 
 extern AlGlobalsLike *D_800A9E54;
+extern const double D_DBL_800AE5F0;
+extern const double D_DBL_800AE5F8;
 extern const double D_800AE600;
 extern const double D_800AE608;
 
-void *alHeapDBAlloc(void *file, s32 line, void *heap, s32 num, s32 size);
+void *bump_alloc(void *file, s32 line, void *heap, s32 num, s32 size);
 Acmd *func_00017990(s32 sampleOffset, Acmd *p);
 Acmd *func_00016100(s32 sampleOffset, Acmd *p);
 Acmd *func_00018f30(s32 sampleOffset, Acmd *p);
@@ -43,11 +45,11 @@ void func_000189d0(ALSynConfig *config)
     D_800A9E54->dma = config->dmaproc;
     D_800A9E54->sv_dramout = 0;
     D_800A9E54->sv_first = 1;
-    D_800A9E54->unk34 = alHeapDBAlloc(0, 0, heap, 1, 0x44);
+    D_800A9E54->unk34 = bump_alloc(0, 0, heap, 1, 0x44);
     D_800A9E54->unk34->sourceCount = 0;
     D_800A9E54->unk34->maxSources = config->maxPVoices;
-    D_800A9E54->unk34->sources = alHeapDBAlloc(0, 0, heap, config->maxPVoices, 4);
-    D_800A9E54->mainBus = alHeapDBAlloc(0, 0, heap, 1, 0x14);
+    D_800A9E54->unk34->sources = bump_alloc(0, 0, heap, config->maxPVoices, 4);
+    D_800A9E54->mainBus = bump_alloc(0, 0, heap, 1, 0x14);
     if (config->fxType != 0) {
         D_800A9E54->unk34->unk20 = func_00018f80(0, config, heap);
         D_800A9E54->mainBus->handler = func_00017990;
@@ -60,15 +62,15 @@ void func_000189d0(ALSynConfig *config)
     D_800A9E54->pLameList.prev = 0;
     D_800A9E54->pAllocList.next = 0;
     D_800A9E54->pAllocList.prev = 0;
-    voices = alHeapDBAlloc(0, 0, heap, config->maxPVoices, sizeof(N_PVoice));
+    voices = bump_alloc(0, 0, heap, config->maxPVoices, sizeof(N_PVoice));
     for (i = 0; i < config->maxPVoices; i++) {
         voice = &voices[i];
-        alLink(&voice->node, &D_800A9E54->pFreeList);
+        list_insert_head(&voice->node, &D_800A9E54->pFreeList);
         voice->vvoice = 0;
         func_0001658c(voice, D_800A9E54->dma, heap);
         D_800A9E54->unk34->sources[D_800A9E54->unk34->sourceCount++] = voice;
     }
-    params = alHeapDBAlloc(0, 0, heap, config->maxUpdates, sizeof(*params));
+    params = bump_alloc(0, 0, heap, config->maxUpdates, sizeof(*params));
     D_800A9E54->paramList = 0;
     for (i = 0; i < config->maxUpdates; i++) {
         params[i].next = D_800A9E54->paramList;
@@ -119,7 +121,7 @@ ALParam *func_00018da8(void)
 
 void func_00018dd4(int *node)
 {
-    AlGlobalsLike *pool = *(AlGlobalsLike **)0x800A9E54;
+    AlGlobalsLike *pool = D_800A9E54;
     MusParam *update = (MusParam *)node;
 
     update->next = pool->paramList;
@@ -130,22 +132,22 @@ static void func_00018dec(void)
 {
     ALLink *node;
     while ((node = D_800A9E54->pLameList.next) != 0) {
-        alUnlink(node);
-        alLink(node, &D_800A9E54->pFreeList);
+        list_unlink(node);
+        list_insert_head(node, &D_800A9E54->pFreeList);
     }
 }
 
 void func_00018e4c(N_PVoice *pvoice)
 {
-    alUnlink(&pvoice->node);
-    alLink(&pvoice->node, &D_800A9E54->pLameList);
+    list_unlink(&pvoice->node);
+    list_insert_head(&pvoice->node, &D_800A9E54->pLameList);
 }
 
 static int func_00018e84(int time)
 {
-    AlGlobalsLike *synth = *(AlGlobalsLike **)0x800A9E54;
+    AlGlobalsLike *synth = D_800A9E54;
     float samples = (float)time * synth->outputRate;
-    return (int)(float)(samples / *(double *)0x800AE5F0 + *(double *)0x800AE5F8);
+    return (int)(float)(samples / D_DBL_800AE5F0 + D_DBL_800AE5F8);
 }
 
 s32 func_00018ed4(s32 time)

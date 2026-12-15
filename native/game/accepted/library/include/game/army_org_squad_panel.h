@@ -3,7 +3,7 @@
 
 #include "game/army_org_panel_draw.h"
 
-extern u8 D_060047A0[], D_801EE868[];
+extern u8 D_060047A0[];
 void func_000C0EDC(ArmyOrgSquad *squad, s32 column, s32 *marker, s32 *first,
                     s32 *second, s32 *previous_first, s32 *previous_second, s32 *capacity);
 void army_org_load_difference_palette(s32 difference);
@@ -35,7 +35,7 @@ static inline void draw_squad_column_labels(s32 x, s32 y)
     army_org_draw_panel_icon(x + 60, y + 3, 0x80);
     army_org_draw_panel_icon(x + 94, y + 3, 0x7E);
     army_org_draw_panel_icon(x + 128, y + 3, 0x7F);
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x80, ARMY_ORG_PANEL_ASSETS->image + 0x5D0, 16, 12, 2);
     army_org_draw_panel_icon(x + 76, y + 41, 0x4F);
 }

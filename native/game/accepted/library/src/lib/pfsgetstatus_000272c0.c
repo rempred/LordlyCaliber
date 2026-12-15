@@ -10,7 +10,7 @@ typedef struct {
 } ControllerStatus;
 extern PifRam __osPfsPifRam;
 extern unsigned char __osContLastCmd, __osPfsInodeCacheBank;
-extern int __osSiRawStartDma(int, void *);
+extern int osi_raw_start_dma(int, void *);
 void func_000273b0(int, unsigned char);
 void func_00027444(int, ControllerStatus *);
 
@@ -21,9 +21,9 @@ int func_000272c0(void *queue, int channel)
     int result;
     __osPfsInodeCacheBank = 250;
     func_000273b0(channel, 0);
-    __osSiRawStartDma(1, &__osPfsPifRam);
+    osi_raw_start_dma(1, &__osPfsPifRam);
     osRecvMesg(queue, &message, 1);
-    result = __osSiRawStartDma(0, &__osPfsPifRam);
+    result = osi_raw_start_dma(0, &__osPfsPifRam);
     osRecvMesg(queue, &message, 1);
     func_00027444(channel, &status);
     if ((status.status & 1) && (status.status & 2))

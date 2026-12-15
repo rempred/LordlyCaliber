@@ -41,7 +41,7 @@ void battle_command_insert_3_payload_words(s32, s32, void *, s32, s32, s32);
 s32 battle_write_back_and_query_result_flags(void);
 s32 battle_evaluate_playback_length(void *, s32, s32 *);
 s32 battle_actor_matches_result_selector(void *, u16);
-s32 func_0002CBCC(void);
+s32 rand(void);
 
 void func_0022A964(BattleRosterRecord *record, s32 initial_time, s32 mode, s32 parameter,
                    u8 flags) {
@@ -70,10 +70,10 @@ void func_0022A964(BattleRosterRecord *record, s32 initial_time, s32 mode, s32 p
     }
     if (mode != 0 && (record->battle_flags & 0xE) == 4) {
         luck = record->luck;
-        sample0 = func_0002CBCC();
-        sample1 = func_0002CBCC();
+        sample0 = rand();
+        sample1 = rand();
         if (luck >=
-            (u32)((((sample0 << 0x12) & 0x0C000000) | (sample1 << 0xF) | func_0002CBCC()) % 100)) {
+            (u32)((((sample0 << 0x12) & 0x0C000000) | (sample1 << 0xF) | rand()) % 100)) {
             battle_command_insert_1_payload_word(0x26, time, record, 0xFF);
             record->battle_flags = (record->battle_flags & ~4);
             time += battle_evaluate_playback_length(primary_pose(record), 0x23, 0);

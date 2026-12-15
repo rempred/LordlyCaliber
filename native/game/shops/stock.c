@@ -11,7 +11,7 @@ extern u8 D_8018F481, D_801E7E15[];
 extern u16 *D_80219F20;
 extern const ShopStock lc_shop_rows[];
 extern void *resource_alloc(u32);
-extern void memset_00023780(void *, int);
+extern void bzero(void *, int);
 extern void lc_dma_read(u32, void *, u32);
 
 void func_0019BE40(u32 site_index) {
@@ -21,7 +21,7 @@ void func_0019BE40(u32 site_index) {
     u16 *temporary_list = resource_alloc(0x200);
     D_80219F20 = temporary_list;
     if (!temporary_list) return;
-    memset_00023780(temporary_list, 0x200);
+    bzero(temporary_list, 0x200);
     sites = boot_command_stream_dispatch(0x021AF9F8, 2, -3,
                                          D_801E7E15[12 * D_8018F481]);
     strongholds = boot_command_stream_dispatch(0x021AF9F8, 2, -3, 0);

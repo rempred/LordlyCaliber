@@ -1,6 +1,7 @@
 #ifndef OB64_GAME_OVL02_DIALOGUE_H
 #define OB64_GAME_OVL02_DIALOGUE_H
 
+#include "game/panel_display_list.h"
 #include "common/types.h"
 #include "game/ovl02_dialogue_calls.h"
 
@@ -37,12 +38,6 @@ typedef struct DialogueState {
     u8 textBuffer[0x300];
 } DialogueState;
 
-typedef struct {
-    u8 *insertion;
-    DialogueState *current;
-} DialoguePointers;
-
-extern DialoguePointers D_8019E190;
 extern DialogueState *D_8019E194;
 
 extern struct {
@@ -53,7 +48,8 @@ extern struct {
 #define DIALOGUE D_8019E194
 
 extern u8 D_800E7AC1;
-extern u8 *D_8018F440[];
+/* Script bytes index pointer words relative to the display list. */
+#define DIALOGUE_INSERTS ((u8 **)D_8018F440)
 extern s32 func_00051450(u8 code);
 
 #endif

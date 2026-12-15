@@ -10,7 +10,7 @@ typedef struct {
     u8 saved;
     u8 first, last, flags, pad0D[3];
 } LoaderOption;
-extern LoaderOption D_801A76B8[13];
+extern LoaderOption D_801A76B8[14];
 extern struct {
     u16 h0;
     u16 h2;
@@ -26,6 +26,6 @@ extern struct {
     u8 bD;
     u8 bE;
 } D_800E9C0A;
-void D_800EA8CC(s32 on);
+void func_0003FE5C(s32 value);
 
 #endif

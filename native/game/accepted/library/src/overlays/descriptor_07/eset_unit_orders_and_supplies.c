@@ -14,6 +14,7 @@
 #include "common/syncprintf.h"
 #include "common/types.h"
 #include "game/army_records.h"
+#include "game/character_record.h"
 #include "game/map_unit.h"
 #include "game/ovl03_terrain_height.h"
 #include "game/stage_map_site.h"
@@ -109,10 +110,6 @@ extern u8 D_801F0E1F[][10];
  * HP, maximum HP, status and fatigue using a 52 byte stride.
  */
 extern u8 D_801971F2[][25];
-extern u16 D_80195578[][26];
-extern u16 D_80195576[][26];
-extern u8 D_80195593[][52];
-extern u8 D_80195592[][52];
 extern u16 g_stage_clock_hour;
 extern u16 D_801F0EBA;
 /* The stage scan counts active nonplayer units with squad indices at least 30 here. */
@@ -129,11 +126,11 @@ extern u16 D_801951F0;
 extern u16 D_80195214;
 extern u16 D_80195238;
 extern u16 D_801952A4;
-extern char D_801EE638[];
+static const char D_801EE638[16];
 extern u16 D_8019532C[];
+extern u8 D_80195480[];
 
 extern void map_unit_set_squad_deployed_flag(const void *unit);
-extern void D_801B2B78(void *unit);
 extern void func_0005c090(s32 index, s32 value);
 extern s32 func_0005c110(s32 index);
 extern u32 stage_map_calc_squad_item_capacity(s32 source_word);
@@ -254,7 +251,7 @@ void map_unit_set_two_waypoints(u8 *data, f32 x, f32 y, f32 z, f32 x2, f32 y2, f
     MapUnit *unit = (MapUnit *)data;
     s32 cell;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->words_7c[2] = -1;
     unit->words_7c[1] = -1;
     unit->bytes_90[1] = 0;
@@ -291,7 +288,7 @@ void func_00120FC4(u8 *data, f32 x, f32 y, f32 z, f32 x2, f32 y2, f32 z2, f32 x3
     MapUnit *unit = (MapUnit *)data;
     s32 cell;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->words_7c[2] = -1;
     unit->words_7c[1] = -1;
     unit->bytes_90[1] = 0;
@@ -331,7 +328,7 @@ void func_00120FC4(u8 *data, f32 x, f32 y, f32 z, f32 x2, f32 y2, f32 z2, f32 x3
 void map_unit_set_single_pursuit_waypoint(u8 *data, f32 x, f32 y, f32 z) {
     MapUnit *unit = (MapUnit *)data;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->bytes_90[1] = 0;
     *(s32 *)(data + 0x84) = -1;
     unit->words_7c[1] = -1;
@@ -384,7 +381,7 @@ void map_unit_set_two_pursuit_waypoints(u8 *data, f32 x, f32 y, f32 z, f32 x2, f
     MapUnit *unit = (MapUnit *)data;
     s32 cell;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->bytes_90[1] = 0;
     *(s32 *)(data + 0x84) = -1;
     unit->words_7c[1] = -1;
@@ -419,7 +416,7 @@ void map_unit_set_three_pursuit_waypoints(u8 *data, f32 x, f32 y, f32 z, f32 x2,
     MapUnit *unit = (MapUnit *)data;
     s32 cell;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->bytes_90[1] = 0;
     unit->words_7c[2] = -1;
     unit->words_7c[1] = -1;
@@ -505,7 +502,7 @@ void map_unit_set_two_avoidance_waypoints(u8 *data, f32 x, f32 y, f32 z, f32 x2,
     MapUnit *unit = (MapUnit *)data;
     s32 cell;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->bytes_90[1] = 0;
     *(s32 *)(data + 0x84) = -1;
     unit->words_7c[1] = -1;
@@ -541,7 +538,7 @@ void map_unit_set_three_avoidance_waypoints(u8 *data, f32 x, f32 y, f32 z, f32 x
     MapUnit *unit = (MapUnit *)data;
     s32 cell;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->bytes_90[1] = 0;
     unit->words_7c[2] = -1;
     unit->words_7c[1] = -1;
@@ -584,7 +581,7 @@ void map_unit_set_three_avoidance_waypoints(u8 *data, f32 x, f32 y, f32 z, f32 x
 void map_unit_set_target_angle(u8 *data, f32 angle) {
     MapUnit *unit = (MapUnit *)data;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->flags &= ~2;
     unit->bytes_90[1] = 0;
     unit->words_7c[3] = 0;
@@ -601,7 +598,7 @@ void map_unit_set_target_angle(u8 *data, f32 angle) {
 void map_unit_set_idle_pursuit(u8 *data) {
     MapUnit *unit = (MapUnit *)data;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->flags &= ~2;
     unit->bytes_90[1] = 0;
     unit->words_7c[3] = 0;
@@ -619,7 +616,7 @@ void map_unit_set_idle_pursuit(u8 *data) {
 void map_unit_set_idle_avoidance(u8 *data) {
     MapUnit *unit = (MapUnit *)data;
     
-    D_801B2B78(data);
+    func_001072B8(data);
     unit->flags &= ~2;
     unit->bytes_90[1] = 0;
     unit->words_7c[3] = 0;
@@ -1348,14 +1345,14 @@ static s32 eset_evaluate_section3_condition(s32 row, MapUnit *unit)
             if (member_index != 0) {
                 u32 hp;
                 if (member_index >= 100) goto next_member;
-                hp = D_80195578[member_index][0];
-                if (hp != 0 && !(D_80195593[member_index][0] & 4)) {
+                hp = g_scenario_character_records[member_index].hp;
+                if (hp != 0 && !(g_scenario_character_records[member_index].status_flags & 4)) {
                     /*
                      * Negated comparisons preserve valid on success and clear it
                      * permanently on either failure.
                      */
-                    valid &= -(hp >= D_80195576[member_index][0]);
-                    valid &= -(D_80195592[member_index][0] == 0);
+                    valid &= -(hp >= g_scenario_character_records[member_index].max_hp);
+                    valid &= -(g_scenario_character_records[member_index].fatigue == 0);
                 }
             }
 next_member:
@@ -1365,11 +1362,11 @@ next_member:
     } else if (kind == 26) {
         u32 flags;
         /*
-         * Kind 26 consumes the low clash mark only if func_801DD2B0 passes.
+         * Kind 26 consumes the low clash mark only if func_001319F0 passes.
          * stage_prepare_battle_clash sets this mark on the regular second unit and on a
          * first unit with squad index at least 30.
          */
-        if (func_801DD2B0(unit) != 0) {
+        if (func_001319F0(unit) != 0) {
             flags = unit->flags;
             if (flags & 0x01000000) {
                 unit->flags = flags & ~0x01000000;
@@ -1823,25 +1820,18 @@ s32 func_00123E38(s32 source_word, s32 member)
      * each member in turn. A successful item ends that pass before later members are
      * checked.
      */
-    /* The aligned base preserves the retail indexed field loads and stores. */
     if (member < 100) {
-        /*
-         * Scenario character rows start at 0x80195560. Each spans 52 bytes, with HP at
-         * +0x18 and status at +0x33.
-         */
-        u8 *row = (u8 *)0x80190000 + member * 52;
-        if (*(u16 *)(row + 0x5578) != 0) {
-            if ((row[0x5593] & 4) != 0)
+        if (g_scenario_character_records[member].hp != 0) {
+            if ((g_scenario_character_records[member].status_flags & 4) != 0)
                 eligible = 1;
         }
     } else {
-        u8 *row = (u8 *)0x80190000;
         /*
          * IDs from 100 use separate soldier HP and status arrays indexed by the full
          * ID.
          */
-        if (*(u16 *)(row + member * 2 + 0x532C) != 0) {
-            if ((row[member + 0x5480] & 4) != 0)
+        if (D_8019532C[member] != 0) {
+            if ((D_80195480[member] & 4) != 0)
                 eligible = 1;
         }
     }
@@ -1856,11 +1846,9 @@ s32 func_00123E38(s32 source_word, s32 member)
         for (index = 0; index < count; ++index) {
             if (record->items[index] == 6) {
                 if (member < 100) {
-                    u8 *row = (u8 *)0x80190000 + member * 52;
-                    row[0x5593] &= 0xFB;
+                    g_scenario_character_records[member].status_flags &= 0xFB;
                 } else {
-                    u8 *row = (u8 *)0x80190000;
-                    row[member + 0x5480] &= 0xFB;
+                    D_80195480[member] &= 0xFB;
                 }
                 /* Separate used pointer lifetimes retain the retail induction. */
                 {
@@ -1914,14 +1902,13 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
         ratio = 0.35f;
     eligible = 0;
     if (member < 100) {
-        u8 *row = (u8 *)0x80190000 + member * 52;
-        s32 current = *(u16 *)(row + 0x5578);
+        s32 current = g_scenario_character_records[member].hp;
         if (current != 0) {
             /*
              * Maximum HP is two bytes before current HP in the scenario character row.
              * Equality at the selected threshold does not qualify.
              */
-            f32 reference = (f32)*(u16 *)(row + 0x5576);
+            f32 reference = (f32)g_scenario_character_records[member].max_hp;
             if ((f32)current < ratio * reference)
                 eligible = 1;
         }
@@ -1939,23 +1926,21 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
             u8 *entry = (u8 *)record + index;
             s32 value = entry[13];
             if (value == 1) {
-                u8 *row = (u8 *)0x80190000 + member * 52;
-                u32 next = *(u16 *)(row + 0x5578) + 100;
-                u32 reference = *(u16 *)(row + 0x5576);
-            /* Wrap to 16 bits before comparing with the reference. */
-                *(u16 *)(row + 0x5578) = next;
+                u32 next = g_scenario_character_records[member].hp + 100;
+                u32 reference = g_scenario_character_records[member].max_hp;
+                /* Wrap to 16 bits before comparing with the reference. */
+                g_scenario_character_records[member].hp = next;
                 if ((u16)next > reference)
-                    *(u16 *)(row + 0x5578) = reference;
+                    g_scenario_character_records[member].hp = reference;
                 entry[13] = 0;
                 stage_squad_compact_items(record);
                 break;
             } else if (value == 2) {
-                u8 *row = (u8 *)0x80190000 + member * 52;
-                u32 next = *(u16 *)(row + 0x5578) + 300;
-                u32 reference = *(u16 *)(row + 0x5576);
-                *(u16 *)(row + 0x5578) = next;
+                u32 next = g_scenario_character_records[member].hp + 300;
+                u32 reference = g_scenario_character_records[member].max_hp;
+                g_scenario_character_records[member].hp = next;
                 if ((u16)next > reference)
-                    *(u16 *)(row + 0x5578) = reference;
+                    g_scenario_character_records[member].hp = reference;
                 entry[13] = 0;
                 stage_squad_compact_items(record);
                 break;
@@ -1971,14 +1956,13 @@ s32 func_00124018(s32 source_word, s32 selector, s32 member)
                     member = record->members[slot];
                     if (member != 0) {
                         if (member < 100) {
-                            u8 *row = (u8 *)0x80190000 + member * 52;
-                            u32 current = *(u16 *)(row + 0x5578);
+                            u32 current = g_scenario_character_records[member].hp;
                             if (current != 0) {
-                                u32 reference = *(u16 *)(row + 0x5576);
+                                u32 reference = g_scenario_character_records[member].max_hp;
                                 u32 next = current + 150;
-                                *(u16 *)(row + 0x5578) = next;
+                                g_scenario_character_records[member].hp = next;
                                 if ((u16)next > reference)
-                                    *(u16 *)(row + 0x5578) = reference;
+                                    g_scenario_character_records[member].hp = reference;
                             }
                         } else {
                             u16 *field = &D_8019532C[member];
@@ -2033,14 +2017,13 @@ s32 func_00124328(s32 source_word, s32 member)
     SquadRecord *record;
 
     if (member < 100) {
-        u8 *row = (u8 *)0x80190000 + member * 52;
-        if (*(u16 *)(row + 0x5578) != 0)
+        if (g_scenario_character_records[member].hp != 0)
             /*
              * Fatigue is byte +0x32 of the scenario character row. Equality qualifies
              * here. Starting a site diversion for fatigue alone with selector 1 or 2
              * requires more than 75 in func_00124520.
              */
-            eligible = row[0x5592] >= 70;
+            eligible = g_scenario_character_records[member].fatigue >= 70;
     }
 
     if (eligible != 0) {
@@ -2076,14 +2059,13 @@ s32 func_00124328(s32 source_word, s32 member)
                     member = record->members[slot];
                     if (member != 0) {
                         if (member < 100) {
-                            u8 *row = (u8 *)0x80190000 + member * 52;
-                            if (*(u16 *)(row + 0x5578) != 0) {
-                                s32 before = row[0x5592];
+                            if (g_scenario_character_records[member].hp != 0) {
+                                s32 before = g_scenario_character_records[member].fatigue;
                                 /* Subtract 20 or 50 with a floor of zero. */
                                 if (before >= amount)
-                                    row[0x5592] = before - amount;
+                                    g_scenario_character_records[member].fatigue = before - amount;
                                 else
-                                    row[0x5592] = 0;
+                                    g_scenario_character_records[member].fatigue = 0;
                             }
                         }
                     }
@@ -2105,8 +2087,11 @@ s32 func_00124328(s32 source_word, s32 member)
 }
 
 /* Define these after the functions so KMC loads the named doubles. */
+static const u32 s_padding_801EE608[2] = { 0 };
+
 static const f64 D_801EE610 = 0.0001;
 static const f64 D_801EE618 = 0.0001;
 static const f64 D_801EE620 = 0.0001;
 static const f64 D_801EE628 = 0.0001;
 static const f64 D_801EE630 = 0.0001;
+static const char D_801EE638[16] = "Format Error.\n";

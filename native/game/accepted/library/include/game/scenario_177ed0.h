@@ -27,8 +27,5 @@ void func_00178A44(void);
 void func_0017A170(u8 slot, u8 initial);
 void func_0017A504(ScenarioSlot177 *slot, float *angle, float *radius);
 void func_0017B984(void);
-/* Existing callers use these entry-address aliases. */
-void func_80215370(void);
-void D_80215AF4(void);
 
 #endif

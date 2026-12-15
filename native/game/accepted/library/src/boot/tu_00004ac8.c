@@ -39,32 +39,24 @@ extern u8 D_800A8260[];
 extern u8 D_800A8264[];
 
 s32 func_00005760(s32 id);
-void func_0000539C(s32 id);
-extern void *func_00001330(u32 bytes);
-extern void *func_000016C4(void *record);
-extern void func_00023780(void *record, u32 bytes);
-extern void func_0000553C(void);
+void boot_resource_probe_id_materialize(s32 id);
+extern void *resource_alloc(u32 bytes);
+extern void *resource_free(void *record);
+extern void boot_resource_probe_dual_callback_materialize(void);
 extern void func_00005D9C(s32 id, void *record);
-extern void func_00005CFC(const void *record);
-extern void func_00005B8C(s32 id, const void *record);
-extern void func_00004FF0(u32 key);
-extern void func_00005624(void);
-extern void func_000050F0(void *record, u32 offset, u32 bytes);
+extern void boot_resource_probe_small_record_copy_flag(const void *record);
+extern void boot_resource_probe_indexed_record_copy_flag(s32 id, const void *record);
+extern void boot_resource_probe_global_cleanup(u32 key);
+extern void boot_resource_probe_global_buffer_dual_callback_apply(void);
+extern void boot_resource_probe_global_buffer_copy(void *record, u32 offset, u32 bytes);
 extern s32 func_00005978(void *record);
 extern s32 func_0000581C(s32 id, void *record);
-extern void *resource_free(void *record);
-extern void *resource_alloc(u32 bytes);
 s32 func_00023350(const void *first, const void *second, u32 bytes);
-void bzero(void *destination, int length);
 void save_reset_probe_bits(Bits42 *bits);
-void boot_resource_probe_small_record_copy_flag(const void *source);
-void boot_resource_probe_indexed_record_copy_flag(s32 id, const void *source);
 void boot_resource_probe_large_record_copy_flag(const void *source);
 
-static void boot_resource_probe_global_cleanup(u32 key);
 static void boot_resource_probe_chunk_callback_walk(u8 *buffer);
 static s32 boot_resource_probe_global_buffer_signature_check(void);
-void boot_resource_probe_id_materialize(s32 id);
 
 u8 *boot_resource_probe_init(void)
 {
@@ -108,7 +100,7 @@ u8 *boot_resource_probe_init(void)
 
 void boot_resource_probe_finalize(s32 id)
 {
-    func_0000539C(id);
+    boot_resource_probe_id_materialize(id);
     boot_resource_probe_global_cleanup(0x37081383);
 }
 
@@ -122,18 +114,18 @@ void boot_resource_probe_dispatch_prepare(s32 id)
     ProbeCallback callback;
 
     if (id == 15) {
-        func_0000553C();
+        boot_resource_probe_dual_callback_materialize();
     } else if (id == 14) {
-        small = func_00001330(0x10);
-        func_00023780(small, 0x10);
-        func_8016CDF4(&small->bits);
+        small = resource_alloc(0x10);
+        bzero(small, 0x10);
+        save_store_probe_bits(&small->bits);
         func_00005D9C(14, small);
-        func_00005CFC(small);
-        func_000016C4(small);
+        boot_resource_probe_small_record_copy_flag(small);
+        resource_free(small);
     } else if (id < 2) {
-        record = func_00001330(0x1850);
+        record = resource_alloc(0x1850);
         generation = record->field0C + 1;
-        func_00023780(record, 0x1850);
+        bzero(record, 0x1850);
         record->field0C = generation;
         if (generation == 0) {
             record->field0C = -1;
@@ -149,14 +141,14 @@ void boot_resource_probe_dispatch_prepare(s32 id)
             table_offset += 0x1C;
         } while (count < 13);
         func_00005D9C(id, record);
-        func_00005B8C(id, record);
-        func_000016C4(record);
+        boot_resource_probe_indexed_record_copy_flag(id, record);
+        resource_free(record);
     } else {
         func_00023940(D_800ADF08, id);
         for (;;) {
         }
     }
-    func_00004FF0(0x37081383);
+    boot_resource_probe_global_cleanup(0x37081383);
 }
 
 void boot_resource_probe_dispatch_apply(s32 id)
@@ -168,15 +160,15 @@ void boot_resource_probe_dispatch_apply(s32 id)
     ProbeCallback callback;
 
     if (id == 15) {
-        func_00005624();
+        boot_resource_probe_global_buffer_dual_callback_apply();
     } else if (id == 14) {
-        small = func_00001330(0x10);
-        func_000050F0(small, 0, 0x10);
-        func_8016CDCC(&small->bits);
-        func_000016C4(small);
+        small = resource_alloc(0x10);
+        boot_resource_probe_global_buffer_copy(small, 0, 0x10);
+        save_load_probe_bits(&small->bits);
+        resource_free(small);
     } else {
-        record = func_00001330(0x1850);
-        func_000050F0(record, id * 0x1850 + 0x10, 0x1850);
+        record = resource_alloc(0x1850);
+        boot_resource_probe_global_buffer_copy(record, id * 0x1850 + 0x10, 0x1850);
         count = 0;
         table_offset = 0;
         do {
@@ -187,9 +179,9 @@ void boot_resource_probe_dispatch_apply(s32 id)
             count++;
             table_offset += 0x1C;
         } while (count < 13);
-        func_000016C4(record);
+        resource_free(record);
     }
-    func_00004FF0(0x37081383);
+    boot_resource_probe_global_cleanup(0x37081383);
 }
 
 void *boot_resource_probe_dispatch_result_build(s32 id)
@@ -200,18 +192,18 @@ void *boot_resource_probe_dispatch_result_build(s32 id)
     u32 marker;
 
     if (id == 15) {
-        record = func_00001330(0x4AE8);
+        record = resource_alloc(0x4AE8);
         if (!func_00005978(record)) {
             goto cleanup;
         }
-        func_000050F0(record, 0x30B0, 0x4AE8);
+        boot_resource_probe_global_buffer_copy(record, 0x30B0, 0x4AE8);
         marker = record->field00;
     } else {
-        record = func_00001330(0x1850);
+        record = resource_alloc(0x1850);
         if (!func_0000581C(id, record)) {
             goto cleanup;
         }
-        func_000050F0(record, id * 0x1850 + 0x10, 0x1850);
+        boot_resource_probe_global_buffer_copy(record, id * 0x1850 + 0x10, 0x1850);
         marker = record->field0C;
     }
     if (marker != 0) {
@@ -219,16 +211,16 @@ void *boot_resource_probe_dispatch_result_build(s32 id)
     }
 
 cleanup:
-    func_00004FF0(0x37081383);
+    boot_resource_probe_global_cleanup(0x37081383);
     if (source != 0) {
-        result = func_00001330(0x1A);
-        func_00023460(source, result, 0x1A);
+        result = resource_alloc(0x1A);
+        bcopy(source, result, 0x1A);
     }
-    func_000016C4(record);
+    resource_free(record);
     return result;
 }
 
-static void boot_resource_probe_global_cleanup(u32 key)
+void boot_resource_probe_global_cleanup(u32 key)
 {
     if (D_800A83BC == 1) {
         if (key == 0x37081383) {
@@ -248,7 +240,7 @@ static void boot_resource_probe_chunk_callback_walk(u8 *buffer)
     s32 offset;
 
     record = resource_alloc(0x10);
-    record->callback = func_0001A4F0;
+    record->callback = func_0001a4f0;
     if (D_800C4800 == 0) {
         offset = 0;
         do {
@@ -267,11 +259,11 @@ void boot_resource_probe_global_buffer_copy(void *destination, u32 source_offset
         D_800A83B8 = resource_alloc(0x8000);
         offset = 0;
         do {
-            func_0001A4F0(offset, D_800A83B8 + offset, 0x100, 0);
+            func_0001a4f0(offset, D_800A83B8 + offset, 0x100, 0);
             offset += 0x100;
         } while (offset < 0x8000);
     }
-    func_00023460(D_800A83B8 + source_offset, destination, bytes);
+    bcopy(D_800A83B8 + source_offset, destination, bytes);
 }
 
 static inline void read_probe(s32 offset, void *signature, u32 bytes)
@@ -280,7 +272,7 @@ static inline void read_probe(s32 offset, void *signature, u32 bytes)
     if (D_800A83B8 == 0) {
         D_800A83B8 = resource_alloc(0x8000);
         for (position = 0; position < 0x8000; position += 0x100) {
-            func_0001A4F0(position, D_800A83B8 + position, 0x100, 0);
+            func_0001a4f0(position, D_800A83B8 + position, 0x100, 0);
         }
     }
     bcopy(D_800A83B8 + offset, signature, bytes);
@@ -316,7 +308,7 @@ static inline void copy_header(void *record, u32 bytes)
     if (D_800A83B8 == 0) {
         D_800A83B8 = resource_alloc(0x8000);
         for (offset = 0; offset < 0x8000; offset += 0x100) {
-            func_0001A4F0(offset, D_800A83B8 + offset, 0x100, 0);
+            func_0001a4f0(offset, D_800A83B8 + offset, 0x100, 0);
         }
     }
     bcopy(record, D_800A83B8 + 0x30B0, bytes);
@@ -356,7 +348,7 @@ void boot_resource_probe_id_materialize(s32 id)
     }
 }
 
-static void boot_resource_probe_dual_callback_materialize(void)
+void boot_resource_probe_dual_callback_materialize(void)
 {
     u8 *record = resource_alloc(0x4AE8);
     s32 index;
@@ -381,7 +373,7 @@ static void boot_resource_probe_dual_callback_materialize(void)
     resource_free(record);
 }
 
-static void boot_resource_probe_global_buffer_dual_callback_apply(void)
+void boot_resource_probe_global_buffer_dual_callback_apply(void)
 {
     ProbeRecord *record;
     s32 offset;
@@ -394,11 +386,11 @@ static void boot_resource_probe_global_buffer_dual_callback_apply(void)
         D_800A83B8 = resource_alloc(0x8000);
         offset = 0;
         do {
-            func_0001A4F0(offset, D_800A83B8 + offset, 0x100, 0);
+            func_0001a4f0(offset, D_800A83B8 + offset, 0x100, 0);
             offset += 0x100;
         } while (offset < 0x8000);
     }
-    func_00023460(D_800A83B8 + 0x30B0, record, 0x4AE8);
+    bcopy(D_800A83B8 + 0x30B0, record, 0x4AE8);
     if (record->field00 != 0) {
         count = 0;
         table_offset = 0;

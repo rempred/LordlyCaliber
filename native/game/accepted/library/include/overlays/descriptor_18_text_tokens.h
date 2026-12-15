@@ -3,7 +3,7 @@
 
 #include "common/types.h"
 
-extern u8 D_8022A098, D_8022A099, D_8022A09C, D_8022A09D, D_8022A0A0, D_8022A0A1, D_8022A0A4;
+extern const u8 D_8022A098, D_8022A099, D_8022A09C, D_8022A09D, D_8022A0A0, D_8022A0A1, D_8022A0A4;
 extern s32 func_00051450(u8);
 extern s32 func_001BF59C(u8 *);
 

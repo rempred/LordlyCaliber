@@ -14,6 +14,8 @@
  * callback receiving it.
  */
 
+#include "common/bcopy.h"
+#include "game/dialogue_inserts.h"
 #include "game/army_records.h"
 #include "game/battle_clash.h"
 #include "game/battle_record_flag.h"
@@ -47,8 +49,6 @@ typedef struct {
     u8 unk5C[0x14];
     s32 actsMax;
 } BattleUnit;
-
-typedef float f32;
 
 typedef struct {
     f32 x;
@@ -133,7 +133,6 @@ typedef struct {
     s32 x, y;
 } EffectActor;
 
-
 typedef struct {
     u8 prefix[0x1C4];
     BattleRosterRecord first;
@@ -162,8 +161,17 @@ static s32 D_8022C5CC[] = {
     30,
 };
 
+static u8 s_pad_8022C750[76] = { 0 };
+static s32 s_values_8022C79C[8] = { 15, 16, 15, 17, 16, 22, 26, 23 };
+static u8 s_pad_8022C7BC[164] = { 0 };
+static Vp27 D_8022C860 = { { 640, 480, 511, 4 }, { 640, 480, 511, 4 } };
+static Vp27 D_8022C870 = { { 640, 480, 511, 0 }, { 640, 480, 511, 0 } };
+static s16 D_8022C880[8] = { 303, 304, 0, 0, 0, 0, 0, 0 };
+static void *D_8022C890 = 0;
+static u8 s_pad_8022C894[12] = { 0 };
+
 extern BattleRosterRecord *D_8022D130[];
-extern u8 D_801CA534[];
+int battle_scene_run_secondary_child_callbacks(void *descriptor);
 extern u8 g_player_character_records[];
 extern Scroll27 D_801D0774;
 extern s32 D_800C6D60;
@@ -182,8 +190,6 @@ extern u16 gCardMatrixCount;
 extern u16 D_800E79E0;
 extern Mtx27 *D_801969B0;
 extern Vtx27 *D_80197178;
-extern Vp27 D_8022C860;
-extern Vp27 D_8022C870;
 extern u8 D_801CEAA8;
 extern u8 D_801CEAA9;
 extern u8 D_801CEAAA;
@@ -196,86 +202,75 @@ s32 D_8022D0E4;
 Task27 *D_8022D148;
 u8 *D_8022D150[5];
 
-extern s32 D_80196A6C[];
-extern s16 D_8022C880[];
-extern u8 D_800EB0B0[];
+extern u32 g_player_goth;
+extern SoundChannel g_bgm_sound_channel;
 extern u8 D_800EB1F0[];
-extern u8 *D_801CE8BC;
 extern char D_8022D0D0[];
 extern char D_8022CBA0[];
-extern const u8 *D_8018F500;
-extern char *D_8018F504;
-extern void *D_8022C890;
 
 u8 class_get_leadership(int, int);
-void memset_00023780(void *, int);
 void battle_scene_append_primary_node(void *);
 void battle_scene_append_secondary_node(void *);
 void battle_actor_advance_child_poses(void *);
 void battle_actor_apply_class_33_peer_attack_bonus(BattleUnit *, BattleUnit *);
 u16 battle_actor_find_weapon(void *);
-int battle_actor_has_flag_10(void *);
+int battle_actor_has_flag_10(void *record);
 s32 func_002015C8(s32, s32, s32, s32);
 void func_00207658(s32 *, s32 *, s32 *, s32 *, s32 *, u32);
 void func_002073CC(s32, s32);
-s32 D_801AD9D4(void *, s32);
-s32 D_801C8E30(u8 **u);
-u8 **D_801C8FE8(s32 i);
+void *battle_roster_lookup_actor(unsigned int actor_index);
 s32 ui_set_scroll_window(s32 callback, s16 x, s16 y, s16 height, u16 flags);
-void *func_00001330(unsigned int size);
-void bzero(void *p, s32 n);
-void D_80179018(void);
-void D_801B7E9C(void);
-void D_801BC5FC(void);
-void D_801BC640(void);
-void D_801BE71C(void);
-void D_801C1A94(void);
-void D_801C1D90(void);
-void D_801C22D0(s32 n);
-void D_801C2310(void);
-void D_8020B030(void);
+void *resource_alloc(unsigned int size);
+void func_0004ef18(void);
+void func_001FB32C(void);
+void func_001FFA8C(void);
+void func_001FFAD0(void);
+void battle_art_load_scene_tables(void);
+void func_00204F24(void);
+void func_00205220(void);
+void func_00205760(s32 n);
+void func_002057A0(void);
+void func_0025FBE0(void);
 void shop_recovery_load_menu_resources(void);
-void *func_000016C4(void *p);
-void D_801BE894(void);
-void D_800EA76C(void);
-void D_8020B098(void);
-void D_801BBC78(void);
-void D_801B0020(void);
-void D_801C1D98(void);
-void D_801C1A9C(void);
-void D_801C234C(void);
+void *resource_free(void *p);
+void battle_art_free_scene_tables(void);
+void func_0003fcfc(void);
+void func_0025FC48(void);
+void func_001FF108(void);
+void battle_scene_release_cached_resources(void);
+void func_00205228(void);
+void func_00204F2C(void);
+void func_002057DC(void);
 void shop_recovery_free_menu_resources(void);
-s32 D_801B5934(void);
-s32 D_801B5940(void);
-void D_801B8F2C(u8 *o);
-void D_801BB58C(u8 *pp);
-void D_801BB87C(u8 *pp);
-void D_8020E4A0(void);
-void D_8020E3A0(u16 a);
-void D_801B574C(u8 a);
-void D_801B0300(void);
-void D_8022BF68(void);
+s32 func_001F8DC4(void);
+s32 func_001F8DD0(void);
+void func_001FC3BC(u8 *o);
+typedef struct { u8 *img; } ImgRef1F8;
+void func_001FEA1C(ImgRef1F8 *pp);
+void func_001FED0C(ImgRef1F8 *pp);
+void func_00263050(void);
+void func_00262F50(u16 a);
+void func_001F8BDC(u8 a);
+void func_001F3790(void);
+void func_002806F8(void);
 int sprintf(char *, const char *, ...);
 Task27 *shop_recovery_create_scroll_task(void);
 Task27 *shop_recovery_create_menu_task(void);
 s16 shop_recovery_get_selected_slot(void *);
-void *battle_roster_lookup_actor(u32);
 s32 func_0005c110(s32);
 void func_0005c090(s32, s32);
 void shop_recovery_open_confirmation(s16);
 s32 shop_recovery_poll_confirmation(void);
 void func_0025FC94(s32, u8 *, u8 *, u8 *);
-void func_0003fcfc(void);
 void func_0003fd74(SoundChannel *channel, s32 value);
 void func_001FFE80(void);
 void battle_scene_sort_draw_queue(void);
 void func_0025FCB4(void);
-void D_801CBF44(void);
+void func_0020F3D4(void);
 
 static void func_0027CD40(void);
 static void func_0027CDE0(void);
 static void func_0027CE10(void);
-
 
 /* === Squad slots and persistent treatment === */
 
@@ -298,7 +293,7 @@ inline s32 shop_recovery_get_soldier_number(s16 slot) {
  */
 const u8 *shop_recovery_get_display_name(s16 i) {
     if (D_8022D134[i]->secondary_class_id.word == 1) {
-        return D_8016E1DC(1, 1);
+        return class_get_name(1, 1);
     }
     return D_8022D150[i];
 }
@@ -533,7 +528,7 @@ void shop_recovery_build_scene_roster(void)
 
     BattleSceneContext *scene = g_battle_scene_context;
     BattleSceneContext *rosterBase;
-    scene->root_node.callback = (int (*)(void *))D_801CA534;
+    scene->root_node.callback = battle_scene_run_secondary_child_callbacks;
     scene->root_node.coord_x = -4560;
     scene->root_node.coord_y = -4560;
     scene->root_node.coord_z = -4560;
@@ -544,7 +539,7 @@ void shop_recovery_build_scene_roster(void)
      * Patients begin at index 1.
      */
     actor = D_8022D130[actorIndex] = rosterBase->roster;
-    memset_00023780(actor, sizeof(*actor));
+    bzero(actor, sizeof(*actor));
     actor->member_index = 0;
     actor->primary_class_id.word = 77;
     actor->level = 1;
@@ -716,36 +711,36 @@ static void func_0027AC44(void) {
     u32 index;
     u8 **children;
     for (slot = 0; slot < 20; slot++) {
-        children = D_801C8FE8(slot);
+        children = battle_roster_lookup_actor(slot);
         if (children == 0) {
             continue;
         }
         if (slot == 0) {
             for (index = 0; index < 3; index++) {
                 if (children[index] != 0) {
-                    D_801AD9D4(children[index] + 0x44, 0);
+                    func_001F0E64((Func001F0E64Record *)(children[index] + 0x44), 0);
                 }
             }
         } else if (((BattleRosterRecord *)children)->battle_flags & 2) {
             for (index = 0; index < 3; index++) {
                 if (children[index] != 0) {
-                    D_801AD9D4(children[index] + 0x44, 0x26);
+                    func_001F0E64((Func001F0E64Record *)(children[index] + 0x44), 0x26);
                 }
             }
         } else if (((BattleRosterRecord *)children)->hp == 0) {
             for (index = 0; index < 3; index++) {
                 if (children[index] != 0) {
-                    D_801AD9D4(children[index] + 0x44, 0x20);
+                    func_001F0E64((Func001F0E64Record *)(children[index] + 0x44), 0x20);
                     ((EffectChild *)children[index])->alpha = 0;
                 }
                 if (children[index + 3] != 0) {
                     ((EffectChild *)children[index + 3])->alpha = 0;
                 }
             }
-        } else if (D_801C8E30(children) == 0) {
+        } else if (battle_actor_is_absent_or_has_flag_0(children) == 0) {
             for (index = 0; index < 3; index++) {
                 if (children[index] != 0) {
-                    D_801AD9D4(children[index] + 0x44, 8);
+                    func_001F0E64((Func001F0E64Record *)(children[index] + 0x44), 8);
                     if (slot == 1) {
                         ((EffectChild *)children[index])->field_1C -= 50;
                     }
@@ -808,7 +803,7 @@ s32 shop_recovery_open_dialogue_window(u8 windowId, u16 text, u16 x, u16 y,
     u16 lowWord = packed;
     s32 slot = ui_set_scroll_window((s32)func_000E5968, 0, 0, 0, 0);
 
-    memset_00023780(&g_state_slot_records[slot].unk88, 16);
+    bzero(&g_state_slot_records[slot].unk88, 16);
     set_text(slot, text, flag4, flag8);
     set_geometry(slot, windowId, x, y, targetX, targetY, packed, lowWord);
     return slot;
@@ -898,13 +893,13 @@ void shop_recovery_init_scene(void) {
     u8 *st;
     f32 x, y, z;
     D_801CEAB0 = 0x29;
-    D_801BE71C();
-    buf = func_00001330(sizeof(*buf));
+    battle_art_load_scene_tables();
+    buf = resource_alloc(sizeof(*buf));
     g_battle_scene_context = buf;
     bzero(buf, sizeof(*buf));
     g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;
     g_battle_scene_context->field_6084 = 1;
-    state = func_00001330(0x48);
+    state = resource_alloc(0x48);
     D_8022C5C0 = state;
     bzero(state, 0x48);
     st = (u8 *)D_8022C5C0;
@@ -932,17 +927,17 @@ void shop_recovery_init_scene(void) {
     D_8022C5C4 = flag;
     func_0027CD40();
     shop_recovery_load_menu_resources();
-    D_801C1D90();
-    D_801C1A94();
-    D_801C2310();
-    D_801C22D0(2);
-    D_801BC5FC();
-    D_801BC640();
-    D_801B7E9C();
-    D_801AEA90();
-    D_8020B030();
+    func_00205220();
+    func_00204F24();
+    func_002057A0();
+    func_00205760(2);
+    func_001FFA8C();
+    func_001FFAD0();
+    func_001FB32C();
+    func_001F1F20();
+    func_0025FBE0();
     shop_recovery_build_scene_roster();
-    D_80179018();
+    func_0004ef18();
     func_0027AC44();
     D_8022C5C0->state = 0;
 }
@@ -953,7 +948,7 @@ void shop_recovery_init_scene(void) {
  */
 void shop_recovery_release_scene(void) {
     if (g_battle_scene_context != 0) {
-        D_801BE894();
+        battle_art_free_scene_tables();
         shop_recovery_free_menu_resources();
         func_0027CDE0();
         if (D_8022C5C0 != 0) {
@@ -966,18 +961,18 @@ void shop_recovery_release_scene(void) {
             D_801CE8EC = x;
             D_801CE8F0 = y;
             D_801CE8F4 = z;
-            func_000016C4(D_8022C5C0);
+            resource_free(D_8022C5C0);
             D_8022C5C0 = 0;
         }
-        D_800EA76C();
-        D_80079618(-0x11);
-        D_8020B098();
-        D_801BBC78();
-        D_801B0020();
-        D_801C1D98();
-        D_801C1A9C();
-        D_801C234C();
-        func_000016C4(g_battle_scene_context);
+        func_0003fcfc();
+        boot_command_stream_resource_node_dispatch(-0x11);
+        func_0025FC48();
+        func_001FF108();
+        battle_scene_release_cached_resources();
+        func_00205228();
+        func_00204F2C();
+        func_002057DC();
+        resource_free(g_battle_scene_context);
         g_battle_scene_context = 0;
     }
 }
@@ -998,26 +993,26 @@ void shop_recovery_draw_scene(FbSet27 *fb) {
     D_8022C860.vscale[0] = D_801D0770.scaleX + 0x280;
     D_8022C860.vscale[1] = D_801D0770.scaleY + 0x1E0;
     EMIT_TITLE_COMMAND(0xDC080008, (u32)&D_8022C870);
-    if (D_801B5934()) {
-        D_801B8F2C((u8 *)&D_801D0770.spr);
-        D_801BB58C((u8 *)&D_801D0770.spr);
+    if (func_001F8DC4()) {
+        func_001FC3BC((u8 *)&D_801D0770.spr);
+        func_001FEA1C((ImgRef1F8 *)&D_801D0770.spr);
     }
-    D_8020E4A0();
-    D_8020E3A0(1);
-    D_801B574C(D_801CEAA8);
-    D_8022BF68();
+    func_00263050();
+    func_00262F50(1);
+    func_001F8BDC(D_801CEAA8);
+    func_002806F8();
     EMIT_TITLE_COMMAND(0xE7000000, 0);
     EMIT_TITLE_COMMAND(0xE7000000, 0);
     EMIT_TITLE_COMMAND(0xE3000A01, 0);
     EMIT_TITLE_COMMAND(0xE7000000, 0);
-    D_801B0300();
-    D_801B574C(D_801CEAA9);
-    if (D_801B5940()) {
-        D_801B8F2C((u8 *)&D_801D0770.spr2);
-        D_801BB87C((u8 *)&D_801D0770.spr2);
+    func_001F3790();
+    func_001F8BDC(D_801CEAA9);
+    if (func_001F8DD0()) {
+        func_001FC3BC((u8 *)&D_801D0770.spr2);
+        func_001FED0C((ImgRef1F8 *)&D_801D0770.spr2);
     }
-    D_8020E3A0(2);
-    D_801B574C(D_801CEAAA);
+    func_00262F50(2);
+    func_001F8BDC(D_801CEAAA);
     EMIT_TITLE_COMMAND(0xDC080008, (u32)&D_8022C870);
     EMIT_TITLE_COMMAND(0xE7000000, 0);
     EMIT_TITLE_COMMAND(0xFCFFFFFF, 0xFFFDF6FB);
@@ -1133,7 +1128,7 @@ static inline void select_children(s32 selector)
 {
     s16 index;
     for (index = 0; (u16)index < 3; index++) {
-        u8 *child = ((BattleRosterRecord *)(D_801CE8BC + 0x1C4))->primary_children[index];
+        u8 *child = ((BattleRosterRecord *)((u8 *)g_battle_scene_context + 0x1C4))->primary_children[index];
         if (child) func_001F0E64((Func001F0E64Record *)(child + 0x44), selector);
     }
 }
@@ -1167,7 +1162,7 @@ static inline void start_effect(Effect *effect, Task27 *menu, Task27 *task)
     u32 index;
     BattleRosterRecord *actor;
     s16 slot = shop_recovery_get_selected_slot(menu);
-    SceneRows *scene = (SceneRows *)D_801CE8BC;
+    SceneRows *scene = (SceneRows *)g_battle_scene_context;
     effect->source[0] = 0;
     effect->source[1] = 255;
     effect->destination[0] = slot + 1;
@@ -1243,7 +1238,7 @@ s32 shop_recovery_run_dialogue_task(u16 message, Task27 *task)
         break;
     case 0x10:
         *(s16 **)task->unk00 = D_8022C880;
-        func_800EA6B0((SoundChannel *)D_800EB0B0, 55, 10);
+        func_0003FC40(&g_bgm_sound_channel, 55, 10);
         children->menu = 0;
         children->scroll = 0;
         func_000fa56c();
@@ -1366,8 +1361,8 @@ s32 shop_recovery_run_dialogue_task(u16 message, Task27 *task)
          * range so the displayed amount agrees with the full debit.
          */
         sprintf(D_8022D0D0, D_8022CBA0, (s16)shop_recovery_calculate_fee(slot));
-        D_8018F500 = D_8022D134[slot]->secondary_class_id.word == 1 ? class_get_name(1, 1) : D_8022D150[slot];
-        D_8018F504 = D_8022D0D0;
+        D_8018F500 = (u8 *)(D_8022D134[slot]->secondary_class_id.word == 1 ? class_get_name(1, 1) : D_8022D150[slot]);
+        D_8018F504 = (u8 *)D_8022D0D0;
         show_text(1, 10, rect);
         task->state = 0x11B;
         /* Fall through. */
@@ -1416,7 +1411,7 @@ s32 shop_recovery_run_dialogue_task(u16 message, Task27 *task)
              * and this debit performs no second check. The roster still
              * has its original status.
              */
-            { s32 *balance = D_80196A6C; *balance = *balance - shop_recovery_calculate_fee(slot); }
+            { s32 *balance = (s32 *)&g_player_goth; *balance = *balance - shop_recovery_calculate_fee(slot); }
             /* Kind 2 selects text 13. All other kinds select text 12. */
             if ((s16)shop_recovery_get_treatment_kind(slot) == 2) task->state = 0x124; else task->state = 0x123;
         }
@@ -1450,7 +1445,7 @@ s32 shop_recovery_run_dialogue_task(u16 message, Task27 *task)
              * Advance the first actor 90 times before deciding whether to offer
              * another selection.
              */
-            for (index = 0; index < 90; index++) battle_actor_advance_child_poses(D_801CE8BC + 0x1C4);
+            for (index = 0; index < 90; index++) battle_actor_advance_child_poses((u8 *)g_battle_scene_context + 0x1C4);
             if (has_marked_actor()) task->state = 0x104; else task->state = 0x106;
         }
         break;
@@ -1525,7 +1520,7 @@ static inline s16 next_state(Task27 *task)
         }
         return 4;
     case 0x130:
-        func_0003fd74((SoundChannel *)D_800EB0B0, 120);
+        func_0003fd74(&g_bgm_sound_channel, 120);
         task->state = 0x107;
         return 5;
     }
@@ -1580,7 +1575,7 @@ s32 shop_recovery_update_scene(void)
 /* Process input and frame updates, then return the scene completion flag. */
 s16 shop_recovery_update_frame(void) {
     func_0027B110();
-    D_801CBF44();
+    func_0020F3D4();
     return shop_recovery_update_scene();
 }
 
@@ -1591,7 +1586,7 @@ static void func_0027CD40(void) {
     Task27 *p;
     s32 i;
     D_8022D0F2 = 5;
-    D_8022C890 = func_00001330(0x118);
+    D_8022C890 = resource_alloc(0x118);
     D_8022D148 = D_8022C890;
     for (i = 0; i < D_8022D0F2; i++) {
         D_8022D148[i].fn = 0;
@@ -1607,7 +1602,7 @@ static void func_0027CD40(void) {
 /* Release the shared task allocation and clear its owning pointer. */
 static void func_0027CDE0(void) {
     if (D_8022C890 != 0) {
-        func_000016C4(D_8022C890);
+        resource_free(D_8022C890);
         D_8022C890 = 0;
     }
 }

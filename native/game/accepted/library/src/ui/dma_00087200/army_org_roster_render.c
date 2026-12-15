@@ -14,6 +14,7 @@
  */
 
 #include "common/bcopy.h"
+#include "game/class_sprite_table.h"
 #include "game/army_org.h"
 #include "game/army_org_class_panel_draw.h"
 #include "game/army_org_legion_projection.h"
@@ -88,12 +89,22 @@ typedef struct {
     u8 reserved_10C8[0x1BCC - 0x10C8];
     u16 field_1BCC;
     u8 reserved_1BCE[0x1BFC - 0x1BCE];
-    u16 field_1BFC;
-    u8 reserved_1BFE[0x24F8 - 0x1BFE];
+    u16 class_count;
+    u8 reserved_1BFE[0x1C0E - 0x1BFE];
+    u16 class_list[(0x1DEC - 0x1C0E) / sizeof(u16)];
+    u8 reserved_1DEC[0x24F8 - 0x1DEC];
     f32 scale;
 } RosterProjection;
 
-extern u8 D_801EE7E8[];
+/* Each projected entry has a 64-byte matrix in the caller's draw buffer. */
+typedef struct {
+    u8 reserved_000[0x950];
+    u8 squads[60][64];
+    u8 reserved_1850[0x1990 - 0x1850];
+    u8 extras[6][64];
+    u8 members[100][64];
+} RosterMatrices;
+
 extern u8 D_06002528[];
 extern u8 D_06003498[];
 extern u8 D_060035E8[];
@@ -104,7 +115,6 @@ extern u8 D_06005738[];
 extern u8 D_060068D8[];
 extern u8 D_06006950[];
 extern const LegionSlotOrder D_801EF984;
-extern u8 D_8018ECE4[][6];
 extern CombatDrawCommand D_06002470[];
 extern CombatDrawCommand D_060025E8[];
 extern CombatDrawCommand D_06002610[];
@@ -114,7 +124,6 @@ void func_0004ef18(void);
 void func_000225d0(void *, f32, f32, f32, f32, f32, f32, f32);
 void func_000210c0(void *, f32, f32, f32, f32, f32, f32, f32, f32, f32);
 void guMtxIdent(void *);
-void memset_00023780(void *, s32);
 void guTranslate(void *, f32, f32, f32);
 void army_org_project_member_list_entry(f32 *x, f32 *y, s32 index);
 void army_org_project_independent_squad(f32 *x, f32 *y, s32 index);
@@ -134,9 +143,8 @@ void army_org_draw_menu_page(u8 *, u16);
 void army_org_update_roster_camera_and_cursor(void);
 void army_org_project_four_column_list_entry(f32 *x, f32 *y, s32 index);
 void guMtxL2F(f32 matrix[4][4], void *packed_matrix);
-unsigned char D_8016DE1C(int, int);
-int D_8016DF18(int, int);
-int class_get_icon_index(int primary, int secondary);
+unsigned char class_get_unit_size(int, int);
+int class_get_icon_index(int, int);
 u16 army_org_count_soldiers_from_hp(u8 member);
 extern u8 class_get_leadership(s32 primary, s32 secondary);
 void army_org_draw_effect_icon_pair(u8 kind, s32 x, s32 y);
@@ -152,17 +160,12 @@ static void func_000a7d7c(s32 member, s32 x, s32 y);
 #define STATE g_army_org_workspace
 #define IMAGES(menu) ((RosterProjection *)(menu))
 #define PROJECTION IMAGES(STATE)
+#define ROSTER_MATRICES(buffer) ((RosterMatrices *)(buffer))
 #define SELECTION(menu) ((ArmyOrgSelection *)(menu))
 #define ACTIVE_LIST SELECTION(STATE)->lists[0]
-/* Class choices are halfwords at +0x1C0E. ProjectionEntry keeps the low byte. */
-#define LIST_MEMBER(n) (*(u16 *)(STATE + ((n) << 1) + 0x1C0E))
 #define MEMBER_ENTRY(n) (&PROJECTION->members[n])
 #define SQUAD_ENTRY(n) (&PROJECTION->squads[n])
 #define EXTRA_ENTRY(n) (&PROJECTION->extras[n])
-/* Each entry uses one 64 byte matrix in the caller's buffer. */
-#define MEMBER_MTX(n) (buffer + ((n) * 64 + 0x1B10))
-#define SQUAD_MTX(n) (buffer + ((n) * 64 + 0x950))
-#define EXTRA_MTX(n) (buffer + ((n) * 64 + 0x1990))
 #define PROJECTION_FLAGS PROJECTION->projection_flags
 #define SQUAD_COUNT PROJECTION->squad_count
 #define EXTRA_COUNT PROJECTION->extra_count
@@ -190,6 +193,14 @@ static void func_000a7d7c(s32 member, s32 x, s32 y);
     } else { \
         (selected) = 1; \
     } \
+}
+
+/* Read the full choice before ProjectionEntry narrows it to the low byte. */
+static inline u16 class_choice(s32 index)
+{
+    const u16 *classes = PROJECTION->class_list;
+
+    return classes[index];
 }
 
 /* Load the squad texture before drawing an occupied formation. */
@@ -252,7 +263,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
         army_org_update_roster_camera_and_cursor();
         func_000210c0(buffer + 0x100, PROJECTION->x, PROJECTION->y, -10.0f, PROJECTION->x, PROJECTION->y, 0.0f, 0.0f, 1.0f, 0.0f);
         guMtxIdent(buffer + 0x40);
-        COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8);
+        COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.roster);
         if (PROJECTION->tile) {
             u8 *bank;
             s32 tile;
@@ -278,15 +289,15 @@ void army_org_draw_roster_and_windows(u8 *buffer)
         SQUAD_COUNT = 0;
         EXTRA_COUNT = 0;
         LIST_COUNT = 0;
-        memset_00023780(PROJECTION->members, sizeof(PROJECTION->members));
-        memset_00023780(PROJECTION->squads, sizeof(PROJECTION->squads));
-        memset_00023780(PROJECTION->extras, sizeof(PROJECTION->extras));
+        bzero(PROJECTION->members, sizeof(PROJECTION->members));
+        bzero(PROJECTION->squads, sizeof(PROJECTION->squads));
+        bzero(PROJECTION->extras, sizeof(PROJECTION->extras));
         /*
-         * This project's memcpy takes the source first. Snapshot all ten vertex blocks
+         * This project's bcopy takes the source first. Snapshot all ten vertex blocks
          * before any window callbacks run.
          */
         for (i = 0; i < 10; i++) {
-            memcpy(ARMY_ORG_WINDOWS->windows[i].vertices, buffer + (i * 64 + 0x200), 64);
+            bcopy(ARMY_ORG_WINDOWS->windows[i].vertices, buffer + (i * 64 + 0x200), 64);
         }
         /* === Class choices and roster positions === */
 
@@ -298,28 +309,28 @@ void army_org_draw_roster_and_windows(u8 *buffer)
         if (PROJECTION_FLAGS & 0x100) {
             for (i = 0; i < 21; i++) {
                 ProjectionEntry *entry = MEMBER_ENTRY(LIST_COUNT);
-                if (LIST_MEMBER(i) == 0) {
+                if (class_choice(i) == 0) {
                     entry->flags = 0;
                     break;
                 }
                 army_org_project_four_column_list_entry(&draw.entry_x, &draw.entry_y, i);
-                entry->index = LIST_MEMBER(i);
+                entry->index = class_choice(i);
                 entry->flags = 1;
-                guTranslate(MEMBER_MTX(LIST_COUNT), draw.entry_x, draw.entry_y, 0.0f);
+                guTranslate(ROSTER_MATRICES(buffer)->members[LIST_COUNT], draw.entry_x, draw.entry_y, 0.0f);
                 LIST_COUNT++;
             }
         }
         if (PROJECTION_FLAGS & 0x200) {
-            for (i = 0; i < PROJECTION->field_1BFC; i++) {
+            for (i = 0; i < PROJECTION->class_count; i++) {
                 ProjectionEntry *entry = MEMBER_ENTRY(LIST_COUNT);
-                if (LIST_MEMBER(i) == 0) {
+                if (class_choice(i) == 0) {
                     entry->flags = 0;
                     break;
                 }
                 army_org_project_four_column_list_entry(&draw.list_x, &draw.list_y, i);
-                entry->index = LIST_MEMBER(i);
+                entry->index = class_choice(i);
                 entry->flags = 1;
-                guTranslate(MEMBER_MTX(LIST_COUNT), draw.list_x, draw.list_y, 0.0f);
+                guTranslate(ROSTER_MATRICES(buffer)->members[LIST_COUNT], draw.list_x, draw.list_y, 0.0f);
                 LIST_COUNT++;
             }
         }
@@ -335,7 +346,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                 entry->index = SELECTION(STATE)->member_indices[i];
                 if ((u8)func_000a71c8(draw.member[0], draw.member[1])) {
                     entry->flags = 1;
-                    guTranslate(MEMBER_MTX(MEMBER_COUNT), *draw.member, draw.member[1], 0.0f);
+                    guTranslate(ROSTER_MATRICES(buffer)->members[MEMBER_COUNT], *draw.member, draw.member[1], 0.0f);
                     MEMBER_COUNT++;
                 } else {
                     entry->flags = 0;
@@ -357,7 +368,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                 army_org_project_independent_squad(&draw.squad_x, &draw.squad_y, i);
                 entry_offset = i * sizeof(ProjectionEntry) + ARMY_ORG_OFFSETOF(RosterProjection, squads);
                 STATE[entry_offset] = SELECTION(STATE)->squad_indices[i];
-                guTranslate(SQUAD_MTX(SQUAD_COUNT), draw.squad_x, draw.squad_y, 0.0f);
+                guTranslate(ROSTER_MATRICES(buffer)->squads[SQUAD_COUNT], draw.squad_x, draw.squad_y, 0.0f);
                 INDEPENDENT_COUNT++;
                 SQUAD_COUNT++;
             }
@@ -376,7 +387,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
             } else {
                 entry->flags = SELECTION(STATE)->squad >= 128 ? 0x2000 : 0;
             }
-            memcpy(PROJECTION->extra_matrices[0], EXTRA_MTX(EXTRA_COUNT), 64);
+            bcopy(PROJECTION->extra_matrices[0], ROSTER_MATRICES(buffer)->extras[EXTRA_COUNT], 64);
             EXTRA_COUNT++;
         }
         /*
@@ -387,7 +398,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
             ProjectionEntry *entry = EXTRA_ENTRY(EXTRA_COUNT);
             entry->index = 31;
             entry->flags = SELECTION(STATE)->squad >= 128 ? 0x2000 : 0;
-            memcpy(PROJECTION->extra_matrices[1], EXTRA_MTX(EXTRA_COUNT), 64);
+            bcopy(PROJECTION->extra_matrices[1], ROSTER_MATRICES(buffer)->extras[EXTRA_COUNT], 64);
             EXTRA_COUNT++;
             guTranslate(buffer + 0x3B90, -7.5f, -44.5f, 0.0f);
             guTranslate(buffer + 0x3BD0, -36.0f, 10.0f, 0.0f);
@@ -428,7 +439,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                  * Scale both draft coordinates by 0.7, then add the translation offsets
                  * (-48, 24).
                  */
-                func_00022c78(EXTRA_MTX(EXTRA_COUNT), 0.0f, 0.0f, 0.0f, 0.7f,
+                func_00022c78(ROSTER_MATRICES(buffer)->extras[EXTRA_COUNT], 0.0f, 0.0f, 0.0f, 0.7f,
                               draw.extra_x * 0.7f - 48.0f, draw.extra_y * 0.7f + 24.0f, 0.0f);
                 EXTRA_COUNT++;
             }
@@ -461,7 +472,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                         bits = ((u32)index << 4) + (slot + 0x2000);
                     }
                     entry->flags = bits;
-                    guTranslate(SQUAD_MTX(SQUAD_COUNT), *draw.legion, draw.legion[1], 0.0f);
+                    guTranslate(ROSTER_MATRICES(buffer)->squads[SQUAD_COUNT], *draw.legion, draw.legion[1], 0.0f);
                     SQUAD_COUNT++;
                 }
             }
@@ -483,7 +494,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
             for (i = 0; i < LIST_COUNT; i++) {
                 ProjectionEntry *entry = MEMBER_ENTRY(i);
                 if (entry->flags) {
-                    COMBAT_DRAW_PAIR(0xDA380003, PHYSICAL(MEMBER_MTX(i)));
+                    COMBAT_DRAW_PAIR(0xDA380003, PHYSICAL(ROSTER_MATRICES(buffer)->members[i]));
                     COMBAT_DRAW_PAIR(0xE3001001, 0);
                     COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
                     /*
@@ -520,8 +531,8 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                     for (i = 0; i < ARMY_ORG_WORKSPACE->free_members; i++) {
                         ProjectionEntry *entry = MEMBER_ENTRY(i);
                         if (entry->flags) {
-                            LOAD_MODELVIEW(MEMBER_MTX(i));
-                            func_000a723c(MEMBER_MTX(i), &draw.free_x, &draw.free_y);
+                            LOAD_MODELVIEW(ROSTER_MATRICES(buffer)->members[i]);
+                            func_000a723c(ROSTER_MATRICES(buffer)->members[i], &draw.free_x, &draw.free_y);
                             index = entry->index;
                             if (ARMY_ORG_WORKSPACE->members[index].flags & 0x80) {
                                 if (ACTIVE_LIST.page == 2 && SELECTION(STATE)->member_indices[ACTIVE_LIST.member_cursor] == index) {
@@ -558,7 +569,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                             break;
                         }
                         COMBAT_DRAW_PAIR(0xE7000000, 0);
-                        LOAD_MODELVIEW(SQUAD_MTX(index));
+                        LOAD_MODELVIEW(ROSTER_MATRICES(buffer)->squads[index]);
                         entry = SQUAD_ENTRY(index);
                         squad_index = entry->index;
                         if (ARMY_ORG_WORKSPACE->squads[(u8)squad_index].flags & 0x80) {
@@ -582,7 +593,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                         }
                         COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
                         load_squad_texture();
-                        func_000a723c(SQUAD_MTX(index), &draw.independent_x, &draw.independent_y);
+                        func_000a723c(ROSTER_MATRICES(buffer)->squads[index], &draw.independent_x, &draw.independent_y);
                         army_org_draw_squad_formation(entry->index, draw.independent_x, draw.independent_y);
                         /*
                          * Mode 2 adds effect pairs to the selected squad when +0x1E2D is
@@ -604,7 +615,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                     ProjectionEntry *entry;
                     s32 selected;
                     COMBAT_DRAW_PAIR(0xE7000000, 0);
-                    LOAD_MODELVIEW(SQUAD_MTX(i));
+                    LOAD_MODELVIEW(ROSTER_MATRICES(buffer)->squads[i]);
                     COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
                     flagged = 0;
                     selected = 0;
@@ -653,7 +664,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                         COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06000330);
                     } else {
                         load_squad_texture();
-                        func_000a723c(SQUAD_MTX(i), &draw.slot_x, &draw.slot_y);
+                        func_000a723c(ROSTER_MATRICES(buffer)->squads[i], &draw.slot_x, &draw.slot_y);
                         army_org_draw_squad_formation(entry->index, draw.slot_x, draw.slot_y);
                         if (STATE[0x1E2D] && SELECTION(STATE)->squad == entry->index && ACTIVE_LIST.mode == 2) {
                             army_org_draw_squad_effect_icons(SELECTION(STATE)->squad, draw.slot_x, draw.slot_y);
@@ -687,7 +698,7 @@ void army_org_draw_roster_and_windows(u8 *buffer)
                     COMBAT_DRAW_PAIR(0xE3001201, 0x3000);
                     COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
                     COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
-                    LOAD_MODELVIEW(EXTRA_MTX(i));
+                    LOAD_MODELVIEW(ROSTER_MATRICES(buffer)->extras[i]);
                     COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
                     entry = EXTRA_ENTRY(i);
                     /*
@@ -725,7 +736,7 @@ default_color:
                         COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06000330);
                     } else {
                         load_squad_texture();
-                        func_000a723c(EXTRA_MTX(i), &draw.special_x, &draw.special_y);
+                        func_000a723c(ROSTER_MATRICES(buffer)->extras[i], &draw.special_x, &draw.special_y);
                         army_org_draw_squad_formation(entry->index, draw.special_x, draw.special_y);
                     }
                     COMBAT_DRAW_PAIR(0xE3000C00, 0x80000);
@@ -734,7 +745,7 @@ default_color:
                      * from the first extra matrix each time.
                      */
                     if (PROJECTION_FLAGS & 0x800) {
-                        LOAD_MODELVIEW(buffer + 0x1990);
+                        LOAD_MODELVIEW(ROSTER_MATRICES(buffer)->extras[0]);
                         COMBAT_DRAW_PAIR(0xDA380001, PHYSICAL(buffer + 0x3B90));
                         func_000a7658(0);
                         COMBAT_DRAW_PAIR(0xDA380001, PHYSICAL(buffer + 0x3BD0));
@@ -816,7 +827,7 @@ default_color:
             }
         }
         COMBAT_DRAW_PAIR(0xDA380003, PHYSICAL(buffer + 0x40));
-        COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+        COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
         {
             ArmyOrgWindow *active = (ArmyOrgWindow *)army_org_find_last_occupied_window();
             u32 sync;
@@ -905,8 +916,8 @@ default_color:
                          * Copy toward the front in encounter order, then clear the old
                          * slot.
                          */
-                        memcpy(window, &ARMY_ORG_WINDOWS->windows[index], sizeof(*window));
-                        memset_00023780(window, sizeof(*window));
+                        bcopy(window, &ARMY_ORG_WINDOWS->windows[index], sizeof(*window));
+                        bzero(window, sizeof(*window));
                         window->pending = 0;
                         window->callback = 0;
                         window->flags = 0;
@@ -925,7 +936,7 @@ default_color:
                 u16 phase;
                 s32 above, below;
                 army_org_set_indexed_panel_color(3);
-                COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+                COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
                 army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x5C0, ARMY_ORG_PANEL_ASSETS->image + 0x4A00, 48, 11, 2);
                 phase = PROJECTION->phase;
                 above = state->cursor_y - 8;
@@ -984,11 +995,11 @@ static void func_000a723c(void *packed_matrix, s32 *x, s32 *y) {
  * Draw the unflagged class ID with a large portrait for mode 3 or one of two small banks.
  */
 static void func_000a7360(u8 class_id) {
-    u8 icon = D_8016DF18(class_id, class_id);
+    u8 icon = class_get_icon_index(class_id, class_id);
     s32 mode;
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE3001201, 0);
-    mode = (D_8016DE1C(class_id, class_id) == 2) ? 3 : 1;
+    mode = (class_get_unit_size(class_id, class_id) == 2) ? 3 : 1;
     COMBAT_DRAW_PAIR(0xFD100000, (u32)(PROJECTION->icons + (mode << 12)));
     COMBAT_DRAW_PAIR(0xF5100000, 0x7014060);
     COMBAT_DRAW_PAIR(0xE6000000, 0);
@@ -1006,7 +1017,7 @@ static void func_000a7360(u8 class_id) {
     } else {
         u8 *portraits;
         /* This bit belongs to the class image table, independent of the choice flag. */
-        if (D_8018ECE4[class_id][0] & 0x80) {
+        if (g_class_sprite_table[class_id].flags & 0x80) {
             portraits = PROJECTION->alternate_portraits;
         } else {
             portraits = PROJECTION->small_portraits;
@@ -1019,7 +1030,7 @@ static void func_000a7360(u8 class_id) {
 
 /* === Transfer cells and free members === */
 
-#define ALTERNATE(id) (D_8018ECE4[id][0] & 0x80)
+#define ALTERNATE(id) (g_class_sprite_table[id].flags & 0x80)
 
 /* Read the slot as signed here. Comparisons and array indices recover its unsigned byte. */
 static inline s8 roster_slot_id(const u8 *slot)

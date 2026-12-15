@@ -123,9 +123,9 @@ void army_org_copy_window_for_close(const void *source)
     s16 index = find_unused_window();
     if (index >= 0) {
         /*
-         * This project's memcpy takes the source first. The copy includes the data pointer.
+         * This project's bcopy takes the source first. The copy includes the data pointer.
          */
-        memcpy(source, &ARMY_ORG_WINDOWS->windows[index], sizeof(ArmyOrgWindow));
+        bcopy(source, &ARMY_ORG_WINDOWS->windows[index], sizeof(ArmyOrgWindow));
         ARMY_ORG_WINDOWS->windows[index].id = 1;
         func_000b92ac(index);
     }

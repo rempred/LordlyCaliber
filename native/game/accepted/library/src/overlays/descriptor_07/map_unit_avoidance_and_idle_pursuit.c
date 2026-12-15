@@ -22,26 +22,26 @@ typedef struct RuntimeUnit RuntimeUnit;
 
 extern const double D_801EE800;
 extern f32 D_801F3A38;
-extern f64 D_801EE808;
-extern f64 D_801EE810;
-extern f64 D_801EE818;
+extern const f64 D_801EE808;
+extern const f64 D_801EE810;
+extern const f64 D_801EE818;
 extern u8 D_800E7AC3;
 extern f32 D_801F0D98;
 extern f32 D_801F0D9C;
 extern f32 D_801F0DA0;
 extern f32 D_801F0DA4;
-extern f64 D_801EE820;
+extern const f64 D_801EE820;
 extern u16 D_801F36D8[];
-extern u8 D_801EB520[];
+extern u8 D_801EB520[][32];
 extern s32 D_801EACD0;
 extern u8 D_800E7AB9;
 
-extern f32 func_8009CFE0(f32 first, f32 second);
-extern f32 func_801B2708(RuntimeUnit *unit, f32 x, f32 z);
-extern f32 func_800907F0(f32 value);
-extern f32 func_8009CE20(f32 value);
+extern f32 func_0002d3e0(f32 first, f32 second);
+extern f32 func_00106E48(RuntimeUnit *unit, f32 x, f32 z);
+extern f32 func_00020bf0(f32 value);
+extern f32 func_0002d220(f32 value);
 extern void func_00106CE0(f32 *angle, f32 *field94, f32 step);
-extern void D_801B2B78(void *unit);
+
 
 /* === Choosing an avoidance heading === */
 
@@ -134,7 +134,7 @@ f32 func_00128050(RuntimeUnit *record)
                             else
                                 angle = unit->angle;
                         } else {
-                            angle = (f32)((f64)func_8009CFE0(dz, dx) / D_801EE810);
+                            angle = (f32)((f64)func_0002d3e0(dz, dx) / D_801EE810);
                         }
                         /*
                          * D_801EE808 supplies both this offset and the later wrap
@@ -212,7 +212,7 @@ f32 func_00128050(RuntimeUnit *record)
 static s32 func_001284C4(MapUnit *unit, f32 *output_x, f32 *output_z)
 {
     s32 adjustment = !(unit->flags & 8) ? 5 : 0;
-    f32 query = func_801B2708((RuntimeUnit *)unit, unit->pos[0], unit->pos[2]);
+    f32 query = func_00106E48((RuntimeUnit *)unit, unit->pos[0], unit->pos[2]);
     f64 wide;
     f32 angle;
     f32 step_x;
@@ -231,7 +231,7 @@ static s32 func_001284C4(MapUnit *unit, f32 *output_x, f32 *output_z)
     wide = (f64)(unit->float_94 + unit->float_94);
     wide *= D_801EE820;
     angle = (f32)wide;
-    sine_x = func_800907F0(angle);
+    sine_x = func_00020bf0(angle);
     /* These real values both use F4 in retail. The scale is finished
        before the cosine call; no old value is kept across that call. */
     /*
@@ -245,7 +245,7 @@ static s32 func_001284C4(MapUnit *unit, f32 *output_x, f32 *output_z)
      * The second component multiplies the already scaled X step, including its angle
      * factor.
      */
-    step_z = func_8009CE20(angle) * step_x;
+    step_z = func_0002d220(angle) * step_x;
     outside = 1;
     {
         f32 candidate_x;
@@ -299,7 +299,7 @@ static s32 func_001284C4(MapUnit *unit, f32 *output_x, f32 *output_z)
         u16 *row_data = (u16 *)(row_base + (row_index << 6));
         u8 map_column = lookup[cell];
         if (row_data[map_column] != 0xFFFF) {
-            u8 *map_row = D_801EB520 + ((u32)lookup[unit->map_cell] << 5);
+            u8 *map_row = D_801EB520[lookup[unit->map_cell]];
             if (map_row[map_column] == 0) {
                 *output_x = unit->pos[0] + step_x;
                 *output_z = unit->pos[2] - step_z;
@@ -329,7 +329,7 @@ static s32 func_001284C4(MapUnit *unit, f32 *output_x, f32 *output_z)
         u16 *row_data = (u16 *)(row_base + (row_index << 6));
         u8 map_column = lookup[cell];
         if (row_data[map_column] != 0xFFFF) {
-            u8 *map_row = D_801EB520 + ((u32)lookup[unit->map_cell] << 5);
+            u8 *map_row = D_801EB520[lookup[unit->map_cell]];
             if (map_row[map_column] == 0) {
                 *output_x = test_x;
                 *output_z = unit->pos[2] + step_x;
@@ -355,7 +355,7 @@ static s32 func_001284C4(MapUnit *unit, f32 *output_x, f32 *output_z)
         u16 *row_data = (u16 *)(row_base + (row_index << 6));
         u8 map_column = lookup[cell];
         if (row_data[map_column] != 0xFFFF) {
-            u8 *map_row = D_801EB520 + ((u32)lookup[unit->map_cell] << 5);
+            u8 *map_row = D_801EB520[lookup[unit->map_cell]];
             if (map_row[map_column] == 0) {
                 *output_x = step_z;
                 *output_z = unit->pos[2] - step_x;
@@ -575,8 +575,8 @@ void map_unit_set_idle_pursuit_target(RuntimeUnit *record, s32 index, s32 mode)
     unit->home_tile = g_map_unit_ptrs[((s32)unit->words_7c[2])]->map_cell;
 }
 
-/* Call D_801B2B78 on the unit and clear its temporary response bit in the flags word. */
+/* Call func_001072B8 on the unit and clear its temporary response bit in the flags word. */
 void func_00128D18(u32 *u) {
-    D_801B2B78(u);
+    func_001072B8(u);
     *u &= ~0x2000;
 }

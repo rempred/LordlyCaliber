@@ -17,11 +17,10 @@
  */
 
 #include "common/types.h"
+#include "game/stage_map_camera_pointer.h"
 #include "game/camera_f63_view.h"
 #include "game/map_unit.h"
 #include "game/ovl03_terrain_height.h"
-
-typedef float f32;
 
 extern u8 D_800E7AC5;
 extern u8 D_800E7AB9;
@@ -29,7 +28,6 @@ extern s32 D_801F1070;
 extern s32 D_801F3658;
 extern float *D_801F0D28;
 extern float D_801F0DC8[];
-extern u8 *D_8018F58C;
 extern f32 D_801F0DD0;
 extern struct {
     u8 pad[0x29];
@@ -53,16 +51,18 @@ extern u8 D_8018F481;
 extern u8 *D_801F361C;
 extern u16 D_801F36D8[][32];
 
-extern s32 func_801DD244(void);
+extern s32 func_00131984(void);
 extern void func_000f6b10(void *, float *, float *, float *);
-extern float hypotf(float, float);
 extern f32 func_0002CB80(f32 x, f32 y);
-extern void D_801A9DB0(void *camera, f32 *point, f32 *sx, f32 *sy);
 extern void func_0013A558(u8, u8, u8 *, u8 *);
 extern void func_0013AA40(u8, u8, u8 *, u8 *);
 extern void func_0013B350(u8, u8, u8 *, u8 *);
 
 s32 stage_map_check_cell_passable(float x, float z, s32 index);
+
+const double D_801EE090 = 1.0;
+const double D_801EE098 = 6.283185307179586;
+const char D_801EE0A0[48] = "Value cannot be reached.(MakeRouteList):%d\n";
 
 /* === Screen picking === */
 
@@ -89,7 +89,7 @@ s32 func_00108500(float *screen_x, float *screen_y, s32 wide)
         camera_selector = (u8 *)((u32)selector - 5);
         cameras = (void **)((u32)selector - 0x5D);
         /* Only site zero can substitute X and Z. Both paths sample terrain Y. */
-        if (i == 0 && func_801DD244()) {
+        if (i == 0 && func_00131984()) {
             point[0] = x = D_801F0D28[2];
             z = D_801F0D28[4];
             point[1] = func_000F315C(D_800E7AB9, x, point[2] = z);
@@ -105,7 +105,7 @@ s32 func_00108500(float *screen_x, float *screen_y, s32 wide)
         if (D_801F3658 != -1 && stage_map_check_cell_passable(map_point[0], map_point[2], D_801F3658) < 0)
             continue;
         func_000f6b10(cameras[*camera_selector], point, &projected_x, &projected_y);
-        distance = hypotf(projected_x - *screen_x, projected_y - *screen_y);
+        distance = func_0002CB80(projected_x - *screen_x, projected_y - *screen_y);
         if (distance <= 25.0f) {
             if (wide) {
                 selected = i;
@@ -132,9 +132,9 @@ s32 stage_map_hit_test_unit(f32 *screen_x, f32 *screen_y, s32 index, s32 wide)
     f32 distance;
     s32 selected = -1;
     /* Neither eye distance feeds the screen radius test below. */
-    func_0002CB80(((CamF63 *)D_8018F58C)->eye[0] - D_801F0DC8[0], ((CamF63 *)D_8018F58C)->eye[2] - D_801F0DD0);
-    func_0002CB80(((CamF63 *)D_8018F58C)->eye[0] - unit->pos[0], ((CamF63 *)D_8018F58C)->eye[2] - unit->pos[2]);
-    D_801A9DB0(((void **)&g_scenario_resource_containers)[g_scenario_resource_containers.b30 - 10], unit->pos, &projected_x, &projected_y);
+    func_0002CB80(D_8018F58C->eye[0] - D_801F0DC8[0], D_8018F58C->eye[2] - D_801F0DD0);
+    func_0002CB80(D_8018F58C->eye[0] - unit->pos[0], D_8018F58C->eye[2] - unit->pos[2]);
+    func_000f6b10(((void **)&g_scenario_resource_containers)[g_scenario_resource_containers.b30 - 10], unit->pos, &projected_x, &projected_y);
     distance = func_0002CB80(projected_x - *screen_x, projected_y - *screen_y);
     if (distance <= 25.0f) {
         if (wide != 0) {

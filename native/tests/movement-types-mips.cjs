@@ -31,7 +31,7 @@ function step(rom,type,terrain,group,curve,destination=5){const m=machine(rom);m
  for(const[a,v]of[[0x801f0d98,0],[0x801f0d9c,0],[0x801f0da0,64],[0x801f0da4,64]])m.writeFloat(a,v);
  m.w32(unit+0x70,type);m.w32(unit+0x24,1);for(const[a,v]of[[8,1],[16,1],[0x28,destination],[0x30,1]])m.writeFloat(unit+a,v);
  const routine=source(group?0x12c788:0x125460);let heights=[];
- for(const key of ['func_801A63FC','func_801A66C8'])if(routine.bindings[key])m.trap(routine.bindings[key],c=>{heights.push(key);c.setSingle(0,0);});
+ for(const key of ['func_000F315C','func_000F3428'])if(routine.bindings[key])m.trap(routine.bindings[key],c=>{heights.push(key);c.setSingle(0,0);});
  if(curve){m.w32(unit+0xa4,record);m.writeFloat(record+0x18,0.01);m.writeFloat(record+0x1c,0.2);m.trap(routine.bindings.func_0011AB74,c=>{m.writeFloat(c.get('a2'),2);m.writeFloat(c.get('a3'),1);});}
  m.set('a0',0);m.set('a1',unit);m.set('a2',group);m.set('a3',0);m.call(routine.address);
  return{value:m.readFloat(curve?record+0x1c:unit+8),heights};}

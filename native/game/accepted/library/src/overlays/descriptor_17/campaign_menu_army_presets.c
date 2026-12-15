@@ -18,6 +18,8 @@
 #include "game/battle_clash.h"
 #include "game/character_record.h"
 #include "game/class_field_lookups.h"
+#include "game/combat_draw_commands.h"
+#include "game/ovl_17_menus.h"
 #include "game/ovl_17_records.h"
 #include "game/record_name_selection.h"
 
@@ -36,30 +38,191 @@ typedef struct {
     u16 strength, vitality, intelligence, mentality, agility, dexterity;
 } InitialStats;
 
+typedef struct { u8 key, value; } ChoicePair;
+typedef struct { u8 key; u8 padding[3]; s32 text; } ChoiceText;
+typedef struct { u8 first, second, mode; } ChoiceMode;
+typedef struct { s32 se[4]; } Sounds699;
+typedef struct { u16 equipment; u8 quantity, pad; } EquipmentPreset;
+typedef struct { u8 class_id; s8 level_adjustment; } ClassPreset;
+
+CombatDrawCommand D_8019C1F0[4] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE200001C, 0x00504240 },
+    { 0xFCFFFFFF, 0xFFFDF6FB },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_8019C210[4] = { 54, 55, 56, 58 };
+u8 D_8019C220[4] = { 0, 1, 2, 4 };
+s32 D_8019C224[5] = { 54, 55, 56, 57, 58 };
+u8 D_8019C238[8] = { 0, 1, 2, 3, 4, 0, 0, 0 };
+u8 D_8019C240[4] = { 0, 0, 0, 0 };
+u8 D_8019C244[4] = { 0, 0, 0, 0 };
+
+/* Each menu group pairs a list of item IDs with a list of help text IDs. */
+static s32 s_launch_mode_items[9] = { 59, 60, 61, 62, 63, 64, 65, 66, 67 };
+static s32 s_five_squad_preset_items[17] = {
+    69, 70, 71, 72, 74, 75, 77, 78, 79, 80, 81, 82,
+    83, 84, 85, 86, 88,
+};
+static s32 s_empty_roster_items[2] = { 89, 90 };
+static s32 s_nine_squad_preset_items[3] = { 91, 92, 93 };
+MenuItems D_8019C2C4[] = {
+    { s_launch_mode_items, 9 },
+    { s_five_squad_preset_items, 17 },
+    { s_empty_roster_items, 2 },
+    { s_nine_squad_preset_items, 3 },
+};
+s32 D_8019C2E4[5] = { 2, 3, 4, 7, 5 };
+static s32 s_launch_mode_text_ids[9] = { 38, 30, 31, 32, 33, 34, 35, 37, 36 };
+static s32 s_five_squad_preset_text_ids[17] = {
+    10, 11, 12, 13, 15, 16, 18, 19, 20, 21, 22, 23,
+    24, 25, 26, 27, 29,
+};
+static s32 s_nine_squad_preset_text_ids[3] = { 49, 50, 51 };
+static s32 s_empty_roster_text_ids[2] = { 52, 53 };
+s32 *D_8019C374[] = {
+    s_launch_mode_text_ids, s_five_squad_preset_text_ids,
+    s_empty_roster_text_ids, s_nine_squad_preset_text_ids,
+};
+s32 D_8019C384[4] = { 35, 17, 33, 15 };
+s32 D_8019C394[4] = { 35, 17, 31, 15 };
+ChoicePair D_8019C3A4[] = {
+    { 0, 1 }, { 1, 2 }, { 2, 3 }, { 4, 4 }, { 5, 5 }, { 7, 6 },
+    { 8, 7 }, { 10, 8 }, { 13, 9 }, { 15, 10 }, { 16, 11 }, { 17, 13 },
+};
+ChoiceText D_8019C3BC[] = {
+    { 3, { 0 }, 40 }, { 6, { 0 }, 43 }, { 9, { 0 }, 44 },
+    { 11, { 0 }, 45 }, { 12, { 0 }, 46 }, { 14, { 0 }, 47 },
+};
+ChoiceMode D_8019C3EC[] = {
+    { 1, 8, 49 }, { 1, 1, 49 }, { 2, 2, 49 }, { 3, 3, 49 },
+    { 4, 4, 49 }, { 5, 5, 49 }, { 6, 6, 49 }, { 7, 7, 49 },
+    { 8, 8, 49 }, { 10, 10, 49 },
+};
+static u8 s_pad_8019C40C[4] = { 0 };
+
+static s16 s_viewport[2][4] = {
+    { 640, 480, 511, 0 },
+    { 640, 480, 511, 0 },
+};
+CombatDrawCommand D_8019C420[20] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200004 },
+    { 0xE200001C, 0x0F0A4000 },
+    { 0xFC121824, 0xFF33FFFF },
+    { 0xE2001E01, 0x00000001 },
+    { 0xE3001801, 0x00000040 },
+    { 0xE3000D01, 0x00000000 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3001001, 0x00008000 },
+    { 0xD7000002, 0x80008000 },
+    { 0xDC080008, (u32)s_viewport },
+    { 0xE7000000, 0x00000000 },
+    { 0xED000000, 0x004FC3BC },
+    { 0xE7000000, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+u8 D_8019C4C0[64] = {
+    0xFF, 0x60, 0x00, 0x78, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0xC0, 0xC0, 0xC0, 0xFF,
+    0xFF, 0x60, 0xFF, 0x88, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x53, 0xC0, 0x00, 0x00, 0x00, 0x3F,
+    0x00, 0xA0, 0xFF, 0x88, 0x00, 0x00, 0x00, 0x00,
+    0x6F, 0xC0, 0x53, 0xC0, 0x00, 0x00, 0x00, 0x3F,
+    0x00, 0xA0, 0x00, 0x78, 0x00, 0x00, 0x00, 0x00,
+    0x6F, 0xC0, 0x00, 0x00, 0x50, 0x50, 0x50, 0xFF,
+};
+s32 D_8019C500[4] = { 0, 1, 15, 0 };
+
+static s8 s_scarlet_magi[16] = "Scarlet Magi";
+static EquipmentPreset D_8019C520[] = {
+    { 1, 10, 0 }, { 2, 10, 0 }, { 3, 10, 0 }, { 40, 10, 0 },
+    { 41, 10, 0 }, { 48, 10, 0 }, { 49, 10, 0 }, { 50, 10, 0 },
+    { 51, 10, 0 }, { 75, 10, 0 }, { 88, 10, 0 }, { 89, 10, 0 },
+    { 94, 10, 0 }, { 95, 10, 0 }, { 102, 10, 0 }, { 103, 8, 0 },
+    { 104, 5, 0 }, { 106, 1, 0 }, { 107, 1, 0 }, { 108, 1, 0 },
+    { 109, 1, 0 }, { 113, 10, 0 }, { 114, 10, 0 }, { 117, 10, 0 },
+    { 118, 10, 0 }, { 135, 10, 0 }, { 136, 10, 0 }, { 142, 10, 0 },
+    { 144, 10, 0 }, { 145, 10, 0 }, { 154, 10, 0 }, { 155, 10, 0 },
+    { 157, 10, 0 }, { 158, 10, 0 }, { 159, 10, 0 }, { 167, 10, 0 },
+    { 168, 10, 0 }, { 169, 10, 0 }, { 177, 10, 0 }, { 178, 10, 0 },
+    { 191, 10, 0 }, { 192, 10, 0 }, { 206, 10, 0 }, { 207, 10, 0 },
+    { 220, 10, 0 }, { 221, 10, 0 }, { 222, 10, 0 }, { 231, 10, 0 },
+    { 232, 10, 0 }, { 233, 10, 0 }, { 236, 10, 0 }, { 243, 10, 0 },
+    { 244, 10, 0 }, { 245, 10, 0 }, { 246, 10, 0 }, { 247, 10, 0 },
+    { 253, 10, 0 }, { 256, 10, 0 }, { 257, 10, 0 }, { 258, 10, 0 },
+    { 259, 10, 0 }, { 260, 10, 0 },
+};
+static StockPreset D_8019C618[] = {
+    { 1, 20 }, { 2, 20 }, { 4, 20 }, { 8, 5 },
+    { 21, 3 }, { 22, 3 },
+};
+
+static ClassPreset D_8019C624[] = {
+    { 163, 12 }, { 50, 4 }, { 50, 4 }, { 19, 4 }, { 19, 4 },
+    { 34, 6 }, { 19, 5 }, { 23, 3 }, { 23, 3 }, { 28, 2 },
+    { 28, 2 }, { 27, 5 }, { 17, 3 }, { 17, 3 }, { 21, 2 },
+    { 21, 2 }, { 40, 5 }, { 7, 3 }, { 7, 3 }, { 72, 1 },
+    { 32, 4 }, { 79, 1 }, { 80, 1 }, { 35, 6 }, { 19, 3 },
+    { 19, 3 }, { 30, 5 }, { 70, 1 }, { 64, 2 }, { 22, 5 },
+    { 41, 0 }, { 41, 0 }, { 26, 2 }, { 26, 2 },
+};
+static MemberPlacement D_8019C668[][5] = {
+    { { 1, 1 }, { 2, 6 }, { 3, 8 }, { 4, 0 }, { 5, 2 } },
+    { { 6, 4 }, { 100, 6 }, { 101, 8 }, { 102, 0 }, { 103, 2 } },
+    { { 7, 4 }, { 8, 6 }, { 9, 8 }, { 10, 0 }, { 11, 2 } },
+    { { 12, 1 }, { 13, 0 }, { 14, 2 }, { 15, 6 }, { 16, 8 } },
+    { { 17, 7 }, { 18, 6 }, { 19, 8 }, { 20, 1 }, { 0, 0 } },
+    { { 21, 1 }, { 22, 6 }, { 23, 8 }, { 0, 0 }, { 0, 0 } },
+    { { 24, 7 }, { 104, 0 }, { 105, 2 }, { 25, 6 }, { 26, 8 } },
+    { { 27, 0 }, { 28, 2 }, { 29, 7 }, { 0, 0 }, { 0, 0 } },
+    { { 30, 1 }, { 31, 6 }, { 32, 8 }, { 33, 0 }, { 34, 2 } },
+};
+
+static ClassPreset D_8019C6C4[] = {
+    { 163, 0 }, { 2, 0 }, { 2, 0 }, { 2, 0 }, { 4, 0 },
+    { 4, 0 }, { 4, 0 }, { 5, 0 }, { 5, 0 }, { 6, 0 },
+    { 9, 0 }, { 9, 0 }, { 11, 0 }, { 12, 0 }, { 12, 0 },
+    { 13, 0 }, { 14, 0 }, { 15, 0 }, { 15, 0 }, { 16, 0 },
+    { 17, 0 }, { 18, 0 }, { 39, 0 }, { 39, 0 }, { 39, 0 },
+    { 51, 0 }, { 52, 0 }, { 56, 0 }, { 56, 0 }, { 57, 0 },
+    { 58, 0 }, { 59, 0 }, { 59, 0 }, { 60, 0 }, { 69, 0 },
+    { 71, 0 }, { 71, 0 }, { 75, 0 }, { 75, 0 }, { 78, 0 },
+};
+static MemberPlacement D_8019C714[][5] = {
+    { { 1, 4 }, { 3, 6 }, { 4, 8 }, { 6, 0 }, { 7, 2 } },
+    { { 9, 7 }, { 100, 3 }, { 101, 5 }, { 15, 1 }, { 0, 0 } },
+    { { 19, 3 }, { 24, 7 }, { 25, 8 }, { 22, 1 }, { 0, 0 } },
+    { { 12, 6 }, { 39, 8 }, { 37, 1 }, { 0, 0 }, { 0, 0 } },
+    { { 17, 1 }, { 33, 6 }, { 29, 8 }, { 0, 0 }, { 0, 0 } },
+};
+static InitialStats D_8019C748[] = {
+    { 3, 50, 78, 59, 62, 66, 68, 69 },
+    { 3, 50, 67, 66, 55, 64, 48, 60 },
+    { 4, 50, 72, 67, 55, 61, 55, 61 },
+};
+static s32 D_8019C774[3] = { 5, 3, 4 };
+Sounds699 D_8019C780 = { { 0, 2, 8, 3 } };
+u8 D_8019C790[8] = { 0x81, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
 extern const ByteRows D_8019C880;
 extern const PackedRows D_8019C894;
 extern u8 D_801939D0;
 extern u8 D_801939D1;
 extern u8 D_80196AA7[];
 extern u8 g_character_roster_order[];
-extern CharacterRecord56 D_80193BC0_copy[];
 extern u8 D_80190F81;
 extern s8 D_80196A58[];
-extern s8 D_8019C510[];
 extern s32 g_player_goth;
 extern u8 D_80196AE9;
-extern s8 D_8019C624[][2];
-extern u8 D_8019C520[];
-extern StockPreset D_8019C618[];
-extern MemberPlacement D_8019C668[][5];
 extern UnitLists D_8019C8C4;
-extern s8 D_8019C6C4[][2];
-extern MemberPlacement D_8019C714[][5];
-extern InitialStats D_8019C748[];
-extern s32 D_8019C774[];
 
 void bzero(void *destination, unsigned int size);
-int D_8016B6FC(int);
 s32 army_resolve_squad_movement_type(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);
 
 /* === Shared campaign reset === */
@@ -145,8 +308,8 @@ void campaign_menu_init_equipment_inventory(u8 *src, s32 count) {
         g_equipment_inventory[i].total_count = src[i * sizeof(InventoryEntry) + 2];
     }
     for (i = 0; i < 100; i++) {
-        u8 primary_class = D_80193BC0_copy[i].record.primary_class_id;
-        u8 secondary_class = D_80193BC0_copy[i].record.secondary_class_id;
+        u8 primary_class = g_player_character_records[i].record.primary_class_id;
+        u8 secondary_class = g_player_character_records[i].record.secondary_class_id;
         if (primary_class == 0) {
             continue;
         }
@@ -157,7 +320,7 @@ void campaign_menu_init_equipment_inventory(u8 *src, s32 count) {
                 continue;
             }
             /* Reuse an existing stack when present. New IDs need a free slot. */
-            slot = D_8016B6FC(id);
+            slot = inventory_find_equipment_index(id);
             if (slot == 0x1FF) {
                 slot = find_empty_equipment_slot();
             }
@@ -233,7 +396,7 @@ void campaign_menu_build_nine_squad_army(void)
     u16 hp;
 
     campaign_menu_reset_army_and_campaign_data();
-    func_0002C950((unsigned char *)D_80196A58, (const unsigned char *)D_8019C510);
+    strcpy_0002c950((unsigned char *)D_80196A58, (const unsigned char *)s_scarlet_magi);
     character_count = 35;
     preset_index = 0;
     g_player_goth = 10000;
@@ -249,9 +412,9 @@ void campaign_menu_build_nine_squad_army(void)
             level = 5;
         } else {
             /* Each pair holds a class ID and a signed adjustment to level 20. */
-            s8 *preset = D_8019C624[preset_index];
-            character->primary_class_id = (u8)preset[0];
-            level = (s8)preset[1] + 20;
+            ClassPreset *preset = &D_8019C624[preset_index];
+            character->primary_class_id = preset->class_id;
+            level = preset->level_adjustment + 20;
             preset_index++;
         }
         /*
@@ -292,7 +455,7 @@ void campaign_menu_build_nine_squad_army(void)
         }
     }
     /* Stock the same 62 equipment rows and six item rows as the five squad preset. */
-    campaign_menu_init_equipment_inventory(D_8019C520, 62);
+    campaign_menu_init_equipment_inventory((u8 *)D_8019C520, 62);
     {
         s32 slot;
         StockPreset *stock = D_8019C618;
@@ -360,7 +523,7 @@ void campaign_menu_build_five_squad_army(void)
     u16 hp;
 
     campaign_menu_reset_army_and_campaign_data();
-    func_0002C950((unsigned char *)D_80196A58, (const unsigned char *)D_8019C510);
+    strcpy_0002c950((unsigned char *)D_80196A58, (const unsigned char *)s_scarlet_magi);
     character_count = 41;
     preset_index = 0;
     g_player_goth = 10000;
@@ -376,9 +539,9 @@ void campaign_menu_build_five_squad_army(void)
             level = 5;
         } else {
             /* The signed adjustment in this table uses a base level of 7. */
-            s8 *preset = D_8019C6C4[preset_index];
-            character->primary_class_id = (u8)preset[0];
-            level = (s8)preset[1] + 7;
+            ClassPreset *preset = &D_8019C6C4[preset_index];
+            character->primary_class_id = preset->class_id;
+            level = preset->level_adjustment + 7;
             preset_index++;
         }
         /*
@@ -438,7 +601,7 @@ void campaign_menu_build_five_squad_army(void)
             g_player_soldier_pool.status_flags[reserve] = 0;
         }
     }
-    campaign_menu_init_equipment_inventory(D_8019C520, 62);
+    campaign_menu_init_equipment_inventory((u8 *)D_8019C520, 62);
     {
         s32 slot;
         StockPreset *stock = D_8019C618;
@@ -462,7 +625,7 @@ void campaign_menu_build_five_squad_army(void)
  */
 void func_0006df34(void) {
     campaign_menu_reset_army_and_campaign_data();
-    func_0002C950((unsigned char *)D_80196A58, (const unsigned char *)D_8019C510);
+    strcpy_0002c950((unsigned char *)D_80196A58, (const unsigned char *)s_scarlet_magi);
     g_player_goth = 1000;
     D_80196AE9 = 0;
 }

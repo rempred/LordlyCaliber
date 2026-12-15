@@ -7,7 +7,7 @@ extern u32 D_800A9E80;
 extern u32 D_800C4BC4;
 extern void *D_800E8210;
 void func_00019e30(u32 retrace_num);
-void *osViGetCurrentFramebuffer(void);
+void *func_000255a0(void);
 void func_00019eb0(void **framebuf, u32 framebufnum) {
     u32 cnt;
     D_800E8290 = framebuf;
@@ -26,7 +26,7 @@ void func_00019eb0(void **framebuf, u32 framebufnum) {
             set_byte_800f918d(1);
         } else {
             for (cnt = 0; cnt < framebufnum; cnt++) {
-                if (osViGetCurrentFramebuffer() != D_800E8290[cnt]) {
+                if (func_000255a0() != D_800E8290[cnt]) {
                     D_800C4BC4 = cnt;
                     D_800E8210 = D_800E8290[cnt];
                     break;

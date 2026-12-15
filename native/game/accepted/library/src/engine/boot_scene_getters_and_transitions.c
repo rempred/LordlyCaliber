@@ -2,9 +2,8 @@
  * Boot scene records, overlay loading and state requests
  *
  * boot_state_dispatch_loop_init indexes the getter table by slot state.
- * Each getter returns a BootScene record with four callbacks and a mask.
- * The arrays here expose addresses only. Callback order in this file does
- * not establish which slot in a record holds a particular function.
+ * Each getter returns a BootSceneRecord with four callback slots and a mask.
+ * The records below follow the dispatcher order for entry, update, draw and exit.
  *
  * Change destinations at the g_state_slot_status writes. For the requests
  * used here, a plain state pushes a child, 0x8000 plus a state replaces the
@@ -13,8 +12,11 @@
  * and D_8018FB4C supplies an argument to the 23b220 overlay.
  */
 
+#include "common/bcopy.h"
+#include "game/boot_scene_record.h"
 #include "common/types.h"
 #include "game/battle_clash.h"
+#include "game/ovl00_image.h"
 #include "game/boot_mode_message_fields.h"
 #include "game/descriptor_15_frame.h"
 
@@ -26,21 +28,21 @@ typedef struct {
     u8 (*vtx)[0x10];
 } FbSet241;
 
-extern u8 D_8018FAE4[];
+static BootSceneRecord D_8018FAE4;
 extern u16 g_state_slot_status;
-extern u8 D_8018FAF8[];
-extern u8 D_8018FB0C[];
+static BootSceneRecord D_8018FAF8;
+static BootSceneRecord D_8018FB0C;
 extern u16 D_80197B60;
-extern u8 D_8018FB20[];
+static BootSceneRecord D_8018FB20;
 extern u16 D_8018F1A2;
-extern s32 D_8018FB34;
-extern u8 D_8018FB38[];
-extern s32 D_8018FB4C;
-extern u8 D_8018FB50[];
-extern u8 D_8018FB64[];
-extern u8 D_8018FB78[];
-extern u8 D_8018FB8C[];
-extern u8 D_8018FBA0[];
+static s32 D_8018FB34;
+static BootSceneRecord D_8018FB38;
+static s32 D_8018FB4C;
+static BootSceneRecord D_8018FB50;
+static BootSceneRecord D_8018FB64;
+static BootSceneRecord D_8018FB78;
+static BootSceneRecord D_8018FB8C;
+static BootSceneRecord D_8018FBA0;
 
 /* Preserve separate linker boundaries even where their addresses coincide. */
 extern u8 cold_23a3a0_icache_text_start[];
@@ -80,54 +82,51 @@ extern u8 cold_23b220_dma_text_start[];
 extern u8 cold_23b220_bss_start[];
 extern u8 cold_23b220_bss_end[];
 
-void D_80198080(s32 arg);
 void os_inval_icache(void *, s32);
 void os_inval_dcache(void *, s32);
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
-void func_80093380(void *destination, u32 bytes);
-void func_801D0A8C(void);
-void func_801D14E8(void);
-void func_801D0840(void);
-void func_801AFC0C(s32);
-void func_8007337C(void);
+void battle_build_side_one_squad_from_template(void);
+void func_0023B048(void);
+void battle_install_overlay_callbacks(void);
+void battle_scene_init(s32);
 void func_0000377C(void);
-s32 D_801C8864(void);
+s32 battle_call_callback_f0(void);
 void func_00042714(void);
-void D_801C889C(s32 arg);
-void D_801B00B0(void);
+void battle_dispatch_frame_address(s32 arg);
+void battle_scene_teardown(void);
 void func_00049510(void);
-void D_8019B2E0(void);
+void campaign_start_menu_init(void);
 void story_event_reload_programs(void);
 void story_event_free_programs(void);
-s32 func_0004813c(s32 arg);
-s32 D_8019BCEC(void);
+s32 func_0004813C(s32 arg);
+s32 campaign_start_menu_update(void);
 void story_event_reset_context(void);
-void D_8019D548(void);
-void D_8019B6D8(void);
-void func_801E6FB0(void);
-void func_801EE3C8(s32);
-s32 D_801EE5E0(void);
-void D_801EE718(FbSet241 *frame);
-void D_801EE480(void);
+void campaign_start_menu_draw(void);
+void campaign_start_menu_cleanup(void);
+void func_0023B220(void);
+void func_00242638(s32);
+s32 func_00242850(void);
+void func_00242988(FbSet241 *frame);
+void func_002426F0(void);
 s32 story_event_read_masked_rom_word(s32 arg);
-void D_801A1A0C(void);
-s32 D_801A1B54(void);
-void D_801A1FAC(s32 arg);
-void D_801A1AD4(void);
-void D_801A39F0(void);
-s32 D_801A3C80(void);
-void D_801A40CC(void);
-void D_801A3B98(void);
-void D_801A576C(void);
-s32 D_801A5914(void);
-void D_801A5A34(void);
-void D_801A590C(void);
-void D_801AC924(void);
-s16 D_801ACC04(void);
-void D_801ACDE0(Descriptor15Frame *frame);
-void D_801ACB04(void);
-void D_801A9288(void);
-void D_801A9C48(Descriptor15Frame *frame);
+void func_001D7F0C(void);
+s32 func_001D8054(void);
+void func_001D84AC(s32 arg);
+void func_001D7FD4(void);
+void campaign_intro_init(void);
+s32 campaign_intro_update(void);
+void campaign_intro_draw(void);
+void campaign_intro_cleanup(void);
+void campaign_music_menu_init(void);
+s32 campaign_music_menu_update(void);
+void campaign_music_menu_prepare_frame(void);
+void func_001DBE0C(void);
+void cutscene_caption_scene_init(void);
+s16 cutscene_caption_scene_update(void);
+void func_001E32E0(Descriptor15Frame *frame);
+void cutscene_caption_scene_cleanup(void);
+void save_menu_init_load_scene(void);
+void save_menu_draw_load_scene(Descriptor15Frame *frame);
 
 /* === Overlay transfer === */
 
@@ -138,7 +137,7 @@ void D_801A9C48(Descriptor15Frame *frame);
     func_0002de50((u32)name##_rom_start, name##_dma_text_start, \
                   (u32)name##_rom_end - (u32)name##_rom_start); \
     if (&name##_bss_start[0] != &name##_bss_end[0]) { \
-        func_80093380(name##_bss_start, name##_bss_end - name##_bss_start); \
+        bzero(name##_bss_start, name##_bss_end - name##_bss_start); \
     } \
 }
 
@@ -146,29 +145,29 @@ void D_801A9C48(Descriptor15Frame *frame);
 
 /* Return the state 1 scene record without running a callback. */
 void *boot_scene_get_state_1(void) {
-    return D_8018FAE4;
+    return &D_8018FAE4;
 }
 
-/* Pass -1 to D_80198080 before requesting replacement with state 14. */
+/* Pass -1 to func_00067320 before requesting replacement with state 14. */
 void boot_scene_request_state_14(void) {
-    D_80198080(-1);
+    func_00067320(-1);
     g_state_slot_status = 0x800E;
 }
 
 /* Return the scene record for slot state 21. */
 void *boot_scene_get_state_21(void) {
-    return D_8018FAF8;
+    return &D_8018FAF8;
 }
 
-/* Pass 0x29 to D_80198080 and replace the current state with 20. */
+/* Pass 0x29 to func_00067320 and replace the current state with 20. */
 void boot_scene_request_state_20(void) {
-    D_80198080(0x29);
+    func_00067320(0x29);
     g_state_slot_status = 0x8014;
 }
 
 /* Return the scene record selected by state 14. */
 void *boot_scene_get_state_14(void) {
-    return D_8018FB0C;
+    return &D_8018FB0C;
 }
 
 /* === Battle clash setup === */
@@ -186,40 +185,40 @@ void battle_load_clash_overlays(void)
      */
     if ((g_battle_clash_descriptor.flags & 8) || D_80197B60 != 0) {
         LOAD_OVERLAY(cold_23a3a0);
-        func_801D0A8C();
+        battle_build_side_one_squad_from_template();
     } else if (g_battle_clash_descriptor.flags & 0x40) {
         /*
          * stage_prepare_battle_clash sets 0x40 for second_index >= 256.
          * A nonzero D_80197B60 or descriptor bit 0x08 already took priority.
          */
         LOAD_OVERLAY(cold_23a3a0);
-        func_801D14E8();
+        func_0023B048();
     }
     /* Even a clash with neither optional trigger loads this pair in order. */
     LOAD_OVERLAY(cold_213b10);
     LOAD_OVERLAY(cold_22a280);
-    func_801D0840();
-    func_801AFC0C(0);
+    battle_install_overlay_callbacks();
+    battle_scene_init(0);
     /* Set absolute lookat, hilite, matrix, slot 3, slot 4 and command counts. */
-    func_80073164(0, 16, 16, 0x200, 16, 0x800, 0x1900);
-    func_8007337C();
+    func_00003564(0, 16, 16, 0x200, 16, 0x800, 0x1900);
+    func_0000377C();
 }
 
-/* Set the boot resource byte to 1 and discard the D_801C8864 result. */
+/* Set the boot resource byte to 1 and discard the battle_call_callback_f0 result. */
 void func_0004d88c(void) {
     func_0000377C();
-    D_801C8864();
+    battle_call_callback_f0();
 }
 
-/* Forward arg to D_801C889C after the empty func_00042714 hook. */
+/* Forward arg to battle_dispatch_frame_address after the empty func_00042714 hook. */
 void func_0004d8b0(s32 arg) {
     func_00042714();
-    D_801C889C(arg);
+    battle_dispatch_frame_address(arg);
 }
 
-/* Call D_801B00B0 unconditionally, also used during battle cleanup. */
+/* Call battle_scene_teardown unconditionally, also used during battle cleanup. */
 void func_0004d8dc(void) {
-    D_801B00B0();
+    battle_scene_teardown();
 }
 
 /* === State 4 reset and story routing === */
@@ -231,29 +230,29 @@ void func_0004d8dc(void) {
  */
 void *boot_scene_get_state_4(void) {
     func_00049510();
-    return D_8018FB20;
+    return &D_8018FB20;
 }
 
-/* Forward to D_8019B2E0 without writing a scene request here. */
+/* Forward to campaign_start_menu_init without writing a scene request here. */
 void func_0004d91c(void) {
-    D_8019B2E0();
+    campaign_start_menu_init();
 }
 
 /*
- * Decode one D_8019BCEC result. Result 1 starts story dispatch, 2 replaces
+ * Decode one campaign_start_menu_update result. Result 1 starts story dispatch, 2 replaces
  * the current scene, 3 pushes a fixed child and 4 alternates children.
  * Other results leave the request untouched here.
  */
 void boot_scene_route_story_and_state_requests(void) {
-    switch (D_8019BCEC()) {
+    switch (campaign_start_menu_update()) {
         case 1:
             /*
              * Start with mask 1 and publish the story request after freeing
-             * the programs. The return from func_0004813c is discarded.
+             * the programs. The return from func_0004813C is discarded.
              */
             story_event_reset_context();
             story_event_reload_programs();
-            func_0004813c(1);
+            func_0004813C(1);
             story_event_free_programs();
             g_state_slot_status = D_8018F1A2;
             break;
@@ -283,43 +282,43 @@ void boot_scene_route_story_and_state_requests(void) {
     }
 }
 
-/* Delegate to D_8019D548 with no local state test. */
+/* Delegate to campaign_start_menu_draw with no local state test. */
 void func_0004da40(void) {
-    D_8019D548();
+    campaign_start_menu_draw();
 }
 
-/* Delegate to D_8019B6D8 with no local state test. */
+/* Delegate to campaign_start_menu_cleanup with no local state test. */
 void func_0004da5c(void) {
-    D_8019B6D8();
+    campaign_start_menu_cleanup();
 }
 
 /* === State 12 record and the three way overlay selector === */
 
 /* Return the state 12 scene record. */
 void *boot_scene_get_state_12(void) {
-    return D_8018FB38;
+    return &D_8018FB38;
 }
 
 /*
  * Load 213b10 followed by 23b220 and pass the current selector to
- * func_801EE3C8. Loading leaves the selector unchanged here.
+ * func_00242638. Loading leaves the selector unchanged here.
  */
 void boot_scene_load_overlay_pair_213b10_23b220(void)
 {
     LOAD_OVERLAY(cold_213b10);
     LOAD_OVERLAY(cold_23b220);
-    func_801E6FB0();
-    func_801EE3C8(D_8018FB4C);
+    func_0023B220();
+    func_00242638(D_8018FB4C);
     /* Use absolute frame counts with 0x240 slot 4 entries and 0x2000 commands. */
-    func_80073164(0, 1, 1, 0x80, 1, 0x240, 0x2000);
-    func_8007337C();
+    func_00003564(0, 1, 1, 0x80, 1, 0x240, 0x2000);
+    func_0000377C();
 }
 
 /* Set the resource byte and request a pop only for signed results 1 and 2. */
 void boot_scene_pop_on_result_1_or_2(void) {
     s32 state;
     func_0000377C();
-    state = D_801EE5E0();
+    state = func_00242850();
     if (state < 3) {
         if (state > 0) {
             g_state_slot_status = 0xFFFE;
@@ -327,14 +326,14 @@ void boot_scene_pop_on_result_1_or_2(void) {
     }
 }
 
-/* Pass the complete FbSet241 frame to D_801EE718. */
+/* Pass the complete FbSet241 frame to func_00242988. */
 void func_0004dc04(FbSet241 *frame) {
-    D_801EE718(frame);
+    func_00242988(frame);
 }
 
-/* Call D_801EE480 before cycling the next overlay argument through 0, 1, 2. */
+/* Call func_002426F0 before cycling the next overlay argument through 0, 1, 2. */
 void boot_scene_advance_three_way_selector(void) {
-    D_801EE480();
+    func_002426F0();
     D_8018FB4C = (D_8018FB4C + 1) % 3;
 }
 
@@ -345,37 +344,37 @@ void boot_scene_advance_three_way_selector(void) {
  * the word cached by story_event_read_masked_rom_word.
  */
 void *boot_scene_get_state_9(void) {
-    return D_8018FB50;
+    return &D_8018FB50;
 }
 
-/* Call D_801A1A0C only with the cached bit clear. */
+/* Call func_001D7F0C only with the cached bit clear. */
 void func_0004dc80(void) {
     if (!story_event_read_masked_rom_word(1)) {
-        D_801A1A0C();
+        func_001D7F0C();
     }
 }
 
 /*
- * Replace with state 10 if bit 0 is set. Only a clear bit polls D_801A1B54,
+ * Replace with state 10 if bit 0 is set. Only a clear bit polls func_001D8054,
  * whose nonzero result requests the same replacement.
  */
 void boot_scene_check_state_10_request(void) {
-    if (story_event_read_masked_rom_word(1) || D_801A1B54()) {
+    if (story_event_read_masked_rom_word(1) || func_001D8054()) {
         g_state_slot_status = 0x800A;
     }
 }
 
-/* Forward arg to D_801A1FAC only with the cached bit clear. */
+/* Forward arg to func_001D84AC only with the cached bit clear. */
 void func_0004dce8(s32 arg) {
     if (!story_event_read_masked_rom_word(1)) {
-        D_801A1FAC(arg);
+        func_001D84AC(arg);
     }
 }
 
-/* Call D_801A1AD4 only with the cached bit clear. */
+/* Call func_001D7FD4 only with the cached bit clear. */
 void func_0004dd20(void) {
     if (!story_event_read_masked_rom_word(1)) {
-        D_801A1AD4();
+        func_001D7FD4();
     }
 }
 
@@ -383,105 +382,163 @@ void func_0004dd20(void) {
 
 /* Return the state 10 scene record. */
 void *boot_scene_get_state_10(void) {
-    return D_8018FB64;
+    return &D_8018FB64;
 }
 
-/* Forward directly to D_801A39F0. */
+/* Forward directly to campaign_intro_init. */
 void func_0004dd58(void) {
-    D_801A39F0();
+    campaign_intro_init();
 }
 
-/* A nonzero D_801A3C80 result requests state 4 in the current slot. */
+/* A nonzero campaign_intro_update result requests state 4 in the current slot. */
 void boot_scene_check_state_4_request(void) {
-    if (D_801A3C80()) {
+    if (campaign_intro_update()) {
         g_state_slot_status = 0x8004;
     }
 }
 
-/* Forward directly to D_801A40CC. */
+/* Forward directly to campaign_intro_draw. */
 void func_0004dda0(void) {
-    D_801A40CC();
+    campaign_intro_draw();
 }
 
-/* Forward directly to D_801A3B98. */
+/* Forward directly to campaign_intro_cleanup. */
 void func_0004ddbc(void) {
-    D_801A3B98();
+    campaign_intro_cleanup();
 }
 
 /* === Scene records and callbacks for later requests === */
 
 /* Return the state 16 scene record. */
 void *boot_scene_get_state_16(void) {
-    return D_8018FB78;
+    return &D_8018FB78;
 }
 
-/* Forward directly to D_801A576C. */
+/* Forward directly to campaign_music_menu_init. */
 void func_0004dde4(void) {
-    D_801A576C();
+    campaign_music_menu_init();
 }
 
-/* Discard the signed result from D_801A5914. */
+/* Discard the signed result from campaign_music_menu_update. */
 void func_0004de00(void) {
-    D_801A5914();
+    campaign_music_menu_update();
 }
 
-/* Forward directly to D_801A5A34. */
+/* Forward directly to campaign_music_menu_prepare_frame. */
 void func_0004de1c(void) {
-    D_801A5A34();
+    campaign_music_menu_prepare_frame();
 }
 
-/* Forward directly to D_801A590C. */
+/* Forward directly to func_001DBE0C. */
 void func_0004de38(void) {
-    D_801A590C();
+    func_001DBE0C();
 }
 
 /* Return the state 17 scene record. */
 void *boot_scene_get_state_17(void) {
-    return D_8018FB8C;
+    return &D_8018FB8C;
 }
 
-/* Forward directly to D_801AC924. */
+/* Forward directly to cutscene_caption_scene_init. */
 void func_0004de60(void) {
-    D_801AC924();
+    cutscene_caption_scene_init();
 }
 
 /* Only the signed halfword result -1 requests a pop. */
 void boot_scene_pop_on_negative_one(void) {
-    if (D_801ACC04() == -1) {
+    if (cutscene_caption_scene_update() == -1) {
         g_state_slot_status = 0xFFFE;
     }
 }
 
-/* Pass the descriptor 15 frame through to D_801ACDE0. */
+/* Pass the descriptor 15 frame through to func_001E32E0. */
 void func_0004deb4(Descriptor15Frame *frame) {
-    D_801ACDE0(frame);
+    func_001E32E0(frame);
 }
 
 /*
- * Call D_801ACB04 and start story dispatch with mask 1. This path omits
+ * Call cutscene_caption_scene_cleanup and start story dispatch with mask 1. This path omits
  * the explicit story_event_reset_context call used by result 1 above.
  * The next scene comes from D_8018F1A2 after the programs are released.
  */
 void boot_scene_restart_story_dispatch(void) {
-    D_801ACB04();
+    cutscene_caption_scene_cleanup();
     story_event_reload_programs();
-    func_0004813c(1);
+    func_0004813C(1);
     story_event_free_programs();
     g_state_slot_status = D_8018F1A2;
 }
 
-/* Set the boot resource byte to 1 after D_801A9288 returns. */
+/* Set the boot resource byte to 1 after save_menu_init_load_scene returns. */
 void func_0004df14(void) {
-    D_801A9288();
+    save_menu_init_load_scene();
     func_0000377C();
 }
 
-/* Pass the descriptor 15 frame through to D_801A9C48. */
+/* Pass the descriptor 15 frame through to save_menu_draw_load_scene. */
 void func_0004df38(Descriptor15Frame *frame) {
-    D_801A9C48(frame);
+    save_menu_draw_load_scene(frame);
 }
 
 /* Return the state 18 record requested by routing result 2. */
 void *boot_scene_get_state_18(void) {
-    return D_8018FBA0;
+    return &D_8018FBA0;
 }
+
+void func_0004e310(void);
+void func_0004e344(void);
+
+u8 D_8018FAE0 = 0;
+static BootSceneRecord D_8018FAE4 = {
+    boot_scene_request_state_14, 0,
+    0, 0, 0x1
+};
+
+static BootSceneRecord D_8018FAF8 = {
+    boot_scene_request_state_20, 0,
+    0, 0, 0x1
+};
+
+static BootSceneRecord D_8018FB0C = {
+    battle_load_clash_overlays, func_0004d88c,
+    (BootSceneDraw)func_0004d8b0, func_0004d8dc, 0x3C00
+};
+
+static BootSceneRecord D_8018FB20 = {
+    func_0004d91c, boot_scene_route_story_and_state_requests,
+    (BootSceneDraw)func_0004da40, func_0004da5c, 0x8000
+};
+
+static s32 D_8018FB34 = 0;
+
+static BootSceneRecord D_8018FB38 = {
+    boot_scene_load_overlay_pair_213b10_23b220, boot_scene_pop_on_result_1_or_2,
+    (BootSceneDraw)func_0004dc04, boot_scene_advance_three_way_selector, 0x3C00
+};
+
+static s32 D_8018FB4C = 0;
+
+static BootSceneRecord D_8018FB50 = {
+    func_0004dc80, boot_scene_check_state_10_request,
+    (BootSceneDraw)func_0004dce8, func_0004dd20, 0x8000
+};
+
+static BootSceneRecord D_8018FB64 = {
+    func_0004dd58, boot_scene_check_state_4_request,
+    (BootSceneDraw)func_0004dda0, func_0004ddbc, 0x8000
+};
+
+static BootSceneRecord D_8018FB78 = {
+    func_0004dde4, func_0004de00,
+    (BootSceneDraw)func_0004de1c, func_0004de38, 0x8000
+};
+
+static BootSceneRecord D_8018FB8C = {
+    func_0004de60, boot_scene_pop_on_negative_one,
+    (BootSceneDraw)func_0004deb4, boot_scene_restart_story_dispatch, 0x8000
+};
+
+static BootSceneRecord D_8018FBA0 = {
+    func_0004df14, func_0004e310,
+    (BootSceneDraw)func_0004df38, func_0004e344, 0x8000
+};

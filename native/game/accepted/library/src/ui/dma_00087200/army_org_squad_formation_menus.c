@@ -147,12 +147,9 @@ void army_org_update_squad_creation_menu(void)
     u8 *member_flags;
     s32 selection;
     s32 list_mode;
-    u16 transition;
-    u16 transition_mode;
     SquadMenu *state;
     u8 *panel;
     u8 slot_member;
-    u8 message;
     CharacterRecord56 *character;
     ArmyOrgSquad *squad;
 
@@ -213,12 +210,15 @@ void army_org_update_squad_creation_menu(void)
         if (D_800E8100 & 0x1000) {
             selected_member = (s16)SQUAD_MENU->member;
             if (selected_member == ARMY_ORG_EMPTY_SLOT) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             D_801939D4 = (u8) selected_member;
             panel = MENU + 0x610;
             panel_mode = 0;
-            goto open_panel;
+            func_000c4a40(panel, panel_mode);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
@@ -226,70 +226,76 @@ void army_org_update_squad_creation_menu(void)
             SQUAD_MENU->phase = 99;
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_list;
-        }
-        if (SQUAD_MENU->lists[0].page != 2) {
-            goto reject_selection;
-        }
-        selection = (u8)SQUAD_MENU->member;
-        /*
-         * Mode 3 requires leadership, clear flags 0x08 and 0x02 and an
-         * available character. Mask 0x160 also bars ID zero and Soldier IDs.
-         */
-        selection_result = army_org_check_member_selection(selection, 0x160U, 3U);
-        switch (selection_result) {
-        case -1:
-            army_org_play_sound_effect(6);
-            ARMY_ORG_WORKSPACE->members[selection & 0xFF].flags = 1;
-            {
-                SquadMenu *current;
-                SquadMenu *next;
-                current = SQUAD_MENU;
-                current->field_9A = 1;
-                next = SQUAD_MENU;
-                /* Start the movable cursor on cell 4 at the center of the grid. */
-                current->formation_slot = 4U;
-                next->field_10A9 = 9;
+        if (D_800E8100 & 0x8000) {
+            if (SQUAD_MENU->lists[0].page != 2) {
+                army_org_play_sound_effect(7);
+                return;
             }
-            SQUAD_MENU->field_97 = 1;
-            army_org_set_direction_cursor(0x11A, 0xB4, 1);
-            {
-                SquadMenu *current;
-                SquadMenu *next;
-                current = SQUAD_MENU;
-                current->field_10B9 = 5;
-                next = SQUAD_MENU;
-                current->field_10BC = 0x309;
-                current->field_10C6 = 1;
-                next->field_130 = 0x12;
+            selection = (u8)SQUAD_MENU->member;
+            /*
+             * Mode 3 requires leadership, clear flags 0x08 and 0x02 and an
+             * available character. Mask 0x160 also bars ID zero and Soldier IDs.
+             */
+            selection_result = army_org_check_member_selection(selection, 0x160U, 3U);
+            switch (selection_result) {
+            case -1:
+                army_org_play_sound_effect(6);
+                ARMY_ORG_WORKSPACE->members[selection & 0xFF].flags = 1;
+                {
+                    SquadMenu *current;
+                    SquadMenu *next;
+                    current = SQUAD_MENU;
+                    current->field_9A = 1;
+                    next = SQUAD_MENU;
+                    /* Start the movable cursor on cell 4 at the center of the grid. */
+                    current->formation_slot = 4U;
+                    next->field_10A9 = 9;
+                }
+                SQUAD_MENU->field_97 = 1;
+                army_org_set_direction_cursor(0x11A, 0xB4, 1);
+                {
+                    SquadMenu *current;
+                    SquadMenu *next;
+                    current = SQUAD_MENU;
+                    current->field_10B9 = 5;
+                    next = SQUAD_MENU;
+                    current->field_10BC = 0x309;
+                    current->field_10C6 = 1;
+                    next->field_130 = 0x12;
+                }
+                army_org_open_animated_window(0x12U, 0xAU, army_org_draw_squad_formation_preview, 0x18, 0xD8, 0x20, 0xE0, 0x18, 0xA9, 0xB4, 0xE0);
+                SQUAD_MENU->field_A2 = 1;
+                army_org_show_member_comparison_panels();
+                SQUAD_MENU->phase++;
+                army_org_push_menu_state(0xA, 0, 0);
+                return;
+            case 10:
+                army_org_show_message(0x40078);
+                return;
+            case 6:
+            case 7:
+            case 9:
+                army_org_show_message(0x4000F);
+                return;
+            default:
+                return;
             }
-            army_org_open_animated_window(0x12U, 0xAU, army_org_draw_squad_formation_preview, 0x18, 0xD8, 0x20, 0xE0, 0x18, 0xA9, 0xB4, 0xE0);
-            SQUAD_MENU->field_A2 = 1;
-            army_org_show_member_comparison_panels();
-            SQUAD_MENU->phase++;
-            army_org_push_menu_state(0xA, 0, 0);
-            return;
-        case 10:
-            army_org_show_message(0x40078);
-            return;
-        case 6:
-        case 7:
-        case 9:
-            goto show_slot_error;
-        default:
-            return;
         }
+        army_org_update_primary_selection(0U, 0U);
+        return;
 
     case 4:
         if (D_800E8100 & 0x1000) {
             panel = MENU;
             if (((SquadMenu *)panel)->squad >= 0x80U) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             panel += 0x610;
             panel_mode = 0xA;
-            goto open_panel;
+            func_000c4a40(panel, panel_mode);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         /* No leader cell has been written yet. Restore the member list. */
         if (D_800E8100 & 0x4000) {
@@ -320,68 +326,64 @@ void army_org_update_squad_creation_menu(void)
             army_org_push_menu_state(0x11, 0, 0);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_slot;
+        if (D_800E8100 & 0x8000) {
+            /* Revalidate at placement because cursor input can also change the chosen member. */
+            slot_result = army_org_check_member_selection((u8)SQUAD_MENU->member, 0x160U, 3U);
+            switch (slot_result) {
+            case -1:
+                army_org_play_sound_effect(6);
+                workspace = MENU;
+                selection = (u8) ((SquadMenu *)workspace)->member;
+                squad = &((ArmyOrgWorkspace *)workspace)->squads[((SquadMenu *)workspace)->squad];
+                /* Store the member ID in the cell and the cell index in leader. */
+                squad->members[((SquadMenu *)workspace)->formation_slot] = selection;
+                member_index = selection & 0xFF;
+                squad->leader = (u8)SQUAD_MENU->formation_slot;
+                member_flags = &((ArmyOrgWorkspace *)workspace)->members[member_index].flags;
+                character = &g_player_character_records[member_index];
+                army_org_set_direction_cursor(0, 0, 0);
+                /*
+                 * Seed field_1D with the leader's movement. Later edits collect up to
+                 * five class movement codes in cell order, using character row zero for
+                 * Soldiers and zero padding. army_resolve_squad_movement_type returns
+                 * the first of seven D_80186FBC entries present in those inputs, else 7.
+                 */
+                squad->field_1D = class_get_movement_type(character->record.primary_class_id,
+                    character->record.secondary_class_id);
+                army_org_clear_member_flags(0x80, 2);
+                /* Member zero is the reserve choice. Mark it with 0x80 only when the pool is empty. */
+                ARMY_ORG_WORKSPACE->members[0].flags = (u8)((D_80190F81 == 0) << 7);
+                /* Bits 0x80 and 0x02 mark the chosen leader before assignment at commit. */
+                *member_flags = 0x82;
+                selection = SQUAD_MENU->squad;
+                army_org_rebuild_formation_draw_masks(selection);
+                SQUAD_MENU->field_9A = 0;
+                SQUAD_MENU->field_10A9 = 0;
+                SQUAD_MENU->field_10C6 = 0;
+                SQUAD_MENU->field_10B9 = 0;
+                window = army_org_find_window(0);
+                army_org_get_selection_panel_bounds(&window_x, &window_y, &window_w, &window_h);
+                army_org_close_window_by_id(2);
+                army_org_transition_window_callback(window, army_org_draw_selection_summary, window_x, window_y, window_w, window_h);
+                SQUAD_MENU->phase++;
+                army_org_push_menu_state(0x11, 0, 0);
+                return;
+            case 6:
+            case 7:
+            case 9:
+                army_org_show_message(0x4000F);
+                return;
+            default:
+                return;
+            }
         }
-        /* Revalidate at placement because cursor input can also change the chosen member. */
-        slot_result = army_org_check_member_selection((u8)SQUAD_MENU->member, 0x160U, 3U);
-        if (slot_result < 8) {
-            if (slot_result >= 6) {
-                goto show_slot_error;
-            }
-            if (slot_result == -1) {
-                goto assign_member;
-            }
+        army_org_move_formation_cursor(SQUAD_MENU->squad);
+        if (army_org_read_menu_direction() >= 0) {
             return;
         }
-        if (slot_result == 9) {
-            goto show_slot_error;
-        }
+        army_org_update_primary_selection(0U, 1U);
+        army_org_update_squad_slot_marker((u8)SQUAD_MENU->squad);
         return;
-assign_member:
-        army_org_play_sound_effect(6);
-        workspace = MENU;
-        selection = (u8) ((SquadMenu *)workspace)->member;
-        squad = &((ArmyOrgWorkspace *)workspace)->squads[((SquadMenu *)workspace)->squad];
-        /* Store the member ID in the cell and the cell index in leader. */
-        squad->members[((SquadMenu *)workspace)->formation_slot] = selection;
-        member_index = selection & 0xFF;
-        squad->leader = (u8)SQUAD_MENU->formation_slot;
-        member_flags = &((ArmyOrgWorkspace *)workspace)->members[member_index].flags;
-        character = &g_player_character_records[member_index];
-        army_org_set_direction_cursor(0, 0, 0);
-        /*
-         * Seed field_1D with the leader's movement. Later edits collect up to
-         * five class movement codes in cell order, using character row zero for
-         * Soldiers and zero padding. army_resolve_squad_movement_type returns
-         * the first of seven D_80186FBC entries present in those inputs, else 7.
-         */
-        squad->field_1D = class_get_movement_type(character->record.primary_class_id,
-            character->record.secondary_class_id);
-        army_org_clear_member_flags(0x80, 2);
-        /* Member zero is the reserve choice. Mark it with 0x80 only when the pool is empty. */
-        ARMY_ORG_WORKSPACE->members[0].flags = (u8)((D_80190F81 == 0) << 7);
-        /* Bits 0x80 and 0x02 mark the chosen leader before assignment at commit. */
-        *member_flags = 0x82;
-        selection = SQUAD_MENU->squad;
-        army_org_rebuild_formation_draw_masks(selection);
-        SQUAD_MENU->field_9A = 0;
-        SQUAD_MENU->field_10A9 = 0;
-        SQUAD_MENU->field_10C6 = 0;
-        SQUAD_MENU->field_10B9 = 0;
-        window = army_org_find_window(0);
-        army_org_get_selection_panel_bounds(&window_x, &window_y, &window_w, &window_h);
-        army_org_close_window_by_id(2);
-        army_org_transition_window_callback(window, army_org_draw_selection_summary, window_x, window_y, window_w, window_h);
-        SQUAD_MENU->phase++;
-        army_org_push_menu_state(0x11, 0, 0);
-        return;
-show_slot_error:
-        army_org_show_message(0x4000F);
-        return;
-move_slot:
-        army_org_move_formation_cursor(SQUAD_MENU->squad);
-        goto update_cursor;
 
     case 5:
         if (SQUAD_MENU->field_9E != 0) {
@@ -400,15 +402,19 @@ move_slot:
         if (D_800E8100 & 0x1000) {
             current_member = (s16)SQUAD_MENU->member;
             if (current_member == 0xFF) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             panel = MENU + 0x610;
             if (SQUAD_MENU->lists[0].page < 2U) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             D_801939D4 = (u8) current_member;
             panel_mode = 0;
-            goto open_panel;
+            func_000c4a40(panel, panel_mode);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         /* Back here finishes creation. An empty row skips both commit and the leader message. */
         if (D_800E8100 & 0x4000) {
@@ -432,80 +438,73 @@ move_slot:
             army_org_show_message(0x5001B);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_list;
-        }
-        /* Page 0 removes, page 1 swaps and page 2 places a member. */
-        list_mode = SQUAD_MENU->lists[0].page;
-        if (list_mode == 1) {
-            army_org_play_sound_effect(6);
-            army_org_set_direction_cursor(0, 0, 0);
-            SQUAD_MENU->phase = 9;
-            return;
-        }
-        if (list_mode == 2) {
-            /*
-             * Mode 8 checks reserve stock for ID zero and rejects flags 0x0A.
-             * Ordinary additions do not need the leader check from phase 3.
-             */
-            check = army_org_check_member_selection((u8)SQUAD_MENU->member, 0x100U, 8U);
-        } else {
-            check = -1;
-        }
-        if (check == 9) {
-            goto show_list_error;
-        }
-        if (check < 0xA) {
-            if (check == -1) {
-                goto open_slots;
+        if (D_800E8100 & 0x8000) {
+            /* Page 0 removes, page 1 swaps and page 2 places a member. */
+            list_mode = SQUAD_MENU->lists[0].page;
+            if (list_mode == 1) {
+                army_org_play_sound_effect(6);
+                army_org_set_direction_cursor(0, 0, 0);
+                SQUAD_MENU->phase = 9;
+                return;
             }
-            return;
+            if (list_mode == 2) {
+                /*
+                 * Mode 8 checks reserve stock for ID zero and rejects flags 0x0A.
+                 * Ordinary additions do not need the leader check from phase 3.
+                 */
+                check = army_org_check_member_selection((u8)SQUAD_MENU->member, 0x100U, 8U);
+            } else {
+                check = -1;
+            }
+            switch (check) {
+            case -1:
+                army_org_play_sound_effect(6);
+                {
+                    SquadMenu *current;
+                    SquadMenu *next;
+                    current = SQUAD_MENU;
+                    current->field_9A = 1;
+                    next = SQUAD_MENU;
+                    current->formation_slot = 4U;
+                    next->field_10BC = 0x309;
+                    next->field_10C6 = 1;
+                }
+                if (SQUAD_MENU->lists[0].page == 0) {
+                    SQUAD_MENU->field_10C4 = 0;
+                    SQUAD_MENU->field_10B9 = 2;
+                    army_org_set_direction_cursor(0, 0, 0);
+                } else {
+                    SQUAD_MENU->lists[0].active = 2;
+                    SQUAD_MENU->field_130 = 0x12;
+                    SQUAD_MENU->field_10A9 = 9;
+                    army_org_set_direction_cursor(0x11A, 0xB4, 1);
+                    SQUAD_MENU->field_10B9 = 0;
+                }
+                SQUAD_MENU->field_A2 = 1;
+                /* The marker previews the current cell. Confirmation uses the formation validator. */
+                army_org_refresh_formation_menu_marker(ARMY_ORG_PLAYER_SQUAD_LIMIT);
+                army_org_show_member_comparison_panels();
+                SQUAD_MENU->phase++;
+                army_org_push_menu_state(0x11, 0, 0);
+                return;
+            case 9:
+                army_org_show_message(0x40073);
+                return;
+            case 10:
+                army_org_play_sound_effect(7);
+                return;
+            default:
+                return;
+            }
         }
-        if (check == 0xA) {
-            goto reject_selection;
-        }
-        return;
-open_slots:
-        army_org_play_sound_effect(6);
-        {
-            SquadMenu *current;
-            SquadMenu *next;
-            current = SQUAD_MENU;
-            current->field_9A = 1;
-            next = SQUAD_MENU;
-            current->formation_slot = 4U;
-            next->field_10BC = 0x309;
-            next->field_10C6 = 1;
-        }
-        if (SQUAD_MENU->lists[0].page == 0) {
-            SQUAD_MENU->field_10C4 = 0;
-            SQUAD_MENU->field_10B9 = 2;
-            army_org_set_direction_cursor(0, 0, 0);
-            goto refresh_slots;
-        }
-        SQUAD_MENU->lists[0].active = 2;
-        SQUAD_MENU->field_130 = 0x12;
-        SQUAD_MENU->field_10A9 = 9;
-        army_org_set_direction_cursor(0x11A, 0xB4, 1);
-        SQUAD_MENU->field_10B9 = 0;
-refresh_slots:
-        SQUAD_MENU->field_A2 = 1;
-        /* The marker previews the current cell. Confirmation uses the formation validator. */
-        army_org_refresh_formation_menu_marker(ARMY_ORG_PLAYER_SQUAD_LIMIT);
-        army_org_show_member_comparison_panels();
-        SQUAD_MENU->phase++;
-        army_org_push_menu_state(0x11, 0, 0);
-        return;
-show_list_error:
-        army_org_show_message(0x40073);
-        return;
-move_list:
         army_org_update_primary_selection(0U, 0U);
         return;
 
     case 7:
         if (D_800E8100 & 0x1000) {
-            goto set_panel_mode;
+            func_000c4a40(MENU + 0x610, 0xA);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
@@ -521,55 +520,51 @@ move_list:
             army_org_push_menu_state(0x11, 0, 0);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_new_slot;
+        if (D_800E8100 & 0x8000) {
+            /*
+             * Placement rejects duplicates. Add the incoming cost to the current
+             * cost and subtract the cost of any displaced occupant. Size 2 costs
+             * two, other sizes one. Six or more fails, so one large member and
+             * three ordinary members already fill the budget.
+             *
+             * The neighbor mask D_801EF474 selects offsets in D_801EF480.
+             * A large arrival needs clearance, and any arrival must avoid a
+             * large neighbor. The moving member is excluded from these checks.
+             */
+            selection_message = 0;
+            if (!army_org_check_formation_action(&selection_message)) {
+                if (selection_message != 0) {
+                    army_org_show_message(selection_message | 0x40000);
+                    return;
+                }
+                army_org_play_sound_effect(7);
+                return;
+            }
+            /*
+             * A nonzero return can still carry a blocking message. Map the
+             * commander Soldier and leadership cases to menu message suffixes.
+             */
+            if (selection_message & 0x80) {
+                message_code = selection_message & 0xFF;
+                switch (message_code) {
+                case 0x80:
+                    selection_message = 0x59;
+                    break;
+                case 0x81:
+                    selection_message = 0x75;
+                    break;
+                }
+                army_org_show_message(selection_message | 0x40000);
+                return;
+            }
+            army_org_play_sound_effect(0);
+            SQUAD_MENU->phase++;
+            return;
         }
-        /*
-         * Placement rejects duplicates. Add the incoming cost to the current
-         * cost and subtract the cost of any displaced occupant. Size 2 costs
-         * two, other sizes one. Six or more fails, so one large member and
-         * three ordinary members already fill the budget.
-         *
-         * The neighbor mask D_801EF474 selects offsets in D_801EF480.
-         * A large arrival needs clearance, and any arrival must avoid a
-         * large neighbor. The moving member is excluded from these checks.
-         */
-        selection_message = 0;
-        if (!army_org_check_formation_action(&selection_message)) {
-            message = selection_message;
-            goto check_message;
-        }
-        /*
-         * A nonzero return can still carry a blocking message. Map the
-         * commander Soldier and leadership cases to menu message suffixes.
-         */
-        if (!(selection_message & 0x80)) {
-            goto accept_slot;
-        }
-        message_code = selection_message & 0xFF;
-        switch (message_code) {
-        case 0x80:
-            selection_message = 0x59;
-            break;
-        case 0x81:
-            selection_message = 0x75;
-            break;
-        default:
-            goto show_mapped_message;
-        }
-show_mapped_message:
-        message = selection_message;
-        goto show_message;
-accept_slot:
-        army_org_play_sound_effect(0);
-        SQUAD_MENU->phase++;
-        return;
-move_new_slot:
         army_org_move_formation_cursor(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         if (SQUAD_MENU->lists[0].page == 0) {
             return;
         }
-update_cursor:
         if (army_org_read_menu_direction() >= 0) {
             return;
         }
@@ -590,19 +585,18 @@ update_cursor:
             army_org_close_window_by_id(0x12);
             SQUAD_MENU->phase = 1;
             army_org_show_message(0x50000);
-            goto check_result;
+        } else {
+            state = SQUAD_MENU;
+            if (state->field_182 == 0) {
+                keep_window = 1;
+                state->phase--;
+            } else {
+                army_org_clear_member_flags(0x80, 2);
+                ARMY_ORG_WORKSPACE->members[0].flags = (u8)((D_80190F81 == 0) << 7);
+                state = SQUAD_MENU;
+                state->phase = 5;
+            }
         }
-        state = SQUAD_MENU;
-        if (state->field_182 == 0) {
-            keep_window = 1;
-            state->phase--;
-            goto check_result;
-        }
-        army_org_clear_member_flags(0x80, 2);
-        ARMY_ORG_WORKSPACE->members[0].flags = (u8)((D_80190F81 == 0) << 7);
-        state = SQUAD_MENU;
-        state->phase = 5;
-check_result:
         skip_close = keep_window & 0xFF;
         if (skip_close != 0) {
             return;
@@ -616,9 +610,8 @@ check_result:
         army_org_get_selection_panel_bounds(&window_x, &window_y, &window_w, &window_h);
         army_org_close_window_by_id(2);
         army_org_transition_window_callback(window, army_org_draw_selection_summary, window_x, window_y, window_w, window_h);
-        transition = 0x11;
-        transition_mode = 0;
-        goto apply_transition;
+        army_org_push_menu_state(0x11, 0, 0U);
+        return;
 
     /* === Swap draft positions === */
     case 9:
@@ -643,7 +636,9 @@ check_result:
 
     case 10:
         if (D_800E8100 & 0x1000) {
-            goto set_panel_mode;
+            func_000c4a40(MENU + 0x610, 0xA);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
@@ -657,82 +652,65 @@ check_result:
             army_org_push_menu_state(0x11, 0, 0);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_swap_cursor;
-        }
-        /* Save an occupied source cell. Mask 0x80 gives result 8 for the empty ID. */
-        slot_member = ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad].members[SQUAD_MENU->formation_slot];
-        SQUAD_MENU->member = (s16) slot_member;
-        swap_result = army_org_check_member_selection(slot_member, 0x80U, 0U);
-        if (swap_result != -1) {
-            if (swap_result == 8) {
-                goto reject_selection;
+        if (D_800E8100 & 0x8000) {
+            /* Save an occupied source cell. Mask 0x80 gives result 8 for the empty ID. */
+            slot_member = ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad].members[SQUAD_MENU->formation_slot];
+            SQUAD_MENU->member = (s16) slot_member;
+            swap_result = army_org_check_member_selection(slot_member, 0x80U, 0U);
+            if (swap_result != -1) {
+                if (swap_result == 8) {
+                    army_org_play_sound_effect(7);
+                }
+                return;
+            }
+            army_org_play_sound_effect(6);
+            {
+                SquadMenu *current;
+                SquadMenu *next;
+                current = SQUAD_MENU;
+                current->field_9A = 1;
+                next = SQUAD_MENU;
+                current->swap_slot = current->formation_slot;
+                next->phase++;
             }
             return;
         }
-        army_org_play_sound_effect(6);
-        {
-            SquadMenu *current;
-            SquadMenu *next;
-            current = SQUAD_MENU;
-            current->field_9A = 1;
-            next = SQUAD_MENU;
-            current->swap_slot = current->formation_slot;
-            next->phase++;
-        }
+        army_org_move_formation_cursor(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         return;
 
     case 11:
-        if (!(D_800E8100 & 0x1000)) {
-            goto check_swap_cancel;
+        if (D_800E8100 & 0x1000) {
+            func_000c4a40(MENU + 0x610, 0xA);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
-set_panel_mode:
-        panel = MENU;
-        panel_mode = 0xA;
-        panel += 0x610;
-open_panel:
-        func_000c4a40(panel, panel_mode);
-        transition = 0xD;
-        transition_mode = 1;
-apply_transition:
-        army_org_push_menu_state(transition, transition_mode, 0U);
-        return;
-check_swap_cancel:
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
-            goto end_swap;
+            SQUAD_MENU->field_9A = 0;
+            SQUAD_MENU->phase--;
+            return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_swap_cursor;
+        if (D_800E8100 & 0x8000) {
+            /*
+             * A swap keeps the same slot cost. The validator also checks room at
+             * the saved cell for a displaced size 2 character.
+             */
+            if (!army_org_check_formation_action(&slot_message)) {
+                /* Message zero rejects with sound only. Other failures use the 0x40000 group. */
+                if (slot_message == 0) {
+                    army_org_play_sound_effect(7);
+                    return;
+                }
+                army_org_show_message(slot_message | 0x40000);
+                return;
+            }
+            army_org_play_sound_effect(0);
+            /* Move into a gap or exchange IDs. The helper moves the leader index with its occupant. */
+            army_org_swap_squad_formation_slots(SQUAD_MENU->squad, SQUAD_MENU->swap_slot, SQUAD_MENU->formation_slot);
+            SQUAD_MENU->field_9A = 0;
+            SQUAD_MENU->phase--;
+            return;
         }
-        /*
-         * A swap keeps the same slot cost. The validator also checks room at
-         * the saved cell for a displaced size 2 character.
-         */
-        if (army_org_check_formation_action(&slot_message)) {
-            goto swap_members;
-        }
-        message = slot_message;
-/* Message zero rejects with sound only. Other failures use the 0x40000 group. */
-check_message:
-        if (message != 0) {
-            goto show_message;
-        }
-reject_selection:
-        army_org_play_sound_effect(7);
-        return;
-show_message:
-        army_org_show_message(message | 0x40000);
-        return;
-swap_members:
-        army_org_play_sound_effect(0);
-        /* Move into a gap or exchange IDs. The helper moves the leader index with its occupant. */
-        army_org_swap_squad_formation_slots(SQUAD_MENU->squad, SQUAD_MENU->swap_slot, SQUAD_MENU->formation_slot);
-end_swap:
-        SQUAD_MENU->field_9A = 0;
-        SQUAD_MENU->phase--;
-        return;
-move_swap_cursor:
         army_org_move_formation_cursor(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         return;
 
@@ -819,16 +797,12 @@ void army_org_update_squad_edit_menu(void)
     u16 previous_squad;
     u16 selected_squad;
     u16 page;
-    u16 transition;
-    u16 action;
-    u16 action_mode;
     u16 *list_page;
     u8 *panel;
     u8 slot_member;
     u8 shared_member;
     u8 swap_member;
     u8 candidate_member;
-    u8 message;
     ArmyOrgSquad *squad;
     ArmyOrgLegion *legion;
 
@@ -838,10 +812,9 @@ void army_org_update_squad_edit_menu(void)
     case 0:
         guTranslate(g_army_org_workspace + 0x1B0, 52.5f, -12.5f, 0.0f);
         army_org_reset_squad_slots(ARMY_ORG_PLAYER_SQUAD_LIMIT);
-        message_code = 0x5000A;
-        message_menu = SQUAD_MENU;
-        message_phase = message_menu->phase + 1;
-        goto set_phase_and_message;
+        SQUAD_MENU->phase++;
+        army_org_show_message(0x5000A);
+        return;
 
     case 1:
         {
@@ -889,23 +862,29 @@ open_windows:
         if (army_org_find_window(0x12) == 0) {
             army_org_create_window(0x12U, 0xAU, army_org_draw_squad_formation_preview, 0x18, 0xA9, 0xB4, 0xE0);
         }
-        goto advance_with_transition;
+        SQUAD_MENU->phase++;
+        army_org_push_menu_state(10, 0, 0);
+        return;
 
     case 4:
         SQUAD_MENU->field_9A = 0;
         army_org_update_selection_list_flags(1U, 9, 0);
-        goto advance_phase;
+        SQUAD_MENU->phase++;
+        return;
 
     case 5:
         if (D_800E8100 & 0x1000) {
             selected_squad = SQUAD_MENU->squad;
             if (selected_squad >= 0x80U) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             D_801939D5 = (u8) selected_squad;
             panel = g_army_org_workspace + 0x610;
             panel_mode = 2;
-            goto open_panel;
+            func_000c4a40(panel, panel_mode);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
@@ -915,40 +894,34 @@ open_windows:
             army_org_push_menu_state(10, 0, 0);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_squad_cursor;
-        }
-        /* Mask 9 tests IDs from 0x81 up and the squad lock. A missing leader also fails. */
-        squad_result = army_org_check_squad_selection((u8)SQUAD_MENU->squad, 9U, 0U);
-        if (squad_result == 1) {
-            goto show_squad_error;
-        }
-        if (squad_result >= 2) {
-            goto check_squad_error;
-        }
-        if (squad_result == -1) {
-            goto accept_squad;
-        }
-        return;
+        if (D_800E8100 & 0x8000) {
+            /* Mask 9 tests IDs from 0x81 up and the squad lock. A missing leader also fails. */
+            squad_result = army_org_check_squad_selection((u8)SQUAD_MENU->squad, 9U, 0U);
+            if (squad_result != 1) {
+                if (squad_result < 2) {
+                    if (squad_result != -1) {
+                        return;
+                    }
+                } else {
 check_squad_error:
-        if (squad_result == 4) {
-            goto reject_selection;
-        }
-        return;
-accept_squad:
-        army_org_play_sound_effect(6);
-        army_org_clear_squad_flags(0x80, 2);
-        SQUAD_MENU->phase++;
-        if (SQUAD_MENU->field_9E == 0) {
+                    if (squad_result == 4) {
+                        army_org_play_sound_effect(7);
+                    }
+                    return;
+                }
+                army_org_play_sound_effect(6);
+                army_org_clear_squad_flags(0x80, 2);
+                SQUAD_MENU->phase++;
+                if (SQUAD_MENU->field_9E == 0) {
+                    return;
+                }
+                SQUAD_MENU->field_9E = 0U;
+                army_org_show_message(0x50001);
+                return;
+            }
+            army_org_show_message(0x40053);
             return;
         }
-        SQUAD_MENU->field_9E = 0U;
-        army_org_show_message(0x50001);
-        return;
-show_squad_error:
-        army_org_show_message(0x40053);
-        return;
-move_squad_cursor:
         army_org_update_primary_selection(0U, 0U);
         return;
 
@@ -990,26 +963,31 @@ move_squad_cursor:
         army_org_update_list_selection(0, 0U, 2U);
         army_org_reset_squad_slots(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         /* This project takes the source first in memcpy. Copy the selected row into row 30. */
-        memcpy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
+        bcopy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
                &ARMY_ORG_WORKSPACE->squads[ARMY_ORG_PLAYER_SQUAD_LIMIT], sizeof(ArmyOrgSquad));
         army_org_update_selection_list_flags(0U, 0x100, 8);
         SQUAD_MENU->field_9A = 0;
-        goto advance_phase;
+        SQUAD_MENU->phase++;
+        return;
 
     case 8:
         if (D_800E8100 & 0x1000) {
             selected_member = (s16)SQUAD_MENU->member;
             if (selected_member == ARMY_ORG_EMPTY_SLOT) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             panel = g_army_org_workspace + 0x610;
             if ((u16) *list_page < 2U) {
-                goto reject_selection;
+                army_org_play_sound_effect(7);
+                return;
             }
             shared_member = selected_member;
             D_801939D4 = shared_member;
             panel_mode = 0;
-            goto open_panel;
+            func_000c4a40(panel, panel_mode);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
@@ -1019,75 +997,64 @@ move_squad_cursor:
             SQUAD_MENU->field_10C4 = 0;
             army_org_set_direction_cursor(0, 0, 0);
             army_org_clear_member_flags(0x80, 0);
-            goto return_to_list;
+            SQUAD_MENU->phase = 2;
+            return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_member_cursor;
-        }
-        /* Only the swap precheck omits mask 0x01, which checks the squad lock. */
-        member_squad_result = army_org_check_squad_selection((u8)SQUAD_MENU->squad, *list_page == 1 ? 8 : 9, 0U);
-        if (member_squad_result == 1) {
-            goto show_member_error;
-        }
-        if (member_squad_result < 2) {
-            if (member_squad_result == -1) {
-                goto check_member;
+        if (D_800E8100 & 0x8000) {
+            /* Only the swap precheck omits mask 0x01, which checks the squad lock. */
+            member_squad_result = army_org_check_squad_selection((u8)SQUAD_MENU->squad, *list_page == 1 ? 8 : 9, 0U);
+            switch (member_squad_result) {
+            case -1:
+                page = *list_page;
+                if (page == 1) {
+                    army_org_play_sound_effect(6);
+                    SQUAD_MENU->field_9A = 0;
+                    SQUAD_MENU->phase = 0xF;
+                    return;
+                }
+                shared_member = (u8)SQUAD_MENU->member;
+                /* Removal has no incoming member to check. Other additions reuse draft mode 8. */
+                if (page != 0) {
+                    member_result = army_org_check_member_selection(shared_member, 0x100U, 8U);
+                } else {
+                    member_result = -1;
+                }
+                switch (member_result) {
+                case -1:
+                    /* This gate starts at 0x80, one below the range test in army_org_check_squad_selection. */
+                    if (SQUAD_MENU->squad >= 0x80U) {
+                        army_org_show_message(0x40063);
+                        return;
+                    }
+                    army_org_play_sound_effect(6);
+                    if (SQUAD_MENU->field_182 == 2) {
+                        ARMY_ORG_WORKSPACE->members[shared_member].flags = 1;
+                    }
+                    SQUAD_MENU->phase++;
+                    return;
+                case 9:
+                    army_org_show_message(0x40073);
+                    return;
+                case 10:
+                    army_org_play_sound_effect(7);
+                    return;
+                default:
+                    return;
+                }
+            case 1:
+                member_error = 0x56;
+                if (SQUAD_MENU->field_182 == 2) {
+                    member_error = 0x53;
+                }
+                army_org_show_message(member_error | 0x40000);
+                return;
+            case 4:
+                army_org_show_message(0x40063);
+                return;
+            default:
+                return;
             }
-            return;
         }
-        if (member_squad_result == 4) {
-            goto show_slot_message;
-        }
-        return;
-check_member:
-        page = *list_page;
-        if (page == 1) {
-            army_org_play_sound_effect(6);
-            SQUAD_MENU->field_9A = 0;
-            SQUAD_MENU->phase = 0xF;
-            return;
-        }
-        shared_member = (u8)SQUAD_MENU->member;
-        /* Removal has no incoming member to check. Other additions reuse draft mode 8. */
-        if (page != 0) {
-            member_result = army_org_check_member_selection(shared_member, 0x100U, 8U);
-        } else {
-            member_result = -1;
-        }
-        if (member_result == 9) {
-            goto show_member_message;
-        }
-        if (member_result < 0xA) {
-            if (member_result == -1) {
-                goto accept_member;
-            }
-            return;
-        }
-        if (member_result == 0xA) {
-            goto reject_selection;
-        }
-        return;
-accept_member:
-        /* This gate starts at 0x80, one below the range test in army_org_check_squad_selection. */
-        if (SQUAD_MENU->squad >= 0x80U) {
-            goto show_slot_message;
-        }
-        army_org_play_sound_effect(6);
-        if (SQUAD_MENU->field_182 == 2) {
-            ARMY_ORG_WORKSPACE->members[shared_member].flags = 1;
-        }
-        goto advance_phase;
-show_member_message:
-        army_org_show_message(0x40073);
-        return;
-show_member_error:
-        member_error = 0x56;
-        if (SQUAD_MENU->field_182 == 2) {
-            member_error = 0x53;
-        }
-        army_org_show_message(member_error | 0x40000);
-        return;
-move_member_cursor:
         army_org_update_primary_selection(0U, 0U);
         if (army_org_read_menu_direction() >= 0) {
             return;
@@ -1101,7 +1068,7 @@ move_member_cursor:
         /* Commit the previous squad before replacing the mirror with the new selection. */
         army_org_commit_squad(previous_squad_index);
         army_org_reset_squad_slots(ARMY_ORG_PLAYER_SQUAD_LIMIT);
-        memcpy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
+        bcopy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
                &ARMY_ORG_WORKSPACE->squads[ARMY_ORG_PLAYER_SQUAD_LIMIT], sizeof(ArmyOrgSquad));
         return;
 
@@ -1134,11 +1101,16 @@ move_member_cursor:
         phase_owner->lists[0].active = 0x12U;
         phase_owner->field_A2 = 1;
         army_org_refresh_formation_menu_marker(ARMY_ORG_PLAYER_SQUAD_LIMIT);
-        goto refresh_windows;
+        army_org_show_member_comparison_panels();
+        SQUAD_MENU->phase++;
+        army_org_push_menu_state(10, 0, 0);
+        return;
 
     case 10:
         if (D_800E8100 & 0x1000) {
-            goto open_slot_panel;
+            func_000c4a40(g_army_org_workspace + 0x610, 0xA);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
@@ -1158,57 +1130,56 @@ move_member_cursor:
             army_org_push_menu_state(17, 0, 0);
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_slot_cursor;
-        }
-        selection_message = 0;
-        squad_result = army_org_check_squad_selection((u8)SQUAD_MENU->squad, 9U, 0U);
-        if (squad_result == 1) {
-            goto show_slot_error;
-        }
-        if (squad_result >= 2) {
-            goto check_squad_error;
-        }
-        if (squad_result != -1) {
-            return;
-        }
-        /*
-         * Protected occupants cannot be displaced. Replacing a leader
-         * requires leadership and, for a character occupant, availability.
-         * The commander position specifically requires leadership 2.
-         */
-        if (!army_org_check_formation_action(&selection_message)) {
-            message = selection_message;
-            goto test_message;
-        }
-        /* Messages 0x80 and 0x81 block losing a needed Soldier or appointing an ineligible commander. */
-        if (selection_message & 0x80) {
-            switch (selection_message) {
-            case 0x80:
-                selection_message = 0x59;
-                break;
-            case 0x81:
-                selection_message = 0x75;
-                break;
+        if (D_800E8100 & 0x8000) {
+            selection_message = 0;
+            squad_result = army_org_check_squad_selection((u8)SQUAD_MENU->squad, 9U, 0U);
+            if (squad_result != 1) {
+                if (squad_result >= 2) {
+                    goto check_squad_error;
+                }
+                if (squad_result != -1) {
+                    return;
+                }
+                /*
+                 * Protected occupants cannot be displaced. Replacing a leader
+                 * requires leadership and, for a character occupant, availability.
+                 * The commander position specifically requires leadership 2.
+                 */
+                if (!army_org_check_formation_action(&selection_message)) {
+                    if (selection_message != 0) {
+                        army_org_show_message(selection_message | 0x40000);
+                        return;
+                    }
+                    army_org_play_sound_effect(7);
+                    return;
+                }
+                /* Messages 0x80 and 0x81 block losing a needed Soldier or appointing an ineligible commander. */
+                if (selection_message & 0x80) {
+                    switch (selection_message) {
+                    case 0x80:
+                        selection_message = 0x59;
+                        break;
+                    case 0x81:
+                        selection_message = 0x75;
+                        break;
+                    }
+                    army_org_show_message(selection_message | 0x40000);
+                    return;
+                }
+                if (SQUAD_MENU->squad < 0x80U) {
+                    SQUAD_MENU->phase++;
+                    return;
+                }
+                army_org_show_message(0x40063);
+                return;
             }
-            message = selection_message;
-            goto show_message;
-        }
-        if (SQUAD_MENU->squad < 0x80U) {
-            SQUAD_MENU->phase++;
+            slot_error = 0x56;
+            if (SQUAD_MENU->field_182 != 0) {
+                slot_error = 0x53;
+            }
+            army_org_show_message(slot_error | 0x40000);
             return;
         }
-show_slot_message:
-        army_org_show_message(0x40063);
-        return;
-show_slot_error:
-        slot_error = 0x56;
-        if (SQUAD_MENU->field_182 != 0) {
-            slot_error = 0x53;
-        }
-        army_org_show_message(slot_error | 0x40000);
-        return;
-move_slot_cursor:
         army_org_move_formation_cursor(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         if (SQUAD_MENU->field_182 == 0) {
             return;
@@ -1229,10 +1200,8 @@ move_slot_cursor:
          * squad in legion slot zero, since that removal disbands its legion
          * as well. A replacement takes the member checks instead.
          */
-        if ((slot_member != ARMY_ORG_EMPTY_SLOT) & (squad->members[squad->leader] == slot_member)) {
-            if (SQUAD_MENU->field_182 != 0) {
-                goto check_selected_member;
-            }
+        if (((slot_member != ARMY_ORG_EMPTY_SLOT) & (squad->members[squad->leader] == slot_member)) &&
+            SQUAD_MENU->field_182 == 0) {
             if (squad->flags & ARMY_ORG_FLAG_ASSIGNED) {
                 u8 slot = army_org_find_squad_legion(squad_index & 0xFF);
                 if (ARMY_ORG_WORKSPACE->legions[slot].squads[0] == SQUAD_MENU->squad) {
@@ -1250,43 +1219,32 @@ move_slot_cursor:
             message_phase = message_menu->phase + 1;
             goto set_phase_and_message;
         }
-        if (SQUAD_MENU->field_182 == 0) {
-            goto check_slot_member;
-        }
-check_selected_member:
         /* A reserve replacement can retain a Soldier cell, so it skips the loss check below. */
-        if ((s16)SQUAD_MENU->member != 0) {
-            goto check_slot_member;
+        if (SQUAD_MENU->field_182 != 0 && (s16)SQUAD_MENU->member == 0) {
+            army_org_play_sound_effect(0);
+            SQUAD_MENU->phase = 13;
+            return;
         }
-        army_org_play_sound_effect(0);
-        SQUAD_MENU->phase = 13;
-        return;
-check_slot_member:
         candidate_member = squad->members[SQUAD_MENU->formation_slot];
-        if (!eligible_slot(candidate_member)) {
-            goto advance_to_replacement;
-        }
-        if (!(army_org_is_legion_commander_squad((u8)SQUAD_MENU->squad) & 0xFF)) {
-            goto advance_to_replacement;
-        }
-        /*
-         * Each Soldier cell in the commander squad supports one other
-         * squad, regardless of the Soldier count in the cell. Subtract the
-         * commander from occupied legion slots. Equality means the legion
-         * needs every such cell, so losing this one returns to phase 10.
-         */
-        soldier_limit = (army_org_count_legion_squads(army_org_find_squad_legion((s32) (u8)SQUAD_MENU->squad) & 0xFF) & 0xFF) - 1;
-        if (soldier_limit != (army_org_count_squad_soldier_slots(SQUAD_MENU->squad) & 0xFF)) {
-            goto advance_to_replacement;
-        }
-        message_menu = SQUAD_MENU;
-        message_code = 0x40059;
-        message_phase = 0xA;
+        if (eligible_slot(candidate_member) &&
+            (army_org_is_legion_commander_squad((u8)SQUAD_MENU->squad) & 0xFF)) {
+            /*
+             * Each Soldier cell in the commander squad supports one other
+             * squad, regardless of the Soldier count in the cell. Subtract the
+             * commander from occupied legion slots. Equality means the legion
+             * needs every such cell, so losing this one returns to phase 10.
+             */
+            soldier_limit = (army_org_count_legion_squads(army_org_find_squad_legion((s32) (u8)SQUAD_MENU->squad) & 0xFF) & 0xFF) - 1;
+            if (soldier_limit == (army_org_count_squad_soldier_slots(SQUAD_MENU->squad) & 0xFF)) {
+                message_menu = SQUAD_MENU;
+                message_code = 0x40059;
+                message_phase = 0xA;
 set_phase_and_message:
-        message_menu->phase = message_phase;
-        army_org_show_message(message_code);
-        return;
-advance_to_replacement:
+                message_menu->phase = message_phase;
+                army_org_show_message(message_code);
+                return;
+            }
+        }
         army_org_play_sound_effect(0);
         SQUAD_MENU->phase = 13;
         return;
@@ -1300,9 +1258,8 @@ advance_to_replacement:
             return;
         }
         SQUAD_MENU->phase = 0xA;
-        action = 0xA;
-        action_mode = 0;
-        goto apply_transition;
+        army_org_push_menu_state(0xA, 0, 0U);
+        return;
 
     /* === Apply the edit and refresh dependent rows === */
     case 13:
@@ -1326,7 +1283,7 @@ advance_to_replacement:
          * slot 9. The sum itself has no explicit clamp to ten.
          */
         army_org_apply_squad_member_edit(SQUAD_MENU->squad, SQUAD_MENU->formation_slot, shared_member & 0xFF);
-        memcpy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
+        bcopy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
                &ARMY_ORG_WORKSPACE->squads[ARMY_ORG_PLAYER_SQUAD_LIMIT], sizeof(ArmyOrgSquad));
         if (has_legion & 0xFF) {
             legion_index = squad_legion & 0xFFFF;
@@ -1335,47 +1292,42 @@ advance_to_replacement:
             legion->field_0A = func_000bd26c(legion_index);
             legion->field_0B = army_org_calc_legion_field_0b(legion_index);
         }
-        if (army_org_count_occupied_formation_slots(SQUAD_MENU->squad) != 0) {
-            goto check_list_mode;
-        }
-        window = army_org_find_window(0);
-        army_org_get_selection_panel_bounds(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
-        army_org_close_window_by_id(2);
-        army_org_transition_window_callback(window, army_org_draw_selection_summary, (s32) bounds[0], (s32) bounds[1], (s32) bounds[2], (s32) bounds[3]);
-        SQUAD_MENU->field_9A = 0;
-        army_org_clear_squad_member_flag_04(SQUAD_MENU->squad);
-        /* The repeated store preserves KMC scheduling. */
-        SQUAD_MENU->field_10A9 = 0;
-        SQUAD_MENU->field_10A9 = 0;
-        {
-            SquadMenu *current = SQUAD_MENU;
-            SquadMenu *next;
-            current->field_9A = 0;
-            next = SQUAD_MENU;
-            current->field_10C4 = 0;
-            current->field_10C6 = 0;
-            next->field_97 = 1;
-        }
-        army_org_set_direction_cursor(0, 0, 0);
-        army_org_clear_member_flags(0x80, 0);
-        /* An empty squad can change both order tables and both lists. */
-        army_org_compact_squad_order();
-        army_org_compact_legion_order();
-        army_org_build_legion_list();
-        army_org_build_independent_squad_list();
-        SQUAD_MENU->field_A0 &= 0x7F;
-return_to_list:
-        SQUAD_MENU->phase = 2;
-        return;
-check_list_mode:
-        /* After removal, stay on the grid. Replacement goes through phase 14 to the member list. */
-        if (SQUAD_MENU->field_182 != 0) {
+        if (army_org_count_occupied_formation_slots(SQUAD_MENU->squad) == 0) {
+            window = army_org_find_window(0);
+            army_org_get_selection_panel_bounds(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
+            army_org_close_window_by_id(2);
+            army_org_transition_window_callback(window, army_org_draw_selection_summary, (s32) bounds[0], (s32) bounds[1], (s32) bounds[2], (s32) bounds[3]);
             SQUAD_MENU->field_9A = 0;
-            goto advance_phase;
+            army_org_clear_squad_member_flag_04(SQUAD_MENU->squad);
+            /* The repeated store preserves KMC scheduling. */
+            SQUAD_MENU->field_10A9 = 0;
+            SQUAD_MENU->field_10A9 = 0;
+            {
+                SquadMenu *current = SQUAD_MENU;
+                SquadMenu *next;
+                current->field_9A = 0;
+                next = SQUAD_MENU;
+                current->field_10C4 = 0;
+                current->field_10C6 = 0;
+                next->field_97 = 1;
+            }
+            army_org_set_direction_cursor(0, 0, 0);
+            army_org_clear_member_flags(0x80, 0);
+            /* An empty squad can change both order tables and both lists. */
+            army_org_compact_squad_order();
+            army_org_compact_legion_order();
+            army_org_build_legion_list();
+            army_org_build_independent_squad_list();
+            SQUAD_MENU->field_A0 &= 0x7F;
+            SQUAD_MENU->phase = 2;
+            return;
         }
-        SQUAD_MENU->phase = 0xA;
-        return;
-advance_phase:
+        /* After removal, stay on the grid. Replacement goes through phase 14 to the member list. */
+        if (SQUAD_MENU->field_182 == 0) {
+            SQUAD_MENU->phase = 0xA;
+            return;
+        }
+        SQUAD_MENU->field_9A = 0;
         SQUAD_MENU->phase++;
         return;
 
@@ -1407,98 +1359,80 @@ advance_phase:
         }
         army_org_set_direction_cursor(0, 0, 0);
         SQUAD_MENU->field_A2 = 1;
-refresh_windows:
         army_org_show_member_comparison_panels();
-advance_with_transition:
         SQUAD_MENU->phase++;
-        transition = 10;
-        army_org_push_menu_state(transition, 0, 0);
+        army_org_push_menu_state(10, 0, 0);
         return;
 
     case 16:
         if (D_800E8100 & 0x1000) {
-            goto open_slot_panel;
+            func_000c4a40(g_army_org_workspace + 0x610, 0xA);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
             SQUAD_MENU->phase = 0xE;
             return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_swap_cursor;
-        }
-        /* Read the source from the selected squad. Save its cell separately from its member ID. */
-        swap_member = ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad].members[SQUAD_MENU->formation_slot];
-        SQUAD_MENU->member = (s16) swap_member;
-        swap_result = army_org_check_member_selection(swap_member, 0x80U, 0U);
-        if (swap_result != -1) {
-            if (swap_result == 8) {
-                goto reject_selection;
+        if (D_800E8100 & 0x8000) {
+            /* Read the source from the selected squad. Save its cell separately from its member ID. */
+            swap_member = ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad].members[SQUAD_MENU->formation_slot];
+            SQUAD_MENU->member = (s16) swap_member;
+            swap_result = army_org_check_member_selection(swap_member, 0x80U, 0U);
+            if (swap_result != -1) {
+                if (swap_result == 8) {
+                    army_org_play_sound_effect(7);
+                }
+                return;
+            }
+            army_org_play_sound_effect(6);
+            {
+                SquadMenu *current = SQUAD_MENU;
+                SquadMenu *next;
+                u16 slot;
+                current->field_9A = 1;
+                slot = current->formation_slot;
+                next = SQUAD_MENU;
+                current->swap_slot = slot;
+                next->phase++;
             }
             return;
         }
-        army_org_play_sound_effect(6);
-        {
-            SquadMenu *current = SQUAD_MENU;
-            SquadMenu *next;
-            u16 slot;
-            current->field_9A = 1;
-            slot = current->formation_slot;
-            next = SQUAD_MENU;
-            current->swap_slot = slot;
-            next->phase++;
-        }
+        army_org_move_formation_cursor(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         return;
 
     case 17:
-        if (!(D_800E8100 & 0x1000)) {
-            goto check_swap_cancel;
+        if (D_800E8100 & 0x1000) {
+            func_000c4a40(g_army_org_workspace + 0x610, 0xA);
+            army_org_push_menu_state(0xD, 1, 0U);
+            return;
         }
-open_slot_panel:
-        func_000c4a40(g_army_org_workspace + 0x610, 0xA);
-        goto start_panel_transition;
-open_panel:
-        func_000c4a40(panel, panel_mode);
-start_panel_transition:
-        action = 0xD;
-        action_mode = 1;
-apply_transition:
-        army_org_push_menu_state(action, action_mode, 0U);
-        return;
-check_swap_cancel:
         if (D_800E8100 & 0x4000) {
             army_org_play_sound_effect(1);
-            goto end_swap;
+            SQUAD_MENU->field_9A = 0;
+            SQUAD_MENU->phase--;
+            return;
         }
-        if (!(D_800E8100 & 0x8000)) {
-            goto move_swap_cursor;
+        if (D_800E8100 & 0x8000) {
+            /* Only a confirmed, valid destination reaches the write. Back returns to source selection. */
+            if (!army_org_check_formation_action(&swap_message)) {
+                if (swap_message == 0) {
+                    army_org_play_sound_effect(7);
+                    return;
+                }
+                army_org_show_message(swap_message | 0x40000);
+                return;
+            }
+            army_org_play_sound_effect(0);
+            /* Swap in the player row first, then copy the result to the preview. */
+            army_org_swap_squad_formation_slots((s32) SQUAD_MENU->squad, (s32) SQUAD_MENU->swap_slot, (s32) SQUAD_MENU->formation_slot);
+            bcopy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
+                   &ARMY_ORG_WORKSPACE->squads[ARMY_ORG_PLAYER_SQUAD_LIMIT], sizeof(ArmyOrgSquad));
+            SQUAD_MENU->field_9A = 0;
+            SQUAD_MENU->phase--;
+            return;
         }
-        /* Only a confirmed, valid destination reaches the write. Back returns to source selection. */
-        if (army_org_check_formation_action(&swap_message)) {
-            goto swap_members;
-        }
-        message = swap_message;
-test_message:
-        if (message != 0) {
-            goto show_message;
-        }
-reject_selection:
-        army_org_play_sound_effect(7);
-        return;
-show_message:
-        army_org_show_message(message | 0x40000);
-        return;
-swap_members:
-        army_org_play_sound_effect(0);
-        /* Swap in the player row first, then copy the result to the preview. */
-        army_org_swap_squad_formation_slots((s32) SQUAD_MENU->squad, (s32) SQUAD_MENU->swap_slot, (s32) SQUAD_MENU->formation_slot);
-        memcpy(&ARMY_ORG_WORKSPACE->squads[SQUAD_MENU->squad],
-               &ARMY_ORG_WORKSPACE->squads[ARMY_ORG_PLAYER_SQUAD_LIMIT], sizeof(ArmyOrgSquad));
-end_swap:
-        SQUAD_MENU->field_9A = 0;
-        SQUAD_MENU->phase--;
-        return;
-move_swap_cursor:
         army_org_move_formation_cursor(ARMY_ORG_PLAYER_SQUAD_LIMIT);
         return;
 

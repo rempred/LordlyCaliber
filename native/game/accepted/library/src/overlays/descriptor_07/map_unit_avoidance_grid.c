@@ -24,13 +24,17 @@ typedef struct MovementAux {
 /* Two adjacent signed dimension words; no grid capacity is inferred. */
 extern s32 D_801F0DA8[2];
 extern f32 D_801F3A38;
-static const char D_801EE710[32] = "MemError on SetDeadEnd()\n";
 
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *object);
 extern f32 func_0002CB80(f32 first, f32 second);
 /* Only the two passed arguments are used here; the return is ignored. */
-extern void func_801D0880(u8 *buffer, s32 index);
+
+static const char D_801EE710[32] = "MemError on SetDeadEnd()\n";
+
+const double D_801EE730 = 6.283185307179586;
+const double D_801EE738 = 1.0;
+const u8 D_801EE740[32] = "MEM Error. (UnitUpdateORG)\n";
 
 /* === Cells around one unit === */
 
@@ -38,7 +42,7 @@ extern void func_801D0880(u8 *buffer, s32 index);
  * Mark up to 37 bytes in grid around the linear cell index. Clip rows and columns
  * independently at the edges. Overlapping masks still store one.
  */
-static void func_00124FC0(u8 *grid, s32 cell)
+void func_00124FC0(u8 *grid, s32 cell)
 {
     s32 column = cell % 64;
     s32 row = cell / 64;
@@ -196,7 +200,7 @@ s32 func_00125298(RuntimeUnit *unit)
                      * Mark the other unit's cell and its neighbors. The path search
                      * checks this mask before assigning the goal its special base cost.
                      */
-                    func_801D0880(MOVEMENT_AUX(current)->grid, other->map_cell);
+                    func_00124FC0(MOVEMENT_AUX(current)->grid, other->map_cell);
                 }
             }
         }

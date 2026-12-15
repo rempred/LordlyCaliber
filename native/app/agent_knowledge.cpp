@@ -71,8 +71,9 @@ QStringList expand(const QStringList &terms) {
 }
 struct Hit {
     int score = 0;
-    int direct = 0;
     QJsonObject value;
+    int lineNumber = 0;
+    QString line;
 };
 QString sourceLayer(const QJsonObject &row) {
     if (row.contains("layer"))
@@ -308,7 +309,7 @@ QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &request) {
         } else {
             const auto originalText = text;
             text = text.toLower();
-            const bool exact = text.contains(query.toLower());
+            const bool exact = text.contains(queryLower);
             if (!exact &&
                 std::none_of(terms.begin(), terms.end(), [&](const auto &t) { return text.contains(t); }) &&
                 std::none_of(expansions.begin(), expansions.end(), [&](const auto &t) { return text.contains(t); }))
@@ -332,7 +333,6 @@ QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &request) {
             for (const auto &term : expansions)
                 if (words.contains(term))
                     expanded.append(term);
-            hit.direct = direct.size();
             if (!exact && direct.isEmpty() && expanded.isEmpty())
                 return;
             hit.score = (exact || identifierPhrase ? 100 : 0) + direct.size() * 15 + std::min(expanded.size(), qsizetype(4)) * 3;
@@ -477,56 +477,61 @@ QJsonObject searchAgentKnowledge(const QDir &root, const QJsonObject &request) {
                 continue;
             const auto &path = doc.path;
             const auto &rowKind = doc.rowKind;
-            const bool reference = doc.reference;
-            const auto lines = doc.content.split('\n');
-            for (int i = 0; i < lines.size(); ++i) {
-                const auto line = lines[i].trimmed();
+            int lineNumber = 0;
+            for (const auto part : QStringView(doc.content).tokenize(u'\n')) {
+                ++lineNumber;
+                const auto line = part.trimmed().toString();
                 if (line.isEmpty() || !hasAnyNeedle(line.toLower()))
                     continue;
-                // Score before constructing evidence and navigation for every source line.
                 const auto before = hits.size();
                 QJsonObject candidate{{"kind", rowKind}, {"path", path}};
                 if (doc.isJson && line.size() > 2000)
                     candidate["textScope"] = "long data line";
                 add(candidate, line);
-                if (hits.size() == before)
-                    continue;
-                auto at = line.indexOf(query, 0, Qt::CaseInsensitive);
-                if (at < 0)
-                    for (const auto &word : terms + expansions) {
-                        at = line.indexOf(word, 0, Qt::CaseInsensitive);
-                        if (at >= 0)
-                            break;
-                    }
-                const auto excerptStart = std::max(qsizetype(0), at - 120);
-                QJsonObject row{{"kind", rowKind}, {"path", path}, {"line", i + 1},
-                                {"text", line.mid(excerptStart, 500)},
-                                {"excerptCharacterStart", excerptStart}, {"textTruncated", line.size() > 500},
-                                {"status", reference ? "documented lead; verify against source and runtime"
-                                                      : "shipped source text; inspect surrounding control flow"},
-                                {"evidence", evidence(path, reference ? "documentation" : "source", i + 1)},
-                                {"next", QJsonArray{QJsonObject{{"op", "read"}, {"path", path},
-                                                               {"line", std::max(1, i - 4)}, {"count", 30}}}}};
-                if (path.startsWith("game/")) {
-                    const auto fileSymbol = QFileInfo(path).completeBaseName();
-                    if (fileSymbol.startsWith("func_")) {
-                        row["symbols"] = QJsonArray{fileSymbol};
-                        auto navigation = row["next"].toArray();
-                        navigation.append(QJsonObject{{"op", "symbol"}, {"name", fileSymbol}});
-                        row["next"] = navigation;
-                    }
+                if (hits.size() != before) {
+                    hits.last().line = line;
+                    hits.last().lineNumber = lineNumber;
                 }
-                const auto match = hits.last().value;
-                for (auto it = match.begin(); it != match.end(); ++it)
-                    row[it.key()] = it.value();
-                hits.last().value = row;
             }
         }
     }
     std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.score > b.score; });
     QJsonArray result;
     for (qint64 i = start; i < hits.size() && i < start + limit; ++i) {
-        auto row = hits[int(i)].value;
+        const auto &hit = hits.at(i);
+        auto row = hit.value;
+        // A common term can match thousands of lines. Only the requested page
+        // needs excerpts, source evidence and navigation commands.
+        if (hit.lineNumber) {
+            const auto &line = hit.line;
+            const auto path = row["path"].toString();
+            const bool reference = row["kind"] == "reference";
+            auto at = line.indexOf(query, 0, Qt::CaseInsensitive);
+            if (at < 0)
+                for (const auto &word : terms + expansions) {
+                    at = line.indexOf(word, 0, Qt::CaseInsensitive);
+                    if (at >= 0)
+                        break;
+                }
+            const auto excerptStart = std::max(qsizetype(0), at - 120);
+            row["line"] = hit.lineNumber;
+            row["text"] = line.mid(excerptStart, 500);
+            row["excerptCharacterStart"] = excerptStart;
+            row["textTruncated"] = line.size() > 500;
+            row["status"] = reference ? "documented lead; verify against source and runtime"
+                                      : "shipped source text; inspect surrounding control flow";
+            row["evidence"] = evidence(path, reference ? "documentation" : "source", hit.lineNumber);
+            QJsonArray navigation{QJsonObject{{"op", "read"}, {"path", path},
+                                              {"line", std::max(1, hit.lineNumber - 5)}, {"count", 30}}};
+            if (path.startsWith("game/")) {
+                const auto fileSymbol = QFileInfo(path).completeBaseName();
+                if (fileSymbol.startsWith("func_")) {
+                    row["symbols"] = QJsonArray{fileSymbol};
+                    navigation.append(QJsonObject{{"op", "symbol"}, {"name", fileSymbol}});
+                }
+            }
+            row["next"] = navigation;
+        }
         if (row["kind"] == "alias")
             row["ownerCandidates"] = ownersAt(*corpus->ownership, row["ramAddress"].toInteger());
         result.append(row);

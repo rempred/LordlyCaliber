@@ -2,7 +2,7 @@
         ArmyOrgSelection *selection = ROSTER_CURSOR(g_army_org_workspace);
         for (index = 0; index < 2; ++index) {
             ArmyOrgSelectionCursor *cursor = &selection->lists[index];
-            memset_00023780(cursor, sizeof(*cursor));
+            bzero(cursor, sizeof(*cursor));
             cursor->duration = ARMY_ORG_EMPTY_SLOT;
         }
         controller->list = selection->lists[0].page = selection->lists[0].field_04 = 2;

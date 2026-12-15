@@ -20,8 +20,10 @@
 #include "game/battle_clash.h"
 #include "game/boot_archive_record.h"
 #include "game/boot_mode_message_fields.h"
+#include "game/character_record.h"
 #include "game/combat_draw_commands.h"
 #include "game/descriptor_15_animation.h"
+#include "game/descriptor_15_animation_calls.h"
 #include "game/descriptor_15_image.h"
 #include "game/descriptor_15_image_scene.h"
 #include "game/descriptor_15_image_slots.h"
@@ -36,25 +38,7 @@
 #include "game/sound_channel_services.h"
 #include "game/sound_channel_table.h"
 
-/*
- * CurveInput views the animation block as channel pointers, records of five halfwords
- * each and default values. SkelCE exposes the record and link tables for slot setup.
- */
-typedef struct {
-    u32 field00, count;
-    Curve ***curves;
-    u16 (*records)[5];
-    void *field_10;
-    u32 *field_14;
-    float **values;
-} CurveInput;
-
 typedef float f32;
-
-typedef struct {
-    f32 m[4][4];
-    s32 pad;
-} MtxCE;
 
 typedef Descriptor10ResourceHeader Header;
 
@@ -91,8 +75,6 @@ typedef struct {
 } Cfg1CE;
 
 extern ResourceArchiveTemplate D_801B99A0;
-extern s32 D_801B8090;
-extern s32 D_801B8094;
 extern s32 g_resource_state_word;
 extern void *D_801B8080[2];
 extern u8 *D_801B8088[2];
@@ -105,16 +87,12 @@ extern u8 g_resource_state_byte_2;
 extern void *D_800A8204[3];
 extern void *D_800C4BB8;
 extern void *D_800E8210;
-extern u8 D_80186380[];
+extern const CombatDrawCommand D_80186380[];
 extern u8 D_801BA710[];
 extern u8 D_80243DB0[];
-extern u8 D_801B80B0[];
-extern const double D_801B99B0;
-extern const double D_801B99B8;
+const double D_801B99B0 = 1.0;
+const double D_801B99B8 = 3.0;
 extern Ent1CE *D_801BA6F8;
-extern u8 D_801B8098[];
-extern s32 D_801B80C4[3];
-extern s16 D_801B80D0[4];
 /* Menu fade, six update animation counter, image index and alternating sound index. */
 extern s32 D_801BA530;
 s32 D_801BA534;
@@ -129,14 +107,11 @@ extern s32 D_801BA6EC;
 extern s32 D_801BA6F0;
 extern u16 D_800E8700;
 extern u16 D_800E8100;
-extern SoundChannel g_func_0015DF10_match;
+extern SoundChannel D_800EB240;
 extern SoundChannel g_bgm_sound_channel;
 extern s32 D_800E9C0A;
-extern SoundChannel *D_801B80D8[];
 extern s32 D_80186FF0;
 extern u8 g_item_inventory[];
-extern u8 D_80193BC0_copy[];
-extern u8 D_80195560_copy[];
 extern u8 g_equipment_inventory[];
 extern u8 g_character_roster_order[];
 extern u8 D_80197168[];
@@ -146,50 +121,182 @@ extern Cfg1CE D_800E9C08;
 extern Cfg1CE D_800ABD80;
 extern u16 D_800C4B28;
 extern u16 D_800E9BE4;
-extern s32 D_801B80E0[];
 extern u8 D_800E82C4;
 extern u8 D_800E9C11;
 extern u8 D_801BA533;
-extern u8 D_801B8128[];
-extern u8 D_801B812C[];
-extern u8 D_801B8130[];
-extern u8 D_801B8198[];
-extern u8 D_801B8110[];
 
-void *func_00001330(u32 size);
-void *func_000016C4(void *allocation);
-u32 D_8009DAF4(u32 id);
-void *D_8009DBB8(void *destination, u32 handle);
+typedef struct { s16 x, z; } PanelPosition;
+extern SoundChannel D_800EB290;
+
+/* Resource arena selection, menu slots, and the two sound channels. */
+static s32 D_801B8090 = 1;
+static s32 D_801B8094 = 0;
+static u8 D_801B8098[] = {
+    0x01, 0x03, 0x03, 0x02, 0x02, 0x02, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x04, 0x03, 0x03, 0x02,
+    0x03, 0x03, 0x03, 0x03, 0x03, 0x04, 0x00, 0x00,
+};
+static s16 D_801B80B0[] = { 1280, 960, 511, 0, 1280, 960, 511, 0 };
+Descriptor15SceneSlot *D_801B80C0 = 0;
+static s32 D_801B80C4[] = { 0, 1, 15 };
+static s16 D_801B80D0[] = { 0, 24, 80, 126 };
+static SoundChannel *D_801B80D8[] = { &D_800EB240, &D_800EB290 };
+static s32 D_801B80E0[] = {
+    114, 114, -114, -60, -78, 120, 30, 30,
+    48, -12, 60, -204,
+};
+static CombatDrawCommand D_801B8110[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xFC11FE23, 0xFFFFF3F9 },
+    { 0xDF000000, 0x00000000 },
+};
+static u8 D_801B8128[] = { 0x00, 0x18, 0x30, 0x68 };
+static u8 D_801B812C[] = { 0x00, 0x18, 0x30, 0x68 };
+static CombatDrawCommand D_801B8130[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xE3001001, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xE2001E01, 0x00000000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xFCFFFFFF, 0xFFFCF279 },
+    { 0xE200001C, 0x00504240 },
+    { 0xD7000002, 0x80008000 },
+    { 0xDF000000, 0x00000000 },
+};
+static s16 D_801B8198[] = {
+    640, 480, 511, 4, 640, 480, 511, 4,
+    0, 0, 0, 0,
+};
+
+/* Animation pool and camera coordinates used by the scene tasks. */
+u8 *D_801B81B0 = 0;
+float D_801B81B4 = 53.0f;
+float D_801B81B8 = 33.0f;
+float D_801B81BC = 53.0f;
+float D_801B81C0 = 0.0f;
+float D_801B81C4 = 0.0f;
+float D_801B81C8 = 0.0f;
+float D_801B81CC = 0.0f;
+float D_801B81D0 = 0.0f;
+float D_801B81D4 = 0.0f;
+PanelPosition D_801B81D8[] = { { -45, 0 }, { 0, -45 }, { 0, 45 }, { 45, 0 } };
+PanelPosition D_801B81E8[] = {
+    { 0, -18 }, { 0, 0 }, { 0, 18 }, { -18, 0 },
+    { 0, 0 }, { 18, 0 }, { -18, 0 }, { 0, 0 },
+    { 18, 0 }, { 0, -18 }, { 0, 0 }, { 0, 18 },
+};
+CombatDrawCommand D_801B8218[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200404 },
+    { 0xE200001C, 0x00504240 },
+    { 0xFCFFFFFF, 0xFFFE773B },
+    { 0xE3000C00, 0x00080000 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B8268[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200004 },
+    { 0xE200001C, 0x00504240 },
+    { 0xFC343268, 0x5566FF7F },
+    { 0xE3000C00, 0x00080000 },
+};
+s32 D_801B82B0[] = {
+    0xE3000F00, 0x00010000,
+    0xE3001201, 0x00003000,
+    0xE3001402, 0x00000C00,
+    0xE3000D01, 0x00000000,
+    0xE3001001, 0x00000000,
+    0xE2001E01, 0x00000000,
+    0xDF000000, 0x00000000,
+};
+static s32 s_values_801B82E8[] = { 1, 1, 1, 3, 3, 2, 2, 0 };
+CombatDrawCommand D_801B8308[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xD7000002, 0x80008000 },
+    { 0xE3000D01, 0x00000000 },
+    { 0xE3001801, 0x000000C0 },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3000F00, 0x00000000 },
+    { 0xE2001E01, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+CombatDrawCommand D_801B8358[] = {
+    { 0xFCFFFFFF, 0xFFFD7238 },
+    { 0xDF000000, 0x00000000 },
+};
+u8 D_801B8368[] = { 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01 };
+u8 D_801B8370[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+u8 D_801B8378[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 };
+u8 D_801B8380[] = { 0x00, 0x00, 0x00, 0x49, 0x00, 0x00, 0x00, 0x49 };
+CombatDrawCommand D_801B8388[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFC119623, 0xFF2FFBFD },
+    { 0xE200001C, 0x00504240 },
+    { 0xE2001E01, 0x00000000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xE3001001, 0x00008000 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_801B83E0[] = {
+    1, 2, 3, 4, 2, 4, 3, 1,
+    3, 3, 2, 3, 3,
+};
+
+extern SoundChannel D_800EB100, D_800EB150, D_800EB1A0, D_800EB1F0;
+SoundChannel *D_801B8414[] = {
+    &g_bgm_sound_channel, &D_800EB100, &D_800EB150,
+    &D_800EB1A0, &D_800EB1F0, &D_800EB240,
+    &D_800EB290,
+};
+
+u32 resource_read_header_size(u32 id);
+void *resource_dma_read(void *destination, u32 handle);
 u32 func_0000ABE0(const u8 *p);
-u32 func_0000A510(u8 *dst, const u8 *src);
+u32 boot_lzss_decompress(u8 *dst, const u8 *src);
 u8 func_00042c30(void);
 void func_00019e10(void);
 void boot_mode_message_select(s32 a);
 void func_00019fc0(void);
 void func_00025a10(u32 f);
-void D_8016CD50(signed char a);
-u8 D_8016CD30(void);
-u32 osVirtualToPhysical(void *p);
+void func_00042c50(signed char a);
+u32 os_virtual_to_physical(void *p);
 void boot_resource_global_handle_release(void);
-void D_801792BC(void);
-void D_8017BF10(void);
+void func_0004f1bc(void);
+void func_00051e10(void);
 void func_00003798(void);
-void D_80179058(void);
+void func_0004ef58(void);
 void func_00001314(void);
-void D_8009DAEC(void);
-void D_80179060(void);
-void D_8017BDC0(void);
+void func_0002DEEC(void);
+void func_0004ef60(void);
+void func_00051cc0(void);
 void boot_resource_global_handle_slot_record_prepare(void);
 void func_00022e90(float matrix[4][4], float x, float y, float z);
 void guMtxCatF(float a[4][4], float b[4][4], float out[4][4]);
 void bzero(void *destination, s32 bytes);
 void *boot_resource_probe_dispatch_result_build(s32 id);
-void D_800EA7E4(SoundChannel *, int);
-void D_800EA8CC(s32 v);
-void D_8016C900(void);
-void D_80184D70(void);
+void func_0003fd74(SoundChannel *, int);
+void func_0003FE5C(s32 v);
+void calendar_init_default_state(void);
+void func_0005ac70(void);
 s32 story_event_read_masked_rom_word(s32 mask);
-s32 D_80170794(s32 flag);
 
 /* === Image sizing and texture loads === */
 
@@ -238,21 +345,27 @@ u32 campaign_image_pixel_bytes(s32 siz, u32 w, s32 h) {
 }
 
 /* Same code as func_001FD56C apart from placement-relative jumps. */
-#define FIELD COMBAT_DRAW_FIELD
 #define PAIR COMBAT_DRAW_PAIR
-#define LOAD_FLAGS (FIELD(7, 24, 3) | FIELD(cmt, 18, 2) | FIELD(maskt, 14, 4) | \
-                    FIELD(shiftt, 10, 4) | FIELD(cms, 8, 2) | FIELD(masks, 4, 4) | FIELD(shifts, 0, 4))
-#define RENDER_FLAGS (FIELD(tile, 24, 3) | FIELD(palette, 20, 4) | FIELD(cmt, 18, 2) | FIELD(maskt, 14, 4) | \
-                    FIELD(shiftt, 10, 4) | FIELD(cms, 8, 2) | FIELD(masks, 4, 4) | FIELD(shifts, 0, 4))
-#define COORD(x, y, shift, prefix) ((prefix) | FIELD((u32)(x) << (shift), 12, 12) | FIELD((u32)(y) << 2, 0, 12))
+#define LOAD_FLAGS \
+    (COMBAT_DRAW_FIELD(7, 24, 3) | COMBAT_DRAW_FIELD(cmt, 18, 2) | \
+     COMBAT_DRAW_FIELD(maskt, 14, 4) | COMBAT_DRAW_FIELD(shiftt, 10, 4) | \
+     COMBAT_DRAW_FIELD(cms, 8, 2) | COMBAT_DRAW_FIELD(masks, 4, 4) | \
+     COMBAT_DRAW_FIELD(shifts, 0, 4))
+#define RENDER_FLAGS \
+    (COMBAT_DRAW_FIELD(tile, 24, 3) | COMBAT_DRAW_FIELD(palette, 20, 4) | \
+     COMBAT_DRAW_FIELD(cmt, 18, 2) | COMBAT_DRAW_FIELD(maskt, 14, 4) | \
+     COMBAT_DRAW_FIELD(shiftt, 10, 4) | COMBAT_DRAW_FIELD(cms, 8, 2) | \
+     COMBAT_DRAW_FIELD(masks, 4, 4) | COMBAT_DRAW_FIELD(shifts, 0, 4))
+#define COORD(x, y, shift, prefix) \
+    ((prefix) | COMBAT_DRAW_FIELD((u32)(x) << (shift), 12, 12) | COMBAT_DRAW_FIELD((u32)(y) << 2, 0, 12))
 #define TEXTURE(imageWord, loadWord, renderWord, imageWidth, line, xshift) { \
     PAIR((imageWord) | (((imageWidth) - 1) & 0xFFF), (u32)image); \
-    PAIR((loadWord) | (((line) & 0x1FF) << 9) | FIELD(textureMemory, 0, 9), LOAD_FLAGS); \
+    PAIR((loadWord) | (((line) & 0x1FF) << 9) | COMBAT_DRAW_FIELD(textureMemory, 0, 9), LOAD_FLAGS); \
     PAIR(0xE6000000, 0); \
     PAIR(COORD(x0, y0, xshift, 0xF4000000), COORD(x1, y1, xshift, 0x07000000)); \
     PAIR(0xE7000000, 0); \
-    PAIR((renderWord) | (((line) & 0x1FF) << 9) | FIELD(textureMemory, 0, 9), RENDER_FLAGS); \
-    PAIR(COORD(x0, y0, 2, 0xF2000000), COORD(x1, y1, 2, FIELD(tile, 24, 3))); \
+    PAIR((renderWord) | (((line) & 0x1FF) << 9) | COMBAT_DRAW_FIELD(textureMemory, 0, 9), RENDER_FLAGS); \
+    PAIR(COORD(x0, y0, 2, 0xF2000000), COORD(x1, y1, 2, COMBAT_DRAW_FIELD(tile, 24, 3))); \
 }
 
 /* Load and configure a tile for the supported image type and size pairs. */
@@ -331,10 +444,10 @@ void campaign_load_texture_tile(void *image, u32 textureMemory, u32 tile,
  * temporary input after either decoding path.
  */
 void *campaign_load_resource(s32 id) {
-    s32 size = D_8009DAF4(id);
-    u8 *raw = func_00001330(size);
+    s32 size = resource_read_header_size(id);
+    u8 *raw = resource_alloc(size);
     void *out;
-    D_8009DBB8(raw, id);
+    resource_dma_read(raw, id);
     /*
      * The three bytes at offset 2 select the archive path. The other path gets its
      * allocation size from the input before decoding.
@@ -347,10 +460,10 @@ void *campaign_load_resource(s32 id) {
         boot_resource_archive_load_many(&arc, &req, 1);
         out = req.buffer;
     } else {
-        out = func_00001330(func_0000ABE0(raw));
-        func_0000A510(out, raw);
+        out = resource_alloc(func_0000ABE0(raw));
+        boot_lzss_decompress(out, raw);
     }
-    func_000016C4(raw);
+    resource_free(raw);
     return out;
 }
 
@@ -359,22 +472,22 @@ void *campaign_load_resource(s32 id) {
  * report the decoded length on either path.
  */
 void *campaign_load_indexed_resource_with_size(s32 id, s32 k, s32 *outSize) {
-    s32 *index = func_00001330(D_8009DAF4(id));
+    s32 *index = resource_alloc(resource_read_header_size(id));
     s32 size;
     u8 *raw;
     void *out;
     raw = (u8 *)index;
-    D_8009DBB8(raw, id);
+    resource_dma_read(raw, id);
     {
         /*
          * k is a zero based word index. The directory is freed before reading the
          * selected resource.
          */
         s32 e = index[k];
-        func_000016C4(raw);
-        size = D_8009DAF4(e);
-        raw = func_00001330(size);
-        D_8009DBB8(raw, e);
+        resource_free(raw);
+        size = resource_read_header_size(e);
+        raw = resource_alloc(size);
+        resource_dma_read(raw, e);
     }
     if (raw[2] == '-' && raw[3] == 'l' && raw[4] == 'h') {
         ResourceArchiveInput arc = D_801B99A0.input;
@@ -386,13 +499,13 @@ void *campaign_load_indexed_resource_with_size(s32 id, s32 k, s32 *outSize) {
         size = req.size;
     } else {
         size = func_0000ABE0(raw);
-        out = func_00001330(size);
-        func_0000A510(out, raw);
+        out = resource_alloc(size);
+        boot_lzss_decompress(out, raw);
     }
     if (outSize != 0) {
         *outSize = size;
     }
-    func_000016C4(raw);
+    resource_free(raw);
     return out;
 }
 
@@ -403,18 +516,18 @@ static inline void ArcInit1CE(ResourceArchiveTemplate *a) {
 
 /* Return the decoded resource at directory index k without reporting its length. */
 void *campaign_load_indexed_resource(s32 id, s32 k) {
-    s32 *index = func_00001330(D_8009DAF4(id));
+    s32 *index = resource_alloc(resource_read_header_size(id));
     s32 size;
     u8 *raw;
     void *out;
     raw = (u8 *)index;
-    D_8009DBB8(raw, id);
+    resource_dma_read(raw, id);
     {
         s32 e = index[k];
-        func_000016C4(raw);
-        size = D_8009DAF4(e);
-        raw = func_00001330(size);
-        D_8009DBB8(raw, e);
+        resource_free(raw);
+        size = resource_read_header_size(e);
+        raw = resource_alloc(size);
+        resource_dma_read(raw, e);
     }
     if (raw[2] == '-' && raw[3] == 'l' && raw[4] == 'h') {
         ResourceArchiveTemplate arc;
@@ -426,10 +539,10 @@ void *campaign_load_indexed_resource(s32 id, s32 k) {
         boot_resource_archive_load_many(&arc.input, &req.request, 1);
         out = req.request.buffer;
     } else {
-        out = func_00001330(func_0000ABE0(raw));
-        func_0000A510(out, raw);
+        out = resource_alloc(func_0000ABE0(raw));
+        boot_lzss_decompress(out, raw);
     }
-    func_000016C4(raw);
+    resource_free(raw);
     return out;
 }
 
@@ -538,8 +651,8 @@ void campaign_init_double_framebuffers(void) {
     u8 *r1;
     u32 mask;
     /* Allow up to 63 bytes of padding before each 0x96000 byte buffer. */
-    raw[0] = func_00001330(0x9603F);
-    r1 = D_801B8088[1] = func_00001330(0x9603F);
+    raw[0] = resource_alloc(0x9603F);
+    r1 = D_801B8088[1] = resource_alloc(0x9603F);
     r0 = raw[0];
     mask = ~0x3F;
     fb = D_801B8080;
@@ -553,7 +666,7 @@ void campaign_init_double_framebuffers(void) {
     func_00019eb0(fb, 2);
     func_00025a10(0x9A);
     D_800E7A0C = 0;
-    D_8016CD50(1);
+    func_00042c50(1);
     D_801B8090 = 1;
 }
 
@@ -580,8 +693,8 @@ void campaign_init_double_framebuffers_with_aux_buffer(void) {
     u8 *r0;
     u8 *r1;
     u32 mask;
-    store_raw_slot(D_801B8088, func_00001330(0x9603F));
-    r1 = D_801B808C = func_00001330(0x9603F);
+    store_raw_slot(D_801B8088, resource_alloc(0x9603F));
+    r1 = D_801B808C = resource_alloc(0x9603F);
     r0 = load_raw_slot(D_801B8088);
     mask = ~0x3F;
     D_801B8084 = (void *)(((u32)r1 + 0x3F) & mask);
@@ -594,9 +707,9 @@ void campaign_init_double_framebuffers_with_aux_buffer(void) {
     func_00019eb0(D_801B8080, 2);
     func_00025a10(0x9A);
     D_800E7A0C = 0;
-    D_8016CD50(1);
+    func_00042c50(1);
     D_801B8090 = 1;
-    D_801B8094 = (s32)func_00001330(0x9603F);
+    D_801B8094 = (s32)resource_alloc(0x9603F);
 }
 
 /*
@@ -611,15 +724,15 @@ void campaign_restore_triple_framebuffers(void) {
     func_00019eb0(D_800A8204, 3);
     D_800E7A0C = 1;
     D_800C4BB8 = D_800A8204[0];
-    D_8016CD50(0);
+    func_00042c50(0);
     raw = D_801B8088;
     D_801B8090 = 1;
-    func_000016C4(raw[0]);
+    resource_free(raw[0]);
     raw[0] = 0;
-    func_000016C4(D_801B808C);
+    resource_free(D_801B808C);
     D_801B808C = 0;
     if (D_801B8094 != 0) {
-        func_000016C4((void *)D_801B8094);
+        resource_free((void *)D_801B8094);
         g_resource_state_word = 0;
         D_801B8094 = 0;
         g_resource_state_byte_2 = 0;
@@ -630,7 +743,7 @@ void campaign_restore_triple_framebuffers(void) {
 
 /* Emit the optional auxiliary fill and the gated current target fill when enabled. */
 void campaign_emit_framebuffer_clears(void) {
-    if (D_8016CD30()) {
+    if (func_00042c30()) {
         func_00025a10(0x9A);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -647,7 +760,7 @@ void campaign_emit_framebuffer_clears(void) {
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_80186380);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
         }
-        COMBAT_DRAW_PAIR(0xFF10027F, osVirtualToPhysical(D_800E8210));
+        COMBAT_DRAW_PAIR(0xFF10027F, os_virtual_to_physical(D_800E8210));
         if (D_801B8090 != 0) {
             COMBAT_DRAW_PAIR(0xF7000000, 0x10001);
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_80186380);
@@ -663,7 +776,7 @@ void campaign_emit_framebuffer_clears(void) {
 
 /* Set all three flags, align the auxiliary target on first use and emit clears. */
 void campaign_prepare_aux_buffer_and_clear(void) {
-    if (D_8016CD30()) {
+    if (func_00042c30()) {
         g_resource_state_byte_2 = 1;
         g_resource_state_byte_1 = 1;
         g_resource_state_byte_0 = 1;
@@ -677,13 +790,13 @@ void campaign_prepare_aux_buffer_and_clear(void) {
 /* Release the global handle and start the arena at D_801BA710 up to 0x80400000. */
 void campaign_reset_scene_resource_arena(void) {
     boot_resource_global_handle_release();
-    D_801792BC();
-    D_8017BF10();
+    func_0004f1bc();
+    func_00051e10();
     func_00003798();
-    D_80179058();
+    func_0004ef58();
     func_00001314();
     resource_arena_init(D_801BA710, 0x80400000U - (u32)D_801BA710);
-    D_8009DAEC();
+    func_0002DEEC();
 }
 
 /* Restore the arena at D_80243DB0 with the same end and prepare the handle slot. */
@@ -691,14 +804,14 @@ void func_001CF9C0(void) {
     func_00003798();
     func_00001314();
     resource_arena_init(D_80243DB0, 0x80400000U - (u32)D_80243DB0);
-    D_8009DAEC();
-    D_80179060();
-    D_8017BDC0();
+    func_0002DEEC();
+    func_0004ef60();
+    func_00051cc0();
     boot_resource_global_handle_slot_record_prepare();
 }
 
 /* Synchronize and submit the shared drawing state at D_801B80B0. */
-static void func_001CFA18(void)
+void func_001CFA18(void)
 {
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xDC080008, (u32)D_801B80B0);
@@ -861,7 +974,7 @@ static inline void apply_curves(float value, Curve **curves,
  * Sample each item at frame divided by 30. Start with nine stored values and scale one
  * so a missing curve group still produces a transform.
  */
-static void func_001CFE68(s32 argument, CurveInput *input, Descriptor15Transform *output)
+void func_001CFE68(s32 argument, CurveInput *input, Descriptor15Transform *output)
 {
     float values[10];
     float value = (float)argument / 30.0f;
@@ -960,7 +1073,7 @@ void campaign_alloc_animation_slots(SkelCE *s, void **out) {
     u32 i;
     for (i = 0; i < s->n; i++) {
         if (s->recs[i].h6 != 0) {
-            out[i] = func_00001330(0x24);
+            out[i] = resource_alloc(0x24);
         } else {
             out[i] = 0;
         }
@@ -1177,9 +1290,9 @@ Header *func_001D0694(Header *header, u32 index)
         if (record->flags & 2) size += alphaBytes;
         if (record->flags & 4) size += 512;
         result = resource_alloc_tree_scan(size);
-        memcpy(header, result, 8);
+        bcopy(header, result, 8);
         result->field_02 = 1;
-        memcpy(record, result + 1, size - 8);
+        bcopy(record, result + 1, size - 8);
         ((Header *)(result + 1))->field_02 = 0;
         return result;
     } else {
@@ -1190,10 +1303,10 @@ Header *func_001D0694(Header *header, u32 index)
         if (record->flags & 2) size += alphaBytes;
         if (record->flags & 4) size += 512;
         result = resource_alloc_tree_scan(size);
-        memcpy(header, result, 8);
+        bcopy(header, result, 8);
         resultRecord = result + 1;
         result->field_02 = 1;
-        memcpy(record, resultRecord, 8);
+        bcopy(record, resultRecord, 8);
         resultRecord->field_02 = 0;
         if (header->flags & 2) {
             /* The 32 bit path combines primary words by XOR. */
@@ -1217,7 +1330,7 @@ Header *func_001D0694(Header *header, u32 index)
                  * from the previous indices modulo 256.
                  */
                 if (resultRecord->flags & 8) {
-                    memcpy(deltaData, outputData, image_bytes(1, width, height));
+                    bcopy(deltaData, outputData, image_bytes(1, width, height));
                 } else {
                     u32 size = image_bytes(1, width, height);
                     if (size & 1) {
@@ -1378,7 +1491,7 @@ Header *func_001D0694(Header *header, u32 index)
                 /* Copy all 256 palette entries directly from the requested page. */
                 void *palette = campaign_get_image_page_palette((u8 *)header, index);
                 void *outputPalette = campaign_get_image_page_palette((u8 *)result, 0);
-                memcpy(palette, outputPalette, 512);
+                bcopy(palette, outputPalette, 512);
             }
         } else if (!(header->flags & 6)) {
             u16 *deltaData = (u16 *)primary_data(header, index);
@@ -1393,7 +1506,7 @@ Header *func_001D0694(Header *header, u32 index)
                  * halfword.
                  */
                 if (resultRecord->flags & 8) {
-                    memcpy(deltaData, outputData, image_bytes(2, width, height));
+                    bcopy(deltaData, outputData, image_bytes(2, width, height));
                 } else {
                     s32 count = (image_bytes(2, width, height)) >> 1;
                     while (count--) {
@@ -1487,7 +1600,7 @@ void *campaign_decode_sprite_page_and_alpha(Header *input, u32 page, u16 *table,
     secondaryDestination = (u8 *)(secondary + 1);
     if (source->flags & 4) {
         indices = primary_data(source, 0);
-        memcpy(campaign_get_image_page_alpha((u8 *)source, 0), secondaryDestination, secondaryBytes);
+        bcopy(campaign_get_image_page_alpha((u8 *)source, 0), secondaryDestination, secondaryBytes);
         for (y = 0; y < height; y++) {
             u32 remaining = width;
             u16 *destinationRow = destination;
@@ -1518,8 +1631,8 @@ void *campaign_decode_sprite_page_and_alpha(Header *input, u32 page, u16 *table,
     } else {
         primary = primary_data(source, 0);
         auxiliary = campaign_get_image_page_alpha((u8 *)source, 0);
-        memcpy(primary, destination, primaryBytes);
-        memcpy(auxiliary, secondaryDestination, secondaryBytes);
+        bcopy(primary, destination, primaryBytes);
+        bcopy(auxiliary, secondaryDestination, secondaryBytes);
     }
     resource_free(source);
     return result;
@@ -1529,7 +1642,7 @@ void *campaign_decode_sprite_page_and_alpha(Header *input, u32 page, u16 *table,
 
 /* Allocate and clear ten sprite entries of 0x5C bytes each. */
 void campaign_init_sprite_pool(void) {
-    void *p = func_00001330(0x398);
+    void *p = resource_alloc(0x398);
     D_801BA6F8 = p;
     bzero(p, 0x398);
 }
@@ -1541,16 +1654,16 @@ void func_001D143C(void) {
         for (i = 0; i < 10; i++) {
             for (j = 0; j < D_801BA6F8[i].count; j++) {
                 if (D_801BA6F8[i].parts[j] != 0) {
-                    func_000016C4(D_801BA6F8[i].parts[j]);
+                    resource_free(D_801BA6F8[i].parts[j]);
                 }
             }
-            func_000016C4(D_801BA6F8[i].p08);
-            func_000016C4(D_801BA6F8[i].p3C);
-            func_000016C4(D_801BA6F8[i].p38);
-            func_000016C4(D_801BA6F8[i].p58);
-            func_000016C4(D_801BA6F8[i].p28);
+            resource_free(D_801BA6F8[i].p08);
+            resource_free(D_801BA6F8[i].p3C);
+            resource_free(D_801BA6F8[i].p38);
+            resource_free(D_801BA6F8[i].p58);
+            resource_free(D_801BA6F8[i].p28);
         }
-        func_000016C4(D_801BA6F8);
+        resource_free(D_801BA6F8);
         D_801BA6F8 = 0;
     }
 }
@@ -1560,7 +1673,7 @@ void func_001D143C(void) {
  * filling out or zero for an index beyond the key count. The count read assumes a valid
  * ID and pose table.
  */
-static s32 func_001D1554(s32 id, s32 animation, u32 index, KeyOut1CE *out) {
+s32 func_001D1554(s32 id, s32 animation, u32 index, KeyOut1CE *out) {
     Ent1CE *entry = D_801BA6F8;
     s32 remaining = 9;
     u8 *table;
@@ -1846,7 +1959,7 @@ static void func_001D1DAC(void) {
         if (mode[1] < 0x8C) {
             mode[1] = mode[2] * 14 + 0x8C;
         }
-        D_800EA604(D_801B80D8[D_801BA53C], 6);
+        func_0003fb94(D_801B80D8[D_801BA53C], 6);
         D_801BA53C++;
         if (D_801BA53C >= 2) {
             D_801BA53C = 0;
@@ -1858,7 +1971,7 @@ static void func_001D1DAC(void) {
         if (mode[1] > mode[2] * 14 + 0x8C) {
             mode[1] = 0x8C;
         }
-        D_800EA604(D_801B80D8[D_801BA53C], 6);
+        func_0003fb94(D_801B80D8[D_801BA53C], 6);
         D_801BA53C++;
         if (D_801BA53C >= 2) {
             D_801BA53C = 0;
@@ -1878,8 +1991,8 @@ static void func_001D1DAC(void) {
              */
             opt = (u8 *)&D_800E9C0A + 7;
             *opt ^= 1;
-            D_800EA8CC(*opt == 0);
-            D_800EA604(D_801B80D8[D_801BA53C], 6);
+            func_0003FE5C(*opt == 0);
+            func_0003fb94(D_801B80D8[D_801BA53C], 6);
             D_801BA53C++;
             if (D_801BA53C >= 2) {
                 D_801BA53C = 0;
@@ -1890,8 +2003,8 @@ static void func_001D1DAC(void) {
          * Either new press in 0x9000 confirms an action. The option branch above
          * consumes that row without producing a result.
          */
-        D_800EA604(&g_func_0015DF10_match, 0);
-        D_800EA7E4(&g_bgm_sound_channel, 0x1E);
+        func_0003fb94(&D_800EB240, 0);
+        func_0003fd74(&g_bgm_sound_channel, 0x1E);
         for (i = 0; i < 3; i++) {
             if ((*flags >> i) & 1) {
                 break;
@@ -1917,8 +2030,8 @@ static void func_001D1DAC(void) {
  */
 static void func_001D207C(void) {
     u8 keep;
-    bzero(D_80193BC0_copy, 0x15E0);
-    bzero(D_80195560_copy, 0x1450);
+    bzero(g_player_character_records, 0x15E0);
+    bzero(g_scenario_character_records, 0x1450);
     /*
      * 0x4E2 covers 50 squad records of 0x19 bytes each, even though SQUAD_RECORD_COUNT
      * is 30. The legion clear covers ten 0x0B byte records.
@@ -1938,8 +2051,8 @@ static void func_001D207C(void) {
     bzero(D_80197168, 0x10);
     bzero(D_801951B0, 0x240);
     D_80186FF0 = 0;
-    D_80184D70();
-    D_8016C900();
+    func_0005ac70();
+    calendar_init_default_state();
     /*
      * Offset 9 from D_800E9C08 is the same option as offset 7 from D_800E9C0A. Save it
      * across the assignment of all nine halfwords.
@@ -2041,7 +2154,7 @@ s32 campaign_start_menu_update(void)
         break;
     case 1:
         /* Request BGM 0 once, then reduce the cover from 255 to zero over ten updates. */
-        if (!D_801BA6F0) func_800EA6B0(&g_bgm_sound_channel, 0, 10);
+        if (!D_801BA6F0) func_0003FC40(&g_bgm_sound_channel, 0, 10);
         D_801BA530 = 255 - ++D_801BA6F0 * 255 / 10;
         if (D_801BA6F0 >= 10) {
             D_801BA6F0 = 0;
@@ -2324,7 +2437,7 @@ static void func_001D30B8(s32 opacity) {
     SizeCE *t;
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     LOAD_SLOT_PALETTE(s);
-    if (D_80170794(1)) {
+    if (story_event_read_masked_rom_word(1)) {
         campaign_draw_image_region(s, 0, 11, s->w, 11, 0x80, 200);
     } else {
         campaign_draw_image_region(s, 0, 0, s->w, 11, 0x50, 200);
@@ -2333,7 +2446,7 @@ static void func_001D30B8(s32 opacity) {
     t = D_801B80C0[16].data;
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     LOAD_SLOT_PALETTE(t);
-    if (!D_80170794(1)) {
+    if (!story_event_read_masked_rom_word(1)) {
         campaign_draw_image_region(t, 0, 0, t->w, 11, 0x40, 0xD4);
     }
 }

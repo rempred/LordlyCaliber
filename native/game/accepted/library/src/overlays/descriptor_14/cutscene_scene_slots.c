@@ -11,12 +11,15 @@
  * change the last byte while a callback is running. The order of the VM
  * pass and the exit check determines which update consumes the request.
  */
+#include "common/bcopy.h"
+#include "game/cutscene_launch_buffers.h"
 #include "common/types.h"
 #include "game/boot_mode_message_fields.h"
 #include "game/boot_state_slot_callbacks.h"
 #include "game/chapter_card.h"
 #include "game/combat_draw_commands.h"
 #include "game/cutscene_panels.h"
+#include "game/dispatch_edges.h"
 #include "game/loader_scene.h"
 #include "game/ovl14_scene.h"
 #include "game/ovl14_slot_callbacks.h"
@@ -25,13 +28,6 @@
 typedef struct {
     s32 w[0x58 / 4];
 } Blk58;
-
-/* View of the shared fade bytes written by cutscene_fade_start. */
-typedef struct {
-    s16 remaining, duration;
-    u8 red, green, blue, state;
-    u8 alpha, target, start;
-} SceneFade;
 
 extern u8 cold_213b10_icache_text_start[];
 extern u8 cold_213b10_icache_data_start[];
@@ -51,21 +47,27 @@ extern u8 cold_22a280_rom_start[];
 extern u8 cold_22a280_rom_end[];
 extern u8 cold_22a280_dcache_data_start[];
 extern u8 cold_22a280_dma_text_start[];
+static s16 D_8022A7D0[2][2][4] = {
+    { { 640, 480, 511, 4 }, { 640, 480, 511, 4 } },
+    { { 1280, 960, 511, 4 }, { 1280, 960, 511, 4 } },
+};
+u8 D_8022A7F0 = 0;
+static u8 s_pad_8022A7F4[12] = { 0 };
+
 extern u8 D_8022A980;
 extern void *D_800E7A54;
 extern u8 D_800E7A32;
 extern u8 D_800E7A33;
 extern u8 D_800E91D0[];
 extern u8 D_8022A998;
-extern u8 D_8022A7D0[];
 extern u8 D_8022A99A;
-extern const u8 data_002867A0[];
 extern void *D_8018F1A4;
 extern u16 D_800C4C26;
 extern s8 D_801CFC70;
 extern u8 D_8022A981;
+extern s16 D_8022A994;
+extern s8 D_8022AC80;
 extern Blk58 D_8022A720;
-extern u8 *g_cutscene_fade_state;
 extern s16 D_800E7A36;
 extern s16 D_800E7A38;
 extern s16 D_800E7A3A;
@@ -106,17 +108,11 @@ extern u8 overlay_2ae3c0_dma_rom_end[];
 extern u8 overlay_2ae3c0_dma_text_start[];
 extern u8 overlay_2ae3c0_bss_start[];
 extern u8 overlay_2ae3c0_bss_end[];
-extern u8 resource_80225C08[];
-extern u8 resource_80225F40[];
-extern u8 resource_80226324[];
-extern u8 resource_8022643C[];
 extern u16 D_8018F1A0;
-extern u8 D_8022A7F0;
 
 void os_inval_icache(void *, s32);
 void os_inval_dcache(void *, s32);
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
-void memset_00023780(void *buffer, int bytes);
 void battle_install_overlay_callbacks(void);
 u8 cutscene_get_dispatch_state_byte(void);
 void cutscene_camera_free_transform(void);
@@ -131,7 +127,6 @@ void func_002A0680(void);
 void func_002AEFB8(void);
 void func_00019e10(void);
 void story_event_resume_and_request_scene(void);
-void bzero(void *buffer, s32 size);
 void cutscene_script_timer_tick(void);
 s32 func_00284288(void);
 void cutscene_panel_update_active(void);
@@ -139,16 +134,14 @@ void cutscene_panel_scene_update_cursor(void);
 void cutscene_panel_bounds_update(void);
 u8 func_00042c30(void);
 void func_00290D50(void);
-s32 D_8023E050(void);
-void D_8023C9EC(void);
 void cutscene_release_descriptor_12_if_active(void);
 void battle_install_default_callbacks(void);
 void func_00008A74(s16 a, s16 b, s16 c, s16 d);
 void *resource_free(void *pointer);
 void cutscene_set_scene_mode(signed char);
 s32 func_00283E14(s32);
-int func_80076F5C(unsigned short, void *, short, short, short, short, unsigned short);
-void func_8024026C(void);
+int func_0000735C(u16 flags, void *fn, s16 x, s16 y, s16 x2, s16 y2, u16 z);
+void func_002B506C(void);
 void func_00208D80(void);
 void func_00050614(void);
 
@@ -192,18 +185,18 @@ void cutscene_resume_battle_if_state_d7(void)
         func_0002de50((u32)cold_213b10_rom_start, cold_213b10_dma_text_start,
             (u32)cold_213b10_rom_end - (u32)cold_213b10_rom_start);
         if ((u8 *)cold_213b10_bss_start != cold_213b10_bss_end) {
-            memset_00023780(cold_213b10_bss_start, cold_213b10_bss_end - cold_213b10_bss_start);
+            bzero(cold_213b10_bss_start, cold_213b10_bss_end - cold_213b10_bss_start);
         }
         os_inval_icache(cold_22a280_icache_text_start, cold_22a280_icache_data_start - cold_22a280_icache_text_start);
         os_inval_dcache(cold_22a280_dcache_data_start, cold_22a280_dcache_bss_start - cold_22a280_dcache_data_start);
         func_0002de50((u32)cold_22a280_rom_start, cold_22a280_dma_text_start,
             (u32)cold_22a280_rom_end - (u32)cold_22a280_rom_start);
         if ((u8 *)cold_22a280_bss_start != cold_22a280_bss_end) {
-            memset_00023780(cold_22a280_bss_start, cold_22a280_bss_end - cold_22a280_bss_start);
+            bzero(cold_22a280_bss_start, cold_22a280_bss_end - cold_22a280_bss_start);
         }
         battle_install_overlay_callbacks();
         battle_scene_reset_actor_actions(0);
-        func_80073164(0, 16, 16, 0x200, 16, 0x800, 0x1900);
+        func_00003564(0, 16, 16, 0x200, 16, 0x800, 0x1900);
         battle_dispatch_state_selector(2);
         battle_call_callback_f0();
         story_event_reload_programs();
@@ -225,7 +218,7 @@ void cutscene_actor_scene_slot_init(int slot)
     /* Keep prior slot flags. Other scene initializers also set masks 9 and 1. */
     D_800E7A32 |= 9;
     D_800E7A33 |= 1;
-    memset_00023780(D_800E91D0, 0x5C);
+    bzero(D_800E91D0, 0x5C);
     func_0025FE4C();
     func_0029C9DC();
 }
@@ -327,12 +320,12 @@ void cutscene_panel_scene_slot_draw(s32 slot)
         CombatDrawCommand *viewport = g_display_list_cursor;
         g_display_list_cursor = viewport + 1;
         viewport->first = 0xDC080008;
-        viewport->second = (u32)data_002867A0;
+        viewport->second = (u32)D_8022A7D0[0];
     } else {
         CombatDrawCommand *viewport = g_display_list_cursor;
         g_display_list_cursor = viewport + 1;
         viewport->first = 0xDC080008;
-        viewport->second = (u32)(data_002867A0 + 0x10);
+        viewport->second = (u32)D_8022A7D0[1];
     }
 
     if (func_00042c30() == 0) {
@@ -434,7 +427,7 @@ void cutscene_chapter_card_slot_draw(s32 slot)
     /* Keep the volatile cursor advances for all four commands. */
     gTitleCardDisplayListCursor = command + 1;
     command[0].first = 0xDC080008;
-    command[0].second = (u32)data_002867A0;
+    command[0].second = (u32)D_8022A7D0[0];
     gTitleCardDisplayListCursor = command + 2;
     command[1].first = 0xE7000000;
     command[1].second = 0;
@@ -467,7 +460,7 @@ void cutscene_battle_scene_slot_init(int slot)
     D_800E7A54 = 0;
     D_800E7A32 |= 9;
     D_800E7A33 |= 1;
-    memset_00023780(D_800E91D0, 0x5C);
+    bzero(D_800E91D0, 0x5C);
     func_0025FE4C();
     func_0029C9DC();
 }
@@ -492,16 +485,16 @@ void cutscene_battle_scene_slot_update(int slot)
     func_002A6E50();
 }
 
-/* Clip when D_8023E050 returns zero and issue the draw call only with no pending request. */
+/* Clip when cutscene_scissor_update_and_emit returns zero and draw only with no pending request. */
 void cutscene_battle_scene_slot_draw(int slot) {
     COMBAT_DRAW_PAIR(0xDC080008, (u32)D_8022A7D0);
-    if (!D_8023E050()) {
+    if (!cutscene_scissor_update_and_emit()) {
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         COMBAT_DRAW_PAIR(0xED000060, 0x004FC35C);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
     }
     if (D_8022A998 == 0) {
-        D_8023C9EC();
+        cutscene_draw_battle_scene();
     }
 }
 
@@ -526,17 +519,16 @@ void cutscene_battle_scene_slot_exit(int slot)
  * Publish status 1 before calling the next overlay.
  */
 void cutscene_battle_variant_slot_init(int slot) {
-    D_800E7A44.update = D_80226190;
+    D_800E7A44.update = cutscene_battle_scene_slot_update;
     D_800E7A44.draw = cutscene_battle_scene_slot_draw;
-    D_800E7A44.exit = D_802263C4;
+    D_800E7A44.exit = cutscene_battle_variant_slot_exit;
     D_800E7A44.size = 0x5C;
     D_800E7A54 = 0;
     D_800E7A32 |= 9;
     D_800E7A33 |= 1;
     bzero(D_800E91D0, 0x5C);
     D_8022A980 = 1;
-    /* The next overlay entry shares the preceding BSS end address. */
-    ((void (*)(void))overlay_29a4c0_bss_end)();
+    cutscene_init_battle_scene_manager();
 }
 
 /*
@@ -570,7 +562,7 @@ void cutscene_battle_variant_slot_exit(int slot)
 void cutscene_fade_slot_init(int id) {
     D_800E7A44.update = cutscene_fade_slot_update;
     D_800E7A44.draw = cutscene_fade_slot_draw;
-    D_800E7A44.exit = D_802267DC;
+    D_800E7A44.exit = cutscene_fade_slot_exit;
     D_800E7A44.size = 0x5C;
     D_800E7A54 = 0;
     D_800E7A32 |= 9;
@@ -587,7 +579,7 @@ void cutscene_fade_slot_init(int id) {
  * until a new fade or a stop request changes the state.
  */
 void cutscene_fade_slot_update(int slot) {
-    SceneFade *fade = (SceneFade *)g_cutscene_fade_state;
+    CutsceneFadeState *fade = g_cutscene_fade_state;
     if (fade == 0) {
         return;
     }
@@ -612,7 +604,7 @@ void cutscene_fade_slot_update(int slot) {
 
 /* Pack red, green, blue and current alpha from high byte to low for the fade rectangle. */
 void cutscene_fade_slot_draw(int slot) {
-    SceneFade *fade = (SceneFade *)g_cutscene_fade_state;
+    CutsceneFadeState *fade = g_cutscene_fade_state;
     if (fade != 0) {
         func_00008A74(D_800E7A36, D_800E7A38, D_800E7A3A, D_800E7A3C);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -636,7 +628,7 @@ void cutscene_fade_slot_draw(int slot) {
 /* Clear remaining time on exit. Only an explicit stop (state 1) frees the shared block. */
 void cutscene_fade_slot_exit(int slot)
 {
-    SceneFade *fade = (SceneFade *)g_cutscene_fade_state;
+    CutsceneFadeState *fade = g_cutscene_fade_state;
 
     if (fade != 0) {
         fade->remaining = 0;
@@ -655,7 +647,7 @@ void cutscene_fade_slot_exit(int slot)
     func_0002de50((u32)name##_dma_rom_start, name##_dma_text_start, \
         (u32)name##_dma_rom_end - (u32)name##_dma_rom_start); \
     if ((u8 *)name##_bss_start != name##_bss_end) \
-        memset_00023780(name##_bss_start, name##_bss_end - name##_bss_start); \
+        bzero(name##_bss_start, name##_bss_end - name##_bss_start); \
 }
 
 /*
@@ -672,17 +664,17 @@ void cutscene_dispatch_scene_request(s32 requested_scene, s32 resource_id) {
     u32 flags_val;
 
     if (resource_id != -1) {
-        *(s16 *)0x8022A994 = resource_id;
+        D_8022A994 = resource_id;
     }
     if (scene_id < -2) {
-        resolved_scene_id = func_00283E14(*(s16 *)0x8022A994);
+        resolved_scene_id = func_00283E14(D_8022A994);
     }
     if (resolved_scene_id != 0) {
         scene_id = resolved_scene_id;
     }
     /* Store the low byte before checking whether a callback will be installed. */
     if (scene_id != -2) {
-        *(s8 *)0x8022AC80 = scene_id;
+        D_8022AC80 = scene_id;
     }
     /* Only -10 through -2 pass. The switch has no arm for -5, even for trailer 3. */
     if ((u32)(scene_id + 10) >= 9U) {
@@ -694,59 +686,59 @@ void cutscene_dispatch_scene_request(s32 requested_scene, s32 resource_id) {
         LOAD_OVERLAY(overlay_29a4c0);
         LOAD_OVERLAY(overlay_2a8d20);
         cutscene_set_scene_mode(2);
-        *(s8 *)0x8022A981 = 2;
-        func_80076F5C(0xC000, resource_80226324, 0, 0, 0x13F, 0xEF, 0x12C);
+        D_8022A981 = 2;
+        func_0000735C(0xC000, cutscene_battle_variant_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         break;
     /* Trailer 6 shares one overlay between resource zero (panels) and other IDs (cards). */
     case -8:
         LOAD_OVERLAY(overlay_286bd0);
         cutscene_set_scene_mode(2);
-        *(s8 *)0x8022A980 = 0;
-        if (*(s16 *)0x8022A994 == 0) {
-            func_80076F5C(0xC000, resource_80225C08, 0, 0, 0x13F, 0xEF, 0x12C);
+        D_8022A980 = 0;
+        if (D_8022A994 == 0) {
+            func_0000735C(0xC000, cutscene_panel_scene_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         } else {
-            func_80076F5C(0xC000, resource_80225F40, 0, 0, 0x13F, 0xEF, 0x12C);
+            func_0000735C(0xC000, cutscene_chapter_card_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         }
         break;
-    /* Trailer 5 clears the word at 0x8022A970 and explicitly selects mode zero. */
+    /* Trailer 5 clears the dispatch state pointer and explicitly selects mode zero. */
     case -7:
-        *(s8 *)0x8022A980 = 0;
+        D_8022A980 = 0;
         LOAD_OVERLAY(overlay_29a4c0);
         LOAD_OVERLAY(overlay_2ae3c0);
-        *(s32 *)0x8022A970 = 0;
+        g_cutscene_dispatch_state = 0;
         cutscene_set_scene_mode(0);
-        func_80076F5C(0xC000, resource_80225A1C, 0, 0, 0x13F, 0xEF, 0x12C);
+        func_0000735C(0xC000, cutscene_actor_scene_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         break;
     case -6:
         LOAD_OVERLAY(overlay_29a4c0);
         LOAD_OVERLAY(overlay_2a8d20);
         cutscene_set_scene_mode(2);
-        *(s8 *)0x8022A981 = 1;
-        func_80076F5C(0xC000, resource_80226324, 0, 0, 0x13F, 0xEF, 0x12C);
+        D_8022A981 = 1;
+        func_0000735C(0xC000, cutscene_battle_variant_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         break;
-    /* Trailer 4 shares the actor initializer with -7 but calls func_8024026C first. */
+    /* Trailer 4 shares the actor initializer with -7 but calls func_002B506C first. */
     case -4:
-        *(s8 *)0x8022A980 = 0;
+        D_8022A980 = 0;
         LOAD_OVERLAY(overlay_29a4c0);
         LOAD_OVERLAY(overlay_2ae3c0);
-        func_8024026C();
-        func_80076F5C(0xC000, resource_80225A1C, 0, 0, 0x13F, 0xEF, 0x12C);
+        func_002B506C();
+        func_0000735C(0xC000, cutscene_actor_scene_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         break;
     /* Trailers 8 and 1 share the same battle scene registration. */
     case -10:
     case -3:
-        *(s8 *)0x8022A980 = 0;
+        D_8022A980 = 0;
         LOAD_OVERLAY(overlay_29a4c0);
         LOAD_OVERLAY(overlay_2a8d20);
         cutscene_set_scene_mode(2);
-        func_80076F5C(0xC000, resource_802260F0, 0, 0, 0x13F, 0xEF, 0x12C);
+        func_0000735C(0xC000, cutscene_battle_scene_slot_init, 0, 0, 0x13F, 0xEF, 0x12C);
         break;
     /* Add a fade slot without loading a new overlay or changing the scene mode. */
     case -2:
         flags_ptr = &D_800E7A33;
         flags_val = *flags_ptr;
         *flags_ptr = flags_val | 8;
-        func_80076F5C(0xC000, resource_8022643C, 0, 0, 0x13F, 0xEF, 0xFFFF);
+        func_0000735C(0xC000, cutscene_fade_slot_init, 0, 0, 0x13F, 0xEF, 0xFFFF);
         break;
     }
 }

@@ -64,6 +64,6 @@ void func_0025C3DC(u16 command, struct C3dcState *state);
 
 /* Original descriptor 11 table at ROM 0x25E2F4, shared with CF10.
  * Entries are the accepted E07 pointer-returning factories. */
-extern void *(*D_80209734[])(s32);
+extern void *(*const D_80209734[])(s32);
 
 #endif

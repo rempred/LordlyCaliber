@@ -41,7 +41,7 @@ void restore_world_roster(void)
     }
 
     avg = count ? total / count : 0;
-    func_8016F11C(soldier, avg);
+    character_init_stats_to_level(soldier, avg);
     third = soldier->hp / 3;
     g_player_soldier_pool.max_hp = soldier->max_hp;
     for (i = PLAYER_CHARACTER_TABLE_COUNT; i != PLAYER_CHARACTER_TABLE_COUNT + 120; ++i) {

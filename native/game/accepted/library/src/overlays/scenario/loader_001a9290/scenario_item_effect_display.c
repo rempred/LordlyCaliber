@@ -20,7 +20,8 @@ extern u8 *D_80214EAC;
 extern u8 *D_80214A6C;
 extern u8 D_80210320[];
 extern ScenarioItemEffect D_80214ECE[];
-extern ScenarioPosition D_8021E330[9];
+/* Define the table after the copy to retain both KMC alignment paths. */
+static const ScenarioPosition D_8021E330[9];
 extern u8 D_801971F7[][25];
 
 void *__builtin_memcpy(void *dest, const void *src, u32 count);
@@ -337,3 +338,15 @@ void scenario_init_item_effect_pair(u16 item, s32 group, s32 value, s32 slot, u8
     }
     D_80214F68 = 1;
 }
+
+static u32 s_entry_padding[3] = { 0 };
+
+const s8 D_8021E31C[4] = "%s";
+/* The leading format string is four bytes. Both doubles land on eight-byte VRAM boundaries. */
+const double D_8021E320 __attribute__((aligned(4))) = 6.283185307179586;
+const double D_8021E328 __attribute__((aligned(4))) = 175.0;
+static const ScenarioPosition D_8021E330[9] = {
+    { 0, 0 }, { -19, 6 }, { -38, 12 }, { 10, 15 }, { -9, 21 },
+    { -28, 27 }, { 20, 30 }, { 1, 36 }, { -18, 42 },
+};
+static const u32 s_effect_padding[3] = { 0 };

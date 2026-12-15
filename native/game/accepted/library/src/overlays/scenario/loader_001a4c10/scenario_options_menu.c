@@ -15,11 +15,67 @@
 #include "game/map_unit.h"
 #include "game/panel_constructor.h"
 #include "game/panel_list_aliases.h"
-#include "game/scenario_item_views.h"
 #include "game/scenario_loader_1a4c10.h"
 #include "game/scenario_loader_draw.h"
 
-extern LoaderOption D_80219420[13];
+typedef struct {
+    s16 field00, field02, field04, field06;
+    u16 field08;
+} ScenarioCursor;
+
+static const u32 s_option_padding = 0;
+static const u8 s_message_speed[16] = "Message speed";
+static const u8 s_cursor_speed[16] = "Cursor speed";
+static const u8 s_help_display[16] = "Help display";
+static const u8 s_icon_name_display[20] = "Icon name display";
+static const u8 s_game_speed[12] = "Game speed";
+static const u8 s_legion_indicator[20] = "Legion indicator";
+static const u8 s_destination_display[20] = "Destination display";
+static const u8 s_unit_report_type[20] = "Unit report type";
+static const u8 s_battle_action_name[20] = "Battle action name";
+static const u8 s_battle_animation[20] = "Battle animation";
+static const u8 s_quick_exit[12] = "Quick exit";
+static const u8 s_cancel_all[12] = "Cancel all";
+static const u8 s_sound_settings[16] = "Sound settings";
+static const u8 s_restore_defaults[20] = "Restore defaults";
+static const u8 D_80219390[4] = "Off";
+static const u8 D_80219394[4] = "On";
+static const u8 D_80219398[8] = "Mono";
+static const u8 D_802193A0[8] = "Stereo";
+static const u8 D_802193A8[8] = "Slow";
+static const u8 D_802193B0[8] = "Normal";
+static const u8 D_802193B8[8] = "Fast";
+static const u8 D_802193C0[8] = "Slower";
+static const u8 D_802193C8[8] = "Slow";
+static const u8 D_802193D0[8] = "Normal";
+static const u8 D_802193D8[8] = "Fast";
+static const u8 D_802193E0[8] = "Faster";
+static const u8 D_802193E8[4] = "Off";
+static const u8 D_802193EC[4] = "On";
+static const u8 D_802193F0[4] = "On";
+static const u8 D_802193F4[4] = "Off";
+static const u8 D_802193F8[8] = "None";
+static const u8 D_80219400[16] = "Third Person";
+static const u8 D_80219410[16] = "First Person";
+
+/* Thirteen settings and the final reset action. */
+static LoaderOption D_80219420[14] = {
+    { 1, { 0 }, (void *)s_message_speed, 1, 1, 0, 2, 0x84, { 0 } },
+    { 1, { 0 }, (void *)s_cursor_speed, 2, 2, 0, 4, 0x87, { 0 } },
+    { 1, { 0 }, (void *)s_help_display, 1, 1, 0, 1, 0x00, { 0 } },
+    { 1, { 0 }, (void *)s_icon_name_display, 1, 1, 0, 1, 0x00, { 0 } },
+    { 1, { 0 }, (void *)s_game_speed, 1, 1, 0, 2, 0x84, { 0 } },
+    { 0, { 0 }, (void *)s_legion_indicator, 1, 1, 0, 1, 0x00, { 0 } },
+    { 1, { 0 }, (void *)s_destination_display, 1, 1, 0, 1, 0x00, { 0 } },
+    { 1, { 0 }, (void *)s_unit_report_type, 2, 2, 0, 2, 0x10, { 0 } },
+    { 1, { 0 }, (void *)s_battle_action_name, 1, 1, 0, 1, 0x00, { 0 } },
+    { 1, { 0 }, (void *)s_battle_animation, 1, 1, 0, 1, 0x0C, { 0 } },
+    { 1, { 0 }, (void *)s_quick_exit, 1, 1, 0, 1, 0x0E, { 0 } },
+    { 1, { 0 }, (void *)s_cancel_all, 1, 1, 0, 1, 0x0E, { 0 } },
+    { 1, { 0 }, (void *)s_sound_settings, 1, 1, 0, 1, 0x02, { 0 } },
+    { 1, { 0 }, (void *)s_restore_defaults, 0, 0, 0, 0, 0x13, { 0 } },
+};
+
 extern ScenarioCursor D_80219634;
 extern u8 D_80219550;
 extern u8 D_80214A66;
@@ -36,26 +92,18 @@ extern s16 D_80219636;
 extern s16 D_80219638;
 extern s16 D_8021963A;
 extern s32 D_80214F4C;
-static void *D_80219500[] = {
-    (void *)0x80219390, (void *)0x80219394, (void *)0x80219398, (void *)0x802193A0,
-    (void *)0x802193A8, (void *)0x802193B0, (void *)0x802193B8, (void *)0x802193C0,
-    (void *)0x802193C8, (void *)0x802193D0, (void *)0x802193D8, (void *)0x802193E0,
-    (void *)0x802193E8, (void *)0x802193EC, (void *)0x802193F0, (void *)0x802193F4,
-    (void *)0x802193F8, (void *)0x80219400, (void *)0x80219410, (void *)0x802195A0,
-};
+static const u8 *D_80219500[20];
 extern u8 D_801936A7;
 
 void *resource_load_decompressed(u32 key);
 void *resource_free(void *memory);
 void func_0015DF10(u32 value);
-void func_8020DDD0(ScenarioCursor *cursor);
+struct ShopCategoryRow;
+void stage_map_update_list_cursor(struct ShopCategoryRow *row);
 void func_00052284(Panel *panel);
 void panel_draw_discrete_slider(s32 left, s32 y, s32 right, s32 selected, s32 count);
 void panel_draw_selection_cursor(s32 x, s32 y);
-void *func_000016C4(void *ptr);
-void D_8017C584(Panel *, s32);
-struct Panel *D_8017F36C(unsigned short id);
-void D_801807F4(Panel *w, u32 a);
+void panel_init_text_content(Panel *w, u32 a);
 
 static void func_001A5658(void);
 static void func_001A578C(void);
@@ -159,7 +207,7 @@ void scenario_update_options_menu(void)
             func_0015DF10(1);
             action = 3;
         } else
-            func_8020DDD0(&D_80219634);
+            stage_map_update_list_cursor((struct ShopCategoryRow *)&D_80219634);
         switch (action) {
         case 2:
             /*
@@ -319,7 +367,7 @@ void scenario_update_options_menu(void)
             case 12:
                 D_800E9C0A.b7 = row->saved;
                 /* The callback takes the zero test, while b7 stores the raw choice. */
-                D_800EA8CC(D_800E9C0A.b7 == 0);
+                func_0003FE5C(D_800E9C0A.b7 == 0);
                 break;
             }
         }
@@ -387,7 +435,7 @@ void scenario_draw_options_panel(Panel *panel, s32 index)
         } else
             text_x = x + 152;
         /* The low seven flag bits select a block of labels in D_80219500. */
-        func_0004ef34(D_80219500[(row->flags & 0x7F) + row->saved - row->first], text_x, y + offset);
+        func_0004ef34((void *)D_80219500[(row->flags & 0x7F) + row->saved - row->first], text_x, y + offset);
     }
     {
         s32 phase;
@@ -441,7 +489,7 @@ static void func_001A5658(void)
     (++option)->saved = D_800E9C0A.bD;
     (++option)->saved = D_800E9C0A.bE;
     option[1].saved = D_800E9C0A.b7;
-    D_800EA8CC(D_800E9C0A.b7 == 0);
+    func_0003FE5C(D_800E9C0A.b7 == 0);
 }
 
 /*
@@ -472,20 +520,20 @@ static void func_001A578C(void)
     D_800E9C0A.bD = D_80219420[10].saved;
     D_800E9C0A.bE = D_80219420[11].saved;
     D_800E9C0A.b7 = D_80219420[12].saved;
-    D_800EA8CC(D_80219420[12].saved == 0);
+    func_0003FE5C(D_80219420[12].saved == 0);
 }
 
 /* Open help panel 5 or free its old content before installing the supplied text key. */
 static void func_001A58BC(s32 value)
 {
     Panel *panel;
-    if (D_8017F36C(5) == 0) {
-        panel = D_8017BFB0(5, 0, D_8017C584, 0x98, 0xAA, 0xA8, 0xBA, 0x1C, 0x9E, 0x124, 0xC6);
+    if (func_0005526c(5) == 0) {
+        panel = func_00051eb0(5, 0, func_00052484, 0x98, 0xAA, 0xA8, 0xBA, 0x1C, 0x9E, 0x124, 0xC6);
     } else {
-        panel = D_8017F334(5);
-        func_000016C4(panel->content);
+        panel = panel_find_by_id(5);
+        resource_free(panel->content);
     }
-    D_801807F4(panel, value);
+    panel_init_text_content(panel, value);
 }
 
 /*
@@ -508,3 +556,14 @@ void func_001A59D8(void)
     D_80214A66 = 0;
     D_80214A67 = 0;
 }
+
+/* The last entry points to the blank reset label. */
+extern u8 D_802195A0[];
+
+static const u8 *D_80219500[] = {
+    D_80219390, D_80219394, D_80219398, D_802193A0,
+    D_802193A8, D_802193B0, D_802193B8, D_802193C0,
+    D_802193C8, D_802193D0, D_802193D8, D_802193E0,
+    D_802193E8, D_802193EC, D_802193F0, D_802193F4,
+    D_802193F8, D_80219400, D_80219410, D_802195A0,
+};

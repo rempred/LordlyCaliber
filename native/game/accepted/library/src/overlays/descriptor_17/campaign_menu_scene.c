@@ -57,33 +57,30 @@ extern u16 D_800C4C26;
 
 void func_000225d0(void *matrix, float left, float right, float bottom, float top, float near_plane, float far_plane, float scale);
 void guTranslate(void *matrix, float x, float y, float z);
-void *func_000016C4(void *ptr);
-void D_80229B18(void);
-void D_80229930(void);
-void D_80228378(void);
-void D_80224E1C(void);
-void bzero(void *destination, unsigned int bytes);
+void func_001C2C28(void);
+void func_001C2A40(void);
+void func_001C1488(void);
+void func_001BDF2C(void);
 void *resource_load_decompressed(u32 key);
 u32 resource_read_header_size(u32 key);
 void *resource_dma_read(void *buffer, u32 key);
 void *resource_free(void *buffer);
 void *resource_alloc(u32 size);
-u32 func_8007A7E0(const u8 *source);
+u32 func_0000ABE0(const u8 *source);
 u32 boot_lzss_decompress(u8 *destination, const u8 *source);
-void D_800EA6C8(SoundChannel *);
-void D_8016C9FC(void);
-void D_80220F40(void);
-void D_80224D60(void);
-void D_8022845C(void);
-void D_8022995C(void);
-void D_80229B44(void);
-void D_80220F64(u16 id, u8 v);
-void *D_80074AD4(s32 a);
-void D_800749C0(s32 a);
+void func_0003fc58(SoundChannel *);
+void func_001BA050(void);
+void func_001BDE70(void);
+void func_001C156C(void);
+void func_001C2A6C(void);
+void func_001C2C54(void);
+void func_001BA074(u16 id, u8 v);
+void *boot_resource_probe_dispatch_result_build(s32 a);
+void boot_resource_probe_dispatch_apply(s32 a);
 void calendar_init_state_with_flag_0x19(void);
 void story_event_reset_context(void);
 void story_event_reload_programs(void);
-s32 D_8017223C(s32 request);
+s32 func_0004813C(s32 request);
 void story_event_free_programs(void);
 void func_00049574(u8 mode);
 
@@ -137,13 +134,13 @@ void campaign_menu_draw_frame(u8 *frame)
 /* Release the text bank and menu services, then clear all four resource slots. */
 void campaign_menu_release_resources(void) {
     u32 i;
-    D_80079618(0x21C3C38, -0x11);
-    D_80229B18();
-    D_80229930();
-    D_80228378();
-    D_80224E1C();
+    boot_command_stream_resource_node_dispatch(0x21C3C38, -0x11);
+    func_001C2C28();
+    func_001C2A40();
+    func_001C1488();
+    func_001BDF2C();
     for (i = 0; i < 4; i++) {
-        func_000016C4(D_8019C8D0[i]);
+        resource_free(D_8019C8D0[i]);
         D_8019C8D0[i] = 0;
     }
 }
@@ -190,7 +187,7 @@ void campaign_menu_load_resources(void)
         boot_resource_archive_load_many(&input.input, &request.request, 1);
         buffer = request.request.buffer;
     } else {
-        buffer = resource_alloc(func_8007A7E0(packed));
+        buffer = resource_alloc(func_0000ABE0(packed));
         boot_lzss_decompress(buffer, packed);
     }
     resource_free(packed);
@@ -218,33 +215,33 @@ void campaign_menu_init_scene(void) {
     func_00003564(0, 1, 1, 0x100, 1, 0x100, 0x1400);
     /* Clear bits 1 and 2 while preserving the entry selector in bit 0. */
     D_80196AEC &= 0xF9;
-    D_800EA6C8(&g_bgm_sound_channel);
+    func_0003fc58(&g_bgm_sound_channel);
     D_8019C8E8 = 0;
     D_8019C91A = 0;
     /* State 6 starts cursor restoration. State 0 takes the initial menu path. */
     D_8019C918 = (D_80196AEC & 1) ? 6 : 0;
     campaign_menu_load_resources();
-    D_80220F40();
-    D_80224D60();
-    D_8022845C();
-    D_8022995C();
+    func_001BA050();
+    func_001BDE70();
+    func_001C156C();
+    func_001C2A6C();
     D_8022A824 = 8;
-    D_80220F64(0x5500, 0);
-    D_80229B44();
+    func_001BA074(0x5500, 0);
+    func_001C2C54();
     D_8022A820 = 3;
     D_8022A834 = 8;
     D_8022A832 = 0xFF;
-    D_80220F64(0x5501, 0x80);
+    func_001BA074(0x5501, 0x80);
     D_8019C8E4 = 0;
     for (i = 0; i < 3; i++) {
-        void *resource = D_80074AD4(D_8019C500[i]);
+        void *resource = boot_resource_probe_dispatch_result_build(D_8019C500[i]);
         if (resource != 0) {
             /*
              * Free the probe result before applying the same key. The loop
              * checks all three keys.
              */
-            func_000016C4(resource);
-            D_800749C0(D_8019C500[i]);
+            resource_free(resource);
+            boot_resource_probe_dispatch_apply(D_8019C500[i]);
             if (D_80196AE9 != 0) {
                 D_8019C8E4 = 1;
             }
@@ -253,8 +250,8 @@ void campaign_menu_init_scene(void) {
     /* Install menu defaults but preserve byte 9 from the saved 18 byte block. */
     D_800E9C08 = D_800ABD80;
     D_800E9C08.b[9] = D_801976F8.b[9];
-    D_8016C9FC();
-    D_8019C8E0 = func_0000978C(0x21C3C38, 0, -4, 0);
+    calendar_init_state_with_flag_0x19();
+    D_8019C8E0 = boot_command_stream_dispatch(0x21C3C38, 0, -4, 0);
 }
 
 /* === Alternate story entry === */
@@ -274,7 +271,7 @@ void func_0006d2f8(void)
 {
     switch (D_8019C928) {
     case 0:
-        D_800EA6C8(&g_bgm_sound_channel);
+        func_0003fc58(&g_bgm_sound_channel);
         D_8019C928++;
         break;
     case 1:
@@ -291,7 +288,7 @@ void func_0006d2f8(void)
         D_80186FF0 = 0;
         story_event_reset_context();
         story_event_reload_programs();
-        D_8017223C(1);
+        func_0004813C(1);
         story_event_free_programs();
         func_00049574(1);
         D_800C4C26 = 2;

@@ -58,8 +58,9 @@ s32 stage_site_find_boss_location(void);
 s32 stage_site_is_hq_liberated(void);
 s32 stage_is_protagonist_alive(void);
 s32 func_00139D74(void);
-void func_800EA6C8(SoundChannel *);
-void memset_00023780(void *destination, s32 size);
+void func_0003fc58(SoundChannel *);
+void stage_map_restart_site_overview(int mode);
+void bzero(void *destination, s32 size);
 void os_inval_dcache(void *, s32);
 void os_inval_icache(void *, s32);
 s32 lc_settlement_award(u16 item, s32 mode);
@@ -75,7 +76,7 @@ s32 lc_reserve_entry(u16 item, s32 mode);
     func_0002de50((u32)name##_dma_rom_start, name##_dma_text_start, \
                   name##_dma_rom_end - name##_dma_rom_start); \
     if (name##_bss_end != name##_bss_start) \
-        memset_00023780(name##_bss_start, name##_bss_end - name##_bss_start); \
+        bzero(name##_bss_start, name##_bss_end - name##_bss_start); \
 } while (0)
 
 static int scripted_event(void);
@@ -110,9 +111,9 @@ s32 func_001390F0(void)
     g_outcome.next = -1;
     g_stage_flags |= 1;
     if (g_result_audio_state != 11)
-        func_800EA6B0(&g_result_audio, 10, 10);
+        func_0003FC40(&g_result_audio, 10, 10);
     if (g_stage_id == 54)
-        func_800EA6C8(&g_result_audio);
+        func_0003fc58(&g_result_audio);
     return 1;
 }
 
@@ -130,7 +131,7 @@ static int scripted_event(void)
         leader->eset_node_id = 1;
         func_00121DA8(leader);
         LOAD_OVERLAY(overlay_a);
-        func_802173B0(0);
+        stage_map_restart_site_overview(0);
         if (g_site_flags & 2) {
             for (index = 0; index < g_site_member_count; ++index) {
                 u8 member = g_site_members[index];

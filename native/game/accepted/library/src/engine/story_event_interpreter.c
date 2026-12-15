@@ -2,9 +2,9 @@
  * Story instructions, inventory access and script selection
  *
  * story_event_run_program reads two byte instructions. Its eight local words and
- * shared stack live in EventFrame. The context at 0x80197B00 holds the cursor, active
+ * shared stack live in EventFrame. The context D_80197B00 holds the cursor, active
  * and saved masks, program pointers and result across calls. Scene ID and request
- * code occupy adjacent halfwords at 0x8018F1A0.
+ * code occupy adjacent halfwords at D_8018F1A0 and D_8018F1A2.
  *
  * To change a scene transition, check story_event_map_scene_request and opcodes 0x10,
  * 0x11 and 0x13. Edit 0x15 for dated event ordering, 0x16 for roster requests, 0x22
@@ -12,8 +12,12 @@
  * chooses groups while story_event_run_world_map_entry selects a map script directly.
  */
 
+#include "common/bcopy.h"
+#include "game/story_scene_request.h"
 #include "common/types.h"
+#include "game/army_org_inventory_menu.h"
 #include "game/army_records.h"
+#include "game/battle_clash.h"
 #include "game/cutscene_panel_timestamp.h"
 #include "game/story_event.h"
 
@@ -21,18 +25,176 @@ typedef s32 (*EventReadFn)(s32, s32);
 typedef void (*EventWriteFn)(s32, s32, s32);
 typedef void (*EventIndexedWriteFn)(u16, s16, u16);
 
-/*
- * The item and equipment tables both use four byte rows. ID occupies +0, assigned
- * count +2 and total count +3. Direct accessors expect valid slots.
- */
-typedef struct {
-    u16 field_00;
-    u8 field_02;
-    u8 field_03;
-} EventTableEntry;
+/* Dispatch entries use the original accessors, including narrow results and values. */
+u8 squad_get_member_index(s32 squad, s32 slot);
+unsigned short character_get_player_hp(int index);
+unsigned char character_get_player_primary_class_id(int index);
+unsigned char character_get_player_secondary_class_id(int index);
+unsigned char character_get_player_status_flags(int index);
+unsigned char character_get_player_gender(int index);
+unsigned short character_get_scenario_hp(int index);
+unsigned char character_get_scenario_primary_class_id(int index);
+unsigned char character_get_scenario_secondary_class_id(int index);
+unsigned char character_get_scenario_status_flags(int index);
+unsigned char character_get_scenario_gender(int index);
+s32 event_flag_test_word_argument(s32 flag);
+unsigned char squad_get_flags(int squad);
+unsigned short army_get_player_soldier_hp(int index);
+unsigned char army_get_player_soldier_status_flags(int index);
+unsigned short army_get_scenario_soldier_hp(int index);
+unsigned char army_get_scenario_soldier_status_flags(int index);
+unsigned char dialogue_get_result_byte(int index);
+int stage_site_get_flag_0x02(int index);
+int stage_site_get_flag_0x04(int index);
+int stage_site_has_neither_control_flag(int index);
+u8 world_map_read_path_flag_byte(s32 value);
+unsigned char func_00046314(int index);
+unsigned char func_00046324(int index);
+int func_00046334(void);
+int stage_flag_read_indexed(int index, int unused);
+unsigned char character_get_player_alignment(int index);
+void squad_set_member_index(s32 squad, s32 slot, u8 value);
+void event_flag_set_indexed(s32 flag, s32 unused, s32 value);
+void squad_set_flags(int squad, int unused, signed char value);
+void stage_site_set_flag_0x02(int unused0, int unused1, int index);
+void stage_site_set_flag_0x04(int unused0, int unused1, int index);
+void stage_site_clear_control_flags(int unused0, int unused1, int index);
+void world_map_write_node_kind_indexed(s32 a, s32 unused, s32 b);
+void world_map_write_path_flag_indexed(s32 a, s32 unused, s32 b);
+void func_0004649c(int index, int unused, signed char value);
+void func_000464ac(int index, int unused, signed char value);
+void cutscene_set_translation_entry(int index, int unused, signed short value);
 
-#define EVENT_TABLE_3AC0 ((EventTableEntry *)0x80193AC0)
-#define EVENT_TABLE_6B00 ((EventTableEntry *)0x80196B00)
+void stage_flag_write_indexed(s32 flag, s32 unused, s32 value);
+u16 inventory_lookup_item_slot_u16(s32 a);
+unsigned char inventory_get_item_total_count_at_index(int index);
+unsigned short inventory_get_item_id_at_index(int index);
+unsigned char inventory_get_item_equipped_count_at_index(int index);
+u16 inventory_lookup_equipment_slot_u16(s32 a);
+unsigned char inventory_get_equipment_total_count_at_index(int index);
+unsigned short inventory_get_equipment_id_at_index(int index);
+unsigned char inventory_get_equipment_equipped_count_at_index(int index);
+unsigned char character_get_player_element(int index);
+void story_event_probe_rom_mask(int mask, int unused, int value);
+void inventory_set_item_total_count_at_index(int index, int unused, signed char value);
+void inventory_set_item_id_at_index(int index, int unused, signed short value);
+void inventory_set_item_equipped_count_at_index(int index, int unused, signed char value);
+void inventory_set_equipment_total_count_at_index(int index, int unused, signed char value);
+void inventory_set_equipment_id_at_index(int index, int unused, signed short value);
+void inventory_set_equipment_equipped_count_at_index(int index, int unused, signed char value);
+void character_delete_record_indexed(s32 a, s32 unused, s32 b);
+void world_map_write_node_marker_indexed(s32 a, s32 unused, s32 b);
+
+u16 D_8018F1A0 = 0;
+u16 D_8018F1A2 = 0;
+void *D_8018F1A4 = 0;
+static u32 sRequestPadding[2] = { 0 };
+
+/* The final read (selectors 0xE0 through 0xE4) occupies the write base.
+ * Writes below 8 stall. The next group starts with a null callback at
+ * write index 28. Keep these overlapping indices in one array. */
+typedef union {
+    EventReadFn read;
+    EventWriteFn write;
+} EventCallback;
+
+enum { EVENT_WRITE_BASE = 28, EVENT_INVENTORY_READ_BASE = 56 };
+
+static EventCallback sEventCallbacks[] = {
+    { .read = 0 },
+    { .read = (EventReadFn)squad_get_member_index },
+    { .read = (EventReadFn)character_get_player_hp },
+    { .read = (EventReadFn)character_get_player_primary_class_id },
+    { .read = (EventReadFn)character_get_player_secondary_class_id },
+    { .read = (EventReadFn)character_get_player_status_flags },
+    { .read = (EventReadFn)character_get_player_gender },
+    { .read = (EventReadFn)character_get_scenario_hp },
+    { .read = (EventReadFn)character_get_scenario_primary_class_id },
+    { .read = (EventReadFn)character_get_scenario_secondary_class_id },
+    { .read = (EventReadFn)character_get_scenario_status_flags },
+    { .read = (EventReadFn)character_get_scenario_gender },
+    { .read = (EventReadFn)event_flag_test_word_argument },
+    { .read = (EventReadFn)squad_get_flags },
+    { .read = (EventReadFn)army_get_player_soldier_hp },
+    { .read = (EventReadFn)army_get_player_soldier_status_flags },
+    { .read = (EventReadFn)army_get_scenario_soldier_hp },
+    { .read = (EventReadFn)army_get_scenario_soldier_status_flags },
+    { .read = (EventReadFn)dialogue_get_result_byte },
+    { .read = (EventReadFn)stage_site_get_flag_0x02 },
+    { .read = (EventReadFn)stage_site_get_flag_0x04 },
+    { .read = (EventReadFn)stage_site_has_neither_control_flag },
+    { .read = 0 },
+    { .read = (EventReadFn)world_map_read_path_flag_byte },
+    { .read = (EventReadFn)func_00046314 },
+    { .read = (EventReadFn)func_00046324 },
+    { .read = (EventReadFn)func_00046334 },
+    { .read = stage_flag_read_indexed },
+    { .read = (EventReadFn)character_get_player_alignment },
+
+    /* Write selectors start at index one. */
+    { .write = (EventWriteFn)squad_set_member_index },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = event_flag_set_indexed },
+    { .write = (EventWriteFn)squad_set_flags },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = 0 },
+    { .write = stage_site_set_flag_0x02 },
+    { .write = stage_site_set_flag_0x04 },
+    { .write = stage_site_clear_control_flags },
+    { .write = world_map_write_node_kind_indexed },
+    { .write = world_map_write_path_flag_indexed },
+    { .write = (EventWriteFn)func_0004649c },
+    { .write = (EventWriteFn)func_000464ac },
+    { .write = (EventWriteFn)cutscene_set_translation_entry },
+    { .write = stage_flag_write_indexed },
+
+    /* Inventory reads. */
+    { .read = 0 },
+    { .read = (EventReadFn)inventory_lookup_item_slot_u16 },
+    { .read = (EventReadFn)inventory_get_item_total_count_at_index },
+    { .read = (EventReadFn)inventory_get_item_id_at_index },
+    { .read = (EventReadFn)inventory_get_item_equipped_count_at_index },
+    { .read = (EventReadFn)inventory_lookup_equipment_slot_u16 },
+    { .read = (EventReadFn)inventory_get_equipment_total_count_at_index },
+    { .read = (EventReadFn)inventory_get_equipment_id_at_index },
+    { .read = (EventReadFn)inventory_get_equipment_equipped_count_at_index },
+    { .read = 0 },
+    { .read = 0 },
+    { .read = (EventReadFn)character_get_player_element },
+};
+
+static EventWriteFn D_8018F2C0[12] = {
+    story_event_probe_rom_mask,
+    0,
+    (EventWriteFn)inventory_set_item_total_count_at_index,
+    (EventWriteFn)inventory_set_item_id_at_index,
+    (EventWriteFn)inventory_set_item_equipped_count_at_index,
+    0,
+    (EventWriteFn)inventory_set_equipment_total_count_at_index,
+    (EventWriteFn)inventory_set_equipment_id_at_index,
+    (EventWriteFn)inventory_set_equipment_equipped_count_at_index,
+    character_delete_record_indexed,
+    world_map_write_node_marker_indexed,
+    0,
+};
+
+static s32 sEventReserved = 0;
+static s32 D_8018F2F4 = 0;
+static s16 D_8018F2F8[] = { 1, 2, 4, 8, 16, 32 };
+static s32 D_8018F304[] = { 0x1000, 0x2000, 0x4000, 0x8000 };
+static u32 sEventMaskPadding[3] = { 0 };
 
 struct EventInstruction {
     s8 opcode;
@@ -54,16 +216,62 @@ union EndMarker {
     u32 whole;
 };
 
-#define D_801939D1 (*(u8 *)0x801939D1)
-/* The world-map selector occupies the byte at 0x80196A9A. */
-#define WORLD_MAP_SELECTOR (*(u8 *)0x80196A9A)
+typedef struct {
+    u8 row, index, field02, phase;
+    u16 cursor;
+    s16 field06;
+    s16 field08;
+    u8 pad_0A[2];
+    s32 request;
+    s32 field10;
+    s32 result;
+    u8 pad_18[8];
+    u32 data20[0x10];
+    u16 field60;
+    u16 field62;
+} EventContext;
 
-extern s32 D_8018F2F4;
+typedef struct {
+    u16 year;
+    u8 month;
+    u8 day;
+} EventDate;
+
+extern EventContext D_80197B00;
+extern u8 D_80197B01;
+extern s16 D_80197B08;
+extern u16 D_80197B60;
+extern u8 D_80197B62;
+extern u8 D_8018F481;
+extern u8 D_801936A7;
+extern u8 g_chaos_frame;
+extern u8 D_801936AE;
+extern u8 D_801936B0[];
+extern u8 D_801939D1;
+extern u8 D_801939D7;
+extern u8 *D_80193A8C;
+extern u16 D_80196A2C_hours;
+extern u8 g_stage_clock_minute;
+extern u8 D_80196A2F;
+extern EventDate g_calendar_date;
+extern EventDate D_80196A72;
+extern u8 D_80196A74;
+extern u8 D_80196A75;
+extern u8 D_80196A9A; /* World map selector */
+extern u16 D_80196A9C[4];
+extern u16 D_80196A9E;
+extern u8 D_80196AEA;
+extern u8 D_80196AEB;
+extern u8 D_8022A999;
+extern TimeStamp D_8023DF10;
+extern u16 D_80193678;
+extern u8 D_8019367A;
+extern u8 D_8019367B;
+
 extern s32 D_80190F10;
 extern u8 D_0275DD2C[];
 extern u8 D_8018FAE0;
 extern u8 D_8018FBDC;
-extern u16 D_8018F1A0;
 extern s32 D_80197B14;
 extern u8 D_801936AA;
 extern u8 D_80196AE9;
@@ -79,16 +287,13 @@ extern u16 D_80197B04;
 extern u8 D_801936A8;
 
 void func_0005c090(s32 flag, s32 value);
-s32 D_8016B738(s32 a);
-s32 D_8016B6FC(s32 a);
+s32 inventory_find_item_index(s32 a);
 void character_delete_record(u8 a, u8 b);
 void world_map_set_node_marker(u8 a, u8 b);
-void D_8009DA50(u32 rom_address, u8 *destination, u32 bytes);
-void *func_000016C4(void *p);
-void func_00023780(void *, u32);
+void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
 s32 rand(void);
 void *memmove_0002cc00(void *destination, const void *source, unsigned int count);
-void func_8016FE78(s32, s32);
+void event_flag_set(s32, s32);
 u8 func_0004890C(u8);
 void army_remove_class_or_queue_roster_request(s32 mode, s32 kind, s32 value, u8 extra);
 void character_promote_matching_class(u8, u8, u8);
@@ -118,30 +323,35 @@ void stage_flag_write_indexed(s32 flag, s32 unused, s32 value)
 }
 
 /*
+ * The item and equipment tables both use four byte rows. ID occupies +0, assigned
+ * count +2 and total count +3. Direct accessors expect valid slots.
+ */
+
+/*
  * Look up the low halfword of a among 40 item IDs. Return the first slot or 0x1FF on
  * a miss.
  */
 u16 inventory_lookup_item_slot_u16(s32 a)
 {
-    return D_8016B738((u16)a);
+    return inventory_find_item_index((u16)a);
 }
 
 /* Return the full item count in slot index, including assigned items. */
 unsigned char inventory_get_item_total_count_at_index(int index)
 {
-    return EVENT_TABLE_3AC0[index].field_03;
+    return g_item_inventory[index].field03;
 }
 
 /* Return the halfword item ID in slot index. */
 unsigned short inventory_get_item_id_at_index(int index)
 {
-    return EVENT_TABLE_3AC0[index].field_00;
+    return g_item_inventory[index].field00;
 }
 
 /* Return the assigned item count in slot index. */
 unsigned char inventory_get_item_equipped_count_at_index(int index)
 {
-    return EVENT_TABLE_3AC0[index].field_02;
+    return g_item_inventory[index].field02;
 }
 
 /*
@@ -150,32 +360,31 @@ unsigned char inventory_get_item_equipped_count_at_index(int index)
  */
 u16 inventory_lookup_equipment_slot_u16(s32 a)
 {
-    return D_8016B6FC((u16)a);
+    return inventory_find_equipment_index((u16)a);
 }
 
 /* Return the total count in equipment slot index, including equipped copies. */
 unsigned char inventory_get_equipment_total_count_at_index(int index)
 {
-    return EVENT_TABLE_6B00[index].field_03;
+    return g_equipment_inventory[index].total_count;
 }
 
 /* Return the halfword equipment ID in slot index. */
 unsigned short inventory_get_equipment_id_at_index(int index)
 {
-    return EVENT_TABLE_6B00[index].field_00;
+    return g_equipment_inventory[index].equipment_id;
 }
 
 /* Return the equipped count in equipment slot index. */
 unsigned char inventory_get_equipment_equipped_count_at_index(int index)
 {
-    return EVENT_TABLE_6B00[index].field_02;
+    return g_equipment_inventory[index].equipped_count;
 }
 
 /* Return the element byte of player character index. */
 unsigned char character_get_player_element(int index)
 {
-    /* The base already includes offset 0x1A. Each extended player row adds 0x38. */
-    return ((u8 *)0x80193BDA)[index * 0x38];
+    return g_player_character_records[index].record.element;
 }
 
 /*
@@ -195,37 +404,37 @@ void story_event_probe_rom_mask(int mask, int unused, int value)
  */
 void inventory_set_item_total_count_at_index(int index, int unused, signed char value)
 {
-    EVENT_TABLE_3AC0[index].field_03 = value;
+    g_item_inventory[index].field03 = value;
 }
 
 /* Replace the halfword ID of item slot index without changing either count. */
 void inventory_set_item_id_at_index(int index, int unused, signed short value)
 {
-    EVENT_TABLE_3AC0[index].field_00 = value;
+    g_item_inventory[index].field00 = value;
 }
 
 /* Replace the assigned byte in item slot index independently of its total. */
 void inventory_set_item_equipped_count_at_index(int index, int unused, signed char value)
 {
-    EVENT_TABLE_3AC0[index].field_02 = value;
+    g_item_inventory[index].field02 = value;
 }
 
 /* Write the low byte of value as the equipment total at index. */
 void inventory_set_equipment_total_count_at_index(int index, int unused, signed char value)
 {
-    EVENT_TABLE_6B00[index].field_03 = value;
+    g_equipment_inventory[index].total_count = value;
 }
 
 /* Replace the equipment ID at index with the halfword bit pattern of value. */
 void inventory_set_equipment_id_at_index(int index, int unused, signed short value)
 {
-    EVENT_TABLE_6B00[index].field_00 = value;
+    g_equipment_inventory[index].equipment_id = value;
 }
 
 /* Write the equipped byte at index even if it exceeds the stored total. */
 void inventory_set_equipment_equipped_count_at_index(int index, int unused, signed char value)
 {
-    EVENT_TABLE_6B00[index].field_02 = value;
+    g_equipment_inventory[index].equipped_count = value;
 }
 
 /*
@@ -256,7 +465,7 @@ s32 story_event_read_masked_rom_word(s32 mask)
 {
     if (!D_8018F2F4) {
         /* Fetch the four byte word only while the cache flag is clear. */
-        D_8009DA50((u32)D_0275DD2C, (u8 *)&D_80190F10, 4);
+        func_0002de50((u32)D_0275DD2C, (u8 *)&D_80190F10, 4);
         D_8018F2F4 = 1;
     }
     return (u8)mask & D_80190F10;
@@ -266,8 +475,8 @@ s32 story_event_read_masked_rom_word(s32 mask)
 void story_event_free_programs(void)
 {
     void *volatile *p = &D_80197B18;
-    func_000016C4(*p);
-    func_000016C4(D_80197B1C);
+    resource_free(*p);
+    resource_free(D_80197B1C);
     *p = 0;
     D_80197B1C = 0;
 }
@@ -437,7 +646,7 @@ s32 story_event_run_program(s32 program)
          */
         requestPending = (volatile u8 *)programCursor - 2;
         emptyRecordId = 0xFF;
-        frame.instruction = ((struct EventInstruction *)program)[*(s16 *)0x80197B04];
+        frame.instruction = ((struct EventInstruction *)program)[(s16)D_80197B04];
         switch ((u8) ((volatile struct EventInstruction *)&frame.instruction)->opcode) {
         /*
          * 0x03 saves the current cursor and takes the 0x02 jump. The combined
@@ -452,7 +661,7 @@ s32 story_event_run_program(s32 program)
             continue;
         /* Popping a saved cursor resumes after the instruction that pushed it. */
         case 0x4:
-            *(u16 *)0x80197B04 = registers->savedCursor[--stackDepth];
+            D_80197B04 = registers->savedCursor[--stackDepth];
             break;
         /* 0x05 and 0x06 push and pop a selected word on that same stack. */
         case 0x5:
@@ -472,7 +681,7 @@ s32 story_event_run_program(s32 program)
             sceneRequest[1] = 0x8002;
             *requestPending = 1;
             sceneRequest[0] = scene;
-            sceneFlags = ((s16 *)0x8018F2F8)[((u8 *)requestPending)[-2]];
+            sceneFlags = D_8018F2F8[((u8 *)requestPending)[-2]];
             *(s32 *)(requestPending + 0x12) = (s32) sceneFlags;
             /*
              * Only mask 0x10 sets scene bit 0x4000 here. Trailer codes 2 and 7
@@ -497,7 +706,7 @@ s32 story_event_run_program(s32 program)
                  * All groups add one of four result masks selected by operand bits 0
                  * and 1.
                  */
-                *flags |= ((s32 *)0x8018F304)[(u8)frame.instruction.operand & 3];
+                *flags |= D_8018F304[(u8)frame.instruction.operand & 3];
             }
             /* Operand bit 0x40 clears the scene bit last, even if just set above. */
             if ((u8)frame.instruction.operand & 0x40) {
@@ -513,7 +722,7 @@ s32 story_event_run_program(s32 program)
         case 0x11:
             requestOperand = (u8)frame.words[0] + ((u8)frame.instruction.operand << 8);
             if (requestOperand == 1) {
-                *(u8 *)0x80197B01 = emptyRecordId;
+                D_80197B01 = emptyRecordId;
             case 0x2F:
                 return 0;
             }
@@ -523,7 +732,7 @@ s32 story_event_run_program(s32 program)
              */
             sceneRequest[0] = 0U;
             sceneRequest[1] = story_event_map_scene_request(requestOperand & 0xFF);
-            *(s32 *)0x80197B14 = 0;
+            D_80197B14 = 0;
             return 1;
         /*
          * 0x12 clears event flags from the low byte of w0 up to but excluding its
@@ -533,11 +742,11 @@ s32 story_event_run_program(s32 program)
             u16 range = frame.words[0];
             rangeIndex = range & 0xFF;
             while (rangeIndex < (s32)(range >> 8)) {
-                func_8016FE78(rangeIndex, 0);
+                event_flag_set(rangeIndex, 0);
                 range = frame.words[0];
                 rangeIndex++;
             }
-            *(u8 *)0x801936A8 = (u8)frame.instruction.operand;
+            D_801936A8 = (u8)frame.instruction.operand;
             return 2;
         }
         /*
@@ -546,7 +755,7 @@ s32 story_event_run_program(s32 program)
          */
         case 0x13:
             requestCode = story_event_map_scene_request((u8)frame.instruction.operand);
-            *(u16 *)0x8018F1A2 = requestCode;
+            D_8018F1A2 = requestCode;
             if (requestCode & 0xFFFF) {
                 *requestPending = 1;
                 *(s32 *)(requestPending + 0x12) = 0;
@@ -563,18 +772,16 @@ s32 story_event_run_program(s32 program)
             u8 found;
             s32 value;
 
-    scan_records:
-            found = ((TimeStamp *)0x80197810)[index].unk00[0];
-            if (found == id) {
-                goto after_scan;
+        scan_records:
+            found = D_80197810[index].unk00[0];
+            if (found != id) {
+                index++;
+                if (index < 121) {
+                    goto scan_records;
+                }
             }
-            index++;
             if (index < 121) {
-                goto scan_records;
-            }
-    after_scan:
-            if (index < 121) {
-                goto next_instruction;
+                break;
             }
 
             index = 0;
@@ -635,24 +842,24 @@ s32 story_event_run_program(s32 program)
             *programCursor = (u16)(*programCursor + 1);
             continue;
         case 0x18:
-            *(u8 *)0x801939D7 = (u8)frame.instruction.operand;
+            D_801939D7 = (u8)frame.instruction.operand;
             break;
         case 0x19:
             /* Save a node number and its replacement byte for 0x29. */
-            *(u8 *)0x80196AEA = (u8)frame.instruction.operand;
-            *(u8 *)0x80196AEB = (u8)frame.words[0];
+            D_80196AEA = (u8)frame.instruction.operand;
+            D_80196AEB = (u8)frame.words[0];
             break;
         case 0x1A:
             /* Map coordinates use all of w0 for x and the unsigned operand for y. */
-            *(u16 *)0x80196A9C = frame.words[0];
-            *(s16 *)0x80196A9E = (s16) (u8)frame.instruction.operand;
+            D_80196A9C[0] = frame.words[0];
+            D_80196A9E = (u8)frame.instruction.operand;
             break;
         case 0x1B:
             /*
              * Append one byte at w7, then use the incremented index next time. The
              * 0x40 byte context buffer has no bounds check here.
              */
-            *(s32 *)0x80193A8C = (s32)D_80197B20;
+            D_80193A8C = D_80197B20;
             nextEventByte = D_80197B20 + frame.words[7];
             frame.words[7] += 1;
             *nextEventByte = (u8)frame.instruction.operand;
@@ -675,7 +882,7 @@ s32 story_event_run_program(s32 program)
             *programCursor = (u16)(*programCursor + 1);
             continue;
         case 0x1F:
-            /* Store the operand byte at 0x8023DF0C. */
+            /* Store the operand byte at D_8023DF0C. */
             cutscene_panel_set_grid_scene_id((u8)frame.instruction.operand);
             *programCursor = (u16)(*programCursor + 1);
             continue;
@@ -686,7 +893,7 @@ s32 story_event_run_program(s32 program)
         case 0x21:
             if ((D_80196AE9 = (u8)frame.instruction.operand) == 0) {
                 /* A zero operand also clears all ten 11 byte LegionRecord rows. */
-                func_00023780(g_legion_records, 0x6E);
+                bzero(g_legion_records, 0x6E);
             }
             break;
         case 0x22:
@@ -707,10 +914,10 @@ s32 story_event_run_program(s32 program)
              * substitutes its replacement byte. World map script selection uses seven
              * bits.
              */
-            u32 masked = WORLD_MAP_SELECTOR & 0x3F;
+            u32 masked = D_80196A9A & 0x3F;
             u8 value = masked;
-            if (*(u8 *)0x80196AEA == masked) {
-                value = *(u8 *)0x80196AEB;
+            if (D_80196AEA == masked) {
+                value = D_80196AEB;
                 *target = value;
             } else {
                 *target = value;
@@ -722,8 +929,8 @@ s32 story_event_run_program(s32 program)
              * Branch on an unsigned goth balance below w0. This instruction spends
              * nothing.
              */
-            if (*(u32 *)0x80196A6C < frame.words[0]) {
-                goto apply_relative_offset;
+            if (g_player_goth < frame.words[0]) {
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0x2E: {
@@ -760,103 +967,103 @@ s32 story_event_run_program(s32 program)
             if (readSelector >= 0xE5U) {
                 switch (readSelector) {
                 case 0xE4:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x80197B62;
+                    registers->words[readWordIndex] = (u16) D_80197B62;
                     break;
                 case 0xE5:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x8022A999;
+                    registers->words[readWordIndex] = (u16) D_8022A999;
                     break;
                 case 0xE6:
-                    registers->words[readWordIndex] = *(u16 *)0x80197B60;
+                    registers->words[readWordIndex] = D_80197B60;
                     break;
                 case 0xE7:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x8018F481;
+                    registers->words[readWordIndex] = (u16) D_8018F481;
                     break;
                 case 0xE8:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801936A8;
+                    registers->words[readWordIndex] = (u16) D_801936A8;
                     break;
                 case 0xE9:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801936A7;
+                    registers->words[readWordIndex] = (u16) D_801936A7;
                     break;
                 case 0xEA:
                     /* Store only the low 16 bits of the random result. */
                     registers->words[readWordIndex] = rand();
                     break;
                 case 0xEB:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x8023DF10;
+                    registers->words[readWordIndex] = (u16) D_8023DF10.unk00[0];
                     break;
                 case 0xEC:
-                    registers->words[readWordIndex] = *(u16 *)0x801936B0;
+                    registers->words[readWordIndex] = *(u16 *)D_801936B0;
                     break;
                 case 0xED:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801936AE;
+                    registers->words[readWordIndex] = (u16) D_801936AE;
                     break;
                 /*
                  * 0xEE through 0xF0 read the separate year, month and day initialized
-                 * at 0x80193678.
+                 * at D_80193678.
                  */
                 case 0xEE:
-                    registers->words[readWordIndex] = *(u16 *)0x80193678;
+                    registers->words[readWordIndex] = D_80193678;
                     break;
                 case 0xEF:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x8019367A;
+                    registers->words[readWordIndex] = (u16) D_8019367A;
                     break;
                 case 0xF0:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x8019367B;
+                    registers->words[readWordIndex] = (u16) D_8019367B;
                     break;
                 case 0xF1:
-                    registers->words[readWordIndex] = *(u16 *)0x80196A72;
+                    registers->words[readWordIndex] = D_80196A72.year;
                     break;
                 case 0xF2:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x80196A74;
+                    registers->words[readWordIndex] = (u16) D_80196A74;
                     break;
                 case 0xF3:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x80196A75;
+                    registers->words[readWordIndex] = (u16) D_80196A75;
                     break;
                 /*
                  * 0xF4 through 0xF6 read the current campaign date. There is no 0xF7
                  * assignment.
                  */
                 case 0xF4:
-                    registers->words[readWordIndex] = *(u16 *)0x80196A30;
+                    registers->words[readWordIndex] = g_calendar_date.year;
                     break;
                 case 0xF5:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x80196A32;
+                    registers->words[readWordIndex] = (u16) g_calendar_date.month;
                     break;
                 case 0xF6:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x80196A33;
+                    registers->words[readWordIndex] = (u16) g_calendar_date.day;
                     break;
                 case 0xF8:
                     /*
                      * Unlike 0xFD, add one to the second battle side's squad index.
                      * The destination word can hold 256.
                      */
-                    registers->words[readWordIndex] = (s16) (*(u8 *)0x801976E8 + 1);
+                    registers->words[readWordIndex] = (s16) (g_battle_side1_source.squad_index + 1);
                     break;
                 case 0xF9:
-                    registers->words[readWordIndex] = (u16) WORLD_MAP_SELECTOR;
+                    registers->words[readWordIndex] = (u16) D_80196A9A;
                     break;
                 case 0xFA:
-                    registers->words[readWordIndex] = *(u16 *)0x80197B08;
+                    registers->words[readWordIndex] = (u16)D_80197B08;
                     break;
                 /*
                  * BattleClashDescriptor starts with flags and terrain. The next two
                  * selectors read squad indices for side 1 at +0x10 and side 0 at +4.
                  */
                 case 0xFB:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801976D8;
+                    registers->words[readWordIndex] = (u16) g_battle_clash_descriptor.flags;
                     break;
                 case 0xFC:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801976D9;
+                    registers->words[readWordIndex] = (u16) g_battle_clash_descriptor.terrain;
                     break;
                 case 0xFD:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801976E8;
+                    registers->words[readWordIndex] = (u16) g_battle_side1_source.squad_index;
                     break;
                 case 0xFE:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801976DC;
+                    registers->words[readWordIndex] = (u16) g_battle_side0_source.squad_index;
                     break;
                 case 0xFF:
                     /* Read the current chaos frame byte. */
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x801936A9;
+                    registers->words[readWordIndex] = (u16) g_chaos_frame;
                     break;
                 default:
                     break;
@@ -885,18 +1092,19 @@ s32 story_event_run_program(s32 program)
                  */
                 readArgument = frame.words[7];
                 readIndexOrSelector = (s16) *readObjectWord;
-                readCallback = *(EventReadFn *)0x8018F1B4;
-                goto invoke_read_callback;
+                readCallback = sEventCallbacks[1].read;
+                break;
             default:
                 /*
                  * All remaining ordinary reads pass the signed word first and zero
                  * second.
                  */
                 readArgument = (s16) *readObjectWord;
-                readCallback = ((EventReadFn *)0x8018F1B0)[(u8)frame.instruction.operand >> 3];
+                readCallback = sEventCallbacks[(u8)frame.instruction.operand >> 3].read;
                 readIndexOrSelector = 0;
-                goto invoke_read_callback;
+                break;
             }
+            goto invoke_read_callback;
         }
         /*
          * 0x68 through 0x6F load an unsigned byte into a full word. Pair with 0x88
@@ -936,66 +1144,66 @@ s32 story_event_run_program(s32 program)
             if ((u8)selector >= 0xE4U) {
                 switch ((u8)selector) {
                 case 0xE4:
-                    *(u8 *)0x80197B62 = (u8) registers->words[writeWordIndex];
+                    D_80197B62 = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xE5:
-                    *(u8 *)0x8022A999 = (u8) registers->words[writeWordIndex];
+                    D_8022A999 = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xE6:
-                    *(u16 *)0x80197B60 = (u16) registers->words[writeWordIndex];
+                    D_80197B60 = (u16) registers->words[writeWordIndex];
                     break;
                 case 0xE7:
-                    *(u8 *)0x8018F481 = (u8) registers->words[writeWordIndex];
+                    D_8018F481 = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xE8:
-                    *(u8 *)0x801936A8 = (u8) registers->words[writeWordIndex];
+                    D_801936A8 = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xE9:
-                    *(u8 *)0x801936A7 = (u8) registers->words[writeWordIndex];
+                    D_801936A7 = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xEB:
-                    *(u8 *)0x8023DF10 = (u8) registers->words[writeWordIndex];
+                    D_8023DF10.unk00[0] = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xEC:
-                    *(u16 *)0x801936B0 = (u16) registers->words[writeWordIndex];
+                    *(u16 *)D_801936B0 = (u16) registers->words[writeWordIndex];
                     break;
                 case 0xED:
-                    *(u8 *)0x801936AE = (u8) registers->words[writeWordIndex];
+                    D_801936AE = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xEE:
                     /*
-                     * The date at 0x80193678 is writable here. Writing the current
+                     * The date at D_80193678 is writable here. Writing the current
                      * date selectors below would loop forever.
                      */
-                    *(u16 *)0x80193678 = (u16) registers->words[writeWordIndex];
+                    D_80193678 = (u16) registers->words[writeWordIndex];
                     break;
                 case 0xEF:
-                    *(u8 *)0x8019367A = (u8) registers->words[writeWordIndex];
+                    D_8019367A = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xF0:
-                    *(u8 *)0x8019367B = (u8) registers->words[writeWordIndex];
+                    D_8019367B = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xF9:
-                    WORLD_MAP_SELECTOR = (u8) registers->words[writeWordIndex];
+                    D_80196A9A = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xFA:
-                    *(u16 *)0x80197B08 = (u16) registers->words[writeWordIndex];
+                    D_80197B08 = (s16) registers->words[writeWordIndex];
                     break;
                 case 0xFB:
-                    *(u8 *)0x801976D8 = (u8) registers->words[writeWordIndex];
+                    g_battle_clash_descriptor.flags = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xFD:
-                    *(u8 *)0x801976E8 = (u8) registers->words[writeWordIndex];
+                    g_battle_side1_source.squad_index = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xFE:
-                    *(u8 *)0x801976DC = (u8) registers->words[writeWordIndex];
+                    g_battle_side0_source.squad_index = (u8) registers->words[writeWordIndex];
                     break;
                 case 0xFF:
                     /*
                      * Store only the low byte of the word, bypassing the 0 through
                      * 100 clamp in chaos_frame_adjust.
                      */
-                    *(u8 *)0x801936A9 = (u8) registers->words[writeWordIndex];
+                    g_chaos_frame = (u8) registers->words[writeWordIndex];
                     break;
                 /*
                  * These selectors never return to the fetch loop. They include the
@@ -1033,17 +1241,18 @@ s32 story_event_run_program(s32 program)
                 for (;;) {
                 }
             case 8:
-                (*(EventIndexedWriteFn *)0x8018F224)(frame.words[7], (s16) *writeObjectWord, registers->words[writeWordIndex]);
-                goto next_instruction;
+                ((EventIndexedWriteFn)sEventCallbacks[EVENT_WRITE_BASE + 1].write)(frame.words[7], (s16) *writeObjectWord, registers->words[writeWordIndex]);
+                break;
             default: {
                 s32 argument = (s16)*writeObjectWord;
                 u32 selector = (u8)((volatile struct EventInstruction *)&frame.instruction)->operand;
                 u32 value = registers->words[writeWordIndex];
-                EventWriteFn write = ((EventWriteFn *)0x8018F220)[selector >> 3];
+                EventWriteFn write = (&sEventCallbacks[EVENT_WRITE_BASE])[selector >> 3].write;
                 write(argument, 0, value);
-                goto next_instruction;
+                break;
             }
             }
+            break;
         }
         /*
          * 0x78 through 0x7F use a second read table below 0xE5. Above that range only
@@ -1061,39 +1270,26 @@ s32 story_event_run_program(s32 program)
             readIndexOrSelector = (u8)frame.instruction.operand;
             callbackSelector = readIndexOrSelector & 0xFF;
             if (callbackSelector >= 0xE5U) {
-                if (callbackSelector == 0xFE) {
-                    goto read_byte_6A2E;
+                /*
+                 * The three clock selectors return stage hours, minutes and seconds in that
+                 * order.
+                 */
+                switch (callbackSelector) {
+                case 0xFD:
+                    registers->words[readWordIndex] = D_80196A2C_hours;
+                    break;
+                case 0xFE:
+                    registers->words[readWordIndex] = (u16) g_stage_clock_minute;
+                    break;
+                case 0xFF:
+                    registers->words[readWordIndex] = D_80196A2F;
+                    break;
                 }
-                if ((s32)callbackSelector >= 0xFF) {
-                    goto read_ff;
-                }
-                if (callbackSelector == 0xFD) {
-                    goto read_word_6A2C;
-                }
-                goto next_instruction;
-    read_ff:
-                if (callbackSelector == emptyRecordId) {
-                    goto read_byte_6A2F;
-                }
-                goto next_instruction;
-    /*
-     * The three clock selectors return stage hours, minutes and seconds in that
-     * order.
-     */
-    read_word_6A2C:
-                    registers->words[readWordIndex] = *(u16 *)0x80196A2C;
-                    goto next_instruction;
-    read_byte_6A2E:
-                    registers->words[readWordIndex] = (u16) *(u8 *)0x80196A2E;
-                    goto next_instruction;
-    read_byte_6A2F:
-                    registers->words[readWordIndex] = *(u8 *)0x80196A2F;
-                    goto next_instruction;
             } else {
                 readArgument = ((s16 *)frame.words)[readIndexOrSelector & 7];
-                readCallback = ((EventReadFn *)0x8018F290)[(u32)readIndexOrSelector >> 3];
+                readCallback = (&sEventCallbacks[EVENT_INVENTORY_READ_BASE])[(u32)readIndexOrSelector >> 3].read;
                 readIndexOrSelector = 0;
-    invoke_read_callback:
+            invoke_read_callback:
                 /*
                  * Both read tables converge here. Keep the low halfword of the
                  * callback result.
@@ -1122,7 +1318,7 @@ s32 story_event_run_program(s32 program)
             if (selector < 0xE5U) {
                 argument = ((s16 *)frame.words)[selector & 7];
                 value = registers->words[index];
-                writer = ((EventWriteFn *)0x8018F2C0)[selector >> 3];
+                writer = D_8018F2C0[selector >> 3];
                 writer(argument, 0, value);
             }
             break;
@@ -1260,7 +1456,7 @@ s32 story_event_run_program(s32 program)
              * and bits 0 and 1 select the right word.
              */
             if (registers->words[((u8)frame.instruction.opcode & 0xC) >> 2] == registers->words[(u8)frame.instruction.opcode & 3]) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xAC:
@@ -1272,7 +1468,7 @@ s32 story_event_run_program(s32 program)
              * against zero.
              */
             if (registers->words[(u8)frame.instruction.opcode & 3] == 0) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xB1:
@@ -1282,7 +1478,7 @@ s32 story_event_run_program(s32 program)
         case 0xB7:
         case 0xBB:
             if (registers->words[((u8)frame.instruction.opcode & 0xC) >> 2] != registers->words[(u8)frame.instruction.opcode & 3]) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xBC:
@@ -1290,7 +1486,7 @@ s32 story_event_run_program(s32 program)
         case 0xBE:
         case 0xBF:
             if (registers->words[(u8)frame.instruction.opcode & 3] != 0) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xC1:
@@ -1311,7 +1507,7 @@ s32 story_event_run_program(s32 program)
             s32 left = first[32];
             s32 right = second[32];
             if (right < left) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         }
@@ -1320,7 +1516,7 @@ s32 story_event_run_program(s32 program)
         case 0xCE:
         case 0xCF:
             if ((s16)registers->words[(u8)frame.instruction.opcode & 3] > 0) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xD1:
@@ -1337,7 +1533,7 @@ s32 story_event_run_program(s32 program)
             s32 left = first[32];
             s32 right = second[32];
             if (left < right) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         }
@@ -1346,7 +1542,7 @@ s32 story_event_run_program(s32 program)
         case 0xDE:
         case 0xDF:
             if ((s16)registers->words[(u8)frame.instruction.opcode & 3] < 0) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xE1:
@@ -1363,7 +1559,7 @@ s32 story_event_run_program(s32 program)
             s32 left = first[32];
             s32 right = second[32];
             if (left >= right) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         }
@@ -1372,7 +1568,7 @@ s32 story_event_run_program(s32 program)
         case 0xEE:
         case 0xEF:
             if ((s16)registers->words[(u8)frame.instruction.opcode & 3] >= 0) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0xF1:
@@ -1389,7 +1585,7 @@ s32 story_event_run_program(s32 program)
             s32 left = first[32];
             s32 right = second[32];
             if (right >= left) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         }
@@ -1411,11 +1607,10 @@ s32 story_event_run_program(s32 program)
         case 0xFE:
         case 0xFF:
             if ((s16)registers->words[(u8)frame.instruction.opcode & 3] <= 0) {
-                goto apply_relative_offset;
+                *programCursor = (u16)(*programCursor + (s8)frame.instruction.operand);
             }
             break;
         case 0x01:
-    apply_relative_offset:
             /*
              * 0x01 and all taken short branches add a signed byte before the common
              * increment. An offset of -1 therefore repeats the current instruction.
@@ -1461,105 +1656,98 @@ s32 func_00047a94(void)
     volatile u8 *phase_flag;
     s32 tail_one;
     s32 remaining_flags;
-    void *helper_label_address;
+    void *request_handler_address;
 
-    helper_label_address = &&helper_result_one;
+    request_handler_address = &&handle_request;
 
-select_script:
-    if (D_80197B03 == 0) {
-        script_base = *(s32 *)0x80197B1C;
-    } else {
-        script_base = *(s32 *)0x80197B18;
-    }
-
-    flags_temp = &D_80197B0C;
-    if (*flags_temp & 0x3F) {
-        /*
-         * The mask is at context offset +0x0C, the group and step at +0 and +1.
-         * timer_ptr addresses the instruction cursor at +4.
-         */
-        state_index = (s8 *)flags_temp - 0xC;
-        step_index_ptr = (s8 *)flags_temp - 0xB;
-        one = 1;
-        two = 2;
-        timer_ptr = (s8 *)flags_temp - 8;
-        active_flags = flags_temp;
-
-select_group:
-        /*
-         * Both levels store byte offsets from script_base. A step offset of 0xFFFF
-         * ends the group.
-         */
-        group_base = script_base + *(u16 *)(script_base + (*(u8 *)state_index * 2));
-        if (*(u16 *)(group_base + (*(u8 *)(state_index + 1) * 2)) != 0xFFFF) {
-            end_marker.bits.padding = 0;
-            end_marker.bits.value = 0xFFFF;
-
-run_step:
-            step_result = story_event_run_program(
-                script_base + *(u16 *)(group_base + (*(u8 *)step_index_ptr * 2)));
-            /*
-             * Status 1 handles a request. Status 2 reselects the script immediately
-             * without changing step or cursor here.
-             */
-            if (step_result == one) {
-                goto helper_result_one;
-            }
-            if (step_result == two) {
-                goto select_script;
-            }
-            goto scanner_continue;
-
-helper_result_one:
-            /*
-             * A nonzero selector leaves the programs in place and returns the result
-             * at +0x14.
-             */
-            if (*(u8 *)0x801936A8 == 0) {
-                goto helper_cleanup;
-            }
-            goto helper_deferred_return;
-
-helper_cleanup:
-            resource_free(D_80197B18);
-            resource_free(D_80197B1C);
-            D_80197B18 = 0;
-            D_80197B1C = 0;
-            /*
-             * Clear the primary directory index, reload both programs and resume with
-             * active mask 1.
-             */
-            *(s16 *)(step_index_ptr + 5) = 0;
-            story_event_reload_programs();
-            *(s32 *)(step_index_ptr + 0xB) = one;
-            return story_event_resume_dispatch();
-
-scanner_continue:
-            /*
-             * A completed step resets the cursor. The byte increment wraps a step of
-             * 0xFF back to zero.
-             */
-            *(s16 *)timer_ptr = 0;
-            next_step = *(u8 *)(timer_ptr - 3) + 1;
-            /* KMC barrier: boosts timer_ptr loop-depth weight so timer_ptr gets $s4 and step_index_ptr gets $s5 */
-            do {
-                *(u8 *)(timer_ptr - 3) = next_step;
-            } while (0);
-            if (*(u16 *)(group_base + ((next_step & 0xFF) * 2)) == end_marker.whole) {
-                goto finish_group;
-            }
-            goto run_step;
+    for (;;) {
+        if (D_80197B03 == 0) {
+            script_base = (s32)D_80197B1C;
         } else {
-finish_group:
+            script_base = (s32)D_80197B18;
+        }
+
+        flags_temp = &D_80197B0C;
+        if (*flags_temp & 0x3F) {
+            /*
+             * The mask is at context offset +0x0C, the group and step at +0 and +1.
+             * timer_ptr addresses the instruction cursor at +4.
+             */
+            state_index = (s8 *)flags_temp - 0xC;
+            step_index_ptr = (s8 *)flags_temp - 0xB;
+            one = 1;
+            two = 2;
+            timer_ptr = (s8 *)flags_temp - 8;
+            active_flags = flags_temp;
+
+        select_group:
+            /*
+             * Both levels store byte offsets from script_base. A step offset of 0xFFFF
+             * ends the group.
+             */
+            group_base = script_base + *(u16 *)(script_base + (*(u8 *)state_index * 2));
+            if (*(u16 *)(group_base + (*(u8 *)(state_index + 1) * 2)) != 0xFFFF) {
+                end_marker.bits.padding = 0;
+                end_marker.bits.value = 0xFFFF;
+
+            run_step:
+                step_result = story_event_run_program(
+                    script_base + *(u16 *)(group_base + (*(u8 *)step_index_ptr * 2)));
+                /*
+                 * Status 1 handles a request. Status 2 reselects the script immediately
+                 * without changing step or cursor here.
+                 */
+                if (step_result != one) {
+                    if (step_result == two) {
+                        continue;
+                    }
+                    goto advance_step;
+                }
+
+            handle_request:
+                /*
+                 * A nonzero selector leaves the programs in place and returns the result
+                 * at +0x14.
+                 */
+                if (D_801936A8 != 0) {
+                    goto return_pending_result;
+                }
+                resource_free(D_80197B18);
+                resource_free(D_80197B1C);
+                D_80197B18 = 0;
+                D_80197B1C = 0;
+                /*
+                 * Clear the primary directory index, reload both programs and resume with
+                 * active mask 1.
+                 */
+                *(s16 *)(step_index_ptr + 5) = 0;
+                story_event_reload_programs();
+                *(s32 *)(step_index_ptr + 0xB) = one;
+                return story_event_resume_dispatch();
+
+            advance_step:
+                /*
+                 * A completed step resets the cursor. The byte increment wraps a step of
+                 * 0xFF back to zero.
+                 */
+                *(s16 *)timer_ptr = 0;
+                next_step = *(u8 *)(timer_ptr - 3) + 1;
+                /* KMC barrier: boosts timer_ptr loop-depth weight so timer_ptr gets $s4 and step_index_ptr gets $s5 */
+                do {
+                    *(u8 *)(timer_ptr - 3) = next_step;
+                } while (0);
+                if (*(u16 *)(group_base + ((next_step & 0xFF) * 2)) != end_marker.whole) {
+                    goto run_step;
+                }
+            }
             /*
              * Clear the row's signed table mask, then select the lowest remaining bit
              * among 0x01 through 0x20.
              */
-            *active_flags &=
-                ~*(s16 *)(0x8018F2F8 + (*(u8 *)((s8 *)active_flags - 0xC) * 2));
+            *active_flags &= ~D_8018F2F8[*((u8 *)active_flags - 0xC)];
             current_flags = D_80197B0C;
             if (current_flags & 1) {
-                *(s8 *)0x80197B00 = 0;
+                D_80197B00.row = 0;
             } else if (current_flags & 2) {
                 *((s8 *)active_flags - 0xC) = one;
             } else if (current_flags & 4) {
@@ -1576,21 +1764,17 @@ finish_group:
             }
 
             remaining_flags = D_80197B0C;
-            *(s8 *)0x80197B01 = 0;
-            *(s16 *)0x80197B04 = 0;
-            if (!(remaining_flags & 0x3F)) {
-                goto advance_phase;
+            D_80197B01 = 0;
+            D_80197B04 = 0;
+            if (remaining_flags & 0x3F) {
+                goto select_group;
             }
-            goto select_group;
         }
-    } else {
-advance_phase:
         phase_flag = &D_80197B03;
         tail_one = 1;
         if (*phase_flag != 0) {
-            goto check_request;
+            break;
         }
-
         /*
          * After phase 0 replay the saved mask from +0x10 against the primary program,
          * starting at step and cursor zero.
@@ -1604,44 +1788,42 @@ advance_phase:
         requested_flags = D_80197B10;
 
         if (requested_flags & 1) {
-            *(s8 *)0x80197B00 = 0;
+            D_80197B00.row = 0;
         } else if (requested_flags & 2) {
-            *(s8 *)0x80197B00 = tail_one;
+            D_80197B00.row = tail_one;
         } else if (requested_flags & 4) {
-            *(s8 *)0x80197B00 = 2;
+            D_80197B00.row = 2;
         } else if (requested_flags & 8) {
-            *(s8 *)0x80197B00 = 3;
+            D_80197B00.row = 3;
         } else if (requested_flags & 0x10) {
-            *(s8 *)0x80197B00 = 4;
+            D_80197B00.row = 4;
         } else if (requested_flags & 0x20) {
-            *(s8 *)0x80197B00 = 5;
+            D_80197B00.row = 5;
         }
 
-        *(s8 *)0x80197B01 = 0;
-        *(s16 *)0x80197B04 = 0;
-        goto select_script;
+        D_80197B01 = 0;
+        D_80197B04 = 0;
+    }
 
-check_request:
-        /*
-         * Saved bit 0x08 forces scene 0x8000 and the fallback request 0xFFFE.
-         * Otherwise supply that fallback only when the scene ID is zero.
-         */
-        if (!(D_80197B10 & 8)) {
-            goto finish_request;
-        }
-        *(u16 *)0x8018F1A0 = 0x8000;
-        *(u16 *)0x8018F1A2 = story_event_map_scene_request(0xFF);
-        return D_80197B10 & 8;
+    /*
+     * Saved bit 0x08 forces scene 0x8000 and the fallback request 0xFFFE.
+     * Otherwise supply that fallback only when the scene ID is zero.
+     */
+    if (!(D_80197B10 & 8)) {
+        goto finish_request;
+    }
+    D_8018F1A0 = 0x8000;
+    D_8018F1A2 = story_event_map_scene_request(0xFF);
+    return D_80197B10 & 8;
 
-helper_deferred_return:
-        return *(s32 *)(step_index_ptr + 0x13);
+return_pending_result:
+    return *(s32 *)(step_index_ptr + 0x13);
 
 finish_request:
-        if (*(u16 *)0x8018F1A0 == 0) {
-            *(u16 *)0x8018F1A2 = story_event_map_scene_request(0xFF);
-        }
-        return 0;
+    if (D_8018F1A0 == 0) {
+        D_8018F1A2 = story_event_map_scene_request(0xFF);
     }
+    return 0;
 }
 
 /* === World map script selection === */
@@ -1662,17 +1844,16 @@ s32 story_event_run_world_map_entry(void)
     request = D_80197B0C;
     D_80197B04 = 0;
     if (request == 1) {
-        index = WORLD_MAP_SELECTOR & 0x7F;
+        index = D_80196A9A & 0x7F;
         program = (u8 *)D_80197B18;
-        goto select_entry;
+        entry = program + ((u16 *)program)[index];
     } else if (request == 0x40) {
-        index = WORLD_MAP_SELECTOR & 0x7F;
+        index = D_80196A9A & 0x7F;
         program = (u8 *)D_80197B1C;
-select_entry:
         /* Convert the indexed halfword byte offset to an entry address. */
         entry = program + ((u16 *)program)[index];
     } else if (request == 0x80) {
-        index = WORLD_MAP_SELECTOR & 0x7F;
+        index = D_80196A9A & 0x7F;
         program = (u8 *)D_80197B1C;
         result = story_event_run_program((s32)(program + ((u16 *)program)[index]));
         /*

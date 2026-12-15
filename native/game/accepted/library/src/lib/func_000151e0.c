@@ -1,7 +1,7 @@
 #include "common/audio_filter.h"
 #include "common/mus_synth.h"
 
-void _init_lpfilter(L4Lowpass *filter);
+void func_0001c9f0(L4Lowpass *filter);
 typedef struct {
     void *unkA8;
     void *unkAC;
@@ -52,7 +52,7 @@ void func_000151e0(s32 *params)
             delay->lowpass = D_800E82A8.unkB8;
             delay->lowpass->state = D_800E82A8.unkBC;
             delay->lowpass->cutoff = params[index++];
-            _init_lpfilter(delay->lowpass);
+            func_0001c9f0(delay->lowpass);
         } else {
             delay->lowpass = 0;
             index++;

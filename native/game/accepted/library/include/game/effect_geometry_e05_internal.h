@@ -149,11 +149,7 @@ typedef struct E05Geometry2660D0 {
     E05Descriptor descriptor;
 } E05Geometry2660D0;
 
-/* Six-byte reader: two unsigned coordinates and two bytes. */
-typedef struct E05Point6U16 { u16 x, y; u8 value_04, value_05; } E05Point6U16;
-
-/* Corresponding six-byte producer retains signed coordinate operations. */
-typedef struct E05Point6S16 { s16 x, y; u8 value_04, value_05; } E05Point6S16;
+#include "game/effect_geometry_points.h"
 
 typedef struct E05Object2667C0 {
     u8 unknown_00[0x40];
@@ -208,14 +204,11 @@ typedef struct E05Object267668 {
     u16 value_30, value_32, value_34;
 } E05Object267668;
 
-/* Address aliases are bound to the accepted core providers; these interfaces
- * preserve word-address, floating-argument and word-count ABI observations. */
-extern float func_80092DB0(float);
-extern float func_800907F0(float);
-extern void func_800988A0(void *, void *);
-extern void func_80093380(void *, u32);
-extern void func_80098B60(void *, float, float, float);
-extern void func_800989A0(void *, void *, void *);
+float sinf(float x);
+float func_00020bf0(float x);
+extern void guMtxF2L(float matrix[4][4], void *fixed);
+extern void guScaleF(float matrix[4][4], float x, float y, float z);
+extern void guMtxCatF(float first[4][4], float second[4][4], float output[4][4]);
 extern void func_80098C20(void *, float, float, float);
 
 #endif

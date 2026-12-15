@@ -17,3 +17,5 @@ void osResetGlobalIntMask(unsigned int mask)
     __OSGlobalIntMask &= ~mask | 0x401;
     __osRestoreInt(status);
 }
+
+static const unsigned int s_zero_000283c4[27] = { 0 };

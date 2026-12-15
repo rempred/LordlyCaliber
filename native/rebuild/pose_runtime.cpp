@@ -147,7 +147,7 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
                                 {"g_battle_scene_context", 0x801ce8bc},
                                 {"lc_sound_match", 0x800eb240},
                                 {"lc_sound_default", 0x800eb290},
-                                {"lc_sound_origin", 0x80249240},
+                                {"lc_sound_origin", 0x80239240},
                                 {"lc_project", 0x8022d534},
                                 {"lc_sound", 0x801c5938},
                                 {"lc_linked_sound", 0x8022e72c}});

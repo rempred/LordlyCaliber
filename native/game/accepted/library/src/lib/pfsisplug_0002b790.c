@@ -11,8 +11,8 @@ typedef struct {
 } ControllerStatus;
 extern PifRam __osPfsPifRam;
 extern unsigned char __osContLastCmd, __osMaxControllers;
-extern void __osSiGetAccess(void), __osSiRelAccess(void);
-extern int __osSiRawStartDma(int, void *);
+extern void func_00024bc4(void), func_00024c30(void);
+extern int osi_raw_start_dma(int, void *);
 void func_0002b90c(unsigned char);
 void func_0002b9b0(unsigned char *, ControllerStatus *);
 
@@ -25,12 +25,12 @@ int func_0002b790(void *queue, unsigned char *pattern)
     int retry = 3;
     int result;
     int i;
-    __osSiGetAccess();
+    func_00024bc4();
     do {
         func_0002b90c(0);
-        __osSiRawStartDma(1, &__osPfsPifRam);
+        osi_raw_start_dma(1, &__osPfsPifRam);
         osRecvMesg(queue, &message, 1);
-        result = __osSiRawStartDma(0, &__osPfsPifRam);
+        result = osi_raw_start_dma(0, &__osPfsPifRam);
         osRecvMesg(queue, &message, 1);
         func_0002b9b0(&bits, status);
         for (i = 0; i < __osMaxControllers; i++) {
@@ -46,7 +46,7 @@ int func_0002b790(void *queue, unsigned char *pattern)
         if (status[i].error == 0 && (status[i].status & 1))
             resultBits |= 1 << i;
     }
-    __osSiRelAccess();
+    func_00024c30();
     *pattern = resultBits;
     return result;
 }

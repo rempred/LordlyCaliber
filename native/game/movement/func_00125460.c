@@ -18,18 +18,17 @@ extern u8 D_801F0D98[];
 extern f64 D_801EE730, D_801EE738;
 extern void *resource_free(void *object);
 extern f32 func_0002CB80(f32 first, f32 second);
-extern f32 func_8009CFE0(f32 first, f32 second);
+extern f32 func_0002d3e0(f32 first, f32 second);
 extern void func_0011AB74(f32 value, MapUnit *unit, f32 *firstOut, f32 *secondOut);
-extern f32 func_801B2708(MapUnit *unit, f32 first, f32 second);
+extern f32 func_00106E48(MapUnit *unit, f32 first, f32 second);
 extern void func_00106CE0(f32 *first, f32 *second, f32 step);
 extern void func_0011B344(MapUnit *unit);
-extern void func_801D376C(MapUnit *unit);
+extern void map_unit_acquire_pursuit_target(MapUnit *unit);
 extern void func_00106F34(MapUnit *unit);
-extern s32 func_801D92D0(MapUnit *unit);
-extern s32 func_801D935C(MapUnit *unit);
-extern void func_801DD0E8(MapUnit *unit);
-extern void func_801B2B78(MapUnit *unit);
-extern s32 func_801DB424(MapUnit *unit, s32 index);
+extern s32 func_0012DA10(MapUnit *unit);
+extern s32 func_0012DA9C(MapUnit *unit);
+extern void func_00131828(MapUnit *unit);
+extern s32 map_unit_is_valid_listed_target(MapUnit *unit, s32 index);
 
 static inline u32 clear_flags(u32 value, u32 mask)
 {
@@ -63,11 +62,11 @@ void func_00125460(s32 selector, MapUnit *unit)
         previous = FIELD(record, f32, 0x1C);
         func_0011AB74(previous, unit, &outX, &outZ);
         if (lc_movement_rule(unit->unit_kind, 1))
-            height = func_801A66C8(selector, outX, outZ);
+            height = func_000F3428(selector, outX, outZ);
         else
-            height = func_801A63FC(selector, outX, outZ);
+            height = func_000F315C(selector, outX, outZ);
         publish_point(unit, outX, height, outZ);
-        value = func_801B2708(unit, outX, outZ);
+        value = func_00106E48(unit, outX, outZ);
         value = FIELD(record, f32, 0x1C) + FIELD(record, f32, 0x18) * lc_movement_factor(unit->unit_kind, value, 0) / 100.0f;
         FIELD(record, f32, 0x1C) = value;
         if (1.0f <= value)
@@ -91,7 +90,7 @@ indexed_difference:
 difference_ready:
         distance = func_0002CB80(dx, dz);
         step = 0.01171875f;
-        value = func_801B2708(unit, unit->pos[0], unit->pos[2]);
+        value = func_00106E48(unit, unit->pos[0], unit->pos[2]);
         if (step < distance) {
             f32 factor;
             f32 newZ;
@@ -103,9 +102,9 @@ difference_ready:
             newZ = unit->pos[2] + dz;
             unit->pos[2] = newZ;
             if (lc_movement_rule(unit->unit_kind, 1))
-                unit->pos[1] = func_801A66C8(selector, unit->pos[0], newZ);
+                unit->pos[1] = func_000F3428(selector, unit->pos[0], newZ);
             else
-                unit->pos[1] = func_801A63FC(selector, unit->pos[0], newZ);
+                unit->pos[1] = func_000F315C(selector, unit->pos[0], newZ);
         } else {
             if (!(((unit->flags & 0x2000) == 0 && unit->bytes_90[1] == 1) ||
                   ((unit->flags & 0x2000) != 0 && unit->bytes_90[2] == 1)))
@@ -131,9 +130,9 @@ indexed_endpoint:
             }
 endpoint_ready:
             if (lc_movement_rule(unit->unit_kind, 1))
-                unit->pos[1] = func_801A66C8(selector, unit->pos[0], unit->pos[2]);
+                unit->pos[1] = func_000F3428(selector, unit->pos[0], unit->pos[2]);
             else
-                unit->pos[1] = func_801A63FC(selector, unit->pos[0], unit->pos[2]);
+                unit->pos[1] = func_000F315C(selector, unit->pos[0], unit->pos[2]);
             completed = 1;
         }
     }
@@ -151,7 +150,7 @@ endpoint_ready:
         else if (dx < 0.0f)
             unit->target_angle = 0.5f;
     } else {
-        f32 value = (f32)(D_801EE738 - (f64)func_8009CFE0(dz, dx) / D_801EE730);
+        f32 value = (f32)(D_801EE738 - (f64)func_0002d3e0(dz, dx) / D_801EE730);
         unit->target_angle = value;
         if (value < 0.0f) {
             do {
@@ -190,7 +189,7 @@ endpoint_ready:
             goto completion_records;
         if (FIELD(unit, s32, 0x84) != -1) {
             FIELD(unit, s32, 0x84) = -1;
-            func_801D376C(unit);
+            map_unit_acquire_pursuit_target(unit);
             stopped = 1;
             if (FIELD(unit, s32, 0x84) != -1)
                 return;
@@ -299,7 +298,7 @@ completion_records:
                 unit->flags = cleared & ~0x2000U;
             } else if ((flags & 8) && !(unit->word_78 & 2)) {
                 if (unit->squad_index < 30) {
-                    s32 value = func_801E5730(unit) & 0xFF;
+                    s32 value = func_00139E70(unit) & 0xFF;
                     if (value != 0) {
                         FIELD(unit, s32, 0x7C) = value;
                         unit->word_78 |= 0x200000;
@@ -308,7 +307,7 @@ completion_records:
                     }
                 }
                 if ((unit->word_78 & 0x200001) &&
-                    (func_801D92D0(unit) == 0 || func_801D935C(unit) != 0))
+                    (func_0012DA10(unit) == 0 || func_0012DA9C(unit) != 0))
                     unit->word_78 = clear_flags(clear_flags(unit->word_78, 1), 0x200000) | 0x100000;
             }
         }
@@ -356,7 +355,7 @@ completion_records:
             }
         }
         }
-        func_801DD0E8(unit);
+        func_00131828(unit);
         return;
     }
 
@@ -381,7 +380,7 @@ completion_records:
         if (next >= 0)
             return;
         FIELD(unit, s32, 0x8C) = 90;
-        func_801B2B78(unit);
+        func_001072B8(unit);
         position = 3;
         if ((unit->flags & 0x204) == 4 && FIELD(unit, s32, 0x24) == unit->field_20) {
             index = FIELD(unit, s32, 0x80);
@@ -389,7 +388,7 @@ completion_records:
         } else {
             index = FIELD(unit, s32, 0x84);
         }
-        if (func_801DB424(unit, index) != 0) {
+        if (map_unit_is_valid_listed_target(unit, index) != 0) {
             MapUnit *point = (MapUnit *)((u8 *)unit + position * 12);
             FIELD(point, f32, 0x28) = g_map_unit_ptrs[index]->pos[0];
             FIELD(point, f32, 0x2C) = g_map_unit_ptrs[index]->pos[1];
@@ -403,7 +402,7 @@ completion_records:
 }
 
 typedef struct MovementAux MovementAux;
-extern u8 D_800E7A90[];
+extern u8 g_scenario_resource_containers[];
 extern u8 D_801F0D98[];
 extern f32 D_801F0D9C, D_801F0DA0, D_801F0DA4;
 extern s32 D_801F0DA8, D_801F0DAC;
@@ -413,7 +412,7 @@ extern u16 D_801F36D8[];
 extern u8 D_801EE740[];
 extern void *resource_alloc(u32 bytes);
 extern void *resource_free(void *object);
-extern void func_80093380(void *destination, s32 bytes);
+extern void bzero(void *destination, s32 bytes);
 extern void func_00106CE0(f32 *first, f32 *second, f32 step);
 extern s32 func_00125298(MapUnit *unit);
 extern s32 func_00107E38(MovementAux *aux);
@@ -471,7 +470,7 @@ void func_00125F84(MapUnit *unit, s32 selector, s32 *state)
         aux = FIELD(unit, MovementAux *, 0xA0) = resource_alloc(0x40);
         if (aux != 0) {
             s32 position, value;
-            func_80093380(aux, 0x40);
+            bzero(aux, 0x40);
             FIELD(aux, s32, 0x00) = unit->map_cell;
             if (!(((unit->flags & 0x2000) == 0 && unit->bytes_90[1] == 1) ||
                   ((unit->flags & 0x2000) != 0 && unit->bytes_90[2] == 1)))
@@ -510,13 +509,13 @@ target_ready:
         }
         {
             u32 row = (u32)unit->unit_kind << 6;
-            u32 bank = D_800E7A90[0x33];
+            u32 bank = g_scenario_resource_containers[0x33];
             D_801F0DB4 = (u16 *)((u32)D_801F36D8 + row);
-            D_801F0DB0 = *(u8 **)(D_800E7A90 + bank * 4);
+            D_801F0DB0 = *(u8 **)(g_scenario_resource_containers + bank * 4);
         }
         if (aux == 0 || FIELD(aux, void *, 0x1C) == 0 || FIELD(aux, void *, 0x20) == 0 ||
             FIELD(aux, void *, 0x24) == 0 || ((FIELD(aux, void *, 0x30) == 0) | (ready == 0))) {
-            func_80093540((const char *)D_801EE740);
+            func_00023940((const char *)D_801EE740);
             if (aux != 0) {
                 if (FIELD(aux, void *, 0x1C) != 0) {
                     resource_free(FIELD(aux, void *, 0x1C));

@@ -18,15 +18,14 @@
 #include "game/character_record.h"
 #include "game/member_sprite_count.h"
 
-extern CharacterRecord56 D_80193BC0_copy[];
 extern u8 D_80191010[];
+extern u8 D_80196AE9;
 extern u16 g_player_soldier_hp_table[];
 
 void bzero(void *memory, s32 bytes);
-int D_8016B6FC(int);
-int D_8016B738(int);
+int inventory_find_item_index(int);
 u8 class_get_unit_size(int primary, int secondary);
-unsigned char D_8016D2A8(int, int);
+unsigned char class_get_equipment_slot_lock_mask(int, int);
 
 /* The reserve count precedes the three-Soldier value by one byte. */
 #define RESERVE_COUNT (((u8 *)g_player_soldier_hp_table)[0xC5])
@@ -114,7 +113,7 @@ void army_org_compact_legion_order(void) {
  * the same ID occurs more than once.
  */
 void army_org_clear_stored_equipment(u8 k) {
-    CharacterRecord *c = &D_80193BC0_copy[k].record;
+    CharacterRecord *c = &g_player_character_records[k].record;
     s32 i;
     u16 id;
     for (i = 0; i < 4; i++) {
@@ -138,7 +137,7 @@ void army_org_clear_stored_equipment(u8 k) {
         }
         /* No class lookup here. A zero field never releases the default it represents. */
         if (id != 0) {
-            g_equipment_inventory[(u16)D_8016B6FC(id)].equipped_count--;
+            g_equipment_inventory[(u16)inventory_find_equipment_index(id)].equipped_count--;
         }
     }
 }
@@ -286,7 +285,7 @@ u16 army_org_count_or_remove_squad_items(u8 remove, u16 id) {
                      * field02 counts assigned copies. field03, the total stock, stays
                      * unchanged.
                      */
-                    g_item_inventory[(u16)D_8016B738(*item)].field02--;
+                    g_item_inventory[(u16)inventory_find_item_index(*item)].field02--;
                     *item = 0;
                 }
             }
@@ -425,7 +424,7 @@ u8 army_org_count_changeable_equipment_slots(CharacterRecord *c) {
     /* Bits 1, 2, 4 and 8 correspond to menu slots 1 through 4 in order. */
     for (i = 0, n = 0; i < 4; i++, bit <<= 1) {
         if ((u16)g_army_org_default_equipment_getters[i](c->primary_class_id, c->secondary_class_id) != 0) {
-            if (!(D_8016D2A8(c->primary_class_id, c->secondary_class_id) & bit)) {
+            if (!(class_get_equipment_slot_lock_mask(c->primary_class_id, c->secondary_class_id) & bit)) {
                 n++;
             }
         }
@@ -452,7 +451,7 @@ int army_org_is_character_available(void *entry) {
 /* Return the raw menu flag used to select the menu variant and show legion totals. */
 unsigned char army_org_get_legion_menu_flag(void)
 {
-    return *(unsigned char *)0x80196AE9;
+    return D_80196AE9;
 }
 
 /*

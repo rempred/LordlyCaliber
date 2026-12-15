@@ -6,7 +6,7 @@ extern u8 g_player_character_records[];
 extern u8 g_scenario_character_records[];
 
 void *battle_roster_lookup_actor(unsigned int actor_index);
-s32 func_801D0880(void);
+s32 battle_is_special_encounter(void);
 
 /* Write back HP, current alignment and status. Army roster rows also retain experience. */
 void battle_roster_write_back_members(void)
@@ -20,7 +20,7 @@ void battle_roster_write_back_members(void)
 
     for (actor_index = 0; actor_index < 20; actor_index++) {
         actor = battle_roster_lookup_actor(actor_index);
-        if (func_801D0880() != 0 &&
+        if (battle_is_special_encounter() != 0 &&
             battle_actor_is_side_one(actor) != 0 &&
             battle_actor_has_flag_9(actor) != 0 &&
             battle_actor_has_flag_1(actor) != 0) {

@@ -10,5 +10,4 @@ typedef struct Clock420 {
 } Clock420;
 
 void calendar_read_play_time(Clock420 *clock);
-void D_8016CB44(Clock420 *clock);
 #endif

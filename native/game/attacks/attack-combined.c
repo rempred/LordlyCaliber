@@ -19,9 +19,6 @@ typedef struct StateBlock {
 typedef struct ResolutionRecord {
     u8 bytes[5];
 } ResolutionRecord;
-typedef struct InitialRecord {
-    u8 bytes[25];
-} InitialRecord;
 
 /* This overlay retains the observed adjacent work/list storage. The evaluator
    clears six words but its terminated output has no established universal bound.
@@ -64,9 +61,8 @@ typedef struct ResolutionScratch {
     ResolutionTail tail;
 } ResolutionScratch;
 
-extern const InitialRecord D_801971F0[];
+#include "game/army_records.h"
 extern const ResolutionPointers D_801F6C74;
-extern void func_00023780(void *, u32);
 extern unsigned int func_00022e60(void);
 extern int rand(void);
 extern int battle_effect_id_is_32_to_35_or_103(int);
@@ -113,7 +109,7 @@ int lc_attack_combined(BattleResolutionRecord *input, int *outTime) {
     BattleRosterRecord *object;
     BattleRosterRecord *resolved_actor;
     AttackPacket *repeatedDescriptor;
-    const InitialRecord *initial;
+    const SquadRecord *initial;
     ResolutionRecord *recordPointer;
     int rawResultWord;
     int lc_before;
@@ -171,20 +167,20 @@ int lc_attack_combined(BattleResolutionRecord *input, int *outTime) {
     u32 halfMix;
 
     local.selectedList = D_801F6C74;
-    func_00023780(local.tail.words, 0x18);
+    bzero(local.tail.words, 0x18);
     excluded = 0;
     suppress = 0;
     maximum = 0;
     if (battle_actor_is_side_zero((BattleRosterRecord *)input->actors[0]) != 0)
-        initial = &D_801971F0[g_battle_side0_source.squad_index];
+        initial = &g_squad_records[g_battle_side0_source.squad_index];
     else
-        initial = &D_801971F0[g_battle_side1_source.squad_index];
+        initial = &g_squad_records[g_battle_side1_source.squad_index];
     identifier = (int)func_00022e60();
     /* The real quotient and later guard share one work word. This keeps
      * KMC's guard promotion in the retail register without an extra move. */
     quotientWork = identifier / 100;
     identifier -= quotientWork * 100;
-    if (initial->bytes[12] < identifier)
+    if (initial->field_0C < identifier)
         return 0;
 
     survivors = 0;
@@ -278,14 +274,14 @@ int lc_attack_combined(BattleResolutionRecord *input, int *outTime) {
             }
         }
         selectedCount = compactCount;
-        func_00023460(local.tail.fields.temporaryList.values, local.selectedList.values, 12);
+        bcopy(local.tail.fields.temporaryList.values, local.selectedList.values, 12);
     }
     for (i = 0; i < selectedCount; ++i) {
         local.raw[i] = lc_attack_records[local.selectedList.values[i]->action_id].element;
         if (local.raw[i] == 8)
             local.raw[i] = battle_actor_resolve_equipment_element(local.selectedList.values[i]);
     }
-    func_00023780(&local.descriptor, 0x80);
+    bzero(&local.descriptor, 0x80);
     rawResultWord = rawResult;
     local.descriptor.header[0] = lc_attack_records[rawInput].field_06[0];
     local.descriptor.header[1] = lc_attack_records[rawInput].field_06[1];

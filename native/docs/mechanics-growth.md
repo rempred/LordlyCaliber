@@ -11,7 +11,7 @@ Accepted pure-C `character_apply_level_up` (`character_apply_level_up`, z64 `0x0
 1. **Level Guard & Increment**: Reads `character->level` (`+0x13`). If `level >= 99`, returns immediately. Otherwise increments `level` by `1`.
 2. **Growth Class Source**: Reads **`secondary_class` (`+0x12`)** directly for all 7 class growth bytes (`primary_class` `+0x11` is **not** used for growth rates, only when resolving default `0x0000` equipment slots!).
 3. **Stat Gain Calculation**:
-   - **Ordinary classes (`secondary_class != 1`)**: Makes **2** calls to 15-bit LCG `rand()` (`func_0002CBCC`: `state = state * 0x4E6D + 0x3039; return (state >> 16) & 0x7FFF`) per stat (`14` RNG calls total across the 7 stats):
+   - **Ordinary classes (`secondary_class != 1`)**: Makes **2** calls to 15-bit LCG `rand()` (`state = state * 0x4E6D + 0x3039; return (state >> 16) & 0x7FFF`) per stat (`14` RNG calls total across the 7 stats):
      ```text
      gain(stat) = classGrowthByte(secondary_class, stat) + (rand() % 2) + (rand() % 2) + equipGrowthSum(stat)
      ```

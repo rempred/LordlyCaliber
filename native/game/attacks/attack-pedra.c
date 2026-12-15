@@ -11,7 +11,7 @@ typedef struct DispatchLists {
     int flags[20];
 } DispatchLists;
 
-extern void func_00023780(void *, u32);
+#include "common/bcopy.h"
 extern int rand(void);
 extern int battle_choose_best_pattern_target(int, int, int, int);
 extern int func_0025FD00(u16);
@@ -69,7 +69,7 @@ int lc_attack_pedra(u8 *input, int *outTime) {
     u32 mainFirst;
     u32 mainSecond;
 
-    func_00023780(&descriptor, 0x80);
+    bzero(&descriptor, 0x80);
     descriptor.header[0] = lc_attack_records[input[2]].field_06[0];
     descriptor.header[1] = lc_attack_records[input[2]].field_06[1];
     descriptor.header[2] = lc_attack_records[input[2]].field_06[2];
@@ -108,7 +108,7 @@ int lc_attack_pedra(u8 *input, int *outTime) {
         descriptor.header[4] = 0;
     if (descriptor.count == 0) {
         lc_attack_finish(temporary_actor, 0);
-        func_00023780(temporary_actor, 0xF8);
+        bzero(temporary_actor, 0xF8);
         return 0;
     }
     lc_attack_calculate(&descriptor, temporary_actor, temporary_actor, temporary_actor);
@@ -298,6 +298,6 @@ int lc_attack_pedra(u8 *input, int *outTime) {
     attack_schedule()->minimum_time = *outTime;
     battle_command_insert_1_payload_word(0x20, *outTime, 0, stream_tail()->group);
     lc_attack_finish(temporary_actor, time);
-    func_00023780(temporary_actor, 0xF8);
+    bzero(temporary_actor, 0xF8);
     return 1;
 }

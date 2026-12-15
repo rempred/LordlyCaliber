@@ -10,8 +10,10 @@
  *   The remaining crcio.c functions (calccrc, fillbuf, putcode, putbits, fread_crc) are
  *   not separate bodies in this owner.
  */
-#define LHA_DEFINES_C310
 #include "lha.h"
+
+extern void *resource_alloc(unsigned int size);
+extern void *resource_free(void *ptr);
 
 void
 decode(struct interfacing *interface)
@@ -27,7 +29,7 @@ decode(struct interfacing *interface)
     crc = 0;
     prev_char = -1;
     dicsiz = 1 << dicbit;
-    text = (unsigned char *) malloc(dicsiz);
+    text = (unsigned char *)resource_alloc(dicsiz);
     memset(text, ' ', dicsiz);
     decode_set.decode_start();
     dicsiz1 = dicsiz - 1;
@@ -61,10 +63,10 @@ decode(struct interfacing *interface)
     if (loc != 0) {
         fwrite_crc(text, loc, outfile);
     }
-    free(text);
+    resource_free(text);
 }
 
-static void
+void
 make_crctable(void)
 {
     unsigned int i, j, r;
@@ -80,7 +82,7 @@ make_crctable(void)
     }
 }
 
-static unsigned short
+unsigned short
 getbits(unsigned char n)
 {
     unsigned short x;

@@ -12,25 +12,185 @@
  * defaults reserve stock.
  */
 
+#include "common/bcopy.h"
+#include "common/ob64_runtime_strings.h"
 #include "common/types.h"
+#include "game/army_org_inventory_menu.h"
 #include "game/army_records.h"
 #include "game/character_equipment_preview.h"
 #include "game/character_record.h"
 #include "game/record_name_selection.h"
+#include "game/resident_names.h"
 
-/* Keep the scenario views on their existing address aliases. The roster and
- * inventory code below uses CharacterRecord56 and InventoryEntry. */
-#define g_player_character_records D_80193BC0
-#define g_item_inventory D_80193AC0
-#include "game/scenario_item_views.h"
-#undef g_item_inventory
-#undef g_player_character_records
+/* Gender-indexed resource keys followed by the shared class and item names. */
+const ResidentNames g_resident_names = {
+    { { 0x01E34336, 0x01E3497C, 0x01E34F34 } },
+    "",
+    "\016Death\020cBahamut\017",
+    "Danika",
+    "\016Danika(normal)\017",
+    "\016Commoner(female)\017",
+    "\016Commoner(male)\017",
+    "Elderly Man",
+    "Barkeep",
+    "Daemon",
+    "\016Knight\020cTemplar\017",
+    "Gatekeeper",
+    "\016Superior\020cKnight\017",
+    "Vanity",
+    "\016Temple\020cCommand\017",
+    "Death Templar",
+    "Flail Monarch",
+    "Special Class",
+    "Dark Prince",
+    "Overlord",
+    "Solidblade",
+    "Grappler",
+    "Warlock",
+    "Lord",
+    "Rune Knight",
+    "Blaze Knight",
+    "Warrior",
+    "General",
+    "Vanguard",
+    "Gladiator",
+    "Baldr Golem",
+    "Stone Golem",
+    "Golem",
+    "Giant",
+    "Cerberus",
+    "Hellhound",
+    "Sphinx",
+    "Cockatrice",
+    "Opinincus",
+    "Griffin",
+    "Wyvern",
+    "Wyrm",
+    "Tiamat",
+    "Bahamut",
+    "Hydra",
+    "Ahzi Dahaka",
+    "Flarebrass",
+    "Quetzalcoatl",
+    "Black Dragon",
+    "\016Platinum\020cDragon\017",
+    "Blue Dragon",
+    "Earth Dragon",
+    "Red Dragon",
+    "\016Thunder\020cDragon\017",
+    "Young Dragon",
+    "Ogre",
+    "Saturos",
+    "Goblin",
+    "Gremlin",
+    "Faerie",
+    "Pumpkinhead",
+    "Gorgon",
+    "Ghost",
+    "Skeleton",
+    "Zombie",
+    "Vampire",
+    "Werewolf",
+    "Raven",
+    "Vultan",
+    "Hawkman",
+    "Lich",
+    "Seraph",
+    "Angel Knight",
+    "Centurion",
+    "Princess",
+    "Priest",
+    "Siren",
+    "Freya",
+    "\016Dragon\020cMaster\017",
+    "Diana",
+    "Archmage",
+    "Ninja Master",
+    "Enchanter",
+    "Beast Master",
+    "Cataphract",
+    "Sword Master",
+    "Black Knight",
+    "Dragoon",
+    "Paladin",
+    "Cleric",
+    "Sorceress",
+    "Witch",
+    "Valkyrie",
+    "Dragon Tamer",
+    "Archer",
+    "Wizard",
+    "Ninja",
+    "Doll Master",
+    "Beast Tamer",
+    "Phalanx",
+    "Fencer",
+    "Berserker",
+    "Knight",
+    "Amazon",
+    "Lycanthrope",
+    "Fighter",
+    "Soldier",
+    "None",
+    "\201|",
+    "\201|",
+    "\016Pedra of\020cBane\017",
+    "\016Pedra of\020cVirtue\017",
+    "\016Pedra of\020cWater\017",
+    "\016Pedra of\020cEarth\017",
+    "\016Pedra of\020cFlame\017",
+    "\016Pedra of\020cWind\017",
+    "\016Letter from\020cGelda\017",
+    "\016Package for\020cGelda\017",
+    "\016Dark\020cInvitation\017",
+    "\016Dragon's\020cScale\017",
+    "Bolt of Silk",
+    "Condrite",
+    "\016Letter from\020cFather\017",
+    "Charge Horn",
+    "\016Mastaba's\020cBarrier\017",
+    "\016Manual of\020cWarfare\017",
+    "\016Figurine of\020cSleipnir\017",
+    "\016Censer of\020cRepose\017",
+    "\016Marching\020cBaton\017",
+    "Ansate Cross",
+    "Medal of Vigor",
+    "\016Love and\020cPeace\017",
+    "Dowsing Rod",
+    "\016Silver\020cHourglass\017",
+    "Flag of Unity",
+    "\016Goblet of\020cDestiny\017",
+    "Urn of Chaos",
+    "\016Scroll of\020cDiscipline\017",
+    "\016Crystal of\020cPrecision\017",
+    "\016Stone of\020cQuickness\017",
+    "Mirror of Soul",
+    "\016Crown of\020cIntellect\017",
+    "\016Bracer of\020cProtection\017",
+    "Sword Emblem",
+    "Cup of Life",
+    "\016Champion\020cStatuette\017",
+    "Quit Gate",
+    "\016Altar of\020cResurrection\017",
+    "Revive Stone",
+    "Angel Fruit",
+    "Power Fruit",
+    "Heal Pack",
+    "Heal Seed",
+    "Heal Leaf",
+    "None",
+    "\201|",
+};
 
-typedef struct { u32 key[3]; } NameResourceKeys;
+typedef union {
+    u16 entries[157];
+    struct { u16 maximum; s16 values[156]; } pool;
+} ScenarioPoolView;
+extern ScenarioPoolView D_80190F82;
 
-/* The four callbacks start at table_0005cec4 + 0x10. The fixed base keeps
- * KMC's indexed load inside the slot loop. */
-#define DEFAULT_EQUIPMENT_SELECTORS ((EquipmentSelector *)0x80186FD4)
+/* The four callbacks start at table_0005cec4 + 0x10. Taking the address
+ * of each entry keeps KMC's indexed load inside both slot loops. */
+extern const EquipmentSelector D_80186FD4[];
 
 /* The pool maximum aliases slot 99. Target IDs 100 through 255 follow it. */
 /*
@@ -39,17 +199,13 @@ typedef struct { u32 key[3]; } NameResourceKeys;
  */
 extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
-extern InventoryEntry g_item_inventory[];
 extern u8 g_character_roster_order[];
-extern NameResourceKeys g_random_name_resource_keys;
 extern const u8 *g_unique_character_names[];
 
 extern s32 rand(void);
 extern u8 equipment_get_rank(s32 equipment_id);
 extern void *resource_load_decompressed(u32 key);
-extern void bzero(void *destination, s32 size);
-extern u8 *lib_strcpy(u8 *destination, const u8 *source);
-extern s32 lib_strcmp(const u8 *first, const u8 *second);
+extern s32 strcmp_0002c9e0(const u8 *first, const u8 *second);
 extern void *resource_free(void *resource);
 
 /* === Item previews and permanent effects === */
@@ -271,13 +427,13 @@ int inventory_find_equipment_index(int equipment_id)
 int inventory_find_item_index(int item_id)
 {
     int count;
-    InventoryEntry *record;
+    ScenarioInventory *record;
 
     count = 0;
     item_id &= 0xFFFF;
     record = g_item_inventory;
     for (; count < 0x28; count++, record++) {
-        if (record->equipment_id == item_id) {
+        if (record->field00 == item_id) {
             return count & 0xFFFF;
         }
     }
@@ -315,11 +471,11 @@ void inventory_recount_equipped(void)
     u16 index;
     SquadRecord *unit;
     CharacterRecord *character;
-    InventoryEntry *items;
+    ScenarioInventory *items;
     InventoryEntry *equipment;
 
     for (row = 39; row >= 0; row--)
-        g_item_inventory[row].equipped_count = 0;
+        g_item_inventory[row].field02 = 0;
     for (row = EQUIPMENT_INVENTORY_CAPACITY - 1; row >= 0; row--)
         g_equipment_inventory[row].equipped_count = 0;
 
@@ -332,8 +488,8 @@ void inventory_recount_equipped(void)
             for (slot = 0; slot < 10; slot++) {
                 item = unit->items[slot];
                 if (item) {
-                    index = find_entry(items, item, 40);
-                    items[index].equipped_count = g_item_inventory[index].equipped_count + 1;
+                    index = find_entry((InventoryEntry *)items, item, 40);
+                    items[index].field02 = g_item_inventory[index].field02 + 1;
                 }
             }
         }
@@ -359,7 +515,10 @@ void inventory_recount_equipped(void)
                  * A stored item does not cancel the default reservation. Equal IDs count
                  * twice.
                  */
-                item = DEFAULT_EQUIPMENT_SELECTORS[slot](character->primary_class_id, character->secondary_class_id);
+                {
+                    const EquipmentSelector *selector = &D_80186FD4[slot];
+                    item = (*selector)(character->primary_class_id, character->secondary_class_id);
+                }
                 if (item) {
                     index = find_entry(equipment, item, EQUIPMENT_INVENTORY_CAPACITY);
                     equipment[index].equipped_count = g_equipment_inventory[index].equipped_count + 1;
@@ -437,8 +596,10 @@ void character_delete_record(u8 roster, u8 member_index)
              * Release the default separately. Only rank zero costs a copy from total
              * stock. Clear the ID when the resulting total is zero.
              */
-            equipment_id = DEFAULT_EQUIPMENT_SELECTORS[slot](
-                character->primary_class_id, character->secondary_class_id);
+            {
+                const EquipmentSelector *selector = &D_80186FD4[slot];
+                equipment_id = (*selector)(character->primary_class_id, character->secondary_class_id);
+            }
             if (equipment_id != 0) {
                 inventory_index = find_entry(inventory, equipment_id, EQUIPMENT_INVENTORY_CAPACITY);
                 if (equipment_get_rank(equipment_id) == 0) {
@@ -519,7 +680,7 @@ void character_assign_name(s32 table_mode, u8 record_index)
              * chosen resource.
              */
             name_resource_key = &keys[character->gender];
-            *(NameResourceKeys *)keys = g_random_name_resource_keys;
+            *(NameResourceKeys *)keys = g_resident_names.resources;
             name_table = resource_load_decompressed(*name_resource_key);
             names_to_skip = rand() % 256;
             chosen_name = name_table;
@@ -530,7 +691,7 @@ void character_assign_name(s32 table_mode, u8 record_index)
             }
 
             bzero(character->name, 0x11);
-            lib_strcpy(character->name, chosen_name);
+            strcpy_0002c950(character->name, chosen_name);
             resource_free(name_table);
             attempts_left--;
 
@@ -539,7 +700,7 @@ void character_assign_name(s32 table_mode, u8 record_index)
             for (other_index = 1; other_index < 100; other_index++) {
                 if ((table_selector == 0) && (record_index != other_index) &&
                     (g_player_character_records[other_index].record.primary_class_id != 0) &&
-                    (lib_strcmp(character->name, g_player_character_records[other_index].record.name) == 0)) {
+                    (strcmp_0002c9e0(character->name, g_player_character_records[other_index].record.name) == 0)) {
                     duplicate_name++;
                     break;
                 }
@@ -548,7 +709,7 @@ void character_assign_name(s32 table_mode, u8 record_index)
                 for (other_index = 1; other_index < 100; other_index++) {
                     if ((table_selector == 1) && (record_index != other_index) &&
                         (g_scenario_character_records[other_index].primary_class_id != 0) &&
-                        (lib_strcmp(character->name, g_scenario_character_records[other_index].name) == 0)) {
+                        (strcmp_0002c9e0(character->name, g_scenario_character_records[other_index].name) == 0)) {
                         duplicate_name++;
                         break;
                     }
@@ -561,7 +722,7 @@ void character_assign_name(s32 table_mode, u8 record_index)
             attempts_left &= -(duplicate_name != 0);
         } while (attempts_left != 0);
     } else {
-        lib_strcpy(character->name, g_unique_character_names[(u8)primary_class_id]);
+        strcpy_0002c950(character->name, g_unique_character_names[(u8)primary_class_id]);
     }
 }
 

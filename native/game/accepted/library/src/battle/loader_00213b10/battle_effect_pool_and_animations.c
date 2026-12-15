@@ -141,25 +141,199 @@ typedef struct {
     StrikeDrawState draw;
 } StrikeEffect;
 
-extern u32 D_801E603C[4];
-extern s16 D_801E604C[][4];
-extern s16 D_801E607C[][4];
-extern s16 D_801E60CC[];
-extern s16 D_801E6130[];
-extern u16 D_801E63B0[][4];
-extern u16 D_801E6310[][4];
-extern Scale224 D_801E63D0[];
-extern Scale224 D_801E6410[];
-extern Scale224 D_801E6438[];
-extern Scale224 D_801E6488[];
+typedef struct {
+    f32 x;
+    f32 y;
+    s16 dx;
+    s16 dy;
+} Step224;
+
+typedef struct {
+    s32 a;
+    s32 b;
+} Key224;
+
+typedef struct {
+    u16 c[4];
+} Col224;
+
+typedef struct { s32 x, z; } FormationOffset;
+
+/* The terminal command decrements a one-based phase on each step. */
+u8 D_801E5E10[] = {
+    0x01, 0x02, 0x03, 0x04, 0x08, 0x08, 0x04, 0x03,
+    0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
+/* Child formation offsets and side-specific rows. */
+FormationOffset D_801E5E20[] = {
+    { 0, -11 }, { 0, 11 }, { 0, -33 }, { 0, 33 },
+    { 0, -55 }, { 0, 55 }, { 0, -11 }, { 0, 11 },
+    { 0, -33 }, { 0, 33 }, { 0, -55 }, { 0, 55 },
+    { 0, -11 }, { 0, 11 }, { -10, -33 }, { 10, 33 },
+    { -20, -55 }, { 20, 55 }, { 0, -11 }, { 0, 11 },
+    { 10, -33 }, { -10, 33 }, { 20, -55 }, { -20, 55 },
+    { 0, -11 }, { 0, 11 }, { 0, -33 }, { 0, 33 },
+    { 0, -55 }, { 0, 55 }, { 0, -11 }, { 0, 11 },
+    { -10, -33 }, { -10, 33 }, { -20, -55 }, { -20, 55 },
+    { 0, -11 }, { 0, 11 }, { 10, -33 }, { 10, 33 },
+    { -30, -55 }, { -30, 55 }, { 0, -11 }, { 0, 11 },
+    { 10, -33 }, { 10, 33 }, { 20, -55 }, { 20, 55 },
+    { 0, -11 }, { 0, 11 }, { -10, -33 }, { -10, 33 },
+    { 30, -55 }, { 30, 55 },
+};
+s32 D_801E5FD0[] = { 4, 4, 3, 3 };
+s32 D_801E5FE0[] = { 4, 4, 5, 5 };
+static s32 D_801E5FF0[] = {
+    0, 10, 10, 8, 8, 8, 8, 8,
+    8, 16, 16, 8, 16, 8, 16, 16,
+    16, 17, 8,
+};
+static u32 D_801E603C[4] = { 1000, 100, 10, 1 };
+static s16 D_801E604C[][4] = {
+    { -6, -8, 10, 12 }, { -9, -11, 5, 7 },
+    { -6, -6, 6, 10 }, { -5, -9, 5, 5 },
+    { -4, -5, 4, 7 }, { -4, -5, 4, 5 },
+};
+static s16 D_801E607C[][4] = {
+    { -1, -1, 1, 1 }, { -2, -2, 2, 2 },
+    { -3, -3, 3, 3 }, { -3, -3, 3, 3 },
+    { -4, -4, 4, 4 }, { -4, -4, 4, 4 },
+    { -4, -4, 4, 4 }, { -4, -5, 4, 5 },
+    { -4, -5, 4, 5 }, { -4, -5, 4, 5 },
+};
+static s16 D_801E60CC[] = {
+    0, -1, -4, -6, -8, -8, -6, -4,
+    -1, 0,
+};
+Scale224 D_801E60E0[] = {
+    { 0.125f, 0.125f }, { 0.25f, 0.125f }, { 0.5f, 0.125f },
+    { 1.0f, 0.125f }, { 1.5f, 0.125f }, { 2.0f, 0.125f },
+    { 1.5f, 0.25f }, { 1.25f, 0.5f }, { 1.125f, 0.75f },
+    { 1.0f, 1.0f },
+};
+static s16 D_801E6130[] = {
+    -4, -5, -7, -8, -7, -5, -3, -1,
+    0, -2, -1, 0, -1, 0,
+};
+Step224 D_801E614C[] = {
+    { 1.0f, 1.0f, 0, 0 },
+    { 0.875f, 1.125f, -1, 1 },
+    { 0.75f, 1.25f, -2, 2 },
+    { 0.625f, 1.75f, -3, 4 },
+    { 0.5f, 2.0f, -2, 2 },
+    { 0.75f, 1.875f, -1, 1 },
+    { 1.0f, 1.75f, 0, 0 },
+    { 1.125f, 1.625f, 1, -1 },
+    { 1.25f, 1.5f, 2, -2 },
+    { 1.25f, 1.5f, 3, -4 },
+    { 1.125f, 1.25f, 2, -2 },
+    { 1.0625f, 1.125f, 1, -1 },
+    { 1.0f, 1.0f, 0, 0 },
+};
+Key224 D_801E61E8[] = {
+    { -1, 0 }, { 2, 1 }, { 1, 0 }, { -2, 0 },
+    { 1, 0 }, { 0, -1 }, { 1, -2 }, { 0, 0 },
+};
+Col224 D_801E6228[] = {
+    { { 0xFFFB, 0xFFF4, 0x0005, 0xFFF5 } },
+    { { 0xFFFA, 0xFFF4, 0x0006, 0xFFF5 } },
+    { { 0xFFF8, 0xFFF4, 0x0008, 0xFFF5 } },
+    { { 0xFFF6, 0xFFF4, 0x000A, 0xFFF6 } },
+    { { 0xFFF4, 0xFFF4, 0x000C, 0xFFF7 } },
+    { { 0xFFF2, 0xFFF4, 0x000E, 0xFFF8 } },
+    { { 0xFFF0, 0xFFF4, 0x0010, 0xFFF9 } },
+    { { 0xFFEE, 0xFFF4, 0x0012, 0xFFFA } },
+    { { 0xFFEC, 0xFFF4, 0x0014, 0xFFFC } },
+    { { 0xFFEA, 0xFFF4, 0x0016, 0xFFFD } },
+    { { 0xFFE8, 0xFFF4, 0x0018, 0xFFFE } },
+    { { 0xFFE6, 0xFFF4, 0x001A, 0xFFFF } },
+    { { 0xFFE5, 0xFFF4, 0x001B, 0x0000 } },
+    { { 0xFFE4, 0xFFF4, 0x001C, 0x0002 } },
+    { { 0xFFE4, 0xFFF4, 0x001C, 0x0004 } },
+    { { 0xFFE4, 0xFFF4, 0x001C, 0x0006 } },
+    { { 0xFFE4, 0xFFF4, 0x001C, 0x0008 } },
+    { { 0xFFE4, 0xFFF4, 0x001C, 0x000A } },
+    { { 0xFFE4, 0xFFF4, 0x001C, 0x000C } },
+    { { 0xFFE4, 0xFFF6, 0x001C, 0x000C } },
+    { { 0xFFE4, 0xFFF8, 0x001C, 0x000C } },
+    { { 0xFFE4, 0xFFFA, 0x001C, 0x000C } },
+    { { 0xFFE4, 0xFFFB, 0x001C, 0x000C } },
+    { { 0xFFE4, 0xFFFC, 0x001C, 0x000C } },
+    { { 0xFFE4, 0xFFFC, 0x001C, 0x000A } },
+    { { 0xFFE4, 0xFFFC, 0x001C, 0x0008 } },
+    { { 0xFFE4, 0xFFFC, 0x001C, 0x0006 } },
+    { { 0xFFE4, 0xFFFC, 0x001C, 0x0005 } },
+    { { 0xFFE4, 0xFFFC, 0x001C, 0x0004 } },
+};
+static u16 D_801E6310[][4] = {
+    { 0xFFE4, 0xFFE6, 0x001A, 0x001C }, { 0xFFE4, 0xFFE8, 0x0018, 0x001C },
+    { 0xFFE4, 0xFFEA, 0x0016, 0x001C }, { 0xFFE4, 0xFFEC, 0x0014, 0x001C },
+    { 0xFFE4, 0xFFEE, 0x0012, 0x001C }, { 0xFFE4, 0xFFEF, 0x0011, 0x001C },
+    { 0xFFE4, 0xFFF0, 0x0010, 0x001C }, { 0xFFE4, 0xFFF2, 0x000E, 0x001C },
+    { 0xFFE4, 0xFFF4, 0x000C, 0x001C }, { 0xFFE4, 0xFFF6, 0x000A, 0x001C },
+    { 0xFFE4, 0xFFF8, 0x0008, 0x001C }, { 0xFFE4, 0xFFFA, 0x0006, 0x001C },
+    { 0xFFE4, 0xFFFC, 0x0004, 0x001C }, { 0xFFE4, 0xFFFE, 0x0002, 0x001C },
+    { 0xFFE4, 0x0002, 0xFFFE, 0x001C }, { 0xFFE4, 0x0006, 0xFFFA, 0x001C },
+    { 0xFFE4, 0x000A, 0xFFF6, 0x001C }, { 0xFFE4, 0x000F, 0xFFF1, 0x001C },
+    { 0xFFE4, 0x0014, 0xFFEC, 0x001C }, { 0xFFE4, 0x001C, 0xFFE4, 0x001C },
+};
+static u16 D_801E63B0[][4] = {
+    { 0xFFFC, 0xFFFE, 0x0000, 0x0002 }, { 0xFFFE, 0x0000, 0x0002, 0x0004 },
+    { 0x0000, 0x0002, 0x0004, 0x0006 }, { 0x0002, 0x0004, 0x0006, 0x0008 },
+};
+static Scale224 D_801E63D0[] = {
+    { 0.5f, 0.5f }, { 0.75f, 0.75f }, { 1.0f, 1.0f },
+    { 1.5f, 1.5f }, { 1.5f, 1.5f }, { 1.25f, 1.25f },
+    { 1.125f, 1.125f }, { 1.0f, 1.0f },
+};
+static Scale224 D_801E6410[] = {
+    { 1.5f, 1.5f }, { 1.375f, 1.375f }, { 1.25f, 1.25f },
+    { 1.125f, 1.125f }, { 1.0f, 1.0f },
+};
+static Scale224 D_801E6438[] = {
+    { 0.125f, 0.125f }, { 0.25f, 0.125f }, { 0.5f, 0.125f },
+    { 1.0f, 0.125f }, { 1.5f, 0.125f }, { 2.0f, 0.125f },
+    { 1.5f, 0.25f }, { 1.25f, 0.5f }, { 1.125f, 0.75f },
+    { 1.0f, 1.0f },
+};
+static Scale224 D_801E6488[] = {
+    { 0.5f, 0.5f }, { 0.75f, 0.75f }, { 1.0f, 1.0f },
+    { 1.5f, 1.5f }, { 1.5f, 1.5f }, { 1.25f, 1.25f },
+    { 1.125f, 1.125f }, { 1.0f, 1.0f },
+};
+
+/* Entry zero is unused in both tables. The effect kind indexes each table directly. */
+BattleEffectUpdate g_battle_effect_update_table[] = {
+    0,
+    battle_effect_update_digit_reveal,
+    battle_effect_update_digit_spread,
+    battle_effect_update_class_selected_scale,
+    battle_effect_update_staggered_slices,
+    battle_effect_update_image_3_motion,
+    battle_effect_update_image_2_offsets,
+    battle_effect_update_digit_reveal,
+    battle_effect_update_image_5_bounds,
+    battle_effect_update_image_pair_7_8,
+    battle_effect_update_image_pair_7_9,
+    battle_effect_update_alternating_strips,
+    battle_effect_update_image_pair_6_8,
+    battle_effect_update_image_10_scale,
+    battle_effect_update_keyed_fade,
+    battle_effect_update_fading_pair_13_14,
+    battle_effect_update_fading_pair_15_16,
+    battle_effect_update_fading_digits_and_image,
+    battle_effect_update_image_18_scale,
+    0,
+};
+
 extern u16 g_battle_effect_free_head;
 extern Fx224 *g_battle_effect_pool;
 extern u16 g_battle_effect_active_head;
 extern u16 g_battle_effect_active_tail;
-extern s32 D_801E5FF0[];
 extern s32 D_801D06F8;
 extern u8 *D_801D0830;
-extern CombatDrawCommand D_801E6518[];
+extern const CombatDrawCommand D_801E6518[];
 
 void bzero(void *, u32);
 void *battle_scene_get_cached_resource(s32);
@@ -1117,7 +1291,6 @@ void battle_effect_update_all(void)
 /* Clip negative screen edges in quarter pixels and shift the texture origin to match. */
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
 #define MINIMUM(a, b) ((a) < (b) ? (a) : (b))
-#define FIELD COMBAT_DRAW_FIELD
 #define PAIR COMBAT_DRAW_PAIR
 #define PRODUCT(coord, step) (((s16)(coord) * (s16)(step)) >> 7)
 #define CLIP_TEX(coord, step) ((s16)(step) < 0 ? MAXIMUM(PRODUCT(coord, step), 0) : MINIMUM(PRODUCT(coord, step), 0))
@@ -1141,11 +1314,12 @@ void battle_effect_draw_digit_rectangles(u8 *rectangles, s32 x, s32 y)
         PAIR(0xF5500000, 0x07080200);
         PAIR(0xE6000000, 0);
         PAIR(0xF3000000, 0x07000000 |
-             FIELD(MINIMUM(((texture->w * texture->h + 3) >> 2) - 1, 2047), 12, 12) |
-             FIELD((2048 + MAXIMUM(1, texture->w / 16) - 1) / MAXIMUM(1, texture->w / 16), 0, 12));
+             COMBAT_DRAW_FIELD(MINIMUM(((texture->w * texture->h + 3) >> 2) - 1, 2047), 12, 12) |
+             COMBAT_DRAW_FIELD((2048 + MAXIMUM(1, texture->w / 16) - 1) / MAXIMUM(1, texture->w / 16), 0, 12));
         PAIR(0xE7000000, 0);
-        PAIR(0xF5400000 | FIELD(((texture->w >> 1) + 7) >> 3, 9, 9), 0x00080200);
-        PAIR(0xF2000000, FIELD((texture->w - 1) * 4, 12, 12) | FIELD((texture->h - 1) * 4, 0, 12));
+        PAIR(0xF5400000 | COMBAT_DRAW_FIELD(((texture->w >> 1) + 7) >> 3, 9, 9), 0x00080200);
+        PAIR(0xF2000000, COMBAT_DRAW_FIELD((texture->w - 1) * 4, 12, 12) |
+                         COMBAT_DRAW_FIELD((texture->h - 1) * 4, 0, 12));
         D_801D06F8 = (s32)texture->data;
     }
     for (i = 0; i < 4; i++) {
@@ -1166,15 +1340,20 @@ void battle_effect_draw_digit_rectangles(u8 *rectangles, s32 x, s32 y)
         }
         dt >>= 6;
         PAIR(0xE7000000, 0);
-        PAIR(0xF2000000, FIELD((rect->digit * 32) | 28, 12, 12) | 40);
+        PAIR(0xF2000000, COMBAT_DRAW_FIELD((rect->digit * 32) | 28, 12, 12) | 40);
         PAIR(0xE7000000, 0);
-        PAIR(0xE4000000 | FIELD(PIXEL((u16)rect->right + x), 12, 12) | FIELD(PIXEL((u16)rect->bottom + y), 0, 12),
-             FIELD(PIXEL((u16)rect->left + x), 12, 12) | FIELD(PIXEL((u16)rect->top + y), 0, 12));
+        PAIR(0xE4000000 | COMBAT_DRAW_FIELD(PIXEL((u16)rect->right + x), 12, 12) |
+                 COMBAT_DRAW_FIELD(PIXEL((u16)rect->bottom + y), 0, 12),
+             COMBAT_DRAW_FIELD(PIXEL((u16)rect->left + x), 12, 12) |
+                 COMBAT_DRAW_FIELD(PIXEL((u16)rect->top + y), 0, 12));
         /* Each digit advances the starting texture coordinate by 256 before clipping. */
         PAIR(0xE1000000,
-             FIELD(rect->digit * 256 - ((s16)QUARTER((u16)rect->left + x) < 0 ? CLIP_TEX(QUARTER((u16)rect->left + x), ds) : 0), 16, 16) |
-             FIELD(0 - (QUARTER(y + rect->top) < 0 ? CLIP_TEX(QUARTER((s16)(rect->top + y)), dt) : 0), 0, 16));
-        PAIR(0xF1000000, FIELD(ds, 16, 16) | FIELD(dt, 0, 16));
+             COMBAT_DRAW_FIELD(rect->digit * 256 -
+                               ((s16)QUARTER((u16)rect->left + x) < 0 ?
+                                CLIP_TEX(QUARTER((u16)rect->left + x), ds) : 0), 16, 16) |
+             COMBAT_DRAW_FIELD(0 - (QUARTER(y + rect->top) < 0 ?
+                                    CLIP_TEX(QUARTER((s16)(rect->top + y)), dt) : 0), 0, 16));
+        PAIR(0xF1000000, COMBAT_DRAW_FIELD(ds, 16, 16) | COMBAT_DRAW_FIELD(dt, 0, 16));
         PAIR(0xE7000000, 0);
     }
 }
@@ -1214,11 +1393,11 @@ void battle_effect_draw_scaled_image(u8 *data, s32 x, s32 y)
         PAIR(0xF5500000, 0x07000000);
         PAIR(0xE6000000, 0);
         PAIR(0xF3000000, 0x07000000 |
-             FIELD(MINIMUM((texture->w * 4) - 1, 2047), 12, 12) |
-             FIELD((2048 + MAXIMUM(1, texture->w / 8) - 1) / MAXIMUM(1, texture->w / 8), 0, 12));
+             COMBAT_DRAW_FIELD(MINIMUM((texture->w * 4) - 1, 2047), 12, 12) |
+             COMBAT_DRAW_FIELD((2048 + MAXIMUM(1, texture->w / 8) - 1) / MAXIMUM(1, texture->w / 8), 0, 12));
         PAIR(0xE7000000, 0);
-        PAIR(0xF5480000 | FIELD((texture->w + 7) >> 3, 9, 9), 0);
-        PAIR(0xF2000000, FIELD((texture->w - 1) * 4, 12, 12) | 28);
+        PAIR(0xF5480000 | COMBAT_DRAW_FIELD((texture->w + 7) >> 3, 9, 9), 0);
+        PAIR(0xF2000000, COMBAT_DRAW_FIELD((texture->w - 1) * 4, 12, 12) | 28);
         D_801D06F8 = (s32)pixels;
     }
     /* KMC reuses the texture-width register when forming the vertical center. */
@@ -1245,13 +1424,14 @@ void battle_effect_draw_scaled_image(u8 *data, s32 x, s32 y)
     horizontal = (s32)step_s;
     vertical = (s32)step_t;
     PAIR(0xE7000000, 0);
-    PAIR(0xE4000000 | FIELD(MAXIMUM((s16)(x + half_width), 0), 12, 12) |
-         FIELD(MAXIMUM((s16)(y + half_height), 0), 0, 12),
-         FIELD(MAXIMUM((s16)(x - half_width), 0), 12, 12) |
-         FIELD(MAXIMUM((s16)(y + top_offset), 0), 0, 12));
-    PAIR(0xE1000000, FIELD((s16)(x - half_width) < 0 ? -CLIP_TEX(x - half_width, horizontal) : 0, 16, 16) |
-         FIELD(y + top_offset < 0 ? -CLIP_TEX(y + top_offset, vertical) : 0, 0, 16));
-    PAIR(0xF1000000, FIELD(horizontal, 16, 16) | FIELD(vertical, 0, 16));
+    PAIR(0xE4000000 | COMBAT_DRAW_FIELD(MAXIMUM((s16)(x + half_width), 0), 12, 12) |
+         COMBAT_DRAW_FIELD(MAXIMUM((s16)(y + half_height), 0), 0, 12),
+         COMBAT_DRAW_FIELD(MAXIMUM((s16)(x - half_width), 0), 12, 12) |
+         COMBAT_DRAW_FIELD(MAXIMUM((s16)(y + top_offset), 0), 0, 12));
+    PAIR(0xE1000000,
+         COMBAT_DRAW_FIELD((s16)(x - half_width) < 0 ? -CLIP_TEX(x - half_width, horizontal) : 0, 16, 16) |
+         COMBAT_DRAW_FIELD(y + top_offset < 0 ? -CLIP_TEX(y + top_offset, vertical) : 0, 0, 16));
+    PAIR(0xF1000000, COMBAT_DRAW_FIELD(horizontal, 16, 16) | COMBAT_DRAW_FIELD(vertical, 0, 16));
     PAIR(0xE7000000, 0);
 }
 
@@ -1291,11 +1471,11 @@ void battle_effect_draw_image_region(u8 *data, s32 x, s32 y)
         PAIR(0xF5500000, 0x07080200);
         PAIR(0xE6000000, 0);
         PAIR(0xF3000000, 0x07000000 |
-             FIELD(MINIMUM((texture->w * 4) - 1, 2047), 12, 12) |
-             FIELD((2048 + MAXIMUM(1, texture->w / 8) - 1) / MAXIMUM(1, texture->w / 8), 0, 12));
+             COMBAT_DRAW_FIELD(MINIMUM((texture->w * 4) - 1, 2047), 12, 12) |
+             COMBAT_DRAW_FIELD((2048 + MAXIMUM(1, texture->w / 8) - 1) / MAXIMUM(1, texture->w / 8), 0, 12));
         PAIR(0xE7000000, 0);
-        PAIR(0xF5480000 | FIELD((texture->w + 7) >> 3, 9, 9), 0x00080200);
-        PAIR(0xF2000000, FIELD((texture->w - 1) * 4, 12, 12) | 28);
+        PAIR(0xF5480000 | COMBAT_DRAW_FIELD((texture->w + 7) >> 3, 9, 9), 0x00080200);
+        PAIR(0xF2000000, COMBAT_DRAW_FIELD((texture->w - 1) * 4, 12, 12) | 28);
         D_801D06F8 = (s32)pixels;
     }
     /* Reuse the span locals for the texture steps, with ten fractional bits. */
@@ -1312,15 +1492,23 @@ void battle_effect_draw_image_region(u8 *data, s32 x, s32 y)
         CombatDrawCommand *command = g_display_list_cursor++;
         right = (s8)*(volatile u8 *)&TEXTURE_RECTANGLE_AT(data)->right;
         bottom = (s8)*(const volatile u8 *)&TEXTURE_RECTANGLE_AT(data)->bottom;
-        command->first = 0xE4000000 | FIELD(PIXEL(right + x), 12, 12) |
-                         FIELD(PIXEL(bottom + y), 0, 12);
+        command->first = 0xE4000000 | COMBAT_DRAW_FIELD(PIXEL(right + x), 12, 12) |
+                         COMBAT_DRAW_FIELD(PIXEL(bottom + y), 0, 12);
         left = (s8)*(volatile u8 *)&TEXTURE_RECTANGLE_AT(data)->left;
         top = (s8)*(volatile u8 *)&TEXTURE_RECTANGLE_AT(data)->top;
-        command->second = FIELD(PIXEL(left + x), 12, 12) | FIELD(PIXEL(top + y), 0, 12);
+        command->second = COMBAT_DRAW_FIELD(PIXEL(left + x), 12, 12) |
+                          COMBAT_DRAW_FIELD(PIXEL(top + y), 0, 12);
     }
-    PAIR(0xE1000000, FIELD(((u32)(s32)TEXTURE_RECTANGLE_AT(data)->s0 << 5) - ((s16)QUARTER((u16)(TEXTURE_RECTANGLE_AT(data)->left + x)) < 0 ? CLIP_TEX(QUARTER((s16)(TEXTURE_RECTANGLE_AT(data)->left + x)), horizontal) : 0), 16, 16) |
-         FIELD(TEXTURE_RECTANGLE_AT(data)->t0 * 32 - (QUARTER(y + TEXTURE_RECTANGLE_AT(data)->top) < 0 ? CLIP_TEX(QUARTER((s16)(TEXTURE_RECTANGLE_AT(data)->top + y)), vertical) : 0), 0, 16));
-    PAIR(0xF1000000, FIELD(horizontal, 16, 16) | FIELD(vertical, 0, 16));
+    PAIR(0xE1000000,
+         COMBAT_DRAW_FIELD(((u32)(s32)TEXTURE_RECTANGLE_AT(data)->s0 << 5) -
+                           ((s16)QUARTER((u16)(TEXTURE_RECTANGLE_AT(data)->left + x)) < 0 ?
+                            CLIP_TEX(QUARTER((s16)(TEXTURE_RECTANGLE_AT(data)->left + x)), horizontal) : 0),
+                           16, 16) |
+         COMBAT_DRAW_FIELD(TEXTURE_RECTANGLE_AT(data)->t0 * 32 -
+                           (QUARTER(y + TEXTURE_RECTANGLE_AT(data)->top) < 0 ?
+                            CLIP_TEX(QUARTER((s16)(TEXTURE_RECTANGLE_AT(data)->top + y)), vertical) : 0),
+                           0, 16));
+    PAIR(0xF1000000, COMBAT_DRAW_FIELD(horizontal, 16, 16) | COMBAT_DRAW_FIELD(vertical, 0, 16));
     PAIR(0xE7000000, 0);
 }
 
@@ -1386,3 +1574,9 @@ void battle_effect_draw_attack_label(u8 *effect, s32 x, s32 y)
     D_801D06F8 = 0;
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801E6518);
 }
+
+typedef struct TerminalTriple { float values[3]; } TerminalTriple;
+
+const double float_00229ef8 = 0.1;
+const TerminalTriple D_801E6C30 = { { 0.0f, 0.5f, 1.0f } };
+const TerminalTriple D_801E6C3C = { { 45.0f, 15.0f, 0.0f } };

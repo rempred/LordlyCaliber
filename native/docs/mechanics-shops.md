@@ -11,7 +11,7 @@ Technical reference for `shopcsv.bin` (archive `#751`), stronghold shop assignme
 2. **Retail Combined Stock Builder (`func_0019BE40`, z64 `0x0019BE40`, Shop overlay)**:
    - Allocates a `0x200`-byte `u16` buffer at `D_80219F20` (`RAM 0x80219F20`).
    - Hard-codes the **7 retail consumables `1, 2, 3, 4, 5, 6, 8`** (`Heal Leaf`, `Heal Seed`, `Heal Pack`, `Power Fruit`, `Angel Fruit`, `Revive Stone`, `Quit Gate` - skipping `7` `Altar of Resurrection`), then appends each `shopcsv.bin` equipment ID with **bit 15 set (`item | 0x8000`)**.
-   - `func_001977E0` splits `D_80219F20` into `D_8021A010` (up to **50** equipment IDs, bit 15 stripped) and `D_8021A0D8` (retail **15** consumable IDs; **expanded by editor C adaptations** `game/shops/stock.c` & `game/shops/func_001977E0.c`..`func_0019A294.c` so each shop has its own authored consumable list!).
+   - `func_001977E0` splits `D_80219F20` into `D_8021A010` (up to **50** equipment IDs, bit 15 stripped) and `D_8021A0D8` (retail **15** consumable IDs; **expanded by editor C adaptations** `game/shops/stock.c` & `game/shops/func_001977E0.c`..`game/shops/func_0019A294.c` so each shop has its own authored consumable list!).
 3. **Category & Price Sorting (`func_0019B800` / `game/items/weapon-types.c`)**:
    - Sorts `D_8021A010` into 6 UI category tabs (Weapons, Shields, Body Armor, Helms, Spellbooks, Accessories - custom weapon types `26..254` join Weapons via `lc_equipment_group`), then sorts ascending by `price` within each tab.
    - Buy price = `item.price` (`B4..B5` equipment, `B4..B5` consumable); sell price = `floor(price / 2)`.
@@ -33,7 +33,7 @@ In Army Management / Shop `Buy Standard Equipment`, `army_org_build_purchasable_
 ### Structured CLI & Editor Operations
 - **Inspect & edit shop equipment and per-shop consumable catalogs**:
   - `{"op": "shops", "ids": [1, 2, 35]}`
-  - `{"op": "shop.set", "id": 1, "equipment": [1, 94, 135, 159, 220], "consumables": [1, 2, 3, 4, 5, 6, 7, 8]}` (automatically installs `game/shops/stock.c` and the 4 adapted shop consumers `func_001977E0.c`..`func_0019A294.c` when consumables or custom shops are edited!).
+  - `{"op": "shop.set", "id": 1, "equipment": [1, 94, 135, 159, 220], "consumables": [1, 2, 3, 4, 5, 6, 7, 8]}` (automatically installs `game/shops/stock.c` and the 4 adapted shop consumers `shop_update_purchase_menu.c`..`shop_draw_purchase_totals.c` when consumables or custom shops are edited!).
 - **Create a new shop & bind it to a stronghold**:
   - `{"op": "create", "kind": "shops", "name": "Custom Armory"}`
   - `{"op": "shop.set", "id": 36, "assignTownId": 2}` or `{"op": "world.town.set", "id": 2, "facilities": 1, "shopId": 36}` (`facilities`: `1` = Shop, `2` = Witch's Den, `3` = Both).
@@ -47,10 +47,10 @@ In Army Management / Shop `Buy Standard Equipment`, `army_org_build_purchasable_
 
 | Symbol | Pure-C / Adaptation File | z64 ROM | Shop RAM (sample delta `+0x8007D7A0`) | Role |
 |---|---|---:|---:|---|
-| `func_0019BE40` | `game/accepted/library/src/lib/func_0019BE40.c`, `game/shops/stock.c` | `0x0019BE40` | `0x802195E0` | Builds combined consumable + `0x8000` equipment list at `D_80219F20` |
-| `func_0019BD14` | `game/accepted/library/src/lib/func_0019BD14.c` | `0x0019BD14` | `0x802194B4` | Dynamic `30000 + 20 * days` price for Tempest (`itemId 250`) |
-| `func_001977E0` | `game/accepted/library/src/lib/func_001977E0.c`, `game/shops/func_001977E0.c` | `0x001977E0` | `0x80214F80` | Shop state machine & `D_8021A010` / `D_8021A0D8` list splitter |
-| `func_001989C4` / `94B4` / `A294` | `game/accepted/library/src/lib/func_001989C4.c`.., `game/shops/func_001989C4.c`.. | `0x001989C4`.. | `0x80216164`.. | Shop buy/sell UI panels, empty-tab cursor guard (`selection-guard.c`) |
+| `func_0019BE40` | `game/accepted/library/src/lib/shop_build_stronghold_stock.c`, `game/shops/stock.c` | `0x0019BE40` | `0x802195E0` | Builds combined consumable + `0x8000` equipment list at `D_80219F20` |
+| `func_0019BD14` | `game/accepted/library/src/lib/shop_calculate_equipment_250_price.c` | `0x0019BD14` | `0x802194B4` | Dynamic `30000 + 20 * days` price for Tempest (`itemId 250`) |
+| `func_001977E0` | `game/accepted/library/src/lib/shop_update_purchase_menu.c`, `game/shops/func_001977E0.c` | `0x001977E0` | `0x80214F80` | Shop state machine & `D_8021A010` / `D_8021A0D8` list splitter |
+| `func_001989C4` / `94B4` / `A294` | `game/accepted/library/src/lib/shop_draw_stock_list.c`.., `game/shops/func_001989C4.c`.. | `0x001989C4`.. | `0x80216164`.. | Shop buy/sell UI panels, empty-tab cursor guard (`selection-guard.c`) |
 | `func_0010bb2c` | CLI `read` by symbol | `0x0010BB2C` | `0x801B73EC` | Scenario stronghold shop entry launcher |
 | `weapon-types.c` | `game/items/weapon-types.c` | in-place | in-place | Category grouping & price sort (`lc_sort_shop`) |
 

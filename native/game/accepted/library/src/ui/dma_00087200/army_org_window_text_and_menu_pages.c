@@ -104,8 +104,61 @@ typedef struct {
 /* The two resource keys select tables of keys for individually loaded entries. */
 enum { FIRST_TABLE_KEY = 0x01DEA00A, SECOND_TABLE_KEY = 0x01DEC07C };
 
+CombatDrawCommand data_000db980[] = {
+    { 0xE200001C, 0x005041C8 },
+    { 0xFC323864, 0xFF73FFFF },
+    { 0xE3000C00, 0x00080000 },
+    { 0xE3001001, 0x00000000 },
+    { 0xE3001201, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+s32 D_801EEF50[] = { 10, -8, -4, -8, 10, -8, -4, -8 };
+CombatDrawVertex D_801EEF70[] = {
+    { -30, -16, 0, 0, 4032, 4032, { 0, 0, 0, 255 } },
+    { 10, 24, 0, 0, 4032, 0, { 0, 0, 0, 255 } },
+    { 82, 0, 0, 0, 0, 0, { 0, 0, 0, 255 } },
+    { 42, -40, 0, 0, 0, 4032, { 0, 0, 0, 255 } },
+};
+CombatDrawCommand D_801EEFB0[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001201, 0x00002000 },
+    { 0xE3001001, 0x00008000 },
+    { 0xD7000002, 0x80008000 },
+    { 0xFA000000, 0xFFFFFFFF },
+    { 0xDF000000, 0x00000000 },
+};
+static CombatDrawCommand s_page_commands[] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001001, 0x00008000 },
+    { 0xE200001C, 0x0F0A7008 },
+    { 0xFC119623, 0xFF2FFFFF },
+    { 0xFA000000, 0xFFFFFFFF },
+    { 0xD7000002, 0x80008000 },
+    { 0xDF000000, 0x00000000 },
+};
+static PageData D_801EF018[] = {
+    { 1, { { 0, 4, 0 }, { 2, 2, 1 }, { 30, 7, 3 }, { 5, 5, 4 }, { 7, 0xFF, 5 }, { 8, 0xFF, 6 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+    { 1, { { 0, 4, 0 }, { 2, 2, 1 }, { 4, 3, 2 }, { 30, 7, 3 }, { 5, 5, 4 }, { 7, 0xFF, 5 }, { 8, 0xFF, 6 }, { 0xFF, 0xFF, 0xFF } } },
+    { 3, { { 1, 0xFF, 0 }, { 9, 0xFF, 1 }, { 10, 0xFF, 2 }, { 11, 0xFF, 3 }, { 32, 0xFF, 4 }, { 12, 0xFF, 5 }, { 13, 0xFF, 6 }, { 14, 0xFF, 7 } } },
+    { 4, { { 3, 0xFF, 0 }, { 15, 0xFF, 1 }, { 16, 0xFF, 2 }, { 17, 0xFF, 3 }, { 18, 0xFF, 4 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+    { 2, { { 19, 0xFF, 0 }, { 22, 0xFF, 1 }, { 20, 0xFF, 2 }, { 21, 0xFF, 3 }, { 23, 0xFF, 4 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+    { 6, { { 24, 0xFF, 0 }, { 25, 0xFF, 1 }, { 27, 0xFF, 2 }, { 28, 0xFF, 3 }, { 29, 0xFF, 4 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+    { 7, { { 18, 0xFF, 0 }, { 18, 0xFF, 1 }, { 18, 0xFF, 2 }, { 18, 0xFF, 3 }, { 18, 0xFF, 4 }, { 18, 0xFF, 5 }, { 18, 0xFF, 6 }, { 18, 0xFF, 7 } } },
+    { 5, { { 31, 0xFF, 0 }, { 26, 0xFF, 1 }, { 6, 0xFF, 2 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+    { 8, { { 0xFF, 0xFF, 0 }, { 0xFF, 0xFF, 1 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+    { 5, { { 31, 0xFF, 0 }, { 6, 0xFF, 2 }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF }, { 0xFF, 0xFF, 0xFF } } },
+};
+static u8 s_page_padding[4] = { 0 };
+static CombatDrawVertex D_801EF118[] = {
+    { 0, 0, 0, 0, 0, 4032, { 0, 0, 0, 255 } },
+    { 0, 0, 0, 0, 0, 0, { 0, 0, 0, 255 } },
+    { 0, 0, 0, 0, 4032, 0, { 0, 0, 0, 255 } },
+    { 0, 0, 0, 0, 4032, 4032, { 0, 0, 0, 255 } },
+};
+static u8 s_page_vertex_padding[8] = { 0 };
+s32 D_801EF160[] = { 4, 4, 2, 4, 1, 1, 1, 1, 1, 1 };
+
 extern CombatDrawCommand D_06005CD8[];
-extern u8 data_000db980[];
 extern CombatDrawCommand D_06003818[];
 extern u8 D_060036F0[];
 extern CombatDrawCommand D_06003960[];
@@ -113,19 +166,16 @@ extern u8 D_06003878[];
 extern CombatDrawCommand D_06003690[];
 extern u8 D_060034C0[];
 extern const char D_801EFA24[];
-extern u8 *D_8019A380;
+extern const u8 *const D_8019A380;
 extern s32 D_801939DC[];
-extern PageData D_801EF018[];
 extern u8 D_800E9C0E;
 extern u8 D_06006420[];
 extern u8 D_06005B38[];
 extern u8 D_06005B78[];
-extern CombatDrawVertex D_801EF118[];
 
 u8 *army_org_find_window(s32 id);
 u8 func_000c1578(u16 squad, u16 slot);
 extern void *resource_alloc(u32 bytes);
-extern void memset_00023780(void *destination, s32 count);
 extern void panel_load_text_bank_entry(u8 *destination, s32 bank, s32 entry);
 extern int sprintf(char *destination, const char *format, ...);
 void *resource_free(void *pointer);
@@ -264,7 +314,7 @@ void army_org_draw_point_list_cursor(void)
     y = base_y + offset_y - 4;
     command = g_display_list_cursor;
     command->first = 0xDE000000;
-    command->second = (u32)(data_000db980 + 0xC0);
+    command->second = (u32)s_page_commands;
     frame = workspace->frame;
     texture = workspace->cursor_texture;
     g_display_list_cursor = command + 1;
@@ -412,7 +462,7 @@ void army_org_prepare_window_text(s32 index, s32 key)
     s32 *window_words;
 
     ARMY_ORG_WINDOWS->windows[index].data = resource_alloc(sizeof(ArmyOrgWindowText));
-    memset_00023780(buffer, sizeof(buffer));
+    bzero(buffer, sizeof(buffer));
     /* Advance by one word per parameter to fill window offsets +0xF8, +0xFC and +0x100. */
     window_words = (s32 *)(g_army_org_workspace + index * sizeof(ArmyOrgWindow));
     for (rows = 0; rows < 3; rows++) {
@@ -478,16 +528,16 @@ void army_org_prepare_window_text(s32 index, s32 key)
         panel_load_text_bank_entry(buffer, 14, entry);
         break;
     default:
-        memcpy(D_8019A380, buffer, sizeof(buffer));
+        bcopy(D_8019A380, buffer, sizeof(buffer));
         break;
     }
 
     content = ARMY_ORG_WINDOWS->windows[index].data;
     /*
-     * The local memcpy takes its source first. Keep row pointers in the window
+     * bcopy takes its source first. Keep row pointers in the window
      * allocation.
      */
-    memcpy(buffer, content, sizeof(buffer));
+    bcopy(buffer, content, sizeof(buffer));
     cursor = content->text;
     rows = 1;
     consumed = 0;
@@ -755,7 +805,7 @@ void army_org_draw_menu_page(u8 *vertex_buffer, u16 mode)
         COMBAT_DRAW_PAIR(0xE7000000, 0);
 
         place_page_vertices(quad, delta);
-        memcpy(quad, vertices, 4 * sizeof(CombatDrawVertex));
+        bcopy(quad, vertices, 4 * sizeof(CombatDrawVertex));
         {
             CombatDrawCommand *base = g_display_list_cursor;
             PageWorkspace *text_menu = PAGE_WORKSPACE;
@@ -804,7 +854,7 @@ void army_org_draw_menu_page(u8 *vertex_buffer, u16 mode)
         draw_page_row(item, x, y, row == list->selected);
     }
 
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
     menu = PAGE_WORKSPACE;
     /* The first resource holds eight 16 pixel icons in a vertical strip. */
     army_org_load_8bit_panel_texture(menu->first_palette, menu->first[menu->active], 16, 128);

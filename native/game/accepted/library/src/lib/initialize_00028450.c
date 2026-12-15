@@ -1,9 +1,12 @@
+#include "common/bcopy.h"
 #include "common/os_pi_handle.h"
 
 typedef unsigned int u32;
 typedef unsigned char u8;
 typedef unsigned long long u64;
 typedef struct { u32 words[4]; } Vector16;
+extern int osTvType;
+extern u32 D_8000030C;
 extern u32 D_800E82C0;
 extern u64 D_800ABAC0;
 extern u32 D_800ABAC8;
@@ -13,13 +16,12 @@ extern u32 __osGetSR(void);
 extern void __osSetSR(u32);
 extern void __osSetFpcCsr(u32);
 extern void __osSetWatchLo(u32);
-extern int func_0002AC30(u32, u32 *);
-extern int func_0002AC80(u32, u32);
+extern int func_0002ac30(u32, u32 *);
+extern int func_0002ac80(u32, u32);
 extern void os_writeback_dcache(void *, int);
 extern void os_inval_icache(void *, int);
 extern void func_8009AB00(void);
 extern void osMapTLBRdb(void);
-extern void func_80093380(void *, int);
 extern u32 osGetCause(void);
 void read_pi_registers(void);
 
@@ -30,8 +32,8 @@ void func_00028450(void)
     __osSetSR(__osGetSR() | 0x20000000);
     __osSetFpcCsr(0x01000800);
     __osSetWatchLo(0x04900000);
-    while (func_0002AC30(0x1FC007FC, &value) != 0) { }
-    while (func_0002AC80(0x1FC007FC, value | 8) != 0) { }
+    while (func_0002ac30(0x1FC007FC, &value) != 0) { }
+    while (func_0002ac80(0x1FC007FC, value | 8) != 0) { }
     *(Vector16 *)0x80000000 = osException_vector;
     *(Vector16 *)0x80000080 = osException_vector;
     *(Vector16 *)0x80000100 = osException_vector;
@@ -42,11 +44,11 @@ void func_00028450(void)
     func_8009AB00();
     osMapTLBRdb();
     D_800ABAC0 = D_800ABAC0 * 3 / 4;
-    if (*(u32 *)0x8000030C == 0)
-        func_80093380(D_8000031C, 0x40);
-    if (*(u32 *)0x80000300 == 0)
+    if (D_8000030C == 0)
+        bzero(D_8000031C, 0x40);
+    if (osTvType == 0)
         D_800ABAC8 = 0x02F5B2D2;
-    else if (*(u32 *)0x80000300 == 2)
+    else if (osTvType == 2)
         D_800ABAC8 = 0x02E6025C;
     else
         D_800ABAC8 = 0x02E6D354;

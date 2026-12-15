@@ -1,7 +1,7 @@
 /*
  * Story dispatch and scripted army changes
  *
- * EventContext at 0x80197B00 tracks the selected program, group, step, instruction
+ * EventContext D_80197B00 tracks the selected program, group, step, instruction
  * cursor and result. The interpreter calls these helpers to change roster membership,
  * stock, class defaults, world map bits and the calendar.
  *
@@ -13,6 +13,7 @@
  */
 
 #include "common/types.h"
+#include "game/story_roster_request.h"
 #include "game/army_org_inventory_menu.h"
 #include "game/army_records.h"
 #include "game/boot_memory_copy.h"
@@ -41,8 +42,6 @@ typedef struct {
     u16 field62;
 } EventContext;
 
-#define EVENT_CONTEXT ((EventContext *)0x80197B00U)
-
 typedef struct {
     u16 year;
     u8 month;
@@ -68,9 +67,8 @@ extern u16 D_80197B60;
 extern struct { u8 total_count; u8 pad[3]; } D_80196B03[];
 extern u8 D_801936A6;
 extern struct { u8 primary_class_id; u8 pad[55]; } D_80193BD1[];
-extern u8 D_8018F320;
-extern u8 D_8018F321;
-extern s16 D_8018F322;
+StoryRosterRequest D_8018F320 = { 0, 0, 0 };
+static u32 sActionPadding[3] = { 0 };
 extern u8 D_80196A86[];
 extern u8 D_80196A81[];
 extern u8 D_80196A93[];
@@ -80,27 +78,20 @@ extern Date420 g_calendar_date;
 extern u8 D_8019367C[];
 
 void *resource_free(void *resource);
-void *func_8009DBB8(void *destination, u32 key);
+void *resource_dma_read(void *destination, u32 key);
 void *resource_load_decompressed(u32 key);
 s32 story_event_run_program(s32 entry);
-void func_00023780(void *destination, u32 size);
+void bzero(void *, int);
 s32 func_00047a94(void);
 s32 story_event_run_world_map_entry(void);
-int func_80171B94(void);
-void bzero(void *p, s32 n);
-void func_80093380(void *destination, u32 bytes);
 void inventory_recount_equipped(void);
-s32 D_8016B738(s32 a);
-s32 D_8016B6FC(s32 a);
+s32 inventory_find_item_index(s32 a);
 void character_delete_record(u8 a, u8 b);
 s32 calendar_increment_day(Date420 *date);
 s32 calendar_decrement_day(Date420 *date);
-void *func_000016C4(void *p);
-u32 D_8009DAF4(u32 id);
-void *D_8009DBB8(void *dst, unsigned int id);
+u32 resource_read_header_size(u32 id);
 u32 func_0000ABE0(const u8 *p);
-u32 func_0000A510(u8 *dst, const u8 *src);
-void *resource_dma_read(void *, unsigned int);
+u32 boot_lzss_decompress(u8 *dst, const u8 *src);
 
 /* === Entry selection and resumption === */
 
@@ -134,7 +125,7 @@ s32 story_event_run_entry_with_saved_context(s32 row, s32 index)
      * The directory contains resource keys. The program starts with halfword byte
      * offsets relative to its own base.
      */
-    directory = func_8009DBB8(0, 0x3A5668);
+    directory = resource_dma_read(0, 0x3A5668);
     key = directory[D_80197B00.row];
     resource_free((u8 *)directory);
     program = resource_load_decompressed(key);
@@ -163,7 +154,7 @@ s32 story_event_resume_dispatch(void)
     s32 phase;
     volatile u8 *request;
 
-    func_00023780(D_80196F60, 0x200);
+    bzero(D_80196F60, 0x200);
     request = &D_80197B02;
     /*
      * Skip the requesting instruction exactly once. World map entry selection resets
@@ -186,13 +177,13 @@ s32 story_event_resume_dispatch(void)
         return story_event_run_world_map_entry();
 
     case 2:
-        resources = func_8009DBB8(0, 0x3A5668);
+        resources = resource_dma_read(0, 0x3A5668);
         resource = resources[D_80197B00.row];
         resource_free((u8 *)resources);
         programs = resource_load_decompressed(resource);
         story_event_run_program((s32)(programs + ((u16 *)programs)[D_80197B01]));
         resource_free(programs);
-        return EVENT_CONTEXT->result;
+        return D_80197B14;
 
     default:
         return 0;
@@ -212,34 +203,34 @@ s32 func_0004813C(s32 request_mask)
     active = D_80197B06;
     request_mask = (s16)request_mask;
     /* Individual addresses prevent KMC from hoisting the context base. */
-    *(s32 *)0x80197B10 = request_mask;
-    *(s32 *)0x80197B0C = request_mask;
-    *(s8 *)0x80197B03 = 0;
+    D_80197B10 = request_mask;
+    D_80197B0C = request_mask;
+    D_80197B03 = 0;
     if (active != 0) {
         request = D_80197B0C;
-        *(s8 *)0x80197B02 = 0;
+        D_80197B02 = 0;
         /*
          * Use the lowest set bit among bits 0 through 5. With none set, the row byte
          * keeps its previous value.
          */
         if (request & 1) {
-            *(s8 *)0x80197B00 = 0;
+            D_80197B00.row = 0;
         } else if (request & 2) {
-            *(s8 *)0x80197B00 = 1;
+            D_80197B00.row = 1;
         } else if (request & 4) {
-            *(s8 *)0x80197B00 = 2;
+            D_80197B00.row = 2;
         } else if (request & 8) {
-            *(s8 *)0x80197B00 = 3;
+            D_80197B00.row = 3;
         } else if (request & 0x10) {
-            *(s8 *)0x80197B00 = 4;
+            D_80197B00.row = 4;
         } else if (request & 0x20) {
-            *(s8 *)0x80197B00 = 5;
+            D_80197B00.row = 5;
         }
-        *(s8 *)0x80197B01 = 0;
-        *(s16 *)0x80197B04 = 0;
+        D_80197B01 = 0;
+        D_80197B04 = 0;
         return func_00047a94();
     } else {
-        *(s16 *)0x80197B04 = 0;
+        D_80197B04 = 0;
         return story_event_run_world_map_entry();
     }
 }
@@ -257,7 +248,7 @@ void story_event_start_group_at_step(short state, int slot0, int slot1)
     D_80197B01 = slot1;
     D_80197B02 = 0;
     D_80197B04 = 0;
-    func_80171B94();
+    func_00047a94();
 }
 
 /* === Program lifetime === */
@@ -313,15 +304,15 @@ void story_event_reload_programs(void)
 
             saved = *(EventContext *)((u8 *)primary - 0x18);
             context = &D_80197B00;
-            func_80093380(context, sizeof(*context));
+            bzero(context, sizeof(*context));
             saved_field08 = saved.field08;
             saved_field60 = saved.field60;
             D_80197B08 = saved_field08;
             D_80197B60 = saved_field60;
-            func_80080998(context->data20, saved.data20, sizeof(saved.data20));
+            memcpy_aligned(context->data20, saved.data20, sizeof(saved.data20));
             D_80197B06 = D_801936A8;
         }
-        directory = func_8009DBB8(0, 0x3A5668);
+        directory = resource_dma_read(0, 0x3A5668);
         primary_key = directory[D_80197B06];
         /*
          * The nonzero selector path pairs the primary program with directory entry
@@ -336,11 +327,11 @@ void story_event_reload_programs(void)
          */
         saved = *(EventContext *)((u8 *)primary - 0x18);
         context = &D_80197B00;
-        func_80093380(context, sizeof(*context));
+        bzero(context, sizeof(*context));
         D_80197B08 = saved.field08;
-        func_80080998(context->data20, saved.data20, sizeof(saved.data20));
+        memcpy_aligned(context->data20, saved.data20, sizeof(saved.data20));
         D_80197B06 = D_801936A8;
-        directory = func_8009DBB8(0, 0x3A5668);
+        directory = resource_dma_read(0, 0x3A5668);
         primary_key = directory[D_80197B06];
         secondary_key = directory[70];
         resource_free((u8 *)directory);
@@ -356,7 +347,7 @@ void story_event_reload_programs(void)
  */
 void story_event_set_context_halfword_08(short value)
 {
-    EVENT_CONTEXT->field08 = value;
+    D_80197B08 = value;
 }
 
 /* === Promotion exclusions and squad removal === */
@@ -485,7 +476,7 @@ void inventory_add_equipment(u16 id, s32 amount, s32 unused)
  */
 s32 inventory_get_available_item_count(u8 id)
 {
-    u16 slot = D_8016B738(id);
+    u16 slot = inventory_find_item_index(id);
     if (slot < 40) {
         return g_item_inventory[slot].field03 - g_item_inventory[slot].field02;
     }
@@ -498,7 +489,7 @@ s32 inventory_get_available_item_count(u8 id)
  */
 s32 inventory_get_available_equipment_count(u16 id)
 {
-    u16 slot = D_8016B6FC(id);
+    u16 slot = inventory_find_equipment_index(id);
     if (slot < EQUIPMENT_INVENTORY_CAPACITY) {
         return g_equipment_inventory[slot].total_count - g_equipment_inventory[slot].equipped_count;
     }
@@ -511,7 +502,7 @@ s32 inventory_get_available_equipment_count(u16 id)
  */
 u8 inventory_get_item_total_count(u16 id)
 {
-    u16 slot = D_8016B738(id);
+    u16 slot = inventory_find_item_index(id);
     if (slot < 40) {
         return g_item_inventory[slot].field03;
     }
@@ -524,7 +515,7 @@ u8 inventory_get_item_total_count(u16 id)
  */
 u8 func_000488cc(u16 id)
 {
-    u16 slot = D_8016B6FC(id);
+    u16 slot = inventory_find_equipment_index(id);
     if (slot < EQUIPMENT_INVENTORY_CAPACITY) {
         /*
          * The equipment bound also admits slots 40 through 277, beyond the usual item
@@ -541,7 +532,7 @@ u8 func_000488cc(u16 id)
  * Extract two bits from D_801936A6. Indices 0 through 3 select successive pairs
  * starting at the low end.
  */
-static u8 func_0004890C(u8 i)
+u8 func_0004890C(u8 i)
 {
     return (D_801936A6 >> (i * 2)) & 3;
 }
@@ -553,7 +544,7 @@ static u8 func_0004890C(u8 i)
  */
 void army_remove_class_or_queue_roster_request(s32 mode, s32 kind, s32 val, u8 extra)
 {
-    u8 *state_mode = &D_8018F320;
+    u8 *state_mode = &D_8018F320.kind;
     u16 character_index;
     *state_mode = 0;
     if (mode == 1) {
@@ -576,8 +567,8 @@ void army_remove_class_or_queue_roster_request(s32 mode, s32 kind, s32 val, u8 e
         } else {
             *state_mode = 3;
         }
-        D_8018F322 = val;
-        D_8018F321 = extra;
+        D_8018F320.index = val;
+        D_8018F320.option = extra;
     }
 }
 
@@ -612,14 +603,12 @@ void world_map_set_path_flag(u8 number, u8 value)
     D_80196A81[index / 8] = cleared | (value << shift);
 }
 
-#define NUMBERED_FLAGS ((u8 *)0x80196A81)
-
 /* Return 0 or 1 for the path selected by the low byte of number, starting at path 1. */
 s32 world_map_test_path_flag(s32 number)
 {
     s32 bit = (u8)number - 1;
 
-    return (NUMBERED_FLAGS[bit / 8] >> (bit & 7)) & 1;
+    return (D_80196A81[bit / 8] >> (bit & 7)) & 1;
 }
 
 /*
@@ -769,7 +758,7 @@ void legion_init_first_event_record(void)
      * sets the first squad slot and field_07 to zero.
      */
     descriptor = (u8 *)g_squad_records - 0x838;
-    func_00023780(descriptor, 11);
+    bzero(descriptor, 11);
     for (unit_index = 0; unit_index < 30; unit_index++) {
         for (member_index = 0; member_index < 5; member_index++) {
             /*
@@ -843,25 +832,25 @@ s32 story_event_read_scene_trailer_code(s32 resource)
 {
     s32 *data;
     s32 *decoded;
-    data = resource_alloc_tree_scan(D_8009DAF4(0x19A8804));
-    D_8009DBB8(data, 0x19A8804);
+    data = resource_alloc_tree_scan(resource_read_header_size(0x19A8804));
+    resource_dma_read(data, 0x19A8804);
     resource *= (s32)sizeof(*data);
     resource += (s32)data;
     resource = *(s32 *)resource;
-    func_000016C4(data);
-    data = resource_alloc_tree_scan(D_8009DAF4(resource));
-    D_8009DBB8(data, resource);
+    resource_free(data);
+    data = resource_alloc_tree_scan(resource_read_header_size(resource));
+    resource_dma_read(data, resource);
     /* Here resource changes from a resource key to a decoded byte count. */
     resource = (s32)func_0000ABE0((const u8 *)data);
     decoded = resource_alloc_tree_scan(resource);
-    func_0000A510((u8 *)decoded, (const u8 *)data);
+    boot_lzss_decompress((u8 *)decoded, (const u8 *)data);
     /*
      * Integer division skips trailing partial bytes and assumes at least one full
      * word.
      */
     resource = decoded[resource / 4 - 1];
-    func_000016C4(data);
-    func_000016C4(decoded);
+    resource_free(data);
+    resource_free(decoded);
     if ((resource & 0xFF000000) == 0xFF000000) {
         return resource & 0xFF;
     }

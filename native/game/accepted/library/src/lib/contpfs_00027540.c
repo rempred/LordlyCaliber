@@ -5,14 +5,14 @@ typedef OSPfs PfsState;
 
 typedef PfsInode Node;
 
-extern unsigned int func_0002aae0(void);
+extern unsigned int osGetCount(void);
 extern int func_00027fd0(void *queue, int channel, unsigned short address,
                         unsigned char *data);
 extern int func_000281c0(void *queue, int channel, unsigned short address,
                         unsigned char *data, int mode);
 extern int func_00023350(const void *first, const void *second, unsigned int bytes);
 extern int D_800ABAA0;
-extern unsigned char D_800ABAA4;
+extern unsigned char __osPfsInodeCacheBank;
 extern Node D_800E8110[128];
 
 inline unsigned short func_00027540(const unsigned char *data, int bytes);
@@ -60,7 +60,7 @@ int func_000275b8(PfsState *state, PakHeader *oldHeader, PakHeader *newHeader)
     int bankPositive;
 
     newHeader->field00 = ~0U;
-    newHeader->field04 = func_0002aae0();
+    newHeader->field04 = osGetCount();
     newHeader->field08 = oldHeader->field08;
     newHeader->field10 = oldHeader->field10;
     bank = 0;
@@ -213,7 +213,7 @@ int func_00027a08(PfsState *state)
         if (!(active->field18 & 1))
             return 11;
     }
-    func_80093060(active, state->id, 32);
+    bcopy(active, state->id, 32);
     state->version = active->field1b;
     state->banks = active->field1a;
     state->inode_start_page = state->banks * 2 + 3;
@@ -259,8 +259,8 @@ int func_00027c8c(PfsState *state, void *table, unsigned char mode,
     /* Share the cursor across the indexed loop and both walking loops. */
     unsigned char *block;
 
-    if (mode == 0 && bank == D_800ABAA4 && state->channel == D_800ABAA0) {
-        func_80093060(D_800E8110, table, 256);
+    if (mode == 0 && bank == __osPfsInodeCacheBank && state->channel == D_800ABAA0) {
+        bcopy(D_800E8110, table, 256);
         return 0;
     }
     if (state->activebank != 0) {
@@ -346,8 +346,8 @@ int func_00027c8c(PfsState *state, void *table, unsigned char mode,
             }
         }
     }
-    D_800ABAA4 = bank;
-    func_80093060(table, D_800E8110, 256);
+    __osPfsInodeCacheBank = bank;
+    bcopy(table, D_800E8110, 256);
     D_800ABAA0 = state->channel;
     return 0;
 }

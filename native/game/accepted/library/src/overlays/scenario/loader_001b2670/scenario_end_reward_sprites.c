@@ -33,17 +33,12 @@ u8 *D_8021C9E4;
 extern u8 D_8021C800[];
 extern TblHdr *D_8021C9E8;
 
-void *func_00001330(unsigned int size);
-void *func_000016C4(void *ptr);
-void *resource_alloc(u32);
-void *resource_free(void *);
+void *resource_alloc(unsigned int size);
+void *resource_free(void *ptr);
 s32 equipment_get_element(s32);
 void *resource_load_decompressed(u32);
 u32 resource_read_header_size(u32);
 void *resource_dma_read(void *, u32);
-void bzero(void *p, s32 n);
-u32 D_8009DAF4(u32 handle);
-void *D_8009DBB8(void *dst, u32 handle);
 
 /* === Texture pages and planes === */
 
@@ -243,7 +238,7 @@ u8 *scenario_end_decode_sprite_page(u8 *texture, u32 index)
         if (record_flags & 4) {
             size += 0x200;
         }
-        out = func_00001330(size);
+        out = resource_alloc(size);
         bcopy(texture, out, 8);
         out[2] = 1;
         bcopy(record, out + 8, size - 8);
@@ -263,7 +258,7 @@ u8 *scenario_end_decode_sprite_page(u8 *texture, u32 index)
     if (record_flags & 4) {
         delta_size += 0x200;
     }
-    out = func_00001330(delta_size);
+    out = resource_alloc(delta_size);
     bcopy(texture, out, 8);
     header = out + 8;
     out[2] = 1;
@@ -415,7 +410,7 @@ u8 *scenario_end_decode_sprite_page(u8 *texture, u32 index)
             }
         }
     }
-    func_000016C4(base);
+    resource_free(base);
     return out;
 }
 
@@ -739,7 +734,7 @@ static void *func_001B8CDC(s32 primary, s32 secondary, s32 variant, s32 side, s3
     if (model == 0) {
         return 0;
     }
-    set = func_00001330(sizeof(SprSet));
+    set = resource_alloc(sizeof(SprSet));
     bzero(set, sizeof(SprSet));
     base = model->res40;
     {
@@ -795,33 +790,33 @@ static void *func_001B8CDC(s32 primary, s32 secondary, s32 variant, s32 side, s3
     {
         u32 k;
         for (k = 0; k < model->count; k++) {
-            func_000016C4(((void **)model->words)[k]);
+            resource_free(((void **)model->words)[k]);
         }
     }
-    func_000016C4(model->chunks);
-    func_000016C4(model->res44);
-    func_000016C4(model->res40);
-    func_000016C4(model->res50);
-    func_000016C4(model->buf);
+    resource_free(model->chunks);
+    resource_free(model->res44);
+    resource_free(model->res40);
+    resource_free(model->res50);
+    resource_free(model->buf);
     return set;
 }
 
 /* Split the selector table and return class 1 sets for side 1 followed by side 0. */
 void **scenario_end_load_soldier_sprite_sets(void)
 {
-    TblHdr *source = func_00001330(D_8009DAF4(0x315736));
+    TblHdr *source = resource_alloc(resource_read_header_size(0x315736));
     void **sets;
     s32 one = 1;
     u32 offset;
-    D_8009DBB8(source, 0x315736);
-    D_8021C9E8 = func_00001330(source->size);
+    resource_dma_read(source, 0x315736);
+    D_8021C9E8 = resource_alloc(source->size);
     bcopy(source, D_8021C9E8, source->size);
     offset = D_8021C9E8->sec0;
     D_8021C9E0 = (u8 *)D_8021C9E8 + offset;
     offset = D_8021C9E8->sec1;
     D_8021C9E4 = (u8 *)D_8021C9E8 + offset;
-    func_000016C4(source);
-    sets = func_00001330(8);
+    resource_free(source);
+    sets = resource_alloc(8);
     bzero(sets, 8);
     sets[0] = func_001B8CDC(1, 1, 0, 1, one);
     sets[1] = func_001B8CDC(1, 1, 0, 0, one);
@@ -836,10 +831,10 @@ static inline void free_sprite_set(SprSet *set)
     if (set != 0) {
         for (i = 0; i < set->nFrames; i++) {
             for (j = 0; j < set->frames[i].n; j++) {
-                func_000016C4(set->frames[i].img[j]);
+                resource_free(set->frames[i].img[j]);
             }
         }
-        func_000016C4(set);
+        resource_free(set);
     }
 }
 
@@ -848,8 +843,8 @@ void scenario_end_free_soldier_sprite_sets(u8 **s)
 {
     free_sprite_set((SprSet *)s[0]);
     free_sprite_set((SprSet *)s[1]);
-    func_000016C4(s);
-    func_000016C4(D_8021C9E8);
+    resource_free(s);
+    resource_free(D_8021C9E8);
     D_8021C9E8 = 0;
 }
 

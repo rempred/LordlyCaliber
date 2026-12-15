@@ -77,7 +77,7 @@ function bootstrap(high,preloaded){
   c.trap(0x80440040,t=>t.set('v0',stream));
   c.trap(0x801c8f00,()=>{});
   const tu=require('../game/accepted/rom-owners.json').sources.find(x=>x.targetRanges.func_0021CBC4);
-  c.trap(tu.bindings.func_001CD01C,t=>assert.equal(t.get('a2'),0));
+  c.trap(tu.bindings.battle_copy_bytes_backward,t=>assert.equal(t.get('a2'),0));
   c.trap(tu.bindings.battle_roster_find_actor_index,t=>{assert.equal(t.get('a0'),actor);t.set('v0',9);});
   c.w32(actor+0x48,2);c.w32(actor+0x4c,2);c.w32(actor+0x7c,5);c.w32(actor+0x40,256);
   function insert(op,args){

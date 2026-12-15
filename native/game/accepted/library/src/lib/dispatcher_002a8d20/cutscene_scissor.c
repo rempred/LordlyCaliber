@@ -14,7 +14,7 @@
 extern DispatchScissor *D_8022A978;
 extern u8 D_8022A980;
 
-void *func_00001330(unsigned int size);
+void *resource_alloc(unsigned int size);
 void *resource_free(void *);
 int func_00283D94(int end, int start, int step, int duration);
 
@@ -28,7 +28,7 @@ void cutscene_scissor_start(s32 start_top, s32 start_bottom, s32 top, s32 bottom
 {
     D_8022A980 = 0x80;
     if (D_8022A978 == 0) {
-        D_8022A978 = func_00001330(sizeof(*D_8022A978));
+        D_8022A978 = resource_alloc(sizeof(*D_8022A978));
     }
     /* Only the pair of sentinels selects the default 24 pixel insets. */
     if (start_top == -1 && start_bottom == -1) {

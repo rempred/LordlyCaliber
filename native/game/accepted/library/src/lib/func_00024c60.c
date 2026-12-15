@@ -15,10 +15,10 @@ void func_00024C60(Thread *thread, int id, ThreadEntry entry, void *argument,
     thread->queue_node.next = 0;
     thread->queue = 0;
     thread->entry = entry;
-    thread->argument = (long long)argument;
+    thread->argument = (long long)(int)argument;
     thread->queue_node.priority = priority;
-    thread->stack = (long long)stack - 16;
-    thread->return_address = (long long)__osCleanupThread;
+    thread->stack = (long long)(int)stack - 16;
+    thread->return_address = (long long)(int)__osCleanupThread;
     thread->status = 0xFF03;
     thread->rcp_mask = 0x3F;
     thread->fp_control = 0x01000800;
@@ -31,7 +31,7 @@ void func_00024C60(Thread *thread, int id, ThreadEntry entry, void *argument,
     __osRestoreInt(status);
 }
 
-static int func_00024D30(Thread *thread)
+int func_00024D30(Thread *thread)
 {
     if (thread == 0)
         thread = __osRunningThread;

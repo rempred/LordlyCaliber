@@ -1,6 +1,7 @@
 #ifndef OB64_GAME_RESOURCE_DISPATCHER_H
 #define OB64_GAME_RESOURCE_DISPATCHER_H
 
+void cutscene_init_battle_scene_manager(void);
 void cutscene_camera_emit_view(void);
 void cutscene_actor_build_matrices(float rotation[4][4], float scale[4][4], unsigned char *record);
 void cutscene_camera_compute_actor_rotation(void *record);

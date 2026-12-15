@@ -54,7 +54,7 @@ u8 *D_801BA6FC;
 CombatDrawCommand *D_801BA700;
 Loader244Vertex *D_801BA6E8;
 DispatchMatrix *D_801BA708;
-extern CombatDrawCommand D_801869C8[];
+extern const CombatDrawCommand D_801869C8[];
 extern CombatDrawCommand D_801B9628[];
 extern CombatDrawCommand D_801B9698[];
 extern CombatDrawCommand D_801B9710[];
@@ -101,7 +101,6 @@ u32 campaign_image_row_bytes(s32 size, u32 width);
 u32 campaign_image_aligned_width(s32 size, u32 width);
 void cutscene_slide_load_texture_tile(void *image, int type, int format, int width, int height, int x0, int y0, int x1, int y1,
                    u32 palette, u32 cms, u32 cmt, u32 masks, u32 maskt, u32 shifts, u32 shiftt);
-u32 func_8007A7E0(const u8 *input);
 s16 cutscene_slide_read_unit_row(s32 sequence, s32 index, s32 *, s32 *, s32 *, s32 *, s32 *);
 s32 cutscene_slide_read_object_row(s32 sequence, s32 index, s32 *, s32 *, s32 *, s32 *, s32 *, s32 *, s32 *, s32 *);
 void func_000225d0(void *matrix, float left, float right, float bottom, float top,
@@ -214,11 +213,11 @@ static inline void initialize_parts(Descriptor15Sprite *model, u32 *layout)
     bzero(model->attributes, index_bytes);
     bzero(model->timers, index_bytes);
     /*
-     * memcpy takes its source first. Part bytes start at 0x20 and layout word 7 gives
+     * bcopy takes its source first. Part bytes start at 0x20 and layout word 7 gives
      * the palette index array's byte offset.
      */
-    memcpy(layout + 8, model->source, model->count);
-    memcpy((u8 *)layout + layout[7], model->palette_indices, model->count);
+    bcopy(layout + 8, model->source, model->count);
+    bcopy((u8 *)layout + layout[7], model->palette_indices, model->count);
     resource_free(layout);
 }
 
@@ -348,7 +347,6 @@ static void *func_001E3A38(s32 id, s32 *part_index, u32 selector, u8 *attribute)
 
 /* === Texture command fields === */
 
-#define FIELD COMBAT_DRAW_FIELD
 #define WIDTH(image) campaign_image_aligned_width((image)->flags, (image)->width)
 
 /* Pack the scaled inclusive right edge in the upper 12 bit coordinate field. */
@@ -397,7 +395,7 @@ static inline u32 paired_width(Descriptor10ResourceHeader *image)
 /* Insert the low 12 bits of a row coordinate into the command word. */
 static inline u32 tile_row_word(u32 opcode, u32 row)
 {
-    return opcode | FIELD(row, 0, 12);
+    return opcode | COMBAT_DRAW_FIELD(row, 0, 12);
 }
 
 /* === Temporary roster poses === */
@@ -480,7 +478,7 @@ s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 
         if (!pose->channels[part]) {
             continue;
         }
-        if (!func_8019B054(record->body_resource_key, sequence, part, &key)) {
+        if (!func_001D1554(record->body_resource_key, sequence, part, &key)) {
             break;
         }
         decoded_pixels =
@@ -619,12 +617,13 @@ s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 
                 if (companion->flags == 0) {
                     u32 narrow_row;
                     CombatDrawCommand *load_sync;
-                    COMBAT_DRAW_PAIR(0xFD880000 | FIELD((paired_width(companion) >> 1) - 1, 0, 12),
-                                     (u32)((u8 *)companion + 8));
+                    COMBAT_DRAW_PAIR(0xFD880000 |
+                        COMBAT_DRAW_FIELD((paired_width(companion) >> 1) - 1, 0, 12),
+                        (u32)((u8 *)companion + 8));
                     {
                         u32 line, tile_word;
                         CombatDrawCommand *load_tile = g_display_list_cursor++;
-                        line = FIELD(((WIDTH(companion) >> 1) + 7) >> 3, 9, 9);
+                        line = COMBAT_DRAW_FIELD(((WIDTH(companion) >> 1) + 7) >> 3, 9, 9);
                         /*
                          * Place the companion after a full primary strip in eight byte
                          * units.
@@ -680,13 +679,14 @@ s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 
                         companion_size_word |= narrow_row;
                         companion_size_cmd->first = companion_size_word;
                     } while (0);
-                    companion_size_cmd->second = FIELD((WIDTH(companion) - 1) * 4, 12, 12) | end_coord;
+                    companion_size_cmd->second =
+                        COMBAT_DRAW_FIELD((WIDTH(companion) - 1) * 4, 12, 12) | end_coord;
                 } else {
                     u32 wide_row;
                     CombatDrawCommand *load_sync;
-                    COMBAT_DRAW_PAIR(0xFD880000 | FIELD(paired_width(companion) - 1, 0, 12),
+                    COMBAT_DRAW_PAIR(0xFD880000 | COMBAT_DRAW_FIELD(paired_width(companion) - 1, 0, 12),
                                      (u32)((u8 *)companion + 8));
-                    COMBAT_DRAW_PAIR(FIELD((WIDTH(companion) + 7) >> 3, 9, 9) |
+                    COMBAT_DRAW_PAIR(COMBAT_DRAW_FIELD((WIDTH(companion) + 7) >> 3, 9, 9) |
                                          (tile_offset = (tile_bytes / 8 & 511) | 0xF5880000),
                                      0x07000000);
                     load_sync = g_display_list_cursor++;
@@ -727,12 +727,13 @@ s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 
                         companion_size_word |= wide_row;
                         companion_size_cmd->first = companion_size_word;
                     } while (0);
-                    companion_size_cmd->second = FIELD((WIDTH(companion) - 1) * 4, 12, 12) | end_coord;
+                    companion_size_cmd->second =
+                        COMBAT_DRAW_FIELD((WIDTH(companion) - 1) * 4, 12, 12) | end_coord;
                 }
                 row_coord = row * 4;
                 load_cmd = g_display_list_cursor;
                 g_display_list_cursor = load_cmd + 1;
-                load_cmd->first = 0xFD100000 | FIELD(WIDTH(image) - 1, 0, 12);
+                load_cmd->first = 0xFD100000 | COMBAT_DRAW_FIELD(WIDTH(image) - 1, 0, 12);
                 /* The KMC barrier groups the primary texture commands through tile-size allocation. */
                 do {
                     /* The KMC barrier stores the image address before loading the next command. */
@@ -740,7 +741,7 @@ s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 
                         load_cmd->second = (u32)(decoded_pixels + 8);
                     } while (0);
                     row_coord = (u16)row_coord;
-                    size_row = FIELD(row_coord, 0, 12);
+                    size_row = COMBAT_DRAW_FIELD(row_coord, 0, 12);
                     load_cmd = g_display_list_cursor;
                     g_display_list_cursor = load_cmd + 1;
                     load_cmd->first = 0xF5100000 | tile_line(WIDTH(image) * 2);
@@ -755,7 +756,7 @@ s32 cutscene_slide_draw_roster_pose(Descriptor15DrawEntry *entry, s32 mode, s32 
                 } while (0);
                 g_display_list_cursor = size_cmd + 1;
                 size_cmd->first = tile_row_word(0xF2000000, size_row);
-                size_width = FIELD((WIDTH(image) - 1) * 4, 12, 12);
+                size_width = COMBAT_DRAW_FIELD((WIDTH(image) - 1) * 4, 12, 12);
                 size_end = primary_end | 0x01000000;
                 size_cmd->second = size_width | size_end;
             }
@@ -812,7 +813,10 @@ static inline void configure_pose(Descriptor15Panel *pose, s32 sequence)
 }
 
 /* The queue embeds 80 entries at offset 0x141C. Its sorted pointer array is separate. */
-#define DRAW_POOL(queue) ((Descriptor15DrawEntry *)&(queue)->field00[0x141C])
+typedef struct {
+    u8 pad_0000[0x141C];
+    Descriptor15DrawEntry entries[80];
+} SlideDrawPool;
 
 /*
  * Clear and return the first slot with ID zero. Exhaustion waits indefinitely, so use
@@ -822,14 +826,15 @@ static inline Descriptor15DrawEntry *reserve_entry(Descriptor15DrawQueue *queue)
 {
     u32 index;
     Descriptor15DrawEntry *entry;
+
     for (index = 0; index < 80; index++) {
-        if (!DRAW_POOL(queue)[index].id) {
+        if (!((SlideDrawPool *)queue->field00)->entries[index].id) {
             break;
         }
     }
     while (index >= 80) {
     }
-    entry = &DRAW_POOL(queue)[index];
+    entry = &((SlideDrawPool *)queue->field00)->entries[index];
     bzero(entry, sizeof(*entry));
     return entry;
 }
@@ -881,7 +886,7 @@ static void func_001E4C74(Descriptor15DrawQueue *queue)
             D_801BA608.layers[1].image = (Descriptor10ResourceHeader *)request.request.buffer;
             resource_free(source);
         } else {
-            D_801BA608.layers[1].image = resource_alloc(func_8007A7E0(source));
+            D_801BA608.layers[1].image = resource_alloc(func_0000ABE0(source));
             boot_lzss_decompress((u8 *)D_801BA608.layers[1].image, source);
             resource_free(source);
         }
@@ -1076,7 +1081,7 @@ void cutscene_slide_draw_image_object(Descriptor15ImageObject *object)
     guTranslate(D_801969B0, object->x + pose->z, object->y + pose->y, object->z + pose->x);
     COMBAT_DRAW_PAIR(0xDA380000, (u32)D_801969B0++);
     for (part = 0; ; part++) {
-        if (!func_8019B054(pose->id, sequence, part, &key)) {
+        if (!func_001D1554(pose->id, sequence, part, &key)) {
             break;
         }
         companion = 0;
@@ -1172,16 +1177,19 @@ void cutscene_slide_draw_image_object(Descriptor15ImageObject *object)
                               campaign_image_aligned_width(header->flags, header->width), strip, 0, row,
                               header->width - 1, row + strip - 1, 0, 0, 0, 0, 0, 0, 0);
             } else {
-                COMBAT_DRAW_PAIR(0xFD100000 | FIELD(campaign_image_aligned_width(header->flags, header->width) - 1, 0, 12),
-                     (u32)(image + 8));
-                COMBAT_DRAW_PAIR(0xF5100000 | FIELD((header->width * 2 + 7) >> 3, 9, 9), 0x07000000);
+                COMBAT_DRAW_PAIR(0xFD100000 |
+                    COMBAT_DRAW_FIELD(campaign_image_aligned_width(header->flags, header->width) - 1, 0, 12),
+                    (u32)(image + 8));
+                COMBAT_DRAW_PAIR(0xF5100000 | COMBAT_DRAW_FIELD((header->width * 2 + 7) >> 3, 9, 9), 0x07000000);
                 COMBAT_DRAW_PAIR(0xE6000000, 0);
-                COMBAT_DRAW_PAIR(0xF4000000 | FIELD((u32)row << 2, 0, 12),
-                     0x07000000 | FIELD((u32)(header->width - 1) << 2, 12, 12) | FIELD((u32)(row + strip - 1) << 2, 0, 12));
+                COMBAT_DRAW_PAIR(0xF4000000 | COMBAT_DRAW_FIELD((u32)row << 2, 0, 12),
+                    0x07000000 | COMBAT_DRAW_FIELD((u32)(header->width - 1) << 2, 12, 12) |
+                    COMBAT_DRAW_FIELD((u32)(row + strip - 1) << 2, 0, 12));
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
-                COMBAT_DRAW_PAIR(0xF5100000 | FIELD((header->width * 2 + 7) >> 3, 9, 9), 0);
-                COMBAT_DRAW_PAIR(0xF2000000 | FIELD((u32)row << 2, 0, 12),
-                     FIELD((u32)(header->width - 1) << 2, 12, 12) | FIELD((u32)(row + strip - 1) << 2, 0, 12));
+                COMBAT_DRAW_PAIR(0xF5100000 | COMBAT_DRAW_FIELD((header->width * 2 + 7) >> 3, 9, 9), 0);
+                COMBAT_DRAW_PAIR(0xF2000000 | COMBAT_DRAW_FIELD((u32)row << 2, 0, 12),
+                    COMBAT_DRAW_FIELD((u32)(header->width - 1) << 2, 12, 12) |
+                    COMBAT_DRAW_FIELD((u32)(row + strip - 1) << 2, 0, 12));
 
                 campaign_load_texture_tile(companion + 1, (capacity * stride) / 8, 1, companion->field_02,
                               companion->flags, campaign_image_aligned_width(companion->flags, companion->width),
@@ -2095,9 +2103,9 @@ void cutscene_slide_render_to_buffer(s32 index)
     func_00019c04(start, (g_display_list_cursor - start) * sizeof(*start), 0, 0);
     func_00019e10();
     /*
-     * The project's memcpy takes the source first. Copy 320 times 240 times two bytes.
+     * The project's bcopy takes the source first. Copy 320 times 240 times two bytes.
      */
-    memcpy(D_801BA6FC, pixels, 0x25800);
+    bcopy(D_801BA6FC, pixels, 0x25800);
     resource_free(D_801BA700);
     resource_free(D_801BA6E8);
     resource_free(D_801BA708);

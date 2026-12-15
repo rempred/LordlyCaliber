@@ -16,11 +16,26 @@ void func_000cc2ac(s32 direction);
 u16 army_org_handle_list_input(s16 *selection);
 void army_org_scroll_list_window(s16 *selection);
 
-#define MENU_PHASE (*(s16 *)(g_army_org_workspace + 0x122))
-#define SELECTION(base) (*(s16 *)((base) + 0x1BDA))
-#define SAVED_SELECTION(base) (*(s16 *)((base) + 0x1BE2))
-#define CATEGORY(base) (((base) + (base)[0x9D])[0x1E00])
-#define ROW_INDEX(base, index) (*(u16 *)((base) + (index) * 2 + 0x1BEE))
+typedef struct {
+    u8 pad_000[0x9D];
+    u8 active_tab;
+    u8 pad_09E[0x122 - 0x9E];
+    s16 menu_phase;
+    u8 pad_124[0x1BDA - 0x124];
+    s16 selection;
+    u8 pad_1BDC[0x1BE2 - 0x1BDC];
+    s16 saved_selection;
+    u8 pad_1BE4[0x1BEE - 0x1BE4];
+    u16 row_indices[255];
+    u8 pad_1DEC[0x1E00 - 0x1DEC];
+    u8 categories[16];
+} ArmyOrgInventoryMenuState;
+
+#define MENU_PHASE (((ArmyOrgInventoryMenuState *)g_army_org_workspace)->menu_phase)
+#define SELECTION(base) (((ArmyOrgInventoryMenuState *)(base))->selection)
+#define SAVED_SELECTION(base) (((ArmyOrgInventoryMenuState *)(base))->saved_selection)
+#define CATEGORY(base) (((ArmyOrgInventoryMenuState *)(base))->categories[((ArmyOrgInventoryMenuState *)(base))->active_tab])
+#define ROW_INDEX(base, index) (((ArmyOrgInventoryMenuState *)(base))->row_indices[(index)])
 
 static inline void show_inventory_entry(u16 index)
 {

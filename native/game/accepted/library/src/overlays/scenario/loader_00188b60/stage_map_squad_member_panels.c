@@ -13,6 +13,7 @@
  */
 
 #include "game/army_records.h"
+#include "game/dialogue_inserts.h"
 #include "game/character_display_members.h"
 #include "game/character_display_records.h"
 #include "game/character_record.h"
@@ -24,6 +25,7 @@
 #include "game/loader_2447a0_texture.h"
 #include "game/map_unit.h"
 #include "game/ovl09_draw.h"
+#include "game/ovl09_help_markers.h"
 #include "game/panel_constructor.h"
 #include "game/scenario_188b60.h"
 #include "game/scenario_loader_draw.h"
@@ -31,15 +33,9 @@
 
 /* === Panel data and input state === */
 
-typedef struct {
-    u8 field00;
-    u8 field01;
-    u8 field02[10];
-} DescriptionEntry;
-
 typedef struct InputRecord { u8 bytes[16]; } InputRecord;
 
-/* The maximum at 0x80190F82 is shared by the player soldiers. */
+/* The maximum at D_80190F82 is shared by the player soldiers. */
 typedef union {
     u16 entries[157];
     struct { u16 maximum; s16 values[156]; } pool;
@@ -81,19 +77,19 @@ extern const InputRecord g_battle_action_table[];
 extern ScenarioPoolView D_80190F82;
 extern u16 D_801953F2;
 extern u16 D_801F36BC;
-extern CombatDrawCommand D_801EB1D0[];
+#include "game/stage_map_tile_setup.h"
 extern u8 D_801F36A0;
 extern s32 D_801F401C;
-extern u8 D_80213EA4[];
+
 extern u8 D_801E8564[];
-extern u8 D_80210D80[];
-extern u8 D_80210AF8[];
-extern u8 D_802113D8[];
-extern u8 D_802110B0[];
-extern u8 D_80211508[];
-extern u8 D_80211400[];
-extern u8 D_801EC740[];
-extern u8 D_801EC760[];
+extern const u16 D_80210D80[];
+extern const u8 D_80210AF8[];
+extern const u16 D_802113D8[];
+extern const u8 D_802110B0[];
+extern const u16 D_80211508[];
+extern const u8 D_80211400[];
+extern const u16 D_801EC740[];
+extern const u8 D_801EC760[];
 extern u8 D_8021B4A6;
 extern u8 D_8021B4A5;
 extern u8 D_8019EE40;
@@ -104,22 +100,19 @@ extern u8 D_801F0FE1;
 extern u8 D_801F0FDF;
 extern u8 D_801F0FE0;
 extern u8 D_80197AE6;
-extern u8 D_80213EA5[][12];
+
 extern s32 D_801F0DE0;
 extern s32 D_801F0DE8;
-extern void *D_8018F500;
-extern void *D_8018F504;
-extern void *D_8018F508;
 extern u16 *D_801F0CA0;
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 
-void *func_00001330(u32 bytes);
+void *resource_alloc(u32 bytes);
 void *resource_load_decompressed(u32 key);
-s32 func_80186210(s32 flag);
-Panel *D_8017C29C(Panel *, s16 x1, s16 y1, s16 x2, s16 y2);
-void D_8017C384(struct Panel *);
-void *func_000016C4(void *ptr);
+s32 func_0005c110(s32 flag);
+Panel *func_0005219c(Panel *, s16 x1, s16 y1, s16 x2, s16 y2);
+void func_00052284(struct Panel *);
+void *resource_free(void *ptr);
 u8 class_get_item_capacity(s32, s32);
 u8 class_get_leadership(s32, s32);
 const u8 * class_get_name(s32, s32);
@@ -145,14 +138,12 @@ void stage_map_draw_equipped_character_stats(s32, s32, u8, s32);
 void stage_map_draw_action_category_icon(s32, s32, u8);
 void stage_map_draw_attack_count(s32, s32, s32);
 void stage_map_draw_character_help_cursor(u8);
-void func_00052284(Panel *panel);
 s32 map_unit_get_command_menu_mode(void *unit);
 s32 stage_is_id_3f_to_42(void);
 void func_0015DF10(u32 sound);
 void stage_map_init_character_help_cursor(void);
 void stage_map_update_character_help_cursor(u8 index);
 void stage_map_free_character_help_texture(void);
-void *resource_free(void *pointer);
 
 static void func_0018B9CC(u16 *p);
 static void func_0018BA40(u16 *p);
@@ -225,7 +216,7 @@ static void func_00188CDC(void)
                 coordinate = 0x103 - D_8021B520;
             }
             right = (s16)coordinate;
-            D_8017C29C(*panel_slot, left, 0x18, right,
+            func_0005219c(*panel_slot, left, 0x18, right,
                        scenario_layout_flag == 0 && D_8021B573 < 30 ? 0x66 : 0x5F);
         } else {
             if (D_8021B524 == 0) {
@@ -246,7 +237,7 @@ static void func_00188CDC(void)
                 coordinate = D_8021B520 + 0x103;
             }
             right = (s16)coordinate;
-            D_8017C29C(*panel_slot, left, 0x18, right,
+            func_0005219c(*panel_slot, left, 0x18, right,
                        scenario_layout_flag == 0 && D_8021B573 < 30 ? 0x66 : 0x5F);
         }
 
@@ -358,7 +349,7 @@ static void func_00188CDC(void)
         /* The final advance on exit is address arithmetic, with no access. */
         palette_entry_address = (u32)&D_8021B558[4];
         do {
-            *(u16 **)palette_entry_address = func_00001330(0x200);
+            *(u16 **)palette_entry_address = resource_alloc(0x200);
             palette_index--;
             palette_entry_address -= sizeof(u16 *);
         } while (palette_index >= 0);
@@ -376,7 +367,7 @@ static void func_00188CDC(void)
             } else {
                 D_8021B572 = 0;
             }
-            if (func_80186210(0x1C) != 0) {
+            if (func_0005c110(0x1C) != 0) {
                 D_8021B572 = 1;
             }
         } else {
@@ -408,10 +399,10 @@ static void func_00188CDC(void)
                  * alone.
                  */
                 if (scenario_layout_flag == 0 && D_8021B573 < 30) {
-                    member_panel = func_8017BFB0(0, 0, stage_map_draw_squad_member_panel, 0x24, 0x18,
+                    member_panel = func_00051eb0(0, 0, stage_map_draw_squad_member_panel, 0x24, 0x18,
                                                  0x28, 0x1C, 0x24, 0x18, 0x11C, 0x66);
                 } else {
-                    member_panel = func_8017BFB0(0, 0, stage_map_draw_squad_member_panel, 0x3D, 0x18,
+                    member_panel = func_00051eb0(0, 0, stage_map_draw_squad_member_panel, 0x3D, 0x18,
                                                  0x41, 0x1C, 0x3D, 0x18, 0x103, 0x5F);
                 }
                 D_8021B470.panels[slot] = member_panel;
@@ -426,30 +417,25 @@ static void func_00188CDC(void)
                         variant = 0;
                         if (D_8021B573 < 30) {
                             class_id = g_player_character_records[0].record.primary_class_id;
-                            *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
-                            goto copy_sprite_palette;
+                            *sprite_resource = class_load_sprite(class_id, variant, sprite_pixels);
                         } else {
                             class_id = g_scenario_character_records[0].primary_class_id;
-                            *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
-                            goto copy_sprite_palette;
+                            *sprite_resource = class_load_sprite(class_id, variant, sprite_pixels);
                         }
                     } else {
                         class_id = g_scenario_character_records[0].primary_class_id;
                         variant = 1;
-                        *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
-                        goto copy_sprite_palette;
+                        *sprite_resource = class_load_sprite(class_id, variant, sprite_pixels);
                     }
                 } else if (scenario_layout_flag == 0) {
                     variant = 0;
                     if (D_8021B573 < 30) {
                         class_id = g_player_character_records[member].record.primary_class_id;
-                        *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
-                        goto copy_sprite_palette;
+                        *sprite_resource = class_load_sprite(class_id, variant, sprite_pixels);
                     } else {
                         class_id = g_scenario_character_records[member].primary_class_id;
+                        *sprite_resource = class_load_sprite(class_id, variant, sprite_pixels);
                     }
-                    *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
-                    goto copy_sprite_palette;
                 } else {
                     u32 record_offset_words;
 
@@ -472,10 +458,9 @@ static void func_00188CDC(void)
                     class_id = ((const CharacterRecord *)((const u8 *)g_scenario_character_records
                                 + record_offset_words * 4))->primary_class_id;
                     variant = 1;
-                }
 load_sprite:
-                *sprite_resource = func_8016FBE0(class_id, variant, sprite_pixels);
-copy_sprite_palette:
+                    *sprite_resource = class_load_sprite(class_id, variant, sprite_pixels);
+                }
                 /*
                  * Change only the local palette. Zero HP dims it and skips the
                  * petrification test. Otherwise status bit 0x04 selects grayscale.
@@ -560,7 +545,7 @@ void stage_map_close_squad_member_panels(void) {
     D_8021B489 = 0;
     for (i = 4; i >= 0; i--) {
         if (D_8021B484[i] != 0) {
-            D_8017C384(D_8021B480[i - 4]);
+            func_00052284(D_8021B480[i - 4]);
         }
     }
     D_801F3618 = -1;
@@ -574,11 +559,11 @@ void stage_map_free_squad_member_panel_resources(void) {
     s32 i;
     for (i = 4; i >= 0; i--) {
         if (D_8021B484[i] != 0) {
-            func_000016C4(D_8021B538[i - 4]);
+            resource_free(D_8021B538[i - 4]);
         }
-        func_000016C4(D_8021B568[i - 4]);
+        resource_free(D_8021B568[i - 4]);
     }
-    func_000016C4(D_80214E80);
+    resource_free(D_80214E80);
 }
 
 /* === Member details and attack previews === */
@@ -801,52 +786,38 @@ void stage_map_draw_squad_member_panel(Panel *panel, s32 slot)
         func_000523b4(fade);
         panel_index = 0;
         panel_cursor = D_8021B470.panels;
-        do {
+        for (; panel_index < 5; ++panel_index, ++panel_cursor) {
             if (panel == *panel_cursor) {
-                goto member_found;
+                member_index = D_8021B470.member_indices[panel_index];
+                squad_member_slot = panel_index;
+                position_state = g_squad_records[D_8021B573].positions[panel_index];
+                break;
             }
-            panel_index++;
-            panel_cursor++;
-        } while (panel_index < 5);
+        }
 
-load_squad:
         squad_index = D_8021B573;
         /*
          * Squads below 30 use the 0x38 byte player rows, the rest use 0x34 byte rows.
          */
         record_pool = squad_index >= 30U;
         squad = g_map_unit_ptrs[squad_index];
-        if (record_pool == 0) {
-            goto check_first_pool;
-        }
         /*
          * Both pool paths check slot zero for a character ID from 1 to 99, nonzero HP
          * and no petrification before testing secondary class 0x21.
          */
-        if (func_0012DA10(squad) == 0 || func_0012DA9C(squad) != 0) {
-            goto select_record;
+        if (record_pool != 0) {
+            if (func_0012DA10(squad) != 0 && func_0012DA9C(squad) == 0) {
+                leader_class = g_scenario_character_records[g_squad_records[D_8021B573].members[0]].secondary_class_id;
+                if (leader_class == 0x21) {
+                    leader_class_is_21 = 1;
+                }
+            }
+        } else if (func_0012DA10(squad) != 0 && func_0012DA9C(squad) == 0) {
+            leader_class = g_player_character_records[g_squad_records[D_8021B573].members[0]].record.secondary_class_id;
+            if (leader_class == 0x21) {
+                leader_class_is_21 = 1;
+            }
         }
-        leader_class = g_scenario_character_records[g_squad_records[D_8021B573].members[0]].secondary_class_id;
-        goto check_leader_class;
-
-member_found:
-        member_index = D_8021B470.member_indices[panel_index];
-        squad_member_slot = panel_index;
-        position_state = g_squad_records[D_8021B573].positions[panel_index];
-        goto load_squad;
-
-check_first_pool:
-        if (func_0012DA10(squad) == 0 || func_0012DA9C(squad) != 0) {
-            goto select_record;
-        }
-        leader_class = g_player_character_records[g_squad_records[D_8021B573].members[0]].record.secondary_class_id;
-
-check_leader_class:
-        if (leader_class == 0x21) {
-            leader_class_is_21 = 1;
-        }
-
-select_record:
         /*
          * Soldiers use the class pair (1, 1) here for queries including the count.
          * Their row attack ID will come from character record zero instead.
@@ -927,16 +898,12 @@ select_record:
             }
             stage_map_draw_alignment_marker(status_alignment_x, status_alignment_y, status_alignment);
             detail_x = panel_x + 0x50;
-            if (record_pool != 0) {
-                goto draw_detail_right;
-            }
-            {
+            if (record_pool == 0) {
                 if (member_index != 0) {
                     army_detail_left = panel_x + 5;
-                    goto draw_army_rows;
+                } else {
+                    army_detail_left = panel_x + 5;
                 }
-                army_detail_left = panel_x + 5;
-draw_army_rows:
                 army_detail_top = panel_y + 2;
                 army_detail_bottom = panel_y + 9;
                 stage_map_draw_member_texture_rect(army_detail_left, army_detail_top, panel_x + 0x14, army_detail_bottom, 0x18, 0x1B);
@@ -950,12 +917,11 @@ draw_army_rows:
                 stage_map_draw_signed_digits(panel_x + 0x90, army_detail_top,
                     class_get_item_capacity(g_player_character_records[member_index].record.primary_class_id,
                                             g_player_character_records[member_index].record.secondary_class_id) & 0xFF, 1);
+                detail_x = panel_x + 0x50;
+                if (record_pool == 0) {
+                    detail_x = panel_x + 0x39;
+                }
             }
-            detail_x = panel_x + 0x50;
-            if (record_pool == 0) {
-                detail_x = panel_x + 0x39;
-            }
-draw_detail_right:
             detail_y = panel_y + 2;
             if (record_pool == 0) {
                 detail_right = panel_x + 0x47;
@@ -990,53 +956,55 @@ draw_detail_right:
                 } else {
                     maximum_hp = g_scenario_character_records[member_index].max_hp;
                 }
-                goto draw_hp;
-            }
-            goto draw_hp_label;
-        }
-        /*
-         * The player soldier row shows capacity 1. A soldier has individual current HP
-         * but shares the maximum for its pool.
-         */
-        stage_map_load_digit_sheet();
-        if (record_pool == 0) {
-            stage_map_draw_signed_digits(panel_x + 0x90, panel_y + 2, 1U, 1);
-        }
-        if (D_8021B572 == 1) {
-            hp_x = panel_x + 0xA6;
-            if (record_pool != 0) {
-                hp_x = panel_x + 0x7B;
-            }
-            hp_y = panel_y + 2;
-            if (record_pool == 0) {
-                current_hp = g_player_soldier_hp_table[member_index];
+                stage_map_draw_hp_pair(hp_x, hp_y, current_hp, maximum_hp);
             } else {
-                current_hp = D_8019532C[member_index];
+                /* With details hidden, draw just the HP labels in place of both numbers. */
+                hp_label_x = panel_x + 0xA6;
+                if (record_pool != 0) {
+                    hp_label_x = panel_x + 0x7B;
+                }
+                stage_map_draw_hp_labels(hp_label_x, panel_y + 2);
             }
-            if (record_pool == 0) {
-                maximum_hp = D_80190F82.pool.maximum;
-            } else {
-                maximum_hp = D_801953F2;
-            }
-draw_hp:
-            stage_map_draw_hp_pair(hp_x, hp_y, current_hp, maximum_hp);
             if (record_pool != 0) {
                 goto select_member_display_name;
             }
-            goto upload_class_indicator;
         } else {
-draw_hp_label:
-            /* With details hidden, draw just the HP labels in place of both numbers. */
-            hp_label_x = panel_x + 0xA6;
-            if (record_pool != 0) {
-                hp_label_x = panel_x + 0x7B;
+            /*
+             * The player soldier row shows capacity 1. A soldier has individual current HP
+             * but shares the maximum for its pool.
+             */
+            stage_map_load_digit_sheet();
+            if (record_pool == 0) {
+                stage_map_draw_signed_digits(panel_x + 0x90, panel_y + 2, 1U, 1);
             }
-            stage_map_draw_hp_labels(hp_label_x, panel_y + 2);
+            if (D_8021B572 == 1) {
+                hp_x = panel_x + 0xA6;
+                if (record_pool != 0) {
+                    hp_x = panel_x + 0x7B;
+                }
+                hp_y = panel_y + 2;
+                if (record_pool == 0) {
+                    current_hp = g_player_soldier_hp_table[member_index];
+                } else {
+                    current_hp = D_8019532C[member_index];
+                }
+                if (record_pool == 0) {
+                    maximum_hp = D_80190F82.pool.maximum;
+                } else {
+                    maximum_hp = D_801953F2;
+                }
+                stage_map_draw_hp_pair(hp_x, hp_y, current_hp, maximum_hp);
+            } else {
+                hp_label_x = panel_x + 0xA6;
+                if (record_pool != 0) {
+                    hp_label_x = panel_x + 0x7B;
+                }
+                stage_map_draw_hp_labels(hp_label_x, panel_y + 2);
+            }
+            if (record_pool != 0) {
+                goto select_member_display_name;
+            }
         }
-        if (record_pool != 0) {
-            goto select_member_display_name;
-        }
-upload_class_indicator:
         {
             void *texture_destination = D_801F36C0 + 0x2E0;
             void *texture_source = D_801F0B90 + 0x27A8;
@@ -1047,7 +1015,7 @@ upload_class_indicator:
             gTitleCardDisplayListCursor = (CombatDrawCommand *)(indicator_packet + 2);
             indicator_packet[0].second = 0;
             indicator_packet[1].first = 0xD7000002;
-            indicator_packet[1].second = 0x80008000;
+            indicator_packet[1].second = 0x80008000U;
             stage_map_load_icon_texture(texture_destination, texture_source, 0x10, 8, 2);
             stage_map_draw_icon(panel_x + 0x86, panel_y + 1, 0x47);
             if (record_pool == 0) {
@@ -1125,7 +1093,7 @@ select_member_display_name:
         texture_commands[7].second = 0;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(texture_commands + 9);
         texture_commands[8].first = 0xD7000002;
-        texture_commands[8].second = 0x80008000;
+        texture_commands[8].second = 0x80008000U;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(texture_commands + 10);
         texture_commands[9].first = 0xFD500000;
         texture_commands[9].second = (u32)D_80210AF8;
@@ -1271,7 +1239,7 @@ select_member_display_name:
         position_texture[7].second = 0;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(position_texture + 9);
         position_texture[8].first = 0xD7000002;
-        position_texture[8].second = 0x80008000;
+        position_texture[8].second = 0x80008000U;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(position_texture + 10);
         position_texture[9].first = 0xFD500000;
         position_texture[9].second = (u32)D_802110B0;
@@ -1475,49 +1443,30 @@ pack_rectangle_right:
                 rectangle_work = ((rectangle_word * 4U & 0xFFCU) << 12) | 0xE4000000;
             }
         }
-        if (record_pool == 0) {
-            rectangle_word = (u32)(panel_y + 0x29) << 18;
-            if ((s32)rectangle_word > 0) {
-                goto pack_rectangle_bottom;
-            }
-            rectangle_word = rectangle_work;
-        } else {
-            rectangle_word = (u32)(panel_y + 0x41) << 18;
-            if ((s32)rectangle_word > 0) {
-pack_rectangle_bottom:
-                if (record_pool == 0) {
-                    rectangle_word = panel_y + 0x29;
-                } else {
-                    rectangle_word = panel_y + 0x41;
-                }
-                rectangle_word = rectangle_work | (rectangle_word * 4U & 0xFFCU);
+        if (record_pool == 0 ? (s32)((u32)(panel_y + 0x29) << 18) > 0 :
+                               (s32)((u32)(panel_y + 0x41) << 18) > 0) {
+            if (record_pool == 0) {
+                rectangle_word = panel_y + 0x29;
             } else {
-                rectangle_word = rectangle_work;
+                rectangle_word = panel_y + 0x41;
             }
+            rectangle_word = rectangle_work | (rectangle_word * 4U & 0xFFCU);
+        } else {
+            rectangle_word = rectangle_work;
         }
         rectangle_command->first = rectangle_word;
-        if (record_pool == 0) {
-            lower_edge_word = 0;
-            if ((s32)((u32)(panel_x + 0x79) << 18) > 0) {
-                goto pack_left_edge;
+        if (record_pool == 0 ? (s32)((u32)(panel_x + 0x79) << 18) > 0 :
+                               (s32)((u32)(panel_x + 0x47) << 18) > 0) {
+            lower_edge_x = panel_x + 0x47;
+            if (record_pool == 0) {
+                lower_edge_x = panel_x + 0x79;
             }
+            lower_edge_word = ((lower_edge_x * 4) & 0xFFC) << 0xC;
         } else {
             lower_edge_word = 0;
-            if ((s32)((u32)(panel_x + 0x47) << 18) > 0) {
-pack_left_edge:
-                lower_edge_x = panel_x + 0x47;
-                if (record_pool == 0) {
-                    lower_edge_x = panel_x + 0x79;
-                }
-                lower_edge_word = ((lower_edge_x * 4) & 0xFFC) << 0xC;
-            }
         }
-        if (record_pool == 0) {
-            if ((s32)((u32)(panel_y + 0x1C) << 18) > 0) {
-                goto pack_top_edge;
-            }
-        } else if ((s32)((u32)(panel_y + 0x34) << 18) > 0) {
-pack_top_edge:
+        if (record_pool == 0 ? (s32)((u32)(panel_y + 0x1C) << 18) > 0 :
+                               (s32)((u32)(panel_y + 0x34) << 18) > 0) {
             lower_edge_y = panel_y + 0x34;
             if (record_pool == 0) {
                 lower_edge_y = panel_y + 0x1C;
@@ -1532,65 +1481,35 @@ pack_top_edge:
         texture_work = 0xE1000000;
         texture_command->first = texture_work;
         /* Offset the texture origin for the part clipped off during a slide. */
-        if (record_pool == 0) {
-            texture_origin_s_word = 0;
-            if ((s32)((u32)(panel_x + 0x79) << 18) < 0) {
-                goto clip_texture_x;
+        if (record_pool == 0 ? (s32)((u32)(panel_x + 0x79) << 18) < 0 :
+                               (s32)((u32)(panel_x + 0x47) << 18) < 0) {
+            if (record_pool == 0 ? (s16)((panel_x + 0x79) * 4) * 0x11 < 0 :
+                                   (s16)((panel_x + 0x47) * 4) * 0x11 < 0) {
+                texture_origin_x = panel_x + 0x47;
+                if (record_pool == 0) {
+                    texture_origin_x = panel_x + 0x79;
+                }
+                texture_origin_s_word = (0 - ((s32) ((s16) (texture_origin_x * 4) * 0x11) >> 4)) << 0x10;
+            } else {
+                texture_origin_s_word = 0;
             }
         } else {
             texture_origin_s_word = 0;
-            if ((s32)((u32)(panel_x + 0x47) << 18) < 0) {
-clip_texture_x:
-                if (record_pool == 0) {
-                    texture_origin_s_word = 0;
-                    if (((s16) ((panel_x + 0x79) * 4) * 0x11) < 0) {
-                        goto pack_texture_x;
-                    }
-                } else {
-                    texture_origin_s_word = 0;
-                    if (((s16) ((panel_x + 0x47) * 4) * 0x11) < 0) {
-pack_texture_x:
-                        texture_origin_x = panel_x + 0x47;
-                        if (record_pool == 0) {
-                            texture_origin_x = panel_x + 0x79;
-                        }
-                        texture_origin_s_word = (0 - ((s32) ((s16) (texture_origin_x * 4) * 0x11) >> 4)) << 0x10;
-                    }
-                }
-            }
         }
-        if (record_pool == 0) {
-            texture_work = (u32)(panel_y + 0x1C) << 2;
-            if ((s32)texture_work < 0) {
-                goto clip_texture_y;
-            }
-            texture_work = texture_origin_s_word | 0x20;
-        } else {
-            texture_work = (u32)(panel_y + 0x34) << 2;
-            if ((s32)texture_work < 0) {
-clip_texture_y:
+        if (record_pool == 0 ? (s32)((u32)(panel_y + 0x1C) << 2) < 0 :
+                               (s32)((u32)(panel_y + 0x34) << 2) < 0) {
+            if (record_pool == 0 ? (s32)((u32)(panel_y + 0x1C) << 18) < 0 :
+                                   (s32)((u32)(panel_y + 0x34) << 18) < 0) {
+                texture_origin_y = panel_y + 0x34;
                 if (record_pool == 0) {
-                    texture_work = (u32)(panel_y + 0x1C) << 18;
-                    if ((s32)texture_work < 0) {
-                        goto pack_texture_y;
-                    }
-                    texture_work = texture_origin_s_word | 0x20;
-                } else {
-                    texture_work = (u32)(panel_y + 0x34) << 18;
-                    if ((s32)texture_work < 0) {
-pack_texture_y:
-                        texture_origin_y = panel_y + 0x34;
-                        if (record_pool == 0) {
-                            texture_origin_y = panel_y + 0x1C;
-                        }
-                        texture_work = texture_origin_s_word | ((0x20 - ((s32)((u32)texture_origin_y << 18) >> 13)) & 0xFFFF);
-                    } else {
-                        texture_work = texture_origin_s_word | 0x20;
-                    }
+                    texture_origin_y = panel_y + 0x1C;
                 }
+                texture_work = texture_origin_s_word | ((0x20 - ((s32)((u32)texture_origin_y << 18) >> 13)) & 0xFFFF);
             } else {
                 texture_work = texture_origin_s_word | 0x20;
             }
+        } else {
+            texture_work = texture_origin_s_word | 0x20;
         }
         clipped_rectangle_tail = (CombatDrawCommand *)gTitleCardDisplayListCursor;
         texture_command->second = texture_work;
@@ -1629,7 +1548,7 @@ pack_texture_y:
         stat_texture[7].second = 0;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(stat_texture + 9);
         stat_texture[8].first = 0xD7000002;
-        stat_texture[8].second = 0x80008000;
+        stat_texture[8].second = 0x80008000U;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(stat_texture + 10);
         stat_texture[9].first = 0xFD500000;
         stat_texture[9].second = (u32)D_80211400;
@@ -1674,12 +1593,10 @@ pack_texture_y:
                 position_stat = stage_map_calc_preview_magic_attack_power(record_pool, member_index, position_kind) & 0xFFFF;
             } else {
                 if (action_kind < 3) {
-                    goto normal_position_stat;
-                }
-                if (action_kind < 6) {
+                    position_stat = stage_map_calc_preview_physical_attack_power(record_pool, member_index, position_kind) & 0xFFFF;
+                } else if (action_kind < 6) {
                     position_stat = stage_map_calc_preview_dexterity_attack_power(record_pool, member_index, position_kind) & 0xFFFF;
                 } else {
-normal_position_stat:
                     position_stat = stage_map_calc_preview_physical_attack_power(record_pool, member_index, position_kind) & 0xFFFF;
                 }
             }
@@ -1780,7 +1697,7 @@ normal_position_stat:
         indexed_texture[7].second = 0;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(indexed_texture + 9);
         indexed_texture[8].first = 0xD7000002;
-        indexed_texture[8].second = 0x80008000;
+        indexed_texture[8].second = 0x80008000U;
         gTitleCardDisplayListCursor = (CombatDrawCommand *)(indexed_texture + 10);
         indexed_texture[9].first = 0xFD500000;
         indexed_texture[9].second = (u32)D_8021B528[squad_member_slot];
@@ -2002,7 +1919,7 @@ normal_position_stat:
                 description_draw_packet = (CombatDrawCommand *)gTitleCardDisplayListCursor;
                 gTitleCardDisplayListCursor = (CombatDrawCommand *)(description_draw_packet + 1);
                 description_draw_packet[0].first = 0xDE000000;
-                description_draw_packet[0].second = (u32)D_801EB1D0;
+                description_draw_packet[0].second = (u32)&D_801EB1D0;
                 gTitleCardDisplayListCursor = (CombatDrawCommand *)(description_draw_packet + 2);
                 description_draw_packet[1].first = 0xE7000000;
                 description_draw_packet[1].second = 0;
@@ -2065,8 +1982,8 @@ normal_position_stat:
         if ((description_flags & 1) && !(description_flags & 2)) {
             description_selector += 2;
         }
-        /* field01 is the same active byte read through D_80213EA5 at stride 12. */
-        if (((const DescriptionEntry *)D_80213EA4)[description_selector].field01 != 0) {
+        /* The help cursor and member panel share the active byte. */
+        if (D_80213EA0[description_selector].field05 != 0) {
             stage_map_draw_character_help_cursor(description_selector);
         }
     }
@@ -2221,13 +2138,13 @@ void func_0018BAB4(void)
      * Help gets priority over the opening delay. Active help consumes this update
      * before panel motion or ordinary input.
      */
-    if ((*D_800C4BDC & D_801F0CA0[3]) && !D_80213EA5[index][0] && !D_8021B56D) {
+    if ((*D_800C4BDC & D_801F0CA0[3]) && !D_80213EA0[index].field05 && !D_8021B56D) {
         stage_map_init_character_help_cursor();
-        D_80213EA5[index][0] = 1;
+        D_80213EA0[index].field05 = 1;
         func_0015DF10(0x2E1);
         return;
     }
-    if (D_80213EA5[index][0]) {
+    if (D_80213EA0[index].field05) {
         stage_map_update_character_help_cursor(index);
         return;
     }

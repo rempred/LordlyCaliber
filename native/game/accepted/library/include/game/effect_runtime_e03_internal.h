@@ -85,11 +85,10 @@ extern u16 D_80220E8E;
 extern void *D_80220EDC;
 extern E03Task *D_80220FE8;
 
-extern void *func_80070F30(u32 size);
-extern void *func_800712C4(void *pointer);
+void *resource_alloc(u32 requested);
+void *resource_free(void *pointer);
 extern void battle_scene_append_primary_node(void *record);
 extern void func_001F0F90(void *record);
-
 
 /* These accepted KEEP providers use an opaque record address. */
 extern void func_002623C4(void *record);

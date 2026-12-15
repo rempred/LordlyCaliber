@@ -58,7 +58,7 @@ Do **not** edit `enemydat` squad templates or class records expecting mission sq
 | Symbol | Pure-C / Adaptation File | z64 ROM | Scenario RAM | Role |
 |---|---|---:|---:|---|
 | `func_001960A8` | CLI `read` by symbol | `0x001960A8` | loader | Unpacks `ESET` Section 1 drops into `0x8019367C + sourceId * 2` |
-| `func_00102fa0` | `game/accepted/library/src/lib/func_00102fa0.c` | `0x00102FA0` | `0x801AE860` | Scenario battle-return dispatcher & drop trigger |
+| `func_00102fa0` | `game/accepted/library/src/lib/stage_map_update_and_exit.c` | `0x00102FA0` | `0x801AE860` | Scenario battle-return dispatcher & drop trigger |
 | `func_00130E60` | CLI `read` by symbol | `0x00130E60` | `0x801DC720` | Resolves `0x8000` namespace bit and adds item to `0x80196B00` or `0x80193AC0` |
 | `func_00130794` | CLI `read` by symbol | `0x00130794` | `0x801DC054` | Creature drop table (`0x801EDB18`) lookup & `RNG % 3` picker |
 | `func_001390f0` | CLI `read` by symbol, `game/tools/goth-settlement.c` | `0x001390F0` | `0x801E49B0` | Mission-clear boss drop (`0x1E` / `0x1F`) settlement |

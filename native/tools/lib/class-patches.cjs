@@ -2,7 +2,7 @@
 // Select C members from the authenticated library at build time. The unchanged
 // functions stay in their original owners and are ordinary external calls.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const {member, authenticated} = require('./accepted-member.cjs');
+const {member, authenticated, externalStorage} = require('./accepted-member.cjs');
 const catalog = require('../../game/accepted/rom-owners.json');
 const native = path.resolve(__dirname, '../..');
 const read = name => fs.readFileSync(path.join(native, 'game/promotion', name), 'utf8');
@@ -99,6 +99,7 @@ function source(start) {
   // Only ordinary top-level definitions are projected. Keep the inline helpers
   // and declarations needed by this member. The source digest pins the grammar.
   if (g.tuId) {
+    text = externalStorage(text, g);
     let found = 0;
     text = text.replace(/^(?:static )?((?:void|int|s32|u32|u16|u8|s16|s8|f32) (\w+)\([^;{}]*\))\s*\{[^]*?^\}/gm,
       (body, prototype, name) => {
@@ -124,15 +125,15 @@ function source(start) {
       change(/0x2528/g, 'LC_ARMY_BYTES');
       break;
     case 0xcc828:
-      change('((u16 *)(menu + 0x1BEE))[list->position]', 'CLASS_WORK->classes.ids[list->position]');
-      change(/ROW_INDEX\(WORK, ([^)]+)\)/g, 'CLASS_WORK->classes.ids[$1]');
-      change(/CATEGORY\(WORK\)/g, 'CLASS_WORK->tabs.ids[CLASS_WORK->menu.category]');
-      change('(WORK + new_category)[0x1E00]', 'CLASS_WORK->tabs.ids[new_category]');
-      change('(u16)army_org_get_class_change_family(WORK[0x5E9])',
+      change('menu->rows[list->position]', 'CLASS_WORK->classes.ids[list->position]');
+      change(/WORK->rows\[/g, 'CLASS_WORK->classes.ids[');
+      change(/WORK->categories\[WORK->category_index\]/g, 'CLASS_WORK->tabs.ids[CLASS_WORK->menu.category]');
+      change('WORK->categories[new_category]', 'CLASS_WORK->tabs.ids[new_category]');
+      change('(u16)army_org_get_class_change_family((u8)WORK->selected_class)',
              '((u32)army_org_get_class_change_family((u8)CLASS_WORK->menu.selected) >> 16)');
       break;
     case 0xcd3e8:
-      change('FIELD(u16, class_list, 0x1C0E) & 0x7F', 'first_purchase_class()');
+      change('choices->class_list[0] & 0x7F', 'first_purchase_class()');
       break;
     case 0xc3900:
       change(/static inline s32 class_masks_compatible[^]*?^\}/m, '');
@@ -200,27 +201,20 @@ function source(start) {
            '        CONTROLLER(g_army_org_workspace)->effects[index].visible = 0;');
     text = controllerSource(text);
   }
-  if ([0xbedb8, 0xbf458, 0xc01dc].includes(start)) {
-    change(/^#define (ITEM_VALUES|INVENTORY_RECORDS|CLASS_EQUIPMENT_SELECTORS).*\n/gm, '');
-    change(/CLASS_EQUIPMENT_SELECTORS\[/g, 'g_army_org_default_equipment_getters[');
-    if (start === 0xbedb8) {
-      change('extern struct {\n    u8 pad[4];\n    u16 state;\n} *D_800C4BBC;',
-        'typedef struct PurchaseState { void *parent; u16 state; } PurchaseState;\n' +
-        'extern struct { PurchaseState *current; u16 state; } *D_800C4BBC;');
-      change('u8 *state = *(u8 **)D_800C4BBC->pad;', 'PurchaseState *state = D_800C4BBC->current;');
-      change('*(u16 *)(state + 4)', 'state->state');
-    }
+  if (start === 0xbedb8) {
+    change('extern struct {\n    u8 pad[4];\n    u16 state;\n} *D_800C4BBC;',
+      'typedef struct PurchaseState { void *parent; u16 state; } PurchaseState;\n' +
+      'extern struct { PurchaseState *current; u16 state; } *D_800C4BBC;');
+    change('u8 *state = *(u8 **)D_800C4BBC->pad;', 'PurchaseState *state = D_800C4BBC->current;');
+    change('*(u16 *)(state + 4)', 'state->state');
   }
   if (start === 0xbbd50 || start === 0xbc984) {
-    change(/^#define (GROUP_STATE|CLASS_BYTES).*\n/gm, '');
-    change(/GROUP_STATE->/g, 'ARMY_ORG_WORKSPACE->');
-    change('((u8 *)0x801EF3B8)[primary]', 'lc_named_class_map[primary]');
-    change('((CharacterClassRecord *)0x80187C14U)[primary]', 'g_class_records[primary]');
+    change(/^#define CLASS_BYTES.*\n/m, '');
+    change(/D_801EF3B8\[primary\]/g, 'lc_named_class_map[primary]');
   }
   if (start === 0x9b0f0 || start === 0x9bc80) {
     change(/static inline void draw_inventory_panel[^]*?^\}/m, '');
   }
-  if (start === 0xa4a00) change(/^#define LIST_MEMBER.*\n/m, '');
   if ([0xcc828, 0xcd3e8, 0xcddf0].includes(start)) text = controllerSource(text);
   return text;
 }

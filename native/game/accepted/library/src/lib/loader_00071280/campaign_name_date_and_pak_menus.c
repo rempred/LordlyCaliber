@@ -159,21 +159,38 @@ extern u8 D_801939D1;
 extern s8 D_80196A58[];
 extern SoundChannel g_bgm_sound_channel;
 extern u8 D_80196AE9;
+extern s8 D_801A1B70[];
+extern s8 D_801A1B78[];
+extern s8 D_801A1B80[];
+extern s8 D_801A1B88[];
+extern s8 D_801A1B94[];
+extern u8 D_801A1AF0[];
+extern u8 D_801A1AFC[];
+extern u8 D_801A1B08[];
+extern u8 D_801A1B14[];
+extern u8 D_801A1B20[];
+extern u8 D_801A1B2C[];
+extern u8 D_801A1B38[];
+extern u8 D_801A1B44[];
+extern u8 D_801A1B50[];
+extern u8 D_801A1B5C[];
+
+static u8 D_801A18C0[16] = { 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 0, 0, 0 };
+
 /*
  * Grid presses store a byte from this table. The panel displays a separate grid of
  * halfwords.
  */
 static u8 *D_801A18D0[] = {
-    (u8 *)0x801A1B5C, (u8 *)0x801A1B50, (u8 *)0x801A1B44, (u8 *)0x801A1B38,
-    (u8 *)0x801A1B2C, (u8 *)0x801A1B20, (u8 *)0x801A1B14, (u8 *)0x801A1B08,
-    (u8 *)0x801A1AFC, (u8 *)0x801A1AF0, (u8 *)0x801A1AF0, (u8 *)0x801A1AF0,
-    (u8 *)0x801A1AF0
+    D_801A1B5C, D_801A1B50, D_801A1B44, D_801A1B38,
+    D_801A1B2C, D_801A1B20, D_801A1B14, D_801A1B08,
+    D_801A1AFC, D_801A1AF0, D_801A1AF0, D_801A1AF0,
+    D_801A1AF0
 };
 /* The three mode 3 strings and two mode 1 strings have different comparison rules. */
-static s8 *D_801A1904[] = { (s8 *)0x801A1B80, (s8 *)0x801A1B78, (s8 *)0x801A1B70 };
-static s8 *D_801A1910[] = { (s8 *)0x801A1B94, (s8 *)0x801A1B88 };
+static s8 *D_801A1904[] = { D_801A1B80, D_801A1B78, D_801A1B70 };
+static s8 *D_801A1910[] = { D_801A1B94, D_801A1B88 };
 extern SoundChannel D_800EB240;
-extern u8 D_801A18C0[];
 extern u8 D_80196A72[];
 static const u8 D_801A1918[24] = "Reset Control Deck.";
 extern s8 D_80193A78[];
@@ -191,14 +208,12 @@ void *resource_load_decompressed(u32);
 s32 strlen(const s8 *);
 void calendar_gregorian_to_game_date(CalendarDate *);
 void func_0003fd74(SoundChannel *, s32);
-void bzero(void *memory, unsigned int bytes);
 s32 memcmp_0002cc90(void *, void *, s32);
 s32 story_event_read_masked_rom_word(s32);
 void func_0005c090(s32, s32);
 void func_00019e10(void);
 void *resource_free(void *);
-void D_80179018(void);
-void D_80180BDC(void);
+void func_0004ef18(void);
 void panel_destroy_all(void);
 void func_00054d64(s32, u16, s16, s16, s16, s16);
 void func_00054e24(s32, u16, s16, s16, s16, s16, s16, s16, s16, s16);
@@ -207,19 +222,15 @@ void boot_resource_probe_finalize(s32);
 void func_0001aaa0(void);
 void func_0001aac0(void);
 void func_0001b070(NUContPakFile *);
-void *D_8009DD38(u32 handle);
-void *func_00001330(unsigned int);
-void *func_000016C4(void *ptr);
-void D_8017BDC0(void);
-void *D_80074AD4(s32 k);
+void *boot_resource_probe_dispatch_result_build(s32 k);
 void func_0001b2e0(struct NUContPakFile *file, unsigned char *noteName, unsigned char *extName);
 void func_0001afd0(NUContPakFile *, u32);
 void func_0001b240(u8 *, u8 *);
 void func_0001b320(NUContPakFile *, void *);
 void func_0001b290(NUContPakFile *, int, int, u8 *, u32);
 s32 func_0001b030(struct NUContPakFile *);
-u16 D_80075AC4(u8 *p, u16 len);
-u16 D_80075B60(u8 *p, u16 len);
+u32 func_00005EC4(const u8 *bytes, u32 count);
+u16 func_00005F60(const u8 *bytes, u16 count);
 
 static void func_00072f10(unsigned short value);
 static void func_00072f3c(void);
@@ -572,7 +583,7 @@ s32 campaign_finish_name_and_date_entry(void)
 }
 
 /* Draw background source 0 and the panels only while the name or date phase is positive. */
-void campaign_draw_name_and_date_entry(void) {
+void campaign_draw_name_and_date_entry(s32 frame_word) {
     if (NAME_MENU && NAME_MENU->phase > 0) {
         u32 sync = 0xE7000000;
         u32 cycle = 0xE3000A01;
@@ -587,14 +598,14 @@ void campaign_draw_name_and_date_entry(void) {
         COMBAT_DRAW_PAIR(0xE200001C, 0);
         COMBAT_DRAW_PAIR(0xFCFFFFFF, 0xFFFCF279);
         COMBAT_DRAW_PAIR(sync, 0);
-        D_80179018();
+        func_0004ef18();
         COMBAT_DRAW_PAIR(0xD7000000, 0x80008000);
         COMBAT_DRAW_PAIR(sync, 0);
         COMBAT_DRAW_PAIR(sync, 0);
         COMBAT_DRAW_PAIR(cycle, 0);
         COMBAT_DRAW_PAIR(sync, 0);
         campaign_draw_name_and_pak_background(0);
-        D_80180BDC();
+        panel_list_draw();
     }
     COMBAT_DRAW_PAIR(0xE7000000, 0);
 }
@@ -1197,7 +1208,7 @@ s32 campaign_update_name_and_date_entry(void)
  * +0x1A.
  */
 static void func_00072f10(unsigned short value) {
-    unsigned char *state = *(unsigned char **)0x801951AC;
+    unsigned char *state = D_801951AC;
     unsigned short depth = *(unsigned short *)(state + 0x1A);
 
     *(unsigned short *)(state + 0x1A) = depth + 1;
@@ -1207,7 +1218,7 @@ static void func_00072f10(unsigned short value) {
 
 /* Pop a saved name or date phase. The caller must have pushed one first. */
 static void func_00072f3c(void) {
-    unsigned char *state = *(unsigned char **)0x801951AC;
+    unsigned char *state = D_801951AC;
     unsigned short depth = *(unsigned short *)(state + 0x1A) - 1;
 
     *(unsigned short *)(state + 0x1A) = depth;
@@ -1217,7 +1228,7 @@ static void func_00072f3c(void) {
 /* === Controller Pak menu === */
 
 /* Draw background source 1 and the Pak panels only while the outer phase is positive. */
-void save_menu_draw_pak_menu(void) {
+void save_menu_draw_pak_menu(s32 frame_word) {
     if (PAK_MENU && PAK_MENU->phase > 0) {
         u32 sync = 0xE7000000;
         u32 cycle = 0xE3000A01;
@@ -1232,14 +1243,14 @@ void save_menu_draw_pak_menu(void) {
         COMBAT_DRAW_PAIR(0xE200001C, 0);
         COMBAT_DRAW_PAIR(0xFCFFFFFF, 0xFFFCF279);
         COMBAT_DRAW_PAIR(sync, 0);
-        D_80179018();
+        func_0004ef18();
         COMBAT_DRAW_PAIR(0xD7000000, 0x80008000);
         COMBAT_DRAW_PAIR(sync, 0);
         COMBAT_DRAW_PAIR(sync, 0);
         COMBAT_DRAW_PAIR(cycle, 0);
         COMBAT_DRAW_PAIR(sync, 0);
         campaign_draw_name_and_pak_background(1);
-        D_80180BDC();
+        panel_list_draw();
     }
     COMBAT_DRAW_PAIR(0xE7000000, 0);
 }
@@ -1911,7 +1922,7 @@ s32 save_menu_update_pak_menu(void)
 
 /* Push the current Pak phase on its own halfword stack at +6 and enter value. */
 static void func_000740e4(unsigned short value) {
-    unsigned char *state = *(unsigned char **)0x8019780C;
+    unsigned char *state = D_8019780C;
     unsigned short depth = *(unsigned short *)(state + 0x1A);
 
     *(unsigned short *)(state + 0x1A) = depth + 1;
@@ -1921,7 +1932,7 @@ static void func_000740e4(unsigned short value) {
 
 /* Decrement the Pak stack depth at +0x1A and restore the saved phase. */
 static void func_00074110(void) {
-    unsigned char *state = *(unsigned char **)0x8019780C;
+    unsigned char *state = D_8019780C;
     unsigned short depth = *(unsigned short *)(state + 0x1A) - 1;
 
     *(unsigned short *)(state + 0x1A) = depth;
@@ -1938,15 +1949,15 @@ static void func_00074110(void) {
 s32 save_menu_init_pak_menu(void) {
     s32 i;
     s32 st;
-    D_8017BDC0();
+    func_00051cc0();
     {
-        PakMenu *p = func_00001330(0x47C);
+        PakMenu *p = resource_alloc(0x47C);
         D_8019780C = (u8 *)p;
         p->phase = 0;
         p->field1A = 0;
     }
     {
-        void *c = D_8009DD38(0x1DEDD82);
+        void *c = resource_load_decompressed(0x1DEDD82);
         PakMenu *p = PAK_MENU;
         PAK_MENU->field04 = 0;
         p->resource = c;
@@ -2029,8 +2040,8 @@ s32 save_menu_init_pak_menu(void) {
         PAK_MENU->mode = 0x6B;
         return 0;
     done:
-        func_000016C4(PAK_MENU->resource);
-        func_000016C4(D_8019780C);
+        resource_free(PAK_MENU->resource);
+        resource_free(D_8019780C);
         D_8019780C = ((void *)0);
         return 1;
     }
@@ -2043,20 +2054,20 @@ s32 save_menu_init_pak_menu(void) {
  */
 static void func_00074374(void) {
     NoteHeader *r;
-    r = D_80074AD4(0);
+    r = boot_resource_probe_dispatch_result_build(0);
     if (r != ((void *)0)) {
         PAK_MENU->saves[0] = *r;
     } else {
         D_8019780C[0x264] = 0xFF;
     }
-    func_000016C4(r);
-    r = D_80074AD4(1);
+    resource_free(r);
+    r = boot_resource_probe_dispatch_result_build(1);
     if (r != ((void *)0)) {
         PAK_MENU->saves[1] = *r;
     } else {
         D_8019780C[0x27E] = 0xFF;
     }
-    func_000016C4(r);
+    resource_free(r);
 }
 
 /* Seed the encoded export name at +0x43C. The selected row replaces its byte at +0x449. */
@@ -2294,14 +2305,14 @@ static inline s32 pak_notes_changed(void)
 /* Refresh both internal summaries after an import attempt, including failed transfers. */
 static inline void refresh_headers(void)
 {
-    NoteHeader *header = D_80074AD4(0);
+    NoteHeader *header = boot_resource_probe_dispatch_result_build(0);
     if (header) {
         PAK_MENU->saves[0] = *header;
     } else {
         D_8019780C[0x264] = 0xFF;
     }
     resource_free(header);
-    header = D_80074AD4(1);
+    header = boot_resource_probe_dispatch_result_build(1);
     if (header) {
         PAK_MENU->saves[1] = *header;
     } else {
@@ -2357,8 +2368,8 @@ s32 save_menu_import_pak_note_to_slot(s32 note)
              * checks and the eight signature bytes. This branch makes no separate signature
              * comparison.
              */
-            first = D_80075AC4(payload + 12, 0x1844);
-            second = D_80075B60(payload + 12, 0x1844);
+            first = func_00005EC4(payload + 12, 0x1844);
+            second = func_00005F60(payload + 12, 0x1844);
             /* A mismatch skips the entire write block without assigning a new status. */
             if (((u16 *)payload)[0] == first && ((u16 *)payload)[1] == second) {
                 u8 *state = D_8019780C;
@@ -2441,15 +2452,15 @@ static s32 func_00074f90(void) {
             return 2;
         }
     }
-    save = func_00001330(0x1900);
+    save = resource_alloc(0x1900);
     /*
      * Read the slot into note offsets 0x20 through 0x186F. Replace the seeded checks with
      * the unseeded pair over the same payload and store the separate preview at offset
      * zero.
      */
     func_0001a4f0(PAK_MENU->slot * 0x1850 + 0x10, save + 0x20, 0x1850, 0);
-    ((SaveHdr712 *)save)->sum0 = D_80075AC4(save + 0x2C, 0x1844);
-    ((SaveHdr712 *)save)->sum1 = D_80075B60(save + 0x2C, 0x1844);
+    ((SaveHdr712 *)save)->sum0 = func_00005EC4(save + 0x2C, 0x1844);
+    ((SaveHdr712 *)save)->sum1 = func_00005F60(save + 0x2C, 0x1844);
     ((SaveHdr712 *)save)->rec = PAK_MENU->saves[PAK_MENU->slot];
     PAK_MENU->status = 0;
     func_0001aaa0();
@@ -2482,6 +2493,6 @@ static s32 func_00074f90(void) {
             break;
     }
     func_0001aac0();
-    func_000016C4(save);
+    resource_free(save);
     return r;
 }

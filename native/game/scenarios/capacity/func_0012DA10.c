@@ -6,11 +6,6 @@
 extern unsigned short lc_enemy_soldier_max_hp;
 #include "game/unit_record_lookup.h"
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
-
 extern u8 D_801971F2[][25];
 extern u16 D_80193BD8[][28];
 extern u16 D_80195578[][26];

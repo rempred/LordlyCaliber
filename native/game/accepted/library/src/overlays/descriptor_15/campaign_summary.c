@@ -103,18 +103,17 @@ extern s16 D_801B990A;
 extern CombatDrawCommand D_801B9920[];
 extern u8 D_801B9968[];
 
-u32 D_8009DAF4(u32 handle);
-void *D_8009DBB8(void *destination, u32 handle);
-void *func_00001330(u32 size);
-void *func_000016C4(void *allocation);
+u32 resource_read_header_size(u32 handle);
+void *resource_dma_read(void *destination, u32 handle);
+void *resource_alloc(u32 size);
+void *resource_free(void *allocation);
 u32 campaign_image_pixel_bytes(s32 size, u32 width, s32 height);
 s32 calendar_increment_day(Date420 *date);
-void *D_8009DD38(u32 handle);
+void *resource_load_decompressed(u32 handle);
 void bzero(void *destination, s32 bytes);
 void cutscene_slide_prepare_arena(void);
 void cutscene_slide_free_buffers(void);
 void cutscene_slide_restore_arena(void);
-void *resource_free(void *allocation);
 
 /* === Summary artwork and caption font === */
 
@@ -140,15 +139,15 @@ static void func_001EAE50(void) {
         init_archive(&arc);
         init_archive(&req);
         req.request.record_index = index;
-        size = D_8009DAF4(0x374CBA);
-        raw = func_00001330(size);
-        D_8009DBB8(raw, 0x374CBA);
+        size = resource_read_header_size(0x374CBA);
+        raw = resource_alloc(size);
+        resource_dma_read(raw, 0x374CBA);
         arc.input.size = size;
         arc.input.buffer = raw;
         boot_resource_archive_load_many(&arc.input, &req.request, 1);
-        func_000016C4(raw);
+        resource_free(raw);
         slot->image = (SizeCE *)req.request.buffer;
-        slot->palette = func_00001330(0x20);
+        slot->palette = resource_alloc(0x20);
         image = slot->image;
         /* Copy 16 halfwords after the eight byte header and padded size 0 pixels. */
         memcpy_aligned(slot->palette, (u8 *)image + (campaign_image_pixel_bytes(0, image->w, image->h) + sizeof(*image)), 0x20);
@@ -559,10 +558,10 @@ void campaign_summary_init(void) {
     DisplayState *state;
     cutscene_slide_prepare_arena();
     func_00003564(0, 1, 1, 0x200, 1, 0x800, 0x2000);
-    D_801B989C = func_00001330(sizeof(DisplayState));
+    D_801B989C = resource_alloc(sizeof(DisplayState));
     bzero(D_801B989C, sizeof(DisplayState));
     state = DISPLAY;
-    state->font = D_8009DD38(0x1DD375A);
+    state->font = resource_load_decompressed(0x1DD375A);
     func_001EAE50();
     D_801BA6C0 = (D_801BA6C0 ^ D_801BA6C0) | 1;
 }

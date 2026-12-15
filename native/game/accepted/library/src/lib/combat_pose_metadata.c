@@ -1,11 +1,12 @@
 typedef unsigned int u32;
 typedef unsigned char u8;
 
+extern u8 D_801CEEE0[];
 extern int func_002015C8(int, int, int, int);
 extern u32 *func_00206174(int);
 
 /* The leading byte indexes the record-length table in descriptor 10. */
-#define RECORD_BYTES(token) (*(u8 *)(0x801CEEE0 + (token)))
+#define RECORD_BYTES(token) D_801CEEE0[(token)]
 
 /* These five public functions share one native compiler section. Its final
  * assembler alignment supplies the eight bytes in the last accepted owner.

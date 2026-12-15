@@ -8,13 +8,12 @@
  *   init_getbits() fillbuf() expanded in place; no EUC cache reset.
  *   convdelim()    no MULTIBYTE_CHAR handling.
  */
-#define LHA_DEFINES_C778
 #include "lha.h"
 
 /* Retail rodata strings at 0x800AE30C, 0x800AE324, 0x800AE334 and 0x800AE348. */
-extern const char lha_fatal_format[];   /* "LHa: %s%s %s\n" */
-extern const char lha_fatal_prefix[];   /* "Fatal error:" */
-extern const char lha_empty_string[];   /* "" */
+extern char g_lha_bad_table_fmt[];   /* "LHa: %s%s %s\n" */
+extern char g_lha_diag_prefix[];   /* "Fatal error:" */
+extern char g_lha_bad_table_suffix[];   /* "" */
 extern const char lha_write_error[];    /* "File write error\n" */
 
 void
@@ -22,12 +21,12 @@ fwrite_crc(unsigned char *p, int n, void *fp)
 {
     calccrc(p, n);
     if (fp) {
-        if ((unsigned int)fwrite(p, 1, n, fp) < (unsigned int)n)
-            lha_printf(lha_fatal_format, lha_fatal_prefix, lha_empty_string, lha_write_error);
+        if ((unsigned int)boot_io_fwrite(p, 1, n, fp) < (unsigned int)n)
+            lha_printf(g_lha_bad_table_fmt, g_lha_diag_prefix, g_lha_bad_table_suffix, lha_write_error);
     }
 }
 
-static void
+void
 init_getbits(void)
 {
     bitbuf = 0;
@@ -36,7 +35,7 @@ init_getbits(void)
     fillbuf(2 * CHAR_BIT);
 }
 
-static unsigned char *
+unsigned char *
 convdelim(unsigned char *path, unsigned char delim)
 {
     unsigned char c;

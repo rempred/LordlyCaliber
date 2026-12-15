@@ -15,6 +15,7 @@
  * rectangle, the 17 unit stride and the heading corrections in func_00298B70.
  */
 
+#include "common/bcopy.h"
 #include "game/boot_display_frame_buffers.h"
 #include "game/boot_memory_copy.h"
 #include "game/combat_draw.h"
@@ -45,11 +46,9 @@ extern u16 gCardMatrixCount;
 extern u16 D_800E79E0;
 extern CombatDrawVertex *D_80197178;
 
-s32 D_8016FEF4(s16);
-void *resource_alloc(u32);
-void func_80093380(void *, s32);
-void *func_0002CD70(void *, s32, u32);
 s32 event_flag_test(s16);
+void *resource_alloc(u32);
+void *func_0002CD70(void *, s32, u32);
 void cutscene_panel_set_grid_focus_mode(u8 mode);
 void cutscene_panel_draw_play_time(Panel *, s32);
 void cutscene_panel_draw_group_year(Panel *, s32);
@@ -76,7 +75,7 @@ PanelContent *cutscene_panel_init_list_content(Panel *, s32, PanelSlot *);
 struct PanelContent * cutscene_panel_alloc_content(struct Panel *, s32, u8);
 PanelContent *cutscene_panel_init_subject_labels(Panel *panel, s32 key);
 void func_00052284(struct Panel *);
-void func_800EA604(SoundChannel *, s32);
+void func_0003fb94(SoundChannel *, s32);
 s32 cutscene_panel_is_event_heading(s32);
 void cutscene_script_save_panel_context(void);
 s32 panel_list_update_input(void);
@@ -173,13 +172,13 @@ void cutscene_panel_snap_slot_to_target(u8 slot) {
 }
 
 /*
- * Treat data as a Panel. When D_8016FEF4(1) differs from 1, skip the first string and
+ * Treat data as a Panel. When event_flag_test(1) differs from 1, skip the first string and
  * remove one visible choice. Presets 4 and 7 repeat the adjustment in cutscene_panel_open.
  */
 void cutscene_panel_apply_first_row_gate(u8 *data) {
     Panel *panel = (Panel *)data;
 
-    if (D_8016FEF4(1) != 1) {
+    if (event_flag_test(1) != 1) {
         PanelContent *content = panel->content;
         content->field5F4--;
         content->field5F1++;
@@ -211,7 +210,7 @@ void cutscene_panel_open(s32 slot, s32 preset)
     cutscene_panel_free_slot(slot);
     record = resource_alloc(sizeof(*record));
     g_cutscene_scene_manager->panel_slots[slot] = record;
-    func_80093380(record, sizeof(*record));
+    bzero(record, sizeof(*record));
 
     switch (preset) {
     /* Both choice menus start in state 6. Only key 4 uses the local submission rules. */
@@ -630,7 +629,7 @@ static s32 func_00298948(Panel *panel)
     switch (content->field5F0) {
     case 4:
         /*
-         * Resume input at 2. Script command 0x80000005 with operand 0x70 decrements values
+         * Resume input at 2. Script command 0x80000005U with operand 0x70 decrements values
          * of 3 or more, so it takes three such steps to go from 5 to 2.
          */
         if (D_8022A99A != 2) {
@@ -675,15 +674,16 @@ static s32 func_00298948(Panel *panel)
             /* Account for the hidden first choice. Confirm takes priority. */
             status = (s8)panel->field22;
             status += event_flag_test(1) != 1;
-            func_800EA604(&D_800EB1F0, 3);
-            goto submitted;
+            func_0003fb94(&D_800EB1F0, 3);
+            D_8022A99A = 5;
+            content->field5F0 = 4;
+            break;
         }
         if (buttons & 0x4000) {
             u8 selected = (u8)panel->field24;
             panel->field22 = selected;
             status = (s8)selected;
-            func_800EA604(&D_800EB1F0, 13);
-        submitted:
+            func_0003fb94(&D_800EB1F0, 13);
             D_8022A99A = 5;
             content->field5F0 = 4;
             break;
@@ -721,7 +721,7 @@ static s32 func_00298948(Panel *panel)
         ((volatile Panel *)panel)->field22 = nextSelection;
         /* Compare the signed new selection with the unsigned prior byte. */
         if ((s8)nextSelection != (u8)previous) {
-            func_800EA604(&D_800EB1F0, 2);
+            func_0003fb94(&D_800EB1F0, 2);
         }
         parameters = g_cutscene_panel_params;
         selectionValue = (s8)panel->field22;
@@ -771,311 +771,296 @@ static s32 func_00298B70(Panel *panel, PanelSlot *slot)
          */
         func_00052284(panel);
         content->field5F0++;
-        goto returnStatus;
+        break;
 
     case 6:
         if (panel->field18 != 0xFF) {
-            goto returnStatus;
+            break;
         }
-        break;
 
-    default:
-        goto returnStatus;
-    }
-
-    /* Test the routed action word before considering repeated movement. */
-    buttons = D_800C4B28;
-    if (buttons & 0x8000) {
-        func_00052284(panel);
-        /* The selection byte is unsigned. The cancel status below is signed. */
-        status = content->field5FC;
-        content->field5F0 = 3;
-        func_800EA604(&D_800EB1F0, 3);
-    } else if (buttons & 0x4000) {
-        func_800EA604(&D_800EB1F0, 1);
-        status = panel->field24;
-        if (content->field5FD == 16) {
-            /*
-             * Cancelling the dated list sets slot 5's return edges to a horizontal line at
-             * y = 20 if that slot exists.
-             */
-            PanelSlot *other = g_cutscene_scene_manager->panel_slots[5];
-            if (other != 0) {
-                Panel *linked = other->panel;
-                linked->field4C = 31;
-                linked->field50 = 20;
-                linked->field54 = 289;
-                linked->field58 = 20;
-            }
-        }
-        func_00052284(panel);
-        content->field5F0 = 3;
-    } else {
-        buttons = D_800E8700;
-        /* 0x0800 moves up past headings, stopping at the first event. */
-        if (buttons & 0x0800) {
-            u8 old = content->field5FC;
-            u8 selected = old - 1;
-            if (old != 0) {
-                content->field5FC = selected;
-                if (content->field5FD == 16) {
-                    if (selected == 0) {
-                        goto restoreSelection;
-                    }
-                    content->field5FC -= cutscene_panel_is_event_heading(selected);
-                    func_800EA604(&D_800EB1F0, 2);
-                    goto clampStart;
-                }
-                func_800EA604(&D_800EB1F0, 2);
-            }
-
-clampStart:
-            selected = content->field5FC;
-            refresh = 1;
-            if (content->field5F1 < selected) {
-                goto checkRefresh;
-            }
-            /* Follow the selection up. Event 1 can bring heading 0 back into view. */
-            content->field5F1 = selected;
-            if (content->field5FD != 16) {
-                goto refreshContent;
-            }
-            if (content->field5FC == 1) {
-                goto resetStart;
-            }
-            goto checkRefresh;
-
-restoreSelection:
-            content->field5FC = old;
-            goto clampStart;
-resetStart:
-            content->field5F1 = 0;
-            goto refreshContent;
-        } else if (buttons & 0x0400) {
-            u8 selected = content->field5FC;
-
-            /* 0x0400 moves down, taking a second step to skip a heading. */
-            if (content->field5F5 != selected + 1) {
-                u8 next = selected + 1;
-                content->field5FC = next;
-                func_800EA604(&D_800EB1F0, 2);
-                if (content->field5FD == 16) {
-                    content->field5FC += cutscene_panel_is_event_heading(content->field5FC);
-                }
-            }
-            {
-            u8 start = content->field5F1;
-            u8 visible = content->field5F4;
-            /* Scroll past the bottom edge unless already at the last window. */
-            if (content->field5FC - (start & 0xFF) < visible) {
-                goto refreshContent;
-            }
-            if (content->field5F5 - visible == (start & 0xFF)) {
-                goto refreshContent;
-            }
-            {
-                u8 next = start + 1;
-                content->field5F1 = next;
-                if (content->field5FD != 16) {
-                    goto refreshContent;
-                }
+        /* Test the routed action word before considering repeated movement. */
+        buttons = D_800C4B28;
+        if (buttons & 0x8000) {
+            func_00052284(panel);
+            /* The selection byte is unsigned. The cancel status below is signed. */
+            status = content->field5FC;
+            content->field5F0 = 3;
+            func_0003fb94(&D_800EB1F0, 3);
+        } else if (buttons & 0x4000) {
+            func_0003fb94(&D_800EB1F0, 1);
+            status = panel->field24;
+            if (content->field5FD == 16) {
                 /*
-                 * For eight rows, next + 6 is the penultimate line. Unless it is a
-                 * heading, scroll once more if a heading precedes the new selection.
+                 * Cancelling the dated list sets slot 5's return edges to a horizontal line at
+                 * y = 20 if that slot exists.
                  */
-                if ((s16)cutscene_panel_is_event_heading(next + 6) == 0) {
-                    content->field5F1 += cutscene_panel_is_event_heading(content->field5FC - 1);
+                PanelSlot *other = g_cutscene_scene_manager->panel_slots[5];
+                if (other != 0) {
+                    Panel *linked = other->panel;
+                    linked->field4C = 31;
+                    linked->field50 = 20;
+                    linked->field54 = 289;
+                    linked->field58 = 20;
                 }
             }
-            goto refreshContent;
-            }
-        } else if (buttons & 4) {
-            /* 0x0004 scrolls down one row, carrying the cursor if needed. */
-            if (content->field5F1 + content->field5F4 < content->field5F5) {
-                u8 selected;
-                u8 start;
+            func_00052284(panel);
+            content->field5F0 = 3;
+        } else {
+            buttons = D_800E8700;
+            /* 0x0800 moves up past headings, stopping at the first event. */
+            if (buttons & 0x0800) {
+                u8 old = content->field5FC;
+                u8 selected = old - 1;
+                if (old != 0) {
+                    content->field5FC = selected;
+                    if (content->field5FD == 16) {
+                        if (selected == 0) {
+                            goto restoreSelection;
+                        }
+                        content->field5FC -= cutscene_panel_is_event_heading(selected);
+                        func_0003fb94(&D_800EB1F0, 2);
+                    } else {
+                        func_0003fb94(&D_800EB1F0, 2);
+                    }
+                }
 
-                func_800EA604(&D_800EB1F0, 2);
-                start = content->field5F1 + 1;
+            clampStart:
                 selected = content->field5FC;
-                content->field5F1 = start;
-                if (selected < start) {
-                    content->field5FC = selected + 1;
-                }
-                if (content->field5FD == 16) {
-                    u8 current = content->field5FC;
-                    step = (s32)((u32)(u16)cutscene_panel_is_event_heading(current) << 16) >> 16;
-                    current = content->field5FC;
-                    /*
-                     * Skip a heading with the cursor alone near the end. Otherwise shift
-                     * the window by the same extra step. This bound uses the selection
-                     * plus the visible count.
-                     */
-                    if (content->field5F5 < current + content->field5F4 + step) {
-                        adjustedSelection = current + step;
-                        goto storeSelection;
-                    }
-                    content->field5FC = current + step;
-                    content->field5F1 += step;
-                }
-            }
-            goto refreshContent;
-        } else if (buttons & 8) {
-            /* 0x0008 shifts the window up and keeps the selection inside its lower edge. */
-            if (content->field5F1 != 0) {
-                u8 selected;
-                u8 start;
-
-                func_800EA604(&D_800EB1F0, 2);
-                start = content->field5F1 - 1;
-                selected = content->field5FC;
-                content->field5F1 = start;
-                if (selected >= start + content->field5F4) {
-                    content->field5FC = selected - 1;
-                }
-                if (content->field5FD == 16) {
-                    /*
-                     * Protect event 1 from a move onto heading 0 before subtracting any
-                     * further heading step.
-                     */
-                    if (content->field5FC == 0) {
-                        content->field5FC++;
-                    }
-                    step = (s32)((u32)(u16)cutscene_panel_is_event_heading(content->field5FC) << 16) >> 16;
-                    if (content->field5F1 != 0) {
-                        content->field5F1 -= step;
-                    }
-                    if (content->field5FC != 0) {
-                        content->field5FC -= step;
-                    }
-                }
-            }
-            goto refreshContent;
-        } else if (buttons & 1) {
-            u8 limit = content->field5F5;
-            u8 start = content->field5F1;
-            u8 visible = content->field5F4;
-
-            /* 0x0001 pages forward. width here is a count of visible rows. */
-            s32 total = limit & 0xFF;
-            s32 first = start & 0xFF;
-            s32 width = visible & 0xFF;
-
-            /*
-             * If another row remains beyond the next page, move a full page. A landing on
-             * a heading moves both the selection and the new start back one row.
-             */
-            if (first + width * 2 < total) {
-                u8 next;
-                content->field5F1 = start + visible;
-                next = content->field5F1;
-                if (content->field5FC < next) {
-                    content->field5FC = next;
-                }
-                func_800EA604(&D_800EB1F0, 2);
                 refresh = 1;
-                if (content->field5FD == 16) {
-                    step = (s32)((u32)(u16)cutscene_panel_is_event_heading(content->field5FC) << 16) >> 16;
-                    adjustedPageSelection = content->field5FC - step;
-                    adjustedPageStart = content->field5F1 - step;
-                    goto storePage;
-                }
-            } else if (first + width < total) {
-                /*
-                 * At the final window, pin the start at total minus visible and skip a
-                 * heading forward with the cursor alone.
-                 */
-                u8 next;
-                content->field5F1 = limit - visible;
-                next = content->field5F1;
-                if (content->field5FC < next) {
-                    content->field5FC = next;
-                }
-                func_800EA604(&D_800EB1F0, 2);
-                refresh = 1;
-                if (content->field5FD == 16) {
-                    content->field5FC += cutscene_panel_is_event_heading(content->field5FC);
-                }
-            } else {
-                goto refreshContent;
-            }
-        } else if (buttons & 2) {
-            /* 0x0002 pages back. First cap the cursor at the new bottom row. */
-            u8 start = content->field5F1;
-            u8 visible = content->field5F4;
-            s32 first = start & 0xFF;
-            if (first - visible >= 0) {
-                u8 next;
-                s32 rowCount;
-                content->field5F1 = start - visible;
-                next = content->field5F1;
-                rowCount = content->field5F4;
-                if (content->field5FC >= rowCount + (u8)next) {
-                    content->field5FC = next + rowCount - 1;
-                }
-                func_800EA604(&D_800EB1F0, 2);
-                refresh = 1;
-                if (content->field5FD == 16) {
-                    /* A heading moves both values forward one row. */
-                    step = (s32)((u32)(u16)cutscene_panel_is_event_heading(content->field5FC) << 16) >> 16;
-                    adjustedPageSelection = content->field5FC + step;
-                    adjustedPageStart = content->field5F1 + step;
-                /* Both page directions use this pair of byte stores. */
-            storePage:
-                    content->field5FC = adjustedPageSelection;
-                    content->field5F1 = adjustedPageStart;
-                    goto refreshContent;
-                }
-            } else {
-                if (first != 0) {
-                    s32 rowCount;
-                    /*
-                     * For a partial page back, fix the start at zero and move only the
-                     * cursor off a heading.
-                     */
-                    content->field5F1 = 0;
-                    rowCount = content->field5F4;
-                    if (content->field5FC >= rowCount) {
-                        content->field5FC = rowCount - 1;
-                    }
-                    func_800EA604(&D_800EB1F0, 2);
+                if (content->field5F1 >= selected) {
+                    /* Follow the selection up. Event 1 can bring heading 0 back into view. */
+                    content->field5F1 = selected;
                     if (content->field5FD != 16) {
+                        refresh = 1;
+                    } else if (content->field5FC == 1) {
+                        content->field5F1 = 0;
+                        refresh = 1;
+                    }
+                }
+                goto checkRefresh;
+
+            restoreSelection:
+                content->field5FC = old;
+                goto clampStart;
+            } else if (buttons & 0x0400) {
+                u8 selected = content->field5FC;
+                u8 start, visible;
+
+                /* 0x0400 moves down, taking a second step to skip a heading. */
+                if (content->field5F5 != selected + 1) {
+                    u8 next = selected + 1;
+                    content->field5FC = next;
+                    func_0003fb94(&D_800EB1F0, 2);
+                    if (content->field5FD == 16) {
+                        content->field5FC += cutscene_panel_is_event_heading(content->field5FC);
+                    }
+                }
+                start = content->field5F1;
+                visible = content->field5F4;
+                /* Scroll past the bottom edge unless already at the last window. */
+                if (content->field5FC - (start & 0xFF) >= visible &&
+                    content->field5F5 - visible != (start & 0xFF)) {
+                    u8 next = start + 1;
+                    content->field5F1 = next;
+                    if (content->field5FD == 16) {
+                        /*
+                         * For eight rows, next + 6 is the penultimate line. Unless it is a
+                         * heading, scroll once more if a heading precedes the new selection.
+                         */
+                        if ((s16)cutscene_panel_is_event_heading(next + 6) == 0) {
+                            content->field5F1 += cutscene_panel_is_event_heading(content->field5FC - 1);
+                        }
+                    }
+                }
+                refresh = 1;
+            } else if (buttons & 4) {
+                /* 0x0004 scrolls down one row, carrying the cursor if needed. */
+                if (content->field5F1 + content->field5F4 < content->field5F5) {
+                    u8 selected;
+                    u8 start;
+
+                    func_0003fb94(&D_800EB1F0, 2);
+                    start = content->field5F1 + 1;
+                    selected = content->field5FC;
+                    content->field5F1 = start;
+                    if (selected < start) {
+                        content->field5FC = selected + 1;
+                    }
+                    if (content->field5FD == 16) {
+                        u8 current = content->field5FC;
+                        step = (s32)((u32)(u16)cutscene_panel_is_event_heading(current) << 16) >> 16;
+                        current = content->field5FC;
+                        /*
+                         * Skip a heading with the cursor alone near the end. Otherwise shift
+                         * the window by the same extra step. This bound uses the selection
+                         * plus the visible count.
+                         */
+                        if (content->field5F5 < current + content->field5F4 + step) {
+                            adjustedSelection = current + step;
+                            content->field5FC = adjustedSelection;
+                        } else {
+                            content->field5FC = current + step;
+                            content->field5F1 += step;
+                        }
+                    }
+                }
+                refresh = 1;
+            } else if (buttons & 8) {
+                /* 0x0008 shifts the window up and keeps the selection inside its lower edge. */
+                if (content->field5F1 != 0) {
+                    u8 selected;
+                    u8 start;
+
+                    func_0003fb94(&D_800EB1F0, 2);
+                    start = content->field5F1 - 1;
+                    selected = content->field5FC;
+                    content->field5F1 = start;
+                    if (selected >= start + content->field5F4) {
+                        content->field5FC = selected - 1;
+                    }
+                    if (content->field5FD == 16) {
+                        /*
+                         * Protect event 1 from a move onto heading 0 before subtracting any
+                         * further heading step.
+                         */
+                        if (content->field5FC == 0) {
+                            content->field5FC++;
+                        }
+                        step = (s32)((u32)(u16)cutscene_panel_is_event_heading(content->field5FC) << 16) >> 16;
+                        if (content->field5F1 != 0) {
+                            content->field5F1 -= step;
+                        }
+                        if (content->field5FC != 0) {
+                            content->field5FC -= step;
+                        }
+                    }
+                }
+                refresh = 1;
+            } else if (buttons & 1) {
+                u8 limit = content->field5F5;
+                u8 start = content->field5F1;
+                u8 visible = content->field5F4;
+
+                /* 0x0001 pages forward. width here is a count of visible rows. */
+                s32 total = limit & 0xFF;
+                s32 first = start & 0xFF;
+                s32 width = visible & 0xFF;
+
+                /*
+                 * If another row remains beyond the next page, move a full page. A landing on
+                 * a heading moves both the selection and the new start back one row.
+                 */
+                if (first + width * 2 < total) {
+                    u8 next;
+                    content->field5F1 = start + visible;
+                    next = content->field5F1;
+                    if (content->field5FC < next) {
+                        content->field5FC = next;
+                    }
+                    func_0003fb94(&D_800EB1F0, 2);
+                    refresh = 1;
+                    if (content->field5FD == 16) {
+                        step = (s32)((u32)(u16)cutscene_panel_is_event_heading(content->field5FC) << 16) >> 16;
+                        adjustedPageSelection = content->field5FC - step;
+                        adjustedPageStart = content->field5F1 - step;
+                        goto storePage;
+                    }
+                } else if (first + width < total) {
+                    /*
+                     * At the final window, pin the start at total minus visible and skip a
+                     * heading forward with the cursor alone.
+                     */
+                    u8 next;
+                    content->field5F1 = limit - visible;
+                    next = content->field5F1;
+                    if (content->field5FC < next) {
+                        content->field5FC = next;
+                    }
+                    func_0003fb94(&D_800EB1F0, 2);
+                    refresh = 1;
+                    if (content->field5FD == 16) {
+                        content->field5FC += cutscene_panel_is_event_heading(content->field5FC);
+                    }
+                } else {
+                    refresh = 1;
+                }
+            } else if (buttons & 2) {
+                /* 0x0002 pages back. First cap the cursor at the new bottom row. */
+                u8 start = content->field5F1;
+                u8 visible = content->field5F4;
+                s32 first = start & 0xFF;
+                if (first - visible >= 0) {
+                    u8 next;
+                    s32 rowCount;
+                    content->field5F1 = start - visible;
+                    next = content->field5F1;
+                    rowCount = content->field5F4;
+                    if (content->field5FC >= rowCount + (u8)next) {
+                        content->field5FC = next + rowCount - 1;
+                    }
+                    func_0003fb94(&D_800EB1F0, 2);
+                    refresh = 1;
+                    if (content->field5FD == 16) {
+                        /* A heading moves both values forward one row. */
+                        step = (s32)((u32)(u16)cutscene_panel_is_event_heading(content->field5FC) << 16) >> 16;
+                        adjustedPageSelection = content->field5FC + step;
+                        adjustedPageStart = content->field5F1 + step;
+                    /* Both page directions use this pair of byte stores. */
+                    storePage:
+                        content->field5FC = adjustedPageSelection;
+                        content->field5F1 = adjustedPageStart;
                         goto refreshContent;
                     }
-                    refresh = 1;
-                    if ((s16)cutscene_panel_is_event_heading(content->field5FC) != 1) {
-                        goto checkRefresh;
+                } else {
+                    if (first != 0) {
+                        s32 rowCount;
+                        /*
+                         * For a partial page back, fix the start at zero and move only the
+                         * cursor off a heading.
+                         */
+                        content->field5F1 = 0;
+                        rowCount = content->field5F4;
+                        if (content->field5FC >= rowCount) {
+                            content->field5FC = rowCount - 1;
+                        }
+                        func_0003fb94(&D_800EB1F0, 2);
+                        if (content->field5FD == 16) {
+                            refresh = 1;
+                            if ((s16)cutscene_panel_is_event_heading(content->field5FC) != 1) {
+                                goto checkRefresh;
+                            }
+                            adjustedSelection = content->field5FC - 1;
+                            goto storeSelection;
+                        }
                     }
-                    adjustedSelection = content->field5FC - 1;
-                    goto storeSelection;
+                    refresh = 1;
                 }
-                goto refreshContent;
             }
         }
-    }
-    goto checkRefresh;
+        goto checkRefresh;
 
-storeSelection:
-    content->field5FC = adjustedSelection;
-refreshContent:
-    refresh = 1;
-checkRefresh:
-    /* Some presses at a boundary also rebuild the unchanged window. */
-    if (refresh == 1) {
-        switch (content->field5FD) {
-        case 6:
-            cutscene_panel_format_event_groups(content, content->field5F1, slot);
-            break;
-        case 11:
-            cutscene_panel_copy_list_window(content, content->field5F1, slot);
-            break;
-        case 16:
-            cutscene_panel_format_event_lines(content, content->field5F1, slot);
-            break;
+    storeSelection:
+        content->field5FC = adjustedSelection;
+    refreshContent:
+        refresh = 1;
+    checkRefresh:
+        /* Some presses at a boundary also rebuild the unchanged window. */
+        if (refresh == 1) {
+            switch (content->field5FD) {
+            case 6:
+                cutscene_panel_format_event_groups(content, content->field5F1, slot);
+                break;
+            case 11:
+                cutscene_panel_copy_list_window(content, content->field5F1, slot);
+                break;
+            case 16:
+                cutscene_panel_format_event_lines(content, content->field5F1, slot);
+                break;
+            }
         }
-    }
 
-returnStatus:
+        break;
+    }
     return status;
 }
 
@@ -1170,7 +1155,7 @@ int cutscene_panel_poll_confirm_or_cancel(void *entry) {
     Panel *panel = entry;
     int result = -1;
 
-    if (*(unsigned short *)0x800E8100 & 0xC000) {
+    if (D_800E8100 & 0xC000) {
         result = -(panel->field18 != 0xFF);
     }
     return result;
@@ -1230,7 +1215,7 @@ static s32 func_002993EC(void)
         } else if (content->field5F1 + content->field5F4 < content->field5F5) {
             /* Advance on 0x8000. Reset the reveal row but keep its partial count. */
             if (D_800E8100 & 0x8000) {
-                func_800EA604(&D_800EB1F0, 3);
+                func_0003fb94(&D_800EB1F0, 3);
                 content->field5FC = 0;
                 content->field5F1 += content->field5F4;
             }
@@ -1241,7 +1226,7 @@ static s32 func_002993EC(void)
             u16 buttons = D_800E8100;
             /* Either bit in 0xC000 dismisses the page before the extra action. */
             if (buttons & 0xC000) {
-                func_800EA604(&D_800EB1F0, 1);
+                func_0003fb94(&D_800EB1F0, 1);
                 content->field5F0 = 3;
                 result = -2;
             } else if ((buttons & 0x2020) && g_cutscene_panel_params->field64 == 1) {
@@ -1286,7 +1271,7 @@ static s32 func_002993EC(void)
             content->field5F1 = value;
         }
         if (oldValue != content->field5F1) {
-            func_800EA604(&D_800EB1F0, 2);
+            func_0003fb94(&D_800EB1F0, 2);
         }
         return result;
     }
@@ -1297,16 +1282,14 @@ static s32 func_002993EC(void)
             content->field5F0 = 1;
             break;
         }
-        if (content->field5F1 >= content->field5F2) {
-            goto resetState;
+        if (content->field5F1 < content->field5F2) {
+            if (g_panel_list->fieldD0 & 1) {
+                func_0003fb94(&D_800EB1F0, 2);
+                content->field5F1++;
+            }
+            break;
         }
-        if (g_panel_list->fieldD0 & 1) {
-            func_800EA604(&D_800EB1F0, 2);
-            content->field5F1++;
-        }
-        break;
         /* This exit places the zero store in the likely branch's delay slot. */
-resetState:
         content->field5F0 = 0;
         break;
 
@@ -1381,7 +1364,7 @@ void cutscene_panel_update_active(void)
                 params->field1A = content->field5FC;
                 params->field20 = content->field5F1;
                 /* Copy 63 bytes into a cleared 64 byte title buffer. */
-                func_80093380(params->field24, sizeof(params->field24));
+                bzero(params->field24, sizeof(params->field24));
                 memcpy_aligned(g_cutscene_panel_params->field24, ((const u8 **)record->field04)[content->field5FC], 0x3F);
                 break;
             }
@@ -1400,18 +1383,16 @@ void cutscene_panel_update_active(void)
                     if (position < 0xDF) {
                         panel->field18 = position + 0x20;
                         result = -1;
-                        goto storeStatus;
-                    }
-                    {
+                    } else {
                         u16 buttons = D_800E8100;
                         if (buttons & 0x8000) {
                             status = 0;
                         } else if ((buttons & 0x4000) || state->field23E != state->field23D) {
                             status = cutscene_panel_commit_selection(panel);
                         }
+                        result = status;
                     }
-                    result = status;
-                    goto storeStatus;
+                    record->status = result;
                 }
                 break;
             }
@@ -1437,7 +1418,7 @@ void cutscene_panel_update_active(void)
                 params->field22 = content->field5F1;
                 if (record->status >= 0) {
                     u8 index = cutscene_panel_get_event_timestamp((u8)cutscene_panel_event_index_for_line(content->field5FC))->unk00[0];
-                    func_80093380(g_cutscene_panel_params->field24, sizeof(params->field24));
+                    bzero(g_cutscene_panel_params->field24, sizeof(params->field24));
                     memcpy_aligned(g_cutscene_panel_params->field24, ((const u8 **)record->field04)[index], 0x3F);
                 }
                 break;
@@ -1459,7 +1440,6 @@ void cutscene_panel_update_active(void)
             default:
                 /* Key 7 choices and key 12 details use this generic path. */
                 result = panel_list_update_input();
-            storeStatus:
                 record->status = result;
                 break;
             }
@@ -1562,3 +1542,5 @@ void cutscene_panel_close_or_destroy(u8 slot, s32 mode)
         }
     }
 }
+
+static const u32 s_panel_tail[3] = { 0 };

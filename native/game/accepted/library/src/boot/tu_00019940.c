@@ -37,7 +37,7 @@ extern u16 D_800A9E90;
 extern OSMesgQueue D_800E8B4C;
 extern void (*D_800AA090)(u32);
 
-u32 osSetIntMask(u32 mask);
+u32 cpu_set_int_mask(u32 mask);
 void func_00019fe4(u8 active);
 void func_00019fc0(void);
 void osWritebackDCacheAll(void);
@@ -49,10 +49,10 @@ void func_00019940(void *unused)
     NUScTask *gfxTask;
     s16 *message_type;
     u32 mask;
-    osCreateMesgQueue(&D_800E9BA8, D_800BBE40, 8);
+    func_00023970(&D_800E9BA8, D_800BBE40, 8);
     /* A structured loop makes KMC hoist the message constants into saved registers. */
 receive_task:
-    func_00023AE0(&D_800E9BA8, &taskMessage, 1);
+    osRecvMesg(&D_800E9BA8, &taskMessage, 1);
     gfxTask = taskMessage;
     message_type = (s16 *)gfxTask->msg;
     switch (*message_type) {
@@ -78,9 +78,9 @@ receive_task:
         default:
             goto receive_task;
     }
-    mask = osSetIntMask(1);
+    mask = cpu_set_int_mask(1);
     D_800E79A4--;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
     goto receive_task;
 }
 
@@ -91,8 +91,8 @@ void func_00019a60(void)
     D_800B9C86 = 4;
     D_800E79A4 = 0;
     func_00019fc0();
-    osCreateThread(&D_800B9C88, 5, func_00019940, 0, D_800BBE40, 60);
-    osStartThread(&D_800B9C88);
+    func_00024C60(&D_800B9C88, 5, func_00019940, 0, D_800BBE40, 60);
+    func_00024e20(&D_800B9C88);
     for (index = 0; index < 10; index++) {
         D_800E7D90[index].next = &D_800E7D90[index + 1];
         D_800E7D90[index].msgQ = &D_800E9BA8;
@@ -136,11 +136,11 @@ void func_00019c04(void *gfx_list, u32 gfx_list_size, u32 ucode, u32 flag)
     } else {
         D_800B9C80->msg = &D_800B9C84;
     }
-    mask = osSetIntMask(1);
+    mask = cpu_set_int_mask(1);
     D_800E79A4++;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
     osWritebackDCacheAll();
-    func_00023C10(&D_800E8B4C, D_800B9C80, 1);
+    osSendMesg(&D_800E8B4C, D_800B9C80, 1);
     D_800B9C80 = D_800B9C80->next;
 }
 
@@ -148,7 +148,7 @@ void func_00019d90(void *func)
 {
     u32 mask;
     func_00019e10();
-    mask = osSetIntMask(1);
+    mask = cpu_set_int_mask(1);
     D_800AA090 = (void (*)(u32))func;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
 }

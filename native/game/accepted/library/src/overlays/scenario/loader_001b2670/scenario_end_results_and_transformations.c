@@ -15,18 +15,21 @@
  */
 
 #include "common/bcopy.h"
+#include "game/stage_map_camera_pointer.h"
 #include "common/matrix_float.h"
 #include "game/army_records.h"
 #include "game/boot_display_frame_buffers.h"
 #include "game/character_equipment_preview.h"
 #include "game/character_record.h"
 #include "game/class_sprite.h"
+#include "game/combat_draw.h"
 #include "game/combat_draw_commands.h"
 #include "game/indexed_record_lookup.h"
 #include "game/map_unit.h"
 #include "game/ovl09_draw.h"
 #include "game/panel_constructor.h"
 #include "game/scenario_1b_resources.h"
+#include "game/scenario_1b_rewards.h"
 #include "game/scenario_1b_scene.h"
 #include "game/scenario_loader_draw.h"
 #include "game/sound_channel_services.h"
@@ -39,7 +42,6 @@ typedef struct {
 } Order1B2;
 
 extern u8 D_8021C7CC;
-extern float *D_8018F58C;
 extern const double D_8021C820;
 extern const double D_8021C828;
 extern const double D_8021C830;
@@ -48,11 +50,7 @@ extern u8 D_8021C7CD;
 extern const double D_8021C860;
 extern Panel *D_8021CA00[2];
 extern u8 D_8018F481;
-extern u8 D_8021C74C;
 extern u8 D_8021C7F8;
-extern struct {
-    u8 count;
-} D_8021C748;
 extern u8 D_8021C9B0;
 extern u8 D_8021C9D0;
 
@@ -82,7 +80,6 @@ Panel *g_scenario_end_transform_panel;
 
 extern s32 D_8021C9D8;
 extern s32 D_8021C960;
-extern s32 D_8021C744;
 extern s32 D_8021C7D0[][2];
 extern u16 *D_801F0CA0;
 extern u16 *D_800C4BDC;
@@ -112,12 +109,151 @@ extern SoundChannel D_800EB1F0;
 extern SoundChannel D_800EB240;
 extern SoundChannel D_800EB290;
 extern u16 D_800C4BE4;
-extern u8 D_8021C230[];
-extern u8 D_8021C518[];
-extern u8 D_8021C568[];
-extern u8 D_8021C698[];
-extern u8 D_8021C298[][80];
 extern u8 D_8021C790[][12];
+
+extern const CombatDrawCommand D_801869C8[];
+
+static CombatDrawCommand D_8021C230[13] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xDE000000, (u32)D_801869C8 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xD7000000, 0x00000000 },
+    { 0xD9000000, 0x00000000 },
+    { 0xD9FFFFFF, 0x00200405 },
+    { 0xE200001C, 0x00504240 },
+    { 0xFCFFFFFF, 0xFFFE773B },
+    { 0xE7000000, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+
+static CombatDrawVertex D_8021C298[9][5] = {
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 180, 180, 0, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 180, 180, 0, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 180, 180, 0, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 180, 180, 0, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 200, 100, 0, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 200, 100, 0, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 200, 100, 0, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 200, 100, 0, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 180, 0, 0, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 180, 0, 0, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 180, 0, 0, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 180, 0, 0, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 200, 0, 100, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 200, 0, 100, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 200, 0, 100, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 200, 0, 100, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 0, 180, 0, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 0, 180, 0, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 0, 180, 0, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 0, 180, 0, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 50, 200, 50, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 50, 200, 50, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 50, 200, 50, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 50, 200, 50, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 0, 0, 180, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 0, 0, 180, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 0, 0, 180, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 0, 0, 180, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 0, 170, 170, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 0, 170, 170, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 0, 170, 170, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 0, 170, 170, 255 } },
+    },
+    {
+        { 0, 0, 2, 0, 1024, 1024, { 255, 255, 255, 255 } },
+        { 0, 1, 2, 0, 1024, 1024, { 180, 180, 180, 255 } },
+        { -1, 0, 2, 0, 1024, 1024, { 180, 180, 180, 255 } },
+        { 0, -1, 2, 0, 1024, 1024, { 180, 180, 180, 255 } },
+        { 1, 0, 2, 0, 1024, 1024, { 180, 180, 180, 255 } },
+    },
+};
+
+static CombatDrawCommand D_8021C568[4] = {
+    { 0x06000204, 0x00000406 },
+    { 0x06000608, 0x00000802 },
+    { 0xE7000000, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+
+static CombatDrawVertex sBurstVertices[17] = {
+    { 0, 0, 0, 0, 1024, 1024, { 255, 255, 255, 255 } },
+    { -3, 9, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { -9, 3, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { -9, -3, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { -3, -9, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { 3, -9, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { 9, -3, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { 9, 3, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { 3, 9, 0, 0, 1024, 1024, { 100, 100, 0, 255 } },
+    { 0, 2, 1, 0, 1024, 1024, { 255, 255, 255, 255 } },
+    { -2, 0, 1, 0, 1024, 1024, { 255, 255, 255, 255 } },
+    { 0, -2, 1, 0, 1024, 1024, { 255, 255, 255, 255 } },
+    { 2, 0, 1, 0, 1024, 1024, { 255, 255, 255, 255 } },
+    { 0, 24, 1, 0, 1024, 1024, { 120, 120, 0, 255 } },
+    { -24, 0, 1, 0, 1024, 1024, { 120, 120, 0, 255 } },
+    { 0, -24, 1, 0, 1024, 1024, { 120, 120, 0, 255 } },
+    { 24, 0, 1, 0, 1024, 1024, { 120, 120, 0, 255 } },
+};
+
+static CombatDrawCommand D_8021C698[9] = {
+    { 0x01011022, (u32)sBurstVertices },
+    { 0x06000204, 0x00000406 },
+    { 0x06000608, 0x0000080A },
+    { 0x06000A0C, 0x00000C0E },
+    { 0x06000E10, 0x00001002 },
+    { 0x0614181A, 0x00121C16 },
+    { 0x06141E18, 0x00121620 },
+    { 0xE7000000, 0x00000000 },
+    { 0xDF000000, 0x00000000 },
+};
+
+static CombatDrawCommand D_8021C6E0[12] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3000A01, 0x00000000 },
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001001, 0x00000000 },
+    { 0xE3000C00, 0x00000000 },
+    { 0xFC119623, 0xFF2FFFFF },
+    { 0xE200001C, 0x00504240 },
+    { 0xE2001E01, 0x00000001 },
+    { 0xE3001201, 0x00000000 },
+    { 0xFA000000, 0xFFFFFFFF },
+    { 0xDF000000, 0x00000000 },
+};
+
+u16 D_8021C740 = 0x8001;
+s32 D_8021C744 = 5000;
+ScenarioSoldierTarget D_8021C748 = { 5, { 0 } };
+u8 D_8021C74C = 0;
+u8 g_scenario_end_active = 0;
 
 static float D_8021C750[] = {
     0.08f, 0.12f, 0.16f, 0.20f, 0.24f, 0.28f, 0.32f, 0.36f,
@@ -127,7 +263,6 @@ static float D_8021C750[] = {
 extern const double D_8021C918;
 extern const double D_8021C920;
 extern Order1B2 D_8021C928;
-extern u8 D_8021C594[17][16];
 extern u8 D_8018F550;
 extern u8 D_8018F551;
 extern u8 D_8018F552;
@@ -142,10 +277,7 @@ extern u8 D_8021C7F9;
 extern u8 D_8021C7FA;
 extern u8 *D_801F3614;
 extern u8 D_80213648[];
-extern u8 D_80211558[];
-extern u8 D_8021C6E0[];
-extern u16 D_8021C740;
-extern s32 D_8021C990;
+extern const u16 D_80211558[];
 extern s32 D_8021C994;
 extern s32 D_8021C998;
 extern s32 D_8021C99C;
@@ -154,9 +286,7 @@ extern void *D_8021C9A4;
 extern void *D_8021C9A8;
 extern s32 D_8021C9AC;
 extern char g_scenario_end_name_format[]; /* "%s" */
-extern void *g_text_transform_angel_knight_line_0; /* " has been brought back" */
-extern void *g_text_transform_angel_knight_line_1; /* "to life as an Angel Knight." */
-extern void *g_text_transform_zombie_line; /* "turned into a zombie." */
+#include "game/stage_map_message_table.h"
 
 void *resource_alloc(u32);
 s32 rand(void);
@@ -175,12 +305,9 @@ void guMtxCatF(Matrix, Matrix, Matrix);
 void guMtxF2L(Matrix, void *);
 void stage_map_load_palette_256(u32 palette);
 s8 *equipment_get_name(s32);
-void *D_8009DD38(unsigned int key);
-void *func_0000978C(unsigned int resourceKey, ...);
-void *func_000016C4(void *p);
-void * func_00001330(unsigned int);
-void D_80079618(unsigned int, ...);
-void bzero(void *, s32);
+void *resource_load_decompressed(unsigned int key);
+void *boot_command_stream_dispatch(unsigned int resourceKey, ...);
+void boot_command_stream_resource_node_dispatch(unsigned int, ...);
 int sprintf(char *, const char *, ...);
 u8 equipment_get_rank(s32);
 int stage_squad_get_movement_type(u8 *);
@@ -229,7 +356,7 @@ void scenario_end_spawn_particle_burst(void)
     if (group == 1)
         node->duration += 8;
     node->x = D_8021C830 - (rand() % 21) * D_8021C820 - group * D_8021C828;
-    if (*D_8018F58C < D_8021C838)
+    if (*((float *)D_8018F58C) < D_8021C838)
         node->y = 10.0f;
     else
         node->y = 3.0f;
@@ -571,7 +698,7 @@ void scenario_end_update_sequence(void)
          */
         if (node->count >= 24) {
             if (node->duration > 0) {
-                if (*D_8018F58C < D_8021C898) {
+                if (*((float *)D_8018F58C) < D_8021C898) {
                     if (node->duration >= 29)
                         node->y += D_8021C8A0;
                     else if (node->duration >= 17)
@@ -666,12 +793,12 @@ void scenario_end_update_sequence(void)
     if (g_scenario_end_transform_phase)
         scenario_end_update_fallen_transformations();
     if (D_8021C9D0) {
-        if (*D_8018F58C < D_8021C900) {
-            D_8018F58C[7] -= D_8021C908;
-            D_8018F58C[10] -= D_8021C908;
+        if (*((float *)D_8018F58C) < D_8021C900) {
+            ((float *)D_8018F58C)[7] -= D_8021C908;
+            ((float *)D_8018F58C)[10] -= D_8021C908;
         } else {
-            D_8018F58C[7] -= D_8021C910;
-            D_8018F58C[10] -= D_8021C910;
+            ((float *)D_8018F58C)[7] -= D_8021C910;
+            ((float *)D_8018F58C)[10] -= D_8021C910;
         }
         if (++D_8021C9D0 == 40)
             D_8021C9D0 = 0;
@@ -703,7 +830,7 @@ void scenario_end_draw_particle_bursts(void)
                 guMtxCatF(scale, model, model);
                 guMtxF2L(model, MATRIX);
                 USE_MATRIX(0xDA380003);
-                PAIR(0x0100500A, (u32)D_8021C518);
+                PAIR(0x0100500A, (u32)D_8021C298[8]);
                 PAIR(0xFA000000, 0xFFFFFFFF);
                 PAIR(0xDE000000, (u32)D_8021C568);
             } else {
@@ -774,16 +901,16 @@ void scenario_end_draw_particle_bursts(void)
 #undef MATRIX
 #undef USE_MATRIX
 
-/* Reorder four byte groups from source into the first four bytes of each of 17 rows. */
+/* Copy the selected four-byte colors into the 17 vertices. */
 static void func_001B45CC(u8 *source)
 {
     Order1B2 order = D_8021C928;
     s32 i;
     for (i = 0; i < 17; i++) {
-        D_8021C594[i][0] = source[order.v[i] * 4];
-        D_8021C594[i][1] = source[order.v[i] * 4 + 1];
-        D_8021C594[i][2] = source[order.v[i] * 4 + 2];
-        D_8021C594[i][3] = source[order.v[i] * 4 + 3];
+        sBurstVertices[i].field_0C[0] = source[order.v[i] * 4];
+        sBurstVertices[i].field_0C[1] = source[order.v[i] * 4 + 1];
+        sBurstVertices[i].field_0C[2] = source[order.v[i] * 4 + 2];
+        sBurstVertices[i].field_0C[3] = source[order.v[i] * 4 + 3];
     }
 }
 
@@ -967,7 +1094,7 @@ void scenario_end_draw_rewards_panel(Panel *panel, s32 page)
     stage_map_draw_icon((x + 13) + i * 8, y + 61, 0x66);
     SYNC();
     PAIR(0xDE000000, (u32)D_80213648);
-    stage_map_load_icon_texture(D_80211558, D_8021C990_resources.buffer[0], 80, 17, 2);
+    stage_map_load_icon_texture((void *)D_80211558, D_8021C990_resources.buffer[0], 80, 17, 2);
     /*
      * Negative widths hide leading zeros. Only two soldier digits
      * and six Goth digits fit.
@@ -1051,46 +1178,46 @@ void scenario_end_draw_rewards_panel(Panel *panel, s32 page)
 /* Load panel resources once and cache a separate icon only for an equipment reward. */
 static void func_001B5D48(void)
 {
-    s32 *p = &D_8021C990;
+    s32 *p = &D_8021C990_resources.address[0];
     if (*p != 0) {
         return;
     }
-    *p = (s32)func_0000978C(0x218E9B4, 0x18, -3, 0);
-    D_8021C994 = (s32)func_0000978C(0x218E9B4, 0x18, -3, 1);
-    D_8021C998 = (s32)func_0000978C(0x218E9B4, 0x18, -3, 2);
-    D_8021C99C = (s32)func_0000978C(0x218E9B4, 0x18, -3, 3);
-    D_8021C9A0 = (s32)func_0000978C(0x218E9B4, 0x18, -3, 4);
-    D_8021C9A4 = D_8009DD38(0x1DC2EE8);
+    *p = (s32)boot_command_stream_dispatch(0x218E9B4, 0x18, -3, 0);
+    D_8021C994 = (s32)boot_command_stream_dispatch(0x218E9B4, 0x18, -3, 1);
+    D_8021C998 = (s32)boot_command_stream_dispatch(0x218E9B4, 0x18, -3, 2);
+    D_8021C99C = (s32)boot_command_stream_dispatch(0x218E9B4, 0x18, -3, 3);
+    D_8021C9A0 = (s32)boot_command_stream_dispatch(0x218E9B4, 0x18, -3, 4);
+    D_8021C9A4 = resource_load_decompressed(0x1DC2EE8);
     {
         u16 *sel = &D_8021C740;
         if (*sel & 0x8000) {
-            u8 *pal = D_8009DD38(0x1DEE82C);
-            u8 *b = func_00001330(0x300);
+            u8 *pal = resource_load_decompressed(0x1DEE82C);
+            u8 *b = resource_alloc(0x300);
             /*
              * Copy the 0x200 byte palette and one 0x100 byte image
              * indexed by the low 15 bits.
              */
             bcopy(pal, b, 0x200);
             bcopy(pal + ((*sel & 0x7FFF) * 256 + 0x100), b + 0x200, 0x100);
-            func_000016C4(pal);
+            resource_free(pal);
             D_8021C9A8 = b;
         }
     }
-    D_8021C9AC = (s32)func_0000978C(0x218E9B4, 0x18, -3, 5);
+    D_8021C9AC = (s32)boot_command_stream_dispatch(0x218E9B4, 0x18, -3, 5);
 }
 
 /* Release the panel bank and free any equipment icon buffer independently. */
 static void func_001B5EC4(void)
 {
-    s32 *on = &D_8021C990;
+    s32 *on = &D_8021C990_resources.address[0];
     if (*on != 0) {
-        D_80079618(0x218E9B4, 0x18, -0x14, 0);
-        D_80079618(0x218E9B4, 0x18, -0x14, 1);
-        D_80079618(0x218E9B4, 0x18, -0x14, 2);
-        D_80079618(0x218E9B4, 0x18, -0x14, 3);
-        D_80079618(0x218E9B4, 0x18, -0x14, 4);
-        D_80079618(0x218E9B4, 0x18, -0x14, 5);
-        func_000016C4(D_8021C9A4);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x18, -0x14, 0);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x18, -0x14, 1);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x18, -0x14, 2);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x18, -0x14, 3);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x18, -0x14, 4);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x18, -0x14, 5);
+        resource_free(D_8021C9A4);
         *on = 0;
         D_8021C994 = 0;
         D_8021C998 = 0;
@@ -1100,7 +1227,7 @@ static void func_001B5EC4(void)
         D_8021C9AC = 0;
     }
     if (D_8021C9A8 != ((void *)0)) {
-        func_000016C4(D_8021C9A8);
+        resource_free(D_8021C9A8);
         D_8021C9A8 = ((void *)0);
     }
 }
@@ -1209,11 +1336,11 @@ void scenario_end_draw_transformation_panel(Panel *panel, s32 page)
             g_player_character_records[(s8)panel->field22].record.name);
     if (g_scenario_end_transform_is_angel_knight) {
         func_0004ef34(name, x + TRANSFORM_TEXT_OFFSET_X, y + 8);
-        func_0004ef34(g_text_transform_angel_knight_line_0, x + TRANSFORM_TEXT_OFFSET_X, y + 24);
-        func_0004ef34(g_text_transform_angel_knight_line_1, x + TRANSFORM_TEXT_OFFSET_X, y + 40);
+        func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ANGEL_KNIGHT_0], x + TRANSFORM_TEXT_OFFSET_X, y + 24);
+        func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ANGEL_KNIGHT_1], x + TRANSFORM_TEXT_OFFSET_X, y + 40);
     } else {
         func_0004ef34(name, x + TRANSFORM_TEXT_OFFSET_X, y + 14);
-        func_0004ef34(g_text_transform_zombie_line, x + TRANSFORM_TEXT_OFFSET_X, y + 32);
+        func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ZOMBIE], x + TRANSFORM_TEXT_OFFSET_X, y + 32);
     }
 }
 

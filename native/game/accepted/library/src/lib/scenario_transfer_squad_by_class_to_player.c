@@ -7,10 +7,10 @@ extern SquadRecord D_801974DE[];
 extern EquipmentSelector table_0024b844[];
 extern void bzero(void *destination, s32 size);
 #include "game/boot_memory_copy.h"
-extern u8 func_8016BFC0(void);
-extern u8 func_8016C048(void);
-extern void func_8016C150(u8 index);
-extern void func_8016C0C8(u8 index);
+extern u8 squad_find_unused_number(void);
+extern u8 character_find_unused_roster_number(void);
+extern void func_00042050(u8 index);
+extern void character_add_to_roster_order(u8 index);
 extern s32 inventory_find_equipment_index(s32 equipment_id);
 
 enum {
@@ -103,14 +103,14 @@ u16 scenario_transfer_squad_by_class_to_player(u16 primary_class_id)
         }
     }
 
-    slot = func_8016BFC0();
+    slot = squad_find_unused_number();
     bzero(g_squad_records[source_squad_index].items, sizeof(squad->items));
     destination_squad = &g_squad_records[player_squad_index];
     memcpy_aligned(destination_squad, &g_squad_records[source_squad_index],
                    sizeof(*destination_squad));
     squad = destination_squad;
     squad->number = slot;
-    func_8016C150((u8)player_squad_index);
+    func_00042050((u8)player_squad_index);
 
     index = 0;
     /* Class 1 skips equipment processing. A newly added stock item starts at one. */
@@ -133,12 +133,12 @@ u16 scenario_transfer_squad_by_class_to_player(u16 primary_class_id)
         }
         character = &g_player_character_records[*new_index];
         bzero(character, sizeof(*character));
-        slot = func_8016C048();
+        slot = character_find_unused_roster_number();
         memcpy_aligned(character, &g_scenario_character_records[member_view->members[0]],
                        sizeof(CharacterRecord));
         character->field_34 = slot;
         member_view->members[0] = *new_index;
-        func_8016C0C8((u8)*new_index);
+        character_add_to_roster_order((u8)*new_index);
 
         if (character->record.primary_class_id == one) {
             continue;

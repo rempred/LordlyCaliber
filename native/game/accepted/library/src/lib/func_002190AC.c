@@ -1,9 +1,13 @@
+/*
+ * Calculate post-battle XP for a member of side zero. Weight each share
+ * by level difference and opponent size, then apply the item 29 bonus.
+ */
+#include "game/battle_clash.h"
+#include "game/battle_scene.h"
 #include "game/battle_predicates.h"
 #include "game/battle_record_flag.h"
 #include "common/types.h"
 
-extern u8 D_801976DC;
-extern u8 *D_801CE8BC;
 void *battle_roster_lookup_actor(unsigned index);
 u8 class_get_unit_size(int primary_class_id, int secondary_class_id);
 int battle_get_clash_flag_08(void);
@@ -21,12 +25,12 @@ int func_002190AC(BattleRosterRecord *member)
     int count, recipients, index, base_xp;
     float xp = 0.0f;
     BattleRosterRecord *actor;
-    if (D_801976DC >= 30)
+    if (g_battle_side0_source.squad_index >= 30)
         return 0;
     count = 0;
     recipients = 0;
-    for (; count < D_801CE8BC[0x608D]; count++) {
-        levels[count] = (D_801CE8BC + count)[0x608E];
+    for (; count < g_battle_scene_context->field_608D; count++) {
+        levels[count] = g_battle_scene_context->field_608E[count];
         sizes[count] = 1;
     }
     for (index = 0; index < 20; index++) {

@@ -3,18 +3,18 @@
 
 L4Heap D_800B1A70;
 
-void D_8008F850(L4Heap *hp, u8 *base, s32 len);
-void *alHeapDBAlloc(void *file, s32 line, void *hp, s32 num, s32 size);
+void func_0001fc50(L4Heap *hp, u8 *base, s32 len);
+void *bump_alloc(void *file, s32 line, void *hp, s32 num, s32 size);
 
 void func_00015f30(void *dest, u8 value, u32 length);
 
 void func_00015e90(u8 *heap, s32 length) {
     func_00015f30(heap, 0, length);
-    D_8008F850(&D_800B1A70, heap, length);
+    func_0001fc50(&D_800B1A70, heap, length);
 }
 
 void *func_00015edc(s32 size) {
-    return alHeapDBAlloc(0, 0, &D_800B1A70, 1, size);
+    return bump_alloc(0, 0, &D_800B1A70, 1, size);
 }
 
 int func_00015f0c(void) {

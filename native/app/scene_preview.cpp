@@ -7,6 +7,7 @@
 #include "engine/text.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QHideEvent>
@@ -144,7 +145,14 @@ ScenePreview::ScenePreview(const Rom &rom, QWidget *parent)
     connect(&interaction_, &SceneInteractionController::skipRequested, this,
             &ScenePreview::skipScene);
 
-    connect(&seek_, &SceneSeekController::progress, this, &ScenePreview::present);
+    // A seek can advance in very short slices. Refresh the timeline and preview
+    // at most ten times per second during the seek, then show the final frame.
+    connect(&seek_, &SceneSeekController::progress, this, [this, last = QElapsedTimer{}]() mutable {
+        if (last.isValid() && last.elapsed() < 100)
+            return;
+        last.start();
+        present();
+    });
     connect(&seek_, &SceneSeekController::finished, this, [this](bool resume) {
         if (resume)
             startPlayback();

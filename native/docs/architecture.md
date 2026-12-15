@@ -1258,7 +1258,7 @@ locations. Numbered markers represent planned order locations, not simulated
 enemy pursuit or runtime position. Marker selection, map picks, Escape and tool
 changes preserve the existing interaction priority.
 
-The Editor's accepted `func_001237F0.c`, `func_00121F38.c`, `func_00105CC0.c`,
+The Editor's accepted `func_001237F0.c`, `func_00121F38.c`, `stage_map_dispatch_unit_updates.c`,
 `func_00121DA8.c` and `func_0012A958.c` establish the gate, publication and terminal
 behavior. Terminal 255 triggers field/member cleanup and is labeled Remove squad
 from field, superseding older UI's ambiguous End route wording. Existing condition
@@ -3646,7 +3646,7 @@ list contract. Consumables use 0x193AC0. The tracked parent golden SRAM confirms
 validate the raw runtime list address. Unknown values remain readable and are
 not normalized merely by opening a cell. Goth and Chaos Frame edit independently.
 
-Calendar correction: accepted `func_0019BD14.c` and original `func_000424bc.s`
+Calendar correction: accepted `shop_calculate_equipment_250_price.c` and original `func_000424bc.s`
 identify year at RAM 0x80196A30 (halfword), month at +2 and day at +3. The older
 parent `docs/game-state.md` and browser day/month labels on the two year bytes
 are incorrect. The increment routine consumes 15 month lengths from live
@@ -4999,7 +4999,7 @@ sepia pixels, then switches back to Actor playback. The existing actor/body UI
 check also passes. A visible sepia soldier sample was rendered and inspected.
 Full-scene camera, lighting, focus/cache history and audio remain separate.
 
-Sepia arithmetic compiles a portable adaptation of accepted func_00203030.c at
+Sepia arithmetic compiles a portable adaptation of accepted image_apply_sepia.c at
 Decomp 497181d8. Explicit byte extraction replaces its big-endian struct alias.
 All 65,536 RGBA16 values, 4,096 RGBA32 colors and padded-row samples match original
 instructions, with no game services replaced. Sprite decoding applies the 16-bit

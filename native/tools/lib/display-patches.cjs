@@ -33,7 +33,6 @@ function luck() {
 
 function alignment() {
   return caller(0x159fd4, [
-    [/^static const u8 (D_80214E\w+\[\d+\]) = .*;/gm, 'extern const u8 $1;'],
     ['void stage_map_draw_unit_and_site_selection(Panel *panel, s32 slot);',
      '$&\nvoid lc_alignment_draw(const SelectionDisplayRow *rows, u32 count, u32 first);'],
     ['            label_rows = display_row_count;\n        }\n        }',

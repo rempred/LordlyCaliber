@@ -16,9 +16,9 @@ extern f32 D_801F0DA4;
 extern f64 D_801EE820;
 extern u16 D_801F36D8[];
 extern u8 D_801EB520[];
-extern f32 func_801B2708(MapUnit *unit, f32 field08, f32 field10);
-extern f32 func_800907F0(f32 value);
-extern f32 func_8009CE20(f32 value);
+extern f32 func_00106E48(MapUnit *unit, f32 field08, f32 field10);
+extern f32 func_00020bf0(f32 value);
+extern f32 func_0002d220(f32 value);
 
 /* Flat views express the observed strides without imposing a column domain
    or a capacity on either byte map. */
@@ -27,7 +27,7 @@ extern f32 func_8009CE20(f32 value);
 s32 func_001284C4(MapUnit *unit, f32 *output08, f32 *output10)
 {
     s32 adjustment = !(unit->flags & 8) ? 5 : 0;
-    f32 query = func_801B2708(unit, unit->pos[0], unit->pos[2]);
+    f32 query = func_00106E48(unit, unit->pos[0], unit->pos[2]);
     f64 wide;
     f32 angle;
     f32 step08;
@@ -45,12 +45,12 @@ s32 func_001284C4(MapUnit *unit, f32 *output08, f32 *output10)
     wide = (f64)(unit->float_94 + unit->float_94);
     wide *= D_801EE820;
     angle = (f32)wide;
-    sine08 = func_800907F0(angle);
+    sine08 = func_00020bf0(angle);
     /* These real values both use F4 in retail. The scale is finished
        before the cosine call; no old value is kept across that call. */
     numeric_value = 0.00390625f;
     step08 = sine08 * (lc_movement_factor((u32)unit->unit_kind, query + 16.0f, 0) * numeric_value / (f32)(adjustment + 17));
-    step10 = func_8009CE20(angle) * step08;
+    step10 = func_0002d220(angle) * step08;
     outside = 1;
     {
     f32 candidate08;

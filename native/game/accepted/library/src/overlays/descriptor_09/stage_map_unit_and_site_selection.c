@@ -14,6 +14,8 @@
  * D_80213781 and the result in D_80213782. D_80213783 is a separate preview byte that is
  * cleared on close.
  */
+#include "common/bcopy.h"
+#include "game/class_sprite_table.h"
 #include "common/syncprintf.h"
 #include "common/types.h"
 #include "game/army_records.h"
@@ -26,14 +28,10 @@
 #include "game/map_unit.h"
 #include "game/ovl04_window_records.h"
 #include "game/ovl09_draw.h"
+#include "game/ovl09_stat_tables.h"
 #include "game/ovl09_legion_list.h"
+#include "game/ovl09_menu.h"
 #include "game/panel_constructor.h"
-/* Keep the unused scenario views separate from the character and display records. */
-#define g_player_character_records D_80193BC0
-#define D_801971F2 scenario_item_groups
-#include "game/scenario_item_views.h"
-#undef D_801971F2
-#undef g_player_character_records
 #include "game/scenario_loader_draw.h"
 #include "game/selection_display_rows.h"
 #include "game/stage_site.h"
@@ -41,6 +39,11 @@
 #include "game/unit_record_lookup.h"
 
 struct ShopCategoryRow;
+
+typedef struct {
+    s16 field00, field02, field04, field06;
+    u16 field08;
+} ScenarioCursor;
 
 /*
  * The 0x644 byte scene holds page bounds at +0x5C, row tables starting at +0x60, and five ten
@@ -86,9 +89,6 @@ typedef struct {
     FourValues row_icon_tiles;
 } SelectionDrawWork;
 
-extern u8 D_80213780;
-extern u8 D_80213781;
-extern const char D_80214D10[];
 extern u16 D_800E79B0;
 extern u16 D_800E7A30;
 extern u8 D_800E7A32[];
@@ -113,8 +113,7 @@ extern u16 D_800E97F2;
 extern u16 D_800E97F6;
 extern u8 D_801951B0[];
 extern s32 D_801F1070;
-extern s32 D_801F367C;
-extern u8 D_80206C70[];
+void stage_map_animate_selection_indicators(void);
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
 extern s32 D_801ED5B0;
@@ -122,61 +121,279 @@ extern s32 D_801F0B94;
 extern s32 D_801F0B98;
 extern s32 D_801F0DE0;
 extern s32 D_801F3618;
-extern s16 D_8021377C;
-extern s16 D_8021377E;
-extern u8 D_80213782;
-extern u8 D_80213783;
 extern s32 D_80214E90;
 extern u8 D_800E95AF[][8];
 extern s32 D_801F0BA8;
 static s32 D_80214E70;
 static u8 D_80214E74;
-extern const char D_80214D30[];
 extern u8 D_8018F481;
 extern u8 D_801E8564[];
 extern s8 D_801F1039[];
-extern const char D_80214D54[];
 extern u8 g_scenario_resource_containers[];
 extern u8 D_801969BA[][11];
-extern const char D_80214D84[];
-extern const char D_80214D9C[];
-extern const FourValues D_80214DB4;
-extern const FourValues D_80214DC4;
-extern const FourValues D_80214DD4;
-extern const TenValues D_80214DE4;
-extern const FourValues D_80214E0C;
 extern void *D_801F3654;
 /* The boot stream fills eight consecutive texture slots beginning here. */
 extern void *D_801F0B58[];
 extern u8 D_801F0BAB;
 extern u16 D_801F0BAA;
-extern u8 D_80213648[];
-extern u8 D_80213858[];
-extern u8 D_802137D0[];
+
+/* Diagnostic strings retain the original Shift JIS byte sequences. */
+static const char D_80214D10[32] = "\203\206\203j\203b\203g\210\352\227\227\202\315\212\371\202\311\213N\223\256\222\206\202\305\202\267\201B\n";
+static const char D_80214D30[36] = "\203\206\203j\203b\203g\226\274\203A\203h\203\214\203X\202\252\202O....No.%d\n";
+static const char D_80214D54[48] = "\215\\\220\254\203\206\203j\203b\203g\202\311\203\214\203M\203I\203\223\203\212\201[\203_\201[\202\252\221\266\215\335\202\265\202\334\202\271\202\361\201B\n";
+static const char D_80214D84[24] = "\203\214\203M\203I\203\223No.\214\237\215\365\216\270\224s\n";
+static const char D_80214D9C[24] = "\203\206\203j\203b\203gNo.\214\237\215\365\216\270\224s\n";
+static const FourValues D_80214DB4 = { { 67, 62, 73, 67 } };
+static const FourValues D_80214DC4 = { { 48, 56, 38, 48 } };
+static const FourValues D_80214DD4 = { { 40, 24, 48, 40 } };
+static const TenValues D_80214DE4 = { { 63, 0, 7, 14, 21, 28, 35, 42, 49, 56 } };
+static const FourValues D_80214E0C = { { 0, 11, 22, 33 } };
+
 static const u8 D_80214E1C[8] = "{C6}";
 static const u8 D_80214E24[8] = "{C7}";
 static const u8 D_80214E2C[8] = "{C0}";
 static const u8 D_80214E34[12] = "{C1}";
-extern u8 D_80213784[];
-extern u8 D_80213794[];
-extern u8 D_80213680[];
-extern u8 D_802136A0[];
-extern u8 D_8021378C[];
-extern u8 D_801EC740[];
-extern u8 D_801ECB60[];
-extern u8 D_801EC760[];
-extern u8 D_802139C8[];
-extern u8 D_80213880[];
-extern u8 D_80213BC8;
-extern u8 D_80213BC9;
-extern u8 D_80212768[];
+
+/* Icon dimensions and source coordinates, followed by tile addressing modes. */
+Icon151 D_80213180[129] = {
+    { 15, 7, 24, 27 },
+    { 14, 7, 20, 8 },
+    { 17, 7, 7, 27 },
+    { 18, 8, 35, 8 },
+    { 18, 7, 0, 36 },
+    { 33, 8, 30, 38 },
+    { 30, 10, 0, 54 },
+    { 7, 7, 7, 8 },
+    { 29, 10, 0, 44 },
+    { 19, 15, 0, 0 },
+    { 7, 7, 31, 48 },
+    { 7, 7, 39, 48 },
+    { 7, 7, 47, 48 },
+    { 10, 16, 0, 0 },
+    { 22, 48, 0, 0 },
+    { 23, 50, 0, 0 },
+    { 21, 8, 0, 0 },
+    { 21, 8, 0, 8 },
+    { 31, 39, 0, 0 },
+    { 15, 15, 0, 0 },
+    { 9, 10, 0, 0 },
+    { 12, 10, 16, 0 },
+    { 18, 15, 0, 0 },
+    { 20, 15, 19, 0 },
+    { 15, 15, 48, 0 },
+    { 7, 8, 73, 0 },
+    { 23, 8, 25, 0 },
+    { 16, 16, 0, 0 },
+    { 40, 48, 0, 0 },
+    { 48, 46, 0, 0 },
+    { 22, 8, 0, 0 },
+    { 33, 8, 0, 8 },
+    { 32, 8, 0, 8 },
+    { 16, 16, 0, 0 },
+    { 32, 8, 0, 0 },
+    { 30, 8, 0, 16 },
+    { 12, 16, 17, 0 },
+    { 12, 16, 3, 0 },
+    { 3, 8, 19, 0 },
+    { 16, 8, 32, 8 },
+    { 14, 8, 34, 0 },
+    { 18, 8, 0, 24 },
+    { 27, 8, 0, 0 },
+    { 27, 8, 0, 0 },
+    { 45, 8, 0, 8 },
+    { 34, 8, 0, 16 },
+    { 18, 8, 28, 0 },
+    { 32, 8, 0, 32 },
+    { 28, 8, 0, 40 },
+    { 34, 8, 0, 24 },
+    { 38, 8, 0, 48 },
+    { 24, 8, 0, 0 },
+    { 6, 3, 38, 13 },
+    { 37, 8, 0, 9 },
+    { 4, 4, 0, 0 },
+    { 16, 16, 16, 0 },
+    { 16, 16, 0, 0 },
+    { 11, 11, 0, 0 },
+    { 11, 7, 53, 57 },
+    { 21, 7, 32, 57 },
+    { 7, 8, 20, 36 },
+    { 7, 8, 55, 49 },
+    { 6, 6, 54, 9 },
+    { 15, 17, 0, 14 },
+    { 16, 12, 16, 0 },
+    { 43, 8, 0, 16 },
+    { 62, 16, 0, 0 },
+    { 47, 16, 0, 0 },
+    { 48, 16, 0, 0 },
+    { 30, 8, 0, 8 },
+    { 6, 6, 14, 8 },
+    { 8, 8, 0, 0 },
+    { 25, 8, 0, 24 },
+    { 9, 12, 0, 0 },
+    { 17, 8, 0, 8 },
+    { 7, 7, 0, 0 },
+    { 7, 7, 8, 0 },
+    { 20, 8, 27, 24 },
+    { 15, 15, 0, 0 },
+    { 32, 32, 0, 0 },
+    { 99, 5, 15, 0 },
+    { 88, 8, 0, 0 },
+    { 16, 16, 0, 0 },
+    { 97, 8, 0, 0 },
+    { 26, 8, 0, 0 },
+    { 26, 8, 0, 0 },
+    { 8, 16, 0, 0 },
+    { 8, 16, 8, 0 },
+    { 15, 8, 30, 8 },
+    { 16, 7, 0, 63 },
+    { 17, 6, 0, 7 },
+    { 35, 8, 0, 8 },
+    { 31, 21, 0, 0 },
+    { 240, 2, 0, 0 },
+    { 16, 24, 0, 0 },
+    { 10, 9, 0, 0 },
+    { 16, 8, 6, 0 },
+    { 16, 8, 22, 0 },
+    { 256, 1, 0, 0 },
+    { 256, 8, 0, 0 },
+    { 8, 3, 0, 0 },
+    { 8, 3, 4, 0 },
+    { 8, 3, 8, 0 },
+    { 8, 33, 0, 0 },
+    { 2, 33, 9, 0 },
+    { 11, 33, 12, 0 },
+    { 6, 7, 0, 8 },
+    { 19, 13, 0, 0 },
+    { 16, 11, 16, 0 },
+    { 124, 13, 0, 0 },
+    { 80, 10, 0, 0 },
+    { 66, 10, 0, 0 },
+    { 52, 10, 0, 0 },
+    { 91, 6, 0, 0 },
+    { 91, 4, 0, 0 },
+    { 82, 24, 0, 0 },
+    { 82, 19, 0, 0 },
+    { 20, 20, 0, 0 },
+    { 16, 24, 0, 0 },
+    { 16, 24, 16, 0 },
+    { 20, 7, 0, 0 },
+    { 54, 8, 0, 0 },
+    { 16, 8, 0, 0 },
+    { 14, 8, 16, 0 },
+    { 28, 8, 0, 8 },
+    { 25, 8, 0, 16 },
+    { 22, 8, 0, 24 },
+    { 22, 8, 0, 32 },
+    { 2, 7, 25, 24 },
+};
+TexMode151 D_80213588[12] = {
+    { 0, 0, 6, 6 },
+    { 2, 2, 0, 0 },
+    { 0, 0, 0, 0 },
+    { 1, 1, 5, 5 },
+    { 2, 0, 4, 4 },
+    { 0, 0, 4, 4 },
+    { 2, 0, 4, 0 },
+    { 2, 2, 4, 3 },
+    { 0, 0, 6, 4 },
+    { 1, 1, 0, 0 },
+    { 0, 0, 5, 0 },
+    { 0, 2, 0, 3 },
+};
+u8 D_80213648[32] = {
+    0xE7, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE3, 0x00, 0x10, 0x01, 0x00, 0x00, 0x80, 0x00,
+    0xD7, 0x00, 0x00, 0x02, 0x80, 0x00, 0x80, 0x00, 0xDF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static u32 D_80213668[2] = { 0 };
+
+/* The command menu and unit chooser reuse the same scene buffer. */
+MenuState *D_80213670 = (MenuState *)D_800E91D0;
+static u32 D_80213674[3] = { 0 };
+static u16 D_80213680[16] = {
+    0x001F, 0x533F, 0x19B7, 0x6C36, 0x7413, 0xD7C1, 0xB681, 0x6381,
+    0x5B07, 0x9501, 0xF7D7, 0xFFE5, 0x6311, 0x0001, 0x0001, 0x0001,
+};
+static u8 D_802136A0[216] = {
+    0x03, 0x03, 0x08, 0x08, 0x0D, 0x0D, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x03, 0x0C, 0x00, 0x00, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x03, 0x08, 0x06, 0x0A, 0x0A, 0x06, 0x0D, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x0C, 0x02, 0x01, 0x00, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x08, 0x06, 0x0B, 0x0B, 0x0A, 0x05, 0x09, 0x0D, 0x03, 0x03, 0x03, 0x0C,
+    0x00, 0x01, 0x02, 0x0D, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x08, 0x0A, 0x0B, 0x0B, 0x0A, 0x05, 0x07, 0x0D, 0x0C, 0x03, 0x0D, 0x0D,
+    0x02, 0x01, 0x02, 0x0D, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x0D, 0x0A, 0x0A, 0x0A, 0x05, 0x06, 0x07, 0x0D, 0x0C, 0x0D, 0x02, 0x01,
+    0x00, 0x00, 0x00, 0x02, 0x0D, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x0D, 0x06, 0x05, 0x05, 0x06, 0x07, 0x07, 0x0D, 0x0C, 0x0D, 0x02, 0x01,
+    0x02, 0x02, 0x02, 0x01, 0x0D, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x04, 0x0D, 0x09, 0x07, 0x07, 0x07, 0x0D, 0x0C, 0x0C, 0x0C, 0x0D, 0x02,
+    0x01, 0x01, 0x01, 0x0D, 0x0C, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x03, 0x04, 0x0D, 0x0D, 0x0D, 0x0D, 0x0C, 0x0C, 0x03, 0x03, 0x0C, 0x0D,
+    0x0D, 0x0D, 0x0D, 0x0C, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+    0x03, 0x03, 0x0C, 0x0C, 0x0C, 0x0C, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x0C,
+    0x0C, 0x0C, 0x0C, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+};
+static SelectionState *D_80213778 = (SelectionState *)D_800E91D0;
+static s16 D_8021377C = 32;
+static s16 D_8021377E = 16;
+u8 D_80213780 = 1;
+u8 D_80213781 = 0;
+u8 D_80213782 = 0;
+u8 D_80213783 = 0;
+static u16 D_80213784[4] = { 0x0000, 0xF7BD, 0x5A17, 0xCEF3 };
+static u16 D_8021378C[4] = { 0x0000, 0x1085, 0x94D3, 0x42CD };
+static u16 D_80213794[26] = {
+    0x0000, 0xD697, 0xE729, 0xB597, 0x0000, 0x78C7, 0x79CF, 0x6A95,
+    0x0000, 0x39CF, 0x0001, 0x2109,
+};
+static u32 D_802137C8[2] = { 0xDF000000, 0 };
+static u8 D_802137D0[128] = {
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00,
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00,
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00,
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x66, 0x66, 0x66, 0x00, 0x66, 0x66, 0x66,
+    0x00, 0x66, 0x66, 0x66, 0x00, 0x06, 0x66, 0x66, 0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static u32 D_80213850[2] = { 0xDF000000, 0 };
+static u16 D_80213858[16] = { 0xAD5E, 0xAD1F, 0x945B, 0x83D5, 0xACDF, 0x8C17, 0x941B };
+static u32 D_80213878[2] = { 0xDF000000, 0 };
+static u8 D_80213880[320] = {
+    0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x02, 0x03, 0x04, 0x04, 0x04, 0x04, 0x02, 0x04, 0x04, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04, 0x02, 0x03, 0x04,
+    0x04, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04, 0x04, 0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x03, 0x03, 0x04, 0x04, 0x02, 0x02, 0x02, 0x02, 0x04, 0x04, 0x02, 0x02, 0x04, 0x04, 0x02, 0x04, 0x04, 0x02, 0x04,
+    0x04, 0x02, 0x04, 0x04, 0x02, 0x02, 0x04, 0x04, 0x02, 0x02, 0x03, 0x01, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x03, 0x03, 0x04, 0x04, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x04, 0x04, 0x02, 0x04,
+    0x04, 0x02, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x03, 0x03, 0x01, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x03, 0x03, 0x02, 0x02, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x04, 0x04, 0x04, 0x02, 0x04,
+    0x04, 0x04, 0x04, 0x02, 0x02, 0x03, 0x04, 0x04, 0x02, 0x03, 0x03, 0x01, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x02, 0x03, 0x04, 0x04, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x04, 0x04, 0x02, 0x04,
+    0x04, 0x02, 0x04, 0x04, 0x02, 0x03, 0x04, 0x04, 0x02, 0x03, 0x02, 0x01, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x05, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05,
+    0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+static u32 D_802139C0[2] = { 0xDF000000, 0 };
+static u16 D_802139C8[256] = { 0x5294, 0x8211, 0x9AD7, 0xCBDF, 0xF6B5, 0x28C7 };
+static u8 D_80213BC8 = 0;
+static u8 D_80213BC9 = 0;
+static u16 D_80213BCA = 0;
+
+extern const u16 D_801EC740[];
+extern const u8 D_801ECB60[];
+extern const u8 D_801EC760[];
+extern const u16 D_80212768[];
 extern u8 D_801F39B0[];
 extern s32 D_801F3678;
-extern u8 **D_801ED5C0;
-extern u8 D_8018ECE4[][6];
+extern struct SquadScreenState *D_801ED5C0;
 extern s32 D_80213BCC[][2];
 
-int func_0000735C(unsigned short, void *, short, short, unsigned short, unsigned short, unsigned short);
+int func_0000735C(unsigned short, void *, short, short, short, short, unsigned short);
 void func_0015DF10(unsigned int value);
 void *resource_load_decompressed(u32);
 void func_00052284(Panel *panel);
@@ -184,10 +401,8 @@ void func_0005c090(s32, s32);
 s32 func_0005c110(s32);
 void stage_map_update_list_cursor(struct ShopCategoryRow *row);
 void *resource_free(void *);
-void D_80179018(void);
-void bzero(void *p, int n);
-void *func_00001330(unsigned int);
-void *func_000016C4(void *ptr);
+void func_0004ef18(void);
+void *resource_alloc(unsigned int);
 void *memcpy_00023884(void *dst, const void *src, u32 n);
 void func_0004cb6c(s32, s32, s32, s32, s32, s32, s32);
 void stage_site_get_owner_faction(u16, s8 *, u8 *);
@@ -266,26 +481,26 @@ s32 stage_map_open_unit_and_site_list(u8 a) {
 }
 
 /*
- * Request page 3 for the signed unit list and optional site arg. Return 0 if busy, otherwise
- * store both pointers for the scene and return 1. A negative list word ends the search for v.
+ * Request page 3 for the signed unit list and optional site. Return 0 if busy, otherwise
+ * store both pointers for the scene and return 1. A negative list word ends the search for unit_id.
  */
-s32 stage_map_open_ordered_selection_list(void *arg, s32 *list, s32 v) {
-    u8 *f = &D_80213780;
-    s32 i;
-    s32 k;
-    if (*f == 0) {
+s32 stage_map_open_ordered_selection_list(void *site, s32 *list, s32 unit_id) {
+    u8 *available = &D_80213780;
+    s32 slot;
+    s32 row;
+    if (*available == 0) {
         func_00023940(D_80214D10);
         return 0;
     }
-    *f = 0;
+    *available = 0;
     D_80213781 = 3;
-    i = func_0000735C(0xC000, stage_map_init_unit_and_site_selection, 0x19, 0x28, 0x23, 0x32, 0xC8);
-    if (v < 0) {
-        goto none;
+    slot = func_0000735C(0xC000, stage_map_init_unit_and_site_selection, 0x19, 0x28, 0x23, 0x32, 0xC8);
+    if (unit_id < 0) {
+        goto no_saved_row;
     }
     /* Compare full input words here. The row builder later reads only their low bytes. */
-    for (k = 0; list[k] >= 0; k++) {
-        if (list[k] == v) {
+    for (row = 0; list[row] >= 0; row++) {
+        if (list[row] == unit_id) {
             break;
         }
     }
@@ -293,14 +508,14 @@ s32 stage_map_open_ordered_selection_list(void *arg, s32 *list, s32 v) {
      * Only the first 30 input positions can be restored. The saved ordinal precedes insertion
      * of separators, so it need not point to the same unit in the finished list.
      */
-    if (k >= 30 || list[k] < 0) {
-    none:
-        g_state_slot_records[i].unk88 = 0xFF;
+    if (row >= 30 || list[row] < 0) {
+    no_saved_row:
+        g_state_slot_records[slot].unk88 = 0xFF;
     } else {
-        g_state_slot_records[i].unk88 = k;
+        g_state_slot_records[slot].unk88 = row;
     }
-    g_state_slot_records[i].slotsB[0] = arg;
-    g_state_slot_records[i].slotsB[1] = list;
+    g_state_slot_records[slot].slotsB[0] = site;
+    g_state_slot_records[slot].slotsB[1] = list;
     return 1;
 }
 
@@ -428,7 +643,7 @@ void stage_map_init_unit_and_site_selection(s32 slot)
     *D_800E7A32 |= 1;
     D_800E7A30 |= 0x200;
     D_800E7A44 = (s32)stage_map_update_unit_and_site_selection;
-    D_800E7A48 = (s32)D_80206C70;
+    D_800E7A48 = (s32)stage_map_animate_selection_indicators;
     D_800E7A50 = 0x644;
     D_800E7A54 = 0;
     ((SelectionMenu *)D_800E91D0)->slot = (s16)slot;
@@ -440,7 +655,7 @@ void stage_map_init_unit_and_site_selection(s32 slot)
      * 64 compact rows at +0x3D8.
      */
     entries = D_800E91D0 + 0x60;
-    entry_count = stage_map_build_selection_unit_list(g_map_unit_ptrs, D_801F367C, (SortRec *)entries);
+    entry_count = stage_map_build_selection_unit_list(g_map_unit_ptrs, g_map_unit_active_count, (SortRec *)entries);
     legion_count = build_legions(10, g_legion_records, D_800E91D0 + 0x2b8, entry_count);
     other_count = build_other_groups(D_801F1070, legion_count, SELECTION_MENU->pages[0].field06,
                                      D_800E91D0 + 0x358, STATE_BYTES, D_801951B0);
@@ -509,16 +724,16 @@ void stage_map_init_unit_and_site_selection(s32 slot)
          */
         if (index == 255 || ((SelectionMenu *)(menu = STATE_BYTES))->pages[3].field06 < index) {
             D_800E97F2 = 0;
+            ((SelectionMenu *)D_800E91D0)->pages[3].field02 = 0;
         } else {
             confirmed = index;
             out->pages[3].field00 = confirmed;
             if ((u32)index >= 6) {
                 restore_window(((SelectionMenu *)menu)->pages[3].field06, index, (u8)raw);
-                goto restored_selection;
+            } else {
+                ((SelectionMenu *)D_800E91D0)->pages[3].field02 = 0;
             }
         }
-        ((SelectionMenu *)D_800E91D0)->pages[3].field02 = 0;
-    restored_selection:;
     }
     D_800E97F6 = 6;
     ((SelectionMenu *)D_800E91D0)->pages[3].field08 = 0xFF;
@@ -612,14 +827,11 @@ void stage_map_update_unit_and_site_selection(s32 slot) {
          */
         if (D_80214E74 != 0) {
             void *sub = SELECTION_MENU->subpanel;
-            if (sub != 0) {
-                if (SELECTION_MENU->previous_selection != active_page->field00) {
+            if (sub == 0 || SELECTION_MENU->previous_selection != active_page->field00) {
+                if (sub != 0) {
                     panel_destroy(sub);
                     SELECTION_MENU->subpanel = 0;
-                    goto open_sub;
                 }
-            } else {
-            open_sub:
                 func_00157EE8();
                 stage_map_init_selection_sublist_cursor(SELECTION_MENU->row_count, &SELECTION_MENU->pages[4], 0);
                 rows = SELECTION_MENU->row_count;
@@ -640,17 +852,14 @@ void stage_map_update_unit_and_site_selection(s32 slot) {
                                     (((active_page->field00 - active_page->field02) * 0x10) + 6)) +
                                     (u32)((rows * 0x10) + 0xC)));
             }
-            if (D_80214E74 == 0) {
-                goto close_sub;
-            }
-        } else {
-        close_sub:
+        }
+        if (D_80214E74 == 0) {
             if (SELECTION_MENU->subpanel != 0) {
                 panel_destroy(SELECTION_MENU->subpanel);
                 SELECTION_MENU->subpanel = 0;
             }
         }
-        goto handle_keys;
+        break;
     case 2: {
         u8 step = SELECTION_MENU->step;
         if (step == 0) {
@@ -720,8 +929,9 @@ void stage_map_update_unit_and_site_selection(s32 slot) {
         }
         *D_800E7A32 |= 2;
         return;
-    default:
-    handle_keys: {
+    }
+
+    {
         u16 btn = *D_800C4BDC;
         s8 focus;
         /*
@@ -851,8 +1061,6 @@ void stage_map_update_unit_and_site_selection(s32 slot) {
             D_80214E90 = val;
             D_801F3618 = val;
         }
-        break;
-    }
     }
 }
 
@@ -891,7 +1099,7 @@ void stage_map_animate_selection_indicators(void) {
     } else {
         SELECTION_MENU->field_5F5 = 0x84;
     }
-    D_80179018();
+    func_0004ef18();
 }
 
 /* === Occupant focus and result encoding === */
@@ -1817,8 +2025,8 @@ static void func_00159D54(LegionListEntry *sets, s32 nsets, LegionListItem *item
     u8 i;
     u8 j;
     u8 k;
-    tmp = func_00001330(n * sizeof(LegionListItem));
-    used = func_00001330(nsets * 4);
+    tmp = resource_alloc(n * sizeof(LegionListItem));
+    used = resource_alloc(nsets * 4);
     bzero(used, nsets * 4);
     out = 0;
     for (i = 0; i < n; i++) {
@@ -1856,8 +2064,8 @@ static void func_00159D54(LegionListEntry *sets, s32 nsets, LegionListItem *item
         }
     }
     memcpy_00023884(items, tmp, out * sizeof(LegionListItem));
-    func_000016C4(used);
-    func_000016C4(tmp);
+    resource_free(used);
+    resource_free(tmp);
 }
 
 /* === Site display rows and clipping === */
@@ -1878,7 +2086,7 @@ static __inline__ u32 draw_upper_y_word(s32 y)
 }
 
 /* Complete image upload following the fatigue palette. */
-static __inline__ void emit_fatigue_image_tail(u8 *image)
+static __inline__ void emit_fatigue_image_tail(const u8 *image)
 {
     COMBAT_DRAW_PAIR(0xFD500000, (u32)image);
     COMBAT_DRAW_PAIR(0xF5500000, 0x07018060);
@@ -2169,7 +2377,8 @@ void stage_map_draw_unit_and_site_selection(Panel *panel, s32 slot)
         switch (panel_mode) {
         case 0:
             row_status = stage_map_build_first_pool_display_rows(draw_work.rows, selected_page->indices.bytes.first_index, display_row_count);
-            goto store_row_status;
+            D_80214E74 = row_status;
+            break;
         case 1:
             mode_one_first_source = selected_page->indices.bytes.first_index;
             selected_row = selected_page->indices.bytes.selected_index - mode_one_first_source;
@@ -2180,10 +2389,10 @@ void stage_map_draw_unit_and_site_selection(Panel *panel, s32 slot)
         case 2:
             mode_two_first_index = selected_page->indices.words.first_index;
             row_status = stage_map_build_second_pool_display_rows(draw_work.rows, (u8)mode_two_first_index, display_row_count, (u8)(selected_page->indices.bytes.selected_index - mode_two_first_index));
-            goto store_row_status;
+            D_80214E74 = row_status;
+            break;
         case 3:
             row_status = stage_map_build_ordered_display_rows(draw_work.rows, selected_page->indices.bytes.first_index, display_row_count);
-store_row_status:
             D_80214E74 = row_status;
             break;
         }
@@ -2242,7 +2451,8 @@ store_row_status:
                     s32 next_marker_row;
                     marker_row_index = (s16) selected_page->indices.words.first_index + display_row_index;
                     if (marker_row_index == selected_page->last_drawn_row) {
-                        goto select_marker;
+                        row_selected = 1;
+                        break;
                     }
                     next_marker_row = marker_row_index + 1;
                     marker_row_address = (u8 *)D_80213778;
@@ -2277,17 +2487,15 @@ read_marker_flag:
                     u8 *mode_three_row_address;
 
                     mode_three_row_index = (s16) selected_page->indices.words.first_index + display_row_index;
-                    if (mode_three_row_index == selected_page->last_drawn_row) {
-                        goto select_marker;
+                    if (mode_three_row_index != selected_page->last_drawn_row) {
+                        next_marker_row = mode_three_row_index + 1;
+                        row_selected = 0;
+                        mode_three_row_address = (u8 *)D_80213778;
+                        mode_three_row_address += next_marker_row * (s32)sizeof(SelectionModeThreeRow);
+                        if (((SelectionModeThreeRow *)(mode_three_row_address + 0x3D8))->marker_flags & 1) {
+                            break;
+                        }
                     }
-                    next_marker_row = mode_three_row_index + 1;
-                    row_selected = 0;
-                    mode_three_row_address = (u8 *)D_80213778;
-                    mode_three_row_address += next_marker_row * (s32)sizeof(SelectionModeThreeRow);
-                    if (((SelectionModeThreeRow *)(mode_three_row_address + 0x3D8))->marker_flags & 1) {
-                        break;
-                    }
-select_marker:
                     row_selected = 1;
                     break;
                 }
@@ -3385,7 +3593,7 @@ void func_0015D964(void)
         COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
         COMBAT_DRAW_PAIR(0xE3000C00, 0);
         COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)D_801F3678);
-        COMBAT_DRAW_PAIR(0xFD500000, (u32)D_801ED5C0[0x94 / sizeof(*textures)]);
+        COMBAT_DRAW_PAIR(0xFD500000, (u32)((u8 **)D_801ED5C0)[0x94 / sizeof(*textures)]);
         COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
         COMBAT_DRAW_PAIR(0xE6000000, 0);
         COMBAT_DRAW_PAIR(0xF3000000, 0x073FF400);
@@ -3403,7 +3611,7 @@ void func_0015D964(void)
             u8 *palette;
 
             if (g_legion_records[legion_index].squads[squad_slot] != 0xFF) {
-                palette = D_80212768;
+                palette = (u8 *)D_80212768;
             } else {
                 palette = D_801F39B0;
             }
@@ -3412,7 +3620,7 @@ void func_0015D964(void)
                           origin_y + D_80213BCC[squad_slot - 1][1] + 1, 0x5C);
         }
 
-        textures = D_801ED5C0;
+        textures = ((u8 **)D_801ED5C0);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
         for (squad_slot = 1; squad_slot < 5; squad_slot++) {
             u8 squad_index = g_legion_records[legion_index].squads[squad_slot];
@@ -3447,7 +3655,7 @@ void func_0015D964(void)
                  * Bit 7 chooses bank 2 over bank 0. The palette starts at +512 and each tile
                  * occupies 384 bytes from +1024.
                  */
-                texture = (D_8018ECE4[display_class][0] & 0x80) ? textures[2] : textures[0];
+                texture = (g_class_sprite_table[display_class].flags & 0x80) ? textures[2] : textures[0];
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
                 stage_map_load_palette_256((u32)(texture + 512));
                 COMBAT_DRAW_PAIR(0xFD500000, (u32)(texture + (tile * 384 + 1024)));

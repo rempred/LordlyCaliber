@@ -32,13 +32,12 @@ typedef struct {
 typedef struct { s32 x, z; } FormationOffset;
 
 /* D_801E5E20 holds child offsets. The next two tables give rows for sides 0 and 1. */
+extern u8 D_801969B9[];
 extern FormationOffset D_801E5E20[];
 extern s32 D_801E5FE0[];
 extern s32 D_801E5FD0[];
 
 s32 battle_actor_has_flag_10(void *actor);
-u16 D_801C8FB8(u8 *actor);
-void D_801C41C8(s32 *primary, s32 *secondary, s32 *side, s32 *flag, s32 *variant, s32 mode);
 u16 battle_actor_find_weapon(void *);
 void func_00207658(int *, int *, int *, int *, int *, u32);
 void battle_scene_append_primary_node(void *);
@@ -90,8 +89,8 @@ u8 *battle_find_side_legion_desc(s32 side)
     first_squad = base;
     offset = 0;
     for (; legion_index < 10; legion_index++) {
-        /* 0x801969B9 addresses the flags byte at +1 of the first legion. */
-        if (((u8 *)0x801969B9)[offset] & 1) {
+        /* D_801969B9 addresses the flags byte at +1 of the first legion. */
+        if (D_801969B9[offset] & 1) {
             int group_index = descriptor->squad_index;
             LegionRecord *result = legion;
             u8 *slot = first_squad;
@@ -135,8 +134,8 @@ void battle_actor_prepare_class_poses(u8 *actor, s32 new_class)
     side = battle_actor_is_side_one(actor);
     flag = battle_actor_has_flag_10(actor);
     secondary = new_class;
-    variant = D_801C8FB8(actor);
-    D_801C41C8(&primary, &secondary, &side, &flag, &variant, 1);
+    variant = battle_actor_find_weapon(actor);
+    func_00207658(&primary, &secondary, &side, &flag, &variant, 1);
 }
 
 /*
@@ -335,3 +334,5 @@ void *func_00224D18(void *record, u8 *command)
     }
     return actor;
 }
+
+const char rodata_002299c8[56] = "%s joined the battalion.\000\000\000\000%s was not persuaded.";

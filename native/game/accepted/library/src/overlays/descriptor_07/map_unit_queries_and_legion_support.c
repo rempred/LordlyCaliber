@@ -25,13 +25,11 @@ typedef float f32;
 extern u8 D_801971F2[][25];
 extern u16 D_80193BD8[][28];
 extern u16 D_80195578[][26];
-extern CharacterRecord56 D_80193BC0_copy[];
-extern CharacterRecord D_80195560_copy[];
 extern unsigned char D_801969BA[][11];
-extern double D_801EE898;
-extern double D_801EE8A0;
-extern double D_801EE8A8;
-extern double D_801EE8B0;
+extern const double D_801EE898;
+extern const double D_801EE8A0;
+extern const double D_801EE8A8;
+extern const double D_801EE8B0;
 extern s32 D_801F1070;
 extern u8 D_800E7AC5;
 extern u8 D_8018F481;
@@ -57,11 +55,13 @@ extern void *resource_alloc(unsigned);
 extern void *resource_free(void *);
 extern float func_00020bf0(float);
 extern float sinf(float);
-extern float hypotf(float, float);
-extern f32 D_801A63FC(s32 slot, f32 x, f32 z);
+extern float func_0002CB80(float, float);
 
 int map_unit_index_below_limit_or_minus_one(int index);
 s32 map_unit_find_legion_slot(void *unit);
+
+static const u32 s_padding_801EEA34 = 0;
+const double D_801EEA38 __attribute__((aligned(4))) = 0.25;
 
 /* === First member and camp checks === */
 
@@ -99,9 +99,9 @@ inline s32 func_0012DA9C(void *unit) {
         return 0;
     }
     if (source_index < 30) {
-        status_bit = D_80193BC0_copy[member_index].record.status_flags & 4;
+        status_bit = g_player_character_records[member_index].record.status_flags & 4;
     } else {
-        status_bit = D_80195560_copy[member_index].status_flags & 4;
+        status_bit = g_scenario_character_records[member_index].status_flags & 4;
     }
     return status_bit != 0;
 }
@@ -177,13 +177,13 @@ restart:
                         if (*scan == group)
                             break;
                     /*
-                     * Append only missing entries. This project's memcpy
+                     * Append only missing entries. This project's bcopy
                      * takes the source first. Restart after replacing list
                      * so no cursor into the freed allocation is reused.
                      */
                     if (*scan == -1 && (g_map_unit_ptrs[group]->flags & 0x20)) {
                         ordered = resource_alloc((length + 2) * sizeof(int));
-                        memcpy(list, ordered, (length + 1) * sizeof(int));
+                        bcopy(list, ordered, (length + 1) * sizeof(int));
                         ordered[length] = group;
                         ordered[length + 1] = -1;
                         resource_free(list);
@@ -200,7 +200,7 @@ restart:
                     break;
             if (*scan == -1) {
                 ordered = resource_alloc((count + 2) * sizeof(int));
-                memcpy(list, ordered, (count + 1) * sizeof(int));
+                bcopy(list, ordered, (count + 1) * sizeof(int));
                 ordered[count] = group;
                 ordered[count + 1] = -1;
                 resource_free(list);
@@ -279,7 +279,7 @@ restart:
 /* Measure the horizontal link only. Height differences do not enter the range test. */
 static inline float unit_distance_xz(MapUnit *first, MapUnit *second)
 {
-    return hypotf(first->pos[0] - second->pos[0], first->pos[2] - second->pos[2]);
+    return func_0002CB80(first->pos[0] - second->pos[0], first->pos[2] - second->pos[2]);
 }
 
 /*
@@ -366,7 +366,7 @@ int stage_check_active_legion_support(MapUnit *unit, float *separation)
             offset_z = -(sinf(angle) * 0.8f);
             z = unit->pos[2];
             z += offset_z;
-            *separation = hypotf(members[0]->pos[0] - x, members[0]->pos[2] - z) / 0.8f;
+            *separation = func_0002CB80(members[0]->pos[0] - x, members[0]->pos[2] - z) / 0.8f;
         } else {
             int pattern = legion->formation;
 
@@ -387,7 +387,7 @@ int stage_check_active_legion_support(MapUnit *unit, float *separation)
             offset_z = -(sinf(angle) * 0.8f);
             z = unit->pos[2];
             z += offset_z;
-            *separation = hypotf(members[0]->pos[0] - x, members[0]->pos[2] - z) / 0.8f;
+            *separation = func_0002CB80(members[0]->pos[0] - x, members[0]->pos[2] - z) / 0.8f;
         }
         break;
     case 3:
@@ -424,7 +424,7 @@ int stage_check_active_legion_support(MapUnit *unit, float *separation)
             offset_z = -(sinf(angle) * 0.8f);
             z = unit->pos[2];
             z += offset_z;
-            *separation = hypotf(members[1]->pos[0] - x, members[1]->pos[2] - z) / 0.8f;
+            *separation = func_0002CB80(members[1]->pos[0] - x, members[1]->pos[2] - z) / 0.8f;
         }
         break;
     case 4:
@@ -461,7 +461,7 @@ int stage_check_active_legion_support(MapUnit *unit, float *separation)
             offset_z = -(sinf(angle) * 0.8f);
             z = unit->pos[2];
             z += offset_z;
-            *separation = hypotf(members[2]->pos[0] - x, members[2]->pos[2] - z) / 0.8f;
+            *separation = func_0002CB80(members[2]->pos[0] - x, members[2]->pos[2] - z) / 0.8f;
         }
         break;
     }
@@ -645,7 +645,7 @@ void stage_map_grid_to_world_pos(s32 gx, s32 gz, f32 *out) {
     position[0] = D_801F0D98 + (D_801F0DA0 - D_801F0D98) * gx / 256.0f;
     position[2] = D_801F0D9C + (D_801F0DA4 - D_801F0D9C) * gz / 256.0f;
     *out++ = position[0];
-    *out = D_801A63FC(g_scenario_resource_containers[0x29], position[0], position[2]);
+    *out = func_000F315C(g_scenario_resource_containers[0x29], position[0], position[2]);
     out[1] = position[2];
 }
 
@@ -657,7 +657,7 @@ s32 stage_site_is_unit_near_hq(MapUnit *unit) {
     func_0012EA80(-1, site_position);
     within_radius = 0;
     /* The radius is exclusive. Site ownership and current location are not tested. */
-    if (hypotf(site_position[0] - unit->pos[0], site_position[2] - unit->pos[2]) < D_801EE8B8) {
+    if (func_0002CB80(site_position[0] - unit->pos[0], site_position[2] - unit->pos[2]) < D_801EE8B8) {
         within_radius = 1;
     }
     return within_radius;

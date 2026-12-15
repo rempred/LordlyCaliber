@@ -102,14 +102,14 @@ extern u8 D_80219C28[];
 extern void *D_80219C5C[];
 extern f64 D_80219DA0, D_80219DA8;
 extern SoundChannel D_800EB1F0;
-extern void D_80216164(Panel *panel, s32 slot);
-extern void D_80216C54(Panel *panel, s32 slot);
-extern void D_8021794C(Panel *panel, s32 slot);
-extern void D_80217A34(Panel *panel, s32 slot);
-extern void D_802182E4(Panel *panel, s32 slot);
-extern void D_802181A4(Panel *panel, s32 slot);
+extern void func_001989C4(Panel *panel, s32 slot);
+extern void func_001994B4(Panel *panel, s32 slot);
+extern void func_0019A1AC(Panel *panel, s32 slot);
+extern void func_0019A294(Panel *panel, s32 slot);
+extern void func_0019AB44(Panel *panel, s32 slot);
+extern void func_0019AA04(Panel *panel, s32 slot);
 
-extern void memset_00023780(void *destination, s32 size);
+extern void bzero(void *destination, s32 size);
 extern void *resource_alloc(u32 size);
 extern void *resource_free(void *resource);
 extern u8 func_0019B1B0(u32 equipment_id);
@@ -120,7 +120,7 @@ extern void func_0019ADF0(ShopWindowBufferView *window, s32 item, u8 mode);
 extern s32 func_0005148c(void *record);
 extern void func_0019BAB4(void);
 extern void func_0015DF10(u32 value);
-extern u8 func_802189BC(u8 category);
+extern u8 func_0019B21C(u8 category);
 extern u32 func_0019BD14(void);
 extern u8 func_0019B26C(u16 selected, u8 mode);
 extern signed char *equipment_get_name(s32 value);
@@ -154,9 +154,9 @@ u8 func_001977E0(void)
         ShopCategoryRow *row;
         u8 *ordered_cursor;
 
-        memset_00023780(equipment_base, 0xC8);
-        memset_00023780(consumable_base, 0x3C);
-        memset_00023780(D_8021A114, 6);
+        bzero(equipment_base, 0xC8);
+        bzero(consumable_base, 0x3C);
+        bzero(D_8021A114, 6);
         current.list = D_80219F20;
         consumable_count = 0;
         equipment_count = 0;
@@ -228,18 +228,18 @@ u8 func_001977E0(void)
         }
 
         D_80219F00.object_28 = func_00051eb0(
-            0x400, 0, &D_80216164, 0x18, 0x16, 0x20, 0x1E,
+            0x400, 0, &func_001989C4, 0x18, 0x16, 0x20, 0x1E,
             0x18, 0x16, 0xB2, 0x6F);
         D_80219F00.object_2C = func_00051eb0(
-            0, 0, &D_80216C54, 0x120, 0x18, 0x128, 0x20,
+            0, 0, &func_001994B4, 0x120, 0x18, 0x128, 0x20,
             0xBC, 0x18, 0x128, 0xAE);
         D_80219F00.object_30 = func_00051eb0(
-            0x100, 0, &D_8021794C, 0x9C, 0xD6, 0xA4, 0xDE,
+            0x100, 0, &func_0019A1AC, 0x9C, 0xD6, 0xA4, 0xDE,
             0x18, 0xB6, 0x128, 0xDE);
         func_0019ADF0(D_80219F00.object_30,
                         D_8021A010.equipment[0], 0);
         D_80219F00.object_34 = func_00051eb0(
-            0, 0, &D_80217A34, 0x18, 0x77, 0x20, 0x7F,
+            0, 0, &func_0019A294, 0x18, 0x77, 0x20, 0x7F,
             0x18, 0x77, 0xB2, 0xAD);
         D_80219F00.object_38 = 0;
         D_80219F00.object_3C = 0;
@@ -253,7 +253,7 @@ u8 func_001977E0(void)
     case 1: {
         if (D_80219F00.tick >= 9) {
             /* Byte-table values remain word-sized loop locals. */
-            s32 selector = func_801DCF90(g_map_unit_ptrs[D_801F3658]);
+            s32 selector = func_001316D0(g_map_unit_ptrs[D_801F3658]);
             s32 start = D_80219C28[selector * 2];
             s32 count = D_80219C28[selector * 2 + 1];
             s32 maximum = 0;
@@ -271,7 +271,7 @@ u8 func_001977E0(void)
             }
             half_width = (maximum + 0x37) / 2;
             D_80219F00.object_38 = func_00051eb0(
-                0x100, 0, &D_802182E4, 0x9C, 0x74, 0xA4, 0x7C,
+                0x100, 0, &func_0019AB44, 0x9C, 0x74, 0xA4, 0x7C,
                 (s16)(0xA0 - half_width), 0x5A,
                 (s16)(0xA0 + half_width), 0x96);
             ((u8 *)D_80219F00.object_38)[0x22] = selector;
@@ -312,7 +312,7 @@ u8 func_001977E0(void)
                 D_80219F00.price = price;
                 D_80219F00.field_02 = func_0019B26C(selected, 0);
             } else {
-                u8 offset = func_802189BC(category);
+                u8 offset = func_0019B21C(category);
                 s32 row_index = D_80219F00.category_rows[D_8021A121].first_index;
                 selected = D_8021A010.equipment[row_index + offset];
                 /* Publish the equipment ID before the special-price call. */
@@ -383,7 +383,7 @@ u8 func_001977E0(void)
                     item = D_8021A0D8[selected_row->first_index];
                     func_0019ADF0(D_80219F00.object_30, item, 3);
                 } else {
-                    u8 offset = func_802189BC(D_8021A121);
+                    u8 offset = func_0019B21C(D_8021A121);
                     item = D_8021A010.equipment[
                         D_80219F00.category_rows[D_8021A121].first_index +
                         offset];
@@ -513,7 +513,7 @@ u8 func_001977E0(void)
                 u8 count;
                 u8 quantity;
                 D_80219F00.object_38 = func_00051eb0(
-                    0, 0, &D_802181A4, 0x9C, 0x74, 0xA4, 0x7C,
+                    0, 0, &func_0019AA04, 0x9C, 0x74, 0xA4, 0x7C,
                     0x64, 0x6C, 0xDC, 0x84);
                 count = D_80219F03;
                 quantity = D_8021A123;

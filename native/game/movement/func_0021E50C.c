@@ -52,7 +52,6 @@ double cos(double angle);
 double sin(double angle);
 void *resource_free(void *resource);
 void *resource_alloc(unsigned int bytes);
-void memset_00023780(void *destination, int bytes);
 /* Bounded views of retained float_00228f94 storage; these emit no data. */
 extern float D_801E5D70[5];
 extern float D_801E5D84[5];
@@ -122,7 +121,7 @@ void func_0021E50C(TerminalMotionState *state)
         }
         allocation = resource_alloc(0x84);
         SCENE_PROFILES[slot] = allocation;
-        memset_00023780(allocation, 0x84);
+        bzero(allocation, 0x84);
         SCENE_NEXT_PROFILE++;
         state->profile = SCENE_PROFILES[slot];
 
@@ -130,23 +129,23 @@ void func_0021E50C(TerminalMotionState *state)
         /* Preserve the retail predicate groups with the pinned compiler. */
         if (selector == 0x4A) {
             count = 5;
-            memcpy(D_801E5D70, state->profile->first, 0x14);
-            memcpy(D_801E5D84, state->profile->second, 0x14);
+            bcopy(D_801E5D70, state->profile->first, 0x14);
+            bcopy(D_801E5D84, state->profile->second, 0x14);
         } else if (selector == 0x49) {
             count = 4;
-            memcpy(D_801E5D98, state->profile->first, 0x10);
-            memcpy(D_801E5DA8, state->profile->second, 0x10);
+            bcopy(D_801E5D98, state->profile->first, 0x10);
+            bcopy(D_801E5DA8, state->profile->second, 0x10);
         } else if ((unsigned int)selector - 0x24u < 2u ||
                    (unsigned int)selector - 0x27u < 2u ||
                    ((selector == 0x29) | (selector == 0x45)) ||
                    ((selector == 0x46) | (selector == 0x79))) {
             count = 7;
-            memcpy(D_801E5DB8, state->profile->first, 0x1C);
-            memcpy(D_801E5DD4, state->profile->second, 0x1C);
+            bcopy(D_801E5DB8, state->profile->first, 0x1C);
+            bcopy(D_801E5DD4, state->profile->second, 0x1C);
         } else if (selector == 0x47 || selector == 0x48) {
             count = 4;
-            memcpy(D_801E5DF0, state->profile->first, 0x10);
-            memcpy(D_801E5E00, state->profile->second, 0x10);
+            bcopy(D_801E5DF0, state->profile->first, 0x10);
+            bcopy(D_801E5E00, state->profile->second, 0x10);
         }
         /* Keep the real index-based loop entry. */
         for (i = 0; i < count; i++) {

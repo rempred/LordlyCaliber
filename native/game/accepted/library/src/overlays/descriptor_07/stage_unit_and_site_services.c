@@ -35,11 +35,7 @@ typedef struct DeploymentUnit {
     u8 field92;
 } DeploymentUnit;
 
-typedef struct RuntimeUnit {
-    u32 flags;
-    u8 field_04_to_A7[0xA4];
-    s32 *field_A8;
-} RuntimeUnit;
+typedef struct RuntimeUnit RuntimeUnit;
 
 typedef float f32;
 
@@ -67,19 +63,17 @@ extern u8 D_8018F481;
 extern s32 D_801F1070;
 extern float *D_801F0D28;
 
-static const double D_801EE8C0;
+static const double D_801EE8C0 __attribute__((aligned(4)));
 static const char D_801EE8C8[32];
 
 extern u8 D_801951B0[];
-extern u8 D_801E7E13[];
-extern u8 D_801E7E14[];
+#include "game/stage_map_parameters.h"
+
 extern EncodedItemEntry g_equipment_inventory[];
 extern EncodedItemEntry g_item_inventory[];
 extern u8 D_801939CC;
 extern u16 D_801F1060[];
 extern u8 D_801971FD[];
-extern CharacterRecord56 D_80193BC0_copy[];
-extern CharacterRecord D_80195560_copy[];
 extern s32 D_801F0DE0;
 extern s32 D_801F3610;
 extern u8 D_801F365D;
@@ -87,17 +81,13 @@ extern u8 D_801F365D;
 extern u8 stage_legion_get_movement_type(u8 *row);
 extern u32 func_00022e60(void);
 extern int stage_squad_get_movement_type(u8 *);
-extern void func_801F6C48(MapUnit *);
-extern s32 func_801DD244(void);
-extern void func_8016FE78(s32, s32);
-extern void func_801CC480(void *, f32, f32, f32, s32);
+extern void func_00147E28(s32 id);
+extern s32 func_00131984(void);
+extern void event_flag_set(s32, s32);
+extern void func_00120BC0(RuntimeUnit *unit, f32 x, f32 y, f32 z, s32 has_destination);
 extern s32 func_0005c110(s32);
 extern s32 event_flag_test(s16);
-extern void D_801B2B78(void *unit);
-extern void func_801B2B78(void *);
-/* The address is shared by separately loaded images. Keep this call neutral. */
-extern void func_80214F80(u16, s32, s8, u8);
-extern void func_00023780(void *destination, s32 bytes);
+extern void stage_site_open_panel(u16 site_index, s32 strip_index, s8 image_index, u8 image74_index);
 
 /* === Legion departure and disbanding === */
 
@@ -501,7 +491,7 @@ clear_next_slot:
  */
 s32 map_unit_is_valid_listed_target(RuntimeUnit *unit, s32 index)
 {
-    s32 *list = unit->field_A8;
+    s32 *list = (s32 *)((MapUnit *)unit)->runtime_a0[2];
     /* Naming the -1 terminator before the search preserves its retail
      * lifetime with the pinned compiler. Keep the unit-table query after
      * the search so its address calculation stays on the matched path. */
@@ -559,7 +549,7 @@ s32 func_0012FBB8(s32 squad_index, s32 site_index) {
      * Read StageSiteRecord.rate at +2 before testing the squad index.
      * The caller supplies a valid site and a nonnegative squad index.
      */
-    site_morale = *(u8 *)(0x801951CE + (site_index * 0x24));
+    site_morale = g_stage_site_records[site_index].rate;
     if ((site_morale & 0xFFFF) == 0xFF) {
         return 0;
     }
@@ -589,9 +579,9 @@ s32 func_0012FBB8(s32 squad_index, s32 site_index) {
             goto next_member;
         }
         if (is_player_unit) {
-            alignment += ((CharacterRecord56 *)0x80193BC0)[member].record.alignment;
+            alignment += g_player_character_records[member].record.alignment;
         } else {
-            alignment += ((CharacterRecord *)0x80195560)[member].alignment;
+            alignment += g_scenario_character_records[member].alignment;
         }
         included_count++;
 next_member:
@@ -648,16 +638,16 @@ next_member:
         }
     }
     /*
-     * 0x801936A9 holds g_chaos_frame. Cap at 100. Below that cap the
+     * Cap g_chaos_frame at 100. Below that cap the
      * shifted complement keeps nonnegative values and zeroes negatives.
      */
-    new_chaos_frame = chaos_delta + *(u8 *)0x801936A9;
+    new_chaos_frame = chaos_delta + g_chaos_frame;
     if (new_chaos_frame >= 0x65) {
         new_chaos_frame = 0x64;
     } else {
         new_chaos_frame &= (s32)~new_chaos_frame >> 31;
     }
-    *(u8 *)0x801936A9 = new_chaos_frame;
+    g_chaos_frame = new_chaos_frame;
     /* Keep this message predicate in sync with the first penalty tier at 31. */
     return (u32)(score & 0xFFFF) >= 0x1F;
 }
@@ -904,7 +894,7 @@ after_primary:;
             }
             if (mode < 2) {
                 if (unit->flags & 0x10) {
-                    func_801F6C48(unit);
+                    func_00147E28((s32)unit);
                     /*
                      * A solo unit with an unavailable first character can
                      * also receive 0x02000000 on flags, where the movement
@@ -985,7 +975,7 @@ after_primary:;
                 continue;
             if (mode < 2) {
                 if (unit->flags & 0x10)
-                    func_801F6C48(unit);
+                    func_00147E28((s32)unit);
             }
         }
     }
@@ -1045,7 +1035,7 @@ static inline u32 clear_flags(u32 flags, u32 mask)
 s32 map_unit_reset_to_node_1_if_first_member_unavailable(RuntimeUnit *unit)
 {
     s32 result = 0;
-    if (unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)
+    if (((MapUnit *)unit)->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER)
         return 0;
     if (!descriptor_value_present(unit) || descriptor_flag_present(unit)) {
         u32 flags, publishedFlags;
@@ -1063,7 +1053,7 @@ s32 map_unit_reset_to_node_1_if_first_member_unavailable(RuntimeUnit *unit)
         z = ((MapUnit *)unit)->pos[2];
         index = ((MapUnit *)unit)->map_cell;
         *flagWord = (flags & ~0x2000U) | 0x800000;
-        publishedFlags = unit->flags;
+        publishedFlags = ((MapUnit *)unit)->flags;
         ((MapUnit *)unit)->bytes_90[2] = 0;
         ((MapUnit *)unit)->bytes_90[1] = 0;
         ((MapUnit *)unit)->words_7c[2] = -1;
@@ -1083,14 +1073,12 @@ s32 map_unit_reset_to_node_1_if_first_member_unavailable(RuntimeUnit *unit)
     return result;
 }
 
-#define STATE_8018F481 (*(u8 *)0x8018F481)
-
 /* === Starting units and sites === */
 
 /* Whether the state byte is one of 0x3F to 0x42. */
 s32 stage_is_id_3f_to_42(void)
 {
-    u8 state = STATE_8018F481;
+    u8 state = D_8018F481;
     s32 result = (state == 0x3F || state == 0x41);
 
     if (state == 0x40 || state == 0x42) {
@@ -1130,7 +1118,7 @@ void stage_deploy_initial_player_units(void)
      * The legion reset depends on this predicate. The stage ID checks
      * below separately control placement.
      */
-    if (func_801DD244()) {
+    if (func_00131984()) {
         u32 clearMask0;
         u32 clearMask1;
         recordIndex = 0;
@@ -1146,7 +1134,7 @@ void stage_deploy_initial_player_units(void)
          * Clear all ten 11 byte rows, then clear the squad anchor marks
          * on enabled player squads and both legion bits on units 0 to 29.
          */
-        func_80093380(g_legion_records, 0x6E);
+        bzero(g_legion_records, 0x6E);
         recordIndex = 0;
         cursor1 = &g_squad_records[0].flags;
         do {
@@ -1188,49 +1176,49 @@ void stage_deploy_initial_player_units(void)
              */
             if (D_80197AE6[0] == 1) {
                 selector = -1;
-                func_8016FE78(0xB0, 0);
+                event_flag_set(0xB0, 0);
             } else if (D_80197AE6[0] == 2) {
                 selector = 1;
                 special = 1;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else if (D_80197AE6[0] == 3) {
                 selector = 1;
                 special = 0;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else if (D_80197AE6[0] == 4) {
                 selector = 3;
                 special = 1;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else if (D_80197AE6[0] == 5) {
                 selector = 3;
                 special = 1;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else if (D_80197AE6[0] == 6) {
                 selector = 3;
                 special = 1;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else if (D_80197AE6[0] == 7) {
                 selector = 3;
                 special = 1;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else if (D_80197AE6[0] == 8) {
                 selector = 3;
                 special = 1;
-                func_8016FE78(0xB0, 1);
+                event_flag_set(0xB0, 1);
             } else {
                 selector = -1;
-                func_8016FE78(0xB0, 0);
+                event_flag_set(0xB0, 0);
             }
-            func_0012EA80_row(selector, position0);
+            func_0012EA80(selector, position0);
             /* For an explicit site, replace ownership bit 0x04 with 0x02. */
             if (selector != -1) {
                 g_stage_site_records[selector].flags = (g_stage_site_records[selector].flags & 0xFFFB) | 2;
             }
         } else {
-            func_0012EA80_row(-1, position0);
+            func_0012EA80(-1, position0);
           }
     } else {
-        func_0012EA80_row(-1, position0);
+        func_0012EA80(-1, position0);
     }
 
     /* Choose the first row with any flags set and squad zero in the anchor slot. */
@@ -1260,12 +1248,12 @@ void stage_deploy_initial_player_units(void)
             }
             selectedUnit = g_map_unit_ptrs[index];
             /* Only slot zero gets a nonzero final argument, as in solo placement. */
-            func_801CC480(selectedUnit,
+            func_00120BC0((RuntimeUnit *)selectedUnit,
                 position0[0], position0[1], position0[2], i == 0);
         }
         record->flags |= 4;
     } else {
-        func_801CC480(firstUnit, position0[0], position0[1], position0[2], 1);
+        func_00120BC0((RuntimeUnit *)firstUnit, position0[0], position0[1], position0[2], 1);
     }
 
     stage1 = D_8018F481;
@@ -1276,8 +1264,8 @@ void stage_deploy_initial_player_units(void)
     if (isStage1) {
         if (special) {
             unit = g_map_unit_ptrs[1];
-            func_0012EA80_row(1, position1);
-            func_801CC480(unit, position1[0], position1[1], position1[2], 1);
+            func_0012EA80(1, position1);
+            func_00120BC0((RuntimeUnit *)unit, position1[0], position1[1], position1[2], 1);
             /* D_801951F0 is the flags halfword for site 1. */
             D_801951F0 = (D_801951F0 & 0xFFFB) | 2;
         }
@@ -1291,8 +1279,8 @@ void stage_deploy_initial_player_units(void)
     if (isStage2) {
         if (stage2 == 0x40) {
             unit = g_map_unit_ptrs[7];
-            func_0012EA80_row(1, position2);
-            func_801CC480(unit, position2[0], position2[1], position2[2], 1);
+            func_0012EA80(1, position2);
+            func_00120BC0((RuntimeUnit *)unit, position2[0], position2[1], position2[2], 1);
             D_801951F0 = (D_801951F0 & 0xFFFB) | 2;
         }
     }
@@ -1364,7 +1352,7 @@ void stage_site_get_owner_faction(u16 site, s8 *out0, u8 *out1)
      */
     flags = *(u16 *)(D_801951B0 + site * 36 + 28);
     if (flags & 2) {
-        *out0 = D_801E7E13[D_8018F481 * 12];
+        *out0 = D_801E7E10[D_8018F481].faction[0];
         /* When test 0x11 passes, flag 0x6B selects faction 1 if set or 4 if clear. */
         if (func_0005c110(0x11)) {
             if (event_flag_test(0x6B)) {
@@ -1375,7 +1363,7 @@ void stage_site_get_owner_faction(u16 site, s8 *out0, u8 *out1)
         }
         *out1 = 1;
     } else if (flags & 4) {
-        *out0 = D_801E7E14[D_8018F481 * 12];
+        *out0 = D_801E7E10[D_8018F481].faction[1];
         *out1 = 2;
     } else {
         *out0 = -1;
@@ -1420,7 +1408,7 @@ void func_00130E60(u16 code, u8 mode)
             }
         }
         if (index == 0x116) {
-            func_80093540(D_801EE8C8, item);
+            func_00023940(D_801EE8C8, item);
         }
     } else {
         for (index = 0; index < 40; index++) {
@@ -1455,7 +1443,7 @@ void func_00130E60(u16 code, u8 mode)
             }
         }
         if (index == 40) {
-            func_80093540(D_801EE8C8, item);
+            func_00023940(D_801EE8C8, item);
         }
     }
 }
@@ -1466,7 +1454,7 @@ void func_00130E60(u16 code, u8 mode)
 void stage_map_clear_all_unit_paths(void) {
     s32 i;
     for (i = 0; i < 50; i++) {
-        D_801B2B78(g_map_unit_ptrs[i]);
+        func_001072B8(g_map_unit_ptrs[i]);
     }
 }
 
@@ -1478,7 +1466,7 @@ static __inline__ void site_outputs(u16 site, s8 *out0, u8 *out1)
     u16 flags = *(u16 *)(D_801951B0 + site * 36 + 28);
 
     if (flags & 2) {
-        *out0 = D_801E7E13[D_8018F481 * 12];
+        *out0 = D_801E7E10[D_8018F481].faction[0];
         if (func_0005c110(0x11)) {
             if (event_flag_test(0x6B)) {
                 *out0 = 1;
@@ -1488,7 +1476,7 @@ static __inline__ void site_outputs(u16 site, s8 *out0, u8 *out1)
         }
         *out1 = 1;
     } else if (flags & 4) {
-        *out0 = D_801E7E14[D_8018F481 * 12];
+        *out0 = D_801E7E10[D_8018F481].faction[1];
         *out1 = 2;
     } else {
         *out0 = -1;
@@ -1498,8 +1486,8 @@ static __inline__ void site_outputs(u16 site, s8 *out0, u8 *out1)
 
 /*
  * Select a variant for the low 16 bits of site and resolve the owner pair.
- * Clear all unit paths before passing those four arguments to the shared
- * overlay entry. Stage overrides below can replace the initial choice.
+ * Clear all unit paths before passing those four arguments to the site
+ * panel. Stage overrides below can replace the initial choice.
  */
 void stage_site_dispatch_with_owner_faction(s32 site)
 {
@@ -1596,9 +1584,9 @@ void stage_site_dispatch_with_owner_faction(s32 site)
         MapUnit *unit = *units++;
 
         index++;
-        func_801B2B78(unit);
+        func_001072B8(unit);
     } while (index < 50);
-    func_80214F80(site, selection, out0, out1);
+    stage_site_open_panel(site, selection, out0, out1);
 }
 
 /* === Carried items and battle options === */
@@ -1612,7 +1600,7 @@ void stage_squad_compact_items(void *record)
     s32 index;
 
     /* Preserve nonzero entries in order and zero the remaining field bytes. */
-    func_00023780(buffer, 10);
+    bzero(buffer, 10);
     index = 0;
     write_cursor = buffer;
     do {
@@ -1700,9 +1688,9 @@ s32 map_unit_squad_has_equipment(void *u, u16 id) {
             goto next;
         }
         if (player) {
-            c = &D_80193BC0_copy[k].record;
+            c = &g_player_character_records[k].record;
         } else {
-            c = &D_80195560_copy[k];
+            c = &g_scenario_character_records[k];
         }
         if (c->equipment_slot_0 == id ||
             c->equipment_slot_1 == id ||
@@ -1744,5 +1732,13 @@ s32 func_00131624(void) {
 }
 
 /* Define these after the functions so KMC loads the named doubles. */
-static const double D_801EE8C0 = 0.01;
+static const u32 s_padding_801EE894 = 0;
+
+/* Preserve the four byte lead-in before the aligned doubles in the overlay. */
+const double D_801EE898 __attribute__((aligned(4))) = 3.141592653589793;
+const double D_801EE8A0 __attribute__((aligned(4))) = 3.141592653589793;
+const double D_801EE8A8 __attribute__((aligned(4))) = 3.141592653589793;
+const double D_801EE8B0 __attribute__((aligned(4))) = 3.141592653589793;
+const double D_801EE8B8 __attribute__((aligned(4))) = 0.5;
+static const double D_801EE8C0 __attribute__((aligned(4))) = 0.01;
 static const char D_801EE8C8[32] = "no space to put item[%d]\n";

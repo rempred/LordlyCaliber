@@ -10,7 +10,7 @@ typedef struct {
     int mode;       /* -1: any mode; otherwise the required Director mode. */
 } LordlyDirectorDefinition;
 typedef struct {
-    int resume_cursor; /* D_8022A950, committed only by native control operations. */
+    int resume_cursor; /* g_cutscene_script_cursor, committed only by native control operations. */
     int cursor, nesting, state_scan_mode, handoff, stream_selector, active;
     int mode;
     int executed; /* Work consumed by the most recent bounded dispatch call. */

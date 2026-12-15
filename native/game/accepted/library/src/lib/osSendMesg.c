@@ -22,7 +22,7 @@ int osSendMesg(MessageQueue *queue, void *message, int flags)
     queue->messages[index] = message;
     queue->valid_count++;
     if (queue->receive_waiters->next != 0) {
-        osStartThread((Thread *)__osPopThread(&queue->receive_waiters));
+        func_00024e20((Thread *)__osPopThread(&queue->receive_waiters));
     }
     __osRestoreInt(mask);
     return 0;

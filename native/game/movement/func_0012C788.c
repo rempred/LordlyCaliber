@@ -16,9 +16,9 @@ extern f64 D_801EE868, D_801EE870;
 extern void func_0011AB74(f32 value, MapUnit *unit, f32 *x, f32 *z);
 extern f32 func_00106E48(MapUnit *unit, f32 x, f32 z);
 extern f32 func_0002CB80(f32 x, f32 z);
-extern f32 func_8009CFE0(f32 first, f32 second);
+extern f32 func_0002d3e0(f32 first, f32 second);
 extern void func_00106CE0(f32 *current, f32 *target, f32 amount);
-extern void *func_000016C4(void *pointer);
+extern void *resource_free(void *pointer);
 extern void func_0011B344(MapUnit *unit);
 extern void func_00106F34(MapUnit *unit);
 extern void func_00131828(MapUnit *unit);
@@ -64,7 +64,7 @@ void func_0012C788(s32 selector, MapUnit *unit, s32 context, s32 mode)
         oldProgress = FIELD(record, u32, 0x1C);
         func_0011AB74(float_word(oldProgress), unit, &point[0], &point[1]);
         {
-            f32 height = func_801A63FC(selector, point[0], point[1]);
+            f32 height = func_000F315C(selector, point[0], point[1]);
             f32 x = point[0];
             f32 z = point[1];
             unit->pos[1] = height;
@@ -99,12 +99,12 @@ void func_0012C788(s32 selector, MapUnit *unit, s32 context, s32 mode)
             dz *= step;
             unit->pos[0] += dx;
             nextZ.value = unit->pos[2] + dz;
-            unit->pos[1] = func_801A63FC(selector, unit->pos[0],
+            unit->pos[1] = func_000F315C(selector, unit->pos[0],
                 unit->pos[2] = nextZ.value);
         } else {
             unit->pos[0] = FIELD(goal_view(unit, FIELD(unit, s32, 0x24) - 1), f32, 0x28);
             nextZ.value = FIELD(goal_view(unit, FIELD(unit, s32, 0x24) - 1), f32, 0x30);
-            unit->pos[1] = func_801A63FC(selector, unit->pos[0],
+            unit->pos[1] = func_000F315C(selector, unit->pos[0],
                 unit->pos[2] = nextZ.value);
             finished = 1;
         }
@@ -122,7 +122,7 @@ void func_0012C788(s32 selector, MapUnit *unit, s32 context, s32 mode)
         else if (dx < 0.0f)
             unit->target_angle = 0.5f;
     } else {
-        unit->target_angle = (f32)(D_801EE870 - (f64)func_8009CFE0(dz, dx) / D_801EE868);
+        unit->target_angle = (f32)(D_801EE870 - (f64)func_0002d3e0(dz, dx) / D_801EE868);
         while (unit->target_angle < 0.0f)
             unit->target_angle += 1.0f;
         while (1.0f <= unit->target_angle)
@@ -142,9 +142,9 @@ void func_0012C788(s32 selector, MapUnit *unit, s32 context, s32 mode)
         finished = 0;
     }
     if (finished != 0) {
-        func_000016C4(FIELD(unit, void *, 0x68));
+        resource_free(FIELD(unit, void *, 0x68));
         FIELD(unit, void *, 0x68) = 0;
-        func_000016C4(FIELD(unit, void *, 0xA0));
+        resource_free(FIELD(unit, void *, 0xA0));
         FIELD(unit, void *, 0xA0) = 0;
         func_0011B344(unit);
         if ((unit->flags & 0x204) == 4) {

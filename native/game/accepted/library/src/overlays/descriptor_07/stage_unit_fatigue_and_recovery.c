@@ -20,14 +20,15 @@
 #include "game/unit_record_lookup.h"
 
 extern u8 D_801969BA[][11];
-extern CharacterRecord56 D_80193BC0_copy[];
-extern CharacterRecord D_80195560_copy[];
 extern s32 D_801EB2E0;
 extern u8 D_801F0C3C[];
 extern u8 D_800E7AC3;
-extern u8 D_801F0E0A;
+typedef struct { u8 value; } ClockByte;
+extern struct {
+    ClockByte hour, minute, other_hour, other_minute;
+} gStageMapClock;
 extern s32 D_801F0DE0;
-extern u8 D_8018F481_check1;
+extern u8 D_8018F481;
 extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 extern u16 D_8019532C[];
@@ -42,6 +43,8 @@ static s32 stage_unit_tick_rest_recovery(u8 *u);
 static s32 stage_unit_tick_fatigue(void *unit);
 static u8 stage_unit_increment_fatigue(u8 *u);
 static u8 stage_unit_recover_fatigue_and_hp(u8 *u);
+
+const double D_801F0510 = -6.283185307179586;
 
 /* === Manual camp checks === */
 /*
@@ -64,12 +67,14 @@ s32 stage_unit_has_fatigue_at_least_10(u8 *u) {
             if (id != 0) {
                 if (id < 100) {
                     if (unit->squad_index < 30) {
-                        if (D_80193BC0_copy[id].record.hp != 0 && max < D_80193BC0_copy[id].record.fatigue) {
-                            max = D_80193BC0_copy[id].record.fatigue;
+                        if (g_player_character_records[id].record.hp != 0 &&
+                            max < g_player_character_records[id].record.fatigue) {
+                            max = g_player_character_records[id].record.fatigue;
                         }
                     } else {
-                        if (D_80195560_copy[id].hp != 0 && max < D_80195560_copy[id].fatigue) {
-                            max = D_80195560_copy[id].fatigue;
+                        if (g_scenario_character_records[id].hp != 0 &&
+                            max < g_scenario_character_records[id].fatigue) {
+                            max = g_scenario_character_records[id].fatigue;
                         }
                     }
                 }
@@ -89,12 +94,14 @@ s32 stage_unit_has_fatigue_at_least_10(u8 *u) {
                         if (id < 100) {
                             /* Use the requesting squad's bank for the entire legion. */
                             if (unit->squad_index < 30) {
-                                if (D_80193BC0_copy[id].record.hp != 0 && max < D_80193BC0_copy[id].record.fatigue) {
-                                    max = D_80193BC0_copy[id].record.fatigue;
+                                if (g_player_character_records[id].record.hp != 0 &&
+                                    max < g_player_character_records[id].record.fatigue) {
+                                    max = g_player_character_records[id].record.fatigue;
                                 }
                             } else {
-                                if (D_80195560_copy[id].hp != 0 && max < D_80195560_copy[id].fatigue) {
-                                    max = D_80195560_copy[id].fatigue;
+                                if (g_scenario_character_records[id].hp != 0 &&
+                                    max < g_scenario_character_records[id].fatigue) {
+                                    max = g_scenario_character_records[id].fatigue;
                                 }
                             }
                         }
@@ -152,12 +159,14 @@ s32 stage_unit_fatigue_below_90(u8 *u) {
             if (id != 0) {
                 if (id < 100) {
                     if (unit->squad_index < 30) {
-                        if (D_80193BC0_copy[id].record.hp != 0 && max < D_80193BC0_copy[id].record.fatigue) {
-                            max = D_80193BC0_copy[id].record.fatigue;
+                        if (g_player_character_records[id].record.hp != 0 &&
+                            max < g_player_character_records[id].record.fatigue) {
+                            max = g_player_character_records[id].record.fatigue;
                         }
                     } else {
-                        if (D_80195560_copy[id].hp != 0 && max < D_80195560_copy[id].fatigue) {
-                            max = D_80195560_copy[id].fatigue;
+                        if (g_scenario_character_records[id].hp != 0 &&
+                            max < g_scenario_character_records[id].fatigue) {
+                            max = g_scenario_character_records[id].fatigue;
                         }
                     }
                 }
@@ -173,12 +182,14 @@ s32 stage_unit_fatigue_below_90(u8 *u) {
                     if (id != 0) {
                         if (id < 100) {
                             if (unit->squad_index < 30) {
-                                if (D_80193BC0_copy[id].record.hp != 0 && max < D_80193BC0_copy[id].record.fatigue) {
-                                    max = D_80193BC0_copy[id].record.fatigue;
+                                if (g_player_character_records[id].record.hp != 0 &&
+                                    max < g_player_character_records[id].record.fatigue) {
+                                    max = g_player_character_records[id].record.fatigue;
                                 }
                             } else {
-                                if (D_80195560_copy[id].hp != 0 && max < D_80195560_copy[id].fatigue) {
-                                    max = D_80195560_copy[id].fatigue;
+                                if (g_scenario_character_records[id].hp != 0 &&
+                                    max < g_scenario_character_records[id].fatigue) {
+                                    max = g_scenario_character_records[id].fatigue;
                                 }
                             }
                         }
@@ -214,26 +225,26 @@ void stage_update_units_fatigue_and_recovery(void) {
          */
         if (D_801F0C3C[i - 100] == 0) {
             if (i < 100) {
-                if (D_80193BC0_copy[i].record.fatigue >= 4) {
-                    D_80193BC0_copy[i].record.fatigue -= 4;
+                if (g_player_character_records[i].record.fatigue >= 4) {
+                    g_player_character_records[i].record.fatigue -= 4;
                 } else {
-                    D_80193BC0_copy[i].record.fatigue = 0;
+                    g_player_character_records[i].record.fatigue = 0;
                 }
-                if (D_80193BC0_copy[i].record.max_hp >= D_80193BC0_copy[i].record.hp + 4) {
-                    D_80193BC0_copy[i].record.hp += 4;
+                if (g_player_character_records[i].record.max_hp >= g_player_character_records[i].record.hp + 4) {
+                    g_player_character_records[i].record.hp += 4;
                 } else {
-                    D_80193BC0_copy[i].record.hp = D_80193BC0_copy[i].record.max_hp;
+                    g_player_character_records[i].record.hp = g_player_character_records[i].record.max_hp;
                 }
             } else {
-                if (D_80195560_copy[i - 100].fatigue >= 4) {
-                    D_80195560_copy[i - 100].fatigue -= 4;
+                if (g_scenario_character_records[i - 100].fatigue >= 4) {
+                    g_scenario_character_records[i - 100].fatigue -= 4;
                 } else {
-                    D_80195560_copy[i - 100].fatigue = 0;
+                    g_scenario_character_records[i - 100].fatigue = 0;
                 }
-                if (D_80195560_copy[i - 100].max_hp >= D_80195560_copy[i - 100].hp + 4) {
-                    D_80195560_copy[i - 100].hp += 4;
+                if (g_scenario_character_records[i - 100].max_hp >= g_scenario_character_records[i - 100].hp + 4) {
+                    g_scenario_character_records[i - 100].hp += 4;
                 } else {
-                    D_80195560_copy[i - 100].hp = D_80195560_copy[i - 100].max_hp;
+                    g_scenario_character_records[i - 100].hp = g_scenario_character_records[i - 100].max_hp;
                 }
             }
         }
@@ -436,7 +447,7 @@ static s32 stage_unit_tick_rest_recovery(u8 *u) {
          * Hours before 6 or from 18 onward take a second step of 2.
          * A reset in the first step therefore leaves 178 at night.
          */
-        if ((u32)(D_801F0E0A - 6) >= 12) {
+        if ((u32)(gStageMapClock.hour.value - 6) >= 12) {
             if (((MapUnit *)u)->half_b6 >= 2) {
                 ((MapUnit *)u)->half_b6 -= 2;
             } else {
@@ -493,7 +504,7 @@ static s32 stage_unit_tick_fatigue(void *unit)
             best = value;
     }
     /* The night step is independent of the item and repeats the strict test. */
-    if (D_801F0E0A < 6 || D_801F0E0A >= 18) {
+    if (gStageMapClock.hour.value < 6 || gStageMapClock.hour.value >= 18) {
         ++record->half_b6;
         if (record->half_b6 > 180) {
             record->half_b6 -= 180;
@@ -521,15 +532,17 @@ static u8 stage_unit_increment_fatigue(u8 *u) {
                 u8 *fatigue;
                 u16 *hp;
                 if (((MapUnit *)u)->squad_index < 30) {
-                    if (D_80193BC0_copy[id].record.hp != 0 && !(D_80193BC0_copy[id].record.status_flags & CHARACTER_STATUS_PETRIFIED)) {
-                        fatigue = &D_80193BC0_copy[id].record.fatigue;
-                        hp = &D_80193BC0_copy[id].record.hp;
+                    if (g_player_character_records[id].record.hp != 0 &&
+                        !(g_player_character_records[id].record.status_flags & CHARACTER_STATUS_PETRIFIED)) {
+                        fatigue = &g_player_character_records[id].record.fatigue;
+                        hp = &g_player_character_records[id].record.hp;
                         goto tire;
                     }
                 } else {
-                    if (D_80195560_copy[id].hp != 0 && !(D_80195560_copy[id].status_flags & CHARACTER_STATUS_PETRIFIED)) {
-                        fatigue = &D_80195560_copy[id].fatigue;
-                        hp = &D_80195560_copy[id].hp;
+                    if (g_scenario_character_records[id].hp != 0 &&
+                        !(g_scenario_character_records[id].status_flags & CHARACTER_STATUS_PETRIFIED)) {
+                        fatigue = &g_scenario_character_records[id].fatigue;
+                        hp = &g_scenario_character_records[id].hp;
                     tire:
                         if (*hp != 0) {
                             u32 cap = 100;
@@ -537,7 +550,7 @@ static u8 stage_unit_increment_fatigue(u8 *u) {
                              * Stages 0x3F and 0x40 stop gains at 50.
                              * Existing values above the cap are retained.
                              */
-                            if ((u32)(D_8018F481_check1 - 0x3F) < 2) {
+                            if ((u32)(D_8018F481 - 0x3F) < 2) {
                                 cap = 50;
                             }
                             if (*fatigue < cap) {
@@ -633,19 +646,23 @@ static u8 stage_unit_recover_fatigue_and_hp(u8 *u) {
          * scenario characters without testing secondary class.
          */
         if (((MapUnit *)u)->squad_index < 30) {
-            if (D_80193BC0_copy[c].record.secondary_class_id == 0 || D_80193BC0_copy[c].record.hp == 0 || (D_80193BC0_copy[c].record.status_flags & CHARACTER_STATUS_PETRIFIED)) {
+            if (g_player_character_records[c].record.secondary_class_id == 0 ||
+                g_player_character_records[c].record.hp == 0 ||
+                (g_player_character_records[c].record.status_flags & CHARACTER_STATUS_PETRIFIED)) {
                 continue;
             }
-            f = &D_80193BC0_copy[c].record.fatigue;
-            p = &D_80193BC0_copy[c].record.hp;
-            cap = &D_80193BC0_copy[c].record.max_hp;
+            f = &g_player_character_records[c].record.fatigue;
+            p = &g_player_character_records[c].record.hp;
+            cap = &g_player_character_records[c].record.max_hp;
         } else {
-            if (D_80195560_copy[c].secondary_class_id == 0 || D_80195560_copy[c].hp == 0 || (D_80195560_copy[c].status_flags & CHARACTER_STATUS_PETRIFIED)) {
+            if (g_scenario_character_records[c].secondary_class_id == 0 ||
+                g_scenario_character_records[c].hp == 0 ||
+                (g_scenario_character_records[c].status_flags & CHARACTER_STATUS_PETRIFIED)) {
                 continue;
             }
-            f = &D_80195560_copy[c].fatigue;
-            p = &D_80195560_copy[c].hp;
-            cap = &D_80195560_copy[c].max_hp;
+            f = &g_scenario_character_records[c].fatigue;
+            p = &g_scenario_character_records[c].hp;
+            cap = &g_scenario_character_records[c].max_hp;
         }
         if (*p == 0) {
             continue;

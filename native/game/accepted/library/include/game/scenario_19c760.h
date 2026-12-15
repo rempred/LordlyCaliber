@@ -17,7 +17,4 @@ s32 scenario_member_exchange_sum_directional_attack_power(u8 group_index, u8 dir
 void scenario_member_exchange_reduce_field_0c_for_new_members(void);
 void scenario_member_exchange_build_partner_list(s32 site);
 
-/* The resident loader calls this slab entry through its VRAM symbol. */
-void func_8021B1B0(s32 site);
-
 #endif

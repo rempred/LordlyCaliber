@@ -66,7 +66,7 @@ void boot_display_list_transform_wrapper_clamped_rect_emit(Camera *camera)
     boot_display_list_transform_record_emit(camera);
 }
 
-static void func_00008A74(s16 left, s16 top, s16 right, s16 bottom)
+void func_00008A74(s16 left, s16 top, s16 right, s16 bottom)
 {
     u16 index;
     BootFrameBuffers *frame;

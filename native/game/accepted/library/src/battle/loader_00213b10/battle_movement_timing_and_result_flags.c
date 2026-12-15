@@ -178,3 +178,7 @@ s32 battle_write_back_and_query_result_flags(void)
     story_event_free_programs();
     return result;
 }
+
+const char D_801E675C[52] = "%s became %s.\000\000\000%s fled.\000\000\000\000%s has regenerated.";
+
+static u8 s_pad_801E6FAC[4] = { 0 };

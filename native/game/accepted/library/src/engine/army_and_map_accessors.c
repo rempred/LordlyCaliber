@@ -14,13 +14,16 @@
 
 #include "game/army_records.h"
 #include "game/character_record.h"
-#include "game/stage_map_command_data.h"
+#include "game/stage_site.h"
 
-/* Fixed addresses keep these table accesses free of symbol relocations. */
-#define RECORDS_80193BC0 ((CharacterRecord56 *)0x80193BC0)
-#define RECORDS_80195560 ((CharacterRecord *)0x80195560)
-#define SQUADS_801971F0  ((SquadRecord *)0x801971F0)
-#define LOCATIONS_801951B0 ((MapLocation *)0x801951B0)
+extern u16 g_player_soldier_hp_table[];
+extern u8 D_80191010[];
+extern u16 D_8019532C[];
+extern u8 D_80195480[];
+extern u8 D_8019EE40[];
+extern u8 D_8019367C[];
+extern u8 D_80193681[];
+extern u16 D_80196F60[];
 
 s32 event_flag_test(s16 flag);
 s32 world_map_test_path_flag(s32 a);
@@ -43,31 +46,31 @@ u8 squad_get_member_index(s32 squad, s32 slot)
 /* Return current player HP at +0x18. Maximum HP is the preceding halfword. */
 unsigned short character_get_player_hp(int index)
 {
-    return RECORDS_80193BC0[index].record.hp;
+    return g_player_character_records[index].record.hp;
 }
 
 /* Return the player row's primary class ID at +0x11. */
 unsigned char character_get_player_primary_class_id(int index)
 {
-    return RECORDS_80193BC0[index].record.primary_class_id;
+    return g_player_character_records[index].record.primary_class_id;
 }
 
 /* Return the player row's secondary class ID at +0x12. */
 unsigned char character_get_player_secondary_class_id(int index)
 {
-    return RECORDS_80193BC0[index].record.secondary_class_id;
+    return g_player_character_records[index].record.secondary_class_id;
 }
 
 /* Return all status bits at +0x33, including squad leader 0x02 and petrified 0x04. */
 unsigned char character_get_player_status_flags(int index)
 {
-    return RECORDS_80193BC0[index].record.status_flags;
+    return g_player_character_records[index].record.status_flags;
 }
 
 /* Return the gender byte at +0x14 of the indexed player row. */
 unsigned char character_get_player_gender(int index)
 {
-    return RECORDS_80193BC0[index].record.gender;
+    return g_player_character_records[index].record.gender;
 }
 
 /* === Scenario characters === */
@@ -75,31 +78,31 @@ unsigned char character_get_player_gender(int index)
 /* Return current HP at +0x18 of the indexed scenario row. */
 unsigned short character_get_scenario_hp(int index)
 {
-    return RECORDS_80195560[index].hp;
+    return g_scenario_character_records[index].hp;
 }
 
 /* Return the scenario row's primary class ID at +0x11. */
 unsigned char character_get_scenario_primary_class_id(int index)
 {
-    return RECORDS_80195560[index].primary_class_id;
+    return g_scenario_character_records[index].primary_class_id;
 }
 
 /* Return the scenario row's secondary class ID at +0x12. */
 unsigned char character_get_scenario_secondary_class_id(int index)
 {
-    return RECORDS_80195560[index].secondary_class_id;
+    return g_scenario_character_records[index].secondary_class_id;
 }
 
 /* Return the entire status byte at +0x33 of the scenario row. */
 unsigned char character_get_scenario_status_flags(int index)
 {
-    return RECORDS_80195560[index].status_flags;
+    return g_scenario_character_records[index].status_flags;
 }
 
 /* Return the gender byte at +0x14 of the scenario row. */
 unsigned char character_get_scenario_gender(int index)
 {
-    return RECORDS_80195560[index].gender;
+    return g_scenario_character_records[index].gender;
 }
 
 /* === Event and squad state === */
@@ -116,7 +119,7 @@ s32 event_flag_test_word_argument(s32 flag)
 /* Return all flags at +1 of the indexed squad, including deployment bit 0x04. */
 unsigned char squad_get_flags(int squad)
 {
-    return SQUADS_801971F0[squad].flags;
+    return g_squad_records[squad].flags;
 }
 
 /* === Soldier pools === */
@@ -127,27 +130,27 @@ unsigned char squad_get_flags(int squad)
  */
 unsigned short army_get_player_soldier_hp(int index)
 {
-    /* The adjusted base makes ID 100 read 0x80190F84. ID 99 would read maximum HP. */
-    return ((u16 *)0x80190EBC)[index];
+    /* The adjusted base makes ID 100 read the first HP. ID 99 would read maximum HP. */
+    return g_player_soldier_hp_table[index];
 }
 
 /* Return the player's soldier status byte for the supplied member ID. */
 unsigned char army_get_player_soldier_status_flags(int index)
 {
-    /* The first status byte is 0x80191010 plus 100, at pool offset 0xF4. */
-    return ((u8 *)0x80191010)[index];
+    /* The first status byte is D_80191010 plus 100, at pool offset 0xF4. */
+    return D_80191010[index];
 }
 
-/* Return scenario soldier HP. Member 100 selects the halfword at 0x801953F4. */
+/* Return scenario soldier HP. Member 100 selects the first HP halfword. */
 unsigned short army_get_scenario_soldier_hp(int index)
 {
-    return ((u16 *)0x8019532C)[index];
+    return D_8019532C[index];
 }
 
-/* Return scenario soldier status. Member 100 selects the byte at 0x801954E4. */
+/* Return scenario soldier status. Member 100 selects the first status byte. */
 unsigned char army_get_scenario_soldier_status_flags(int index)
 {
-    return ((u8 *)0x80195480)[index];
+    return D_80195480[index];
 }
 
 /* === Dialogue and map queries === */
@@ -155,26 +158,26 @@ unsigned char army_get_scenario_soldier_status_flags(int index)
 /* Return the result byte at the supplied dialogue index. */
 unsigned char dialogue_get_result_byte(int index)
 {
-    return ((u8 *)0x8019EE40)[index];
+    return D_8019EE40[index];
 }
 
 /* Return 2 when site index has control bit 0x02, otherwise 0. */
 int stage_site_get_flag_0x02(int index)
 {
-    /* MapLocation flags are a halfword at +0x1C in each 0x24 byte row. */
-    return LOCATIONS_801951B0[index].flags & 2;
+    /* Each 0x24 byte StageSiteRecord starts with the flags halfword. */
+    return g_stage_site_records[index].flags & 2;
 }
 
 /* Return 4 when site index has control bit 0x04, otherwise 0. */
 int stage_site_get_flag_0x04(int index)
 {
-    return LOCATIONS_801951B0[index].flags & 4;
+    return g_stage_site_records[index].flags & 4;
 }
 
 /* Return 1 only when both control bits are clear, ignoring all other site flags. */
 int stage_site_has_neither_control_flag(int index)
 {
-    return (LOCATIONS_801951B0[index].flags & 6) == 0;
+    return (g_stage_site_records[index].flags & 6) == 0;
 }
 
 /* Use the low byte of value as a one based path number and return its bit as 0 or 1. */
@@ -185,16 +188,16 @@ u8 world_map_read_path_flag_byte(s32 value)
 
 /* === Other indexed reads === */
 
-/* Read an unsigned byte relative to 0x8019367C. func_0004649c writes the same range. */
+/* Read an unsigned byte relative to D_8019367C. func_0004649c writes the same range. */
 unsigned char func_00046314(int index)
 {
-    return ((u8 *)0x8019367C)[index];
+    return D_8019367C[index];
 }
 
-/* Read an unsigned byte relative to 0x80193681. func_000464ac writes the same range. */
+/* Read an unsigned byte relative to D_80193681. func_000464ac writes the same range. */
 unsigned char func_00046324(int index)
 {
-    return ((u8 *)0x80193681)[index];
+    return D_80193681[index];
 }
 
 /* Return zero unconditionally. */
@@ -215,7 +218,7 @@ int stage_flag_read_indexed(int index, int unused)
 /* Read the stored player alignment byte at +0x1B without adjusting its range. */
 unsigned char character_get_player_alignment(int index)
 {
-    return RECORDS_80193BC0[index].record.alignment;
+    return g_player_character_records[index].record.alignment;
 }
 
 /* === Squad and event writes === */
@@ -238,7 +241,7 @@ void event_flag_set_indexed(s32 flag, s32 unused, s32 value)
 /* Replace the complete squad flags byte with the bit pattern of the third argument. */
 void squad_set_flags(int squad, int unused, signed char value)
 {
-    SQUADS_801971F0[squad].flags = (u8)value;
+    g_squad_records[squad].flags = (u8)value;
 }
 
 /* === Site control and world map writes === */
@@ -246,20 +249,20 @@ void squad_set_flags(int squad, int unused, signed char value)
 /* Set 0x02 on the site selected by argument three. Preserve 0x04 if already set. */
 void stage_site_set_flag_0x02(int unused0, int unused1, int index)
 {
-    LOCATIONS_801951B0[index].flags |= 2;
+    g_stage_site_records[index].flags |= 2;
 }
 
 /* Set 0x04 on the site selected by argument three. Preserve 0x02 if already set. */
 void stage_site_set_flag_0x04(int unused0, int unused1, int index)
 {
-    LOCATIONS_801951B0[index].flags |= 4;
+    g_stage_site_records[index].flags |= 4;
 }
 
 /* Clear both control bits on the site selected by argument three. */
 void stage_site_clear_control_flags(int unused0, int unused1, int index)
 {
     /* 0xFFF9 is the halfword complement of 0x0006. Other flags survive. */
-    LOCATIONS_801951B0[index].flags &= 0xFFF9;
+    g_stage_site_records[index].flags &= 0xFFF9;
 }
 
 /*
@@ -282,16 +285,16 @@ void world_map_write_path_flag_indexed(s32 a, s32 unused, s32 b)
 
 /* === Indexed byte and translation writes === */
 
-/* Write the third argument at 0x8019367C plus index. The paired read is unsigned. */
+/* Write the third argument at D_8019367C plus index. The paired read is unsigned. */
 void func_0004649c(int index, int unused, signed char value)
 {
-    ((s8 *)0x8019367C)[index] = value;
+    D_8019367C[index] = value;
 }
 
-/* Write the third argument at 0x80193681 plus index. The paired read is unsigned. */
+/* Write the third argument at D_80193681 plus index. The paired read is unsigned. */
 void func_000464ac(int index, int unused, signed char value)
 {
-    ((s8 *)0x80193681)[index] = value;
+    D_80193681[index] = value;
 }
 
 /*
@@ -301,5 +304,5 @@ void func_000464ac(int index, int unused, signed char value)
 void cutscene_set_translation_entry(int index, int unused, signed short value)
 {
     /* Each entry occupies two bytes, giving 256 indices in that span. */
-    ((s16 *)0x80196F60)[index] = value;
+    D_80196F60[index] = value;
 }

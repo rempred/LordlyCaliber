@@ -23,7 +23,7 @@ int osRecvMesg(MessageQueue *queue, void **message, int flags)
     queue->first = (queue->first + 1) % queue->capacity;
     queue->valid_count--;
     if (queue->send_waiters->next != 0) {
-        osStartThread((Thread *)__osPopThread(&queue->send_waiters));
+        func_00024e20((Thread *)__osPopThread(&queue->send_waiters));
     }
     __osRestoreInt(mask);
     return 0;

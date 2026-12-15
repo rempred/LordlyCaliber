@@ -11,6 +11,8 @@
  * D_800C4C26. The separate state 9 check writes g_state_slot_status.
  */
 
+#include "common/bcopy.h"
+#include "game/boot_scene_record.h"
 #include "common/types.h"
 #include "game/boot_mode_message_fields.h"
 #include "game/cold_boot_071280.h"
@@ -21,18 +23,18 @@ typedef union {
     s32 value;
 } LoaderArgument;
 
-extern u8 D_8018FD50[];
+static BootSceneRecord D_8018FD50;
 extern u8 D_801936E0;
-extern u8 D_8018FD64[];
-extern u8 D_8018FD78[];
-extern u8 D_8018FD8C[];
+static BootSceneRecord D_8018FD64;
+static BootSceneRecord D_8018FD78;
+static BootSceneRecord D_8018FD8C;
 
 s32 D_801977C8;
 
 extern u16 D_800C4C26;
 extern u16 D_8018F1A2;
 extern u8 D_801939D1;
-extern u8 D_8018FDA0[];
+static BootSceneRecord D_8018FDA0;
 extern u16 g_state_slot_status;
 
 /* Preserve separate linker boundaries even where their addresses coincide. */
@@ -67,24 +69,21 @@ extern u8 cold_071280_bss_end[];
 void os_inval_icache(void *, s32);
 void os_inval_dcache(void *, s32);
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes);
-void func_80093380(void *destination, u32 bytes);
 void army_org_init_menu(void);
 s32 army_org_update_menu(void);
 void story_event_reload_programs(void);
 int story_event_resume_dispatch(void);
 void story_event_free_programs(void);
 void func_00042714(void);
-void D_801B7FA0(u8 *p);
-void D_8019B040(s32 a);
+void army_org_draw_roster_and_windows(u8 *p);
 s32 save_menu_init_pak_menu(void);
-void D_8019C488(s32 a);
 
 /* === Menu scene records === */
 
 /* Return the record registered for boot state 5. */
 void *boot_scene_get_state_5(void)
 {
-    return D_8018FD50;
+    return &D_8018FD50;
 }
 
 /*
@@ -93,9 +92,9 @@ void *boot_scene_get_state_5(void)
  */
 void *boot_scene_get_state_6(void)
 {
-    u8 *p = D_8018FD64;
+    BootSceneRecord *p = &D_8018FD64;
     if (D_801936E0) {
-        p = D_8018FD78;
+        p = &D_8018FD78;
     }
     return p;
 }
@@ -103,7 +102,7 @@ void *boot_scene_get_state_6(void)
 /* Return the record registered for boot state 7. */
 void *boot_scene_get_state_7(void)
 {
-    return D_8018FD8C;
+    return &D_8018FD8C;
 }
 
 /* === Menu overlay setup === */
@@ -125,11 +124,11 @@ void boot_menu_load_overlay_079730(void)
     func_0002de50((u32)cold_079730_rom_start, cold_079730_dma_text_start,
         (u32)cold_079730_rom_end - (u32)cold_079730_rom_start);
     if (&cold_079730_bss_start[0] != &cold_079730_bss_end[0]) {
-        func_80093380(cold_079730_bss_start,
+        bzero(cold_079730_bss_start,
             (u32)cold_079730_bss_end - (u32)cold_079730_bss_start);
     }
     /* Zero selects absolute lookat, hilite, matrix, slot 3, slot 4 and command counts. */
-    func_80073164(0, 8, 2, 0x40, 0x40, 0x100, 0x1800);
+    func_00003564(0, 8, 2, 0x40, 0x40, 0x100, 0x1800);
     world_map_init();
     D_801977C8 = 1;
 }
@@ -144,11 +143,11 @@ void army_org_load_menu_overlay(void)
     func_0002de50((u32)cold_087200_rom_start, cold_087200_dma_text_start,
         (u32)cold_087200_rom_end - (u32)cold_087200_rom_start);
     if (&cold_087200_bss_start[0] != &cold_087200_bss_end[0]) {
-        func_80093380(cold_087200_bss_start,
+        bzero(cold_087200_bss_start,
             (u32)cold_087200_bss_end - (u32)cold_087200_bss_start);
     }
     /* Army organization requests 0x600 slot 4 entries and 0x2200 commands. */
-    func_80073164(0, 1, 1, 0x40, 1, 0x600, 0x2200);
+    func_00003564(0, 1, 1, 0x40, 1, 0x600, 0x2200);
     army_org_init_menu();
     D_801977C8 = 2;
 }
@@ -167,10 +166,10 @@ void boot_menu_load_name_and_date_entry(void)
     func_0002de50((u32)cold_071280_rom_start, cold_071280_dma_text_start,
         (u32)cold_071280_rom_end - (u32)cold_071280_rom_start);
     if (&cold_071280_bss_start[0] != &cold_071280_bss_end[0]) {
-        func_80093380(cold_071280_bss_start,
+        bzero(cold_071280_bss_start,
             (u32)cold_071280_bss_end - (u32)cold_071280_bss_start);
     }
-    func_80073164(0, 8, 2, 0x40, 0x40, 0x100, 0x3000);
+    func_00003564(0, 8, 2, 0x40, 0x40, 0x100, 0x3000);
     campaign_init_name_and_date_entry();
     D_801977C8 = 3;
 }
@@ -259,15 +258,15 @@ void boot_menu_dispatch_frame(u8 *data)
     case 0:
         break;
     case 1:
-        D_801A101C();
+        func_0007FFAC();
         break;
     case 2:
         /* Offset the pointer stored in the word by 0x200 bytes. */
-        D_801B7FA0(argument->buffer + 0x200);
+        army_org_draw_roster_and_windows(argument->buffer + 0x200);
         break;
     case 3:
         /* Pass the signed word itself without adjusting it. */
-        D_8019B040(argument->value);
+        campaign_draw_name_and_date_entry(argument->value);
         break;
     }
 }
@@ -282,7 +281,7 @@ void func_0005192c(void)
 /* Return the record registered for boot state 24. */
 void *boot_scene_get_state_24(void)
 {
-    return D_8018FDA0;
+    return &D_8018FDA0;
 }
 
 /*
@@ -299,19 +298,19 @@ void boot_menu_load_pak_overlay(void)
     func_0002de50((u32)cold_071280_rom_start, cold_071280_dma_text_start,
         (u32)cold_071280_rom_end - (u32)cold_071280_rom_start);
     if (&cold_071280_bss_start[0] != &cold_071280_bss_end[0]) {
-        func_80093380(cold_071280_bss_start,
+        bzero(cold_071280_bss_start,
             (u32)cold_071280_bss_end - (u32)cold_071280_bss_start);
     }
-    func_80073164(0, 8, 2, 0x40, 0x40, 0x100, 0x3000);
+    func_00003564(0, 8, 2, 0x40, 0x40, 0x100, 0x3000);
     if (save_menu_init_pak_menu()) {
         D_800C4C26 = 9;
     }
 }
 
-/* Request state 9 as a child when D_8019C67C returns nonzero. */
+/* Request state 9 as a child when save_menu_update_pak_menu returns nonzero. */
 void boot_menu_check_state_9_request(void)
 {
-    if (D_8019C67C()) {
+    if (save_menu_update_pak_menu()) {
         g_state_slot_status = 9;
     }
 }
@@ -320,5 +319,31 @@ void boot_menu_check_state_9_request(void)
 void func_00051a34(u8 *data)
 {
     LoaderArgument *argument = (LoaderArgument *)(data + 0x10);
-    D_8019C488(argument->value);
+    save_menu_draw_pak_menu(argument->value);
 }
+
+static BootSceneRecord D_8018FD50 = {
+    boot_menu_load_overlay_079730, boot_menu_update_scene_requests,
+    (BootSceneDraw)boot_menu_dispatch_frame, func_0005192c, 0x2
+};
+
+static BootSceneRecord D_8018FD64 = {
+    army_org_load_menu_overlay, boot_menu_update_scene_requests,
+    (BootSceneDraw)boot_menu_dispatch_frame, 0, 0x2
+};
+
+static BootSceneRecord D_8018FD78 = {
+    army_org_load_menu_overlay, boot_menu_update_scene_requests,
+    (BootSceneDraw)boot_menu_dispatch_frame, 0, 0x40002
+};
+
+static BootSceneRecord D_8018FD8C = {
+    boot_menu_load_name_and_date_entry, boot_menu_update_scene_requests,
+    (BootSceneDraw)boot_menu_dispatch_frame, 0, 0x2
+};
+
+static BootSceneRecord D_8018FDA0 = {
+    boot_menu_load_pak_overlay, boot_menu_check_state_9_request,
+    (BootSceneDraw)func_00051a34, 0, 0x2
+};
+static u32 sMenuPadding[3] = { 0 };

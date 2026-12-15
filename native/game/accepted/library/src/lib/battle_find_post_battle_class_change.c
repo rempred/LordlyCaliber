@@ -1,13 +1,9 @@
+#include "game/battle_record_flag.h"
+#include "game/battle_roster_types.h"
 #include "game/battle_scene_steps.h"
+#include "game/character_equipment_preview.h"
 #include "game/class_field_lookups.h"
-s32 D_801C8E30(u8 *u);
-typedef struct {
-    u16 id;
-    u8 equipped;
-    u8 count;
-} StockEntry;
-extern StockEntry g_equipment_inventory[];
-int D_8016B6FC(int);
+
 typedef struct {
     u8 from;
     u8 to;
@@ -21,46 +17,61 @@ typedef struct {
     u8 alignLo;
     u8 alignHi;
 } ClassReq213;
+
 extern ClassReq213 D_801E5B98[16];
-int battle_find_post_battle_class_change(u8 *u) {
+
+int battle_find_post_battle_class_change(u8 *u)
+{
+    BattleRosterRecord *actor = (BattleRosterRecord *)u;
     u32 i;
-    if (D_801C8E30(u)) {
+
+    if (battle_actor_is_absent_or_has_flag_0(actor)) {
         return 0;
     }
     for (i = 0; i < 16; i++) {
         u16 items[4];
-        u16 j;
-        if (D_801E5B98[i].from != (*(s32 *)((u8 *)(u) + (0x4C)))) {
+        u16 slot;
+
+        if (D_801E5B98[i].from != actor->secondary_class_id.word) {
             continue;
         }
-        if (D_801E5B98[i].element != 8 && D_801E5B98[i].element != u[0x33]) {
+        if (D_801E5B98[i].element != 8 && D_801E5B98[i].element != actor->element) {
             continue;
         }
-        if (D_801E5B98[i].str > (*(u16 *)((u8 *)(u) + (0x24))) || D_801E5B98[i].vit > (*(u16 *)((u8 *)(u) + (0x26))) || D_801E5B98[i].intl > (*(u16 *)((u8 *)(u) + (0x28))) ||
-            D_801E5B98[i].men > (*(u16 *)((u8 *)(u) + (0x2A))) || D_801E5B98[i].agi > (*(u16 *)((u8 *)(u) + (0x2C))) || D_801E5B98[i].dex > (*(u16 *)((u8 *)(u) + (0x2E))) ||
-            D_801E5B98[i].alignLo > u[0x34] || D_801E5B98[i].alignHi < u[0x34]) {
+        if (D_801E5B98[i].str > actor->strength || D_801E5B98[i].vit > actor->vitality ||
+            D_801E5B98[i].intl > actor->intelligence || D_801E5B98[i].men > actor->mentality ||
+            D_801E5B98[i].agi > actor->agility || D_801E5B98[i].dex > actor->dexterity ||
+            D_801E5B98[i].alignLo > actor->alignment || D_801E5B98[i].alignHi < actor->alignment) {
             continue;
         }
-        items[0] = D_8016DF88(D_801E5B98[i].to, D_801E5B98[i].to);
-        items[1] = D_8016DFDC(D_801E5B98[i].to, D_801E5B98[i].to);
-        items[2] = D_8016E030(D_801E5B98[i].to, D_801E5B98[i].to);
-        items[3] = D_8016E084(D_801E5B98[i].to, D_801E5B98[i].to);
-        for (j = 0; j < 4; j++) {
-            u16 s;
-            if (items[j] == 0) {
+        items[0] = class_get_default_equipment_slot_0(D_801E5B98[i].to, D_801E5B98[i].to);
+        items[1] = class_get_default_equipment_slot_1(D_801E5B98[i].to, D_801E5B98[i].to);
+        items[2] = class_get_default_equipment_slot_2(D_801E5B98[i].to, D_801E5B98[i].to);
+        items[3] = class_get_default_equipment_slot_3(D_801E5B98[i].to, D_801E5B98[i].to);
+        for (slot = 0; slot < 4; slot++) {
+            u16 inventory_index;
+
+            if (items[slot] == 0) {
                 continue;
             }
-            s = D_8016B6FC(items[j]);
-            if (s >= 0x117) {
+            inventory_index = inventory_find_equipment_index(items[slot]);
+            if (inventory_index >= EQUIPMENT_INVENTORY_CHECK_LIMIT) {
                 return 0;
             }
-            if (items[j] == (u16)D_8016DF88(u[0x4F], u[0x4F]) || items[j] == (u16)D_8016DFDC(u[0x4F], u[0x4F]) ||
-                items[j] == (u16)D_8016E030(u[0x4F], u[0x4F]) || items[j] == (u16)D_8016E084(u[0x4F], u[0x4F]) ||
-                items[j] == (*(u16 *)((u8 *)(u) + (0x36))) || items[j] == (*(u16 *)((u8 *)(u) + (0x38))) ||
-                items[j] == (*(u16 *)((u8 *)(u) + (0x3A))) || items[j] == (*(u16 *)((u8 *)(u) + (0x3C)))) {
+            if (items[slot] == (u16)class_get_default_equipment_slot_0(
+                                   actor->secondary_class_id.bytes.low, actor->secondary_class_id.bytes.low) ||
+                items[slot] == (u16)class_get_default_equipment_slot_1(
+                                   actor->secondary_class_id.bytes.low, actor->secondary_class_id.bytes.low) ||
+                items[slot] == (u16)class_get_default_equipment_slot_2(
+                                   actor->secondary_class_id.bytes.low, actor->secondary_class_id.bytes.low) ||
+                items[slot] == (u16)class_get_default_equipment_slot_3(
+                                   actor->secondary_class_id.bytes.low, actor->secondary_class_id.bytes.low) ||
+                items[slot] == actor->equipment_slot_0 || items[slot] == actor->equipment_slot_1 ||
+                items[slot] == actor->equipment_slot_2 || items[slot] == actor->equipment_slot_3) {
                 continue;
             }
-            if (!(g_equipment_inventory[s].count > g_equipment_inventory[s].equipped)) {
+            if (g_equipment_inventory[inventory_index].total_count <=
+                g_equipment_inventory[inventory_index].equipped_count) {
                 return 0;
             }
         }

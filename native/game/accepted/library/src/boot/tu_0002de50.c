@@ -8,13 +8,13 @@ extern u32 D_800ABD70;
 static u32 D_800C47E0;
 extern u8 resource_archive_rom_base[];
 
-extern void func_0001A380(u32 rom_address, u8 *destination, u32 bytes);
-extern void *func_80070F30(u32 bytes);
-extern void *func_80071288(u32 bytes);
-extern void *func_8009DBB8(void *, u32);
-extern u32 func_8007A7E0(const u8 *src);
-extern u32 func_8007A110(u8 *dst, const u8 *src);
-extern void *func_800712C4(void *);
+extern void func_0001a380(u32 rom_address, u8 *destination, u32 bytes);
+extern void *resource_alloc(u32 bytes);
+extern void *resource_alloc_mode1_wrapper(u32 bytes);
+extern void *resource_dma_read(void *, u32);
+extern u32 func_0000ABE0(const u8 *src);
+extern u32 boot_lzss_decompress(u8 *dst, const u8 *src);
+extern void *resource_free(void *);
 
 void func_0002de50(u32 rom_address, u8 *destination, u32 bytes)
 {
@@ -26,7 +26,7 @@ void func_0002de50(u32 rom_address, u8 *destination, u32 bytes)
     if (bytes < 16) {
         /* Keep the copy cursor local to this branch so the direct path retains its incoming destination. */
         cursor = destination;
-        func_0001A380(rom_address, source, (bytes + 1) & ~1U);
+        func_0001a380(rom_address, source, (bytes + 1) & ~1U);
         bytes--;
         if (bytes != ~0U) {
             do {
@@ -35,12 +35,12 @@ void func_0002de50(u32 rom_address, u8 *destination, u32 bytes)
             } while (bytes != ~0U);
         }
     } else {
-        func_0001A380(rom_address, destination, (bytes + 1) & ~1U);
+        func_0001a380(rom_address, destination, (bytes + 1) & ~1U);
     }
 }
 
 /* Required independently callable empty entry at physical owner offset 0x9C. */
-static void func_0002DEEC(void)
+void func_0002DEEC(void)
 {
 }
 
@@ -59,7 +59,7 @@ static inline u32 resource_header_word(u32 key)
     key_mask = 0x0FFFFFFF;
     source = DMA_ALIGNED(dma_scratch);
     destination = (u8 *)&D_800C47E0;
-    func_0001A380((u32)(resource_archive_rom_base + (key & key_mask)), source, 4);
+    func_0001a380((u32)(resource_archive_rom_base + (key & key_mask)), source, 4);
     remaining = 3;
     do {
         *destination++ = *source++;
@@ -100,7 +100,7 @@ void *resource_dma_read(void *buffer, u32 key)
         key_mask = 0x0FFFFFFF;
         source = DMA_ALIGNED(dma_scratch);
         work.cursor = (u8 *)&D_800C47E0;
-        func_0001A380((u32)(resource_archive_rom_base + (key & key_mask)), source, 4);
+        func_0001a380((u32)(resource_archive_rom_base + (key & key_mask)), source, 4);
         remaining = 3;
         do {
             *work.cursor++ = *source++;
@@ -112,13 +112,13 @@ void *resource_dma_read(void *buffer, u32 key)
         D_800ABD70 = work.length;
     }
 
-    if (buffer == 0) buffer = func_80070F30(work.length);
+    if (buffer == 0) buffer = resource_alloc(work.length);
     source = DMA_ALIGNED(dma_scratch);
     transfer_length = (work.length + 1) & ~1U;
     rom_address = (u32)(resource_archive_rom_base + 4 + key);
     work.cursor = buffer;
     if (transfer_length < 16) {
-        func_0001A380(rom_address, source,
+        func_0001a380(rom_address, source,
                      (transfer_length + 1) & ~1U);
         payload_remaining = transfer_length - 1;
         if (transfer_length != 0) {
@@ -128,14 +128,14 @@ void *resource_dma_read(void *buffer, u32 key)
             } while (payload_remaining != -1);
         }
     } else {
-        func_0001A380(rom_address, buffer,
+        func_0001a380(rom_address, buffer,
                      (transfer_length + 1) & ~1U);
     }
     return buffer;
 }
 
 /* Independently callable four-word body at owner offset 0x170. */
-static u32 func_0002E128(u32 key)
+u32 func_0002E128(u32 key)
 {
     return (u32)(resource_archive_rom_base + 4 + key);
 }
@@ -144,11 +144,11 @@ void *resource_load_decompressed(u32 key)
 {
     void *compressed;
     void *decoded;
-    compressed = func_80071C04(resource_header_word(key));
-    func_8009DBB8(compressed, key);
-    decoded = func_80070F30(func_8007A7E0(compressed));
-    func_8007A110(decoded, compressed);
-    func_800712C4(compressed);
+    compressed = resource_alloc_tree_scan(resource_header_word(key));
+    resource_dma_read(compressed, key);
+    decoded = resource_alloc(func_0000ABE0(compressed));
+    boot_lzss_decompress(decoded, compressed);
+    resource_free(compressed);
     return decoded;
 }
 
@@ -156,11 +156,11 @@ void *func_0002e240(u32 key)
 {
     void *compressed;
     void *decoded;
-    compressed = func_80071C04(resource_header_word(key));
-    func_8009DBB8(compressed, key);
-    decoded = func_80071288(func_8007A7E0(compressed));
-    func_8007A110(decoded, compressed);
-    func_800712C4(compressed);
+    compressed = resource_alloc_tree_scan(resource_header_word(key));
+    resource_dma_read(compressed, key);
+    decoded = resource_alloc_mode1_wrapper(func_0000ABE0(compressed));
+    boot_lzss_decompress(decoded, compressed);
+    resource_free(compressed);
     return decoded;
 }
 
@@ -168,10 +168,10 @@ void *func_0002e348(u32 key)
 {
     void *compressed;
     void *decoded;
-    compressed = func_80071C04(resource_header_word(key));
-    func_8009DBB8(compressed, key);
-    decoded = func_80071C04(func_8007A7E0(compressed));
-    func_8007A110(decoded, compressed);
-    func_800712C4(compressed);
+    compressed = resource_alloc_tree_scan(resource_header_word(key));
+    resource_dma_read(compressed, key);
+    decoded = resource_alloc_tree_scan(func_0000ABE0(compressed));
+    boot_lzss_decompress(decoded, compressed);
+    resource_free(compressed);
     return decoded;
 }

@@ -11,5 +11,4 @@ typedef struct {
 
 void func_00247B40(Loader244Frame *frame);
 void func_0024804C(Loader244Frame *frame);
-void D_801D40EC(Loader244Frame *frame);
 #endif

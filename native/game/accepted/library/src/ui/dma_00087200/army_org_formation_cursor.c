@@ -16,7 +16,7 @@
 #include "game/character_record.h"
 
 extern u8 D_80190F81;
-extern s16 D_801EF7C0[][2];
+extern const s16 D_801EF7C0[][2];
 
 u8 func_000c1578(u16 squad, u16 slot);
 u8 army_org_validate_member_move(void);
@@ -351,7 +351,7 @@ void army_org_move_paired_formation_cursor(s32 squad)
     slot = ACTIVE_SLOT;
     if (slot < 9) {
         /* Both grids reuse the cell offsets with different screen origins. */
-        s16 *offset = D_801EF7C0[slot];
+        const s16 *offset = D_801EF7C0[slot];
         if (squad == 30) {
             x = offset[0] + 116;
             y = offset[1] + 92;
@@ -404,7 +404,7 @@ static void func_000c890c(s32 squad)
 {
     float anchor_x, anchor_y;
     s32 x, y;
-    s16 *offset = D_801EF7C0[ACTIVE_SLOT];
+    const s16 *offset = D_801EF7C0[ACTIVE_SLOT];
 
     /* Draft 30 has a fixed origin. Other formations use a projected list anchor. */
     if (squad == 30) {

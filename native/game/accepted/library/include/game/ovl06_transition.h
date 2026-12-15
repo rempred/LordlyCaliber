@@ -23,8 +23,8 @@ typedef struct {
     s16 end;
 } EffectTransition;
 
-void func_801B0C50(SpriteTransition *transition);
-void func_801B0ECC(EffectTransition *transition);
-void func_801B129C(EffectTransition *transition);
+void func_000FDC9C(SpriteTransition *transition);
+void func_000FDF18(EffectTransition *transition);
+void func_000FE2E8(EffectTransition *transition);
 
 #endif

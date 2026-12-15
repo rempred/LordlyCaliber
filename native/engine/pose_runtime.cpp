@@ -6,8 +6,13 @@ int PoseRuntimeImage::battleTransferMode(const Rom &rom) {
     const auto table = rom.bytes().mid(battleDispatchOffset, battleDispatchSize);
     if (code == acceptedRomBytes(battleTransferOffset, battleTransferSize) &&
         table == acceptedRomBytes(battleDispatchOffset, battleDispatchSize)) return 0;
-    if (sha256(code) == "b593fa104f89d637058a3f62698a05c4c78b2aef559a1a25628e4937ee74dc65" &&
-        sha256(table) == "37f06fc7a194575ab17234e7e76385d5115552dba86c2d6b261282bdbb0cb524") return 1;
+    // Each compiled wide transfer owns the matching 22-entry dispatch table.
+    // Keep the earlier pair readable when reopening existing exports.
+    const auto codeHash = sha256(code), tableHash = sha256(table);
+    if (codeHash == "7e09112b551a8619a8d41248ffe2fe7cae538cc63b8528ba321dee185670eea1" &&
+        tableHash == "b9dfca58eeeac6d375e692a18ee5d58f7a8607e559616c804319ab4939bbc2c0") return 1;
+    if (codeHash == "b593fa104f89d637058a3f62698a05c4c78b2aef559a1a25628e4937ee74dc65" &&
+        tableHash == "37f06fc7a194575ab17234e7e76385d5115552dba86c2d6b261282bdbb0cb524") return 1;
     return -1;
 }
 int PoseRuntimeImage::count(const Rom &rom) {

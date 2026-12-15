@@ -18,10 +18,10 @@ extern int __osContinitialized;
 extern unsigned char __osContLastCmd, __osMaxControllers;
 extern MessageQueue __osEepromTimerQ;
 extern void *__osEepromTimerMsg;
-extern Ticks osGetTime(void);
-extern int osSetTimer(Timer *, Ticks, Ticks, void *, void *);
-extern int __osSiRawStartDma(int, void *);
-extern void __osSiCreateAccessQueue(void);
+extern Ticks func_00025090(void);
+extern int func_00025140(Timer *, Ticks, Ticks, void *, void *);
+extern int osi_raw_start_dma(int, void *);
+extern void func_00024b70(void);
 void func_00020a0c(unsigned char *, ControllerStatus *);
 void func_00020ac0(unsigned char);
 
@@ -35,22 +35,22 @@ int func_00020870(MessageQueue *queue, unsigned char *bits, ControllerStatus *st
     if (__osContinitialized)
         return 0;
     __osContinitialized = 1;
-    now = osGetTime();
+    now = func_00025090();
     if (now < 23437500ULL) {
-        osCreateMesgQueue(&timerQueue, &message, 1);
-        osSetTimer(&timer, 23437500ULL - now, 0, &timerQueue, &message);
+        func_00023970(&timerQueue, &message, 1);
+        func_00025140(&timer, 23437500ULL - now, 0, &timerQueue, &message);
         osRecvMesg(&timerQueue, &message, 1);
     }
     __osMaxControllers = 4;
     func_00020ac0(0);
-    __osSiRawStartDma(1, &__osContPifRam);
+    osi_raw_start_dma(1, &__osContPifRam);
     osRecvMesg(queue, &message, 1);
-    result = __osSiRawStartDma(0, &__osContPifRam);
+    result = osi_raw_start_dma(0, &__osContPifRam);
     osRecvMesg(queue, &message, 1);
     func_00020a0c(bits, status);
     __osContLastCmd = 0;
-    __osSiCreateAccessQueue();
-    osCreateMesgQueue(&__osEepromTimerQ, &__osEepromTimerMsg, 1);
+    func_00024b70();
+    func_00023970(&__osEepromTimerQ, &__osEepromTimerMsg, 1);
     return result;
 }
 

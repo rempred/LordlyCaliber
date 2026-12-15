@@ -131,7 +131,7 @@ for(const length of [2010,2037,2046]){
  m.load(stream+16,original);m.w32(stream+0x814,length);
  m.w8(0x801e5c70+0x1f,10);m.w8(0x801e5c70+0x20,4);
  trap('battle_roster_find_actor_index',c=>c.set('v0',9));
- trap('func_001CD01C',c=>{
+ trap('battle_copy_bytes_backward',c=>{
   const start=c.phys(c.get('a1'));
   c.ram.copyWithin(c.phys(c.get('a0')),start,start+c.get('a2'));
  });
@@ -154,7 +154,7 @@ for(const length of [2010,2037,2046]){
 for(const shifted of [false,true]){
  const {m,owner,trap}=scene(shifted),freed=[];
  for(const service of ['battle_get_clash_flag_08','battle_get_session_flags','battle_art_free_scene_tables',
-   'func_0025FC48','func_001FF108','func_80093380','func_00205228','func_00204F2C','func_002057DC','battle_effect_free_pool'])
+   'func_0025FC48','func_001FF108','bzero','func_00205228','func_00204F2C','func_002057DC','battle_effect_free_pool'])
   trap(service);
  m.trap(0x800712c4,c=>freed.push(c.get('a0')));
  m.call(0x801b00b0);

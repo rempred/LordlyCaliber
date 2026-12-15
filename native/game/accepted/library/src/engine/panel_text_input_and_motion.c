@@ -18,6 +18,8 @@
  */
 
 #include "common/bcopy.h"
+#include "game/panel_prompts.h"
+#include "game/panel_display_values.h"
 #include "common/types.h"
 #include "game/army_org.h"
 #include "game/army_org_list_cursor.h"
@@ -92,32 +94,28 @@ static TextBanks D_80190E4C = {{
     0x01DE97DC,
 }};
 
-extern const char D_8018FDC4[];
-extern const char D_8018FDE4[];
 extern const char D_80193A78[];
 extern s32 D_801939DC[];
 extern u8 g_high_res_mode;
-extern u8 D_8018FE20[];
 extern u16 D_800E79E0;
 
-void D_80221354(void);
+void func_001BA464(void);
 void func_00052284(Panel *panel);
 void func_00055014(Panel *panel);
 void *resource_load_decompressed(u32 key);
 void *resource_free(void *pointer);
 u8 class_get_front_row_attack_id(int primary_class_id, int secondary_class_id);
-u8 D_8016DEC4(int primary_class_id, int secondary_class_id);
-int D_8016E230(int primary_class_id, int secondary_class_id, int mode);
-u8 D_8016E470(int action, int item0, int item1, int item2, u16 item3);
-u8 D_8016E50C(u8 *action, int primary_class_id, int secondary_class_id,
+u8 class_get_leadership(int primary_class_id, int secondary_class_id);
+int class_get_row_attack_id(int primary_class_id, int secondary_class_id, int mode);
+u8 attack_get_effective_element(int action, int item0, int item1, int item2, u16 item3);
+u8 attack_resolve_effective_category(u8 *action, int primary_class_id, int secondary_class_id,
                       int action_id, u8 element, u16 item0, u16 item1, u16 item2, u16 item3);
-u8 func_8016F500(s32 item);
-s8 *func_8016F5B0(s32 item);
-u8 func_8016F5C8(s32 item);
-u8 *func_8009C550(u8 *destination, const u8 *source);
-s32 func_80093460(const s8 *text);
+u8 item_get_category(s32 item);
+s8 *equipment_get_name(s32 item);
+u8 equipment_get_category(s32 item);
+u8 *strcpy_0002c950(u8 *destination, const u8 *source);
+s32 strlen(const s8 *text);
 void *resource_alloc(u32 bytes);
-void func_80093380(void *destination, u32 bytes);
 int sprintf(char *destination, const char *format, ...);
 void func_0004ef18(void);
 void func_00051a50(void *, u16, u16, s32, s32, s32, s32);
@@ -176,12 +174,12 @@ static inline Panel *func_00055308(void) {
 }
 
 /*
- * Run the optional D_80221354 call before checking list availability
+ * Run the optional func_001BA464 call before checking list availability
  * or inhibition. Return the selected panel's input result.
  */
 int panel_list_update_input(void) {
     if (D_801936E0 && (D_80196AEC & 0x80)) {
-        D_80221354();
+        func_001BA464();
     }
     return func_00055454(func_00055308());
 }
@@ -608,7 +606,7 @@ s32 panel_expand_text_substitutions(u8 *source, u8 *destination, const u8 *suppl
             case 0x3031: {
                 D_801939E8 = 0;
                 action_id = class_get_front_row_attack_id(record->primary_class_id, record->secondary_class_id);
-                D_8016E50C(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
+                attack_resolve_effective_category(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
                             record->element, record->equipment_slot_0, record->equipment_slot_1,
                             record->equipment_slot_2, record->equipment_slot_3);
                 output = func_000559f8(output, 0x01DE67C2, action);
@@ -616,8 +614,8 @@ s32 panel_expand_text_substitutions(u8 *source, u8 *destination, const u8 *suppl
             }
             case 0x3032: {
                 D_801939E8 = 1;
-                action_id = D_8016E230(record->primary_class_id, record->secondary_class_id, 1);
-                D_8016E50C(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
+                action_id = class_get_row_attack_id(record->primary_class_id, record->secondary_class_id, 1);
+                attack_resolve_effective_category(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
                             record->element, record->equipment_slot_0, record->equipment_slot_1,
                             record->equipment_slot_2, record->equipment_slot_3);
                 output = func_000559f8(output, 0x01DE67C2, action);
@@ -625,8 +623,8 @@ s32 panel_expand_text_substitutions(u8 *source, u8 *destination, const u8 *suppl
             }
             case 0x3033: {
                 D_801939E8 = 2;
-                action_id = D_8016E230(record->primary_class_id, record->secondary_class_id, 2);
-                D_8016E50C(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
+                action_id = class_get_row_attack_id(record->primary_class_id, record->secondary_class_id, 2);
+                attack_resolve_effective_category(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
                             record->element, record->equipment_slot_0, record->equipment_slot_1,
                             record->equipment_slot_2, record->equipment_slot_3);
                 output = func_000559f8(output, 0x01DE67C2, action);
@@ -640,7 +638,7 @@ s32 panel_expand_text_substitutions(u8 *source, u8 *destination, const u8 *suppl
                 break;
             /* 06 tests player record 1 regardless of the selected pool. */
             case 0x3036:
-                if (D_8016DEC4(g_player_character_records[1].record.primary_class_id,
+                if (class_get_leadership(g_player_character_records[1].record.primary_class_id,
                                g_player_character_records[1].record.secondary_class_id) == 2) {
                     output = func_000559f8(output, 0x01DE5EDC, 86);
                     break;
@@ -676,9 +674,9 @@ s32 panel_expand_text_substitutions(u8 *source, u8 *destination, const u8 *suppl
             case 0x3130: {
                 s32 slot;
                 u16 *item;
-                EquipmentSelector *fallback;
+                const EquipmentSelector *fallback;
 
-                action_id = D_8016E230(record->primary_class_id, record->secondary_class_id, D_801939E8);
+                action_id = class_get_row_attack_id(record->primary_class_id, record->secondary_class_id, D_801939E8);
                 /*
                  * Fill empty slots in a local copy with class defaults.
                  * The character's equipped items remain unchanged.
@@ -702,14 +700,14 @@ next_equipment_slot:
                 if (slot < 4) {
                     goto next_equipment_slot;
                 }
-                D_8016E50C(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
+                attack_resolve_effective_category(&action, record->primary_class_id, record->secondary_class_id, (u8)action_id,
                            record->element, equipment[0], equipment[1], equipment[2], equipment[3]);
                 /*
                  * Apply the second lookup to the resolved action and
                  * the same four slots. Its bank 2 range starts at 24.
                  */
                 output = func_000559f8(output, 0x01DE5EDC,
-                                     D_8016E470(action, equipment[0], equipment[1], equipment[2], equipment[3]) + 24);
+                                     attack_get_effective_element(action, equipment[0], equipment[1], equipment[2], equipment[3]) + 24);
                 break;
             }
             /* 11 to 14 select entries 0 to 3 of bank 6. */
@@ -731,8 +729,8 @@ next_equipment_slot:
              */
             case 0x3135:
                 text = g_player_character_records[D_801939D4].record.name;
-                func_8009C550(output, text);
-                output += func_80093460((const s8 *)text);
+                strcpy_0002c950(output, text);
+                output += strlen((const s8 *)text);
                 break;
             /* 16 selects a bank 2 entry using workspace byte +0x9D. */
             case 0x3136:
@@ -743,8 +741,8 @@ next_equipment_slot:
                 text = g_player_character_records[1].record.name;
                 goto append_text;
             case 0x3138:
-                func_8009C550(output, supplied_text);
-                output += func_80093460((const s8 *)supplied_text);
+                strcpy_0002c950(output, supplied_text);
+                output += strlen((const s8 *)supplied_text);
                 break;
             case 0x3139: {
                 /* 19 reads a class ID from workspace halfword +0x5E8. */
@@ -761,23 +759,23 @@ next_equipment_slot:
              * 22 and 25 use that same halfword to form bank 4 indices.
              */
             case 0x3231:
-                text = (const u8 *)func_8016F4E0(D_801939DE);
+                text = (const u8 *)item_get_name(D_801939DE);
                 goto append_text;
             case 0x3232:
-                output = func_000559f8(output, 0x01DE39DA, func_8016F500(D_801939DE) + 103);
+                output = func_000559f8(output, 0x01DE39DA, item_get_category(D_801939DE) + 103);
                 break;
             /* 23 and 26 use the same word index in banks 3 and 0. */
             case 0x3233:
                 output = func_000559f8(output, 0x01DE31CA, D_801939DC[0]);
                 break;
             case 0x3234:
-                text = (const u8 *)func_8016F5B0(D_801939DE);
+                text = (const u8 *)equipment_get_name(D_801939DE);
 append_text:
-                func_8009C550(output, text);
-                output += func_80093460((const s8 *)text);
+                strcpy_0002c950(output, text);
+                output += strlen((const s8 *)text);
                 break;
             case 0x3235:
-                output = func_000559f8(output, 0x01DE39DA, func_8016F5C8(D_801939DE) + 76);
+                output = func_000559f8(output, 0x01DE39DA, equipment_get_category(D_801939DE) + 76);
                 break;
             case 0x3236:
                 output = func_000559f8(output, 0x01DE0090, D_801939DC[0]);
@@ -857,8 +855,8 @@ static void func_000564d0(u8 *destination, s32 bank, s32 entry, s32 option)
     /* An inserted bank entry can itself contain substitutions. */
     do {
         replacements = panel_expand_text_substitutions(cursor, expanded, (u8 *)option);
-        /* This project's memcpy takes the source first. Copy scratch back. */
-        memcpy(expanded, cursor, 0x500);
+        /* This project's bcopy takes the source first. Copy scratch back. */
+        bcopy(expanded, cursor, 0x500);
     } while (replacements);
     resource_free(scratch);
     output = destination;
@@ -928,7 +926,7 @@ void panel_init_text_content(Panel *panel, u32 key)
     kind = key >> 16;
     entry = key & 0xfff;
     panel->content = resource_alloc(sizeof(PanelContent));
-    func_80093380(buffer, sizeof(buffer));
+    bzero(buffer, sizeof(buffer));
     content = panel->content;
     content->key = key;
     content->field5F0 = 0;
@@ -992,7 +990,7 @@ void panel_init_text_content(Panel *panel, u32 key)
     }
 
     /* Copy the full padded buffer into the first field of PanelContent. */
-    memcpy(buffer, content, sizeof(buffer));
+    bcopy(buffer, content, sizeof(buffer));
     cursor = content->text;
     rows = 1;
     consumed = 0;
@@ -1148,9 +1146,9 @@ void panel_list_draw(void)
         SCISSOR(0xA00780);
     }
     panel = g_panel_list->link04;
-    COMBAT_DRAW_PAIR(0xDA380007, (u32)g_panel_list + 0x80000008u);
-    COMBAT_DRAW_PAIR(0xDA380005, (u32)g_panel_list + 0x80000048u);
-    COMBAT_DRAW_PAIR(0xDA380003, (u32)g_panel_list + 0x80000088u);
+    COMBAT_DRAW_PAIR(0xDA380007, (u32)g_panel_list + (PANEL_KSEG0_BASE + 0x08));
+    COMBAT_DRAW_PAIR(0xDA380005, (u32)g_panel_list + (PANEL_KSEG0_BASE + 0x48));
+    COMBAT_DRAW_PAIR(0xDA380003, (u32)g_panel_list + (PANEL_KSEG0_BASE + 0x88));
     for (; panel; panel = panel->link04) {
         if (!(panel->flags & 0x80)) {
             continue;
@@ -1176,7 +1174,7 @@ void panel_list_draw(void)
         SYNC();
         if (!(panel->flags & 2)) {
             load_panel_palette(SHEET->palette);
-            COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
+            COMBAT_DRAW_PAIR(0xD7000002, PANEL_TEXTURE_SCALE);
             func_00051a50(SHEET->image, 64, 64, 0, 0, 6, 6);
             bcopy(panel->vertices, (CombatDrawVertex *)g_active_frame_buffers->slot4 + D_800E79E0, 64);
             COMBAT_DRAW_PAIR(0x01004008, (u32)((CombatDrawVertex *)g_active_frame_buffers->slot4 + D_800E79E0));
@@ -1276,7 +1274,7 @@ void panel_draw_horizontal_strip(s32 x, s32 y, s32 x1) {
     load_panel_palette(SHEET->palette + 0x1A0);
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     g_display_list_cursor->first = 0xD7000002;
-    g_display_list_cursor->second = 0x80008000;
+    g_display_list_cursor->second = PANEL_TEXTURE_SCALE;
     g_display_list_cursor++;
     func_00051a50(SHEET->image + 0x1460, 16, 8, 0, 0, 0, 0);
     TITLE_RECT(x, y, x1, y + 8, 0, shift, step);
@@ -1294,7 +1292,7 @@ void panel_draw_selection_cursor(s32 x, s32 y) {
     load_panel_palette(SHEET->palette + 0x80);
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     g_display_list_cursor->first = 0xD7000002;
-    g_display_list_cursor->second = 0x80008000;
+    g_display_list_cursor->second = PANEL_TEXTURE_SCALE;
     g_display_list_cursor++;
     func_00051a50(SHEET->image + 0xAC0, 16, 12, 1, 0, 4, 0);
     TITLE_RECT(x + 3, y, x + 19, y + 12, 16, shift, step);
@@ -1326,7 +1324,7 @@ void panel_draw_discrete_slider(s32 left, s32 y, s32 right, s32 selected, s32 co
     load_panel_palette(SHEET->palette + 0x1E0);
     COMBAT_DRAW_PAIR(0xE3001001,0x8000);
     g_display_list_cursor->first = 0xD7000002;
-    g_display_list_cursor->second = 0x80008000;
+    g_display_list_cursor->second = PANEL_TEXTURE_SCALE;
     g_display_list_cursor++;
     func_00051a50(SHEET->image + 0x14A0, 16, 12, 2, 0, 4, 0);
     RECT(left, y + 4, right - 1, y + 9, 12 * 32);

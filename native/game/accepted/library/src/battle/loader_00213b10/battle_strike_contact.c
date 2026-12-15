@@ -103,16 +103,14 @@ static const char D_801E6F00[8] = "NULL\n";
 
 float func_001FF7EC(short x, short z);
 s32 battle_get_session_class_selector(void);
-void *battle_roster_lookup_actor(u32 index);
+void *battle_roster_lookup_actor(unsigned int actor_index);
 void battle_command_seek_time(u32 time);
 u32 battle_command_next_offset(u32 offset);
 void battle_actor_write_back_record(void *actor);
-u8 **D_801C8FE8(s32 i);
-s32 D_801C8E30(u8 **u);
-void D_8020B1E0(u8 mode, s16 *in, u16 *out);
-u8 D_801BC76C(void);
-u8 D_801BC838(void);
-u8 D_801BC914(void);
+void func_0025FD90(s16 frame, s16 *record, s16 *output);
+u8 func_001FFBFC(void);
+u8 func_001FFCC8(void);
+u8 func_001FFDA4(void);
 void battle_roster_write_back_members(void);
 void story_event_reload_programs(void);
 s32 func_0004813C(s32);
@@ -121,17 +119,9 @@ void battle_command_insert_actor_only(s32, s32, void *);
 void battle_command_insert_1_payload_word(s32, s32, void *, s32);
 void battle_command_insert_2_payload_words(s32, s32, void *, s32, s32);
 void battle_command_insert_3_payload_words(s32, s32, void *, s32, s32, s32);
-void D_801D9F60(s32 a, s32 b, void *c, s32 d);
-void D_801D9F30(s32 a, s32 b, void *c);
-s32 D_801C8E9C(void *u);
-void D_801D9FF0(s32 a, s32 b, void *c, s32 d, s32 e, s32 f, s32 g);
-void D_801D9F8C(s32 a, s32 b, void *c, s32 d, s32 e);
-void D_801D9FBC(s32 a, s32 b, void *c, s32 d, s32 e, s32 f);
-s32 D_801C8E64(u8 *u);
-s32 D_801C8E80(u8 *u);
-s32 D_801C8C74(void *u);
-s32 D_801CA29C(void *u);
-s32 D_801C9FB4(s32 a, s32 b);
+void battle_command_insert_4_payload_words(s32 a, s32 b, void *c, s32 d, s32 e, s32 f, s32 g);
+s32 battle_roster_find_actor_index(void *u);
+s32 battle_count_soldiers_from_hp(s32 a, s32 b);
 
 static void func_00223514(u8 *m, s32 a, s32 pos, s32 c);
 void battle_actor_schedule_healing_contact(u8 *o, s32 a, s32 b, s32 c, u8 d);
@@ -298,7 +288,7 @@ void battle_consume_strike_contact(s16 actor_index, s32 argument)
     if (actor == 0) {
         int stopped = 0;
         int resume = 1;
-        func_80093540(D_801E6F00);
+        func_00023940(D_801E6F00);
         while (stopped != resume) {
         }
     }
@@ -400,8 +390,8 @@ void battle_command_clear_pending_source_effect(s16 id) {
         return;
     }
     for (i = 0; i < 20; i++) {
-        u = D_801C8FE8(i);
-        if (D_801C8E30(u) != 0) {
+        u = battle_roster_lookup_actor(i);
+        if (battle_actor_is_absent_or_has_flag_0(u) != 0) {
             continue;
         }
         for (j = 0; j < 3; j++) {
@@ -414,13 +404,13 @@ void battle_command_clear_pending_source_effect(s16 id) {
                 in[5] = o[0x3B];
                 in[6] = o[0x3C];
                 in[7] = o[0x3D];
-                D_8020B1E0(o[0x36], in, out);
+                func_0025FD90(o[0x36], in, (s16 *)out);
                 o[0x3B] = out[0];
                 o[0x3C] = out[1];
                 o[0x3D] = out[2];
-                o[0x38] = D_801BC76C();
-                o[0x39] = D_801BC838();
-                o[0x3A] = D_801BC914();
+                o[0x38] = func_001FFBFC();
+                o[0x39] = func_001FFCC8();
+                o[0x3A] = func_001FFDA4();
                 o[0x36] = 0;
                 o[0x37] = 10;
             }
@@ -585,29 +575,29 @@ static s32 func_00222E50(u8 *actor, s32 time, u8 kind)
 
 /*
  * Kind 11 sends 0x0C at pos with amount 0xFFFF and parameter c. Playback skips HP loss for
- * this sentinel. When D_801C8E9C is clear, include offset a in the first delay, set mask 2
+ * this sentinel. When battle_actor_has_flag_1 is clear, include offset a in the first delay, set mask 2
  * and test the followup. No scheduled_time is stored here.
  */
 static void func_00223514(u8 *m, s32 a, s32 pos, s32 c) {
     u32 f;
-    if (D_801C8E9C(m) == 0) {
-        D_801D9FF0(0xC, pos, m, 0xFF, 0xFF, 0xFF, c & 0xFF);
+    if (battle_actor_has_flag_1(m) == 0) {
+        battle_command_insert_4_payload_words(0xC, pos, m, 0xFF, 0xFF, 0xFF, c & 0xFF);
         pos += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x11, 0) + a;
-        D_801D9F60(0xD, pos, m, 0xFF);
+        battle_command_insert_1_payload_word(0xD, pos, m, 0xFF);
         pos += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x12, 0);
-        D_801D9F60(0x23, pos, m, 0xFF);
+        battle_command_insert_1_payload_word(0x23, pos, m, 0xFF);
         pos += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x26, 0);
         pos += 0x16;
         ((BattleRosterRecord *)m)->battle_flags |= 2;
-        D_801D9F30(0x2C, pos, m);
+        battle_command_insert_actor_only(0x2C, pos, m);
         f = read_strike_flags();
         if (f != 0 && allows_followup(m, f)) {
-            D_801D9F8C(0x1D, pos, m, 0xFF, 0x24);
+            battle_command_insert_2_payload_words(0x1D, pos, m, 0xFF, 0x24);
             /* The duration is evaluated but discarded on this path. */
             battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x24, 0);
         }
     } else {
-        D_801D9FF0(0xC, pos, m, 0xFF, 0xFF, 0xFF, c & 0xFF);
+        battle_command_insert_4_payload_words(0xC, pos, m, 0xFF, 0xFF, 0xFF, c & 0xFF);
     }
 }
 
@@ -617,9 +607,9 @@ static void func_00223514(u8 *m, s32 a, s32 pos, s32 c) {
  */
 void battle_actor_schedule_healing_contact(u8 *o, s32 a, s32 b, s32 c, u8 d) {
     s32 e;
-    D_801D9FBC(0x18, b, o, 0xFF, c >> 8, c & 0xFF);
+    battle_command_insert_3_payload_words(0x18, b, o, 0xFF, c >> 8, c & 0xFF);
     e = b + a;
-    D_801D9F60(0x19, e, o, 0xFF);
+    battle_command_insert_1_payload_word(0x19, e, o, 0xFF);
     ((BattleRosterRecord *)o)->scheduled_time = func_00222E50(o, e, d);
 }
 
@@ -628,21 +618,21 @@ void battle_actor_schedule_healing_contact(u8 *o, s32 a, s32 b, s32 c, u8 d) {
  * and c.
  */
 static void func_0022390C(Msg21 *m, s32 a, s32 b, s32 c) {
-    D_801D9FBC(0x1A, b, m, 0xFF, b + 100, c);
+    battle_command_insert_3_payload_words(0x1A, b, m, 0xFF, b + 100, c);
     m->w94 = b + a;
     m->flags |= 8;
 }
 
 /* Kind 4 queues 0x25 at b, sets bit 2 on m and ends at b + a. */
 void battle_actor_schedule_flag_2_contact(Msg21 *m, s32 a, s32 b) {
-    D_801D9F60(0x25, b, m, 0xFF);
+    battle_command_insert_1_payload_word(0x25, b, m, 0xFF);
     m->w94 = b + a;
     m->flags |= 4;
 }
 
 /* Kind 7 sets mask 0x10 on m and ends at b + a. Playback of 0x27 recalculates stats. */
 static void func_002239D8(Msg21 *m, s32 a, s32 b) {
-    D_801D9F60(0x27, b, m, 0xFF);
+    battle_command_insert_1_payload_word(0x27, b, m, 0xFF);
     m->w94 = b + a;
     m->flags |= 0x10;
 }
@@ -652,9 +642,9 @@ static void func_002239D8(Msg21 *m, s32 a, s32 b) {
  * selectors 0x19 and 0x1A as the actor's end time.
  */
 static void func_00223A38(u8 *m, s32 a, s32 b, u8 k) {
-    D_801D9F8C(0x11, b, m, 0xFF, k);
+    battle_command_insert_2_payload_words(0x11, b, m, 0xFF, k);
     b += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x19, 0) + a;
-    D_801D9F60(0x12, b, m, 0xFF);
+    battle_command_insert_1_payload_word(0x12, b, m, 0xFF);
     b += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x1A, 0);
     ((BattleRosterRecord *)m)->scheduled_time = b;
 }
@@ -666,20 +656,20 @@ static void func_00223A38(u8 *m, s32 a, s32 b, u8 k) {
  * in scheduled_time.
  */
 static void func_00223B78(u8 *m, s32 pos, s32 hit, u8 extra) {
-    if (D_801C8E9C(m) == 0) {
-        D_801D9F60(hit ? 0xD : 0x12, pos, m, 0xFF);
+    if (battle_actor_has_flag_1(m) == 0) {
+        battle_command_insert_1_payload_word(hit ? 0xD : 0x12, pos, m, 0xFF);
         pos += battle_evaluate_playback_length(*(u8 **)m + 0x44, hit ? 0x12 : 0x1A, 0);
     } else {
-        D_801D9F30(0x2C, pos, m);
+        battle_command_insert_actor_only(0x2C, pos, m);
     }
     if (extra != 0) {
         pos = func_00222E50(m, pos, extra);
-    } else if (D_801C8E9C(m) == 0) {
-        if (D_801C8E64(m) != 0) {
-            D_801D9F8C(0x1D, pos, m, 0xFF, 0x20);
+    } else if (battle_actor_has_flag_1(m) == 0) {
+        if (battle_actor_has_flag_3(m) != 0) {
+            battle_command_insert_2_payload_words(0x1D, pos, m, 0xFF, 0x20);
             pos += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x20, 0);
-        } else if (D_801C8E80(m) != 0) {
-            D_801D9F8C(0x1D, pos, m, 0xFF, 0x22);
+        } else if (battle_actor_has_flag_2(m) != 0) {
+            battle_command_insert_2_payload_words(0x1D, pos, m, 0xFF, 0x22);
             pos += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x22, 0);
         }
     }
@@ -699,18 +689,18 @@ static void func_00223D9C(u8 *m, s32 pos, u8 kind) {
     ((BattleRosterRecord *)m)->battle_flags = (((BattleRosterRecord *)m)->battle_flags & ~0x3EU) | 1;
     f = read_strike_flags();
     if (f != 0 && allows_followup(m, f)) {
-        D_801D9F8C(0x1D, pos, m, 0xFF, 0x24);
+        battle_command_insert_2_payload_words(0x1D, pos, m, 0xFF, 0x24);
         battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x24, 0);
         return;
     }
     n = battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x1D, 0);
     /* Here the extra code alone selects 0x30 and 0x31. */
     if (kind == 7) {
-        D_801D9F60(0x30, pos, m, 0xFF);
-        D_801D9F60(0x31, pos + n, m, 0xFF);
+        battle_command_insert_1_payload_word(0x30, pos, m, 0xFF);
+        battle_command_insert_1_payload_word(0x31, pos + n, m, 0xFF);
     } else {
-        D_801D9F60(0x13, pos, m, 0xFF);
-        D_801D9F60(0x14, pos + n, m, 0xFF);
+        battle_command_insert_1_payload_word(0x13, pos, m, 0xFF);
+        battle_command_insert_1_payload_word(0x14, pos + n, m, 0xFF);
     }
     ((BattleRosterRecord *)m)->scheduled_time = pos + n;
 }
@@ -726,36 +716,42 @@ static void func_00224004(u8 *actor, s32 argument, s32 time, s32 amount, s32 par
     s32 before;
     s32 after;
     s32 bits;
-    if (D_801C8E9C(actor) == 0) {
+    if (battle_actor_has_flag_1(actor) == 0) {
         delay = battle_evaluate_playback_length(*(u8 **)actor + 0x44, g ? 0x11 : 0x19, 0) + argument;
         if (g == 0) {
-            D_801D9FF0(0x10, time, actor, 0xFF, amount >> 8, amount & 0xFF, parameter);
+            battle_command_insert_4_payload_words(0x10, time, actor, 0xFF, amount >> 8, amount & 0xFF, parameter);
         } else {
             /*
              * A nonzero k substitutes 0x32. A nonzero h adds effect 0x5D using the current
              * source.
              */
-            D_801D9FF0(k ? 0x32 : 0xC, time, actor, 0xFF, amount >> 8, amount & 0xFF, parameter);
+            battle_command_insert_4_payload_words(k ? 0x32 : 0xC, time, actor, 0xFF,
+                amount >> 8, amount & 0xFF, parameter);
             if (h) {
-                D_801D9FF0(0x17, time, 0, 0x5D, parameter, g_battle_command_stream->field_821, D_801CA29C(actor));
+                battle_command_insert_4_payload_words(0x17, time, 0, 0x5D, parameter,
+                    g_battle_command_stream->field_821, battle_roster_find_actor_index(actor));
             }
         }
     } else {
         /* This branch ignores the contact offset and uses the same delay for both modes. */
         delay = 6;
-        D_801D9FF0(k ? 0x32 : 0xC, time, actor, 0xFF, amount >> 8, amount & 0xFF, parameter);
+        battle_command_insert_4_payload_words(k ? 0x32 : 0xC, time, actor, 0xFF,
+            amount >> 8, amount & 0xFF, parameter);
         if (h) {
-            D_801D9FF0(0x17, time, 0, 0x5D, parameter, g_battle_command_stream->field_821, D_801CA29C(actor));
+            battle_command_insert_4_payload_words(0x17, time, 0, 0x5D, parameter,
+                g_battle_command_stream->field_821, battle_roster_find_actor_index(actor));
         }
     }
     /*
      * Only strictly smaller amounts leave HP. For grouped actors, test the counts on both
      * sides of the subtraction before scheduling the survivor response.
      */
-    if (D_801C8C74(actor)) {
+    if (battle_actor_secondary_class_is_one(actor)) {
         if (amount < ((BattleRosterRecord *)actor)->hp) {
-            after = D_801C9FB4(((BattleRosterRecord *)actor)->hp - amount, ((BattleRosterRecord *)actor)->max_hp);
-            before = D_801C9FB4(((BattleRosterRecord *)actor)->hp, ((BattleRosterRecord *)actor)->max_hp);
+            after = battle_count_soldiers_from_hp(((BattleRosterRecord *)actor)->hp - amount,
+                ((BattleRosterRecord *)actor)->max_hp);
+            before = battle_count_soldiers_from_hp(((BattleRosterRecord *)actor)->hp,
+                ((BattleRosterRecord *)actor)->max_hp);
             ((BattleRosterRecord *)actor)->hp -= amount;
             if (before != after) {
                 /*
@@ -763,9 +759,9 @@ static void func_00224004(u8 *actor, s32 argument, s32 time, s32 amount, s32 par
                  * gives 0x06.
                  */
                 bits = ((1 << before) - 1) ^ ((1 << after) - 1);
-                D_801D9F60(0x13, time + delay, actor, bits);
+                battle_command_insert_1_payload_word(0x13, time + delay, actor, bits);
                 delay += battle_evaluate_playback_length(*(u8 **)actor + 0x44, 0x1D, 0);
-                D_801D9F60(0x15, time + delay, actor, bits);
+                battle_command_insert_1_payload_word(0x15, time + delay, actor, bits);
             }
             if (after != 0) {
                 func_00223B78(actor, time + delay, g, f);
@@ -847,13 +843,13 @@ static void func_0022434C(u8 *m, s32 a, s32 pos, s32 c, s32 d, s32 e) {
         }
     }
     /* Command 0x39 starts the change and 0x3A completes it 35 units later. */
-    D_801D9F8C(0x39, line, m, e, i);
-    D_801D9F60(0x3A, line + 0x23, m, i);
+    battle_command_insert_2_payload_words(0x39, line, m, e, i);
+    battle_command_insert_1_payload_word(0x3A, line + 0x23, m, i);
     ((BattleRosterRecord *)m)->scheduled_time = line + 0x23;
 }
 
 /*
- * Kind 14 uses amount 0xFFFF with parameter c. If D_801C8E9C is clear, raise pos to the
+ * Kind 14 uses amount 0xFFFF with parameter c. If battle_actor_has_flag_1 is clear, raise pos to the
  * latest marked actor time first. After the sentinel at pos, wait for selectors 0x11 and
  * 0x12 plus a, then queue class e on m. Otherwise emit just the sentinel at the original
  * pos.
@@ -865,7 +861,7 @@ static void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
     BattleRosterRecord *u;
     BattleSceneContext *base;
     s32 line;
-    if (D_801C8E9C(m) == 0) {
+    if (battle_actor_has_flag_1(m) == 0) {
         n = 0;
         ((BattleRosterRecord *)m)->scheduled_time = pos;
         for (i = 0; i < 20; i++) {
@@ -883,9 +879,9 @@ static void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
         if (pos < ((BattleRosterRecord *)m)->scheduled_time) {
             pos = ((BattleRosterRecord *)m)->scheduled_time;
         }
-        D_801D9FF0(0xC, pos, m, 0xFF, 0xFF, 0xFF, c);
+        battle_command_insert_4_payload_words(0xC, pos, m, 0xFF, 0xFF, 0xFF, c);
         line = pos + (battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x11, 0) + a);
-        D_801D9F60(0xD, line, m, 0xFF);
+        battle_command_insert_1_payload_word(0xD, line, m, 0xFF);
         line += battle_evaluate_playback_length(*(u8 **)m + 0x44, 0x12, 0);
         base = g_battle_scene_context;
         for (i = 0; i < 20; i++) {
@@ -899,13 +895,13 @@ static void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
                 break;
             }
         }
-        D_801D9F8C(0x39, line, m, e, i);
-        D_801D9F60(0x3A, line + 0x23, m, i);
+        battle_command_insert_2_payload_words(0x39, line, m, e, i);
+        battle_command_insert_1_payload_word(0x3A, line + 0x23, m, i);
         ((BattleRosterRecord *)m)->scheduled_time = line + 0x23;
         return;
     }
     /* The short path sends only the sentinel, without reserving a slot or updating time. */
-    D_801D9FF0(0xC, pos, m, 0xFF, 0xFF, 0xFF, c);
+    battle_command_insert_4_payload_words(0xC, pos, m, 0xFF, 0xFF, 0xFF, c);
 }
 
 /*
@@ -913,6 +909,6 @@ static void func_002244A8(u8 *m, s32 a, s32 pos, s32 c, s32 e) {
  * time to b + a.
  */
 static void func_0022472C(Msg21 *m, s32 a, s32 b, s32 d, s32 e) {
-    D_801D9FBC(0x36, b, m, d, e >> 8, e & 0xFF);
+    battle_command_insert_3_payload_words(0x36, b, m, d, e >> 8, e & 0xFF);
     m->w94 = b + a;
 }

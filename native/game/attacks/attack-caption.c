@@ -49,7 +49,7 @@ extern void lc_original_caption_setup(const char *, int);
 extern void *lc_original_caption_image(int);
 extern void lc_original_caption_log_draw(void *, int, int);
 extern void battle_show_attack_name_panel(const char *, int);
-extern int func_0002C9E0(const char *, const char *);
+extern int strcmp_0002c9e0(const char *, const char *);
 extern u8 attack_get_effective_element(int, int, int, int, u16);
 extern int battle_get_attack_label_index(u32);
 extern u8 *battle_scene_get_cached_attack_label(u32);
@@ -128,7 +128,7 @@ void lc_caption_draw(CaptionNode *node) {
                                                  : 0;
     for (attack = 1; attack < 255; attack++) {
         const char *name = lc_attack_records[attack].name;
-        if (name && func_0002C9E0(name, row0) == 0)
+        if (name && strcmp_0002c9e0(name, row0) == 0)
             break;
     }
     palette = attack < 255 ? attack_get_effective_element((u8)attack, 0, 0, 0, 0) : 8;

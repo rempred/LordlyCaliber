@@ -43,5 +43,5 @@ s32 shop_recovery_run_dialogue_task(u16 message, Task27 *task);
 Task27 *shop_recovery_create_task(s32 (*callback)(u16, Task27 *));
 void shop_recovery_release_task(Task27 *task);
 s16 shop_recovery_match_task_state(Find27 *find);
-s32 func_8022BD50(Ovl16Scroll *scroll);
+s32 func_002804E0(Ovl16Scroll *scroll);
 #endif

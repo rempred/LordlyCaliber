@@ -10,6 +10,6 @@ typedef struct {
     u8 index;
 } KeyOut1CE;
 
-extern s32 func_8019B054(s32 id, s32 anim, u32 index, KeyOut1CE *out);
+s32 func_001D1554(s32 id, s32 animation, u32 index, KeyOut1CE *out);
 
 #endif

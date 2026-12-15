@@ -5,7 +5,7 @@ type and explains an unavailable path. This follows starting orders, not a live
 emulator state. Dashed connections retain their existing order-graph meaning.
 
 `game/scenarios/route_path.c` adapts accepted `func_00107E38` and `func_00107D60`
-from `accepted/library/src/lib/movement_107d60_107e38.c`. The library manifest pins
+from `accepted/library/src/lib/stage_map_grid_search_and_path_reconstruction.c`. The library manifest pins
 the October 11 accepted evidence (fingerprint `1E95BD03...`). The implementation
 retains neighbor order, directed transition rejection, blocked-start diagonal
 rules, the destination cost exception, cardinal/diagonal weights 10/14, strict

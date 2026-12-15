@@ -22,7 +22,7 @@ typedef struct {
 } LocalData;
 unsigned int func_00022e60(void);
 s32 lc_group_animation(s32, s32, s32, s32);
-s32 func_0020BFE4();
+s32 func_0020BFE4(void);
 u16 battle_actor_find_weapon(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 s32 battle_roster_find_actor_index(void *);
@@ -39,7 +39,7 @@ int battle_compute_physical_attack_power(BattleRosterRecord *, BattleRosterRecor
 int battle_compute_evasion_power(BattleRosterRecord *);
 int battle_compute_hit_chance(BattleRosterRecord *, BattleRosterRecord *, int, int);
 int battle_find_triggered_class_change(BattleRosterRecord *, int);
-s32 memset_00023780(s32 *, s32);
+#include "common/bcopy.h"
 int rand(void);
 int lc_group_primary(void);
 int lc_group_impact(int);
@@ -118,7 +118,7 @@ s32 lc_group_melee(BattleRosterRecord *sourceWords, s32 *outWord) {
     outputWord = outWord;
     spD7 = 0;
     temp_s0_28 = lc_attack_records[sourceWords->action_id & 255].field_06[0];
-    memset_00023780(&data.buffer[0], 0x18);
+    bzero(&data.buffer[0], 0x18);
     var_s8_30 = 0;
     /* Zero before use, after buffer/offset initialization. This order retains
      * the original entry stores under the pinned compiler. */

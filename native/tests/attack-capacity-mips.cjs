@@ -18,7 +18,7 @@ function entries(name){
  }return out;
 }
 const combined=entries('attack_combined'),playback=entries('attack_playback');
-assert.equal(combined.D_801971F0,base+0x3800);
+assert.equal(combined.g_squad_records,base+0x3800);
 assert.equal(playback.D_801971F2,base+0x3802);
 assert.equal(playback.g_scenario_character_records,base);
 const m=new FloatMips();m.ram=new Uint8Array(0x800000);
@@ -31,13 +31,13 @@ m.load(begin,rom.subarray(start,start+end-begin));
 const stack=0x807ff000,input=0x80710000,actors=0x80711000;
 for(let i=0;i<3;i++)m.w32(input+i*4,actors+i*0x100);
 let side=1,checks=0;
-m.trap(combined.func_00023780,()=>{});
+m.trap(combined.bzero,()=>{});
 m.trap(combined.func_00022e60,c=>c.set('v0',50));
 m.trap(combined.battle_actor_is_side_zero,c=>c.set('v0',side));
 m.trap(combined.battle_actor_is_absent_or_has_flag_0,c=>{checks++;c.set('v0',1);});
 for(side of [0,1])for(const slot of [30,59,60])for(const morale of [0,100]){
  m.w8(combined.g_battle_side0_source,slot);m.w8(combined.g_battle_side1_source,slot);
- m.w8(romSymbols.D_801971F0+slot*25+12,100-morale); // Opposite result in stale memory.
+ m.w8(romSymbols.g_squad_records+slot*25+12,100-morale); // Opposite result in stale memory.
  m.w8(base+0x3800+slot*25+12,morale);checks=0;
  m.set('sp',stack);m.set('a0',input);m.set('a1',input+16);
  m.call(combined.lc_attack_combined,0x80000100,200000);

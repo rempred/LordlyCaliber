@@ -49,13 +49,9 @@ extern PiTimingState *__osCurrentHandle[2];
 
 OSPiHandle *func_0001c130(void);
 
-int func_0001be50(OSPiHandle *, int direction, unsigned int device_address,
-                 void *dram_address, unsigned int size);
-int __osEPiRawStartDma(OSPiHandle *, int direction, unsigned int device_address,
-                      void *dram_address, unsigned int size);
-int osEPiRawReadIo(OSPiHandle *, unsigned int address, unsigned int *value);
-int __osEPiRawReadIo(OSPiHandle *, unsigned int address, unsigned int *value);
-int osEPiRawWriteIo(OSPiHandle *, unsigned int address, unsigned int value);
-int __osEPiRawWriteIo(OSPiHandle *, unsigned int address, unsigned int value);
+int func_0001be50(OSPiHandle *handle, int direction, unsigned int deviceAddress,
+                  void *dramAddress, unsigned int size);
+int osEPiRawReadIo(OSPiHandle *handle, unsigned int address, unsigned int *value);
+int osEPiRawWriteIo(OSPiHandle *handle, unsigned int address, unsigned int value);
 
 #endif

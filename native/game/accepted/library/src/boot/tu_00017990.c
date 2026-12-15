@@ -11,9 +11,9 @@ extern AlGlobalsLike *D_800A9E54;
 extern const double D_800AE5E0;
 
 Acmd *func_00016100(s32 sampleOffset, Acmd *commands);
-void _init_lpfilter(L4Lowpass *filter);
+void func_0001c9f0(L4Lowpass *filter);
 float func_0001fa3c(L4Delay *delay, int count);
-u32 osVirtualToPhysical(void *address);
+u32 os_virtual_to_physical(void *address);
 
 static Acmd *func_00017e90(ALFx *effect, ALDelay *delay, int output, Acmd *commands);
 static Acmd *func_000180a0(ALFx *effect, s16 *cursor, s32 buffer, s32 count, Acmd *commands);
@@ -126,7 +126,7 @@ int func_00017ca0(L4Effect *effect, int selector, int *value)
     case 7:
         if (effect->delays[selector].lowpass) {
             effect->delays[selector].lowpass->cutoff = setting;
-            _init_lpfilter(effect->delays[selector].lowpass);
+            func_0001c9f0(effect->delays[selector].lowpass);
         }
         break;
     }
@@ -135,7 +135,7 @@ int func_00017ca0(L4Effect *effect, int selector, int *value)
 
 static inline void queue_resample(u16 pitch, s32 input_offset, s32 output_buffer, Acmd *packet, ALDelay *delay)
 {
-    packet->w0 = 0x05000000 | (osVirtualToPhysical(delay->rs->state) & 0xFFFFFF);
+    packet->w0 = 0x05000000 | (os_virtual_to_physical(delay->rs->state) & 0xFFFFFF);
     packet->w1 = ((u32)delay->rs->first << 30) | (pitch << 14) |
                  ((input_offset | 0x2E0) << 2) | (output_buffer & 3);
 }
@@ -186,18 +186,18 @@ static Acmd *func_000180a0(ALFx *effect, s16 *cursor, s32 buffer, s32 count, Acm
         {
             Acmd *command = packet++;
             command->w0 = 0x04000000U | (((before_end << 1) & 0xFFFU) << 12) | (buffer & 0xFFFU);
-            command->w1 = osVirtualToPhysical(cursor);
+            command->w1 = os_virtual_to_physical(cursor);
         }
         {
             Acmd *command = packet++;
             command->w0 = 0x04000000U | (((after_end << 1) & 0xFFFU) << 12) | ((buffer + (before_end << 1)) & 0xFFFU);
-            command->w1 = osVirtualToPhysical(effect->base);
+            command->w1 = os_virtual_to_physical(effect->base);
         }
     } else {
         {
             Acmd *command = packet++;
             command->w0 = 0x04000000U | (((count << 1) & 0xFFFU) << 12) | (buffer & 0xFFFU);
-            command->w1 = osVirtualToPhysical(cursor);
+            command->w1 = os_virtual_to_physical(cursor);
         }
     }
     return packet;
@@ -218,18 +218,18 @@ static Acmd *func_000181c8(ALFx *effect, s16 *cursor, s32 buffer, Acmd *commands
         {
             Acmd *command = packet++;
             command->w0 = 0x06000000U | (((before_end << 1) & 0xFFFU) << 12) | (buffer & 0xFFFU);
-            command->w1 = osVirtualToPhysical(cursor);
+            command->w1 = os_virtual_to_physical(cursor);
         }
         {
             Acmd *command = packet++;
             command->w0 = 0x06000000U | (((after_end << 1) & 0xFFFU) << 12) | ((buffer + (before_end << 1)) & 0xFFFU);
-            command->w1 = osVirtualToPhysical(effect->base);
+            command->w1 = os_virtual_to_physical(effect->base);
         }
     } else {
         {
             Acmd *command = packet++;
             command->w0 = 0x06000000U | (((184 << 1) & 0xFFFU) << 12) | (buffer & 0xFFFU);
-            command->w1 = osVirtualToPhysical(cursor);
+            command->w1 = os_virtual_to_physical(cursor);
         }
     }
     return packet;
@@ -241,12 +241,12 @@ static Acmd *func_000182e0(ALLowPass *lowpass, s32 buffer, Acmd *commands) {
     {
         Acmd *command = packet++;
         command->w0 = 0x0B000000U | 32U;
-        command->w1 = osVirtualToPhysical(lowpass->fcvec.fccoef);
+        command->w1 = os_virtual_to_physical(lowpass->fcvec.fccoef);
     }
     {
         Acmd *command = packet++;
         command->w0 = 0x0E000000U | ((u32)(lowpass->first & 0xFFU) << 16) | (u16)lowpass->fgain;
-        command->w1 = ((u32)(buffer_index & 0xFFU) << 24) | (osVirtualToPhysical(lowpass->fstate) & 0xFFFFFFU);
+        command->w1 = ((u32)(buffer_index & 0xFFU) << 24) | (os_virtual_to_physical(lowpass->fstate) & 0xFFFFFFU);
     }
     lowpass->first = 0;
     return packet;

@@ -10,14 +10,16 @@
  * capacities within the ten stored bytes.
  */
 #include "common/types.h"
+#include "game/class_sprite_table.h"
 #include "game/army_records.h"
+#include "game/character_display_records.h"
+#include "game/character_record.h"
 #include "game/cold_boot_loader_panels.h"
 #include "game/indexed_record_lookup.h"
 #include "game/map_unit.h"
 #include "game/panel_constructor.h"
 #include "game/scenario_18f100_panels.h"
 #include "game/scenario_18f100_slots.h"
-#include "game/scenario_item_views.h"
 #include "game/scenario_loader_draw.h"
 #include "game/stage_site.h"
 #include "game/texture_load_calls.h"
@@ -76,13 +78,12 @@ extern u8 D_80210AA8[];
 extern u8 D_80210A20[];
 extern u8 D_8021B230[];
 extern u8 D_80187C59[][72];
-extern u8 D_8018ECE4[][6];
 extern s32 D_80214F4C;
 extern u8 g_high_res_mode;
 extern u8 D_8021B1FD;
 extern u8 D_8021B1FE;
 extern u8 D_8021B1F0[];
-extern u8 D_80211530[];
+extern const u16 D_80211530[];
 extern s32 D_801F3658;
 extern Curve191 D_8021B244;
 extern Curve191 D_8021B268;
@@ -106,12 +107,10 @@ void stage_map_set_draw_alpha(s32 fade);
 void panel_draw_selection_cursor(s32 x, s32 y);
 void func_00050604(void);
 void func_00050614(void);
-void *D_8009DD38(u32 handle);
-void *func_000016C4(void *ptr);
-s32 D_801DADF0(void *unit);
-s32 D_801DA228(void *unit);
-s32 D_801DD244(void);
-void D_801DCC48(u8 *squad);
+void *resource_load_decompressed(u32 handle);
+s32 map_unit_get_command_menu_mode(void *unit);
+s32 func_00131984(void);
+void stage_squad_compact_items(void *record);
 
 static s32 func_00194858(s32 frame, u8 reverse);
 static s32 func_0019498C(s32 frame, u8 reverse);
@@ -564,14 +563,14 @@ void scenario_item_exchange_draw_squad_panel(Panel *panel, s32 page)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
     func_000523b4(PANEL_ALPHA(panel, page));
-    primary = g_player_character_records[D_801971F2[record].members[0]].primary_class_id;
-    secondary = g_player_character_records[D_801971F2[record].members[0]].secondary_class_id;
+    primary = g_player_character_records[D_801971F2[record].members[0]].record.primary_class_id;
+    secondary = g_player_character_records[D_801971F2[record].members[0]].record.secondary_class_id;
     lookup_class = (u8)primary;
     other_class = (u8)secondary;
     sprite = class_get_icon_index(lookup_class, other_class);
     /* Use primary when its related class matches secondary. Bit 0x80 selects the image bank. */
     lookup_class = D_80187C59[lookup_class][0] == other_class ? primary : secondary;
-    image_bank = (D_8018ECE4[lookup_class][0] & 0x80) ? D_8021B310 : D_8021B30C;
+    image_bank = (g_class_sprite_table[lookup_class].flags & 0x80) ? D_8021B310 : D_8021B30C;
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     stage_map_load_palette_256((u32)(image_bank + 0x200));
     COMBAT_DRAW_PAIR(0xFD500000, (u32)(image_bank + ((u8)sprite * 0x180 + 0x400)));
@@ -588,7 +587,7 @@ void scenario_item_exchange_draw_squad_panel(Panel *panel, s32 page)
     } else {
         func_0004ef34(D_8021B230, info_x + label_offset((s8)panel->field22), panel_y + 38);
     }
-    func_0004ef34(g_player_character_records[D_801971F2[record].members[0]].name, info_x + 44, panel_y + 15);
+    func_0004ef34(g_player_character_records[D_801971F2[record].members[0]].record.name, info_x + 44, panel_y + 15);
 }
 
 #undef PORTRAIT_X
@@ -854,7 +853,7 @@ void scenario_item_exchange_draw_partner_list(Panel *panel, s32 page)
             func_00050604();
             stage_map_load_palette_16((u32)D_80211530);
         }
-        func_0004ef34(g_player_character_records[D_801971F2[D_8021B314[entry]].members[0]].name,
+        func_0004ef34(g_player_character_records[D_801971F2[D_8021B314[entry]].members[0]].record.name,
                       x + 14, row_top(y, 34, row) + 4);
         func_00050614();
         if (D_8021B318[0] == entry) {
@@ -1026,21 +1025,21 @@ void scenario_item_exchange_set_slot_endpoints(s32 first, s32 second)
 /* === Resource lifetime and site command === */
 /* Load both class image banks and the shared panel image. */
 static void func_00194F1C(void) {
-    D_8021B30C = D_8009DD38(0x1DBB2AC);
-    D_8021B310 = D_8009DD38(0x1DC3320);
-    D_80214F5C = D_8009DD38(0x1DF98EA);
+    D_8021B30C = resource_load_decompressed(0x1DBB2AC);
+    D_8021B310 = resource_load_decompressed(0x1DC3320);
+    D_80214F5C = resource_load_decompressed(0x1DF98EA);
 }
 
 /* Release all three images after the panels close. */
 static void func_00194F6C(void) {
-    func_000016C4(D_8021B30C);
-    func_000016C4(D_8021B310);
-    func_000016C4(D_80214F5C);
+    resource_free(D_8021B30C);
+    resource_free(D_8021B310);
+    resource_free(D_80214F5C);
 }
 
 /*
  * Run the exchange until it returns zero. Restore command group 5 and the unit's mode, then
- * call D_801DCC48 for every enabled player squad, including squads outside the exchange.
+ * call stage_squad_compact_items for every enabled player squad, including squads outside the exchange.
  */
 void scenario_handle_site_item_exchange(void)
 {
@@ -1056,16 +1055,16 @@ void scenario_handle_site_item_exchange(void)
     }
     unit = g_map_unit_ptrs[D_801F3658];
     D_801F0DE0 = 4;
-    D_801F0FE1 = D_801DADF0(unit);
+    D_801F0FE1 = map_unit_get_command_menu_mode(unit);
     D_801F0FDF = 5;
     mode = 3;
     if (!(*(u32 *)unit & MAP_UNIT_FLAG_LEGION_FOLLOWER)) {
         location = unit->location;
     } else {
-        location = g_map_unit_ptrs[D_801969BA[D_801DA228(unit)][0]]->location;
+        location = g_map_unit_ptrs[D_801969BA[func_0012E968(unit)][0]]->location;
     }
     /*
-     * Either site bit 0x100 or 0x200 advances row 3 once. D_801DD244 can override the result
+     * Either site bit 0x100 or 0x200 advances row 3 once. func_00131984 can override the result
      * with row 2.
      */
     bit = 0x200;
@@ -1077,7 +1076,7 @@ void scenario_handle_site_item_exchange(void)
             mode += (flags & 0x200) == bit;
         }
     }
-    if (D_801DD244() != 0) {
+    if (func_00131984() != 0) {
         mode = 2;
     }
     D_801F0FE0 = mode;
@@ -1086,7 +1085,7 @@ void scenario_handle_site_item_exchange(void)
         for (index = 0, squad = g_squad_records, byte_offset = 0;
              index < SQUAD_RECORD_COUNT; index++, byte_offset += sizeof(*squad)) {
             if (D_801971F1[byte_offset] & 1) {
-                D_801DCC48((u8 *)squad);
+                stage_squad_compact_items((u8 *)squad);
             }
             squad++;
         }

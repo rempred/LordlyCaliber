@@ -11,7 +11,13 @@ m.load(0x8009c970,rom.subarray(0x2cd70,0x2cda0));
 m.trap(0x80232e44,c=>c.set('v0',program)); // Resource registry supplies the ROM pose allocation.
 let audio=[];
 m.trap(0x801c5938,c=>audio.push([c.get('a0')===0x800eb240?0:1,c.get('a1')]));
-m.trap(0x8022d534,c=>{ // Output-only projector; input is the original ROM template.
+// Distinguish float_002a89b0.position from zero-filled memory at a wrong address.
+const origin=[12.5,-8.25,3.75];
+origin.forEach((value,i)=>m.writeFloat(0x80239180+0xc0+4*i,value));
+let projections=0;
+m.trap(0x8022d534,c=>{
+ assert.deepEqual([0,4,8].map(offset=>c.readFloat(c.get('a0')+offset)),origin);
+ projections++;
  assert.equal(c.get('a2'),actor+0xa0);c.writeFloat(c.get('a1'),987);c.writeFloat(c.get('a1')+4,654);
 });
 // Optional source-built owners; the baseline invocation omits all three paths.
@@ -40,5 +46,6 @@ for(const source of resources.actorBanks(rom)){
   rows.push({bank:source.bank,state,calls});
  }
 }
+assert.ok(projections>0,'No positional sound was projected');
 fs.writeFileSync(process.argv[3],JSON.stringify({rows,unbound,steps}));
 console.log(`Original actor pose: ${rows.length} programs, ${rows.length*24} invocations, ${unbound} end-of-resource pointers; ${steps} instructions. Registry/projector/audio services controlled.`);

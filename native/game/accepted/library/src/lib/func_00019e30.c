@@ -10,10 +10,10 @@ void func_00019e30(u32 retrace_num) {
     NUScClient client;
     OSMesgQueue mesgQ;
     OSMesg mesgBuf;
-    osCreateMesgQueue(&mesgQ, &mesgBuf, 1);
+    func_00023970(&mesgQ, &mesgBuf, 1);
     func_00019454(&client, &mesgQ, 1);
     while (retrace_num) {
-        func_00023AE0(&mesgQ, ((void *)0), 1);
+        osRecvMesg(&mesgQ, ((void *)0), 1);
         retrace_num--;
     }
     func_00019524(&client);

@@ -18,10 +18,8 @@
 #include "game/combat_draw_commands.h"
 #include "game/cutscene_panels.h"
 #include "game/equipment_data.h"
-#include "game/indexed_record_lookup.h"
 #include "game/panel_constructor.h"
 #include "game/scenario_loader_draw.h"
-#include "game/stage_map_display.h"
 #include "game/stage_map_draw.h"
 
 extern u8 D_801EB2D4;
@@ -30,7 +28,8 @@ extern u8 D_801F105A;
 extern u8 D_801EB2D6;
 extern u8 D_801EB2C4[];
 extern u8 D_801F365D;
-extern s32 D_801F3608;
+typedef struct { s32 value; } ScreenCoordinate;
+extern struct { ScreenCoordinate x, y; } gStageMapClockOrigin;
 extern s32 D_801F360C;
 extern s32 D_801EB2D8;
 extern s32 D_801F0DE0;
@@ -41,23 +40,22 @@ extern struct Panel *D_801EB280;
 extern struct Panel *D_801EB284;
 extern void *D_801F3614;
 extern s16 D_801F0B50;
-extern void *D_80214B48;
-extern void *D_80214B60;
+extern s8 *D_80214AF8[];
+
 
 extern void func_00019e10(void);
-extern void func_0015DF10(u32);
-extern void D_8017C384(struct Panel *);
-extern void memset_00023780(void *buffer, s32 bytes);
-extern void *D_8009DD38(u32 handle);
-extern void *func_00001330(unsigned int);
-extern void *func_000016C4(void *ptr);
-extern void D_8020CDA0(s32 se);
+extern void func_0015DF10(u32 value);
+extern void func_00052284(struct Panel *);
+extern void *resource_load_decompressed(u32 handle);
+extern void *resource_alloc(unsigned int);
+extern void *resource_free(void *ptr);
+
 
 /* === Timed indicator === */
 /* Release a cached image and reset its indices, leaving the duration and dividers alone. */
 void stage_map_release_timed_indicator(void) {
     if (D_801F3670 != 0) {
-        D_80079618(0x218E9B4, D_801EB2D4, -0x11);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, D_801EB2D4, -0x11);
         D_801F3670 = 0;
         D_801EB2D4 = 0xFF;
         D_801EB2D5 = 0;
@@ -109,7 +107,7 @@ void stage_map_update_and_draw_timed_indicator(void)
         D_801EB2D8 = 0;
         return;
     }
-    x = D_801F3608;
+    x = gStageMapClockOrigin.x.value;
     y = D_801F360C - 16;
     /*
      * Compare the cached resource index to the raw animation step.
@@ -165,10 +163,10 @@ void stage_map_update_and_draw_timed_indicator(void)
 void stage_map_close_item_panels(void) {
     struct Panel **panel = &D_801EB280;
     if (*panel != 0) {
-        D_8017C384(*panel);
+        func_00052284(*panel);
         *panel = 0;
     }
-    D_8017C384(D_801EB284);
+    func_00052284(D_801EB284);
     D_801EB284 = 0;
 }
 
@@ -246,14 +244,14 @@ void stage_map_draw_item_panel(Panel *panel, s32 slot) {
     RECT(x, y);
     PAIR(0xE7000000, 0);
     PAIR(0xE7000000, 0);
-    memset_00023780(buffer, 0x20);
+    bzero(buffer, 0x20);
     label_id = D_801F0B50;
     if (label_id) {
         void *text = label_id & 0x8000 ? equipment_get_name(label_id & 0x7FFF) : item_get_name(label_id);
         func_0004ef34(text, x + 24, y - 5);
-        func_0004ef34(D_80214B60, x + 46, y + 10);
+        func_0004ef34(D_80214AF8[26], x + 46, y + 10);
     } else {
-        func_0004ef34(D_80214B48, x + 5, y + 2);
+        func_0004ef34(D_80214AF8[20], x + 5, y + 2);
     }
 }
 
@@ -268,21 +266,21 @@ void stage_map_open_item_panel(s32 selector) {
     *frame = 0;
     D_801EB28C = 0;
     if (selector & 0x8000) {
-        u8 *resource = D_8009DD38(0x01DEE82C);
-        u8 *palette = func_00001330(0x300);
+        u8 *resource = resource_load_decompressed(0x01DEE82C);
+        u8 *palette = resource_alloc(0x300);
         /*
          * Retain 0x200 palette bytes followed by one 0x100 byte icon.
          * The source uses the same 0x100 stride as the ordinary icon bank.
          */
         bcopy(resource, palette, 0x200);
         bcopy(resource + (((selector & 0x7FFF) << 8) + 0x100), palette + 0x200, 0x100);
-        func_000016C4(resource);
+        resource_free(resource);
         D_801EB28C = palette;
     }
     /* Frame 6 in group 0x15 is shared by both kinds of notice. */
-    *frame = func_0000978C(0x0218E9B4, 0x15, -3, 6);
-    D_801EB284 = D_8017BFB0(0, 0, stage_map_draw_item_panel, 0x9E, 0xA4, 0xA2, 0xA8, 0x5A, 0x95, 0xE6, 0xB7);
-    D_8020CDA0(0x2D3);
+    *frame = boot_command_stream_dispatch(0x0218E9B4, 0x15, -3, 6);
+    D_801EB284 = func_00051eb0(0, 0, stage_map_draw_item_panel, 0x9E, 0xA4, 0xA2, 0xA8, 0x5A, 0x95, 0xE6, 0xB7);
+    func_0015DF10(0x2D3);
     D_801F0B50 = saved_selector;
 }
 
@@ -292,11 +290,11 @@ void func_00132CBC(void)
     void **resource = &D_801EB288;
 
     if (*resource) {
-        func_80079618(0x0218E9B4, 0x15, -0x14, 6);
+        boot_command_stream_resource_node_dispatch(0x0218E9B4, 0x15, -0x14, 6);
         *resource = 0;
     }
     if (D_801EB28C) {
-        func_000016C4(D_801EB28C);
+        resource_free(D_801EB28C);
         D_801EB28C = 0;
     }
 }

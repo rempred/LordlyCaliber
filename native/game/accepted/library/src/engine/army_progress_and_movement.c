@@ -12,14 +12,34 @@
 
 #include "common/bcopy.h"
 #include "game/character_record.h"
+#include "game/class_field_lookups.h"
 
 extern u8 D_80196A28[];
 extern u8 D_801936AA, D_801936AB;
-extern void *D_80186FC4[];
-extern u8 D_80186FBC[];
 
 extern u8 character_find_protagonist_index(void);
 extern s32 event_flag_test(s16 index);
+
+/* OB64 text uses \016 (0x0E) to start the narrow font and \017 (0x0F) to end it.
+ * The sequence \020c (0x10 followed by c) inserts a narrow space. */
+static const char s_strategy_autonomous[16] = "\016Autonomous\017";
+static const char s_strategy_attack_strongest[20] = "\016Attack\020cStrongest\017";
+static const char s_strategy_attack_leader[20] = "\016Attack\020cLeader\017";
+static const char s_strategy_attack_weakest[20] = "\016Attack\020cWeakest\017";
+
+static const u8 D_80186FBC[8] = { 7, 2, 6, 3, 5, 4, 1, 0 };
+const u8 *const D_80186FC4[] = {
+    (const u8 *)s_strategy_autonomous,
+    (const u8 *)s_strategy_attack_strongest,
+    (const u8 *)s_strategy_attack_leader,
+    (const u8 *)s_strategy_attack_weakest,
+};
+const EquipmentSelector D_80186FD4[] = {
+    class_get_default_equipment_slot_0,
+    class_get_default_equipment_slot_1,
+    class_get_default_equipment_slot_2,
+    class_get_default_equipment_slot_3,
+};
 
 /* === Progress summary === */
 
@@ -57,9 +77,9 @@ void army_write_progress_summary(u8 *destination)
 }
 
 /* Return the pointer at the supplied byte index without a range check. */
-static void *func_00040F70(u8 index)
+void *func_00040F70(u8 index)
 {
-    return D_80186FC4[index];
+    return (void *)D_80186FC4[index];
 }
 
 /* === Movement priority === */

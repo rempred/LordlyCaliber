@@ -72,7 +72,7 @@ typedef struct {
     s16 x, y;
 } CellOrigin;
 
-extern const s32 D_801EF160[];
+extern s32 D_801EF160[];
 extern const s16 D_801EF188[];
 extern const float D_801EF194[][2];
 extern u16 D_800E79BC;
@@ -818,10 +818,10 @@ void army_org_rebuild_formation_draw_masks(s32 squad_index)
     }
 }
 
-/* Clear byte +0x98 of the state reached through 0x80196AF8. */
+/* Clear byte +0x98 of the army organization workspace. */
 void func_000b3438(void)
 {
-    CameraWorkspace *state = *(CameraWorkspace **)0x80196AF8;
+    CameraWorkspace *state = CAM_WS;
     state->reserved_098 = 0;
 }
 
@@ -848,7 +848,7 @@ s32 army_org_count_occupied_formation_slots(u16 squad)
 void army_org_set_roster_draw_order(signed char field_92, signed char field_93, signed char field_94,
                    signed char field_95, unsigned char field_96)
 {
-    CameraWorkspace *state = *(CameraWorkspace **)0x80196AF8;
+    CameraWorkspace *state = CAM_WS;
 
     state->field_92 = field_92;
     state->field_93 = field_93;

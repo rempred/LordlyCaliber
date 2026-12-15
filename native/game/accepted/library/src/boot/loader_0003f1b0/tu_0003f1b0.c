@@ -144,7 +144,7 @@ void func_0003f674(SoundChannel *channel)
 {
     if (!channel->pending)
         return;
-    func_800EA3BC(channel);
+    func_0003F94C(channel);
     switch (channel->unk00) {
     case 1:
     case 2:

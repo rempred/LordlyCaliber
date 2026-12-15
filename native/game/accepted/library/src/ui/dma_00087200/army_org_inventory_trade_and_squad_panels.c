@@ -39,12 +39,28 @@ typedef struct {
     s16 alternate;
 } InventoryRange;
 
+typedef s8 InventoryLabel[8];
+
+typedef union {
+    struct {
+        InventoryLabel *equipment;
+        InventoryLabel *items;
+    } labels;
+    PanelBorderAssets border;
+} InventoryMenuAssets;
+
 typedef struct {
     u8 reserved[0x1C];
     u32 icon_bank;
     u8 field_20[0x38];
     void *numbers;
+    u8 pad_5C[0x9A - 0x5C];
+    u8 mode;
+    u8 pad_9B[0x1E24 - 0x9B];
+    InventoryMenuAssets *menu;
 } InventoryAssets;
+
+#define INVENTORY_ASSETS ((InventoryAssets *)g_army_org_workspace)
 
 typedef struct {
     u8 reserved[0x1BDA];
@@ -62,37 +78,44 @@ typedef struct {
     u16 field_17A;
 } EquipmentOrder;
 
-extern EquipmentStatAdjustment D_801EF298[];
-extern AlternateEquipmentStatAdjustment D_801EF2B0[];
+static const s8 D_801EEE00[12] = "Element:";
+static const s8 D_801EEE0C[8] = "Effect";
+static const s8 D_801EEE14[8] = "Invalid";
+static const s8 D_801EEE1C[8] = "Target:";
+static const u8 D_801EEE24[8] = "Execute";
+static const u8 D_801EEE2C[12] = "Continue";
+static const u8 D_801EEE38[8] = "Cancel";
+static const u8 D_801EEE40[4] = "Yes";
+static const u8 D_801EEE44[4] = "No";
+const u8 D_801EEE48[16] = "Execute Sort";
+static const u8 D_801EEE58[24] = "\016   Arrange\020cManually\017";
+static const u8 D_801EEE70[4] = "Buy";
+const u8 D_801EEE74[76] = "Returns character to reserves.\nUnit disbands when the leader is returned.";
+const u8 D_801EEEC0[44] = "Changes position of characters in the unit.";
+const u8 D_801EEEEC[12] = "(Soldier)";
+const u8 D_801EEEF8[20] = "Character Reserves";
+const u8 D_801EEF0C[20] = "(Unit Disband)";
+
+/* Each 12-byte item row has its price six bytes from the start. */
+extern u16 D_8018E6D2[][6];
 extern u8 D_06000100[];
 extern u8 D_06000120[];
 extern u8 D_060000C0[];
 extern u8 D_060063C8[];
 extern u8 D_06005EC0[];
-extern s8 D_801EEE00[];
-extern s8 D_801EEE0C[];
-extern s8 D_801EEE14[];
-extern s8 D_801EEE1C[];
-extern s8 D_801EF938[];
-extern s8 D_801EF93C[];
+extern const s8 D_801EF938[];
+extern const s8 D_801EF93C[];
 extern s8 *D_801EE404[];
 extern s8 *D_801EE46C[];
-extern s8 *D_801EE480[];
+extern s8 *g_army_org_item_category_names[];
 extern s8 *D_801EE494[];
 extern s8 *D_801EE4A4[];
 extern s8 *D_80187BD4[];
 extern u8 D_060001A0[];
 extern u8 D_06003FE8[];
-extern u8 D_801EEE24[];
-extern u8 D_801EEE2C[];
-extern u8 D_801EEE38[];
-extern u8 D_801EEE40[];
-extern u8 D_801EEE44[];
-extern u8 D_801EEE58[];
 extern u8 D_06005E30[];
-extern u16 D_801EE388[];
-extern u8 D_801EEE70[];
-extern u32 g_player_goth[];
+
+extern u32 g_player_goth;
 
 int func_0005148c(void *text);
 int strlen(const s8 *text);
@@ -138,7 +161,20 @@ static inline void select_stat_palette(s32 value)
     }
 }
 
-#define WINDOW_ALPHA(window, page) (((s16 *)((u8 *)(window) + ARMY_ORG_OFFSETOF(ArmyOrgWindow, alpha)))[(page)])
+typedef struct {
+    u8 pad_00[ARMY_ORG_OFFSETOF(ArmyOrgWindow, alpha)];
+    s16 alpha[2];
+} WindowLayers;
+
+#define WINDOW_LAYERS(win) ((const WindowLayers *)(win))
+
+/* In the three inline list renderers, direct layer reads keep KMC's loop scheduling. */
+static inline s16 window_alpha(const ArmyOrgWindow *window, u8 page)
+{
+    const WindowLayers *layers = WINDOW_LAYERS(window);
+
+    return layers->alpha[page];
+}
 
 /*
  * Draw details for the selected inventory entry on the requested window page. Equipment
@@ -148,7 +184,7 @@ static inline void select_stat_palette(s32 value)
 void army_org_draw_inventory_entry_details(s32 unused, s32 address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)address;
-    s32 alpha = WINDOW_ALPHA(window, page);
+    s32 alpha = window_alpha(window, page);
     s32 x, y, row, length;
     u8 *state;
     s8 text[64];
@@ -230,7 +266,7 @@ void army_org_draw_inventory_entry_details(s32 unused, s32 address, u8 page)
             }
             func_0004ef34(text, x + 8, y + 29);
         } else {
-            func_0004ef34(D_801EEE00, x + 4, y + 16);
+            func_0004ef34((void *)D_801EEE00, x + 4, y + 16);
             func_0004ef34(D_80187BD4[(u8)equipment_get_element(item)], x + 32, y + 29);
         }
         load_panel_numbers();
@@ -315,15 +351,14 @@ void army_org_draw_inventory_entry_details(s32 unused, s32 address, u8 page)
     } else {
         id = g_item_inventory[ROW_INDEX(state, SELECTION(state))].field00;
         func_0004ef34(D_801EE46C[item_get_category(id)], x + 4, y + 4);
-        func_0004ef34(D_801EE480[item_get_category(id)], x + 32, y + 17);
-        func_0004ef34(D_801EEE1C, x + 4, y + 34);
+        func_0004ef34(g_army_org_item_category_names[item_get_category(id)], x + 32, y + 17);
+        func_0004ef34((void *)D_801EEE1C, x + 4, y + 34);
         func_0004ef34(D_801EE494[item_get_target_mode(id)], x + 32, y + 47);
     }
 }
 
 /* === Inventory rows and tabs === */
-#define ACTIVE_MODE ((g_army_org_workspace[0x9A] != 0) & (g_army_org_workspace[0x9A] < 3))
-#define INVENTORY_LABELS (*(s8 ***)(g_army_org_workspace + 0x1E24))
+#define ACTIVE_MODE ((INVENTORY_ASSETS->mode != 0) & (INVENTORY_ASSETS->mode < 3))
 
 /* Load the small palette used for inventory labels and numbers. */
 static inline void inventory_palette(u8 *palette)
@@ -372,10 +407,10 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
     s8 *detail = 0, *name;
     s32 count, visible;
 
-    if (!WINDOW_ALPHA(window, page)) {
+    if (!WINDOW_LAYERS(window)->alpha[page]) {
         return;
     }
-    army_org_panel_set_alpha(WINDOW_ALPHA(window, page));
+    army_org_panel_set_alpha(WINDOW_LAYERS(window)->alpha[page]);
     for (row = 0; row < 8; row++) {
         u16 *item;
         u8 dim;
@@ -384,11 +419,11 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
         slot = row + range->first;
         index = ROW_INDEX(g_army_org_workspace, slot);
         /* In mode 2 shift both the saved row and the cursor row four pixels right. */
-        if ((range->alternate == slot || range->cursor == slot) && g_army_org_workspace[0x9A] == 2) {
+        if ((range->alternate == slot || range->cursor == slot) && INVENTORY_ASSETS->mode == 2) {
             x += 4;
         }
         if (slot <= range->last) {
-            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
             army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0, ARMY_ORG_PANEL_ASSETS->image + 0x34C8, 16, 16, 2);
             army_org_draw_panel_icon(x + 4, top + 20, 0x13);
             dim = 0;
@@ -411,7 +446,8 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
                 COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
                 COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-                COMBAT_DRAW_PAIR(0xFA000000, WINDOW_ALPHA(window, page) <= 128 ? (0xFFFFFF00 | WINDOW_ALPHA(window, page)) : 0xFFFFFF80);
+                COMBAT_DRAW_PAIR(0xFA000000, WINDOW_LAYERS(window)->alpha[page] <= 128
+                    ? (0xFFFFFF00 | WINDOW_LAYERS(window)->alpha[page]) : 0xFFFFFF80);
                 COMBAT_DRAW_PAIR(0xFD500000, (u32)ARMY_ORG_PANEL_ASSETS->image + 0x5B48);
                 COMBAT_DRAW_PAIR(0xF5500000, 0x07000240);
                 COMBAT_DRAW_PAIR(0xE6000000, 0);
@@ -423,17 +459,19 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
                 army_org_draw_scaled_strip_row_1(x + 20, top + 24, x + 108, top + 32);
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
                 COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
-                army_org_panel_set_alpha(WINDOW_ALPHA(window, page));
+                army_org_panel_set_alpha(WINDOW_LAYERS(window)->alpha[page]);
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
             }
             COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047A0);
             COMBAT_DRAW_PAIR(0xE7000000, 0);
             /* The current row has priority if both selections coincide. */
             if (range->cursor == slot && ACTIVE_MODE) {
-                army_org_draw_blue_highlight(window->current[0], top + 20, window->current[2], top + 36, WINDOW_ALPHA(window, page));
+                army_org_draw_blue_highlight(window->current[0], top + 20, window->current[2], top + 36,
+                                             WINDOW_LAYERS(window)->alpha[page]);
                 load_highlight_palette();
-            } else if (range->alternate == slot && g_army_org_workspace[0x9A] == 2) {
-                army_org_draw_red_highlight(window->current[0], top + 20, window->current[2], top + 36, WINDOW_ALPHA(window, page));
+            } else if (range->alternate == slot && INVENTORY_ASSETS->mode == 2) {
+                army_org_draw_red_highlight(window->current[0], top + 20, window->current[2], top + 36,
+                                             WINDOW_LAYERS(window)->alpha[page]);
                 load_highlight_palette();
             }
             if (CATEGORY(g_army_org_workspace) < 7) {
@@ -442,24 +480,23 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
                 switch (g_army_org_workspace[0x1DFE]) {
                 case 0:
                     /*
-                     * A leading 14 takes a five byte copy followed by 15. memcpy takes
+                     * A leading 14 takes a five byte copy followed by 15. bcopy takes
                      * source first.
                      */
                     if ((u8)D_801EE404[equipment_get_category(id)][0] == 14) {
-                        memcpy(D_801EE404[equipment_get_category(id)], label, 5);
+                        bcopy(D_801EE404[equipment_get_category(id)], label, 5);
                         label[5] = 15;
                         label[6] = 0;
                     } else {
-                        memcpy(D_801EE404[equipment_get_category(id)], label, 4);
+                        bcopy(D_801EE404[equipment_get_category(id)], label, 4);
                         label[4] = 0;
                     }
                     break;
                 case 5:
                     /*
-                     * Detail 5 uses eight byte records in bank 0 for gear and bank 1
-                     * for items.
+                     * Detail 5 uses the eight-byte labels that also hold the name sort keys.
                      */
-                    detail = INVENTORY_LABELS[0] + id * 8;
+                    detail = INVENTORY_ASSETS->menu->labels.equipment[id];
                     break;
                 }
             } else {
@@ -472,16 +509,16 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
                      * the copy uses the item category.
                      */
                     if ((u8)D_801EE404[equipment_get_category(id)][0] == 14) {
-                        memcpy(D_801EE480[item_get_category(id)], label, 5);
+                        bcopy(g_army_org_item_category_names[item_get_category(id)], label, 5);
                         label[5] = 15;
                         label[6] = 0;
                     } else {
-                        memcpy(D_801EE480[item_get_category(id)], label, 4);
+                        bcopy(g_army_org_item_category_names[item_get_category(id)], label, 4);
                         label[4] = 0;
                     }
                     break;
                 case 5:
-                    detail = INVENTORY_LABELS[1] + id * 8;
+                    detail = INVENTORY_ASSETS->menu->labels.items[id];
                     break;
                 }
             }
@@ -496,7 +533,7 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
             case 2:
                 /* Items use fixed label 8 here. Equipment supplies the element index. */
                 detail = D_80187BD4[CATEGORY(g_army_org_workspace) < 7 ? (u8)equipment_get_element(id) : 8];
-                memcpy(detail, label, 5);
+                bcopy(detail, label, 5);
                 label[5] = 0;
                 {
                     s32 offset = (33 - func_0005148c(label)) / 2;
@@ -534,12 +571,12 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
         x = window->current[0];
         slot = row + range->first;
         index = ROW_INDEX(g_army_org_workspace, slot);
-        if ((range->alternate == slot || range->cursor == slot) && g_army_org_workspace[0x9A] == 2) {
+        if ((range->alternate == slot || range->cursor == slot) && INVENTORY_ASSETS->mode == 2) {
             x += 4;
         }
         if (slot <= range->last) {
             if ((range->cursor == slot && ACTIVE_MODE) ||
-                (range->alternate == slot && g_army_org_workspace[0x9A] == 2)) {
+                (range->alternate == slot && INVENTORY_ASSETS->mode == 2)) {
                 inventory_palette(D_060001A0);
             } else {
                 inventory_palette(D_06000180);
@@ -595,7 +632,7 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
                     army_org_draw_magnitude_digits(x + 135, top + 24, g_item_inventory[index].field03, 2);
                     break;
                 case 4:
-                    army_org_draw_magnitude_digits(x + 107, top + 24, ITEM_TABLE[g_item_inventory[index].field00].price, -6);
+                    army_org_draw_magnitude_digits(x + 107, top + 24, D_8018E6D2[g_item_inventory[index].field00][0], -6);
                     break;
                 case 8:
                     /*
@@ -626,13 +663,14 @@ static inline void draw_inventory(ArmyOrgWindow *window, u8 page)
             if ((g_army_org_workspace + row)[0x1E00]) {
                 s32 left = (x + 4) + visible * 15;
                 u32 intensity = g_army_org_workspace[0x9D] == row ? 255 : 96;
-                COMBAT_DRAW_PAIR(0xFA000000, (intensity << 24) | (intensity << 16) | (intensity << 8) | (u8)WINDOW_ALPHA(window, page));
+                COMBAT_DRAW_PAIR(0xFA000000, (intensity << 24) | (intensity << 16) |
+                                 (intensity << 8) | (u8)WINDOW_LAYERS(window)->alpha[page]);
                 PANEL_RECT(left, y + 5, left + 14, y + 19, ((g_army_org_workspace + row)[0x1E00] - 1) * 14, 0);
                 visible++;
             }
         }
     }
-    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)WINDOW_ALPHA(window, page));
+    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)WINDOW_LAYERS(window)->alpha[page]);
     army_org_panel_reset_scissor();
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_06003FE8);
     army_org_draw_panel_icon(x + 32, y - 3, 0x2C);
@@ -688,7 +726,7 @@ void army_org_draw_inventory_list(s32 unused, s32 window_address, u8 page)
 void army_org_draw_three_choice_dialog(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
-    s16 alpha = WINDOW_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     s32 x = window->current[0];
     s32 y = window->current[1];
 
@@ -696,9 +734,9 @@ void army_org_draw_three_choice_dialog(s32 unused, s32 window_address, u8 page)
         return;
     }
     army_org_panel_set_alpha(alpha);
-    func_0004ef34(D_801EEE24, x + 21, y + 2);
-    func_0004ef34(D_801EEE2C, x + 21, y + 18);
-    func_0004ef34(D_801EEE38, x + 21, y + 34);
+    func_0004ef34((void *)D_801EEE24, x + 21, y + 2);
+    func_0004ef34((void *)D_801EEE2C, x + 21, y + 18);
+    func_0004ef34((void *)D_801EEE38, x + 21, y + 34);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060059E8);
     {
         s32 row_offset = window->field_E7 * 16;
@@ -714,7 +752,7 @@ void army_org_draw_three_choice_dialog(s32 unused, s32 window_address, u8 page)
 void army_org_draw_two_choice_dialog(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
-    s16 alpha = WINDOW_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     s32 x = window->current[0];
     s32 y = window->current[1];
 
@@ -722,8 +760,8 @@ void army_org_draw_two_choice_dialog(s32 unused, s32 window_address, u8 page)
         return;
     }
     army_org_panel_set_alpha(alpha);
-    func_0004ef34(D_801EEE40, x + 21, y + 2);
-    func_0004ef34(D_801EEE44, x + 21, y + 14);
+    func_0004ef34((void *)D_801EEE40, x + 21, y + 2);
+    func_0004ef34((void *)D_801EEE44, x + 21, y + 14);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060059E8);
     {
         s32 row_offset = (window->field_E7 & 1) * 14;
@@ -784,16 +822,16 @@ static inline void draw_menu_rows(ArmyOrgWindow *window, u8 page)
     PanelBorderAssets *assets;
     PanelMenuSelection *ranges;
 
-    if (WINDOW_ALPHA(window, page) == 0) {
+    if (WINDOW_LAYERS(window)->alpha[page] == 0) {
         return;
     }
     x = window->current[0];
     y = window->current[1];
-    assets = *(PanelBorderAssets **)(g_army_org_workspace + 0x1E24);
+    assets = &INVENTORY_ASSETS->menu->border;
     ranges = (PanelMenuSelection *)(g_army_org_workspace + 0x1BE4);
-    army_org_panel_set_alpha(WINDOW_ALPHA(window, page));
+    army_org_panel_set_alpha(WINDOW_LAYERS(window)->alpha[page]);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047F0);
-    army_org_load_4bit_panel_texture(D_06000180, (void *)((u32 *)g_army_org_workspace)[22], 80, 17, 2);
+    army_org_load_4bit_panel_texture(D_06000180, INVENTORY_ASSETS->numbers, 80, 17, 2);
     /*
      * The tab code is one based. Each category owns an inclusive final criterion index.
      */
@@ -814,17 +852,17 @@ static inline void draw_menu_rows(ArmyOrgWindow *window, u8 page)
     clip_menu_window(window, 0);
     army_org_draw_panel_icon(x + 16, y - 3, 0x37);
     army_org_draw_panel_icon(x + 64, y + 28, 0x20);
-    if (g_army_org_workspace[0x9A] >= 3) {
+    if (INVENTORY_ASSETS->mode >= 3) {
         COMBAT_DRAW_PAIR(0xFA000000, 0x80808080);
     }
     clip_menu_window(window, 1);
     /* The header sits outside the scrollable numbered rows. */
     army_org_draw_bordered_menu_row(assets, x + 8, y + 8, 92, ranges->cursor == -1);
-    army_org_panel_set_alpha(WINDOW_ALPHA(window, page));
-    if (ranges->cursor == -1 || g_army_org_workspace[0x9A] >= 3) {
+    army_org_panel_set_alpha(WINDOW_LAYERS(window)->alpha[page]);
+    if (ranges->cursor == -1 || INVENTORY_ASSETS->mode >= 3) {
         load_highlight_palette();
     }
-    func_0004ef34(D_801EEE48, x + 14, y + 8);
+    func_0004ef34((void *)D_801EEE48, x + 14, y + 8);
     func_00050614();
     for (row = 0; row < count; row++) {
         army_org_draw_sort_criterion_row(assets, ranges, 0, row, x + 20, (y + 40) + row * 22);
@@ -857,16 +895,16 @@ static inline void draw_tabbed_menu_rows(ArmyOrgWindow *window, u8 page)
     PanelBorderAssets *assets;
     PanelMenuSelection *ranges;
 
-    if (WINDOW_ALPHA(window, page) == 0) {
+    if (WINDOW_LAYERS(window)->alpha[page] == 0) {
         return;
     }
     x = window->current[0];
     y = window->current[1];
-    assets = *(PanelBorderAssets **)(g_army_org_workspace + 0x1E24);
+    assets = &INVENTORY_ASSETS->menu->border;
     ranges = (PanelMenuSelection *)(g_army_org_workspace + 0x1BDA);
-    army_org_panel_set_alpha(WINDOW_ALPHA(window, page));
+    army_org_panel_set_alpha(WINDOW_LAYERS(window)->alpha[page]);
     COMBAT_DRAW_PAIR(0xDE000000, (u32)D_060047F0);
-    army_org_load_4bit_panel_texture(D_06000180, (void *)((u32 *)g_army_org_workspace)[22], 80, 17, 2);
+    army_org_load_4bit_panel_texture(D_06000180, INVENTORY_ASSETS->numbers, 80, 17, 2);
     list_index = g_army_org_workspace[0x9D];
     count = D_80193A51[list_index].last + 1;
     if (count > 3) {
@@ -877,13 +915,13 @@ static inline void draw_tabbed_menu_rows(ArmyOrgWindow *window, u8 page)
     }
 
     COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
-    if (g_army_org_workspace[0x9A] >= 3) {
+    if (INVENTORY_ASSETS->mode >= 3) {
         COMBAT_DRAW_PAIR(0xFA000000, 0x80808080);
     }
     /* The roster controller dispatches army_org_sort_roster_orders from position -2. */
     army_org_draw_bordered_menu_row(assets, x + 8, y + 24, 92, ranges->cursor == -2);
     army_org_draw_bordered_menu_row(assets, x + 8, y + 46, 92, ranges->cursor == -1);
-    army_org_panel_set_alpha(WINDOW_ALPHA(window, page));
+    army_org_panel_set_alpha(WINDOW_LAYERS(window)->alpha[page]);
     army_org_load_8bit_panel_texture(assets->palette + 0xE0, assets->image + 0x440, 48, 16);
     /* Skip absent tabs while retaining the group index for texture and intensity. */
     for (row = 0, visible_tab_count = 0; row < 3; row++) {
@@ -892,21 +930,21 @@ static inline void draw_tabbed_menu_rows(ArmyOrgWindow *window, u8 page)
             s32 right = left + 14;
             u32 intensity = g_army_org_workspace[0x9D] == row ? 0xFF : 0x60;
             COMBAT_DRAW_PAIR(0xFA000000, (intensity << 24) | (intensity << 16) |
-                             (intensity << 8) | (u8)WINDOW_ALPHA(window, page));
+                             (intensity << 8) | (u8)WINDOW_LAYERS(window)->alpha[page]);
             PANEL_RECT(left, y + 5, right, y + 19, row * 13, 0);
             visible_tab_count++;
         }
     }
-    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)WINDOW_ALPHA(window, page));
-    if (ranges->cursor == -2 || g_army_org_workspace[0x9A] >= 3) {
+    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF00 | (u8)WINDOW_LAYERS(window)->alpha[page]);
+    if (ranges->cursor == -2 || INVENTORY_ASSETS->mode >= 3) {
         load_highlight_palette();
     }
-    func_0004ef34(D_801EEE48, x + 14, y + 24);
+    func_0004ef34((void *)D_801EEE48, x + 14, y + 24);
     func_00050614();
-    if (ranges->cursor == -1 || g_army_org_workspace[0x9A] >= 3) {
+    if (ranges->cursor == -1 || INVENTORY_ASSETS->mode >= 3) {
         load_highlight_palette();
     }
-    func_0004ef34(D_801EEE58, x + 10, y + 46);
+    func_0004ef34((void *)D_801EEE58, x + 10, y + 46);
     func_00050614();
     for (row = 0; row < count; row++) {
         army_org_draw_sort_criterion_row(assets, ranges, 1, row, x + 20, (y + 82) + row * 22);
@@ -1038,7 +1076,7 @@ static inline void load_stock_highlight(void)
 void army_org_draw_squad_pack_stock_list(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
-    s16 alpha = WINDOW_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     PanelScrollRange *range;
     s32 x, y = window->current[1], row, slot, cursor_y, cursor_x;
     u8 step;
@@ -1056,11 +1094,11 @@ void army_org_draw_squad_pack_stock_list(s32 unused, s32 window_address, u8 page
         x = window->current[0];
         slot = row + range->first;
         index = ((u16 *)(g_army_org_workspace + 0x1BEE))[slot];
-        if (slot == (s16)range->field_00 && g_army_org_workspace[0x9A]) {
+        if (slot == (s16)range->field_00 && INVENTORY_ASSETS->mode) {
             x += 4;
         }
         if (slot < range->last) {
-            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE868);
+            COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EE7E8.squad);
             army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x3E0, ARMY_ORG_PANEL_ASSETS->image + 0x34C8, 16,
                           16, 2);
             army_org_draw_panel_icon(x + 4, top + 6, 0x13);
@@ -1074,7 +1112,7 @@ void army_org_draw_squad_pack_stock_list(s32 unused, s32 window_address, u8 page
             index = (u32)g_item_inventory[(u16)index].field00;
             if ((s16)range->field_00 == slot) {
                 army_org_draw_blue_highlight(window->current[0], top + 6, window->current[2], top + 22,
-                              WINDOW_ALPHA(window, page));
+                              window_alpha(window, page));
                 if (index != 0xFF) {
                     load_stock_highlight();
                     draw_stock_name(index, x, y, row);
@@ -1115,7 +1153,7 @@ void army_org_draw_squad_pack_stock_list(s32 unused, s32 window_address, u8 page
 
         slot = row + range->first;
         x = window->current[0];
-        if (slot == (s16)range->field_00 && g_army_org_workspace[0x9A]) {
+        if (slot == (s16)range->field_00 && INVENTORY_ASSETS->mode) {
             x += 4;
         }
         index = ((u16 *)(g_army_org_workspace + 0x1BEE))[slot];
@@ -1154,7 +1192,7 @@ void army_org_draw_squad_pack_stock_list(s32 unused, s32 window_address, u8 page
         COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
     }
     /* Advance the animation only while the stock side has mode zero. */
-    step = g_army_org_workspace[0x9A] == 0 ? 1 : 2;
+    step = INVENTORY_ASSETS->mode == 0 ? 1 : 2;
     offset = stock_cursor_offset(step);
     army_org_draw_panel_icon(cursor_x + offset, cursor_y, 0x46);
     if (g_army_org_workspace[0x1E22]) {
@@ -1166,7 +1204,7 @@ void army_org_draw_squad_pack_stock_list(s32 unused, s32 window_address, u8 page
             cmd->second = 0x00504240;
             g_display_list_cursor = cmd + 1;
         }
-        palette_offset = D_801EE388[0];
+        palette_offset = data_000dadd0.palettes.panel_offset;
         army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + palette_offset, ARMY_ORG_PANEL_ASSETS->image + 0x8F0,
                       16, 16, 2);
         army_org_draw_panel_icon((cursor_x - 4) + offset, cursor_y - 8, 0x3F);
@@ -1201,7 +1239,7 @@ static inline u16 inventory_entry_price(s32 equipment, u16 entry)
         price = g_equipment_table[(u16)id].price;
     } else {
         id = g_item_inventory[entry].field00;
-        price = ITEM_TABLE[(u16)id].price;
+        price = D_8018E6D2[(u16)id][0];
     }
     return price;
 }
@@ -1232,7 +1270,7 @@ static inline s32 sale_unit_price(s32 listed_price)
 void army_org_draw_sale_quantity_and_total(s32 unused, s32 window_address, u8 page)
 {
     ArmyOrgWindow *window = (ArmyOrgWindow *)window_address;
-    s16 alpha = WINDOW_ALPHA(window, page);
+    s16 alpha = window_alpha(window, page);
     u32 pipe_sync;
     u32 display_list;
     s32 image_mode;
@@ -1285,7 +1323,7 @@ void army_org_draw_sale_quantity_and_total(s32 unused, s32 window_address, u8 pa
     army_org_draw_alternate_magnitude_digits(quantity_x, y + 10, quantity, 2);
     army_org_draw_alternate_magnitude_digits(x + 38, y + 10, *(u16 *)(state + 0x176), 2);
     COMBAT_DRAW_PAIR(display_list, (u32)D_060047F0);
-    army_org_load_4bit_panel_texture(D_06000180, ((InventoryAssets *)g_army_org_workspace)->numbers, 80, 17, image_mode);
+    army_org_load_4bit_panel_texture(D_06000180, INVENTORY_ASSETS->numbers, 80, 17, image_mode);
     army_org_draw_panel_icon(x + 28, y + 10, 0x19);
     /* A nonzero step index moves the digit marker seven pixels left. */
     army_org_draw_panel_icon(*(u16 *)(state + 0x17A) ? x + 13 : x + 20, y + 19, 0x39);
@@ -1298,7 +1336,7 @@ void army_org_draw_sale_quantity_and_total(s32 unused, s32 window_address, u8 pa
     army_org_draw_panel_icon(amount_x, y - 6, 0x24);
     army_org_load_4bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x840, ARMY_ORG_PANEL_ASSETS->image + 0x5AC8, 16, 8, 11);
     SALE_RECT(pipe_sync, x + 64, window->current[1], x + 68, window->current[3], 0, 0);
-    if (g_army_org_workspace[0x9A] == 2) {
+    if (INVENTORY_ASSETS->mode == 2) {
         draw_menu_cursor(x - 8, y + 10);
     }
 }
@@ -1359,7 +1397,7 @@ static inline void draw_equipment_order(ArmyOrgWindow *window, EquipmentOrder *s
      * passes that comparison.
      */
     if (quantity > stock ||
-        g_player_goth[0] < (u32)(price * state->quantity)) {
+        g_player_goth < (u32)(price * state->quantity)) {
         COMBAT_DRAW_PAIR(0xFD100000, (u32)D_06000120);
         COMBAT_DRAW_PAIR(0xE8000000, 0);
         COMBAT_DRAW_PAIR(0xF5000100, load_tile);
@@ -1399,14 +1437,14 @@ void army_org_draw_class_set_order(s32 unused, s32 window_address, u8 page)
     EquipmentOrder *state;
     s32 quantity;
 
-    if (WINDOW_ALPHA(window, page) == 0) {
+    if (window_alpha(window, page) == 0) {
         return;
     }
     x = window->current[0];
     y = window->current[1];
     state = (EquipmentOrder *)g_army_org_workspace;
     quantity = state->quantity;
-    func_0004ef34(D_801EEE70, x + 10, y + 4);
+    func_0004ef34((void *)D_801EEE70, x + 10, y + 4);
 
     draw_equipment_order(window, state, x, y, quantity);
 }
@@ -1472,7 +1510,7 @@ void army_org_draw_class_change_cost(void *unused, u8 *screen, s32 slot)
     /* Read member and class low bytes and the preview enable byte at 0x60C. */
     value = selection_value(state[0x18B], state[0x5E9], state[0x60C]);
     /* Compare all digits against Goth before displaying only the low four. */
-    if (value > g_player_goth[0]) {
+    if (value > g_player_goth) {
         load_palette((u32)D_06000120);
     } else {
         load_palette((u32)D_060000C0);
@@ -1533,7 +1571,7 @@ void army_org_draw_squad_draft_comparison(s32 unused, s32 window_address, u8 pag
     s32 *base_stats_out;
     s32 *base_attack_out;
 
-    if (WINDOW_ALPHA(window, page) == 0)
+    if (window_alpha(window, page) == 0)
         return;
 
     x = window->current[0];
@@ -1686,7 +1724,7 @@ void army_org_draw_squad_formation_preview(s32 unused, s32 window_address, u8 pa
     } stats;
     u8 selected, empty;
 
-    if (WINDOW_ALPHA(window, page) == 0) {
+    if (window_alpha(window, page) == 0) {
         return;
     }
     x = window->current[0];

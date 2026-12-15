@@ -15,6 +15,7 @@
  * occur in the power and hit chance routines.
  */
 
+#include "game/battle_roster_side_one.h"
 #include "common/types.h"
 #include "game/army_records.h"
 #include "game/battle_clash.h"
@@ -78,7 +79,7 @@ typedef struct BattleUnit {
     u8 unk84[0x10];
     s32 unk94;
     u8 unk98[0x60];
-} BattleUnit;
+} AttackUnit;
 
 /*
  * At D_801976D9, mode overlaps the clash terrain byte and flags overlaps side zero's
@@ -99,8 +100,6 @@ extern s8 D_801F69E8[11][2];
 extern s8 D_801F6A00[];
 extern s8 D_801F6A04[7][2];
 extern const double D_801F6CD0;
-extern CharacterRecord56 D_80193BC0_copy[];
-extern CharacterRecord D_80195560_copy[];
 extern signed char g_battle_element_affinity_table[][5];
 extern const double D_801F6D10;
 extern const double D_801F6D18;
@@ -115,50 +114,31 @@ extern const double D_801F6DD8;
 extern const double D_801F6DE0;
 extern u8 D_801976DD;
 
-s32 D_801C8B68(BattleRosterRecord *u);
-s32 D_801C8AEC(void);
-s32 D_801C8AFC(void);
-s32 D_801C8C74(BattleRosterRecord *u);
-s32 D_801C8E30(BattleRosterRecord *u);
-s32 D_801C8E9C(BattleRosterRecord *u);
-BattleRosterRecord *D_801C8FE8(s32 i);
-u16 D_801C8FB8(void *u);
-s32 D_8016F5E0(s32 a);
-s32 D_8016FB50(u16 a, u16 b, u16 c, u16 d);
+s32 battle_get_clash_flag_08(void);
+s32 battle_get_session_flags(void);
+void *battle_roster_lookup_actor(unsigned int actor_index);
+u16 battle_actor_find_weapon(void *u);
 u8 *battle_get_active_side_legion_desc(int side);
 int battle_count_soldiers_from_hp(int hp, int max_hp);
-u8 *D_801E14C0(s32 side);
-s32 func_0002CBCC(void);
-s32 D_801C8C3C(void *u);
-void *D_801CA2E0(unsigned int lane, s32 row);
 s32 rand(void);
+void *battle_roster_find_actor_at_position(unsigned int lane, s32 row);
 s32 battle_compute_physical_attack_power(BattleRosterRecord *a, BattleRosterRecord *b);
 s32 battle_compute_dexterity_attack_power(BattleRosterRecord *a, BattleRosterRecord *b);
 s32 battle_compute_magic_attack_power(BattleRosterRecord *a, BattleRosterRecord *b);
 int battle_roster_find_actor_index(void *actor);
-s32 D_801C8BC0(u8 a, u8 b);
-void *battle_roster_lookup_actor(unsigned int index);
-s32 D_801CA038(void *record, s32 amount);
-u8 D_801C9FA4(s32 a);
-s32 battle_actor_has_flag_10(void *actor_record);
-s32 D_801BE138(s32 a, s32 new_secondary_class_id, s32 c, s32 d);
-void D_801E15E0(u8 *actor_record, s32 new_secondary_class_id);
+s32 battle_roster_xor_side_zero_checks(u8 a, u8 b);
+u8 battle_formation_row_to_rank(s32 a);
+int battle_actor_has_flag_10(void *record);
+s32 func_002015C8(s32 a, s32 new_secondary_class_id, s32 c, s32 d);
+void battle_actor_prepare_class_poses(u8 *actor_record, s32 new_secondary_class_id);
 s32 battle_evaluate_playback_length(void *resource, s32 command, s32 *out);
 void battle_command_insert_2_payload_words(s32, s32, void *, s32, s32);
 void battle_command_insert_1_payload_word(s32, s32, void *, s32);
-u8 battle_formation_row_to_rank(s32);
-s32 func_002015C8(s32, s32, s32, s32);
-void battle_actor_prepare_class_poses(u8 *, s32);
-s32 D_801C8AC0(s32 center_position);
+s32 battle_formation_row_to_world_x(s32 center_position);
 f32 vec3_distance(f32 *center_position, f32 *actor_position);
-s32 D_8016E458(s32 formation_group);
-int D_801C8D84(BattleRosterRecord *actor);
-s32 D_8016F580(s32 id);
-u8 D_8016F598(s32 id);
-s32 D_801C8B84(BattleRosterRecord *u);
-BattleRosterRecord *D_801C9380(void);
-BattleRosterRecord *D_801C92F8(void);
-unsigned short battle_actor_find_weapon(void *);
+s32 battle_actor_secondary_class_is_56_to_68_or_164(BattleUnit *actor);
+s32 equipment_get_inflict_flags(s32 id);
+u8 equipment_get_protect_flags(s32 id);
 
 /* === Alignment changes === */
 
@@ -185,8 +165,8 @@ s32 battle_compute_alignment_delta(BattleRosterRecord *a, BattleRosterRecord *b)
      * Exclude a on side one, a with primary class 0x51 through 0x53 and either actor
      * with secondary class 1.
      */
-    if (D_801C8AEC() != 0 || D_801C8AFC() != 0 || (u32)(a->primary_class_id.word - 0x51) < 3 || D_801C8B68(a) != 0 ||
-        D_801C8C74(a) != 0 || D_801C8C74(b) != 0) {
+    if (battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0 || (u32)(a->primary_class_id.word - 0x51) < 3 || battle_actor_is_side_one(a) != 0 ||
+        battle_actor_secondary_class_is_one(a) != 0 || battle_actor_secondary_class_is_one(b) != 0) {
         return 0;
     }
     if (g_battle_side0_source.squad_index >= 30) {
@@ -250,14 +230,14 @@ void battle_adjust_side_zero_alignments(void)
     u32 k;
     s32 v;
     s32 d;
-    if (D_801C8AEC() == 0 && D_801C8AFC() == 0) {
+    if (battle_get_clash_flag_08() == 0 && battle_get_session_flags() == 0) {
         n = 0;
         if (g_battle_side0_source.squad_index < 30) {
             sum = 0;
             /* Actors with flags 0 or 1 still contribute to this first pass. */
             for (i = 0; i < 20; i++) {
-                u = D_801C8FE8(i);
-                if (u != 0 && D_801C8B68(u) == 0 && D_801C8C74(u) == 0) {
+                u = battle_roster_lookup_actor(i);
+                if (u != 0 && battle_actor_is_side_one(u) == 0 && battle_actor_secondary_class_is_one(u) == 0) {
                     n++;
                     sum += u->alignment;
                 }
@@ -266,13 +246,13 @@ void battle_adjust_side_zero_alignments(void)
                 /* Keep this integer mean fixed for the entire update pass. */
                 sum /= n;
                 for (i = 0; i < 20; i++) {
-                    u = D_801C8FE8(i);
+                    u = battle_roster_lookup_actor(i);
                     /*
                      * Only slots with both flags 0 and 1 clear can receive an
                      * adjustment.
                      */
-                    if (D_801C8E30(u) == 0 && D_801C8B68(u) == 0 && D_801C8C74(u) == 0 &&
-                        D_801C8E9C(u) == 0) {
+                    if (battle_actor_is_absent_or_has_flag_0(u) == 0 && battle_actor_is_side_one(u) == 0 && battle_actor_secondary_class_is_one(u) == 0 &&
+                        battle_actor_has_flag_1(u) == 0) {
                         d = sum - u->alignment;
                         /*
                          * Apply the first signed pair whose threshold is at most mean
@@ -311,15 +291,15 @@ int battle_actor_resolve_equipment_element(void *record)
     BattleRosterRecord *u = record;
     s32 r;
     s32 k;
-    /* D_8016FB50 searches all four slots in order for category 23. */
-    r = (u16)D_8016FB50(u->equipment_slot_0, u->equipment_slot_1, u->equipment_slot_2, u->equipment_slot_3);
+    /* equipment_find_spellbook searches all four slots in order for category 23. */
+    r = (u16)equipment_find_spellbook(u->equipment_slot_0, u->equipment_slot_1, u->equipment_slot_2, u->equipment_slot_3);
     if (r == 0) {
-        r = D_801C8FB8(u);
+        r = battle_actor_find_weapon(u);
         if (r == 0) {
             goto none;
         }
     }
-    k = D_8016F5E0((u16)r);
+    k = equipment_get_element((u16)r);
     if ((u8)k == 8) {
     none:
         k = u->element;
@@ -397,8 +377,8 @@ int battle_count_legion_support_soldiers(int side)
  */
 s32 battle_choose_legion_support_first_side(void)
 {
-    u8 *first_source = D_801E14C0(0);
-    u8 *second_source = D_801E14C0(1);
+    u8 *first_source = battle_get_active_side_legion_desc(0);
+    u8 *second_source = battle_get_active_side_legion_desc(1);
     if (first_source != 0 && second_source == 0) {
         return 0;
     }
@@ -409,7 +389,8 @@ s32 battle_choose_legion_support_first_side(void)
      * Byte 2 is the first squad ID. Compare that squad's member 0 on each side,
      * independently of the support counts.
      */
-    return D_80193BC0_copy[g_squad_records[first_source[2]].members[0]].record.intelligence < D_80195560_copy[g_squad_records[second_source[2]].members[0]].intelligence;
+    return g_player_character_records[g_squad_records[first_source[2]].members[0]].record.intelligence <
+           g_scenario_character_records[g_squad_records[second_source[2]].members[0]].intelligence;
 }
 
 /* === Column search and target scoring === */
@@ -441,8 +422,8 @@ s32 battle_collect_column_target_candidates(BattleRosterRecord **out, s32 start,
          * advance.
          */
         if (c == 0) {
-            c = D_801CA2E0(lane, row);
-            if (D_801C8E30(c) || D_801C8C3C(c)) {
+            c = battle_roster_find_actor_at_position(lane, row);
+            if (battle_actor_is_absent_or_has_flag_0(c) || battle_actor_has_flag_12(c)) {
                 c = 0;
             }
             if (c != 0) {
@@ -451,12 +432,12 @@ s32 battle_collect_column_target_candidates(BattleRosterRecord **out, s32 start,
             }
         }
         if (r == 0 && l == 0) {
-            r = D_801CA2E0(lane + 1, row);
-            l = D_801CA2E0(lane - 1, row);
-            if (D_801C8E30(r) || D_801C8C3C(r)) {
+            r = battle_roster_find_actor_at_position(lane + 1, row);
+            l = battle_roster_find_actor_at_position(lane - 1, row);
+            if (battle_actor_is_absent_or_has_flag_0(r) || battle_actor_has_flag_12(r)) {
                 r = 0;
             }
-            if (D_801C8E30(l) || D_801C8C3C(l)) {
+            if (battle_actor_is_absent_or_has_flag_0(l) || battle_actor_has_flag_12(l)) {
                 l = 0;
             }
             /*
@@ -464,7 +445,7 @@ s32 battle_collect_column_target_candidates(BattleRosterRecord **out, s32 start,
              * the right column first. Zero puts the left first.
              */
             if (r != 0 && l != 0) {
-                if (func_0002CBCC() & 1) {
+                if (rand() & 1) {
                     *p++ = r;
                     *p++ = l;
                 } else {
@@ -480,8 +461,8 @@ s32 battle_collect_column_target_candidates(BattleRosterRecord **out, s32 start,
                 n++;
             }
         } else if (r == 0) {
-            r = D_801CA2E0(lane + 1, row);
-            if (D_801C8E30(r) || D_801C8C3C(r)) {
+            r = battle_roster_find_actor_at_position(lane + 1, row);
+            if (battle_actor_is_absent_or_has_flag_0(r) || battle_actor_has_flag_12(r)) {
                 r = 0;
             }
             if (r != 0) {
@@ -489,8 +470,8 @@ s32 battle_collect_column_target_candidates(BattleRosterRecord **out, s32 start,
                 n++;
             }
         } else if (l == 0) {
-            l = D_801CA2E0(lane - 1, row);
-            if (D_801C8E30(l) || D_801C8C3C(l)) {
+            l = battle_roster_find_actor_at_position(lane - 1, row);
+            if (battle_actor_is_absent_or_has_flag_0(l) || battle_actor_has_flag_12(l)) {
                 l = 0;
             }
             if (l != 0) {
@@ -529,8 +510,8 @@ s32 battle_collect_column_target_candidates(BattleRosterRecord **out, s32 start,
         far = lane == 0 ? 2 : 0;
         row = start;
         for (;;) {
-            c = D_801CA2E0(far, row);
-            if (D_801C8E30(c) || D_801C8C3C(c)) {
+            c = battle_roster_find_actor_at_position(far, row);
+            if (battle_actor_is_absent_or_has_flag_0(c) || battle_actor_has_flag_12(c)) {
                 c = 0;
             }
             if (c != 0) {
@@ -809,7 +790,7 @@ s32 battle_select_target_by_recoverable_hp_ratio(void *record)
          * The side predicates differ exactly when their XOR is set for two roster
          * actors.
          */
-        if (D_801C8BC0(actor_index, candidate_index)) {
+        if (battle_roster_xor_side_zero_checks(actor_index, candidate_index)) {
             continue;
         }
         if (battle_actor_secondary_class_is_45_to_48(candidate)) {
@@ -820,7 +801,7 @@ s32 battle_select_target_by_recoverable_hp_ratio(void *record)
          * soldier group capacity. Score gain as a percentage of HP after recovery,
          * using integer division with no zero divisor check.
          */
-        score = D_801CA038(candidate, 999);
+        score = battle_actor_limit_hp_gain(candidate, 999);
         score = score * 100 / (candidate->hp + score);
         /*
          * A score of zero can beat the initial -1. A random low bit of 1 replaces the
@@ -859,26 +840,26 @@ inline void battle_roster_change_actor_secondary_class(void *actor_record, s32 n
      * The resulting class pair selects defaults. A distinct primary class survives
      * the change and can affect the chosen items.
      */
-    actor->equipment_slot_0 = D_8016DF88((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
-    actor->equipment_slot_1 = D_8016DFDC((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
-    actor->equipment_slot_2 = D_8016E030((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
-    actor->equipment_slot_3 = D_8016E084((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
+    actor->equipment_slot_0 = class_get_default_equipment_slot_0((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
+    actor->equipment_slot_1 = class_get_default_equipment_slot_1((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
+    actor->equipment_slot_2 = class_get_default_equipment_slot_2((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
+    actor->equipment_slot_3 = class_get_default_equipment_slot_3((u8)actor->primary_class_id.word, (u8)new_secondary_class_id);
     /*
      * The formation row maps to a rank for the class attack count. Rank 0 uses front,
      * 1 middle and the remaining ranks rear.
      */
-    actor->action_limit = (u8)D_8016E338((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word, D_801C9FA4(actor->formation_row));
+    actor->action_limit = (u8)class_get_row_attack_count((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word, battle_formation_row_to_rank(actor->formation_row));
     resource_flag = battle_actor_is_side_one(actor);
     /*
      * Side and flag 10 select the body variant. The first primary child must exist
      * for both key writes at +0x44 and +0x18.
      */
-    body_resource_key = D_801BE138(actor->primary_class_id.word, new_secondary_class_id, resource_flag, battle_actor_has_flag_10(actor));
+    body_resource_key = func_002015C8(actor->primary_class_id.word, new_secondary_class_id, resource_flag, battle_actor_has_flag_10(actor));
     primary_child = actor->primary_children[0];
     actor->body_resource_key = body_resource_key;
     primary_child->unk44 = body_resource_key;
     primary_child->unk18 = body_resource_key;
-    D_801E15E0((u8 *)actor, new_secondary_class_id);
+    battle_actor_prepare_class_poses((u8 *)actor, new_secondary_class_id);
 }
 
 /*
@@ -896,11 +877,11 @@ static inline void change_secondary_class(BattleRosterRecord *actor, int new_cla
         actor->primary_class_id.word = new_class;
     }
     actor->secondary_class_id.word = new_class;
-    actor->equipment_slot_0 = D_8016DF88(actor->primary_class_id.bytes.low, (u8)new_class);
-    actor->equipment_slot_1 = D_8016DFDC(actor->primary_class_id.bytes.low, (u8)new_class);
-    actor->equipment_slot_2 = D_8016E030(actor->primary_class_id.bytes.low, (u8)new_class);
-    actor->equipment_slot_3 = D_8016E084(actor->primary_class_id.bytes.low, (u8)new_class);
-    actor->action_limit = (u8)D_8016E338(actor->primary_class_id.bytes.low,
+    actor->equipment_slot_0 = class_get_default_equipment_slot_0(actor->primary_class_id.bytes.low, (u8)new_class);
+    actor->equipment_slot_1 = class_get_default_equipment_slot_1(actor->primary_class_id.bytes.low, (u8)new_class);
+    actor->equipment_slot_2 = class_get_default_equipment_slot_2(actor->primary_class_id.bytes.low, (u8)new_class);
+    actor->equipment_slot_3 = class_get_default_equipment_slot_3(actor->primary_class_id.bytes.low, (u8)new_class);
+    actor->action_limit = (u8)class_get_row_attack_count(actor->primary_class_id.bytes.low,
                                           actor->secondary_class_id.bytes.low,
                                           battle_formation_row_to_rank(actor->formation_row));
     resource_flag = battle_actor_is_side_one(actor);
@@ -954,10 +935,10 @@ s32 battle_actor_scaled_distance_from_center_row(BattleRosterRecord *actor, s32 
 {
     f32 center_position[3];
     f32 actor_position[3];
-    center_position[0] = D_801C8AC0(4);
+    center_position[0] = battle_formation_row_to_world_x(4);
     center_position[1] = 0.0f;
     center_position[2] = 0.0f;
-    actor_position[0] = D_801C8AC0(actor->formation_row);
+    actor_position[0] = battle_formation_row_to_world_x(actor->formation_row);
     actor_position[1] = 0.0f;
     actor_position[2] = 0.0f;
     return vec3_distance(center_position, actor_position) / divisor;
@@ -1006,27 +987,27 @@ float battle_compute_element_affinity_adjustment(unsigned int element, BattleRos
  * Return the signed entry for this attack category and formation rank. The row word
  * is at +0x58 and byte +0x7F is the low byte of the action ID.
  */
-s8 battle_get_attack_row_modifier(BattleUnit *actor)
+s8 battle_get_attack_row_modifier(AttackUnit *actor)
 {
-    u8 formation_group = D_801C9FA4(actor->unk58);
-    return g_battle_attack_row_modifiers[(u8)D_8016E458(((u8 *)actor)[0x7F])][formation_group];
+    u8 formation_group = battle_formation_row_to_rank(actor->unk58);
+    return g_battle_attack_row_modifiers[(u8)attack_get_category(((u8 *)actor)[0x7F])][formation_group];
 }
 
 /*
  * Return 5 against target secondary classes 56 through 68 or 164 if the actor's
  * secondary class is 20 or any item has inflict bit 0x01. Otherwise return zero.
  */
-s32 battle_compute_class_or_equipment_attack_bonus(BattleUnit *actor, BattleUnit *target)
+s32 battle_compute_class_or_equipment_attack_bonus(AttackUnit *actor, AttackUnit *target)
 {
     s32 result = 0;
-    if (D_801C8D84((BattleRosterRecord *)target)) {
+    if (battle_actor_secondary_class_is_56_to_68_or_164((BattleUnit *)target)) {
         if (actor->cls == 20) {
             result = 5;
         } else {
-            u8 first = D_8016F580(actor->items[0]);
-            u8 second = D_8016F580(actor->items[1]);
-            u8 third = D_8016F580(actor->items[2]);
-            u8 fourth = D_8016F580(actor->items[3]);
+            u8 first = equipment_get_inflict_flags(actor->items[0]);
+            u8 second = equipment_get_inflict_flags(actor->items[1]);
+            u8 third = equipment_get_inflict_flags(actor->items[2]);
+            u8 fourth = equipment_get_inflict_flags(actor->items[3]);
             /*
              * The four bytes are combined before testing, so multiple qualifying
              * items still give 5.
@@ -1044,14 +1025,14 @@ s32 battle_compute_class_or_equipment_attack_bonus(BattleUnit *actor, BattleUnit
  * target has secondary class 20 or protect bit 0x01 on any item. Return zero
  * otherwise. Defense checks the target's protect bytes in all four slots.
  */
-s32 battle_compute_class_or_equipment_defense_bonus(BattleUnit *actor, BattleUnit *target)
+s32 battle_compute_class_or_equipment_defense_bonus(AttackUnit *actor, AttackUnit *target)
 {
     s32 result = 0;
-    if (D_801C8D84((BattleRosterRecord *)actor)) {
+    if (battle_actor_secondary_class_is_56_to_68_or_164((BattleUnit *)actor)) {
         if (target->cls == 20) {
             result = 5;
-        } else if ((D_8016F598(target->items[0]) | D_8016F598(target->items[1]) | D_8016F598(target->items[2]) |
-                    D_8016F598(target->items[3])) & 1) {
+        } else if ((equipment_get_protect_flags(target->items[0]) | equipment_get_protect_flags(target->items[1]) | equipment_get_protect_flags(target->items[2]) |
+                    equipment_get_protect_flags(target->items[3])) & 1) {
             result = 5;
         }
     }
@@ -1068,15 +1049,15 @@ s32 battle_compute_class_or_equipment_defense_bonus(BattleUnit *actor, BattleUni
 s32 battle_compute_leader_class_bonus(BattleRosterRecord *u)
 {
     BattleRosterRecord *o;
-    if (D_801C8B84(u)) {
-        o = D_801C9380();
+    if (battle_actor_is_side_zero(u)) {
+        o = battle_roster_find_first_side_zero_with_flag_9();
     } else {
-        o = D_801C92F8();
+        o = battle_roster_find_first_side_one_with_flag_9();
     }
-    if (D_801C8E30(o)) {
+    if (battle_actor_is_absent_or_has_flag_0(o)) {
         return 0;
     }
-    if (D_801C8E9C(u)) {
+    if (battle_actor_has_flag_1(u)) {
         return 0;
     }
     /*
@@ -1267,14 +1248,14 @@ static inline int battle_attack_equipment_adjustment(BattleRosterRecord *actor, 
 {
     int result = 0;
 
-    if (D_801C8D84(target)) {
+    if (battle_actor_secondary_class_is_56_to_68_or_164((BattleUnit *)target)) {
         if (actor->secondary_class_id.word == 20) {
             result = 5;
         } else {
-            u8 slot0_flags = D_8016F580(actor->equipment_slot_0);
-            u8 slot1_flags = D_8016F580(actor->equipment_slot_1);
-            u8 slot2_flags = D_8016F580(actor->equipment_slot_2);
-            u8 slot3_flags = D_8016F580(actor->equipment_slot_3);
+            u8 slot0_flags = equipment_get_inflict_flags(actor->equipment_slot_0);
+            u8 slot1_flags = equipment_get_inflict_flags(actor->equipment_slot_1);
+            u8 slot2_flags = equipment_get_inflict_flags(actor->equipment_slot_2);
+            u8 slot3_flags = equipment_get_inflict_flags(actor->equipment_slot_3);
 
             if ((slot0_flags | slot1_flags | slot2_flags | slot3_flags) & 1) {
                 result = 5;
@@ -1318,7 +1299,7 @@ float battle_compute_physical_attack_modifier(BattleRosterRecord *actor, BattleR
      * Category comes from the action ID's low byte. Rank selects one of three columns
      * in the category row.
      */
-    formation = D_801C9FA4(actor->formation_row);
+    formation = battle_formation_row_to_rank(actor->formation_row);
     adjustment += g_battle_attack_row_modifiers[(u8)attack_get_category((u8)actor->action_id)][formation];
     adjustment += battle_attack_equipment_adjustment(actor, target);
     adjustment += battle_compute_leader_class_bonus(actor);
@@ -1390,14 +1371,14 @@ static inline int battle_defense_equipment_adjustment(BattleRosterRecord *defend
 {
     int result = 0;
 
-    if (D_801C8D84(attacker)) {
+    if (battle_actor_secondary_class_is_56_to_68_or_164((BattleUnit *)attacker)) {
         if (defender->secondary_class_id.word == 20) {
             result = 5;
         } else {
-            u8 slot0_flags = D_8016F598(defender->equipment_slot_0);
-            u8 slot1_flags = D_8016F598(defender->equipment_slot_1);
-            u8 slot2_flags = D_8016F598(defender->equipment_slot_2);
-            u8 slot3_flags = D_8016F598(defender->equipment_slot_3);
+            u8 slot0_flags = equipment_get_protect_flags(defender->equipment_slot_0);
+            u8 slot1_flags = equipment_get_protect_flags(defender->equipment_slot_1);
+            u8 slot2_flags = equipment_get_protect_flags(defender->equipment_slot_2);
+            u8 slot3_flags = equipment_get_protect_flags(defender->equipment_slot_3);
 
             if ((slot0_flags | slot1_flags | slot2_flags | slot3_flags) & 1) {
                 result = 5;

@@ -18,8 +18,8 @@ typedef struct SpTaskView {
     unsigned int field_3C;
 } SpTaskView;
 extern SpTaskView D_800C3560;
-extern unsigned int osVirtualToPhysical(void *address);
-extern void osWritebackDCache(void *address, int bytes);
+extern unsigned int os_virtual_to_physical(void *address);
+extern void os_writeback_dcache(void *address, int bytes);
 extern void __osSpSetStatus(unsigned int status);
 extern int __osSpSetPc(unsigned int pc);
 extern int __osSpRawStartDma(int direction, unsigned int spAddress, void *dramAddress, unsigned int bytes);
@@ -30,19 +30,19 @@ void func_00023e00(SpTaskView *task)
     SpTaskView *temporary = &D_800C3560;
     bcopy(task, temporary, sizeof(D_800C3560));
     if (D_800C3560.field_10)
-        D_800C3560.field_10 = (void *)osVirtualToPhysical(D_800C3560.field_10);
+        D_800C3560.field_10 = (void *)os_virtual_to_physical(D_800C3560.field_10);
     if (D_800C3560.field_18)
-        D_800C3560.field_18 = (void *)osVirtualToPhysical(D_800C3560.field_18);
+        D_800C3560.field_18 = (void *)os_virtual_to_physical(D_800C3560.field_18);
     if (D_800C3560.field_20)
-        D_800C3560.field_20 = (void *)osVirtualToPhysical(D_800C3560.field_20);
+        D_800C3560.field_20 = (void *)os_virtual_to_physical(D_800C3560.field_20);
     if (D_800C3560.outputBuffer)
-        D_800C3560.outputBuffer = (void *)osVirtualToPhysical(D_800C3560.outputBuffer);
+        D_800C3560.outputBuffer = (void *)os_virtual_to_physical(D_800C3560.outputBuffer);
     if (D_800C3560.outputSize)
-        D_800C3560.outputSize = (unsigned long long *)osVirtualToPhysical(D_800C3560.outputSize);
+        D_800C3560.outputSize = (unsigned long long *)os_virtual_to_physical(D_800C3560.outputSize);
     if (D_800C3560.field_30)
-        D_800C3560.field_30 = (void *)osVirtualToPhysical(D_800C3560.field_30);
+        D_800C3560.field_30 = (void *)os_virtual_to_physical(D_800C3560.field_30);
     if (D_800C3560.field_38)
-        D_800C3560.field_38 = (void *)osVirtualToPhysical(D_800C3560.field_38);
+        D_800C3560.field_38 = (void *)os_virtual_to_physical(D_800C3560.field_38);
     if (D_800C3560.flags & 1) {
         D_800C3560.field_18 = D_800C3560.field_38;
         D_800C3560.field_1C = D_800C3560.field_3C;
@@ -50,7 +50,7 @@ void func_00023e00(SpTaskView *task)
         if (D_800C3560.flags & 4)
             D_800C3560.field_10 = *(void **)((unsigned int)((char *)task->field_38 + 0xBFC) | 0xA0000000);
     }
-    osWritebackDCache(temporary, sizeof(D_800C3560));
+    os_writeback_dcache(temporary, sizeof(D_800C3560));
     __osSpSetStatus(0x2B00);
     while (__osSpSetPc(0x04001000) == -1)
         ;

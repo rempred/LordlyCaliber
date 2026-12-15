@@ -36,14 +36,14 @@ typedef struct ViContextView {
 extern ViContextView *D_800ABBD0, *D_800ABBD4;
 extern unsigned int __additional_scanline;
 extern const double D_800AEA10;
-extern unsigned int osVirtualToPhysical(void *address);
+extern unsigned int os_virtual_to_physical(void *address);
 
 void os_vi_swap_context(void)
 {
     ViContextView *context = D_800ABBD4;
     unsigned int field = *(volatile unsigned int *)0xA4400010 & 1;
     ViModeView *mode = context->mode;
-    unsigned int origin = osVirtualToPhysical(context->framebuffer) + mode->field[field].origin;
+    unsigned int origin = os_virtual_to_physical(context->framebuffer) + mode->field[field].origin;
     unsigned int hStart, vStart;
     ViContextView *old;
     if (context->state & 2)
@@ -67,11 +67,11 @@ void os_vi_swap_context(void)
         hStart = 0;
     if (context->state & 0x40) {
         context->yScale = 0;
-        origin = osVirtualToPhysical(context->framebuffer);
+        origin = os_virtual_to_physical(context->framebuffer);
     }
     if (context->state & 0x80) {
         context->yScale = (context->field_28 << 16) & 0x03FF0000;
-        origin = osVirtualToPhysical(context->framebuffer);
+        origin = os_virtual_to_physical(context->framebuffer);
     }
     *(volatile unsigned int *)0xA4400004 = origin;
     *(volatile unsigned int *)0xA4400008 = mode->width;

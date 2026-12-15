@@ -44,7 +44,7 @@ p = clamp(p, 0, 100);
 - **Failed Spell vs Physical Hit**: A physical attack that fails `(R % 100) < H` deals `0` damage (`GUARD!` or `MISS!`); a damaging spell that fails its check still lands for **half damage (`max(1, amount / 2)`)**.
 
 ### RNG Mixing for Primary vs Secondary Rolls
-- **Primary hit check**: Mixes three 15-bit `rand()` (`func_0002CBCC`) outputs into `R = ((r1 << 18) & 0x0C000000) | (r2 << 15) | r3`, and succeeds iff `(R % 100) < H`.
+- **Primary hit check**: Mixes three 15-bit `rand()` outputs into `R = ((r1 << 18) & 0x0C000000) | (r2 << 15) | r3`, and succeeds iff `(R % 100) < H`.
 - **Soldier Charge inner sub-member checks (`func_00230A9C`)**: Each living Soldier sub-member (`up to 9`) rolls `func_00022e60() % 100 < innerH`.
 - **Secondary status condition rolls (`func_0022D14C`)**: `condition == 2` no extra roll; `condition == 5` fires whenever primary hit succeeded (`100%` on hit, e.g., Earthquake / hostile Throw a Kiss Power Down); `condition == 4` rolls `(R % 100) < trunc(H / 2)`; `condition == 11` rolls `(R % 100) < trunc(H / 4)`.
 

@@ -24,7 +24,7 @@ typedef struct StrikeDriver {
     StrikeSlot slots[8];
 } StrikeDriver;
 
-extern void func_00023780(void *, s32);
+#include "common/bcopy.h"
 extern void func_00262830(s16);
 extern StrikeParameters p02_parameters_80220F68;
 
@@ -39,7 +39,7 @@ s32 lc_attack_visual_strikes(u16 message, StrikeDriver *state) {
         func_00262B68();
         break;
     case 0x100:
-        func_00023780(state, sizeof(*state));
+        bzero(state, sizeof(*state));
         state->parameters = p02_parameters_80220F68;
         state->pending = 1;
         func_00262830(0x1000);
@@ -92,7 +92,7 @@ s32 lc_attack_visual_strikes(u16 message, StrikeDriver *state) {
                 }
                 if (func_0026285C(slot->task, 0x1001)) {
                     func_0026285C(slot->task, 0x101);
-                    func_00023780(slot, sizeof(*slot));
+                    bzero(slot, sizeof(*slot));
                     if (lc_strike_is_list(state->parameters.targets)) {
                         state->pending = 1;
                         func_00262830(0x1000);

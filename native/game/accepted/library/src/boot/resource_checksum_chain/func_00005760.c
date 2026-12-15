@@ -1,5 +1,7 @@
 #include "interfaces.h"
 
+void boot_resource_probe_id_materialize(s32 id);
+
 /* Complete original body 5760..581C, including all ID paths and cleanup. */
 s32 func_00005760(s32 id)
 {
@@ -24,7 +26,7 @@ s32 func_00005760(s32 id)
 
     resource_free(record);
     if (result == 0) {
-        func_0000539C(id);
+        boot_resource_probe_id_materialize(id);
     }
     return result;
 }

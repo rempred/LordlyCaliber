@@ -27,27 +27,55 @@ typedef struct {
     u8 visited[64];
 } LoaderRouteSearch;
 
+static const u8 s_route_lead[8] = { 0 };
+static const u8 D_801A6890[31][5] = {
+    { 2, 3, 0xFF, 0xFF, 0xFF }, { 3, 2, 4, 11, 0xFF }, { 4, 3, 6, 7, 0xFF },
+    { 6, 4, 7, 9, 0xFF }, { 7, 4, 6, 8, 0xFF }, { 8, 12, 7, 9, 0xFF },
+    { 9, 6, 8, 0xFF, 0xFF }, { 11, 3, 24, 0xFF, 0xFF }, { 12, 8, 16, 39, 0xFF },
+    { 14, 16, 21, 0xFF, 0xFF }, { 16, 12, 14, 18, 33 }, { 17, 20, 21, 0xFF, 0xFF },
+    { 18, 16, 20, 0xFF, 0xFF }, { 20, 17, 18, 21, 0xFF }, { 21, 14, 17, 20, 0xFF },
+    { 22, 24, 25, 0xFF, 0xFF }, { 23, 24, 0xFF, 0xFF, 0xFF }, { 24, 11, 22, 23, 25 },
+    { 25, 22, 24, 26, 28 }, { 26, 25, 27, 0xFF, 0xFF }, { 27, 26, 28, 34, 0xFF },
+    { 28, 25, 27, 0xFF, 0xFF }, { 30, 31, 35, 0xFF, 0xFF }, { 31, 30, 35, 38, 0xFF },
+    { 33, 16, 0xFF, 0xFF, 0xFF }, { 34, 27, 36, 0xFF, 0xFF }, { 35, 30, 31, 37, 36 },
+    { 36, 34, 37, 35, 0xFF }, { 37, 35, 36, 39, 0xFF }, { 38, 31, 39, 0xFF, 0xFF },
+    { 39, 12, 37, 38, 0xFF },
+};
+static const u8 s_route_padding[40] = { 0 };
+static const u8 D_801A6954[40][2] = {
+    { 2, 3 }, { 3, 4 }, { 3, 11 }, { 4, 7 }, { 6, 7 }, { 6, 9 },
+    { 7, 8 }, { 8, 12 }, { 11, 24 }, { 12, 16 }, { 12, 39 }, { 14, 16 },
+    { 14, 21 }, { 16, 18 }, { 16, 33 }, { 17, 20 }, { 17, 21 }, { 18, 20 },
+    { 20, 21 }, { 22, 24 }, { 22, 25 }, { 23, 24 }, { 24, 25 }, { 25, 26 },
+    { 25, 28 }, { 26, 27 }, { 27, 28 }, { 27, 34 }, { 30, 31 }, { 30, 35 },
+    { 31, 35 }, { 31, 38 }, { 34, 36 }, { 35, 37 }, { 36, 37 }, { 37, 39 },
+    { 38, 39 }, { 4, 6 }, { 35, 36 }, { 8, 9 },
+};
+const u16 D_801A69A4[12] = {
+    0x01DE, 0x01DD, 0x01E0, 0x01DF,
+    0x01DF, 0x01E0, 0x01DD, 0x01DE,
+    0x01E0, 0x01DF, 0x01DE, 0x01DD,
+};
+const u16 D_801A69BC[] = { 0x0100, 0x0200, 0x0600 };
+static const u8 s_speed_padding[12] = { 0 };
+
 extern SoundChannel D_800EB240;
-extern u8 D_801A6890[][5];
 extern u8 D_80196A81[];
 extern u8 D_80196A86[];
 extern u8 D_80196A93[];
-extern u8 D_801A6954[][2];
 extern void *D_800C4BB8;
 extern const double D_801A8190;
 extern const double D_801A8198;
 extern u8 D_80196A9A;
-extern u16 D_801A7AE0[][12];
+
 extern u16 g_player_soldier_hp_table[];
 extern u8 D_80191010[];
 
-void D_8017C584(Panel *panel, s32 index);
 void *resource_free(void *buffer);
 void panel_init_text_content(Panel *panel, u32 key);
 int __builtin_abs(int);
-void memset_00023780(void *dest, s32 size);
 void *resource_alloc(u32 bytes);
-s32 func_0004813c(s32 mask);
+s32 func_0004813C(s32 mask);
 s32 event_flag_test(s16 flag);
 void inventory_recount_equipped(void);
 
@@ -104,7 +132,7 @@ void world_map_set_option_help(u32 key)
     Panel *panel;
 
     if (func_0005526c(5) == 0) {
-        panel = func_00051eb0(5, 0, D_8017C584, 0x98, 0xAA, 0xA8, 0xBA,
+        panel = func_00051eb0(5, 0, func_00052484, 0x98, 0xAA, 0xA8, 0xBA,
                               0x1C, 0x9E, 0x124, 0xC6);
     } else {
         panel = panel_find_by_id(5);
@@ -139,7 +167,7 @@ void world_map_find_weighted_route(u8 start, u8 end, u8 *route)
     }
     /* Each of the 31 rows has a source and up to four neighbors. A 0xFF ends the row. */
     for (i = 0; i < 31; i++) {
-        u8 *row = D_801A6890[i];
+        const u8 *row = D_801A6890[i];
         from = *row++;
         if ((u8)world_map_get_node_kind(from)) {
             for (j = 0; j < 4; j++) {
@@ -264,7 +292,7 @@ static int func_0007d960(int index)
 {
     int bitIndex = (index & 0xFF) - 1;
 
-    return (((unsigned char *)0x80196A81)[bitIndex / 8] >> (bitIndex & 7)) & 1;
+    return (D_80196A81[bitIndex / 8] >> (bitIndex & 7)) & 1;
 }
 
 /*
@@ -275,7 +303,7 @@ int world_map_get_node_kind(int index)
 {
     int slot = (index & 0xFF) - 1;
 
-    return (((unsigned char *)0x80196A86)[slot / 4] >> ((slot & 3) * 2)) & 3;
+    return (D_80196A86[slot / 4] >> ((slot & 3) * 2)) & 3;
 }
 
 /* Replace the selected pair of bits. Values wider than two bits can affect adjacent nodes. */
@@ -314,7 +342,7 @@ s8 world_map_read_path_command(void)
     /* A leading 0xFF ends the stream. The four byte clear stops before path->active. */
     if ((u8)first == 0xFF) {
         *stream = 0;
-        memset_00023780(path, 4);
+        bzero(path, 4);
         result = -1;
     } else {
         s8 mode;
@@ -367,7 +395,7 @@ s8 world_map_find_signed_path(u8 first, u8 second)
 {
     s32 index;
     /* Keeping the first endpoint on a local base reproduces the two table cursors. */
-    u8 (*pairs)[2] = D_801A6954;
+    const u8 (*pairs)[2] = D_801A6954;
 
     for (index = 0; index < 40; index++) {
         if (first == pairs[index][0] && second == D_801A6954[index][1]) {
@@ -468,8 +496,8 @@ void world_map_build_command_list(void)
      * Command 6 depends on request 0x80. Command 2 requires both flag 1 and a nonzero first
      * entry for the current region.
      */
-    if (func_0004813c(0x80)) D_80197AF8->choices[i++] = 6;
-    if (event_flag_test(1) && D_801A7AE0[(D_80196A9A & 63) - 1][0])
+    if (func_0004813C(0x80)) D_80197AF8->choices[i++] = 6;
+    if (event_flag_test(1) && D_801A7AE0[(D_80196A9A & 63) - 1][0].value)
         D_80197AF8->choices[i++] = 2;
     if (include_seven) D_80197AF8->choices[i++] = 7;
     /* Options and the two slot save menu always close the list. */
@@ -547,7 +575,7 @@ void func_0007e2e4(void)
     /* Pass the truncated average to the row zero update, or zero for an empty roster. */
     if (character_count) level_sum /= character_count;
     base = &g_player_character_records[0].record;
-    func_8016F11C(base, (u8)level_sum);
+    character_init_stats_to_level(base, (u8)level_sum);
     third = (u32)g_player_character_records[0].record.hp / 3;
     i = 0;
     /* The 120 soldier entries begin at index 100. Read each rank before replacing its HP. */

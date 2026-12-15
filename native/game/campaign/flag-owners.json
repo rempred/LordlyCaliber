@@ -7,7 +7,7 @@
     "symbol": "world_map_test_path_flag",
     "ownerSymbol": "func_00048abc",
     "source": "accepted/library/src/engine/story_event_dispatch_and_army_actions.c",
-    "sourceSha256": "5fb5c342be0db9aa06e7cf63eee4bdd9106721342f8cc88a29fbdaeeadcbdbda",
+    "sourceSha256": "354687df2677c5a365ee8648c6b89723eb19673f4ed02620fb3794ad8dfad2bc",
     "sha256": "af4c5c3b266602d9e780653d820fc1549b6e3ffc40bdab2056810e71461af57e",
     "text": [
       {
@@ -29,7 +29,7 @@
       "address": 2148999136,
       "memberOffset": 3036,
       "textSection": ".ob64.tu.tu_00047ee0",
-      "proofSha256": "F332CB8B5BB4DB742CAD4F9514C5AE980047123513F63AB1555A9084E1A68239"
+      "proofSha256": "E81BBECB35EC9E2179655AA53A88BACE3D096D1F9807A1E380E5B454D33CF8C0"
     },
     "headers": [
       {
@@ -40,7 +40,7 @@
       {
         "name": "game/army_org_inventory_menu.h",
         "source": "accepted/library/include/game/army_org_inventory_menu.h",
-        "sha256": "1e299d1397fe4204e0d361f924a276b2b2f15637d4ec47479bfaaf3e85be2d92"
+        "sha256": "0df1d1cd6b0d046b60baf63ca34a30ab29002aeaa95d4f18e76af3d69bdb4d1f"
       },
       {
         "name": "game/army_org_list_cursor.h",
@@ -60,7 +60,7 @@
       {
         "name": "game/boot_memory_copy.h",
         "source": "accepted/library/include/game/boot_memory_copy.h",
-        "sha256": "77d80126a2c9d75b74342c117e01603b3bbf8c2beb93b8747970f4c65aaf6506"
+        "sha256": "04d54d5ceff676f552837f6ba0c2b75004b5112e01801a07e85e176faa1975c1"
       },
       {
         "name": "game/character_equipment_preview.h",
@@ -70,37 +70,42 @@
       {
         "name": "game/character_equipment.h",
         "source": "accepted/library/include/game/character_equipment.h",
-        "sha256": "a3c08e93f8a3ffd0be9f9a21dfbf07f4c917cf764b29170f9f77b77700e5482e"
+        "sha256": "032a7900e03c2dff0035af57362bf82bf6d05a110794f7717fd87de68245dfb4"
       },
       {
         "name": "game/character_record.h",
         "source": "accepted/library/include/game/character_record.h",
-        "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+        "sha256": "20ef5fdeeef6e3e5ca9c89fdf6b1c056744f979719460cf81d64d587d2b3fe8e"
       },
       {
         "name": "game/class_comparison.h",
         "source": "accepted/library/include/game/class_comparison.h",
-        "sha256": "51d1c1e3707feef6a3b8fe56a34b3562f68c7c40532bb8f59d6564848deccedd"
+        "sha256": "8180ffa4cd9eb6483dd96a7c802105ed90d41911b9fc6e4924154641d30625d9"
       },
       {
         "name": "game/class_field_lookups.h",
         "source": "accepted/library/include/game/class_field_lookups.h",
-        "sha256": "fce9822aa7fb2cd9c00b2d45cf17c50de31a7627de526eab68dd9fa0929770fd"
+        "sha256": "8fda870af588457f71e5476316af575da8ee0576ef08c5272b5fdeff4b21407c"
       },
       {
         "name": "game/loader_scene.h",
         "source": "accepted/library/include/game/loader_scene.h",
-        "sha256": "595974b6d0000be114488c1199e1881f103c225a6351d4060b5ccd0fcccfaf12"
+        "sha256": "082769bc22caa1feb9921ec0c18670c10a6abd4865ace6a29ccd2b435d10a5c7"
       },
       {
         "name": "game/resource_arena.h",
         "source": "accepted/library/include/game/resource_arena.h",
-        "sha256": "2deed4aeb5e6d9e1391d6ee9d1df77dc81cc50d32d02cddd4ee1cb87235bf742"
+        "sha256": "3ce859ab2481950cd21789843badb96e09ef7fac0b5b4560f93f6b31730522ee"
       },
       {
         "name": "game/story_event_entry.h",
         "source": "accepted/library/include/game/story_event_entry.h",
         "sha256": "daead592fd6cb9cab1364f00f1695330eb4cd24cf6c88e8de38b2415eb384804"
+      },
+      {
+        "name": "game/story_roster_request.h",
+        "source": "accepted/library/include/game/story_roster_request.h",
+        "sha256": "a7c8df5a5f6e9858b1a0c1a25a4ef06c42a882b2fe619a31a6401920c2f92a76"
       }
     ],
     "symbols": {
@@ -109,61 +114,51 @@
       "D_80197B03": 2149153539,
       "D_80197B04": 2149153540,
       "D_80197B01": 2149153537,
-      "func_8009DBB8": 2148129720,
+      "resource_dma_read": 2148129720,
       "resource_free": 2147947204,
       "resource_load_decompressed": 2148130104,
       "story_event_run_program": 2148993364,
       "D_80197B14": 2149153556,
       "D_80196F60": 2149150560,
-      "func_00023780": 2148086656,
+      "bzero": 2148086656,
       "D_80197B06": 2149153542,
       "func_00047a94": 2148998036,
       "story_event_run_world_map_entry": 2148998872,
-      "D_80197B0C": 2149153548,
       "D_80197B10": 2149153552,
-      "func_80171B94": 2148998036,
-      "bzero": 2148086656,
+      "D_80197B0C": 2149153548,
       "D_801936A8": 2149136040,
       "D_80197B18": 2149153560,
       "D_8018F1A0": 2149118368,
       "D_80197B1C": 2149153564,
       "D_80197B08": 2149153544,
-      "func_80093380": 2148086656,
       "D_80197B60": 2149153632,
-      "func_80080998": 2148010392,
+      "memcpy_aligned": 2148010392,
       "g_squad_records": 2149151216,
       "g_legion_records": 2149149112,
       "g_equipment_inventory": 2149149440,
       "D_80196B03": 2149149443,
       "inventory_recount_equipped": 2148972404,
-      "D_8016B738": 2148972344,
+      "inventory_find_item_index": 2148972344,
       "g_item_inventory": 2149137088,
-      "D_8016B6FC": 2148972284,
+      "inventory_find_equipment_index": 2148972284,
       "D_801936A6": 2149136038,
-      "D_8018F320": 2149118752,
       "D_80193BD1": 2149137361,
       "class_ids_are_equivalent": 2148990812,
       "character_delete_record": 2148973164,
-      "D_8018F322": 2149118754,
-      "D_8018F321": 2149118753,
       "D_80196A86": 2149149318,
       "D_80196A81": 2149149313,
       "D_80196A93": 2149149331,
       "D_80187BCC": 2149088204,
-      "inventory_find_equipment_index": 2148972284,
       "g_player_character_records": 2149137344,
       "D_80193BD2": 2149137362,
       "calendar_increment_day": 2148976060,
       "g_calendar_date": 2149149232,
       "calendar_decrement_day": 2148976396,
-      "D_8009DAF4": 2148129524,
+      "resource_read_header_size": 2148129524,
       "resource_alloc_tree_scan": 2147949572,
-      "D_8009DBB8": 2148129720,
-      "func_000016C4": 2147947204,
       "func_0000ABE0": 2147985376,
-      "func_0000A510": 2147983632,
-      "D_8019367C": 2149135996,
-      "resource_dma_read": 2148129720
+      "boot_lzss_decompress": 2147983632,
+      "D_8019367C": 2149135996
     }
   },
   "set": {

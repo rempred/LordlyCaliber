@@ -54,7 +54,12 @@ typedef struct {
 
 /* Partial views of the workspace used by the list and message handlers. */
 typedef struct {
-    u8 pad_00[0xA4];
+    u8 pad_00[0x9A];
+    u8 edit_mode;
+    u8 dialog_result;
+    u8 pad_9C;
+    u8 group;
+    u8 pad_9E[0xA4 - 0x9E];
     s16 field_A4;
     u8 pad_A6[0x120 - 0xA6];
     s16 field_120;
@@ -65,7 +70,7 @@ typedef struct {
     u16 timer;
     u16 menu_flags;
     u8 pad_132[0x182 - 0x132];
-    u16 field_182, position, field_186;
+    u16 active_page, position, field_186;
     u8 pad_188[8];
     s16 field_190;
     u8 pad_192[10];
@@ -95,6 +100,78 @@ typedef struct {
 
 #define LIST_MENU ((ListMenuFields *)g_army_org_workspace)
 
+const s16 D_801EF188[] = { -2, 0, 12, 2, 14, 0 };
+const float D_801EF194[][2] = { { 40.0f, 64.0f }, { -32.0f, 84.0f }, { 32.0f, 96.0f }, { 56.0f, 96.0f }, { 88.0f, 96.0f } };
+const s16 D_801EF1BC[] = { 320, 0, 1, 2, 2, 3, 3, 3, 2, 2, 1, 99 };
+static const u8 s_cursor_padding[12] = { 0 };
+
+void army_org_update_squad_creation_menu(void);
+void army_org_update_legion_creation_menu(void);
+void army_org_update_soldier_replenishment_menu(void);
+void army_org_update_roster_sort_menu(void);
+void army_org_update_menu_exit_delay(void);
+void army_org_update_squad_edit_menu(void);
+void func_000d4400(void);
+void func_000d558c(void);
+void func_000d4e08(void);
+void func_000d5c54(void);
+void func_000d70a0(void);
+void army_org_update_legion_assignment_menu(void);
+void army_org_update_legion_removal_menu(void);
+void army_org_update_legion_formation_menu(void);
+void army_org_update_legion_slot_swap_menu(void);
+void func_000d16d0(void);
+void func_000cddf0(void);
+void func_000D0380(void);
+void func_000D0B84(void);
+void army_org_update_member_rename_menu(void);
+void army_org_update_item_use_menu(void);
+void army_org_update_inventory_unequip_menu(void);
+void func_000cd3e8(void);
+void army_org_update_inventory_swap_menu(void);
+void army_org_update_inventory_sort_menu(void);
+void army_org_update_inventory_sale_menu(void);
+void func_000cc828(void);
+void func_000d60bc(void);
+
+static void (*const D_801EF1E0[])(void) = {
+    0,
+    army_org_update_squad_creation_menu,
+    0,
+    army_org_update_legion_creation_menu,
+    0,
+    0,
+    army_org_update_soldier_replenishment_menu,
+    army_org_update_roster_sort_menu,
+    army_org_update_menu_exit_delay,
+    army_org_update_squad_edit_menu,
+    func_000d4400,
+    func_000d558c,
+    func_000d4e08,
+    func_000d5c54,
+    func_000d70a0,
+    army_org_update_legion_assignment_menu,
+    army_org_update_legion_removal_menu,
+    army_org_update_legion_formation_menu,
+    army_org_update_legion_slot_swap_menu,
+    func_000d16d0,
+    func_000cddf0,
+    func_000D0380,
+    func_000D0B84,
+    army_org_update_member_rename_menu,
+    army_org_update_item_use_menu,
+    army_org_update_inventory_unequip_menu,
+    func_000cd3e8,
+    army_org_update_inventory_swap_menu,
+    army_org_update_inventory_sort_menu,
+    army_org_update_inventory_sale_menu,
+    0,
+    func_000cc828,
+    func_000d60bc,
+    0,
+    0,
+    0,
+};
 
 extern u8 D_800E9C10;
 extern u8 D_801939D8;
@@ -106,15 +183,13 @@ extern const u8 table_000dc3f8[];
 extern u8 g_character_roster_order[];
 extern u8 D_80190F81;
 extern s32 D_801939DC[];
-extern void (*D_801EF1E0[])(void);
 
 void army_org_draw_portrait_message(s32 index, s32 window_address, u8 layer);
 void army_org_prepare_window_text(s32 window, s32 value);
-u8 *D_801CC410(s32 id);
-void *func_000016C4(void *p);
-s32 D_801CC3B8(s32 id);
-void D_801C0798(s32 a, s32 b);
-void D_801CC4A0(u8 *w);
+u8 *army_org_find_window(s32 id);
+void *resource_free(void *p);
+s32 army_org_find_window_index(s32 id);
+void army_org_release_window(u8 *w);
 void army_org_pop_menu_state(void);
 void army_org_set_direction_cursor(s16 x, s16 y, s8 enabled);
 void army_org_normalize_list_cursor(struct ListMenu *list);
@@ -122,15 +197,12 @@ void army_org_clear_member_flags(s32 clear, s32 set);
 void army_org_clear_squad_flags(s32 clear, s32 set);
 void army_org_clear_legion_flags(s32 clear, s32 set);
 void *resource_alloc(u32 size);
-void *resource_free(void *pointer);
 void *resource_load_decompressed(u32 key);
 void army_org_draw_tabbed_sort_menu(s32 first, s32 window, u8 alternate);
 void army_org_update_default_selection(void);
 void army_org_update_primary_selection(u8 first, u8 second);
 void army_org_realign_roster_view_origin(void);
 void army_org_create_selection_panel(void);
-s32 army_org_find_window_index(s32 id);
-u8 *army_org_find_window(s32 id);
 void army_org_close_window_by_id(s32 id);
 void func_000BA2C0(s32 slot, s32 selection);
 void army_org_renumber_from_list_order(u8 mode);
@@ -152,9 +224,8 @@ void army_org_move_formation_cursor(s32 squad);
 void army_org_disband_legion(u16 legion);
 void bzero(void *p, s32 n);
 u16 army_org_build_soldier_replenishment_list(void);
-u8 D_801D8B58(void);
-u8 D_801D8AE0(void);
-void D_801D8A60(s32 a);
+s32 army_org_check_menu_input_mask_0x2020(void);
+s32 army_org_check_menu_input_mask_0x10(void);
 
 static void func_000b6a90(s32 dir);
 
@@ -250,19 +321,19 @@ void army_org_show_message(s32 message)
 void army_org_show_message_with_choice(s32 message, s32 value)
 {
     show_org_message(message);
-    ((ArmyOrgWindow *)D_801CC410(0x100))->field_E7 = value;
+    ((ArmyOrgWindow *)army_org_find_window(0x100))->field_E7 = value;
 }
 
 /* Create help window 5 or pass its old data to func_000016C4 before setting message. */
 void army_org_set_help_message(s32 message) {
-    u8 *window = D_801CC410(5);
+    u8 *window = army_org_find_window(5);
     u8 *previous = window;
     if (window == 0) {
-        LIST_MENU->help_window = army_org_open_animated_window(5, 10, D_801A43F4, 0x9C, 0xD6, 0xA4, 0xDE, 0x18, 0xB6, 0x128, 0xDE);
+        LIST_MENU->help_window = army_org_open_animated_window(5, 10, func_00090E54, 0x9C, 0xD6, 0xA4, 0xDE, 0x18, 0xB6, 0x128, 0xDE);
     } else {
-        func_000016C4(((ArmyOrgWindow *)previous)->data);
+        resource_free(((ArmyOrgWindow *)previous)->data);
     }
-    D_801C0798((s16)D_801CC3B8(5), message);
+    army_org_prepare_window_text((s16)army_org_find_window_index(5), message);
 }
 
 /* === Action cleanup === */
@@ -301,7 +372,7 @@ void army_org_reset_menu_after_action(void) {
         if (window != 0) {
             for (; *id != 0xFFFF; id++) {
                 if (*id == ((ArmyOrgWindow *)window)->id) {
-                    D_801CC4A0(window);
+                    army_org_release_window(window);
                     break;
                 }
             }
@@ -309,17 +380,17 @@ void army_org_reset_menu_after_action(void) {
     }
     /* Skip the extra lookups for inventory windows 0x400, 3 and 5 while +0xA1 is 1. */
     if (g_army_org_workspace[0xA1] != 1) {
-        window = D_801CC410(0x400);
+        window = army_org_find_window(0x400);
         if (window != 0) {
-            D_801CC4A0(window);
+            army_org_release_window(window);
         }
-        window = D_801CC410(3);
+        window = army_org_find_window(3);
         if (window != 0) {
-            D_801CC4A0(window);
+            army_org_release_window(window);
         }
-        window = D_801CC410(5);
+        window = army_org_find_window(5);
         if (window != 0) {
-            D_801CC4A0(window);
+            army_org_release_window(window);
         }
     }
     /* Restore draw order 0 through 4 before reconciling the primary cursor. */
@@ -334,7 +405,7 @@ void army_org_reset_menu_after_action(void) {
     army_org_clear_member_flags(0x83, 0);
     army_org_clear_squad_flags(0x80, 0);
     army_org_clear_legion_flags(0x80, 0);
-    g_army_org_workspace[0x9A] = 0;
+    LIST_MENU->edit_mode = 0;
     ARMY_ORG_WORKSPACE->members[0].flags = 0;
     g_army_org_workspace[0x14D] = 0;
     g_army_org_workspace[0x609] = 0;
@@ -357,22 +428,32 @@ void army_org_reset_menu_after_action(void) {
 /* === Sort keys and manual roster order === */
 
 /* The three group lookups and help offsets share the original data owner. */
-#define GROUP_ACTIVE ((const u16 *)(table_000dc3f8 + 0x178))
-#define GROUP_PAGE (table_000dc3f8 + 0x180)
-#define GROUP_MODE (table_000dc3f8 + 0x184)
-#define SORT_HELP (*(const SortHelpOffsets *)(table_000dc3f8 + 0x1AC))
+typedef struct {
+    u8 pad_000[0x178];
+    u16 active[3];
+    u8 pad_17E[2];
+    u8 page[3];
+    u8 pad_183;
+    u8 mode[3];
+    u8 pad_187[0x1AC - 0x187];
+    SortHelpOffsets help;
+} RosterSortTables;
+
+#define SORT_TABLES ((const RosterSortTables *)table_000dc3f8)
 #define WORK g_army_org_workspace
-#define SORT_MENU(base) (((ListMenuFields *)(base))->sort)
-#define CURSOR(base) (&((ListMenuFields *)(base))->list.cursor)
 #define SAVED_ROW(cursor) (((SavedListCursor *)(cursor))->saved_row)
-#define GROUP WORK[0x9D]
+#define GROUP LIST_MENU->group
 #define ORDER D_80193A51[GROUP]
-/* These three scalar reads retain the store order of the selection bytes. */
-#define SELECTED_VALUE(off) (*(u16 *)(WORK + (off)))
 #define PICKED LIST_MENU->picked
 #define PICKED_ROW LIST_MENU->picked_row
 #define POSITION LIST_MENU->position
 #define VIEW ((ArmyOrgSelection *)WORK)
+
+/* Keep these halfword reads separate so KMC preserves the byte store order. */
+static inline u16 selected_id(const u16 *id)
+{
+    return *id;
+}
 
 /* Clear the manual pick bit on the saved object ID in the current group. */
 static inline void clear_row_mark(void)
@@ -432,8 +513,8 @@ static inline void reset_rows(ArmyOrgSelectionCursor *list)
  */
 void army_org_update_roster_sort_menu(void)
 {
-    u8 *menu = WORK;
-    ArmyOrgSelectionCursor *list = (ArmyOrgSelectionCursor *)(menu + 0x134);
+    ListMenuFields *menu = LIST_MENU;
+    ArmyOrgSelectionCursor *list = &VIEW->lists[0];
     ArmyOrgListCursor *cursor;
     s16 previous = -1;
     s8 changed;
@@ -443,22 +524,22 @@ void army_org_update_roster_sort_menu(void)
     s32 i;
     SavedCursor *entry;
 
-    switch (*(s16 *)(menu + 0x122)) {
+    switch ((s16)menu->phase) {
     case 0:
         sort = resource_alloc(sizeof(SortMenu));
-        SORT_MENU(WORK) = sort;
+        LIST_MENU->sort = sort;
         sort->resources[2] = resource_load_decompressed(0x1DC81D8);
         sort->resources[3] = resource_load_decompressed(0x1DC85F6);
         /* Start on the group corresponding to the current page, defaulting to members. */
-        if (LIST_MENU->field_182 == 4)
+        if (LIST_MENU->active_page == 4)
             GROUP = 0;
-        else if (LIST_MENU->field_182 == 3)
+        else if (LIST_MENU->active_page == 3)
             GROUP = 1;
         else
             GROUP = 2;
         WORK[0x97] = 4 - GROUP;
-        list->mode = GROUP_MODE[GROUP];
-        list->active = GROUP_ACTIVE[GROUP];
+        list->mode = *(SORT_TABLES->mode + GROUP);
+        list->active = *(SORT_TABLES->active + GROUP);
         for (i = 0; i < 3; i++) {
             entry = &sort->cursors[i];
             entry->position = -2;
@@ -483,8 +564,8 @@ void army_org_update_roster_sort_menu(void)
         army_org_build_legion_list();
         ARMY_ORG_WORKSPACE->independent_squads = army_org_build_squad_list();
         ARMY_ORG_WORKSPACE->free_members = army_org_build_roster_member_list();
-        LIST_MENU->menu_flags = GROUP_ACTIVE[GROUP];
-        list->page = list->previous_page = list->field_04 = GROUP_PAGE[GROUP];
+        LIST_MENU->menu_flags = *(SORT_TABLES->active + GROUP);
+        list->page = list->previous_page = list->field_04 = *(SORT_TABLES->page + GROUP);
         reset_rows(list);
         LIST_MENU->field_186 = 100;
         army_org_realign_roster_view_origin();
@@ -492,19 +573,19 @@ void army_org_update_roster_sort_menu(void)
         MENU_PHASE++;
         /* fall through */
     case 1:
-        cursor = CURSOR(WORK);
+        cursor = &LIST_MENU->list.cursor;
         cursor->position = -2;
         cursor->first_visible = 0;
         set_visible_rows(cursor);
         army_org_open_animated_window(0x800, 10, army_org_draw_tabbed_sort_menu, 288, 168, 296, 176, 188, 22, 296, 176);
-        WORK[0x9A] = 0;
+        LIST_MENU->edit_mode = 0;
         WORK[0x97] = 4 - GROUP;
         army_org_set_direction_cursor(30, 30, 1);
         MENU_PHASE++;
         changed = 2;
         goto update_help;
     case 2:
-        cursor = CURSOR(menu);
+        cursor = &menu->list.cursor;
         previous = cursor->position;
         old_group = GROUP;
         changed = 0;
@@ -513,7 +594,7 @@ void army_org_update_roster_sort_menu(void)
          * Outside a key edit the same inputs step between enabled groups.
          */
         if (D_800E8700 & 0x200) {
-            if (previous >= 0 && WORK[0x9A]) {
+            if (previous >= 0 && LIST_MENU->edit_mode) {
                 if (ORDER.flags[previous]) {
                     army_org_play_sound_effect(6);
                     ORDER.flags[cursor->position] = 0;
@@ -524,7 +605,7 @@ void army_org_update_roster_sort_menu(void)
                 goto move_group;
             }
         } else if (D_800E8700 & 0x100) {
-            if (previous >= 0 && WORK[0x9A]) {
+            if (previous >= 0 && LIST_MENU->edit_mode) {
                 if (!ORDER.flags[previous]) {
                     army_org_play_sound_effect(6);
                     ORDER.flags[cursor->position] = 1;
@@ -543,14 +624,14 @@ void army_org_update_roster_sort_menu(void)
              * Handle movement into the two negative command rows outside normal list input.
              */
             if (previous == 0) {
-                if (WORK[0x9A] == 3) {
+                if (LIST_MENU->edit_mode == 3) {
                     SAVED_ROW(cursor) = previous;
-                    WORK[0x9A] = 5;
-                } else if (WORK[0x9A] == 4) {
-                    WORK[0x9A] = 0;
+                    LIST_MENU->edit_mode = 5;
+                } else if (LIST_MENU->edit_mode == 4) {
+                    LIST_MENU->edit_mode = 0;
                 }
             }
-            if (cursor->position >= -1 && WORK[0x9A] < 3) {
+            if (cursor->position >= -1 && LIST_MENU->edit_mode < 3) {
                 army_org_play_sound_effect(2);
                 cursor->position--;
                 changed = 1 - cursor->position;
@@ -595,13 +676,13 @@ void army_org_update_roster_sort_menu(void)
                      * The first confirmation selects a key. Confirming again in state 3
                      * falls through to the same direction toggle as state 4.
                      */
-                    switch (WORK[0x9A]) {
+                    switch (LIST_MENU->edit_mode) {
                     case 0:
                         army_org_play_sound_effect(6);
-                        WORK[0x9A] = 3;
+                        LIST_MENU->edit_mode = 3;
                         break;
                     case 3:
-                        WORK[0x9A] = 0;
+                        LIST_MENU->edit_mode = 0;
                         /* fall through */
                     case 4:
                         army_org_play_sound_effect(6);
@@ -632,7 +713,7 @@ void army_org_update_roster_sort_menu(void)
                         order->flags[cursor->position] = order->flags[SAVED_ROW(cursor)];
                         order->flags[SAVED_ROW(cursor)] = swap;
                         changed = 1;
-                        WORK[0x9A] = 0;
+                        LIST_MENU->edit_mode = 0;
                         break;
                     }
                     }
@@ -644,9 +725,9 @@ void army_org_update_roster_sort_menu(void)
                  * Cancel exits only from the idle substate. Otherwise it cancels the key
                  * edit.
                  */
-                if (!WORK[0x9A])
+                if (!LIST_MENU->edit_mode)
                     MENU_PHASE = 99;
-                WORK[0x9A] = 0;
+                LIST_MENU->edit_mode = 0;
                 break;
             default:
                 if (previous != cursor->position) {
@@ -654,11 +735,11 @@ void army_org_update_roster_sort_menu(void)
                      * Remember the original key when movement turns a selection into a
                      * swap.
                      */
-                    if (WORK[0x9A] == 3) {
+                    if (LIST_MENU->edit_mode == 3) {
                         SAVED_ROW(cursor) = previous;
-                        WORK[0x9A] = 5;
-                    } else if (WORK[0x9A] == 4) {
-                        WORK[0x9A] = 0;
+                        LIST_MENU->edit_mode = 5;
+                    } else if (LIST_MENU->edit_mode == 4) {
+                        LIST_MENU->edit_mode = 0;
                     }
                 } else {
                     army_org_update_primary_selection(0, 1);
@@ -669,23 +750,23 @@ void army_org_update_roster_sort_menu(void)
         if (old_group != GROUP) {
             SavedCursor *old;
             SortMenu *groups;
-            u8 *workspace;
+            ListMenuFields *workspace;
             s16 blank;
 
-            list->active = GROUP_ACTIVE[GROUP];
-            list->mode = GROUP_MODE[GROUP];
-            LIST_MENU->menu_flags = GROUP_ACTIVE[GROUP];
-            list->page = list->field_04 = GROUP_PAGE[GROUP];
+            list->active = *(SORT_TABLES->active + GROUP);
+            list->mode = *(SORT_TABLES->mode + GROUP);
+            LIST_MENU->menu_flags = *(SORT_TABLES->active + GROUP);
+            list->page = list->field_04 = *(SORT_TABLES->page + GROUP);
             reset_rows(list);
             WORK[0x97] = 4 - GROUP;
             LIST_MENU->field_186 = 100;
             army_org_realign_roster_view_origin();
             WORK[0x609] = 3;
-            workspace = WORK;
+            workspace = LIST_MENU;
             blank = -2;
-            groups = SORT_MENU(workspace);
+            groups = workspace->sort;
             old = &groups->cursors[old_group];
-            entry = &groups->cursors[workspace[0x9D]];
+            entry = &groups->cursors[workspace->group];
             /*
              * Remember the old top row but reset its selection to the apply command on
              * return.
@@ -703,7 +784,7 @@ void army_org_update_roster_sort_menu(void)
          * branch then takes precedence over the command hints below.
          */
         if (changed == 1 || (cursor->position != previous && cursor->position >= 0)) {
-            SortHelpOffsets help = SORT_HELP;
+            SortHelpOffsets help = SORT_TABLES->help;
             s32 group = GROUP;
             MenuList *order = &D_80193A51[group];
             /* The group-change path can reach this lookup with a signed cursor. */
@@ -757,9 +838,9 @@ void army_org_update_roster_sort_menu(void)
                 army_org_play_sound_effect(7);
                 break;
             }
-            D_801939D4 = SELECTED_VALUE(0x18A);
-            D_801939D5 = SELECTED_VALUE(0x18C);
-            D_801939D6 = SELECTED_VALUE(0x18E);
+            D_801939D4 = selected_id(&VIEW->member);
+            D_801939D5 = selected_id(&VIEW->squad);
+            D_801939D6 = selected_id(&VIEW->legion);
             func_000c4a40(WORK + 0x610, mode);
             army_org_push_menu_state(13, 1, 0);
         } else if (D_800E8100 & 0x8000) {
@@ -866,14 +947,14 @@ void army_org_update_roster_sort_menu(void)
          * Choice zero assigns numbers starting at one in the new order, skipping member row
          * zero. Declining leaves the completed swaps in effect.
          */
-        if (!menu[0x9B])
-            army_org_renumber_from_list_order(2 - menu[0x9D]);
+        if (!menu->dialog_result)
+            army_org_renumber_from_list_order(2 - menu->group);
         if (PICKED >= 0)
             clear_row_mark();
         MENU_PHASE = 1;
         break;
     case 99:
-        menu[0x9A] = 0;
+        menu->edit_mode = 0;
         if (army_org_find_window(0x800)) {
             army_org_close_window_by_id(0x800);
             army_org_close_window_by_id(5);
@@ -886,11 +967,11 @@ void army_org_update_roster_sort_menu(void)
             army_org_build_legion_list();
             ARMY_ORG_WORKSPACE->independent_squads = army_org_build_independent_squad_list();
             ARMY_ORG_WORKSPACE->free_members = army_org_build_free_member_list();
-            sort = SORT_MENU(WORK);
+            sort = LIST_MENU->sort;
             resource_free(sort->resources[3]);
             resource_free(sort->resources[2]);
-            resource_free(SORT_MENU(WORK));
-            list->page = list->field_04 = GROUP_PAGE[GROUP];
+            resource_free(LIST_MENU->sort);
+            list->page = list->field_04 = *(SORT_TABLES->page + GROUP);
             reset_rows(list);
             army_org_reset_menu_after_action();
         }
@@ -965,13 +1046,13 @@ void army_org_update_squad_leader_menu(void)
             if (LIST_SELECTION->selection.squad < 0x80) {
                 army_org_play_sound_effect(6);
                 {
-                    u8 *selection = g_army_org_workspace;
+                    ListMenuFields *selection = LIST_MENU;
                     u8 *cursor;
                     ArmyOrgListWorkspace *list;
 
-                    selection[0x9A] = 1;
+                    selection->edit_mode = 1;
                     cursor = g_army_org_workspace;
-                    *(u16 *)(selection + 0x182) = 6;
+                    selection->active_page = 6;
                     cursor[0x10B9] = 5;
                     list = (ArmyOrgListWorkspace *)g_army_org_workspace;
                     *(s32 *)(cursor + 0x10BC) = 0x309;
@@ -1049,12 +1130,12 @@ void army_org_update_squad_leader_menu(void)
             /* Keep marks on members with bit 0x02 while returning to squad selection. */
             army_org_clear_member_flags(0x80, 2);
             {
-                u8 *selection = g_army_org_workspace;
+                ListMenuFields *selection = LIST_MENU;
                 ArmyOrgListWorkspace *list;
 
-                selection[0x9A] = 0;
+                selection->edit_mode = 0;
                 list = (ArmyOrgListWorkspace *)g_army_org_workspace;
-                *(u16 *)(selection + 0x182) = 3;
+                selection->active_page = 3;
                 list->selection.lists[0].mode = 2;
             }
             army_org_refresh_selection_panel();
@@ -1069,18 +1150,18 @@ void army_org_update_squad_leader_menu(void)
          * Choice zero installs the leader before disbanding the selected legion. Other
          * answers return to the cell without writing a new leader.
          */
-        if (g_army_org_workspace[0x9B] == 0) {
+        if (LIST_MENU->dialog_result == 0) {
             army_org_set_squad_leader_slot(LIST_SELECTION->selection.squad, LIST_SELECTION->selection.formation_slot);
             army_org_disband_legion(LIST_SELECTION->selection.legion);
             army_org_build_independent_squad_list();
             army_org_clear_member_flags(0x80, 2);
             {
-                u8 *selection = g_army_org_workspace;
+                ListMenuFields *selection = LIST_MENU;
                 ArmyOrgListWorkspace *list;
 
-                selection[0x9A] = 0;
+                selection->edit_mode = 0;
                 list = (ArmyOrgListWorkspace *)g_army_org_workspace;
-                *(u16 *)(selection + 0x182) = 3;
+                selection->active_page = 3;
                 list->selection.lists[0].mode = 2;
             }
             army_org_refresh_selection_panel();
@@ -1146,7 +1227,7 @@ void army_org_update_soldier_replenishment_menu(void) {
             break;
         case 2:
             /* Wait until the result window is gone before resetting the menu. */
-            if (D_801CC410(0x100) == 0) {
+            if (army_org_find_window(0x100) == 0) {
                 MENU_PHASE = 99;
             }
             break;
@@ -1164,10 +1245,10 @@ void army_org_update_soldier_replenishment_menu(void) {
  * 6.
  */
 void army_org_dispatch_menu_action(void) {
-    if (D_801D8B58()) {
+    if ((u8)army_org_check_menu_input_mask_0x2020()) {
         g_army_org_workspace[0xA0] |= 0x82;
         army_org_push_menu_state(MENU_PHASE ? 9 : 8, 0, 0);
-    } else if (MENU_PHASE != 0 && D_801D8AE0()) {
+    } else if (MENU_PHASE != 0 && (u8)army_org_check_menu_input_mask_0x10()) {
         g_army_org_workspace[0xA0] |= 0x81;
         LIST_MENU->field_120 = 7;
         army_org_push_menu_state(6, 0x63, 0);
@@ -1183,14 +1264,14 @@ void army_org_dispatch_menu_action(void) {
 static void func_000b6a90(s32 dir) {
     if (g_army_org_workspace[0x1DFF] >= 2) {
         if (dir == -1) {
-            D_801D8A60(2);
+            army_org_play_sound_effect(2);
             do {
-                g_army_org_workspace[0x9D] = (g_army_org_workspace[0x9D] == 0) ? 2 : g_army_org_workspace[0x9D] - 1;
+                GROUP = (GROUP == 0) ? 2 : GROUP - 1;
             } while (CATEGORY(g_army_org_workspace) == 0);
         } else if (dir == 1) {
-            D_801D8A60(2);
+            army_org_play_sound_effect(2);
             do {
-                g_army_org_workspace[0x9D] = (g_army_org_workspace[0x9D] + 1) % 3;
+                GROUP = (GROUP + 1) % 3;
             } while (CATEGORY(g_army_org_workspace) == 0);
         }
     }

@@ -13,6 +13,8 @@
  * modifiers. Editing one copy affects only that path.
  */
 
+#include "game/battle_roster_side_one.h"
+#include "game/battle_record_flag.h"
 #include "common/types.h"
 #include "game/battle_roster_record.h"
 #include "game/class_field_lookups.h"
@@ -30,34 +32,24 @@ extern s8 g_battle_terrain_movement_modifiers[7][27];
 extern s8 g_battle_element_affinity_table[][5];
 extern s8 g_battle_attack_row_modifiers[][3];
 
-u8 D_801C9FA4(int formation_row);
-int D_801C8D84(BattleRosterRecord *target);
-int D_8016F580(int equipment_id);
+u8 battle_formation_row_to_rank(int formation_row);
+int battle_actor_secondary_class_is_56_to_68_or_164(BattleUnit *target);
+int equipment_get_inflict_flags(int equipment_id);
 int battle_compute_leader_class_bonus(BattleRosterRecord *actor);
-u16 D_801C8FB8(void *actor);
-unsigned char D_8016DBD8(int, int);
+u16 battle_actor_find_weapon(void *actor);
 /*
  * Class coefficients use field_3D[0] for physical attack, [1] for magic attack, [2]
  * for physical defense and [3] for magic defense. The getters select the primary row
  * when its related class matches the secondary ID, otherwise the secondary row.
  */
-u8 D_8016D2FC(int primary_class_id, int secondary_class_id);
+u8 class_get_physical_attack_coefficient(int primary_class_id, int secondary_class_id);
 int equipment_is_weapon(int item_id);
 float battle_compute_physical_attack_modifier(BattleRosterRecord *actor, BattleRosterRecord *target);
-u8 D_8016D3A4(int primary_class_id, int secondary_class_id);
+u8 class_get_physical_defense_coefficient(int primary_class_id, int secondary_class_id);
 float battle_compute_target_defense_modifier(BattleRosterRecord *actor, BattleRosterRecord *target);
-u8 D_8016D350(int primary_class_id, int secondary_class_id);
-u8 D_8016D3F8(int primary_class_id, int secondary_class_id);
-s8 D_8016F7EC(u16 id);
-s8 D_8016F79C(u16 id);
-s32 D_801C8B84(BattleRosterRecord *u);
-s32 D_801C8E64(BattleRosterRecord *u);
-s32 D_801C8E80(BattleRosterRecord *u);
-s32 D_801C8E9C(BattleRosterRecord *u);
-s32 D_801C8B68(BattleRosterRecord *u);
-signed char D_8016F644(int);
-s32 D_801C8C74(BattleRosterRecord *u);
-int D_8016FEF4(signed short);
+u8 class_get_magic_attack_coefficient(int primary_class_id, int secondary_class_id);
+u8 class_get_magic_defense_coefficient(int primary_class_id, int secondary_class_id);
+int event_flag_test(signed short);
 
 /* === Magic attack modifiers === */
 
@@ -116,7 +108,7 @@ static inline int battle_equipment_adjustment(BattleRosterRecord *actor, BattleR
 {
     int result = 0;
 
-    if (D_801C8D84(target)) {
+    if (battle_actor_secondary_class_is_56_to_68_or_164((BattleUnit *)target)) {
         if (actor->secondary_class_id.word == 20) {
             result = 5;
         } else {
@@ -124,10 +116,10 @@ static inline int battle_equipment_adjustment(BattleRosterRecord *actor, BattleR
              * The four lookups include zero IDs. OR tests the union of the inflict
              * bytes.
              */
-            u8 slot0_flags = D_8016F580(actor->equipment_slot_0);
-            u8 slot1_flags = D_8016F580(actor->equipment_slot_1);
-            u8 slot2_flags = D_8016F580(actor->equipment_slot_2);
-            u8 slot3_flags = D_8016F580(actor->equipment_slot_3);
+            u8 slot0_flags = equipment_get_inflict_flags(actor->equipment_slot_0);
+            u8 slot1_flags = equipment_get_inflict_flags(actor->equipment_slot_1);
+            u8 slot2_flags = equipment_get_inflict_flags(actor->equipment_slot_2);
+            u8 slot3_flags = equipment_get_inflict_flags(actor->equipment_slot_3);
 
             if ((slot0_flags | slot1_flags | slot2_flags | slot3_flags) & 1) {
                 result = 5;
@@ -147,7 +139,7 @@ static inline int battle_equipment_element_adjustment(BattleRosterRecord *actor)
     u8 element = attack_get_effective_element((u8)actor->action_id, actor->equipment_slot_0,
                                               actor->equipment_slot_1, actor->equipment_slot_2,
                                               actor->equipment_slot_3);
-    u8 equipment_element = equipment_get_element(D_801C8FB8(actor));
+    u8 equipment_element = equipment_get_element(battle_actor_find_weapon(actor));
 
     /* Only the attack element is reduced to the seven column indices 0 through 6. */
     switch (element) {
@@ -211,7 +203,7 @@ static float battle_compute_magic_attack_modifier(BattleRosterRecord *actor, Bat
     adjustment += battle_element_adjustment(element, actor);
     adjustment += battle_equipment_element_adjustment(actor);
     /* The formation row maps to a rank within the attack category's three columns. */
-    formation = D_801C9FA4(actor->formation_row);
+    formation = battle_formation_row_to_rank(actor->formation_row);
     adjustment += g_battle_attack_row_modifiers[(u8)attack_get_category((u8)actor->action_id)][formation];
     adjustment += battle_equipment_adjustment(actor, target);
     adjustment += battle_compute_leader_class_bonus(actor);
@@ -260,7 +252,7 @@ f32 battle_compute_leader_bonus_after_fatigue(BattleRosterRecord *actor)
  */
 static f32 battle_compute_evasion_modifier(BattleRosterRecord *actor)
 {
-    u32 movement = D_8016DBD8((u8)actor->primary_class_id.word,
+    u32 movement = class_get_movement_type((u8)actor->primary_class_id.word,
                                (u8)actor->secondary_class_id.word);
     u32 terrain;
     f32 modifier;
@@ -330,7 +322,7 @@ static inline s16 weapon_strength_bonus(BattleRosterRecord *actor)
     if (actor == 0) {
         return 0;
     }
-    item_id = D_801C8FB8(actor);
+    item_id = battle_actor_find_weapon(actor);
     return item_id != 0 ? equipment_get_strength_bonus(item_id) : 0;
 }
 
@@ -373,7 +365,7 @@ static inline s16 sum_non_weapon_strength_bonus(BattleRosterRecord *actor)
  */
 int battle_compute_physical_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target)
 {
-    u8 base = D_8016D2FC((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word);
+    u8 base = class_get_physical_attack_coefficient((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word);
     float power;
 
     power = (float)(base + weapon_strength_bonus(actor)) / 6.0f;
@@ -391,7 +383,7 @@ int battle_compute_physical_attack_power(BattleRosterRecord *actor, BattleRoster
  */
 int battle_compute_physical_defense_power(BattleRosterRecord *actor, BattleRosterRecord *target)
 {
-    float defense = D_8016D3A4((u8)target->primary_class_id.word, (u8)target->secondary_class_id.word) / 20.0f;
+    float defense = class_get_physical_defense_coefficient((u8)target->primary_class_id.word, (u8)target->secondary_class_id.word) / 20.0f;
 
     defense *= (float)(target->vitality + sum_equipment_bonus(target, equipment_get_vitality_bonus) + 25) / 25.0f;
     defense *= (float)(target->strength + sum_equipment_bonus(target, equipment_get_strength_bonus) + 100) / 100.0f;
@@ -406,7 +398,7 @@ int battle_compute_physical_defense_power(BattleRosterRecord *actor, BattleRoste
  */
 int battle_compute_dexterity_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target)
 {
-    u8 base = D_8016D2FC((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word);
+    u8 base = class_get_physical_attack_coefficient((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word);
     float power;
 
     power = (float)(base + sum_equipment_bonus(actor, equipment_get_dexterity_bonus)) / 6.0f;
@@ -423,7 +415,7 @@ int battle_compute_dexterity_attack_power(BattleRosterRecord *actor, BattleRoste
  */
 int battle_compute_magic_attack_power(BattleRosterRecord *actor, BattleRosterRecord *target)
 {
-    u8 base = D_8016D350((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word);
+    u8 base = class_get_magic_attack_coefficient((u8)actor->primary_class_id.word, (u8)actor->secondary_class_id.word);
     float power;
 
     power = (float)(base + sum_equipment_bonus(actor, equipment_get_intelligence_bonus)) / 6.0f;
@@ -440,7 +432,7 @@ int battle_compute_magic_attack_power(BattleRosterRecord *actor, BattleRosterRec
  */
 int battle_compute_magic_defense_power(BattleRosterRecord *actor, BattleRosterRecord *target)
 {
-    float defense = D_8016D3F8((u8)target->primary_class_id.word, (u8)target->secondary_class_id.word) / 20.0f;
+    float defense = class_get_magic_defense_coefficient((u8)target->primary_class_id.word, (u8)target->secondary_class_id.word) / 20.0f;
 
     defense *= (float)(target->mentality + sum_equipment_bonus(target, equipment_get_mentality_bonus) + 25) / 25.0f;
     defense *= (float)(target->intelligence + sum_equipment_bonus(target, equipment_get_intelligence_bonus) + 100) / 100.0f;
@@ -503,8 +495,8 @@ int battle_compute_accuracy_power(BattleRosterRecord *actor)
  */
 s32 battle_compute_evasion_power(BattleRosterRecord *actor)
 {
-    f32 power = actor->agility + sum_equipment_bonus(actor, D_8016F79C) + 50;
-    power *= (f32)(actor->dexterity + sum_equipment_bonus(actor, D_8016F7EC) + 100) / 50.0f;
+    f32 power = actor->agility + sum_equipment_bonus(actor, equipment_get_agility_bonus) + 50;
+    power *= (f32)(actor->dexterity + sum_equipment_bonus(actor, equipment_get_dexterity_bonus) + 100) / 50.0f;
     power *= (battle_compute_evasion_modifier(actor) + 100.0f) / 100.0f;
     return power;
 }
@@ -514,7 +506,7 @@ s32 battle_compute_evasion_power(BattleRosterRecord *actor)
 /* Return this item's signed luck bonus, or zero for an empty slot. */
 static inline s8 luck_item_bonus(u16 item_id)
 {
-    return item_id ? D_8016F644(item_id) : 0;
+    return item_id ? equipment_get_luck_bonus(item_id) : 0;
 }
 
 /*
@@ -530,12 +522,12 @@ static inline s16 sum_luck_bonus(BattleRosterRecord *actor)
     }
     sum = luck_item_bonus(actor->equipment_slot_0);
     if (actor->equipment_slot_1) {
-        sum += D_8016F644(actor->equipment_slot_1);
+        sum += equipment_get_luck_bonus(actor->equipment_slot_1);
     }
     if (actor->equipment_slot_2) {
-        sum += D_8016F644(actor->equipment_slot_2);
+        sum += equipment_get_luck_bonus(actor->equipment_slot_2);
     }
-    return actor->equipment_slot_3 ? sum + D_8016F644(actor->equipment_slot_3) : sum;
+    return actor->equipment_slot_3 ? sum + equipment_get_luck_bonus(actor->equipment_slot_3) : sum;
 }
 
 /*
@@ -551,10 +543,10 @@ s32 battle_compute_hit_chance(BattleRosterRecord *actor, BattleRosterRecord *tar
      * Target flag bits 1, 2 or 3 (mask 0x0E) and secondary class 1 each force 100
      * before any event override.
      */
-    if (D_801C8E9C(target) != 0 || D_801C8E80(target) != 0 || D_801C8E64(target) != 0) {
+    if (battle_actor_has_flag_1(target) != 0 || battle_actor_has_flag_2(target) != 0 || battle_actor_has_flag_3(target) != 0) {
         return 100;
     }
-    if (D_801C8C74(target) != 0) {
+    if (battle_actor_secondary_class_is_one(target) != 0) {
         return 100;
     }
     /*
@@ -563,7 +555,7 @@ s32 battle_compute_hit_chance(BattleRosterRecord *actor, BattleRosterRecord *tar
      */
     actor_luck = actor->luck + sum_luck_bonus(actor);
     chance = (f32)numerator / (f32)denominator * (f32)(actor_luck - (target->luck + sum_luck_bonus(target)) + 100);
-    if (D_801C8B84(actor) != 0) {
+    if (battle_actor_is_side_zero(actor) != 0) {
         chance += 10;
     }
     if (chance < 0) {
@@ -573,11 +565,11 @@ s32 battle_compute_hit_chance(BattleRosterRecord *actor, BattleRosterRecord *tar
         chance = 100;
     }
     /* Event flag 0xB2 forces 100 for side zero and 0 for side one on this path. */
-    if (D_8016FEF4(0xB2) != 0 && D_801C8B84(actor) != 0) {
+    if (event_flag_test(0xB2) != 0 && battle_actor_is_side_zero(actor) != 0) {
         return 100;
     }
-    if (D_8016FEF4(0xB2) != 0) {
-        if (D_801C8B68(actor) != 0) {
+    if (event_flag_test(0xB2) != 0) {
+        if (battle_actor_is_side_one(actor) != 0) {
             return 0;
         }
     }

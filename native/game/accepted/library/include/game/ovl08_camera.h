@@ -9,6 +9,4 @@ typedef struct {
 
 void func_00147FF4(Ovl08Camera *camera);
 void func_00148E20(u8 mode, Ovl08Camera *camera);
-void D_801F6E14(Ovl08Camera *camera);
-void D_801F7C40(u8 mode, Ovl08Camera *camera);
 #endif

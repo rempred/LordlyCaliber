@@ -1,5 +1,6 @@
 #include "common/types.h"
-#include "game/boot_display_frame_buffers.h"
+#include "game/stage_map_resources.h"
+#include "game/boot_scene_record.h"
 #include "game/boot_mode_message_fields.h"
 
 typedef struct BootSlot {
@@ -7,14 +8,6 @@ typedef struct BootSlot {
     u16 state;
     u16 field06;
 } BootSlot;
-
-typedef struct {
-    void (*enter)(void);
-    void (*update)(void);
-    void (*draw)(BootFrameBuffers *);
-    void (*leave)(void);
-    s32 mask;
-} BootScene;
 
 typedef void *(*SceneGetter)(void);
 
@@ -29,9 +22,8 @@ extern u8 D_800E810C;
 extern volatile u16 g_state_slot_status;
 extern u16 D_800E810E;
 extern u16 D_800E8214;
-extern BootScene *D_800E8294;
-extern u8 D_8018F481_check4;
-extern u8 D_8018F5A3[];
+extern BootSceneRecord *D_800E8294;
+extern u8 D_8018F481;
 extern u8 D_800D7970[];
 extern u8 D_800CF970[];
 extern u8 D_800A872C[];
@@ -85,7 +77,7 @@ void *boot_scene_get_state_21(void);
 void *func_0004e1b8(void);
 void *func_0005c1d0(void);
 void *boot_scene_get_state_24(void);
-void func_00023780(void *start, u32 bytes);
+void bzero(void *, int);
 void func_00019e10(void);
 void func_00025a10(u32 features);
 void func_000065E4(u32 mask);
@@ -145,7 +137,7 @@ void boot_state_dispatch_loop_init(void)
 
     D_800AF020 = 1;
     D_800C4BBC = D_800AEFE0;
-    func_00023780(D_800AEFE0, sizeof(BootSlot));
+    bzero(D_800AEFE0, sizeof(BootSlot));
     D_800C4BBC->state = D_800E8214;
 
     for (;;) {
@@ -155,7 +147,7 @@ void boot_state_dispatch_loop_init(void)
         if (D_800C4BBC->state == D_800E8214) {
             D_800AF020 = 1;
             D_800C4BBC = D_800AEFE0;
-            func_00023780(D_800AEFE0, sizeof(BootSlot));
+            bzero(D_800AEFE0, sizeof(BootSlot));
             D_800C4BBC->state = D_800E8214;
         }
         func_00019e10();
@@ -170,7 +162,7 @@ void boot_state_dispatch_loop_init(void)
         func_000065E4(mask);
         func_00006724(D_800E8294->mask);
         if (D_800E8294->mask < 0 ||
-            (D_800E810E == 3 && (u32)(D_8018F5A3[D_8018F481_check4 * 9] - 42) < 3)) {
+            (D_800E810E == 3 && (u32)(g_map_resources[D_8018F481].code - 42) < 3)) {
             func_0001b360(0x10000);
             resource_arena_register((u32)D_800D7970, 0x10000);
         } else if (D_800E8294->mask & 0x40000000) {
@@ -229,7 +221,7 @@ void boot_state_dispatch_loop_init(void)
             next = &D_800AEFE0[depth];
             D_800AF020 = D_800AF020 + 1;
             D_800C4BBC = next;
-            func_00023780(next, sizeof(BootSlot));
+            bzero(next, sizeof(BootSlot));
             set_stack_top(parent, D_800C4BBC, g_state_slot_status);
         }
     }

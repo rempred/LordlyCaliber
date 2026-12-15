@@ -1,3 +1,7 @@
+/*
+ * Adjust a new character's max HP, six core stats and luck with random
+ * rolls and one row of D_801D7B98. Refill HP to the new maximum.
+ */
 #include "game/loader_2447a0_entries.h"
 #include "game/character_record.h"
 

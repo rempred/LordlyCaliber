@@ -5,6 +5,13 @@
 #include "game/army_org_draw_calls.h"
 #include "game/combat_draw_commands.h"
 
+typedef struct {
+    CombatDrawCommand roster[16];
+    CombatDrawCommand squad[4];
+} ArmyOrgPanelLists;
+
+extern const ArmyOrgPanelLists D_801EE7E8;
+
 void army_org_draw_panel_icon_to_right_and_sync(s32 x, s32 y, s32 right, s32 index);
 void army_org_draw_4x4_tile(s32 x, s32 y, u8 index);
 void army_org_draw_blue_highlight(s32 left, s32 top, s32 right, s32 bottom, s32 alpha);

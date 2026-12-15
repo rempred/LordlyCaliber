@@ -6,7 +6,26 @@
 
 #include "game/battle_callbacks.h"
 
-extern BattleCallbacks D_801E5AA0;
+s32 func_0021B894(void);
+void battle_scene_draw(s32 frame_address);
+void battle_set_result_phase(int state);
+void battle_command_clear_pending_source_effect(s16 id);
+void battle_consume_strike_contact(s16 actor_index, s32 argument);
+int func_00213B24(BattleRosterRecord *actor);
+
+/* Both cache range aliases start at the first callback, after the zero word. */
+static u8 s_pad_801E5A9C[4] = { 0 };
+static BattleCallbacks D_801E5AA0 = {
+    func_0021B894,
+    battle_scene_draw,
+    battle_set_result_phase,
+    battle_command_clear_pending_source_effect,
+    battle_consume_strike_contact,
+    func_00213B24,
+};
+static u8 s_pad_801E5AB8[8] = { 0 };
+
+const double D_801E6658 = 50.0;
 
 /* === Callback selection === */
 

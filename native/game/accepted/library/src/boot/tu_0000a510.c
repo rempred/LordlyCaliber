@@ -12,7 +12,7 @@ typedef struct ResourceReadyRequest {
 typedef struct UnpackRequest {
     u32 field_00;
     MessageQueue *reply_queue;      /* +0x04: queue the finished request is sent back on */
-    u8 format;              /* +0x08: 1 = LZ stream decoded by func_0000A510 */
+    u8 format;              /* +0x08: 1 = LZ stream decoded by boot_lzss_decompress */
     u8 pad_09[3];
     void *src;              /* +0x0C */
     void *dst;              /* +0x10 */
@@ -26,9 +26,8 @@ Thread g_resource_callback_context;
 /* Format string at 0x800AE038, relative to the existing 0x800B0000 link anchor. */
 extern const u8 g_boot_resource_lzss_error_anchor[];
 
-extern u32 func_0000A510(u8 *dst, const u8 *src);
 
-static u32 func_0000ABE0(const u8 *p);
+u32 func_0000ABE0(const u8 *p);
 void func_0000B030(void *unused);
 
 /* Decode a size-prefixed stream; return its decoded size.
@@ -336,7 +335,7 @@ u32 boot_lzss_decompress(u8 *dst, const u8 *src)
     return size;
 }
 
-static u32 func_0000ABE0(const u8 *p)
+u32 func_0000ABE0(const u8 *p)
 {
     return ((u32)p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
 }
@@ -490,7 +489,7 @@ entry_size:
 void boot_resource_record_mark_ready(ResourceReadyRequest *request)
 {
     request->field_08 = 1;
-    func_00023C10(&g_boot_resource_lzss_table, request, 1);
+    osSendMesg(&g_boot_resource_lzss_table, request, 1);
 }
 
 void boot_resource_loader_callback_register(unsigned int thread_id, unsigned int priority)
@@ -503,7 +502,7 @@ void boot_resource_loader_callback_register(unsigned int thread_id, unsigned int
                  (void **)(g_boot_resource_lzss_error_anchor - 0xD00), 8);
     context = &g_resource_callback_context;
     func_00024C60(context, thread_id, func_0000B030, 0, g_resource_callback_storage, priority);
-    func_00024E20(context);
+    func_00024e20(context);
 }
 
 void func_0000B030(void *unused)
@@ -511,10 +510,10 @@ void func_0000B030(void *unused)
     UnpackRequest *request = 0;
 
     for (;;) {
-        func_00023AE0(&g_boot_resource_lzss_table, (void **)&request, 1);
+        osRecvMesg(&g_boot_resource_lzss_table, (void **)&request, 1);
         if (request->format == 1) {
-            func_0000A510(request->dst, request->src);
-            func_00023C10(request->reply_queue, request, 1);
+            boot_lzss_decompress(request->dst, request->src);
+            osSendMesg(request->reply_queue, request, 1);
         } else {
             func_00023940((const char *)g_boot_resource_lzss_error_anchor - 0x1FC8, request->format);
         }

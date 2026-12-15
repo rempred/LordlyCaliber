@@ -11,43 +11,136 @@
 #include "game/character_record.h"
 #include "game/cold_boot_loader_panels.h"
 #include "game/ovl09_draw.h"
+#include "game/ovl09_help_markers.h"
 #include "game/scenario_loader_draw.h"
 
-typedef struct {
-    s16 x, y;
-    u8 right, left, down, up;
-    u16 flags;
-} Marker;
+/* Coordinates for the four squad slots, then the sound IDs checked by func_0015DF10. */
+s32 D_80213BCC[4][2] = { { 4, 30 }, { 42, 18 }, { 24, 50 }, { 62, 38 } };
+static u32 D_80213BEC = 0;
+u16 g_func_0015DF10_table[16] = {
+    0x0010, 0x0001, 0x0006, 0x0002, 0x0005, 0x001B, 0x0013, 0x0015,
+    0x0014, 0x02CF, 0x02D0, 0x02D1, 0x02D2, 0x02D3, 0x02D4, 0x0000,
+};
 
-typedef struct {
-    Marker *markers;
-    u8 current, field05;
-    u8 pad06[2];
-    u32 key;
-} MarkerList;
+/* Each marker records x, y, right, left, down, up and text flags. */
+static Marker D_80213C10[22] = {
+    { 54, 19, 1, 0, 132, 0, 0x8000 },
+    { 80, 19, 2, 0, 7, 1, 0x0001 },
+    { 113, 19, 21, 1, 7, 2, 0x0002 },
+    { 185, 19, 3, 21, 8, 3, 0x0003 },
+    { 36, 35, 5, 4, 9, 0, 0xC004 },
+    { 40, 35, 6, 132, 9, 0, 0x0006 },
+    { 56, 35, 7, 5, 9, 0, 0x0007 },
+    { 78, 35, 8, 6, 9, 1, 0x002B },
+    { 170, 35, 16, 7, 16, 3, 0x4000 },
+    { 71, 45, 15, 6, 10, 7, 0x0009 },
+    { 71, 53, 15, 6, 11, 9, 0x000A },
+    { 71, 61, 15, 6, 12, 10, 0x000B },
+    { 71, 69, 17, 6, 13, 11, 0x000C },
+    { 71, 77, 17, 6, 14, 12, 0x000D },
+    { 71, 85, 17, 6, 14, 13, 0x000E },
+    { 122, 51, 16, 9, 17, 8, 0x400F },
+    { 233, 51, 16, 15, 19, 8, 0x4012 },
+    { 126, 81, 18, 14, 17, 15, 0x0015 },
+    { 163, 81, 20, 17, 18, 15, 0x0016 },
+    { 229, 80, 16, 20, 19, 16, 0x0008 },
+    { 213, 80, 19, 18, 20, 16, 0x002D },
+    { 153, 19, 3, 2, 8, 21, 0x0022 },
+};
+static Marker D_80213CEC[15] = {
+    { 76, 35, 1, 0, 3, 14, 0x002B },
+    { 170, 35, 10, 0, 10, 2, 0x4000 },
+    { 185, 19, 2, 14, 1, 2, 0x0025 },
+    { 71, 45, 9, 3, 4, 0, 0x0009 },
+    { 71, 53, 9, 4, 5, 3, 0x000A },
+    { 71, 61, 9, 5, 6, 4, 0x000B },
+    { 71, 69, 11, 6, 7, 5, 0x000C },
+    { 71, 77, 11, 7, 8, 6, 0x000D },
+    { 71, 85, 11, 8, 8, 7, 0x000E },
+    { 122, 51, 10, 3, 11, 1, 0x400F },
+    { 233, 51, 10, 9, 13, 1, 0x4012 },
+    { 126, 81, 12, 8, 11, 9, 0x0015 },
+    { 163, 81, 13, 11, 12, 9, 0x0016 },
+    { 229, 80, 10, 12, 13, 10, 0x0008 },
+    { 153, 19, 2, 0, 0, 14, 0x0022 },
+};
+static u16 D_80213D82 = 0;
+static Marker D_80213D84[12] = {
+    { 60, 25, 1, 0, 6, 0, 0xC004 },
+    { 64, 25, 2, 128, 6, 1, 0x0006 },
+    { 78, 25, 3, 1, 6, 2, 0x0007 },
+    { 108, 25, 4, 2, 6, 3, 0x002D },
+    { 124, 19, 5, 3, 6, 4, 0x0001 },
+    { 166, 19, 9, 4, 9, 5, 0x0003 },
+    { 97, 43, 9, 2, 7, 2, 0x002B },
+    { 97, 59, 10, 2, 8, 6, 0x4000 },
+    { 97, 75, 11, 2, 8, 7, 0x400F },
+    { 204, 37, 9, 6, 10, 5, 0x0015 },
+    { 204, 56, 10, 7, 11, 9, 0x0016 },
+    { 210, 75, 11, 8, 11, 9, 0x4012 },
+};
+static Marker D_80213DFC[7] = {
+    { 97, 43, 4, 0, 1, 3, 0x002B },
+    { 97, 59, 5, 1, 2, 0, 0x4000 },
+    { 97, 75, 6, 2, 2, 1, 0x400F },
+    { 166, 19, 4, 0, 4, 3, 0x0025 },
+    { 204, 37, 4, 0, 5, 3, 0x0015 },
+    { 204, 56, 5, 1, 6, 4, 0x0016 },
+    { 210, 75, 6, 2, 6, 5, 0x4012 },
+};
+static u16 D_80213E42 = 0;
+static Marker D_80213E44[7] = {
+    { 60, 25, 1, 0, 5, 0, 0xC004 },
+    { 64, 25, 2, 128, 5, 1, 0x0006 },
+    { 78, 25, 3, 1, 5, 2, 0x0007 },
+    { 106, 25, 4, 2, 5, 3, 0x002D },
+    { 124, 19, 4, 3, 5, 4, 0x0001 },
+    { 97, 43, 3, 2, 6, 2, 0x002B },
+    { 97, 59, 3, 2, 6, 5, 0x4000 },
+};
+static u16 D_80213E8A = 0;
+static Marker D_80213E8C[2] = {
+    { 97, 43, 0, 0, 1, 0, 0x002B },
+    { 97, 59, 1, 1, 1, 0, 0x4000 },
+};
+MarkerList D_80213EA0[6] = {
+    { D_80213C10, 0, 0, { 0, 0 }, 0x4000 },
+    { D_80213CEC, 0, 0, { 0, 0 }, 0x4000 },
+    { D_80213D84, 0, 0, { 0, 0 }, 0x4000 },
+    { D_80213DFC, 0, 0, { 0, 0 }, 0x4000 },
+    { D_80213E44, 0, 0, { 0, 0 }, 0x4000 },
+    { D_80213E8C, 0, 0, { 0, 0 }, 0x4000 },
+};
+static void *D_80213EE8 = 0;
+static u8 D_80213EEC = 0;
+static u8 D_80213EED = 0;
+static u16 D_80213EEE = 0;
+static CombatDrawCommand D_80213EF0[8] = {
+    { 0xE7000000, 0x00000000 },
+    { 0xE3001001, 0x00008000 },
+    { 0xE200001C, 0x0F0A7008 },
+    { 0xFC119623, 0xFF2FFFFF },
+    { 0xFA000000, 0xFFFFFFFF },
+    { 0xD7000002, 0x80008000 },
+    { 0xDF000000, 0x00000000 },
+    { 0x00000000, 0x00000000 },
+};
 
-extern void *D_80213EE8;
 extern u8 D_801F36A0;
 extern s32 D_801F401C;
-extern u8 D_80213EA4[];
-extern MarkerList D_80213EA0[];
-extern u8 D_80213EEC;
 extern u8 D_801939D4;
 extern u8 D_801939D3;
 extern u16 *D_801F0CA0;
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
-extern u8 data_00165060[];
-extern u8 D_8018F481_check1;
-extern u8 D_80193BC0_copy[][0x38];
-extern u8 D_80195560_copy[][0x34];
+extern u8 D_8018F481;
 extern u16 D_801F36BC;
 extern u8 D_801F401F;
 
-void *D_8009DD38(unsigned int id);
-void *func_000016C4(void *p);
+void *resource_load_decompressed(unsigned int id);
+void *resource_free(void *p);
 void func_0015DF10(u32 sound);
-unsigned char D_8016DEC4(int, int);
+unsigned char class_get_leadership(int, int);
 
 static s32 func_0015E498(u8 kind);
 
@@ -67,28 +160,27 @@ void func_0015DF70(void)
 void stage_map_init_character_help_cursor(void) {
     u8 flags;
     if (D_80213EE8 == 0) {
-        D_80213EE8 = D_8009DD38(0x1DC326E);
+        D_80213EE8 = resource_load_decompressed(0x1DC326E);
     }
     flags = D_801F36A0;
     if ((flags & 1) && !(flags & 4) && D_801F401C < 100) {
         s32 offset;
         /*
-         * D_80213EA4 addresses the first current byte. The 0x0C stride selects list 4 or list
-         * 2.
+         * The stride selects the current byte of list 4 or list 2.
          */
         if (!(flags & 2)) {
-            offset = 0x30;
+            offset = 4 * sizeof(MarkerList);
         } else {
-            offset = 0x18;
+            offset = 2 * sizeof(MarkerList);
         }
-        D_80213EA4[offset] = 1;
+        ((MarkerList *)((u8 *)D_80213EA0 + offset))->current = 1;
     }
 }
 
 /* Release the loaded texture if present and reset the pointer for the next opening. */
 void stage_map_free_character_help_texture(void) {
     if (D_80213EE8 != 0) {
-        func_000016C4(D_80213EE8);
+        resource_free(D_80213EE8);
     }
     D_80213EE8 = 0;
 }
@@ -158,7 +250,8 @@ void stage_map_update_character_help_cursor(u8 selector)
      */
     if (selection & 128) {
         if (index == 0) {
-            if (D_801F36A0 & 4) D_80213EA0[0].current = D_80213EA4[0] & 127;
+            /* Use the pointer form for the store so KMC keeps the two direct accesses. */
+            if (D_801F36A0 & 4) D_80213EA0->current = D_80213EA0[0].current & 127;
             else D_80213EA0[0].current = 5;
         } else {
             u8 target;
@@ -190,7 +283,7 @@ static inline void draw_marker(Marker *marker, s16 x, u32 width, u32 height, u8 
     image = texture + 64;
     palette = texture + ((frame << 3) & 32);
     y = marker->y;
-    COMBAT_DRAW_PAIR(0xDE000000, (u32)data_00165060);
+    COMBAT_DRAW_PAIR(0xDE000000, (u32)D_80213EF0);
     stage_map_load_icon_texture(palette, image, width, height, 1);
 
     /* KMC needs the halfword round trip to keep the palette and cursor loads in order. */
@@ -215,10 +308,6 @@ void stage_map_draw_character_help_cursor(u8 selector) {
  * including the 0x40000 fallback for unhandled kinds.
  */
 static s32 func_0015E498(u8 kind) {
-    enum {
-        PRIMARY_CLASS_OFFSET = (u32)&((CharacterRecord *)0)->primary_class_id,
-        SECONDARY_CLASS_OFFSET = (u32)&((CharacterRecord *)0)->secondary_class_id
-    };
     u8 class_id;
     u8 secondary_class_id;
     switch (kind) {
@@ -229,15 +318,15 @@ static s32 func_0015E498(u8 kind) {
             if (D_801F401F >= PLAYER_CHARACTER_TABLE_COUNT || D_801F401F == 0) {
                 class_id = 1;
             } else if (D_801F36A0 & 1) {
-                class_id = D_80195560_copy[D_801F401F][SECONDARY_CLASS_OFFSET];
+                class_id = g_scenario_character_records[D_801F401F].secondary_class_id;
             } else {
-                class_id = D_80193BC0_copy[D_801F401F][SECONDARY_CLASS_OFFSET];
+                class_id = g_player_character_records[D_801F401F].record.secondary_class_id;
             }
             /*
              * Stage 4 substitutes 0xE0 for 0x62 in the help key only. The class fields stay
              * intact.
              */
-            if (D_8018F481_check1 == 4 && class_id == 0x62) {
+            if (D_8018F481 == 4 && class_id == 0x62) {
                 class_id = 0xE0;
             }
             return class_id | 0x5000;
@@ -250,13 +339,13 @@ static s32 func_0015E498(u8 kind) {
             if (D_801F401F >= PLAYER_CHARACTER_TABLE_COUNT || D_801F401F == 0) {
                 class_id = 0;
             } else if (D_801F36A0 & 1) {
-                class_id = D_80195560_copy[D_801F401F][PRIMARY_CLASS_OFFSET];
-                secondary_class_id = D_80195560_copy[D_801F401F][SECONDARY_CLASS_OFFSET];
+                class_id = g_scenario_character_records[D_801F401F].primary_class_id;
+                secondary_class_id = g_scenario_character_records[D_801F401F].secondary_class_id;
             } else {
-                class_id = D_80193BC0_copy[D_801F401F][PRIMARY_CLASS_OFFSET];
-                secondary_class_id = D_80193BC0_copy[D_801F401F][SECONDARY_CLASS_OFFSET];
+                class_id = g_player_character_records[D_801F401F].record.primary_class_id;
+                secondary_class_id = g_player_character_records[D_801F401F].record.secondary_class_id;
             }
-            return D_8016DEC4(class_id, secondary_class_id) == 2 ? 0x4005 : 0x4004;
+            return class_get_leadership(class_id, secondary_class_id) == 2 ? 0x4005 : 0x4004;
         /*
          * Use the position kind in the upper byte of D_801F36BC. The action ID occupies the
          * low byte.

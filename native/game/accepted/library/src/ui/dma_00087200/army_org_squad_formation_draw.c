@@ -15,10 +15,12 @@
  */
 
 #include "common/types.h"
+#include "game/class_sprite_table.h"
 #include "game/army_org.h"
 #include "game/army_org_class_panel_draw.h"
 #include "game/army_org_draw_calls.h"
 #include "game/character_record.h"
+#include "game/combat_draw.h"
 #include "game/combat_draw_commands.h"
 #include "game/scenario_panel_rect.h"
 
@@ -71,8 +73,51 @@ typedef struct {
     u8 *palette;
 } IconImages;
 
-extern u8 D_801EE7C4[];
-extern u8 D_801EE7A0[];
+static const u8 s_portrait_padding[4] = { 0 };
+/* Segment 6 display list offsets are consumed by the RSP. */
+static const u32 s_formation_lists[][15] = {
+    {
+        0x06001168, 0x06001188, 0x060011A8, 0x060011C8, 0x060011E8,
+        0x06001208, 0x06001228, 0x06001228, 0x06001228, 0x06001228,
+        0x06001228, 0x06001228, 0x06001228, 0x06001228, 0x06001228,
+    },
+    {
+        0x06001228, 0x06001228, 0x06001228, 0x06001228, 0x06001228,
+        0x06001228, 0x06001228, 0x06001228, 0x06001228, 0x06001228,
+        0x06001230, 0x06001250, 0x06001228, 0x06001270, 0x06001290,
+    },
+    {
+        0x06001228, 0x06001228, 0x06001228, 0x06001228, 0x06001228,
+        0x06001228, 0x06001228, 0x06001228, 0x06001228, 0x060012B0,
+        0x060012D0, 0x06001228, 0x060012F0, 0x06001310, 0x06001228,
+    },
+    {
+        0x06001330, 0x06001350, 0x06001370, 0x06001390, 0x060013B0,
+        0x060013D0, 0x06001228, 0x06001228, 0x06001228, 0x060013F0,
+        0x06001410, 0x06001430, 0x06001450, 0x06001470, 0x06001490,
+    },
+    {
+        0x060014B0, 0x060014D0, 0x060014F0, 0x06001510, 0x06001530,
+        0x06001550, 0x06001228, 0x06001228, 0x06001228, 0x06001570,
+        0x06001590, 0x060015B0, 0x06001228, 0x06001228, 0x06001228,
+    },
+    {
+        0x060015D0, 0x060015F0, 0x06001610, 0x06001630, 0x06001650,
+        0x06001670, 0x06001228, 0x06001228, 0x06001228, 0x06001690,
+        0x060016B0, 0x060016D0, 0x06001228, 0x06001228, 0x06001228,
+    },
+};
+static const u32 s_small_portraits[] = {
+    0x06002878, 0x06002890, 0x060028A8,
+    0x060028C0, 0x060028D8, 0x060028F0,
+    0x06002908, 0x06002920, 0x06002938,
+};
+static const u32 D_801EE7C4[] = {
+    0x06002B90, 0x06002BA8, 0x06002BC0,
+    0x06002BD8, 0x06002BF0, 0x06002C08,
+    0x06002C20, 0x06002C38, 0x06002C50,
+};
+
 extern u8 D_80191010[];
 extern u8 D_06001BD8[];
 extern u8 D_06001A30[];
@@ -88,15 +133,12 @@ extern u8 D_06001D80[];
 extern u8 D_06004FA8[];
 extern u8 D_06004EE0[];
 extern u8 D_06004C98[];
-extern u8 D_8018ECE4[][6];
 extern const unsigned char data_000dc3e8[];
-extern const u32 D_801EE638[][15];
 extern CellOrigin D_801EE38C[];
 extern u8 D_80190F81;
 extern CombatDrawCommand D_801EEFB0[];
-extern CombatDrawCommand D_801EEF70[];
+extern CombatDrawVertex D_801EEF70[];
 extern CombatDrawCommand D_06005950[];
-extern u16 D_801EE378[];
 
 void army_org_set_indexed_panel_color(u8 k);
 u16 army_org_count_soldiers_from_hp(u8);
@@ -118,7 +160,7 @@ static s32 func_000ab040(s32 k);
 /* Bit 0x80 in the class image table selects the other small portrait bank. */
 static inline int alternate_image(u8 id)
 {
-    return D_8018ECE4[id][0] & 0x80;
+    return g_class_sprite_table[id].flags & 0x80;
 }
 
 /* Large portraits start at +0x400 and occupy 0x380 bytes each. */
@@ -130,14 +172,14 @@ static inline void draw_large_image(void *palette, s32 icon)
 }
 
 /* Emit the portrait display list for a single cell. */
-static inline void draw_portrait_list(u8 **entries, s32 slot)
+static inline void draw_portrait_list(u32 *entries, s32 slot)
 {
     CombatDrawCommand *cursor = g_display_list_cursor;
-    u8 *address;
+    u32 address;
     cursor->first = 0xDE000000;
     address = entries[slot];
     g_display_list_cursor = cursor + 1;
-    cursor->second = (u32)address;
+    cursor->second = address;
 }
 
 /* Read the member kind from the workspace view at +0x1872. */
@@ -202,25 +244,22 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
 
     u8 portrait_variant;
 
-    u8 color;
     u8 image_class;
     u8 overlay_class;
     u8 primary_class;
     u8 secondary_class;
     u8 overlay_secondary_class;
 
-    void *color_state;
+    FormationMenu *overlay_state;
 
-    void *overlay_state;
-
-    void *image_state;
+    FormationMenu *image_state;
     void *leader_state;
 
-    void *overlay_image_state;
+    FormationMenu *overlay_image_state;
     const CharacterRecord *character_record;
 
     const ArmyOrgSquad *squad;
-    void *cell_state;
+    FormationMenu *cell_state;
 
     void *selection_state;
 
@@ -235,7 +274,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
 
     origin_y = y;
     origin_x = x;
-    /* Translate each four bit mask into a row of D_801EE638, then index by cell. */
+    /* Translate each four bit mask into a row of s_formation_lists, then index by cell. */
     positions = *(const struct PositionTable *)(data_000dc3e8 + 0x30);
     initial_state = g_army_org_workspace;
     /* Only draft 30 always keeps the base draw color at +0x5E4. */
@@ -289,7 +328,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 1:
                 case 2:
                 case 3:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
@@ -320,7 +359,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 7:
                 case 11:
                 case 15:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
@@ -340,7 +379,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 1:
                 case 2:
                 case 3:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
@@ -371,7 +410,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 7:
                 case 11:
                 case 15:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
@@ -391,7 +430,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 1:
                 case 2:
                 case 3:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
@@ -421,14 +460,14 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 7:
                 case 11:
                 case 15:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
         }
         /*
-         * This loop reaches index 15. Both reserved_0E and each D_801EE638 row declare
-         * only 15 entries. Check that boundary before editing layout 4.
+         * This loop reaches index 15. The list stride is 15, so the final cell reads
+         * the start of the following row. Check reserved_0E before editing layout 4.
          */
         for (cell = 9; cell < 16; ++cell) {
             if ((cell & 1) == 0) {
@@ -445,7 +484,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 case 1:
                 case 2:
                 case 3:
-                    COMBAT_DRAW_PAIR(0xDE000000, D_801EE638[positions.index[kind]][cell]);
+                    COMBAT_DRAW_PAIR(0xDE000000, s_formation_lists[positions.index[kind]][cell]);
                     break;
                 }
             }
@@ -463,296 +502,276 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
      * overlay.
      */
     for (cell = 0; cell < 9; cell++) {
+        FormationMenu *source_menu;
 
-        cell_state = g_army_org_workspace;
+        cell_state = FORMATION_MENU;
         COMBAT_DRAW_PAIR(0xE3001201, 0);
         COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
         COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
         petrified = 0;
         member = ((ArmyOrgWorkspace *)cell_state)->squads[squad_index].members[cell];
         zero_hp = 0;
-        if (member != 0xFF) {
-            {
-                {
-                    /*
-                     * Frame mask 0x08 can hide the destination occupant during selection.
-                     * With projection flag 0x800 the squad must match exactly. Otherwise
-                     * draft 30 also qualifies, and flag 0x02 at +0xA4 bypasses this test
-                     * for both squads.
-                     */
-                    if (((FormationMenu *)cell_state)->field9C == 1)
-                        goto check_alternate;
-                    if (((FormationMenu *)cell_state)->flags130 & 0x800) {
-                        if (squad_index != ((FormationMenu *)cell_state)->selected_squad)
-                            goto check_alternate;
-                        if (((FormationMenu *)cell_state)->field9A != 1)
-                            goto check_alternate;
-                    } else {
-                        if (((FormationMenu *)cell_state)->flagsA4 & 2)
-                            goto check_alternate;
-                        if (squad_index != 30 && squad_index != ((FormationMenu *)cell_state)->selected_squad)
-                            goto check_alternate;
-                        if (((FormationMenu *)cell_state)->field9A != 1)
-                            goto check_alternate;
+
+        do {
+            if (member == 0xFF) {
+                break;
+            }
+
+            /*
+             * Frame mask 0x08 can hide the destination occupant during selection.
+             * With projection flag 0x800 the squad must match exactly. Otherwise
+             * draft 30 also qualifies, and flag 0x02 at +0xA4 bypasses this test
+             * for both squads.
+             */
+            if (cell_state->field9C != 1) {
+                if (cell_state->flags130 & 0x800) {
+                    if (squad_index == cell_state->selected_squad && cell_state->field9A == 1 &&
+                        cell == cell_state->selected_cell && (cell_state->flags12C & 8)) {
+                        break;
                     }
-                    if (cell != ((FormationMenu *)cell_state)->selected_cell)
-                        goto check_alternate;
-                    if ((((FormationMenu *)cell_state)->flags12C & 8))
-                        goto overlay;
-                }
-            check_alternate:;
-                {
-                    u8 *menu = g_army_org_workspace;
-                    /*
-                     * In view 1 the source cell at +0x19C blinks on the opposite half of
-                     * the cycle. The two squad path checks the source squad at +0x190.
-                     */
-                    if (((FormationMenu *)menu)->mode != 1)
-                        goto draw_portrait;
-                    if (((FormationMenu *)menu)->flags130 & 0x800) {
-                        if (squad_index != ((FormationMenu *)menu)->field190)
-                            goto draw_portrait;
-                        if (menu[0x9A] != 1)
-                            goto draw_portrait;
-                    } else {
-                        if (squad_index != 30 && squad_index != ((FormationMenu *)menu)->selected_squad)
-                            goto draw_portrait;
-                        if (menu[0x9A] != 1)
-                            goto draw_portrait;
-                    }
-                    if (cell != ((FormationMenu *)menu)->field19C)
-                        goto draw_portrait;
-                    if (!(((FormationMenu *)menu)->flags12C & 8))
-                        goto overlay;
-                }
-            draw_portrait:;
-                {
-                    {
-                        /*
-                         * Soldiers use class pair (1, 1) and an image based on group
-                         * count. Status bit 0x04 still applies but this branch clears
-                         * zero_hp.
-                         */
-                        if ((member != 0xFF) & (member >= 100)) {
-                            image_index = (u16)army_org_count_soldiers_from_hp((u8)member) - 1;
-                            if (image_index < 0)
-                                image_index = 0;
-                            secondary_class = 1;
-                            primary_class = 1;
-                            zero_hp = 0;
-                            petrified = D_80191010[member] & 4;
-                        } else {
-                            character_record = &g_player_character_records[member].record;
-                            primary_class = character_record->primary_class_id;
-                            secondary_class = character_record->secondary_class_id;
-                            image_index = class_get_icon_index((s32)primary_class, (s32)secondary_class) & 0xFF;
-                            petrified = character_record->status_flags & CHARACTER_STATUS_PETRIFIED;
-                            zero_hp = character_record->hp == 0;
-                        }
-                        if (member != 0xFF) {
-                            set_member_color(member, use_member_color);
-                            image_state = g_army_org_workspace;
-                            /*
-                             * Both portrait sizes give the zero HP palette priority over
-                             * petrification.
-                             */
-                            if (member_kind(image_state, member) == 3) {
-                                if ((u8)zero_hp) {
-                                    large_palette = ((FormationMenu *)image_state)->zero_hp_palette + 0x400;
-                                } else if (petrified != 0) {
-                                    large_palette = ((FormationMenu *)image_state)->petrified_palette + 0x400;
-                                } else {
-                                    large_palette = ((FormationMenu *)image_state)->large_image + 0x200;
-                                }
-                                draw_large_image(large_palette, image_index);
-
-                                draw_portrait_list((u8 **)D_801EE7C4, cell);
-                            } else {
-                                {
-                                    s32 related;
-                                    /*
-                                     * Use the primary class image only when its related
-                                     * class equals the secondary.
-                                     */
-                                    related = (int)g_class_records[primary_class].related_class_id -
-                                              (int)secondary_class;
-                                    image_class = secondary_class;
-                                    if (related == 0)
-                                        image_class = primary_class;
-                                }
-                                if (alternate_image(image_class)) {
-                                    image_base = ((FormationMenu *)image_state)->alternate_image;
-                                } else {
-                                    image_base = ((FormationMenu *)image_state)->small_image;
-                                }
-
-                                /*
-                                 * Status palettes reserve +0x200 for alternate small
-                                 * images and +0x400 for large ones.
-                                 */
-                                if ((u8)zero_hp) {
-                                    if (alternate_image(image_class)) {
-                                        small_palette =
-                                            FORMATION_MENU->zero_hp_palette + 0x200;
-                                        goto draw_small_portrait;
-                                    }
-                                    small_palette = FORMATION_MENU->zero_hp_palette;
-
-                                } else if (petrified != 0) {
-                                    if (alternate_image(image_class)) {
-                                        small_palette =
-                                            FORMATION_MENU->petrified_palette + 0x200;
-                                        goto draw_small_portrait;
-                                    }
-                                    small_palette = FORMATION_MENU->petrified_palette;
-
-                                } else {
-                                    small_palette = image_base + 0x200;
-                                draw_small_portrait:
-                                    ;
-                                }
-                                army_org_load_8bit_panel_texture(small_palette,
-                                              image_base + (image_index * 0x180 + 0x400), 16, 24);
-
-                                draw_portrait_list((u8 **)D_801EE7A0, cell);
-                                COMBAT_DRAW_PAIR(0xE7000000, 0);
-                            }
-                            leader_state = g_army_org_workspace;
-                            /*
-                             * The stored leader cell controls the mark. A squad in legion
-                             * slot zero gets texture offset 0x50. For replacement rules
-                             * see army_org_check_formation_action. In view 2, zero
-                             * leadership gives message 0x24 and a commander replacement
-                             * lacking leadership 2 can produce 0x81.
-                             */
-                            if (((ArmyOrgWorkspace *)leader_state)->squads[squad_index].leader == cell) {
-                                {
-                                    u8 *menu;
-                                    s32 is_current, enabled;
-                                    s32 flags;
-                                    s32 pending;
-                                    u16 chosen;
-                                    CombatDrawCommand *commands = g_display_list_cursor;
-                                    CombatDrawCommand *entry0, *entry1;
-                                    ((u32 *)commands)[1] = 0;
-                                    entry0 = g_display_list_cursor;
-                                    ((u32 *)commands)[0] = 0xE3001201;
-                                    ((u32 *)commands)[2] = 0xDE000000;
-                                    g_display_list_cursor = entry0 + 1;
-                                    ((u32 *)commands)[3] = (u32)D_06004FA8;
-                                    entry1 = g_display_list_cursor;
-                                    g_display_list_cursor = entry1 + 1;
-                                    /*
-                                     * Halfword index 0x98 reads +0x130. In the two squad
-                                     * editor the low bytes at +0x193 and +0x195 recover
-                                     * the original squad IDs for drafts 30 and 31.
-                                     */
-                                    flags = ((u16 *)leader_state)[0x98];
-                                    if ((flags & 0x800) && (u32)(squad_index - 30) < 2) {
-                                        chosen = squad_index == 30 ? ((u8 *)leader_state)[0x193]
-                                                                   : ((u8 *)leader_state)[0x195];
-                                        {
-                                            s32 selected_index = (u8)chosen;
-                                            s32 legion;
-                                            ArmyOrgWorkspace *table;
-                                            leader_state = g_army_org_workspace;
-                                            table = (ArmyOrgWorkspace *)leader_state;
-                                            legion = table->squads[selected_index].legion;
-                                            leader_texture_offset = 0;
-                                            if (legion != 255) {
-                                                /*
-                                                 * Negating the equality gives either all
-                                                 * bits or zero before masking to 0x50.
-                                                 */
-                                                leader_texture_offset =
-                                                    -(table->legions[legion].squads[0] ==
-                                                      selected_index) &
-                                                    0x50;
-                                            }
-                                        }
-                                    } else {
-                                        menu = g_army_org_workspace;
-                                        enabled = (((FormationMenu *)menu)->flags130 >> 4) & 1;
-                                        is_current = (squad_index == 30);
-                                        pending = enabled & is_current;
-                                        if (pending) {
-                                            /*
-                                             * For draft 30 with projection bit 0x10,
-                                             * action 32 uses the first original ID. Other
-                                             * actions use the current selection.
-                                             */
-                                            chosen = *(s32 *)(menu + 0x1bd4) == 32 ? menu[0x193]
-                                                                                   : menu[0x18d];
-                                            {
-                                                s32 selected_index = (u8)chosen;
-                                                s32 legion;
-                                                ArmyOrgWorkspace *table;
-                                                leader_state = g_army_org_workspace;
-                                                table = (ArmyOrgWorkspace *)leader_state;
-                                                legion = table->squads[selected_index].legion;
-                                                leader_texture_offset = 0;
-                                                if (legion != 255) {
-                                                    leader_texture_offset =
-                                                        -(table->legions[legion].squads[0] ==
-                                                          selected_index) &
-                                                        0x50;
-                                                }
-                                            }
-                                        } else {
-                                            s32 local_index = squad_index;
-                                            ArmyOrgWorkspace *table = (ArmyOrgWorkspace *)menu;
-                                            s32 legion = table->squads[local_index].legion;
-                                            leader_texture_offset = 0;
-                                            if (legion != 255) {
-                                                leader_texture_offset =
-                                                    -(table->legions[legion].squads[0] == local_index) &
-                                                    0x50;
-                                            }
-                                        }
-                                    }
-                                }
-
-                                COMBAT_DRAW_PAIR(0xFD500000,
-                                                 (s32)(leader_texture_offset + (u32)D_06004EE0));
-                                COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
-                                COMBAT_DRAW_PAIR(0xE6000000, 0);
-                                COMBAT_DRAW_PAIR(0xF3000000, 0x07027800);
-                                COMBAT_DRAW_PAIR(0xE7000000, 0);
-                                COMBAT_DRAW_PAIR(0xF5400200, 0);
-                                COMBAT_DRAW_PAIR(0xF2000000, 0x3C024);
-                                COMBAT_DRAW_PAIR(0x01004008, (s32)((cell << 6) + (u32)D_06004C98));
-                                COMBAT_DRAW_PAIR(0x06000204, 0x406);
-                                COMBAT_DRAW_PAIR(0xE7000000, 0);
-                            }
-                            selection_state = g_army_org_workspace;
-                            /*
-                             * With effects enabled and list mode 1, align the first pair
-                             * to the selected member.
-                             */
-                            if ((((u8 *)selection_state)[0x1E2D] != 0) &&
-                                (((u8 *)selection_state)[0x14D] == 1) &&
-                                (member == ((FormationMenu *)selection_state)->selected_member)) {
-                                {
-                                    CellOrigin *position = &D_801EE38C[cell];
-                                    army_org_draw_effect_icon_pair(0, origin_x + position->x + 12,
-                                                  origin_y + position->y - 32);
-                                }
-
-                                COMBAT_DRAW_PAIR(0xE7000000, 0);
-                                COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
-                                COMBAT_DRAW_PAIR(0xE3000C00, 0x80000);
-                            }
-                        }
-                    }
+                } else if (!(cell_state->flagsA4 & 2) &&
+                           (squad_index == 30 || squad_index == cell_state->selected_squad) &&
+                           cell_state->field9A == 1 && cell == cell_state->selected_cell &&
+                           (cell_state->flags12C & 8)) {
+                    break;
                 }
             }
-        }
-    /* === Selected member preview === */
 
-    overlay:;
-        overlay_state = g_army_org_workspace;
-        selected_squad = ((FormationMenu *)overlay_state)->selected_squad;
-        member = ((FormationMenu *)overlay_state)->selected_member;
+            source_menu = FORMATION_MENU;
+            /*
+             * In view 1 the source cell at +0x19C blinks on the opposite half of
+             * the cycle. The two squad path checks the source squad at +0x190.
+             */
+            if (source_menu->mode == 1) {
+                if (source_menu->flags130 & 0x800) {
+                    if (squad_index == source_menu->field190 && source_menu->field9A == 1 &&
+                        cell == source_menu->field19C && !(source_menu->flags12C & 8)) {
+                        break;
+                    }
+                } else if ((squad_index == 30 || squad_index == source_menu->selected_squad) &&
+                           source_menu->field9A == 1 && cell == source_menu->field19C &&
+                           !(source_menu->flags12C & 8)) {
+                    break;
+                }
+            }
+
+            /*
+             * Soldiers use class pair (1, 1) and an image based on group
+             * count. Status bit 0x04 still applies but this branch clears
+             * zero_hp.
+             */
+            if ((member != 0xFF) & (member >= 100)) {
+                image_index = (u16)army_org_count_soldiers_from_hp((u8)member) - 1;
+                if (image_index < 0) {
+                    image_index = 0;
+                }
+                secondary_class = 1;
+                primary_class = 1;
+                zero_hp = 0;
+                petrified = D_80191010[member] & 4;
+            } else {
+                character_record = &g_player_character_records[member].record;
+                primary_class = character_record->primary_class_id;
+                secondary_class = character_record->secondary_class_id;
+                image_index = class_get_icon_index((s32)primary_class, (s32)secondary_class) & 0xFF;
+                petrified = character_record->status_flags & CHARACTER_STATUS_PETRIFIED;
+                zero_hp = character_record->hp == 0;
+            }
+            if (member == 0xFF) {
+                break;
+            }
+
+            set_member_color(member, use_member_color);
+            image_state = FORMATION_MENU;
+            /*
+             * Both portrait sizes give the zero HP palette priority over
+             * petrification.
+             */
+            if (member_kind((u8 *)image_state, member) == 3) {
+                if (zero_hp) {
+                    large_palette = image_state->zero_hp_palette + 0x400;
+                } else if (petrified != 0) {
+                    large_palette = image_state->petrified_palette + 0x400;
+                } else {
+                    large_palette = image_state->large_image + 0x200;
+                }
+                draw_large_image(large_palette, image_index);
+
+                draw_portrait_list((u32 *)D_801EE7C4, cell);
+            } else {
+                {
+                    s32 related;
+                    /*
+                     * Use the primary class image only when its related
+                     * class equals the secondary.
+                     */
+                    related = (int)g_class_records[primary_class].related_class_id -
+                              (int)secondary_class;
+                    image_class = secondary_class;
+                    if (related == 0)
+                        image_class = primary_class;
+                }
+                if (alternate_image(image_class)) {
+                    image_base = image_state->alternate_image;
+                } else {
+                    image_base = image_state->small_image;
+                }
+
+                /*
+                 * Status palettes reserve +0x200 for alternate small
+                 * images and +0x400 for large ones.
+                 */
+                if (zero_hp) {
+                    if (alternate_image(image_class)) {
+                        small_palette = FORMATION_MENU->zero_hp_palette + 0x200;
+                    } else {
+                        small_palette = FORMATION_MENU->zero_hp_palette;
+                    }
+                } else if (petrified != 0) {
+                    if (alternate_image(image_class)) {
+                        small_palette = FORMATION_MENU->petrified_palette + 0x200;
+                    } else {
+                        small_palette = FORMATION_MENU->petrified_palette;
+                    }
+                } else {
+                    small_palette = image_base + 0x200;
+                }
+                army_org_load_8bit_panel_texture(small_palette,
+                              image_base + (image_index * 0x180 + 0x400), 16, 24);
+
+                draw_portrait_list((u32 *)s_small_portraits, cell);
+                COMBAT_DRAW_PAIR(0xE7000000, 0);
+            }
+
+            leader_state = g_army_org_workspace;
+            /*
+             * The stored leader cell controls the mark. A squad in legion
+             * slot zero gets texture offset 0x50. For replacement rules
+             * see army_org_check_formation_action. In view 2, zero
+             * leadership gives message 0x24 and a commander replacement
+             * lacking leadership 2 can produce 0x81.
+             */
+            if (((ArmyOrgWorkspace *)leader_state)->squads[squad_index].leader == cell) {
+                u8 *menu;
+                s32 is_current, enabled;
+                s32 flags;
+                s32 pending;
+                u16 chosen;
+                CombatDrawCommand *commands = g_display_list_cursor;
+                CombatDrawCommand *entry0, *entry1;
+                commands[0].second = 0;
+                entry0 = g_display_list_cursor;
+                commands[0].first = 0xE3001201;
+                commands[1].first = 0xDE000000;
+                g_display_list_cursor = entry0 + 1;
+                commands[1].second = (u32)D_06004FA8;
+                entry1 = g_display_list_cursor;
+                g_display_list_cursor = entry1 + 1;
+                /*
+                 * Halfword index 0x98 reads +0x130. In the two squad
+                 * editor the low bytes at +0x193 and +0x195 recover
+                 * the original squad IDs for drafts 30 and 31.
+                 */
+                flags = ((u16 *)leader_state)[0x98];
+                if ((flags & 0x800) && (u32)(squad_index - 30) < 2) {
+                    chosen = squad_index == 30 ? ((u8 *)leader_state)[0x193]
+                                               : ((u8 *)leader_state)[0x195];
+                    {
+                        s32 selected_index = (u8)chosen;
+                        s32 legion;
+                        ArmyOrgWorkspace *table;
+                        leader_state = g_army_org_workspace;
+                        table = (ArmyOrgWorkspace *)leader_state;
+                        legion = table->squads[selected_index].legion;
+                        leader_texture_offset = 0;
+                        if (legion != 255) {
+                            /*
+                             * Negating the equality gives either all
+                             * bits or zero before masking to 0x50.
+                             */
+                            leader_texture_offset =
+                                -(table->legions[legion].squads[0] ==
+                                  selected_index) &
+                                0x50;
+                        }
+                    }
+                } else {
+                    menu = g_army_org_workspace;
+                    enabled = (((FormationMenu *)menu)->flags130 >> 4) & 1;
+                    is_current = (squad_index == 30);
+                    pending = enabled & is_current;
+                    if (pending) {
+                        /*
+                         * For draft 30 with projection bit 0x10,
+                         * action 32 uses the first original ID. Other
+                         * actions use the current selection.
+                         */
+                        chosen = *(s32 *)(menu + 0x1bd4) == 32 ? menu[0x193]
+                                                               : menu[0x18d];
+                        {
+                            s32 selected_index = (u8)chosen;
+                            s32 legion;
+                            ArmyOrgWorkspace *table;
+                            leader_state = g_army_org_workspace;
+                            table = (ArmyOrgWorkspace *)leader_state;
+                            legion = table->squads[selected_index].legion;
+                            leader_texture_offset = 0;
+                            if (legion != 255) {
+                                leader_texture_offset =
+                                    -(table->legions[legion].squads[0] ==
+                                      selected_index) &
+                                    0x50;
+                            }
+                        }
+                    } else {
+                        s32 local_index = squad_index;
+                        ArmyOrgWorkspace *table = (ArmyOrgWorkspace *)menu;
+                        s32 legion = table->squads[local_index].legion;
+                        leader_texture_offset = 0;
+                        if (legion != 255) {
+                            leader_texture_offset =
+                                -(table->legions[legion].squads[0] == local_index) &
+                                0x50;
+                        }
+                    }
+                }
+
+                COMBAT_DRAW_PAIR(0xFD500000,
+                                 (s32)(leader_texture_offset + (u32)D_06004EE0));
+                COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);
+                COMBAT_DRAW_PAIR(0xE6000000, 0);
+                COMBAT_DRAW_PAIR(0xF3000000, 0x07027800);
+                COMBAT_DRAW_PAIR(0xE7000000, 0);
+                COMBAT_DRAW_PAIR(0xF5400200, 0);
+                COMBAT_DRAW_PAIR(0xF2000000, 0x3C024);
+                COMBAT_DRAW_PAIR(0x01004008, (s32)((cell << 6) + (u32)D_06004C98));
+                COMBAT_DRAW_PAIR(0x06000204, 0x406);
+                COMBAT_DRAW_PAIR(0xE7000000, 0);
+            }
+            selection_state = g_army_org_workspace;
+            /*
+             * With effects enabled and list mode 1, align the first pair
+             * to the selected member.
+             */
+            if ((((u8 *)selection_state)[0x1E2D] != 0) &&
+                (((u8 *)selection_state)[0x14D] == 1) &&
+                (member == ((FormationMenu *)selection_state)->selected_member)) {
+                {
+                    CellOrigin *position = &D_801EE38C[cell];
+                    army_org_draw_effect_icon_pair(0, origin_x + position->x + 12,
+                                  origin_y + position->y - 32);
+                }
+
+                COMBAT_DRAW_PAIR(0xE7000000, 0);
+                COMBAT_DRAW_PAIR(0xE200001C, 0x0F0A7008);
+                COMBAT_DRAW_PAIR(0xE3000C00, 0x80000);
+            }
+        } while (0);
+
+        /* === Selected member preview === */
+        overlay_state = FORMATION_MENU;
+        selected_squad = overlay_state->selected_squad;
+        member = overlay_state->selected_member;
         /*
          * Require active state 1, the current cell and a clear +0x9C. Views 0 and 6
          * suppress the overlay. Bit 0x800 restricts it to the selected squad even for
@@ -763,12 +782,12 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
          * resulting slot cost must stay below six.
          */
         if ((((squad_index == selected_squad) | (squad_index == 0x1E)) != 0) &&
-            (((FormationMenu *)overlay_state)->field9A == 1) &&
-            (cell == ((FormationMenu *)overlay_state)->selected_cell) &&
-            (((FormationMenu *)overlay_state)->field9C == 0)) {
-            overlay_mode = ((FormationMenu *)overlay_state)->mode;
+            (overlay_state->field9A == 1) &&
+            (cell == overlay_state->selected_cell) &&
+            (overlay_state->field9C == 0)) {
+            overlay_mode = overlay_state->mode;
             if (((overlay_mode != 0) & (overlay_mode != 6)) &&
-                (!(((FormationMenu *)overlay_state)->flags130 & 0x800) ||
+                (!(overlay_state->flags130 & 0x800) ||
                  (squad_index == selected_squad))) {
                 if (member == 0) {
                     /*
@@ -792,7 +811,7 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                     primary_class = 1;
                     image_index = (army_org_count_soldiers_from_hp(member & 0xFF) & 0xFFFF) - 1;
                     zero_hp = 0;
-                    petrified = ((u8 *)0x80191010)[member] & CHARACTER_STATUS_PETRIFIED;
+                    petrified = D_80191010[member] & CHARACTER_STATUS_PETRIFIED;
                 } else {
                     character_record = &g_player_character_records[member].record;
                     primary_class = character_record->primary_class_id;
@@ -803,80 +822,65 @@ void army_org_draw_squad_formation(s32 squad_index, s32 x, s32 y)
                 }
                 /* The empty ID skips drawing here, after the image selection above. */
                 if (member != 255) {
-                    {
-                        COMBAT_DRAW_PAIR(0xE7000000, 0);
-                        /*
-                         * Draw the proposed occupant at alpha 0x80 with the same cell
-                         * lists as the base portrait.
-                         */
-                        COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF80);
-                        COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
-                        COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
-                        overlay_image_state = g_army_org_workspace;
-                        if (member_kind(overlay_image_state,
-                                        ((FormationMenu *)overlay_image_state)->selected_member) == 3) {
-                            if ((u8)zero_hp) {
-                                overlay_large_palette =
-                                    ((FormationMenu *)overlay_image_state)->zero_hp_palette + 0x400;
-                            } else if (petrified != 0) {
-                                overlay_large_palette =
-                                    ((FormationMenu *)overlay_image_state)->petrified_palette + 0x400;
-                            } else {
-                                overlay_large_palette =
-                                    ((FormationMenu *)overlay_image_state)->large_image + 0x200;
-                            }
-                            draw_large_image(overlay_large_palette, image_index);
-                            overlay_command = g_display_list_cursor;
-                            overlay_command->first = 0xDE000000;
-                            overlay_list = (u32)((const u8 **)D_801EE7C4)[cell];
+                    COMBAT_DRAW_PAIR(0xE7000000, 0);
+                    /*
+                     * Draw the proposed occupant at alpha 0x80 with the same cell
+                     * lists as the base portrait.
+                     */
+                    COMBAT_DRAW_PAIR(0xFA000000, 0xFFFFFF80);
+                    COMBAT_DRAW_PAIR(0xE200001C, 0x00504240);
+                    COMBAT_DRAW_PAIR(0xE3001001, 0x8000);
+                    overlay_image_state = FORMATION_MENU;
+                    if (member_kind((u8 *)overlay_image_state, overlay_image_state->selected_member) == 3) {
+                        if (zero_hp) {
+                            overlay_large_palette = overlay_image_state->zero_hp_palette + 0x400;
+                        } else if (petrified != 0) {
+                            overlay_large_palette = overlay_image_state->petrified_palette + 0x400;
                         } else {
-                            {
-                                s32 related;
-                                related = (int)g_class_records[primary_class].related_class_id -
-                                          (int)overlay_secondary_class;
-                                overlay_class = overlay_secondary_class;
-                                if (related == 0)
-                                    overlay_class = primary_class;
-                            }
-                            if (alternate_image(overlay_class)) {
-                                overlay_image_base = ((FormationMenu *)overlay_image_state)->alternate_image;
-                            } else {
-                                overlay_image_base = ((FormationMenu *)overlay_image_state)->small_image;
-                            }
-
-                            if ((u8)zero_hp) {
-                                if (alternate_image(overlay_class)) {
-                                    overlay_small_palette =
-                                        FORMATION_MENU->zero_hp_palette + 0x200;
-                                    goto draw_small_overlay;
-                                }
-                                overlay_small_palette =
-                                    FORMATION_MENU->zero_hp_palette;
-
-                            } else if (petrified != 0) {
-                                if (alternate_image(overlay_class)) {
-                                    overlay_small_palette =
-                                        FORMATION_MENU->petrified_palette + 0x200;
-                                    goto draw_small_overlay;
-                                }
-                                overlay_small_palette =
-                                    FORMATION_MENU->petrified_palette;
-
-                            } else {
-                                overlay_small_palette = overlay_image_base + 0x200;
-                            draw_small_overlay:
-                                ;
-                            }
-                            army_org_load_8bit_panel_texture(overlay_small_palette,
-                                          overlay_image_base + (image_index * 0x180 + 0x400), 16,
-                                          24);
-                            overlay_command = g_display_list_cursor;
-                            overlay_command->first = 0xDE000000;
-                            overlay_list = (u32)((const u8 **)D_801EE7A0)[cell];
+                            overlay_large_palette = overlay_image_state->large_image + 0x200;
                         }
-                        g_display_list_cursor = overlay_command + 1;
-                        overlay_command->second = overlay_list;
+                        draw_large_image(overlay_large_palette, image_index);
+                        overlay_command = g_display_list_cursor;
+                        overlay_command->first = 0xDE000000;
+                        overlay_list = ((u32 *)D_801EE7C4)[cell];
+                    } else {
+                        {
+                            s32 related;
+                            related = (int)g_class_records[primary_class].related_class_id -
+                                      (int)overlay_secondary_class;
+                            overlay_class = overlay_secondary_class;
+                            if (related == 0)
+                                overlay_class = primary_class;
+                        }
+                        if (alternate_image(overlay_class)) {
+                            overlay_image_base = overlay_image_state->alternate_image;
+                        } else {
+                            overlay_image_base = overlay_image_state->small_image;
+                        }
+
+                        if (zero_hp) {
+                            if (alternate_image(overlay_class)) {
+                                overlay_small_palette = FORMATION_MENU->zero_hp_palette + 0x200;
+                            } else {
+                                overlay_small_palette = FORMATION_MENU->zero_hp_palette;
+                            }
+                        } else if (petrified != 0) {
+                            if (alternate_image(overlay_class)) {
+                                overlay_small_palette = FORMATION_MENU->petrified_palette + 0x200;
+                            } else {
+                                overlay_small_palette = FORMATION_MENU->petrified_palette;
+                            }
+                        } else {
+                            overlay_small_palette = overlay_image_base + 0x200;
+                        }
+                        army_org_load_8bit_panel_texture(overlay_small_palette,
+                                      overlay_image_base + (image_index * 0x180 + 0x400), 16, 24);
+                        overlay_command = g_display_list_cursor;
+                        overlay_command->first = 0xDE000000;
+                        overlay_list = ((u32 *)s_small_portraits)[cell];
                     }
+                    g_display_list_cursor = overlay_command + 1;
+                    overlay_command->second = overlay_list;
                 }
             }
         }
@@ -908,7 +912,7 @@ void army_org_draw_squad_slot_highlight(void) {
     g->second = 0;
     g = g_display_list_cursor++;
     g->first = 0xD7000000;
-    g->second = 0x80008000;
+    g->second = (0x8000u << 16) | 0x8000u;
 }
 
 /* Draw marker i from +0x10A4, with a kind icon and an optional extra icon when shown. */
@@ -934,12 +938,12 @@ void army_org_draw_roster_marker(s32 i) {
     }
     if (e->kind != 0) {
         s32 k = e->kind - 1;
-        army_org_load_4bit_panel_texture(FORMATION_MENU->palette + D_801EE378[k],
+        army_org_load_4bit_panel_texture(FORMATION_MENU->palette + data_000dadd0.palettes.offsets[k],
                                  FORMATION_MENU->image + (k * 0x58 + 0x630), 0x10, 0x10, 2);
         army_org_draw_panel_icon((x + 8), y - 8, 0x3F);
     }
     if (e->shown) {
-        army_org_load_4bit_panel_texture(FORMATION_MENU->palette + D_801EE378[3],
+        army_org_load_4bit_panel_texture(FORMATION_MENU->palette + data_000dadd0.palettes.offsets[3],
                                  FORMATION_MENU->image + 0x738, 0x10, 0x10, 2);
         army_org_draw_panel_icon(x, y, 0x3F);
     }
@@ -990,7 +994,7 @@ void army_org_draw_effect_icon_pair(u8 slot, s32 origin_x, s32 origin_y)
 
     if (icon->visible) {
         COMBAT_DRAW_PAIR(0xE7000000, 0);
-        COMBAT_DRAW_PAIR(0xD7000002, 0x80008000);
+        COMBAT_DRAW_PAIR(0xD7000002, (0x8000u << 16) | 0x8000u);
         COMBAT_DRAW_PAIR(0xE200001C, 0x504240);
         COMBAT_DRAW_PAIR(0xE3000C00, 0);
         COMBAT_DRAW_PAIR(0xE3001001, 0x8000);

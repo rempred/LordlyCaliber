@@ -7,9 +7,9 @@ typedef unsigned char u8;
 
 extern short powerTable[128];
 extern L4Synth *alGlobals;
-extern void _freePVoice(L4Synth *, L4Voice *);
-extern void __freeParam(L4Param *);
-extern u32 osVirtualToPhysical(void *);
+extern void func_00020234(L4Synth *, L4Voice *);
+extern void func_000201c8(L4Param *);
+extern u32 os_virtual_to_physical(void *);
 
 #define SET_BUFFER(packet, flags, in, out, length) { \
     L4Command *command = (packet); \
@@ -114,7 +114,7 @@ L4Command *func_0001de40(void *filter, short *output, int count, int offset,
             L4Synth *synth = alGlobals;
             L4Param *param = env->head;
             ((L4Voice *)param->data.pointer)->env.field4c = 0;
-            _freePVoice(synth, param->data.pointer);
+            func_00020234(synth, param->data.pointer);
             break;
         }
         default:
@@ -129,7 +129,7 @@ L4Command *func_0001de40(void *filter, short *output, int count, int offset,
             env->head = param->next;
             if (!env->head)
                 env->tail = 0;
-            __freeParam(param);
+            func_000201c8(param);
         }
     }
     commands = func_0001e414(env, &inputBuffer, &outputBuffer, count, offset, commands);
@@ -197,13 +197,13 @@ L4Command *func_0001e414(void *filter, short *input, short *output,
         {
             L4Command *command = commands++;
             command->word0 = 0x03090000;
-            command->word1 = osVirtualToPhysical(env->state);
+            command->word1 = os_virtual_to_physical(env->state);
         }
     } else {
         {
             L4Command *command = commands++;
             command->word0 = 0x03080000;
-            command->word1 = osVirtualToPhysical(env->state);
+            command->word1 = os_virtual_to_physical(env->state);
         }
     }
 

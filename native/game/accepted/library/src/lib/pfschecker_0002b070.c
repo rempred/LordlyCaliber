@@ -1,3 +1,4 @@
+#include "common/bcopy.h"
 #include "common/os_pfs.h"
 
 typedef PfsInode Node;
@@ -22,7 +23,6 @@ extern int func_00027fd0(void *queue, int channel, unsigned short address,
                         unsigned char *data);
 extern int func_000281c0(void *queue, int channel, unsigned short address,
                         unsigned char *data, int mode);
-extern void func_00023780(void *data, unsigned int bytes);
 int func_0002b070(OSPfs *state);
 int func_0002b4d0(OSPfs *state, CheckerState *scratch);
 int func_0002b628(OSPfs *state, Node node, CheckerState *scratch);
@@ -92,7 +92,7 @@ int func_0002b070(OSPfs *state)
             }
         }
         if (mismatch != 0 || node.value != 1) {
-            func_00023780(&entry, 32);
+            bzero(&entry, 32);
             if (state->activebank != 0) {
                 result = func_000274d0(state, 0);
                 if (result != 0)

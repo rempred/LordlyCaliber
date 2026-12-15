@@ -18,15 +18,17 @@
 
 #include "common/bcopy.h"
 #include "game/army_org.h"
+#include "game/army_org_inventory_menu.h"
 #include "game/army_org_list_cursor.h"
 #include "game/army_org_selection_list.h"
 #include "game/army_org_window_calls.h"
 #include "game/character_equipment_preview.h"
 
-/* Use CharacterRecord56 for the player table and the scenario view for the soldier pool. */
-#define g_player_character_records scenario_player_records_view
-#include "game/scenario_item_views.h"
-#undef g_player_character_records
+typedef union {
+    u16 entries[157];
+    struct { u16 maximum; s16 values[156]; } pool;
+} ScenarioPoolView;
+extern ScenarioPoolView D_80190F82;
 
 typedef struct {
     u8 unk_00[0x17C];
@@ -50,13 +52,13 @@ extern u8 D_80190F81;
 extern u16 g_func_001957D0_normal_slots[];
 extern u8 D_801936E0;
 
-void D_801CC7D4(s32 a);
-void *func_000016C4(void *ptr);
-u8 *D_801CC410(s32 id);
-s32 D_801CC3B8(s32 id);
-void D_801C0798(s32 a, s32 b);
-void D_801A7940(s32 unused, s32 window_address, u8 page);
-void D_801A87F8(s32 unused, s32 window_address, u8 page);
+void army_org_close_window_by_id(s32 a);
+void *resource_free(void *ptr);
+u8 *army_org_find_window(s32 id);
+s32 army_org_find_window_index(s32 id);
+void army_org_prepare_window_text(s32 a, s32 b);
+void army_org_draw_inventory_entry_details(s32 unused, s32 window_address, u8 page);
+void army_org_draw_inventory_list(s32 unused, s32 window_address, u8 page);
 u16 army_org_build_filtered_inventory_list(u16 k);
 u16 army_org_build_independent_squad_list(void);
 s32 army_org_find_squad_legion(s32 squad);
@@ -70,26 +72,30 @@ void army_org_update_squad_item_capacity(s32 squad);
 u16 army_org_build_free_member_list(void);
 void army_org_rebuild_formation_draw_masks(s32 squad);
 s32 army_org_calc_legion_field_0b(s32 legion);
-void bzero(void *p, s32 n);
-void D_801CC684(u8 *w, void (*f)(s32, s32, u8), s32 a, s32 b, s32 c, s32 d);
-void D_801B6394(s32, s32, u8);
-void D_801B3B00(s32 unused, s32 window_address, u8 page);
+void army_org_transition_window_callback(u8 *slot, ArmyOrgWindowCallback pending,
+                                      s32 left, s32 top, volatile s32 right, volatile s32 bottom);
+void army_org_draw_member_detail_panel(s32, s32, u8);
+void army_org_draw_selection_summary(s32 unused, s32 window_address, u8 page);
 void army_org_get_selection_panel_bounds(s16 *a, s16 *b, s16 *c, s16 *d);
-void D_801B4AF4(s32, s32, u8);
-void D_801B577C(s32 unused, s32 window_address, u8 page);
+void army_org_draw_formation_member_panel(s32, s32, u8);
+void army_org_draw_formation_target_panel(s32 unused, s32 window_address, u8 page);
 void army_org_get_member_preview_bounds(s16 *a, s16 *b, s16 *c, s16 *d);
-void D_801CC6D4(u8 *w, void (*f)(s32, s32, u8), void (*g)(s32, s32, u8), s32 a, s32 b, s32 c, s32 d);
-void D_801B7F50(s32, s32, u8);
-void D_801B74CC(s32, s32, u8);
-void D_801CC72C(u8 *w, void (*f)(s32, s32, u8), void (*g)(s32, s32, u8), s32 a, s32 b, s32 c, s32 d);
-void D_801CC5B4(u8 *w, s32 a, s32 b, s32 c, s32 d);
-void D_801CC784(u8 *w, s32 a, s32 b, s32 c, s32 d);
-int D_8016FEF4(signed short);
-void D_801B10FC(s32 unused, s32 window_address, u8 page);
-void D_801B1624(s32 unused, s32 window_address, u8 page);
-void D_801B18FC(s32 unused, s32 window_address, u8 page);
+void army_org_fade_in_alternate_window_callback(u8 *slot,
+                                      ArmyOrgWindowCallback alternate, ArmyOrgWindowCallback pending,
+                                      s32 left, volatile s32 top, volatile s32 right, volatile s32 bottom);
+void army_org_draw_selection_with_member_stats(s32, s32, u8);
+void army_org_draw_member_stats_and_portraits(s32, s32, u8);
+void army_org_fade_out_pending_window_callback(u8 *slot,
+                                      ArmyOrgWindowCallback callback, ArmyOrgWindowCallback pending,
+                                      s32 left, volatile s32 top, volatile s32 right, volatile s32 bottom);
+void army_org_set_window_start_bounds(u8 *w, s32 a, s32 b, s32 c, s32 d);
+void army_org_crossfade_current_window_callback(u8 *w, s32 a, s32 b, s32 c, s32 d);
+int event_flag_test(signed short);
+void army_org_draw_army_totals(s32 unused, s32 window_address, u8 page);
+void army_org_draw_sale_goth_balance(s32 unused, s32 window_address, u8 page);
+void army_org_draw_right_aligned_name_banner(s32 unused, s32 window_address, u8 page);
 u8 army_org_get_legion_menu_flag(void);
-void D_801B1FE0(s32 unused, s32 window_address, u8 page);
+void army_org_draw_selected_entry_banner(s32 unused, s32 window_address, u8 page);
 
 void army_org_disband_legion(u16 legion);
 static void func_000b77f0(u16 id);
@@ -103,24 +109,24 @@ u16 army_org_count_soldiers_from_hp(u8 member);
 /* Request closure of the list, adjacent panel and help window, then clear +0xA1. */
 void army_org_close_inventory_windows(void)
 {
-    D_801CC7D4(0x400);
-    D_801CC7D4(3);
-    D_801CC7D4(5);
+    army_org_close_window_by_id(0x400);
+    army_org_close_window_by_id(3);
+    army_org_close_window_by_id(5);
     g_army_org_workspace[0xA1] = 0;
 }
 
-/* Open help window 5 or pass its old data to func_000016C4 before setting message. */
+/* Open help window 5 or free its old data before setting message. */
 static inline void open_desc_window(s32 message)
 {
-    u8 *window = D_801CC410(5);
+    u8 *window = army_org_find_window(5);
     ArmyOrgWindow *description = (ArmyOrgWindow *)window;
 
     if (window == 0) {
-        SQUAD_MENU->description_window = army_org_open_animated_window(5, 10, D_801A43F4, 0x9C, 0xD6, 0xA4, 0xDE, 0x18, 0xB6, 0x128, 0xDE);
+        SQUAD_MENU->description_window = army_org_open_animated_window(5, 10, func_00090E54, 0x9C, 0xD6, 0xA4, 0xDE, 0x18, 0xB6, 0x128, 0xDE);
     } else {
-        func_000016C4(description->data);
+        resource_free(description->data);
     }
-    D_801C0798((s16)D_801CC3B8(5), message);
+    army_org_prepare_window_text((s16)army_org_find_window_index(5), message);
 }
 
 /*
@@ -145,10 +151,10 @@ void army_org_open_inventory_windows(void)
         message = g_equipment_inventory[index].equipment_id | 0x130000;
     }
     window = &ARMY_ORG_WINDOWS->windows[(s16)army_org_open_animated_window(
-        0x400, 10, D_801A87F8, 0x18, 0x16, 0x20, 0x1E, 0x18, 0x16, 0xB2, 0xB0)];
+        0x400, 10, army_org_draw_inventory_list, 0x18, 0x16, 0x20, 0x1E, 0x18, 0x16, 0xB2, 0xB0)];
     /* The sale menu clears bit 0x04 when switching from the list to quantity input. */
     window->flags |= 4;
-    army_org_open_animated_window(3, 10, D_801A7940, 0x120, 0x18, 0x128, 0x20, 0xBC, 0x18, 0x128, 0xAE);
+    army_org_open_animated_window(3, 10, army_org_draw_inventory_entry_details, 0x120, 0x18, 0x128, 0x20, 0xBC, 0x18, 0x128, 0xAE);
     open_desc_window(message);
 }
 
@@ -1079,7 +1085,7 @@ u16 army_org_count_soldiers_from_hp(u8 member)
  */
 void army_org_set_direction_cursor(signed short x, signed short y, signed char enabled)
 {
-    SquadMenu *state = *(SquadMenu **)0x80196AF8;
+    SquadMenu *state = (SquadMenu *)g_army_org_workspace;
 
     state->enabled = enabled;
     if (enabled & 0xFF) {
@@ -1093,7 +1099,7 @@ void army_org_open_three_choice_window(u8 *source)
 {
     s32 x = ((ArmyOrgWindow *)source)->target[2];
     s32 y = ((ArmyOrgWindow *)source)->target[3];
-    s16 index = army_org_open_animated_window(4, 0x12, D_801AA114, x - 12, y - 8, x - 4, y + 8, x - 0x54, y - 0x24,
+    s16 index = army_org_open_animated_window(4, 0x12, army_org_draw_three_choice_dialog, x - 12, y - 8, x - 4, y + 8, x - 0x54, y - 0x24,
                                      x - 4, y + 0x10);
     ARMY_ORG_WINDOWS->windows[index].field_E7 = ((ArmyOrgWindow *)source)->field_E7;
 }
@@ -1103,7 +1109,7 @@ void army_org_open_two_choice_window(u8 *source)
 {
     s32 x = ((ArmyOrgWindow *)source)->target[2];
     s32 y = ((ArmyOrgWindow *)source)->target[3];
-    s16 index = army_org_open_animated_window(4, 0x12, D_801AA2B8, x - 12, y - 8, x - 4, y + 8, x - 0x3E, y - 0x10,
+    s16 index = army_org_open_animated_window(4, 0x12, army_org_draw_two_choice_dialog, x - 12, y - 8, x - 4, y + 8, x - 0x3E, y - 0x10,
                                      x - 4, y + 0x10);
     ARMY_ORG_WINDOWS->windows[index].field_E7 = ((ArmyOrgWindow *)source)->field_E7;
 }
@@ -1111,7 +1117,7 @@ void army_org_open_two_choice_window(u8 *source)
 /* Set panel zero's equipment callback and target edges. */
 void army_org_show_equipment_member_panel(void)
 {
-    D_801CC684(D_801CC410(0), D_801B6394, 0x18, 0x14, 0x128, 0x8A);
+    army_org_transition_window_callback(army_org_find_window(0), army_org_draw_member_detail_panel, 0x18, 0x14, 0x128, 0x8A);
 }
 
 /* Close panel 2 and return panel zero to the current selection bounds. */
@@ -1121,20 +1127,20 @@ void army_org_restore_selection_panel(void)
     s16 top;
     s16 right;
     s16 bottom;
-    u8 *window = D_801CC410(0);
+    u8 *window = army_org_find_window(0);
     army_org_get_selection_panel_bounds(&left, &top, &right, &bottom);
-    D_801CC7D4(2);
-    D_801CC684(window, D_801B3B00, left, top, right, bottom);
+    army_org_close_window_by_id(2);
+    army_org_transition_window_callback(window, army_org_draw_selection_summary, left, top, right, bottom);
 }
 
 /* If panel zero exists, set up two comparison panels measuring 130 by 48. */
 void army_org_show_member_comparison_panels(void)
 {
-    u8 *window = D_801CC410(0);
+    u8 *window = army_org_find_window(0);
     if (window != 0) {
-        D_801CC684(window, D_801B4AF4, (s16)((ArmyOrgWindow *)window)->current[0], (s16)((ArmyOrgWindow *)window)->current[1],
+        army_org_transition_window_callback(window, army_org_draw_formation_member_panel, (s16)((ArmyOrgWindow *)window)->current[0], (s16)((ArmyOrgWindow *)window)->current[1],
                                  (s16)(((ArmyOrgWindow *)window)->current[0] + 0x82), (s16)(((ArmyOrgWindow *)window)->current[1] + 0x30));
-        army_org_open_animated_window(2, 10, D_801B577C, 0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x44);
+        army_org_open_animated_window(2, 10, army_org_draw_formation_target_panel, 0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x44);
     }
 }
 
@@ -1143,7 +1149,7 @@ void army_org_create_selection_panel(void)
 {
     s16 left, top, right, bottom;
     army_org_get_selection_panel_bounds(&left, &top, &right, &bottom);
-    army_org_create_window(0, 10, D_801B3B00, left, top, right, bottom);
+    army_org_create_window(0, 10, army_org_draw_selection_summary, left, top, right, bottom);
 }
 
 /* Expand an existing selection panel to the member preview bounds. */
@@ -1153,10 +1159,10 @@ void army_org_expand_member_preview(void)
     s16 top;
     s16 right;
     s16 bottom;
-    u8 *window = D_801CC410(0);
+    u8 *window = army_org_find_window(0);
     if (window != 0) {
         army_org_get_member_preview_bounds(&left, &top, &right, &bottom);
-        D_801CC6D4(window, D_801B7F50, D_801B74CC, left, top, right, bottom);
+        army_org_fade_in_alternate_window_callback(window, army_org_draw_selection_with_member_stats, army_org_draw_member_stats_and_portraits, left, top, right, bottom);
     }
 }
 
@@ -1167,22 +1173,22 @@ void army_org_collapse_member_preview(void)
     s16 top;
     s16 right;
     s16 bottom;
-    u8 *window = D_801CC410(0);
+    u8 *window = army_org_find_window(0);
     if (window != 0) {
         army_org_get_selection_panel_bounds(&left, &top, &right, &bottom);
-        D_801CC72C(window, D_801B3B00, D_801B74CC, left, top, right, bottom);
-        D_801CC5B4(window, left, top, right, bottom);
+        army_org_fade_out_pending_window_callback(window, army_org_draw_selection_summary, army_org_draw_member_stats_and_portraits, left, top, right, bottom);
+        army_org_set_window_start_bounds(window, left, top, right, bottom);
     }
 }
 
 /* Request a refresh of panel zero at the current selection bounds if present. */
 void army_org_refresh_selection_panel(void)
 {
-    u8 *window = D_801CC410(0);
+    u8 *window = army_org_find_window(0);
     s16 left, top, right, bottom;
     if (window != 0) {
         army_org_get_selection_panel_bounds(&left, &top, &right, &bottom);
-        D_801CC784(window, left, top, right, bottom);
+        army_org_crossfade_current_window_callback(window, left, top, right, bottom);
     }
 }
 
@@ -1199,17 +1205,17 @@ void army_org_open_menu_status_windows(void)
     if (option) {
         x = 0x128;
     }
-    army_org_open_animated_window(0x15U, 0xAU, D_801B10FC, 0x60, -8, 0xE0, 0, 0x18, 0x18, (s16)x, 0x34);
-    army_org_open_animated_window(6U, 0xAU, D_801B1624, 0x18, 0xD8, 0x20, 0xE0, 0x18, 0xC8, 0x6E, 0xE0);
-    if ((D_801936E0 != 0) || (D_8016FEF4(0xB) != 0)) {
-        army_org_open_animated_window(0x10U, 8U, D_801B18FC, 0x128, 0xF0, 0x124, 0xF4, 0x114, 0xC8, 0x128, 0xE0);
+    army_org_open_animated_window(0x15U, 0xAU, army_org_draw_army_totals, 0x60, -8, 0xE0, 0, 0x18, 0x18, (s16)x, 0x34);
+    army_org_open_animated_window(6U, 0xAU, army_org_draw_sale_goth_balance, 0x18, 0xD8, 0x20, 0xE0, 0x18, 0xC8, 0x6E, 0xE0);
+    if ((D_801936E0 != 0) || (event_flag_test(0xB) != 0)) {
+        army_org_open_animated_window(0x10U, 8U, army_org_draw_right_aligned_name_banner, 0x128, 0xF0, 0x124, 0xF4, 0x114, 0xC8, 0x128, 0xE0);
     }
 }
 
 /* Open action window 0x11 only if it is absent. */
 void army_org_ensure_action_window(void)
 {
-    if (D_801CC410(0x11) == 0) {
-        army_org_open_animated_window(0x11, 8, D_801B1FE0, 0x144, 0xC8, 0x148, 0xE0, 0xD0, 0xC8, 0x128, 0xE0);
+    if (army_org_find_window(0x11) == 0) {
+        army_org_open_animated_window(0x11, 8, army_org_draw_selected_entry_banner, 0x144, 0xC8, 0x148, 0xE0, 0xD0, 0xC8, 0x128, 0xE0);
     }
 }

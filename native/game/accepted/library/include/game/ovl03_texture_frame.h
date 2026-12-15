@@ -14,7 +14,8 @@ typedef struct {
     float opacity;
 } Ovl03TextureState;
 
-extern Ovl03TextureState *D_801ABA58;
+extern void *D_801ABA58;
+#define OVL03_TEXTURE_STATE ((Ovl03TextureState *)D_801ABA58)
 
 static inline void *ovl03_load_frame_image(u16 image)
 {
@@ -23,7 +24,7 @@ static inline void *ovl03_load_frame_image(u16 image)
 
 static inline void ovl03_draw_texture_frame(const u16 *imageIds, int colorSet)
 {
-    s32 frame = D_801ABA58->frame;
+    s32 frame = OVL03_TEXTURE_STATE->frame;
     s32 frameIndex = frame / 6;
     u16 image;
     void *texture;
@@ -47,9 +48,9 @@ static inline void ovl03_draw_texture_frame(const u16 *imageIds, int colorSet)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xF5881000, 0x00098260);
     COMBAT_DRAW_PAIR(0xF2000000, 0x000FC0FC);
-    COMBAT_DRAW_PAIR(0xFA000000, ((u32)D_801ABA58->color[colorSet][0] << 24)
-                     | (D_801ABA58->color[colorSet][1] << 16) | (D_801ABA58->color[colorSet][2] << 8)
-                     | (u8)(D_801ABA58->opacity * 255.0f));
+    COMBAT_DRAW_PAIR(0xFA000000, ((u32)OVL03_TEXTURE_STATE->color[colorSet][0] << 24)
+                     | (OVL03_TEXTURE_STATE->color[colorSet][1] << 16) | (OVL03_TEXTURE_STATE->color[colorSet][2] << 8)
+                     | (u8)(OVL03_TEXTURE_STATE->opacity * 255.0f));
 }
 
 #endif

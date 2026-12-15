@@ -5,6 +5,7 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const assert = require('node:assert/strict');
 const {retailRom, sha256} = require('./lib/retail-rom.cjs');
 const {member} = require('./lib/accepted-member.cjs');
+const {bindings: memberBindings} = require('./lib/compile-member.cjs');
 const {source} = require('./lib/class-patches.cjs');
 const compile = require('./lib/compile-owned-c.cjs');
 const accepted = require('../game/accepted/rom-owners.json');
@@ -29,9 +30,7 @@ function qualify(owner) {
     if (key in owner) result[key] = owner[key];
   if (extent !== size) result.cExtent = extent;
   if (start === 0xc37ec) result.cSource = 'class-compatibility.c';
-  const bindings = {...g.bindings};
-  for (const [name, ranges] of Object.entries(g.targetRanges)) bindings[name] = ranges[0].address;
-  delete bindings[symbol];
+  const bindings = memberBindings(g, symbol);
   const symbols = {...owner.symbols};
   for (const key of ['lc_army_owner','lc_roster','lc_class_records','lc_class_coordinates','lc_class_matrix'])
     delete symbols[key];

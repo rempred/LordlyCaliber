@@ -35,7 +35,7 @@ for(const load of ['cold','loaded','stale'])for(const flags of [0,1])for(const s
   for(const off of [8,16,24,32,40,44,48,56])m.w32(task+off,0x80220000+off*16);
   m.w32(task+12,0x100);m.w32(task+28,0x80);m.w32(task+52,taskSize);m.w32(task+60,0x40);
   m.trap(s.bcopy,c=>{assert.equal(c.get('a2'),64);const src=c.get('a0'),dst=c.get('a1');c.load(dst,c.ram.slice(c.phys(src),c.phys(src)+64));clobber(c);});
-  m.trap(s.osVirtualToPhysical,c=>{const a=c.get('a0')&0x1fffffff;clobber(c);c.set('v0',a);});
+  m.trap(s.os_virtual_to_physical,c=>{const a=c.get('a0')&0x1fffffff;clobber(c);c.set('v0',a);});
   m.trap(0x80090140,c=>{events.push(['writeback',c.get('a0'),c.get('a1')]);clobber(c);});
   for(const name of ['__osSpSetStatus','__osSpSetPc','__osSpRawStartDma','__osSpDeviceBusy'])m.trap(s[name],c=>{
    events.push([name,c.get('a0'),c.get('a1'),c.get('a2'),c.get('a3')]);clobber(c);c.set('v0',0);

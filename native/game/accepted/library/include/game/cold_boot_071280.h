@@ -17,7 +17,8 @@ void save_menu_draw_save_header(unsigned char *record, int x, int y, int slot);
 
 int campaign_update_name_and_date_entry(void);
 int save_menu_update_pak_menu(void);
-int D_8019C67C(void);
+void campaign_draw_name_and_date_entry(int frame_word);
+void save_menu_draw_pak_menu(int frame_word);
 void campaign_draw_name_and_date_fade(struct Panel *panel, int slot);
 void campaign_draw_converted_date_panel(struct Panel *panel, int slot);
 void save_menu_draw_pak_fade(struct Panel *panel, int slot);

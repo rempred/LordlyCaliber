@@ -1,3 +1,7 @@
+/*
+ * Test the alpha byte of a four-channel color.
+ * func_00202330 returns one for alpha values of 128 or more.
+ */
 #include "common/types.h"
 
 typedef struct { u8 r, g, b, a; } Color;

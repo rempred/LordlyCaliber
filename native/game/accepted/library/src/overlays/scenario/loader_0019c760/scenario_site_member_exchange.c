@@ -10,6 +10,7 @@
  * scenario_member_exchange_reduce_field_0c_for_new_members for the per squad divisor.
  */
 #include "common/types.h"
+#include "game/class_sprite_table.h"
 #include "game/army_records.h"
 #include "game/character_display_records.h"
 #include "game/character_record.h"
@@ -41,7 +42,6 @@ typedef struct {
     u8 *tile, *meter;
 } FormationTextures;
 
-extern u8 D_8021B39F;
 extern u8 D_8021B440;
 
 u8 D_8021B441;
@@ -91,13 +91,17 @@ extern u8 D_802102B8[];
 extern u8 D_80213648[];
 extern u8 D_802102D8[];
 extern u8 D_80210348[];
-extern u8 D_8021B390[];
-extern u8 D_8021B398[];
-extern u8 D_802113D8[];
-extern u8 D_802110B0[];
-extern u8 D_801EB1D0[];
+extern const u16 D_802113D8[];
+extern const u8 D_802110B0[];
+#include "game/stage_map_tile_setup.h"
 extern u16 g_player_soldier_hp_table[];
 extern s32 D_80214F4C;
+
+/* The writable menu state follows the terminator of the second label. */
+static u32 s_label_padding = 0;
+static u8 D_8021B390[8] = "Soldier";
+static u8 D_8021B398[7] = "Thrust";
+static u8 D_8021B39F = 0;
 
 static u8 D_8021B3A0 = 0;
 static u8 D_8021B3A1 = 0x90;
@@ -118,19 +122,18 @@ static s8 D_8021B3A4[] = {
     4, 5, 7, -1,
 };
 
-extern u8 D_80211530[];
-extern FormationTextures *D_801ED5C0;
+extern const u16 D_80211530[];
+extern struct SquadScreenState *D_801ED5C0;
 extern u8 *D_801ED5B8;
 extern u8 *D_801ED5BC;
 extern u8 D_801F39B0[];
 extern u8 D_801F3A10[];
-extern u8 D_80212768[];
+extern const u16 D_80212768[];
 extern u8 D_801F3A48;
 extern u8 D_80191010[];
 extern u8 D_80187C59[][72];
-extern u8 D_8018ECE4[][6];
-extern u8 D_80212518[];
-extern u8 D_80212410[];
+extern const u16 D_80212518[];
+extern const u8 D_80212410[];
 extern u8 D_801969BA[][11];
 extern u8 D_801971F1[][25];
 extern u8 D_801F365B;
@@ -147,10 +150,10 @@ void *resource_free(void *pointer);
 void stage_map_update_list_cursor(struct ShopCategoryRow *);
 void func_0015DF10(u32);
 void func_00052284(Panel *);
-void stage_squad_compact_items(void *);
+void stage_squad_compact_items(void *record);
 u8 class_get_unit_size(int primary, int secondary);
-void memset_00023780(void *, int);
-u32 stage_map_calc_squad_item_capacity(s32 index);
+void bzero(void *, int);
+u32 stage_map_calc_squad_item_capacity(s32 source_word);
 u8 class_get_item_capacity(int, int);
 int class_get_row_attack_id(int, int, int);
 u8 attack_resolve_effective_category(u8 *, s32, s32, s32, u8, u16, u16, u16, u16);
@@ -165,16 +168,12 @@ int class_get_icon_index(int primary, int secondary);
 int func_0005c110(int flag);
 int stage_squad_get_movement_type(u8 *group);
 u8 stage_legion_get_movement_type(u8 *record);
-u16 D_801FE190(u8 slot);
-void D_801DCC48(u8 *sq);
 u16 stage_map_calc_preview_magic_attack_power(u8, u8, u8);
 u16 stage_map_calc_preview_dexterity_attack_power(u8, u8, u8);
 u16 stage_map_calc_preview_physical_attack_power(u8, u8, u8);
-u16 D_8020153C(u8 a, s32 c);
-void D_8017C384(struct Panel *);
-s32 D_801DA228(void *u);
-s32 D_801DADF0(void *u);
-s32 D_801DD244(void);
+u16 stage_map_calc_preview_physical_defense(u8 a, s32 c);
+s32 map_unit_get_command_menu_mode(void *u);
+s32 func_00131984(void);
 
 static int func_001A1424(void);
 static void func_001A1F84(u8 k);
@@ -405,8 +404,8 @@ u8 scenario_update_site_member_exchange(void *entries)
          * Start with four empty holding cells. Map each occupied squad slot to its cell and
          * charge one size unit per soldier or the class size per character.
          */
-        memset_00023780(members, 22);
-        memset_00023780(sizes, 22);
+        bzero(members, 22);
+        bzero(sizes, 22);
         for (side = 0; side < 2; side++) {
             if (side)
                 group = D_801F3658;
@@ -971,7 +970,7 @@ void scenario_member_exchange_draw_member_card(Panel *panel, s32 page)
     /* A legal target shows two indicators for a swap or one for a vacant destination. */
     if (panel == D_8021B44C && D_8021B508 != -1 && !D_8021B4F0[D_8021B4D6]) {
         stage_map_set_scissor(0, 0, 320, 240);
-        COMBAT_DRAW_PAIR(0xDE000000, (u32)D_801EB1D0);
+        COMBAT_DRAW_PAIR(0xDE000000, (u32)&D_801EB1D0);
         if (D_8021B4A8[D_8021B4D6]) {
             stage_map_draw_icon(154, 25, 0x24);
             stage_map_draw_icon(154, 44, 0x25);
@@ -1152,7 +1151,7 @@ void scenario_member_exchange_draw_digits(s32 x, s32 y, s32 value, s32 digits)
         COMBAT_DRAW_PAIR(0xE200001C, 0x504240);                                                              \
         COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);                                                            \
         COMBAT_DRAW_PAIR(0xFA000000, ((u8)PANEL_ALPHA(panel, page) | 0xFFFFFF00u));                          \
-        COMBAT_DRAW_PAIR(0xFD500000, (u32)D_801ED5C0->tile);                                                 \
+        COMBAT_DRAW_PAIR(0xFD500000, (u32)((FormationTextures *)D_801ED5C0)->tile);                                                 \
         COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);                                                            \
         COMBAT_DRAW_PAIR(0xE6000000, 0);                                                                     \
         COMBAT_DRAW_PAIR(0xF3000000, 0x073FF400);                                                            \
@@ -1226,13 +1225,13 @@ void scenario_member_exchange_draw_digits(s32 x, s32 y, s32 value, s32 digits)
 #define LOAD_METER()                                                                                         \
     {                                                                                                        \
         COMBAT_DRAW_PAIR(0xE7000000, 0);                                                                     \
-        COMBAT_DRAW_PAIR(0xFD100000, (u32)D_801ED5C0->meter);                                                \
+        COMBAT_DRAW_PAIR(0xFD100000, (u32)((FormationTextures *)D_801ED5C0)->meter);                                                \
         COMBAT_DRAW_PAIR(0xE8000000, 0);                                                                     \
         COMBAT_DRAW_PAIR(0xF5000100, 0x07000000);                                                            \
         COMBAT_DRAW_PAIR(0xE6000000, 0);                                                                     \
         COMBAT_DRAW_PAIR(0xF0000000, 0x0703C000);                                                            \
         COMBAT_DRAW_PAIR(0xE7000000, 0);                                                                     \
-        COMBAT_DRAW_PAIR(0xFD500000, (u32)(D_801ED5C0->meter + 0x20));                                       \
+        COMBAT_DRAW_PAIR(0xFD500000, (u32)(((FormationTextures *)D_801ED5C0)->meter + 0x20));                                       \
         COMBAT_DRAW_PAIR(0xF5500000, 0x07000000);                                                            \
         COMBAT_DRAW_PAIR(0xE6000000, 0);                                                                     \
         COMBAT_DRAW_PAIR(0xF3000000, 0x073FF200);                                                            \
@@ -1279,7 +1278,7 @@ void func_001A0264(Panel *panel, s32 page)
             u8 primary, secondary, sheet_class;
             s32 primary_arg, secondary_arg;
             u8 *palette, *large_palette;
-            textures = D_801ED5C0;
+            textures = ((FormationTextures *)D_801ED5C0);
             if (member >= 100) {
                 icon = func_00040FF4(0, member) - 1;
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
@@ -1318,16 +1317,16 @@ void func_001A0264(Panel *panel, s32 page)
                     sheet_class = primary;
                     if (!hp_low) {
                         palette = D_801ED5B8;
-                        if (D_8018ECE4[sheet_class][0] & 0x80)
+                        if (g_class_sprite_table[sheet_class].flags & 0x80)
                             palette += 0x400;
                     } else if (variant) {
                         palette = D_801ED5BC;
-                        if (D_8018ECE4[sheet_class][0] & 0x80)
+                        if (g_class_sprite_table[sheet_class].flags & 0x80)
                             palette += 0x400;
                     } else
-                        palette = D_8018ECE4[sheet_class][0] & 0x80 ? textures->alternate : textures->small;
+                        palette = g_class_sprite_table[sheet_class].flags & 0x80 ? textures->alternate : textures->small;
                     SET_MEMBER_PALETTE();
-                    palette = D_8018ECE4[sheet_class][0] & 0x80 ? textures->alternate : textures->small;
+                    palette = g_class_sprite_table[sheet_class].flags & 0x80 ? textures->alternate : textures->small;
                     LOAD_MEMBER_SPRITE(palette);
                     func_0019E164(x + 7, y - 11, x + 23, y + 13, 0, 0);
                     break;
@@ -1375,7 +1374,7 @@ void func_001A0264(Panel *panel, s32 page)
         left = 135 + offset * 38;
         top = 155 - offset * 12;
         bob = D_801F3A48 & 15;
-        stage_map_load_icon_texture(D_80212518, D_80212410, 16, 32, 2);
+        stage_map_load_icon_texture((void *)D_80212518, (void *)D_80212410, 16, 32, 2);
         stage_map_draw_icon(left, top + bob, 0x3F);
         COMBAT_DRAW_PAIR(0xE7000000, 0);
     }
@@ -1507,7 +1506,7 @@ void scenario_member_exchange_build_target_messages(void)
         if (slot + 9 != D_8021B4D6)
             right += D_8021B4C0[slot + 9];
     }
-    memset_00023780(D_8021B4F0, 22);
+    bzero(D_8021B4F0, 22);
     for (slot = 0; slot < 22; slot++) {
         u8 flags = 0;
         u8 crosses = 0;
@@ -1779,9 +1778,10 @@ void scenario_member_exchange_apply_move(void)
 }
 
 /*
- * Adjust carried items using the original current capacity k. D_801FE190 supplies the two new
- * boundaries. Swap one pair per unit of change, including empty bytes. The loops trust the
- * boundaries to stay within the item arrays.
+ * Adjust carried items using the original current capacity k.
+ * stage_map_calc_squad_item_capacity supplies the two new boundaries. Swap one pair
+ * per unit of change, including empty bytes. The loops trust the boundaries to stay
+ * within the item arrays.
  */
 static void func_001A1F84(u8 k) {
     s32 cnt[2];
@@ -1790,8 +1790,8 @@ static void func_001A1F84(u8 k) {
     s32 a;
     s32 b;
     s32 j;
-    cnt[0] = D_801FE190(D_801F365B);
-    cnt[1] = D_801FE190(D_8021B45C);
+    cnt[0] = (u16)stage_map_calc_squad_item_capacity(D_801F365B);
+    cnt[1] = (u16)stage_map_calc_squad_item_capacity(D_8021B45C);
     d = k - cnt[0];
     /* A loss of d swaps backwards from the old current end and the new partner end. */
     if (d > 0) {
@@ -1819,8 +1819,8 @@ static void func_001A1F84(u8 k) {
             a++;
         }
     }
-    D_801DCC48((u8 *)&g_squad_records[D_801F3658]);
-    D_801DCC48((u8 *)&g_squad_records[D_8021B45C]);
+    stage_squad_compact_items((u8 *)&g_squad_records[D_801F3658]);
+    stage_squad_compact_items((u8 *)&g_squad_records[D_8021B45C]);
 }
 
 /* === Comparison values and membership adjustment === */
@@ -1939,8 +1939,8 @@ s32 scenario_member_exchange_sum_directional_attack_power(u8 group_index, u8 dir
 }
 
 /*
- * Return the sum of D_8020153C(0, id) over occupied slots of squad u. This comparison value
- * has no direction input.
+ * Return the sum of stage_map_calc_preview_physical_defense(0, id) over occupied slots
+ * of squad u. This comparison value has no direction input.
  */
 static s32 func_001A2500(u8 u) {
     s32 sum = 0;
@@ -1948,7 +1948,7 @@ static s32 func_001A2500(u8 u) {
     u8 *r = D_801971F2[u].members;
     for (i = 0; i < 5; i++) {
         if (r[i] != 0) {
-            sum += D_8020153C(0, r[i]);
+            sum += stage_map_calc_preview_physical_defense(0, r[i]);
         }
     }
     return sum;
@@ -1988,28 +1988,32 @@ void scenario_member_exchange_reduce_field_0c_for_new_members(void)
 /* === Panel lifetime and site command === */
 /* Open the two comparison panels, partner first and current squad second. */
 static void func_001A26AC(void) {
-    D_8021B448[0] = D_8017BFB0(0, 0, scenario_member_exchange_draw_squad_comparison, 0x120, 0x16, 0x128, 0x1E, 0x74, 0x16, 0x128, 0x52);
-    D_8021B44C = D_8017BFB0(0, 0, scenario_member_exchange_draw_squad_comparison, 0x18, 0xD6, 0x20, 0xDE, 0x18, 0xA2, 0xCC, 0xDE);
+    D_8021B448[0] = func_00051eb0(0, 0, scenario_member_exchange_draw_squad_comparison,
+        0x120, 0x16, 0x128, 0x1E, 0x74, 0x16, 0x128, 0x52);
+    D_8021B44C = func_00051eb0(0, 0, scenario_member_exchange_draw_squad_comparison,
+        0x18, 0xD6, 0x20, 0xDE, 0x18, 0xA2, 0xCC, 0xDE);
 }
 
 /* Open the source card for k equal to zero or the target card otherwise. */
 void scenario_member_exchange_open_member_card(u8 k) {
     if (k == 0) {
-        D_8021B448[0] = D_8017BFB0(0, 0, scenario_member_exchange_draw_member_card, 0x18, 0x14, 0x20, 0x1C, 0x18, 0x14, 0x9A, 0x40);
+        D_8021B448[0] = func_00051eb0(0, 0, scenario_member_exchange_draw_member_card,
+            0x18, 0x14, 0x20, 0x1C, 0x18, 0x14, 0x9A, 0x40);
     } else {
-        D_8021B44C = D_8017BFB0(0, 0, scenario_member_exchange_draw_member_card, 0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x40);
+        D_8021B44C = func_00051eb0(0, 0, scenario_member_exchange_draw_member_card,
+            0x120, 0x14, 0x128, 0x1C, 0xA6, 0x14, 0x128, 0x40);
     }
 }
 
 /* Close panel slot k and clear its stored pointer. */
 static void func_001A2830(u8 k) {
-    D_8017C384(D_8021B448[k]);
+    func_00052284(D_8021B448[k]);
     D_8021B448[k] = ((void *)0);
 }
 
 /*
  * Advance the exchange until it closes. Restore command group 5 and the current unit's mode.
- * Either site bit 0x100 or 0x200 adds one row to the base of 2. D_801DD244 can override this
+ * Either site bit 0x100 or 0x200 adds one row to the base of 2. func_00131984 can override this
  * with row 1.
  */
 void scenario_handle_site_member_exchange(void) {
@@ -2021,13 +2025,13 @@ void scenario_handle_site_member_exchange(void) {
         return;
     }
     D_801F0DE0 = 4;
-    D_801F0FE1 = D_801DADF0(u);
+    D_801F0FE1 = map_unit_get_command_menu_mode(u);
     D_801F0FDF = 5;
     n = 2;
     if (!(*(u32 *)u & 0x40)) {
         loc = u->location;
     } else {
-        loc = g_map_unit_ptrs[D_801969BA[D_801DA228(u)][0]]->location;
+        loc = g_map_unit_ptrs[D_801969BA[func_0012E968(u)][0]]->location;
     }
     f = g_stage_site_records[loc].flags;
     if (f & 0x100) {
@@ -2035,7 +2039,7 @@ void scenario_handle_site_member_exchange(void) {
     } else if (f & 0x200) {
         n++;
     }
-    if (D_801DD244()) {
+    if (func_00131984()) {
         n = 1;
     }
     D_801F0FE0 = n;
@@ -2073,3 +2077,5 @@ void scenario_member_exchange_build_partner_list(s32 site)
     }
     ((s32 *)D_8021B444)[count] = -1;
 }
+
+static u32 s_neighbor_padding[4] = { 0 };

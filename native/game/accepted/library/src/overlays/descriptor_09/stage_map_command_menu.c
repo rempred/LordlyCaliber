@@ -38,15 +38,15 @@ extern u16 *D_800C4C4C;
 extern void *D_80214F5C;
 extern u8 D_800E9C0E;
 
-int func_0000735C(unsigned short, void *, short, short, unsigned short, unsigned short, unsigned short);
+int func_0000735C(unsigned short, void *, short, short, short, short, unsigned short);
 void func_0015DF10(u32);
 s32 func_0005c110(s32);
 s32 func_0005c140(s32);
 void func_0005c184(s32);
 void func_0005c190(void);
-void D_80179018(void);
-void *D_8009DD38(u32 handle);
-void *func_000016C4(void *p);
+void func_0004ef18(void);
+void *resource_load_decompressed(u32 handle);
+void *resource_free(void *p);
 void func_0004cb6c(s32, s32, s32, s32, s32, s32, s32);
 
 static void func_00155CC8(void);
@@ -385,18 +385,18 @@ void stage_map_update_command_menu(s32 slot)
 /* === Scene and resource callbacks === */
 /* Run the scene draw cleanup and clear D_8018F480. */
 void stage_map_finish_command_menu_draw(s32 slot) {
-    D_80179018();
+    func_0004ef18();
     D_8018F480 = 0;
 }
 
 /* Load the image behind the selected label when the menu opens. */
 static void func_00155CC8(void) {
-    D_80214F5C = D_8009DD38(0x1DF98EA);
+    D_80214F5C = resource_load_decompressed(0x1DF98EA);
 }
 
 /* Release the selection background after the closing fade. */
 static void func_00155CF0(void) {
-    func_000016C4(D_80214F5C);
+    resource_free(D_80214F5C);
 }
 
 /* === Group indexing === */

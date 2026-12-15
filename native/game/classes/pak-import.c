@@ -16,7 +16,7 @@ typedef struct {
 } NoteState;
 extern void *resource_alloc(u32);
 extern void *resource_free(void *);
-extern void *D_80074AD4(s32);
+extern void *boot_resource_probe_dispatch_result_build(s32);
 extern s32 memcmp_0002cc90(void *, void *, s32);
 extern void func_0001aaa0(void);
 extern void func_0001aac0(void);
@@ -62,14 +62,14 @@ static inline s32 pak_notes_changed(void)
 
 static inline void refresh_headers(void)
 {
-    NoteHeader *header = D_80074AD4(0);
+    NoteHeader *header = boot_resource_probe_dispatch_result_build(0);
     if (header) {
         *(NoteHeader *)(D_8019780C + 0x264) = *header;
     } else {
         D_8019780C[0x264] = 0xFF;
     }
     resource_free(header);
-    header = D_80074AD4(1);
+    header = boot_resource_probe_dispatch_result_build(1);
     if (header) {
         *(NoteHeader *)(D_8019780C + 0x27E) = *header;
     } else {

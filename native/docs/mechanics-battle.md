@@ -94,11 +94,11 @@ In retail in-scenario combat, the action-stream buffer at `g_battle_command_stre
 | `battle_build_command_stream` | CLI `read` by symbol | `0x00232D7C` | `0x801EFAAC` | Top-level action scheduler (Charge -> Combined Spell -> solo action) |
 | `func_00233D0C` | CLI `read` by symbol | `0x00233D0C` | `0x801F0A3C` | Target selection for tactics `0..3` |
 | `func_00215CF0` | CLI `read` by symbol | `0x00215CF0` | `0x801D2A20` | Interrupt command menu (Tactic, Talk, Retreat, Elem Pedra AP spending) |
-| `func_0021B0A0` | `game/accepted/library/src/battle/func_0021B0A0.c` | `0x0021B0A0` | `0x801D7DD0` | Per-tick gauge caller (`T = 1.0` anim on, `1.6` anim off) |
+| `func_0021B0A0` | `game/accepted/library/src/battle/battle_sync_hp_and_panel_timers.c` | `0x0021B0A0` | `0x801D7DD0` | Per-tick gauge caller (`T = 1.0` anim on, `1.6` anim off) |
 | `func_0021AE6C` | *(ASM only)* | `0x0021AE6C` | `0x801D7B9C` | Command gauge accumulator (`260` pts/bar, `/30`, `/600`, `/1200`, `hp*260/150`) |
 | `battle_set_result_phase` | *(ASM only)* | `0x002152FC` | `0x801D202C` | Gauge init (`259.0`, Charge Horn `0x1F`), battle result `+0x6068`, Unity `+5`, Soldier progress |
 | `battle_is_special_encounter` | *(ASM only)* | `0x00213B50` | `0x801D0880` | Boss-leader survival override on battle outcome |
-| `func_0021EBBC` | `game/accepted/library/src/battle/func_0021EBBC.c` | `0x0021EBBC` | `0x801DB8EC` | Action-stream playback, HP loss accounting, terminal `0x41` dispatch |
+| `func_0021EBBC` | `game/accepted/library/src/battle/battle_command_playback.c` | `0x0021EBBC` | `0x801DB8EC` | Action-stream playback, HP loss accounting, terminal `0x41` dispatch |
 | `battle-state.h` / `high-attack-*.c` | `game/attacks/battle-state.h`, `game/tools/high-attack-*.c` | `0x034F00` / `0x027A0000` | `0x80440000` | Enlarged action-stream split for high attack counts |
 
 ### Verification & Edge Cases

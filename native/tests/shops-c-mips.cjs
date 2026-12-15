@@ -15,8 +15,8 @@ function cpu(){
  const m=new Mips(),events=[];m.ram=new Uint8Array(0x400000);
  for(const o of owners){m.load(o.address,rom.subarray(o.start,o.start+o.size));for(const t of o.tables)m.load(t.address,rom.subarray(t.start,t.start+t.size));}
  m.load(ram(0x19be40),rom.subarray(0x19be40,0x19bff0));m.set('sp',0x80060000);
- for(const [name,at]of Object.entries(symbols))if(name.startsWith('func_'))m.trap(at,c=>{events.push([name,c.get('a0'),c.get('a1'),c.get('a2')]);clobber(c);c.set('v0',0);});
- m.trap(symbols.memset_00023780,c=>{c.load(c.get('a0'),Buffer.alloc(c.get('a1')));clobber(c);});
+ for(const [name,at]of Object.entries(symbols))if(/^(func_|stage_map_|item_get_|equipment_get_|inventory_find_|panel_draw_|str)/.test(name) && !owners.some(o=>o.address===at))m.trap(at,c=>{events.push([name,c.get('a0'),c.get('a1'),c.get('a2')]);clobber(c);c.set('v0',0);});
+ m.trap(symbols.bzero,c=>{c.load(c.get('a0'),Buffer.alloc(c.get('a1')));clobber(c);});
  m.trap(symbols.resource_free,c=>{assert.equal(c.get('a0'),list);clobber(c);});
  m.trap(symbols.resource_alloc,c=>{assert(c.get('a0')<=70);clobber(c);c.set('v0',rows);});
  m.trap(symbols.func_0019B1B0,c=>{const category=c.get('a0')%6;clobber(c);c.set('v0',category);});
@@ -59,7 +59,7 @@ for(const stock of fixture.shops.records){
  const cat=cats.length-1;m.w8(0x8021a121,cat);m.w8(0x80219d24,3);m.w8(0x80219f04,0);
  for(const index of [...new Set([0,stock.consumables.length-1])]){
   m.w16(rows+cat*10,index);m.w16(rows+cat*10+2,index);m.w8(rows+cat*10+5,1);
-  for(const [entry,service]of [[0x1989c4,'func_8016F4E0'],[0x1994b4,'func_8016F500'],[0x19a294,'availability']]){
+  for(const [entry,service]of [[0x1989c4,'item_get_name'],[0x1994b4,'item_get_category'],[0x19a294,'availability']]){
    events.length=0;m.w32(0x800e9ba0,0x80380000);m.set('a0',window);m.set('a1',0);m.call(ram(entry));
    assert(events.some(e=>e[0]===service&&e[1]===stock.consumables[index]),`${entry.toString(16)} must read consumable ${stock.consumables[index]} at ${index}`);
    assert.equal(m.get('sp'),0x80060000);renderers++;

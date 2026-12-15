@@ -1,8 +1,8 @@
 #ifndef OB64_GAME_SCENARIO_FADE_H
 #define OB64_GAME_SCENARIO_FADE_H
 
-#include "common/types.h"
-typedef float f32;
+#include "common/mus_types.h"
+
 typedef struct {
     f32 persp[5];
     f32 eye[3];
@@ -37,8 +37,6 @@ typedef struct {
     u8 unk44[0x10];
 } FadeCtx;
 
-extern FadeCtx *D_80216BE0;
-extern u8 D_80216BE4;
 extern u16 D_80216F70;
 
 void func_001A3180(void);

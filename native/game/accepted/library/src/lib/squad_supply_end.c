@@ -1,12 +1,11 @@
+#include "game/army_records.h"
+#include "game/character_record.h"
+#include "game/stage_map_command_data.h"
 #include "game/stage_map_site.h"
+#include "game/stage_site.h"
+#include "game/unit_cleanup.h"
 #include "game/unit_record_lookup.h"
 
-#include "game/unit_cleanup.h"
-
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
-typedef signed int s32;
 typedef float f32;
 
 s32 func_00124520(void *unit, s32 selector, s32 member)
@@ -39,25 +38,22 @@ s32 func_00124520(void *unit, s32 selector, s32 member)
         break;
     }
 
-    /* Retain the retail indexed fields under their aligned data base. */
     if ((*(u32 *)unit & 0x08000000) != 0) {
-        u8 *row = (u8 *)0x80190000 + member * 52;
-        s32 current = *(u16 *)(row + 0x5578);
+        s32 current = g_scenario_character_records[member].hp;
         if (current != 0) {
-            if (current != *(u16 *)(row + 0x5576))
+            if (current != g_scenario_character_records[member].max_hp)
                 result = 1;
-            else if (row[0x5592] != 0)
+            else if (g_scenario_character_records[member].fatigue != 0)
                 result = 1;
         }
     } else {
-        u8 *row = (u8 *)0x80190000 + member * 52;
         /* The halfword fits a signed word, including its float conversion. */
-        s32 current = *(u16 *)(row + 0x5578);
+        s32 current = g_scenario_character_records[member].hp;
         if (current != 0) {
-            f32 reference = (f32)*(u16 *)(row + 0x5576);
+            f32 reference = (f32)g_scenario_character_records[member].max_hp;
             if ((f32)current < ratio * reference)
                 result = 1;
-            if (threshold < row[0x5592])
+            if (threshold < g_scenario_character_records[member].fatigue)
                 result = 1;
         }
     }
@@ -94,8 +90,9 @@ s32 func_0012469C(RuntimeUnit *unit, f32 *output)
                 u8 *selector = &D_800E7AC3;
                 u8 **banks = (u8 **)((u32)selector - 0x33);
                 f32 * const bounds = D_801F0D98;
-                if ((*(u16 *)((u32)0x80190000 + index * 36 + 0x51CC) & 4) == 0) {
-                    if (*(u8 *)((u32)0x80190000 + index * 36 + 0x51C5) != 0)
+                if ((g_stage_site_records[index].flags & 4) == 0) {
+                    /* SiteEntry.count sits at +0x15 in the full site row. */
+                    if (D_801951B0[index].pad[0x15] != 0)
                         continue;
                 }
                 func_0012EA80(index, point);
@@ -231,7 +228,6 @@ s32 func_0012469C(RuntimeUnit *unit, f32 *output)
 
 
 
-extern u8 D_801971F0[][25];
 extern f32 D_801F0D9C, D_801F0DA0, D_801F0DA4;
 extern s32 func_00123E38(s32 source_word, s32 member);
 extern s32 func_00124018(s32 source_word, s32 selector, s32 member);
@@ -247,31 +243,29 @@ s32 func_00124B98(RuntimeUnit *unit)
     s32 index;
     s32 selector;
     u8 rejected;
-    u8 *record;
+    SquadRecord *record;
 
     if ((UNIT(u32, 0) & 0x04000000) != 0)
         return 0;
 
     selector = UNIT(u8, 0xBB);
-    record = D_801971F0[UNIT(u8, 4)];
+    record = &g_squad_records[UNIT(u8, 4)];
     rejected = func_0012DA10(unit) == 0;
     encountered = 0;
     for (index = 0; index < 5; ++index) {
-        s32 member = (record + index)[2];
+        s32 member = record->members[index];
         s32 below_limit;
         if (member == 0)
             continue;
         below_limit = member < 100;
         if (below_limit) {
-            u8 *row = (u8 *)0x80190000 + member * 52;
-            if (*(u16 *)(row + 0x5578) == 0)
+            if (g_scenario_character_records[member].hp == 0)
                 continue;
         }
         if (func_00123E38(UNIT(u8, 4), member) != 0)
             return 1;
         if (below_limit) {
-            u8 *row = (u8 *)0x80190000 + member * 52;
-            if ((row[0x5593] & 4) != 0)
+            if ((g_scenario_character_records[member].status_flags & CHARACTER_STATUS_PETRIFIED) != 0)
                 continue;
         }
         if (func_00124018(UNIT(u8, 4), selector, member) != 0)

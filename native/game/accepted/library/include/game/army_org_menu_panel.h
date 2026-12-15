@@ -30,7 +30,8 @@ void func_00050604(void);
 void func_00050614(void);
 void func_0004ef34(void *text, s32 x, s32 y);
 extern const ArmyOrgCursorOffsets D_801EF8E8;
-extern u8 D_06000180[], D_06000080[], D_060047F0[], D_060059E8[], D_801EEE48[];
+extern u8 D_06000180[], D_06000080[], D_060047F0[], D_060059E8[];
+extern const u8 D_801EEE48[];
 
 static inline void load_highlight_palette(void)
 {

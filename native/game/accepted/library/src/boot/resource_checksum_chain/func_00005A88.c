@@ -14,11 +14,11 @@ s32 func_00005A88(void *record)
         D_800A83B8 = resource_alloc(0x8000);
         offset = 0;
         do {
-            func_0001A4F0(offset, D_800A83B8 + offset, 0x100, 0);
+            func_0001a4f0(offset, D_800A83B8 + offset, 0x100, 0);
             offset += 0x100;
         } while (offset < 0x8000);
     }
-    func_00023460(D_800A83B8, prefix, 0x10);
+    bcopy(D_800A83B8, prefix, 0x10);
     if (func_00023350(D_800A8240, prefix->bytes_04, 8) != 0) {
         goto mismatch;
     }

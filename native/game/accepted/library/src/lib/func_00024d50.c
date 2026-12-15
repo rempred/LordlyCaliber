@@ -15,7 +15,7 @@ void func_00024d50(Thread *thread, int priority)
     if (thread->queue_node.priority != priority) {
         thread->queue_node.priority = priority;
         if (thread != __osRunningThread && thread->state != 1) {
-            __osDequeueThread(thread->queue, thread);
+            func_00025000(thread->queue, thread);
             __osEnqueueThread(thread->queue, thread);
         }
         if (__osRunningThread->queue_node.priority < __osRunQueue->priority) {

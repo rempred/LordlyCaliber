@@ -23,6 +23,7 @@ typedef struct {
 } MusSong;
 
 
+extern const double D_800AE4E0;
 extern s32 D_800B1804;
 extern MusChannel *D_800B180C;
 extern s32 D_800B1814;
@@ -347,7 +348,7 @@ u8 *func_00014b94(MusChannel *channel, u8 *cursor) {
 
 void *func_00014c64(void *state, unsigned char *cursor) {
     MusChannel *channel = state;
-    float scaled = (float)((double)(float)*cursor * *(double *)0x800AE4E0);
+    float scaled = (float)((double)(float)*cursor * D_800AE4E0);
 
     channel->unk6C = scaled;
     channel->unk24 = channel->unk70 * scaled;

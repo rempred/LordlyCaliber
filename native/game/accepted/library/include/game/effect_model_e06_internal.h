@@ -238,15 +238,14 @@ extern void func_00260CE0(u16 code, s32 key04, s32 key08);
 extern void func_00022e90(float matrix[4][4], float first, float second, float third);
 extern void guMtxCatF(float first[4][4], float second[4][4], float output[4][4]);
 extern void battle_scene_append_primary_node(void *record);
-extern void func_80093380(void *destination, u32 bytes);
 extern void *func_00260B0C(u16 code, s32 key04, s32 key08);
 extern void *func_002611F4(s32 key04);
 extern s32 func_002617B0(struct ResourceBlock *block);
-extern void *func_80070F30(u32 bytes);
+void *resource_alloc(u32 requested);
 extern void func_002619A4(struct ResourceBlock *block);
 extern void func_00260C24(void *data);
-extern void *func_800712C4(void *pointer);
+void *resource_free(void *pointer);
 extern void *func_002637DC(u16 code, s32 key04);
-extern void func_00028C40(float matrix[4][4]);
+void guMtxIdentF(float matrix[4][4]);
 
 #endif

@@ -50,6 +50,5 @@ typedef struct {
 } Scene;
 extern Scene g_state_slot_records[];
 void func_000E5968(s16 windowId);
-void D_80198BE8(s16 windowId);
 
 #endif

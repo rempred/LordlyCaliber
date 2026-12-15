@@ -65,8 +65,8 @@ s32 stage_is_id_3f_to_42(void);
 extern void func_00130E60(u16, u8);
 void inventory_add_and_equip_equipment(u16);
 void scenario_init_squad_items_from_presets(u8, u8, u8, u8);
-void func_801CC480(void *, f32, f32, f32, s32);
-void memset_00023780(void *, s32);
+void func_00120BC0(void *, f32, f32, f32, s32);
+void bzero(void *, s32);
 
 static int map_flight(int type)
 {
@@ -234,8 +234,7 @@ static void load_placements(StagePlacement *rows, int count, const CharacterTemp
         unit->eset_node_id = row->node;
         unit->bytes_bb[0] = row->action;
         if (!z) {
-            if (group) func_0012EA80(x - 1, position);
-            else func_0012EA80_row(x - 1, position);
+            func_0012EA80(x - 1, position);
         } else {
             position[0] = bounds[0] + (bounds[2] - bounds[0]) * x / 256.0f;
             position[2] = bounds[1] + (bounds[3] - bounds[1]) * z / 256.0f;
@@ -243,7 +242,7 @@ static void load_placements(StagePlacement *rows, int count, const CharacterTemp
                 ? func_000F3428(D_800E7AB9[0], position[0], position[2])
                 : func_000F315C(D_800E7AB9[0], position[0], position[2]);
         }
-        func_801CC480(unit, position[0], position[1], position[2], 0);
+        func_00120BC0(unit, position[0], position[1], position[2], 0);
         if (unit->squad_index < SQUAD_RECORD_COUNT || unit->eset_node_id >= 20 ||
             (unit->eset_node_id >= 4 && D_801F0EBF[(unit->eset_node_id - 4) * 18] == 2)) {
             unit->flags &= ~MAP_UNIT_FLAG_ACTIVE;
@@ -286,23 +285,23 @@ void func_001960A8(void)
         for (index = 0; index < nodes[0] * 18; ++index)
             D_801F0EBE[index] = nodes[index + 1];
     if (stage_is_id_3f_to_42() != 0) {
-        memset_00023780(&g_player_soldier_pool, sizeof(BattleSoldierPool));
-        memset_00023780(g_player_character_records, PLAYER_CHARACTER_TABLE_COUNT * sizeof(CharacterRecord56));
-        memset_00023780(g_squad_records, SQUAD_RECORD_COUNT * sizeof(SquadRecord));
-        memset_00023780(g_legion_records, 10 * sizeof(LegionRecord));
-        memset_00023780(g_character_roster_order, 0x64);
-        memset_00023780(g_army_squad_order, 0x1E);
-        memset_00023780(g_army_legion_order, 0xA);
-        memset_00023780(g_item_inventory, 0xA0);
-        memset_00023780(g_equipment_inventory, 0x458);
-        memset_00023780(&g_scenario_soldier_pool, sizeof(BattleSoldierPool));
+        bzero(&g_player_soldier_pool, sizeof(BattleSoldierPool));
+        bzero(g_player_character_records, PLAYER_CHARACTER_TABLE_COUNT * sizeof(CharacterRecord56));
+        bzero(g_squad_records, SQUAD_RECORD_COUNT * sizeof(SquadRecord));
+        bzero(g_legion_records, 10 * sizeof(LegionRecord));
+        bzero(g_character_roster_order, 0x64);
+        bzero(g_army_squad_order, 0x1E);
+        bzero(g_army_legion_order, 0xA);
+        bzero(g_item_inventory, 0xA0);
+        bzero(g_equipment_inventory, 0x458);
+        bzero(&g_scenario_soldier_pool, sizeof(BattleSoldierPool));
 #ifdef LC_ENEMY_CAPACITY
         lc_enemy_reset();
 #else
-        memset_00023780(g_scenario_character_records, 100 * sizeof(CharacterRecord));
+        bzero(g_scenario_character_records, 100 * sizeof(CharacterRecord));
 #endif
-        memset_00023780(&g_squad_records[SQUAD_RECORD_COUNT], ENEMY_ROWS * sizeof(SquadRecord));
-        memset_00023780(g_map_unit_pool, SQUAD_RECORD_COUNT * sizeof(MapUnit));
+        bzero(&g_squad_records[SQUAD_RECORD_COUNT], ENEMY_ROWS * sizeof(SquadRecord));
+        bzero(g_map_unit_pool, SQUAD_RECORD_COUNT * sizeof(MapUnit));
         for (index = 0; index < SQUAD_RECORD_COUNT; ++index)
             g_map_unit_ptrs[index] = &g_map_unit_pool[index];
         scenario_flag_val = D_8018F481[0];
@@ -317,7 +316,7 @@ void func_001960A8(void)
     for (index = 1; index < D_801F1035[0]; ++index)
         g_scenario_soldier_pool.max_hp += 1 + g_class_records[1].max_hp_growth;
 
-    memset_00023780(g_scenario_character_records, sizeof(CharacterRecord));
+    bzero(g_scenario_character_records, sizeof(CharacterRecord));
     initialize_leader(&g_scenario_character_records[0], D_801F1035[0]);
     g_scenario_character_records[0].equipment_slot_0 = 0;
     g_scenario_character_records[0].equipment_slot_1 = 0;
@@ -327,10 +326,10 @@ void func_001960A8(void)
     g_scenario_character_records[0].status_flags = 0;
     if (stage_is_id_3f_to_42()) {
         g_player_soldier_pool.max_hp = g_scenario_soldier_pool.max_hp;
-        memset_00023780(g_player_character_records, sizeof(CharacterRecord56));
+        bzero(g_player_character_records, sizeof(CharacterRecord56));
         initialize_leader(&g_player_character_records[0].record, D_801F1035[0]);
     }
-    memset_00023780(&g_map_unit_pool[SQUAD_RECORD_COUNT], ENEMY_ROWS * sizeof(MapUnit));
+    bzero(&g_map_unit_pool[SQUAD_RECORD_COUNT], ENEMY_ROWS * sizeof(MapUnit));
     for (index = SQUAD_RECORD_COUNT; index < SQUAD_RECORD_COUNT + ENEMY_ROWS; ++index)
         g_map_unit_ptrs[index] = &g_map_unit_pool[index];
     for (index = 0; index < 10; ++index) {

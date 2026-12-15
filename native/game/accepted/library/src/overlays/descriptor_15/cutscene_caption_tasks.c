@@ -24,7 +24,8 @@ enum {
     SLOT_ARCHIVE = 0x3745DE
 };
 
-extern ResourceArchiveTemplate D_801BA434;
+static const ResourceArchiveTemplate D_801BA434 = {{ 0 }};
+static const u8 s_pad_801BA444[4] = { 0 };
 
 u32 resource_read_header_size(u32 key);
 void *resource_dma_read(void *destination, u32 key);
@@ -222,7 +223,7 @@ void func_001E0B60(void)
  * Measure a packed 16 by 14 glyph for the record font. Return the width and negative
  * left inset through the two outputs. A null input leaves both alone.
  */
-static void func_001E0E58(u8 *pixels, s16 *width, s16 *offset)
+void func_001E0E58(u8 *pixels, s16 *width, s16 *offset)
 {
     s16 left, right;
     s16 x, y;

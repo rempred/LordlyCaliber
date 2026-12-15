@@ -5,7 +5,7 @@
       "name": "func_000c4650",
       "source": "consumables/tree-func_000c4650.c",
       "sourcePath": "src/ui/dma_00087200/army_org_selection_flags.c",
-      "sourceSha256": "ed2fb8b0ac841ceda3329813d9251fd88d63fc7ac307fa9f24d1a24084fbe0ed",
+      "sourceSha256": "296cad648945d564865d6679a3334c04720b8bca8eba290e1addbf83169d4386",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -74,13 +74,13 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/ui/dma_00087200/army_org_selection_flags.c",
-      "originalSourceSha256": "6a63076318b7a5053f21a4280b3b1e02729f2abc5bceccb1e68696feae65f51d"
+      "originalSourceSha256": "c9ceef4b82ee8a0bacb27b210ad4e5ff18fa341f092f88e795a86d71a9a71f22"
     },
     {
       "name": "func_000c9850",
       "source": "consumables/tree-func_000c9850.c",
       "sourcePath": "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
-      "sourceSha256": "15c8338b6c0f55175e504604a8b9d0a29fe16c70f4d220f02f8c34449466b82b",
+      "sourceSha256": "d6a0e1ba288019d7dee53e04b33f36830e8326db68ef6577f9129a0f7c6416a0",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -103,16 +103,16 @@
           "sha256": "82113D10661F47BDEC8865BD9D6E5377B1B3574C1690DF3F99216F3C717CD69D"
         },
         {
-          "path": "include/game/ovl00_image.h",
-          "file": "game/accepted/library/include/game/ovl00_image.h",
-          "sha256": "8E31CEA2D8E1C0116F8310656ED871555837EE92D382BBD008995BB72243DED3"
+          "path": "include/game/sprite_sequence.h",
+          "file": "game/accepted/library/include/game/sprite_sequence.h",
+          "sha256": "0323A9014B0842D5F3BBB2E68C11A7EE36F3560B2E42B0C967EB7848659BC1E1"
         }
       ],
       "address": 2149436912,
       "bindings": {
         "g_army_org_workspace": 2149149432,
         "func_000b4a70": 2149351440,
-        "func_00001330": 2147946288,
+        "resource_alloc": 2147946288,
         "resource_load_decompressed": 2148130104,
         "func_000bc464": 2149382660,
         "g_item_inventory": 2149137088,
@@ -146,9 +146,9 @@
         "D_8019A3DC": 2149163996,
         "func_000b8b60": 2149368064,
         "rand": 2148124620,
-        "func_00066e10": 2149153648,
+        "func_0006e660": 2149153648,
         "func_000b8e70": 2149368848,
-        "func_000016C4": 2147947204,
+        "resource_free": 2147947204,
         "func_000b4bb8": 2149351768,
         "army_org_show_message": 2149351440,
         "army_org_build_filtered_inventory_list": 2149382660,
@@ -214,13 +214,13 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
-      "originalSourceSha256": "4e8cec8806f6173641b220a4e8b20b7352a8ff8a0d43b8a08f7eea37c897106d"
+      "originalSourceSha256": "d11d19ae5a33afa2f68f58562344e492f47f5d03c96c40879c89e4b187eabf64"
     },
     {
       "name": "func_001AD8CC",
       "source": "consumables/tree-func_001ad8cc.c",
       "sourcePath": "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "sourceSha256": "76a8e0fab14ffacae08934dbb6c633d9b130db159ba1334b714c2cae62ba4394",
+      "sourceSha256": "ffcd589977e10c3e0b1c5f8c4b12234ffe21cdc78626ecc7e9160374663199d2",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -283,13 +283,13 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "originalSourceSha256": "857859ddf399f4dc2dcd2f71545a8da489c3b8f261b2d51a892e0d3a0590f841"
+      "originalSourceSha256": "f15fc7c15363bb4d11c216d2789db630f23804814b912c56d03cb94f4e75c959"
     },
     {
       "name": "func_001AD0E4",
       "source": "consumables/tree-func_001ad0e4.c",
       "sourcePath": "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "sourceSha256": "9a0f3cd08749d08dbe4c58dd47cd6c41f887aece556ee0a1ae37fbcb06e8e154",
+      "sourceSha256": "474783cd4fd4fe0eb0f1ed39987d6dedd67dd262db963957c1e45d25be624f50",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -307,16 +307,16 @@
         "D_801F3658": 2149529176,
         "D_8021E3AA": 2149704618,
         "D_801971F2": 2149151218,
-        "func_802027DC": 2149591004,
+        "stage_map_load_digit_sheet": 2149591004,
         "g_player_character_records": 2149137344,
         "func_00040FF4": 2148970740,
         "D_8021DF80": 2149703552,
-        "func_802028A4": 2149591204,
-        "func_802012D8": 2149585624,
+        "stage_map_draw_hp_pair": 2149591204,
+        "stage_map_load_palette_16": 2149585624,
         "D_80210258": 2149646936,
-        "func_80200DD0": 2149584336,
+        "stage_map_draw_icon": 2149584336,
         "D_80210298": 2149647000,
-        "func_802001A8": 2149581224,
+        "stage_map_draw_signed_digits": 2149581224,
         "D_8021DF94": 2149703572,
         "func_001AD8CC": 2149684668,
         "D_8021DFA0": 2149703584,
@@ -324,9 +324,9 @@
         "D_80210DA8": 2149649832,
         "g_display_list_cursor": 2148440992,
         "D_80213648": 2149660232,
-        "func_80200F70": 2149584752,
+        "stage_map_load_icon_texture": 2149584752,
         "func_00153898": 2149590824,
-        "func_80201A44": 2149587524,
+        "stage_map_sum_equipment_stat_bonus": 2149587524,
         "D_8021DFCC": 2149703628,
         "D_8021DFD8": 2149703640,
         "D_8021DFE8": 2149703656,
@@ -338,7 +338,7 @@
         "D_8021E018": 2149703704,
         "D_8021E024": 2149703716,
         "D_8021E030": 2149703728,
-        "func_80179034": 2149027892,
+        "func_0004ef34": 2149027892,
         "scenario_is_item_target_eligible": 2149684668,
         "stage_map_get_stored_character_stat": 2149590824
       },
@@ -384,13 +384,13 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "originalSourceSha256": "857859ddf399f4dc2dcd2f71545a8da489c3b8f261b2d51a892e0d3a0590f841"
+      "originalSourceSha256": "f15fc7c15363bb4d11c216d2789db630f23804814b912c56d03cb94f4e75c959"
     },
     {
       "name": "func_001A9290",
       "source": "consumables/tree-func_001a9290.c",
       "sourcePath": "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "sourceSha256": "1a3802b6d1719e0b48ff478500d534a9dcde90e4550960808a9200ce3b33c4fd",
+      "sourceSha256": "ff32986ae7513005848e6bbcbe4b938f9c3ab13b2773590a0f44c886eb44d2f0",
       "headers": [
         {
           "path": "include/common/types.h",
@@ -400,12 +400,12 @@
         {
           "path": "include/game/combat_draw.h",
           "file": "game/accepted/library/include/game/combat_draw.h",
-          "sha256": "15BB649BC52A8A25C7C2DCF42D07AE7FB8B75525130BEDAD6894A84600FDC3F4"
+          "sha256": "2D90134D3C5E043B4EF36D4D3765648E8BFCF8B88193E85247FC6F92D23BC7A1"
         },
         {
           "path": "include/game/cutscene_panels.h",
           "file": "game/accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5A0E4215B1656134EF4C68495757A790F9D3566D552041E646A39C189F551D16"
+          "sha256": "692EDF2C72A31EF73F7DE7E92739B6F8AD3D06D91271423D2A49B45BB9FFFAF5"
         },
         {
           "path": "include/game/cutscene_scene.h",
@@ -415,7 +415,7 @@
         {
           "path": "include/game/indexed_record_lookup.h",
           "file": "game/accepted/library/include/game/indexed_record_lookup.h",
-          "sha256": "6BE9B0377187CE920592FACB71A05AACAFB52E559C6D537B87D9FD9EDE61FB22"
+          "sha256": "96765C18F344590B7A8168C70FB0C31E02A73202F8B477A02F2E77D989F6F0B8"
         },
         {
           "path": "include/game/map_unit.h",
@@ -430,42 +430,42 @@
         {
           "path": "include/game/panel_constructor.h",
           "file": "game/accepted/library/include/game/panel_constructor.h",
-          "sha256": "439710F184C5A1D2B6146A9A3073478E977CB47E03621B347D875181732B180E"
+          "sha256": "BB7D4F1391BA748A741F7C37A2517F0389F0D99E54B03F01E4AB789CD07EA364"
         },
         {
           "path": "include/game/scenario_1a9290.h",
           "file": "game/accepted/library/include/game/scenario_1a9290.h",
-          "sha256": "3562590FBA06CF32545AF5E1DF1FCAA318CE1C59EE6973F6B03CD009A2B3347F"
+          "sha256": "1278D8262D4A29FEA61C1ED31D77C07C05DE7BF35D9E0A96706F4682E81C8E7B"
         },
         {
           "path": "include/game/stage_map_camera.h",
           "file": "game/accepted/library/include/game/stage_map_camera.h",
-          "sha256": "3DEE1202371351395302A8FF5CA63349FB27952B11630B88AAA84320E9C43831"
+          "sha256": "78600FA8BE5C09B1790200D136CF419B2A43774202F31208E4CC1D4CAC36BF0A"
         }
       ],
       "address": 2149666688,
       "bindings": {
         "D_8021E194": 2149704084,
-        "func_8021741C": 2149676060,
+        "func_001AB72C": 2149676060,
         "D_8021E3C3": 2149704643,
         "D_8021E3B4": 2149704628,
         "D_8021E3A0": 2149704608,
         "D_8021E3AA": 2149704618,
         "D_8021E3AB": 2149704619,
-        "func_8016B738": 2148972344,
+        "inventory_find_item_index": 2148972344,
         "g_item_inventory": 2149137088,
         "D_8021E3C0": 2149704640,
         "D_8021E368": 2149704552,
-        "func_8020CDA0": 2149633440,
-        "D_80217648": 2149676616,
-        "func_8017BFB0": 2149040048,
+        "func_0015DF10": 2149633440,
+        "scenario_draw_item_list_panel": 2149676616,
+        "func_00051eb0": 2149040048,
         "D_8021E388": 2149704584,
-        "func_801FE190": 2149573008,
+        "stage_map_calc_squad_item_capacity": 2149573008,
         "D_801971F2": 2149151218,
-        "D_80218400": 2149680128,
-        "D_802187A0": 2149681056,
-        "func_80217488": 2149676168,
-        "func_802174CC": 2149676236,
+        "scenario_draw_item_details_panel": 2149680128,
+        "scenario_draw_item_description_rows": 2149681056,
+        "func_001AB798": 2149676168,
+        "scenario_load_item_description_rows": 2149676236,
         "D_8021E369": 2149704553,
         "D_80214F50": 2149666640,
         "D_8021E3BF": 2149704639,
@@ -480,7 +480,7 @@
         "func_00045440": 2148988224,
         "D_8021E3BE": 2149704638,
         "g_map_unit_ptrs": 2149518512,
-        "func_801DA228": 2149425704,
+        "func_0012E968": 2149425704,
         "D_8018F481": 2149119105,
         "func_001AD8CC": 2149684668,
         "D_801ED5B0": 2149504432,
@@ -488,42 +488,42 @@
         "D_801F0B98": 2149518232,
         "D_801F3618": 2149529112,
         "D_8021E360": 2149704544,
-        "func_8020DDD0": 2149637584,
+        "stage_map_update_list_cursor": 2149637584,
         "D_800C4C4C": 2148289612,
-        "func_800712C4": 2147947204,
+        "resource_free": 2147947204,
         "D_8021E198": 2149704088,
-        "D_80218888": 2149681288,
+        "scenario_draw_item_target_panel": 2149681288,
         "D_8021E3B8": 2149704632,
-        "func_8017C384": 2149041028,
+        "func_00052284": 2149041028,
         "D_8018F58C": 2149119372,
         "sqrtf": 2148075488,
         "D_8021E1F0": 2149704176,
-        "func_80092DB0": 2148085168,
+        "sinf": 2148085168,
         "D_8021E1F8": 2149704184,
-        "func_800907F0": 2148075504,
+        "func_00020bf0": 2148075504,
         "D_8021E200": 2149704192,
-        "func_801B8D44": 2149289284,
+        "stage_map_begin_camera_action": 2149289284,
         "D_801F3658": 2149529176,
         "g_player_soldier_hp_table": 2149125820,
-        "func_8021997C": 2149685628,
-        "func_8016F4E0": 2148988128,
+        "func_001ADC8C": 2149685628,
+        "item_get_name": 2148988128,
         "D_8021E36C": 2149704556,
-        "func_801E027C": 2149450364,
+        "stage_map_update_choice_dialog": 2149450364,
         "D_8019EE40": 2149183040,
         "func_00041098": 2148970904,
         "D_8021E364": 2149704548,
         "func_00040FF4": 2148970740,
-        "func_8021DC08": 2149702664,
+        "scenario_init_item_effect_pair": 2149702664,
         "D_80190F82": 2149126018,
-        "func_801E00F0": 2149449968,
-        "func_80217458": 2149676120,
+        "stage_map_update_message_dialog": 2149449968,
+        "func_001AB768": 2149676120,
         "D_80214F68": 2149666664,
         "D_80214ED9": 2149666521,
         "D_80214ECB": 2149666507,
-        "func_8009C7CC": 2148124620,
-        "func_801B2D2C": 2149264684,
+        "rand": 2148124620,
+        "func_0010746C": 2149264684,
         "D_80214EC0": 2149666496,
-        "func_8021D97C": 2149702012,
+        "scenario_advance_item_effects": 2149702012,
         "item_get_target_mode": 2148988224,
         "scenario_is_item_target_eligible": 2149684668
       },
@@ -557,7 +557,7 @@
       },
       "sectionAssigned": true,
       "originalSource": "game/accepted/library/src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
-      "originalSourceSha256": "857859ddf399f4dc2dcd2f71545a8da489c3b8f261b2d51a892e0d3a0590f841"
+      "originalSourceSha256": "f15fc7c15363bb4d11c216d2789db630f23804814b912c56d03cb94f4e75c959"
     }
   ]
 }

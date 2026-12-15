@@ -66,7 +66,7 @@ next_member:
         return valid != 0;
     } else if (kind == 26) {
         u32 flags;
-        if (func_801DD2B0(unit) != 0) {
+        if (func_001319F0(unit) != 0) {
             flags = UNIT_FIELD(u32, 0x00);
             if (flags & 0x01000000) {
                 UNIT_FIELD(u32, 0x00) = flags & ~0x01000000;

@@ -30,14 +30,14 @@ takes a qualified fit report and an output path.
 
 ## Complete accepted library
 
-The verified OB64 Decomp revision `1b263e04` supplies 4,795 accepted C and
-hybrid-C targets in 1,208 source and header files. The 343 grouped translation
+The verified OB64 Decomp revision `4a7b150a` supplies 4,792 pure C
+targets in 1,241 source and header files. The 344 grouped translation
 units (TUs) each compile as a whole. `accepted/library-imports.json` records
 the source hashes, dependencies and member symbols under `accepted/library/`.
 Use `decomp-interest.cjs --all` to look up a symbol or source file.
 
-`accepted/rom-owners.json` identifies 848 KMC producers for 4,771 targets.
-The build checks their compiled bytes and embeds 5,145 ROM blocks. The other
+`accepted/rom-owners.json` identifies 844 KMC producers for 4,768 targets.
+The build checks their compiled bytes and embeds 5,593 ROM blocks. The other
 24 targets are IDO C and math functions. Their source remains available for
 inspection. The baseline omits their 24 code regions and nine auxiliary
 regions, leaving those bytes in the input ROM untouched. Export counts a
@@ -98,7 +98,7 @@ adaptations. The empty suspend header still skips checksums only after its
 signature is recognized. Save caching, SRAM I/O, allocation and slot repair are
 supplied by the existing host/game services.
 
-The library includes `src/lib/squad_pursuit_producer.c`. Routes edits authored
+The library includes `src/lib/stage_map_squad_routes_and_pursuit.c`. Routes edits authored
 orders and the map preview evaluates terrain costs through the accepted pathfinder.
 Simulating pursuit would also require live flags, candidate lists and object lifetimes.
 
@@ -110,7 +110,7 @@ checks cover the consumers; Decomp's matching verification is reused upstream.
 ## Accepted stock and character initialization
 
 `accepted/gameplay-imports.json` records the original shop and character imports.
-The current matching shop source is `accepted/library/src/lib/func_0019BE40.c`.
+The current matching shop source is `accepted/library/src/lib/shop_build_stronghold_stock.c`.
 `shops/stock.c` uses its shared boot command declarations in a complete ROM-side
 function compiled during export. Allocation, scenario/site-to-stronghold lookup,
 and archive cleanup follow the recovered C. Authored halfword stock replaces the

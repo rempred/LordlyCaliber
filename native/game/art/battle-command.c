@@ -4,9 +4,9 @@
 
 extern const u8 lc_command_sizes[];
 extern int battle_roster_find_actor_index(void *);
-extern void func_001CD01C(void *, void *, s32);
+extern void battle_copy_bytes_backward(void *, void *, s32);
 extern u32 battle_command_next_offset(u32);
-extern void func_00093540(const char *, ...);
+extern void func_00023940(const char *, ...);
 extern const char D_801E6AE0[], D_801E6B08[];
 #ifdef LC_OVERRIDES
 extern void lc_load_overrides(void);
@@ -43,7 +43,7 @@ void func_0021CBC4(int command, int delay, void *actor, int p0, int p1, int p2,
     } else if (command == 0x38) size = p0;
     else if ((u32)(command - 1) < 0x41) size = lc_command_sizes[command];
     else {
-        func_00093540(D_801E6AE0, command);
+        func_00023940(D_801E6AE0, command);
         for (;;) {}
     }
 #ifdef LC_HIGH_ATTACK
@@ -63,7 +63,7 @@ void func_0021CBC4(int command, int delay, void *actor, int p0, int p1, int p2,
     packets = g_battle_command_stream->commands;
 #endif
     out = packets + at;
-    func_001CD01C(out + size, out, tail->length - at);
+    battle_copy_bytes_backward(out + size, out, tail->length - at);
     tail->length += size;
     while (delay >= 255) {
         *out++ = 0x1e;
@@ -106,7 +106,7 @@ void func_0021CBC4(int command, int delay, void *actor, int p0, int p1, int p2,
     }
     if (out < packets + tail->length) {
         if (out[2] < delay) {
-            func_00093540(D_801E6B08);
+            func_00023940(D_801E6B08);
             for (;;) {}
         }
         out[2] -= delay;

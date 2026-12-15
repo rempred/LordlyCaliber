@@ -579,7 +579,7 @@ m.trap(romSymbols.battle_effect_id_to_attack_id,c=>c.set('v0',110));
 m.trap(romSymbols.battle_choose_best_pattern_target,c=>c.set('v0',13));
 m.trap(romSymbols.func_0025FD00,c=>c.set('v0',2));
 m.trap(romSymbols.battle_art_get_action_pose_selector,c=>c.set('v0',40));
-m.w8(romSymbols.D_801971F0+12,100);m.w8(romSymbols.g_battle_side0_source,0);m.w8(romSymbols.g_battle_side1_source,0);
+m.w8(romSymbols.g_squad_records+12,100);m.w8(romSymbols.g_battle_side0_source,0);m.w8(romSymbols.g_battle_side1_source,0);
 for(const effect of [0,1,2,3,4,5,6,8,10,11,16]){
  for(const caster of [source,caster2]){m.w32(caster,global+0x2000);m.w32(caster+0x40,0x100);m.w16(caster+0x20,200);m.w16(caster+0x22,500);m.w32(caster+0x6c,0);m.w32(caster+0x70,2);m.w32(caster+0x94,0);}
  for(const i of [9,17]){m.w32(actor(i)+0x40,effect===11?4:0);m.w16(actor(i)+0x20,100);m.w32(actor(i)+0x94,0);}

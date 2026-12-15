@@ -9,6 +9,7 @@
  * alongside the cells in D_801F36C4.
  */
 #include "common/types.h"
+#include "game/stage_map_camera_pointer.h"
 #include "game/combat_draw_commands.h"
 #include "game/ovl09_draw.h"
 #include "game/ovl16_rectangle.h"
@@ -33,31 +34,24 @@ typedef struct ShopCategoryRow {
     u16 field_08;
 } ShopCategoryRow;
 
-typedef float f32;
-
 typedef double f64;
 
-extern signed char D_80214A58[];
-extern signed char D_80214A5C[];
+static const s8 s_blankTerrain[8] = "  ";
+
+/* Use an array to keep KMC from emitting a second copy of the double. */
+static const f64 D_80214E48[1] = { 41.0 };
+
 extern s32 D_80214F4C;
-extern u8 D_80214C30[];
-extern s8 *D_80214AF8[];
 extern u8 g_high_res_mode;
 extern u16 *D_800C4C4C;
-extern f32 *D_8018F58C;
-extern u8 D_80214C7C;
-extern u8 D_80212518[];
-extern u8 D_80212410[];
+extern const u16 D_80212518[];
+extern const u8 D_80212410[];
 extern u8 D_80213648[];
-extern f64 D_80214E48;
 extern s32 D_801F0DE0[];
 extern s32 D_801F0DE8[];
 extern s32 D_801F36C4[];
 extern u8 D_80213780;
 extern u8 D_80213781;
-extern u8 D_80214C87;
-extern s8 D_80214C80;
-extern void *D_80214A6C;
 extern void *D_80214EAC;
 extern void *D_80214EA4;
 extern void *D_80214EA8;
@@ -65,16 +59,185 @@ extern void *D_80214F54;
 extern void *D_80214E88;
 void *D_80214F58;
 void *D_80214E8C;
-extern u8 D_80214A68;
 
-void D_8017C4B4(int);
-void D_80179034(void *, int, int);
-void D_801818A0(s32 x, s32 y);
+/* The terrain and prompt strings share a loaded span with the writable panel state. */
+static s8 s_terrain_3F30[8] = "Highway";
+static s8 s_terrain_3F38[8] = "Bridge";
+static s8 s_terrain_3F40[8] = "Plain";
+static s8 s_terrain_3F48[8] = "Barrens";
+static s8 s_terrain_3F50[8] = "Forest";
+static s8 s_terrain_3F58[8] = "Marsh";
+static s8 s_terrain_3F60[12] = "Highlands";
+static s8 s_terrain_3F6C[8] = "River";
+static s8 s_terrain_3F74[16] = "Snowy Highway";
+static s8 s_terrain_3F84[16] = "Snowy Bridge";
+static s8 s_terrain_3F94[12] = "Snowy Plain";
+static s8 s_terrain_3FA0[16] = "Snowy Barrens";
+static s8 s_terrain_3FB0[16] = "Snowy Forest";
+static s8 s_terrain_3FC0[16] = "Snowy Highlands";
+static s8 s_terrain_3FD0[12] = "Stronghold";
+static s8 s_terrain_3FDC[12] = "Castle Wall";
+static s8 s_terrain_3FE8[12] = "Castle Gate";
+static s8 s_terrain_3FF4[12] = "Castle Gate";
+static s8 s_terrain_4000[8] = "Castle";
+static s8 s_terrain_4008[20] = "Within Castle Wall";
+static s8 s_terrain_401C[20] = "Within Castle Wall";
+static s8 s_terrain_4030[20] = "Within Castle Wall";
+static s8 s_terrain_4044[8] = "Bridge";
+static s8 s_terrain_404C[16] = "Malefic Woods";
+static s8 s_terrain_405C[12] = "Generator";
+static s8 s_terrain_4068[12] = "Building";
+static s8 s_terrain_4074[24] = "Before the Castle Gate";
+static s8 s_terrain_408C[28] = "Before the Castle Gate(Air)";
+static s8 s_prompt_40A8[40] = "No usable items are in the inventory.";
+static s8 s_prompt_40D0[36] = "No enemy units with the character";
+static s8 s_prompt_40F4[36] = "information ascertained were found.";
+static s8 s_prompt_4118[44] = "You cannot enlist any more characters to";
+static s8 s_prompt_4144[44] = "the battalion. Please remove a character";
+static s8 s_prompt_4170[44] = "from the battalion in the Organize Screen.";
+static s8 s_prompt_419C[32] = "This cannot be used on the unit";
+static s8 s_prompt_41BC[28] = "which belongs to a legion.";
+static s8 s_prompt_41D8[28] = "On hich character do you";
+static s8 s_prompt_41F4[24] = "want to use the item?";
+static s8 s_prompt_420C[28] = "You are about to use %s.";
+static s8 s_prompt_4228[12] = "Proceed?";
+static s8 s_prompt_4234[48] = "Relocation of Legion Leader is not permitted.";
+static s8 s_prompt_4264[48] = "Relocation is not permitted because the link";
+static s8 s_prompt_4294[44] = "to the Legion Core cannot be established.";
+static s8 s_prompt_42C0[48] = "Relocation is not permitted because the link";
+static s8 s_prompt_42F0[36] = "to the Legion Core will be cut off.";
+static s8 s_prompt_4314[32] = "The group will start moving.";
+static s8 s_prompt_4334[40] = "The group will stop at this location.";
+static s8 s_prompt_435C[16] = "%s was found.";
+static s8 s_prompt_436C[24] = "No items were located.";
+static s8 s_prompt_4384[20] = "%s was persuaded";
+static s8 s_prompt_4398[24] = "to join your battalion.";
+static s8 s_prompt_43B0[44] = "The enemy was unstirred by your persuasion.";
+static s8 s_prompt_43DC[32] = "Cannot be used in this mission.";
+static s8 s_prompt_43FC[24] = " joined your battalion.";
+static s8 s_prompt_4414[12] = " was found.";
+static s8 s_prompt_4420[24] = " has been brought back";
+static s8 s_prompt_4438[28] = "to life as an Angel Knight.";
+static s8 s_prompt_4454[24] = "turned into a zombie.";
+static s8 s_prompt_446C[32] = "You cannot add any more units";
+static s8 s_prompt_448C[16] = "to this legion.";
+static s8 s_prompt_449C[36] = "This character is not capable of";
+static s8 s_prompt_44C0[32] = "becoming a leader of the unit.";
+static s8 s_prompt_44E0[36] = "This character is not capable of";
+static s8 s_prompt_4504[24] = "commanding the legion.";
+static s8 s_prompt_451C[32] = "You have an insufficient fund.";
+static s8 s_prompt_453C[44] = "You cannot purchase any more of this item.";
+static s8 s_prompt_4568[36] = "The inventory of this unit is full.";
+static s8 s_prompt_458C[36] = "The item will be sent to the depot.";
+static s8 s_prompt_45B0[20] = "Will the unit of %s";
+static s8 s_prompt_45C4[12] = "equip %s?";
+static s8 s_prompt_45D0[36] = "Legion Leader cannot be replaced.";
+static s8 s_prompt_45F4[48] = "Replacement is not permitted because the link";
+static s8 s_prompt_4624[40] = "to the Legion Core is not established.";
+static s8 s_prompt_464C[48] = "Replacement is not permitted because the link";
+static s8 s_prompt_467C[36] = "to the Legion Core will be cut off.";
+static s8 s_prompt_46A0[24] = "Which unit do you want";
+static s8 s_prompt_46B8[24] = "to add to the legion?";
+static s8 s_prompt_46D0[28] = "This unit will be removed";
+static s8 s_prompt_46EC[20] = "from the legion.";
+static s8 s_prompt_4700[36] = "You are about to purchase %s x%d.";
+static s8 s_prompt_4724[12] = "Proceed?";
+static s8 s_prompt_4730[48] = "The commander of battalion cannot be changed.";
+static s8 s_prompt_4760[32] = "%s will be sent to the depot.";
+static s8 s_prompt_4780[24] = "%s will be equipped.";
+static s8 s_prompt_4798[28] = "Leader cannot be replaced.";
+static s8 s_prompt_47B4[36] = "Dead character cannot be replaced.";
+static s8 s_prompt_47D8[40] = "Petrified character cannot be replaced.";
+static s8 s_prompt_4800[40] = "This soldier is required to maintain";
+static s8 s_prompt_4828[48] = "the legion, and therefore cannot be replaced.";
+static s8 s_prompt_4858[36] = "The maximum number of items that";
+static s8 s_prompt_487C[32] = "the unit can carry will change.";
+static s8 s_prompt_489C[44] = "A character needs to be assigned to a unit.";
+static s8 s_prompt_48C8[28] = "Select the unit to exchange";
+static s8 s_prompt_48E4[20] = "the character with.";
+static s8 s_prompt_48F8[52] = "You cannot add any more characters to this unit.";
+static s8 s_prompt_492C[32] = "There is not enough space for";
+static s8 s_prompt_494C[32] = "L-sized character to be added.";
+static s8 s_prompt_496C[32] = "You cannot place a character";
+static s8 s_prompt_498C[40] = "right next to the L-sized character.";
+static s8 s_prompt_49B4[24] = "Unit Leader cannot be";
+static s8 s_prompt_49CC[24] = "removed from the unit.";
+static s8 s_prompt_49E4[36] = "This character is already selected.";
+static s8 s_prompt_4A08[44] = "If this soldier is removed, a unit within";
+static s8 s_prompt_4A34[36] = "the legion will not be maintained.";
+static s8 D_80214A58[4] = "Yes";
+static s8 D_80214A5C[4] = "No";
+
+/* Selection result, options and clash panel state. */
+u8 D_80214A60 = 1;
+u8 D_80214A61 = 0;
+u8 D_80214A62 = 0;
+u8 D_80214A63 = 0;
+static u16 D_80214A64 = 0;
+u8 D_80214A66 = 0;
+u8 D_80214A67 = 0;
+u8 D_80214A68 = 0;
+static u8 D_80214A69 = 0;
+static u16 D_80214A6A = 0;
+u8 *D_80214A6C = 0;
+s8 *D_80214A70[27] = {
+    (s8 *)s_blankTerrain, s_terrain_3F30, s_terrain_3F38, s_terrain_3F40,
+    s_terrain_3F48, s_terrain_3F50, s_terrain_3F58, s_terrain_3F60,
+    s_terrain_3F6C, s_terrain_3F74, s_terrain_3F84, s_terrain_3F94,
+    s_terrain_3FA0, s_terrain_3FB0, s_terrain_3FC0, s_terrain_3FD0,
+    s_terrain_3FDC, s_terrain_3FE8, s_terrain_3FF4, s_terrain_4000,
+    s_terrain_4008, s_terrain_401C, s_terrain_4030, s_terrain_4044,
+    s_terrain_404C, s_terrain_405C, s_terrain_4068,
+};
+s8 *D_80214ADC = s_terrain_4074;
+s8 *D_80214AE0 = s_terrain_408C;
+static u32 D_80214AE4[3] = { 0 };
+static u32 D_80214AF0[2] = { 0xDF000000, 0 };
+
+/* The line count for each starting prompt is stored in D_80214C30. */
+s8 *D_80214AF8[76] = {
+    s_prompt_40A8, s_prompt_40D0, s_prompt_40F4, s_prompt_4118,
+    s_prompt_4144, s_prompt_4170, s_prompt_419C, s_prompt_41BC,
+    s_prompt_41D8, s_prompt_41F4, s_prompt_420C, s_prompt_4228,
+    s_prompt_4234, s_prompt_4264, s_prompt_4294, s_prompt_42C0,
+    s_prompt_42F0, s_prompt_4314, s_prompt_4334, s_prompt_435C,
+    s_prompt_436C, s_prompt_4384, s_prompt_4398, s_prompt_43B0,
+    s_prompt_43DC, s_prompt_43FC, s_prompt_4414, s_prompt_4420,
+    s_prompt_4438, s_prompt_4454, s_prompt_446C, s_prompt_448C,
+    s_prompt_449C, s_prompt_44C0, s_prompt_44E0, s_prompt_4504,
+    s_prompt_451C, s_prompt_453C, s_prompt_4568, s_prompt_458C,
+    s_prompt_45B0, s_prompt_45C4, s_prompt_45D0, s_prompt_45F4,
+    s_prompt_4624, s_prompt_464C, s_prompt_467C, s_prompt_46A0,
+    s_prompt_46B8, s_prompt_46D0, s_prompt_46EC, s_prompt_4700,
+    s_prompt_4724, s_prompt_4730, s_prompt_4760, s_prompt_4780,
+    s_prompt_4798, s_prompt_47B4, s_prompt_47D8, s_prompt_4800,
+    s_prompt_4828, s_prompt_4858, s_prompt_487C, s_prompt_489C,
+    s_prompt_48C8, s_prompt_48E4, s_prompt_48F8, s_prompt_492C,
+    s_prompt_494C, s_prompt_496C, s_prompt_498C, s_prompt_49B4,
+    s_prompt_49CC, s_prompt_49E4, s_prompt_4A08, s_prompt_4A34,
+};
+static u32 D_80214C28[2] = { 0xDF000000, 0 };
+static u8 D_80214C30[76] = {
+    1, 2, 2, 3, 3, 3, 2, 2, 0, 0, 0, 0, 1, 2, 2, 2,
+    2, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 2,
+    2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 1, 2, 2, 2, 2, 0,
+    0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 2, 2, 2, 2, 1,
+    2, 2, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2,
+};
+static u8 D_80214C7C = 0;
+static u8 D_80214C7D = 0;
+static u16 D_80214C7E = 0;
+s8 D_80214C80[3] = { -1, -1, -1 };
+static u8 D_80214C83 = 0;
+u8 D_80214C84[3] = { 0 };
+static u8 D_80214C87 = 1;
+static u32 D_80214C88[2] = { 0 };
+
 void func_0015DF10(u32 sound);
 int __builtin_abs(int value);
 s32 strlen(const s8 *);
-void *D_8009DD38(u32 handle);
-void *func_000016C4(void *ptr);
+void *resource_load_decompressed(u32 handle);
+void *resource_free(void *ptr);
 
 void stage_map_draw_message_header_style_1(s32 x, s32 y);
 void stage_map_draw_message_header_style_2(s32 x, s32 y);
@@ -96,9 +259,9 @@ void stage_map_draw_two_choice_panel(struct Panel *panel, s32 page) {
         command->second = 0;
         g_display_list_cursor = command + 1;
         dy = (selection & 1) * 14 + 4;
-        D_8017C4B4(PANEL_ALPHA(panel, page));
-        D_80179034(D_80214A58, x + 0x15, y + 2);
-        D_80179034(D_80214A5C, x + 0x15, y + 0xE);
+        func_000523b4(PANEL_ALPHA(panel, page));
+        func_0004ef34(D_80214A58, x + 0x15, y + 2);
+        func_0004ef34(D_80214A5C, x + 0x15, y + 0xE);
         {
             s32 frame = D_80214F4C;
             /*
@@ -111,7 +274,7 @@ void stage_map_draw_two_choice_panel(struct Panel *panel, s32 page) {
                 offset = 7 - frame;
             }
         }
-        D_801818A0(x + offset - 2, y + dy);
+        panel_draw_selection_cursor(x + offset - 2, y + dy);
     }
 }
 
@@ -128,11 +291,11 @@ void stage_map_draw_message_panel(struct Panel *panel, s32 page) {
         command->first = 0xE7000000;
         command->second = 0;
         g_display_list_cursor = command + 1;
-        D_8017C4B4(PANEL_ALPHA(panel, page));
+        func_000523b4(PANEL_ALPHA(panel, page));
         /* The draw path sign extends the starting byte. The sizing path uses it unsigned. */
         for (i = 0; i < D_80214C30[(s8)panel->field22]; i++) {
             s32 dy = i * 16 + 5;
-            D_80179034(D_80214AF8[(s8)panel->field22 + i], x + 4, y + dy);
+            func_0004ef34(D_80214AF8[(s8)panel->field22 + i], x + 4, y + dy);
         }
         if ((s8)panel->field23 != 0) {
             /* Extend the top clip by 12 pixels for the header at y minus 10. */
@@ -376,9 +539,9 @@ void stage_map_open_message_panel(s32 top, u8 first, u8 style)
 void stage_map_draw_bobbing_marker(s32 x, s32 y) {
     u8 frame;
     s32 offset;
-    f32 view_value = *D_8018F58C;
+    f32 view_value = *((f32 *)D_8018F58C);
     D_80214C7C = (D_80214C7C + 1) & 7;
-    if (view_value < D_80214E48) {
+    if (view_value < D_80214E48[0]) {
         y -= 6;
     }
     frame = D_80214C7C;
@@ -393,7 +556,7 @@ void stage_map_draw_bobbing_marker(s32 x, s32 y) {
     COMBAT_DRAW_PAIR(0xE3000C00, 0);
     COMBAT_DRAW_PAIR(0xE200001C, 0x504240);
     COMBAT_DRAW_PAIR(0xFC119623, 0xFF2FFFFF);
-    stage_map_load_icon_texture(D_80212518, D_80212410, 16, 32, 2);
+    stage_map_load_icon_texture((void *)D_80212518, (void *)D_80212410, 16, 32, 2);
     stage_map_draw_icon(x, y + offset + 8, 0x3F);
     COMBAT_DRAW_PAIR(0xE7000000, 0);
 }
@@ -442,7 +605,7 @@ s32 stage_map_update_route_panel_markers(void *buffer)
         if (D_801F0DE8[0] == 2) markers[i] = 0;
     }
     result = 1;
-    if (D_801F36C4[0] == -1 && D_80214C80 == -1)
+    if (D_801F36C4[0] == -1 && D_80214C80[0] == -1)
         result = D_801F0DE0[0] == 42;
     return result;
 }
@@ -470,24 +633,24 @@ void stage_map_draw_selection_highlight(s32 x0, s32 x1, s32 y0, s32 y1, u32 unus
 /* === Shared resources === */
 /* Load the shared sprite image and palette into separate globals. */
 void stage_map_load_shared_sprite_textures(void) {
-    D_80214A6C = D_8009DD38(0x1DE9BC0);
-    D_80214EAC = D_8009DD38(0x1DE9FA4);
+    D_80214A6C = resource_load_decompressed(0x1DE9BC0);
+    D_80214EAC = resource_load_decompressed(0x1DE9FA4);
 }
 
 /* Release both handles. Only the image pointer is cleared. */
 void stage_map_free_shared_sprite_textures(void) {
-    func_000016C4(D_80214A6C);
-    func_000016C4(D_80214EAC);
+    resource_free(D_80214A6C);
+    resource_free(D_80214EAC);
     D_80214A6C = 0;
 }
 
 /* Remove both clash panels, release their four resources and clear D_80214A68. */
 void stage_map_release_clash_panels(void) {
-    D_8017C2FC(D_80214EA4);
-    D_8017C2FC(D_80214EA8);
-    func_000016C4(D_80214F54);
-    func_000016C4(D_80214E88);
-    func_000016C4(D_80214F58);
-    func_000016C4(D_80214E8C);
+    panel_destroy(D_80214EA4);
+    panel_destroy(D_80214EA8);
+    resource_free(D_80214F54);
+    resource_free(D_80214E88);
+    resource_free(D_80214F58);
+    resource_free(D_80214E8C);
     D_80214A68 = 0;
 }

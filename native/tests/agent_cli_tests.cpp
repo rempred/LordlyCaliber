@@ -1154,7 +1154,7 @@ class AgentCliTests : public QObject {
                 ++checked;
             }
         }
-        QCOMPARE(checked, 4317);
+        QCOMPARE(checked, 4319);
         const auto local = verifiedTuMember("func_0003f758");
         QCOMPARE(local.bindings.value("func_0003F94C"), local.address + 500);
         QCOMPARE(verifiedTuMember("battle_effect_draw_all").bindings.value("D_801E659C"), 0x801e659cu);
@@ -1294,10 +1294,10 @@ class AgentCliTests : public QObject {
         QVERIFY(cli.waitForFinished(180000));
         QVERIFY2(cli.exitCode() == 0, cli.readAllStandardError().constData());
         const auto summary = agent_knowledge::json(out, "source-workspace.json");
-        QCOMPARE(summary["matchingCUnits"].toInt(), 872);
-        QCOMPARE(summary["matchingIncludedFiles"].toInt(), 336);
-        QCOMPARE(summary["acceptedCatalogCounts"].toObject()["sourceAndHeaderFiles"].toInt(), 1208);
-        QCOMPARE(summary["placedCParts"].toInt(), 5145 + 24 + 9);
+        QCOMPARE(summary["matchingCUnits"].toInt(), 868);
+        QCOMPARE(summary["matchingIncludedFiles"].toInt(), 373);
+        QCOMPARE(summary["acceptedCatalogCounts"].toObject()["sourceAndHeaderFiles"].toInt(), 1241);
+        QCOMPARE(summary["placedCParts"].toInt(), 5593 + 24 + 9);
         QCOMPARE(summary["changedCParts"].toInt(), 0);
         const auto rows = readFixture(out.filePath("matching-c.tsv"));
         QVERIFY(rows.contains("calendar_and_play_time.c\tcalendar_increment_day\t.text\t0x000424bc\t"));
@@ -1534,7 +1534,7 @@ class AgentCliTests : public QObject {
         if (!romFile.isEmpty() && QFileInfo::exists(romFile)) {
             const auto rom = Rom::open(romFile);
             const auto xrefs = queryAgentXrefs(
-                root, rom.bytes(), QJsonObject{{"name", "D_80193BC0"}, {"limit", 20}});
+                root, rom.bytes(), QJsonObject{{"name", "g_player_character_records"}, {"limit", 20}});
             QVERIFY(xrefs["incomingDataAccesses"].toObject()["total"].toInt() > 0);
             const auto asmSym = lookupAgentSymbol(root, rom.bytes(), "func_00219470");
             QVERIFY(asmSym["resolved"].toObject()["directCalls"].toObject()["available"].toBool());
@@ -3713,7 +3713,7 @@ class AgentCliTests : public QObject {
                 QJsonObject{{"address", "0x801D4928"}, {"name", "func_00129068"}, {"registers", QJsonObject{{"v0", 2}}}},
                 QJsonObject{{"address", "0x801D4A74"}, {"name", "func_001291B4"}, {"registers", QJsonObject{{"v0", 2}}}},
                 QJsonObject{{"address", "0x801B2D2C"}, {"name", "func_0010746C"}, {"registers", QJsonObject{{"v0", 0}}}},
-                QJsonObject{{"address", "0x801F6C48"}, {"name", "func_801F6C48"}, {"registers", QJsonObject{{"v0", 0}}}},
+                QJsonObject{{"address", "0x801F6C48"}, {"name", "func_00147E28"}, {"registers", QJsonObject{{"v0", 0}}}},
             };
             auto buildMemory = [](quint16 hour, quint8 e1Pri, quint8 e1Sec, quint8 e2Pri, quint8 e2Sec,
                                   quint8 e3Pri, quint8 e3Sec, quint8 e4Pri, quint8 e4Sec) {

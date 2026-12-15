@@ -14,10 +14,10 @@ void boot_resource_probe_indexed_record_copy_flag(s32 id, const void *source)
         D_800A83B8 = resource_alloc(0x8000);
         offset = 0;
         do {
-            func_0001A4F0(offset, D_800A83B8 + offset, 0x100, 0);
+            func_0001a4f0(offset, D_800A83B8 + offset, 0x100, 0);
             offset += 0x100;
         } while (offset < 0x8000);
     }
-    func_00023460(source, D_800A83B8 + recordOffset, 0x1850);
+    bcopy(source, D_800A83B8 + recordOffset, 0x1850);
     D_800A83BC = 1;
 }

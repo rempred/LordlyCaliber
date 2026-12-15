@@ -23,7 +23,7 @@
 typedef float f32;
 
 extern float D_801D06FC;
-extern u8 D_8022AB18[];
+extern s32 D_8022AB18[][2];
 extern s32 D_801CEAB0;
 extern u8 *D_801D06F4;
 extern u8 D_80193BD1[][0x38];

@@ -41,28 +41,24 @@ typedef struct {
     u8 presets[3];
 } ScenarioPlacement;
 
-#define CLASS_ROWS ((CharacterClassRecord *)0x80187C14U)
-
-typedef struct LoaderBytes17 { unsigned char bytes[17]; } LoaderBytes17;
-
 typedef float f32;
 
 typedef struct RuntimeUnit RuntimeUnit;
 
-extern u8 g_func_0019554C_base_level;
+extern unsigned char D_801F1035[];
 extern const char g_func_0019554C_string[];
-extern u16 g_func_001957D0_special_slots[];
+extern u16 D_801953F4[120];
 extern u16 g_func_001957D0_normal_slots[];
-extern u16 g_func_001957D0_special_slot_seed;
-extern u16 g_func_001957D0_normal_slot_seed;
+extern u16 D_801953F2;
+typedef union {
+    u16 entries[157];
+    struct { u16 maximum; s16 values[156]; } pool;
+} ScenarioPoolView;
+extern ScenarioPoolView D_80190F82;
 extern u8 g_func_001957D0_special_slot_state[];
 extern u8 g_func_001957D0_normal_slot_state[];
 extern const char g_func_001957D0_record_error[];
 extern const char g_func_001957D0_slot_error[];
-extern unsigned char D_8018F481_check1[];
-extern unsigned char D_8018F481_check2[];
-extern unsigned char D_8018F481_check3[];
-extern unsigned char D_8018F481_check4[];
 extern unsigned char D_80187CA1_second[];
 extern unsigned char D_801F1035_second[];
 extern unsigned char D_800E7AB9[];
@@ -74,9 +70,8 @@ extern unsigned char D_80187C48[];
 extern unsigned char D_80187C64[];
 extern unsigned char D_80187CA1[];
 extern unsigned char D_8018A9F2[];
-extern unsigned char D_8018F481[];
+extern u8 D_8018F481;
 extern unsigned char D_80190F81[];
-extern unsigned char D_80190F82[];
 extern unsigned char D_8019367C[];
 extern unsigned char D_801936AC[];
 extern unsigned char g_item_inventory[];
@@ -88,7 +83,6 @@ extern unsigned char D_80193BEC[];
 extern unsigned char D_80193BEE[];
 extern unsigned char D_80193BF0[];
 extern unsigned char D_80193C09[];
-extern unsigned char D_801953F2[];
 extern unsigned char D_80195571[];
 extern unsigned char D_80195572[];
 extern unsigned char D_80195573[];
@@ -119,10 +113,10 @@ extern unsigned char D_801971FC[];
 extern unsigned char D_801971FD[];
 extern unsigned char D_80197207[];
 extern unsigned char g_character_roster_order[];
-extern unsigned char D_801E7E16[];
+#include "game/stage_map_parameters.h"
 extern unsigned char D_801F0D28[];
 extern unsigned char D_801F0D98[];
-extern unsigned char D_801F0E0C[];
+extern u8 D_801F0E0C;
 extern unsigned char D_801F0E0D[];
 extern unsigned char D_801F0E18[];
 extern unsigned char D_801F0E19[];
@@ -158,24 +152,23 @@ extern unsigned char D_801F0FE2[];
 extern unsigned char D_801F1004[];
 extern unsigned char D_801F1014[];
 extern unsigned char D_801F1024[];
-extern unsigned char D_801F1035[];
 extern unsigned char D_801F1036[];
 extern unsigned char D_801F1037[];
 extern unsigned char g_map_unit_pool[];
 extern unsigned char D_801F2700[];
 extern unsigned char D_802172BC[];
-extern LoaderBytes17 D_80195560_copy;
-extern LoaderBytes17 D_80193BC0_copy;
-extern LoaderBytes17 D_802172D0_copy_a;
-extern LoaderBytes17 D_802172D0_copy_b;
+typedef struct {
+    u8 bytes[17];
+} StageSlotName17;
 
-u8 func_00195410_helper(int value);
-int func_0016C454(void);
-void func_00023780(void *destination, int size);
-u8 func_001957D0_finalize(SquadRecord *record);
-void *func_80070F30(u32);
-void *func_800712C4(void *);
-void func_80093380(void *, s32);
+extern const StageSlotName17 D_802172D0;
+
+u8 equipment_get_category(int value);
+s32 stage_is_id_3f_to_42(void);
+void bzero(void *, int);
+int stage_squad_get_movement_type(u8 *source_record);
+void *resource_alloc(u32);
+void *resource_free(void *);
 u32 stage_map_calc_squad_item_capacity(s32);
 void func_00130E60(u16, u8);
 s32 func_0005c110(s32);
@@ -183,10 +176,8 @@ void func_00121DA8(RuntimeUnit *unit);
 void stage_rebuild_character_recovery_exclusions(void);
 u8 stage_legion_get_movement_type(u8 *);
 void map_unit_init_from_squad(s32);
-s32 stage_is_id_3f_to_42(void);
 void inventory_add_and_equip_equipment(u16);
-void func_801CC480(void *, f32, f32, f32, s32);
-void memset_00023780(void *, s32);
+void func_00120BC0(RuntimeUnit *unit, f32 x, f32 y, f32 z, s32 has_destination);
 
 /* === Character creation and equipment === */
 /*
@@ -201,7 +192,7 @@ void scenario_apply_equipment_category_override(u16 equipment_id, CharacterRecor
     u8 class_id;
     CharacterClassRecord *class_record;
 
-    equipment_category = func_00195410_helper((u16)equipment_id);
+    equipment_category = equipment_get_category((u16)equipment_id);
     class_id = character->primary_class_id;
     /* Any related class on the primary row selects the character's secondary defaults. */
     if (g_class_records[class_id].related_class_id != 0) {
@@ -211,25 +202,25 @@ void scenario_apply_equipment_category_override(u16 equipment_id, CharacterRecor
     }
 
     if (class_record->default_equipment_slot_0 != 0) {
-        if ((u8)func_00195410_helper(class_record->default_equipment_slot_0) == (u8)equipment_category) {
+        if ((u8)equipment_get_category(class_record->default_equipment_slot_0) == (u8)equipment_category) {
             character->equipment_slot_0 = equipment_id;
             return;
         }
     }
     if (class_record->default_equipment_slot_1 != 0) {
-        if ((u8)func_00195410_helper(class_record->default_equipment_slot_1) == (u8)equipment_category) {
+        if ((u8)equipment_get_category(class_record->default_equipment_slot_1) == (u8)equipment_category) {
             character->equipment_slot_1 = equipment_id;
             return;
         }
     }
     if (class_record->default_equipment_slot_2 != 0) {
-        if ((u8)func_00195410_helper(class_record->default_equipment_slot_2) == (u8)equipment_category) {
+        if ((u8)equipment_get_category(class_record->default_equipment_slot_2) == (u8)equipment_category) {
             character->equipment_slot_2 = equipment_id;
             return;
         }
     }
     if (class_record->default_equipment_slot_3 != 0) {
-        if ((u8)func_00195410_helper(class_record->default_equipment_slot_3) == (u8)equipment_category) {
+        if ((u8)equipment_get_category(class_record->default_equipment_slot_3) == (u8)equipment_category) {
             character->equipment_slot_3 = equipment_id;
         }
     }
@@ -288,11 +279,11 @@ void func_0019554C(
      * level 3.
      */
     if (template_member == 0) {
-        character_init_stats_to_level(character, (u8)(g_func_0019554C_base_level + source->main_level_offset));
+        character_init_stats_to_level(character, (u8)(D_801F1035[0] + source->main_level_offset));
     } else if (template_member == 1) {
-        character_init_stats_to_level(character, (u8)(g_func_0019554C_base_level + source->second_level_offset));
+        character_init_stats_to_level(character, (u8)(D_801F1035[0] + source->second_level_offset));
     } else {
-        character_init_stats_to_level(character, (u8)(g_func_0019554C_base_level + source->third_level_offset));
+        character_init_stats_to_level(character, (u8)(D_801F1035[0] + source->third_level_offset));
     }
 
     /*
@@ -347,13 +338,13 @@ void func_0019554C(
 
     forced_scenario_roster = force_scenario_roster != 0;
     bounded_source_index = source_index;
-    func_000FC120(forced_scenario_roster | (bounded_source_index >= 30), (u8)record_index);
+    character_assign_name(forced_scenario_roster | (bounded_source_index >= 30), (u8)record_index);
 
     /* Only the main character for source 30 can replace the assigned name here. */
-    if (func_0016C454() != 0) {
+    if (stage_is_id_3f_to_42() != 0) {
         if ((bounded_source_index == 30) & (template_member == 0)) {
-            func_00023780(finished_character, 17);
-            func_0002C950(finished_character->name, (const u8 *)g_func_0019554C_string);
+            bzero(finished_character, 17);
+            strcpy_0002c950(finished_character->name, (const u8 *)g_func_0019554C_string);
         }
     }
 
@@ -384,9 +375,9 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
     u8 second_class_id;
     u8 second_member_position;
     int main_character_index;
-    int second_special_index;
+    int second_soldier_index;
     int second_character_index;
-    int third_special_index;
+    int third_soldier_index;
     int scan_index;
     int member_index;
     int source_offset;
@@ -395,13 +386,13 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
     int character_index_arg;
     int uses_scenario_roster;
     u8 force_scenario_roster;
-    u16 *normal_slots_or_source_index;
-    u32 field_10_special_slots;
+    u16 *normal_slots_or_index;
+    u32 scenario_slot_base;
     u8 third_class_id;
     u16 *slot_cursor;
     SquadRecord *source_record;
     /* The packed-field read form retains KMC register allocation in the slot loops. */
-    u32 source_work;
+    u32 template_cursor;
     /*
      * For raw byte r the force flag is true exactly when 30 <= r < 128. Mask bit 7 only after
      * deriving that flag.
@@ -437,7 +428,7 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
     } else {
         source_record->flags = 1;
     }
-    func_00023780(source_record->members, 5);
+    bzero(source_record->members, 5);
     uses_scenario_roster = masked_source_index >= 30;
     uses_scenario_roster |= force_scenario_roster;
     /* Class byte +0x12 marks free rows in either character pool. */
@@ -446,219 +437,243 @@ void func_001957D0(const CharacterTemplate *incoming_source, int source_index)
     if (uses_scenario_roster != 0) {
         scan_index = 1;
         record_offset = sizeof(CharacterRecord);
-        do {
-            main_character_index = scan_index;
+        for (;;) {
+            do {
+                main_character_index = scan_index;
+            } while (0);
             if (((CharacterRecord *)((u8 *)g_scenario_character_records + record_offset))->secondary_class_id == 0) {
-                goto main_record_done;
+                break;
             }
             scan_index++;
             record_offset += sizeof(CharacterRecord);
-        } while (scan_index < 100);
-        main_character_index = -1;
-        goto main_record_done;
+            if (scan_index >= 100) {
+                main_character_index = -1;
+                break;
+            }
+        }
     } else {
         scan_index = 1;
         record_offset = sizeof(CharacterRecord56);
-        do {
-            main_character_index = scan_index;
+        for (;;) {
+            do {
+                main_character_index = scan_index;
+            } while (0);
             if (((CharacterRecord56 *)((u8 *)g_player_character_records + record_offset))->record.secondary_class_id == 0) {
-                goto main_record_done;
+                break;
             }
             scan_index++;
             record_offset += sizeof(CharacterRecord56);
-        } while (scan_index < 100);
-        main_character_index = -1;
+            if (scan_index >= 100) {
+                main_character_index = -1;
+                break;
+            }
+        }
     }
     {
-    u32 source_index_arg;
-    int uses_scenario_member_pool;
-    const CharacterTemplate *call_source;
-main_record_done:
-    /* Exhaustion reports an error with no replacement index in this path. */
-    if (main_character_index < 0) {
-        func_00023940(g_func_001957D0_record_error);
-        character_index_arg = main_character_index;
-        call_source = source;
-    } else {
-        character_index_arg = main_character_index;
-        call_source = source;
-    }
-    source_index_arg = (u8)masked_source_index;
-    uses_scenario_member_pool = force_scenario_roster;
-    func_0019554C(
-        character_index_arg,
-        call_source,
-        0,
-        uses_scenario_member_pool,
-        source_index_arg);
-    {
-        u8 main_member_position;
-        u8 *member_entry;
-        /*
-         * SquadRecord.members begins at +2 and positions at +7. Convert the main cell to a
-         * zero based position.
-         */
-        member_entry = (u8 *)source_record + member_index;
-        member_entry[2] = main_character_index;
-        main_member_position = ((u8 *)source)[6];
-        member_entry[7] = main_member_position - 1;
-        second_class_id = ((u8 *)source)[7];
-    }
-    member_index++;
-    /* Template class 1 uses separate pool entries with member IDs starting at 100. */
-    if (second_class_id == 1) {
-        register u16 *special_slot_base;
-        int pool_compare;
-        source_offset = 0;
-        pool_compare = source_index_arg < 30;
-        pool_compare ^= 1;
-        uses_scenario_member_pool |= pool_compare;
-        special_slot_base = g_func_001957D0_special_slots;
-        normal_slots_or_source_index = g_func_001957D0_normal_slots;
-        source_work = (u32)source;
-field_07_slot_outer:
-        /* The second group reads up to three cell bytes starting at template +0x0D. */
-        if (((CharacterTemplate *)source_work)->field_0D[0] != 0) {
-            scan_index = 0;
-            if (uses_scenario_member_pool != 0) {
-                /* KMC needs the case split to preserve the slot scan scheduling. */
-                switch (member_index) {
-                case 0:
-                    slot_cursor = special_slot_base;
-                    break;
-                case 1:
-                    slot_cursor = special_slot_base;
-                    break;
-                default:
-                    slot_cursor = special_slot_base;
-                    break;
-                }
-                /* Soldier allocation searches 120 halfwords for zero, starting at slot zero. */
-                do {
-                    second_special_index = scan_index;
-                    if (*slot_cursor == 0) {
-                        goto field_07_slot_scan_done;
-                    }
-                    scan_index++;
-                    slot_cursor++;
-                } while (scan_index < 120);
-                second_special_index = -1;
-                goto field_07_slot_scan_done;
-            } else {
-                slot_cursor = normal_slots_or_source_index;
-                do {
-                    second_special_index = scan_index;
-                    if (*slot_cursor == 0) {
-                        goto field_07_slot_scan_done;
-                    }
-                    scan_index++;
-                    slot_cursor++;
-                } while (scan_index < 120);
-                second_special_index = -1;
-            }
-field_07_slot_scan_done:
-            if (second_special_index < 0) {
-                func_00023940(g_func_001957D0_slot_error);
-            }
+        u32 source_index_arg;
+        int uses_scenario_member_pool;
+        const CharacterTemplate *call_source;
+        /* Exhaustion reports an error with no replacement index in this path. */
+        if (main_character_index < 0) {
+            func_00023940(g_func_001957D0_record_error);
+            character_index_arg = main_character_index;
+            call_source = source;
+        } else {
+            character_index_arg = main_character_index;
+            call_source = source;
+        }
+        source_index_arg = (u8)masked_source_index;
+        uses_scenario_member_pool = force_scenario_roster;
+        func_0019554C(
+            character_index_arg,
+            call_source,
+            0,
+            uses_scenario_member_pool,
+            source_index_arg);
+        {
+            u8 main_member_position;
+            u8 *member_entry;
             /*
-             * Copy the selected pool's seed and clear the corresponding state byte. ID 100
-             * denotes pool slot zero.
+             * SquadRecord.members begins at +2 and positions at +7. Convert the main cell to a
+             * zero based position.
              */
-            if (uses_scenario_member_pool != 0) {
-                special_slot_base[second_special_index] = g_func_001957D0_special_slot_seed;
-                g_func_001957D0_special_slot_state[second_special_index] = 0;
-            } else {
-                normal_slots_or_source_index[second_special_index] = g_func_001957D0_normal_slot_seed;
-                g_func_001957D0_normal_slot_state[second_special_index] = 0;
-            }
-            {
-                u8 *member_entry;
-                member_entry = (u8 *)source_record + member_index;
-                member_index++;
-                member_entry[2] = second_special_index + 100;
-                member_entry[7] =
-                    ((CharacterTemplate *)source_work)->field_0D[0] - 1;
-                source_offset++;
-            }
-            source_work++;
-            if (source_offset < 3) {
-                goto field_07_slot_outer;
-            }
+            member_entry = (u8 *)source_record + member_index;
+            member_entry[2] = main_character_index;
+            main_member_position = ((u8 *)source)[6];
+            member_entry[7] = main_member_position - 1;
+            second_class_id = ((u8 *)source)[7];
         }
-    } else if (second_class_id != 0) {
-        int pool_compare;
-        source_offset = 0;
-        normal_slots_or_source_index = (u16 *)source_index_arg;
-        pool_compare = source_index_arg < 30;
-        pool_compare ^= 1;
-        uses_scenario_member_pool |= pool_compare;
-        source_work = (u32)source;
-field_07_record_outer:
-        /* Other nonzero classes allocate a separate character row for each occupied cell. */
-        if (((CharacterTemplate *)source_work)->field_0D[0] != 0) {
-            scan_index = 1;
-            if (uses_scenario_member_pool != 0) {
-                record_offset = sizeof(CharacterRecord);
-                do {
-                    second_character_index = scan_index;
-                    if (((CharacterRecord *)((u8 *)g_scenario_character_records + record_offset))->secondary_class_id == 0) {
-                        goto field_07_record_scan_done;
+        member_index++;
+        /* Template class 1 uses separate pool entries with member IDs starting at 100. */
+        if (second_class_id == 1) {
+            register u16 *special_slot_base;
+            int pool_compare;
+            source_offset = 0;
+            pool_compare = source_index_arg < 30;
+            pool_compare ^= 1;
+            uses_scenario_member_pool |= pool_compare;
+            special_slot_base = D_801953F4;
+            normal_slots_or_index = g_func_001957D0_normal_slots;
+            template_cursor = (u32)source;
+next_second_group_soldier:
+            /* The second group reads up to three cell bytes starting at template +0x0D. */
+            if (((CharacterTemplate *)template_cursor)->field_0D[0] != 0) {
+                scan_index = 0;
+                if (uses_scenario_member_pool != 0) {
+                    /* KMC needs the case split to preserve the slot scan scheduling. */
+                    switch (member_index) {
+                    case 0:
+                        slot_cursor = special_slot_base;
+                        break;
+                    case 1:
+                        slot_cursor = special_slot_base;
+                        break;
+                    default:
+                        slot_cursor = special_slot_base;
+                        break;
                     }
-                    scan_index++;
-                    record_offset += sizeof(CharacterRecord);
-                } while (scan_index < 100);
-                second_character_index = -1;
-                goto field_07_record_scan_done;
-            } else {
-                record_offset = sizeof(CharacterRecord56);
-                do {
-                    second_character_index = scan_index;
-                    if (((CharacterRecord56 *)((u8 *)g_player_character_records + record_offset))->record.secondary_class_id == 0) {
-                        goto field_07_record_scan_done;
+                    /* Soldier allocation searches 120 halfwords for zero, starting at slot zero. */
+                    for (;;) {
+                        do {
+                            second_soldier_index = scan_index;
+                        } while (0);
+                        if (*slot_cursor == 0) {
+                            break;
+                        }
+                        scan_index++;
+                        slot_cursor++;
+                        if (scan_index >= 120) {
+                            second_soldier_index = -1;
+                            break;
+                        }
                     }
-                    scan_index++;
-                    record_offset += sizeof(CharacterRecord56);
-                } while (scan_index < 100);
-                second_character_index = -1;
-            }
-field_07_record_scan_done:
-            {
-            int helper_flag;
-            if (second_character_index < 0) {
-                func_00023940(g_func_001957D0_record_error);
-                scan_index = second_character_index;
-                helper_flag = force_scenario_roster;
-            } else {
-                scan_index = second_character_index;
-                helper_flag = force_scenario_roster;
-            }
-            func_0019554C(
-                scan_index,
-                source,
-                1,
-                helper_flag,
-                (u32)normal_slots_or_source_index);
-            }
-            {
-                slot_cursor =
-                    (u16 *)((u8 *)source_record + member_index);
-                member_index++;
-                ((u8 *)slot_cursor)[2] = second_character_index;
-                second_member_position =
-                    ((CharacterTemplate *)source_work)->field_0D[0];
-                if (normal_slots_or_source_index) {
-                    source_offset++;
                 } else {
+                    slot_cursor = normal_slots_or_index;
+                    for (;;) {
+                        do {
+                            second_soldier_index = scan_index;
+                        } while (0);
+                        if (*slot_cursor == 0) {
+                            break;
+                        }
+                        scan_index++;
+                        slot_cursor++;
+                        if (scan_index >= 120) {
+                            second_soldier_index = -1;
+                            break;
+                        }
+                    }
+                }
+                if (second_soldier_index < 0) {
+                    func_00023940(g_func_001957D0_slot_error);
+                }
+                /*
+                 * Copy the selected pool's seed and clear the corresponding state byte. ID 100
+                 * denotes pool slot zero.
+                 */
+                if (uses_scenario_member_pool != 0) {
+                    special_slot_base[second_soldier_index] = D_801953F2;
+                    g_func_001957D0_special_slot_state[second_soldier_index] = 0;
+                } else {
+                    normal_slots_or_index[second_soldier_index] = D_80190F82.pool.maximum;
+                    g_func_001957D0_normal_slot_state[second_soldier_index] = 0;
+                }
+                {
+                    u8 *member_entry;
+                    member_entry = (u8 *)source_record + member_index;
+                    member_index++;
+                    member_entry[2] = second_soldier_index + 100;
+                    member_entry[7] =
+                        ((CharacterTemplate *)template_cursor)->field_0D[0] - 1;
                     source_offset++;
                 }
-                ((u8 *)slot_cursor)[7] = second_member_position - 1;
+                template_cursor++;
+                if (source_offset < 3) {
+                    goto next_second_group_soldier;
+                }
             }
-            source_work++;
-            if (source_offset < 3) {
-                goto field_07_record_outer;
+        } else if (second_class_id != 0) {
+            int pool_compare;
+            source_offset = 0;
+            normal_slots_or_index = (u16 *)source_index_arg;
+            pool_compare = source_index_arg < 30;
+            pool_compare ^= 1;
+            uses_scenario_member_pool |= pool_compare;
+            template_cursor = (u32)source;
+next_second_group_character:
+            /* Other nonzero classes allocate a separate character row for each occupied cell. */
+            if (((CharacterTemplate *)template_cursor)->field_0D[0] != 0) {
+                scan_index = 1;
+                if (uses_scenario_member_pool != 0) {
+                    record_offset = sizeof(CharacterRecord);
+                    for (;;) {
+                        do {
+                            second_character_index = scan_index;
+                        } while (0);
+                        if (((CharacterRecord *)((u8 *)g_scenario_character_records + record_offset))->secondary_class_id == 0) {
+                            break;
+                        }
+                        scan_index++;
+                        record_offset += sizeof(CharacterRecord);
+                        if (scan_index >= 100) {
+                            second_character_index = -1;
+                            break;
+                        }
+                    }
+                } else {
+                    record_offset = sizeof(CharacterRecord56);
+                    for (;;) {
+                        do {
+                            second_character_index = scan_index;
+                        } while (0);
+                        if (((CharacterRecord56 *)((u8 *)g_player_character_records + record_offset))->record.secondary_class_id == 0) {
+                            break;
+                        }
+                        scan_index++;
+                        record_offset += sizeof(CharacterRecord56);
+                        if (scan_index >= 100) {
+                            second_character_index = -1;
+                            break;
+                        }
+                    }
+                }
+                {
+                    int group_roster_flag;
+                    if (second_character_index < 0) {
+                        func_00023940(g_func_001957D0_record_error);
+                        scan_index = second_character_index;
+                        group_roster_flag = force_scenario_roster;
+                    } else {
+                        scan_index = second_character_index;
+                        group_roster_flag = force_scenario_roster;
+                    }
+                    func_0019554C(
+                        scan_index,
+                        source,
+                        1,
+                        group_roster_flag,
+                        (u32)normal_slots_or_index);
+                }
+                {
+                    slot_cursor =
+                        (u16 *)((u8 *)source_record + member_index);
+                    member_index++;
+                    ((u8 *)slot_cursor)[2] = second_character_index;
+                    second_member_position =
+                        ((CharacterTemplate *)template_cursor)->field_0D[0];
+                    if (normal_slots_or_index) {
+                        source_offset++;
+                    } else {
+                        source_offset++;
+                    }
+                    ((u8 *)slot_cursor)[7] = second_member_position - 1;
+                }
+                template_cursor++;
+                if (source_offset < 3) {
+                    goto next_second_group_character;
+                }
             }
         }
-    }
     }
     /*
      * Template +0x10 selects the third group. Only the first three bytes at +0x16 are scanned
@@ -673,139 +688,155 @@ field_07_record_scan_done:
         slot_compare = masked_source_index < 30;
         slot_compare ^= 1;
         slot_uses_scenario_roster = force_scenario_roster || slot_compare;
-        field_10_special_slots = (u32)g_func_001957D0_special_slots;
+        scenario_slot_base = (u32)D_801953F4;
         normal_slot_base = (u32)g_func_001957D0_normal_slots;
-        source_work = (u32)source;
-field_10_slot_outer:
-        if (((CharacterTemplate *)source_work)->field_16[0] != 0) {
+        template_cursor = (u32)source;
+next_third_group_soldier:
+        if (((CharacterTemplate *)template_cursor)->field_16[0] != 0) {
             scan_index = 0;
             if (slot_uses_scenario_roster != 0) {
-                slot_cursor = (u16 *)field_10_special_slots;
-                do {
-                    third_special_index = scan_index;
+                slot_cursor = (u16 *)scenario_slot_base;
+                for (;;) {
+                    do {
+                        third_soldier_index = scan_index;
+                    } while (0);
                     if (*slot_cursor == 0) {
-                        goto field_10_slot_scan_done;
+                        break;
                     }
                     scan_index++;
                     slot_cursor++;
-                } while (scan_index < 120);
-                third_special_index = -1;
-                goto field_10_slot_scan_done;
+                    if (scan_index >= 120) {
+                        third_soldier_index = -1;
+                        break;
+                    }
+                }
             } else {
                 slot_cursor = (u16 *)normal_slot_base;
-                do {
-                    third_special_index = scan_index;
+                for (;;) {
+                    do {
+                        third_soldier_index = scan_index;
+                    } while (0);
                     if (*slot_cursor == 0) {
-                        goto field_10_slot_scan_done;
+                        break;
                     }
                     scan_index++;
                     slot_cursor++;
-                } while (scan_index < 120);
-                third_special_index = -1;
+                    if (scan_index >= 120) {
+                        third_soldier_index = -1;
+                        break;
+                    }
+                }
             }
-field_10_slot_scan_done:
-            if (third_special_index < 0) {
+            if (third_soldier_index < 0) {
                 func_00023940(g_func_001957D0_slot_error);
             }
             if (slot_uses_scenario_roster != 0) {
-                ((u16 *)field_10_special_slots)[third_special_index] = g_func_001957D0_special_slot_seed;
-                g_func_001957D0_special_slot_state[third_special_index] = 0;
+                ((u16 *)scenario_slot_base)[third_soldier_index] = D_801953F2;
+                g_func_001957D0_special_slot_state[third_soldier_index] = 0;
             } else {
-                ((u16 *)normal_slot_base)[third_special_index] = g_func_001957D0_normal_slot_seed;
-                g_func_001957D0_normal_slot_state[third_special_index] = 0;
+                ((u16 *)normal_slot_base)[third_soldier_index] = D_80190F82.pool.maximum;
+                g_func_001957D0_normal_slot_state[third_soldier_index] = 0;
             }
             member_entry = (u8 *)source_record + member_index;
-            member_entry[2] = third_special_index + 100;
+            member_entry[2] = third_soldier_index + 100;
             member_entry[7] =
-                ((CharacterTemplate *)source_work)->field_16[0] - 1;
-            source_work++;
+                ((CharacterTemplate *)template_cursor)->field_16[0] - 1;
+            template_cursor++;
             member_index++;
-            if ((int)source_work < (int)((u32)source + 3)) {
-                goto field_10_slot_outer;
+            if ((int)template_cursor < (int)((u32)source + 3)) {
+                goto next_third_group_soldier;
             }
         }
     } else if (third_class_id != 0) {
         u32 second_source_index;
-        int record_compare;
+        int uses_scenario_index;
         int record_index;
         int record_uses_scenario_roster;
         second_source_index = (u8)masked_source_index;
         if (member_index) {
-            record_compare = second_source_index < 30;
+            uses_scenario_index = second_source_index < 30;
         } else {
-            record_compare = second_source_index < 30;
+            uses_scenario_index = second_source_index < 30;
         }
-        record_compare ^= 1;
-        source_work = (u32)source;
-        record_uses_scenario_roster = force_scenario_roster | record_compare;
-field_10_record_outer:
-        if (((CharacterTemplate *)source_work)->field_16[0] != 0) {
+        uses_scenario_index ^= 1;
+        template_cursor = (u32)source;
+        record_uses_scenario_roster = force_scenario_roster | uses_scenario_index;
+next_third_group_character:
+        if (((CharacterTemplate *)template_cursor)->field_16[0] != 0) {
             scan_index = 1;
             if (record_uses_scenario_roster != 0) {
                 record_offset = sizeof(CharacterRecord);
-                do {
-                    if (((CharacterRecord *)((u8 *)g_scenario_character_records + record_offset))->secondary_class_id == 0) {
+                for (;;) {
+                    int occupied;
+                    do {
+                        occupied = ((CharacterRecord *)((u8 *)g_scenario_character_records + record_offset))->secondary_class_id;
+                    } while (0);
+                    if (!occupied) {
                         record_index = scan_index;
-                        goto field_10_record_scan_done;
+                        break;
                     }
-                    record_index = scan_index++;
+                    scan_index++;
                     record_offset += sizeof(CharacterRecord);
-                } while (scan_index < 100);
-                record_index = -1;
-                goto field_10_record_scan_done;
+                    if (scan_index >= 100) {
+                        record_index = -1;
+                        break;
+                    }
+                }
             } else {
                 record_offset = sizeof(CharacterRecord56);
-                do {
-                    if (((CharacterRecord56 *)((u8 *)g_player_character_records + record_offset))->record.secondary_class_id == 0) {
-                        goto field_10_record_found_56;
+                for (;;) {
+                    int occupied;
+                    do {
+                        occupied = ((CharacterRecord56 *)((u8 *)g_player_character_records + record_offset))->record.secondary_class_id;
+                    } while (0);
+                    if (!occupied) {
+                        record_index = scan_index;
+                        break;
                     }
-                    record_index = scan_index++;
+                    scan_index++;
                     record_offset += sizeof(CharacterRecord56);
-                } while (scan_index < 100);
-                record_index = -1;
-                goto field_10_record_scan_done;
-field_10_record_found_56:
-                record_index = scan_index;
+                    if (scan_index >= 100) {
+                        record_index = -1;
+                        break;
+                    }
+                }
             }
-field_10_record_scan_done:
             {
-            int helper_flag;
-            if (record_index < 0) {
-                func_00023940(g_func_001957D0_record_error);
-                scan_index = record_index;
-                helper_flag = force_scenario_roster;
-            } else {
-                scan_index = record_index;
-                helper_flag = force_scenario_roster;
-            }
-            func_0019554C(
-                scan_index,
-                source,
-                2,
-                helper_flag,
-                second_source_index);
+                int group_roster_flag;
+                if (record_index < 0) {
+                    func_00023940(g_func_001957D0_record_error);
+                    scan_index = record_index;
+                    group_roster_flag = force_scenario_roster;
+                } else {
+                    scan_index = record_index;
+                    group_roster_flag = force_scenario_roster;
+                }
+                func_0019554C(
+                    scan_index,
+                    source,
+                    2,
+                    group_roster_flag,
+                    second_source_index);
             }
             {
                 u8 *member_entry;
                 member_entry = (u8 *)source_record + member_index;
                 member_entry[2] = record_index;
                 member_entry[7] =
-                    ((CharacterTemplate *)source_work)->field_16[0] - 1;
-                source_work++;
+                    ((CharacterTemplate *)template_cursor)->field_16[0] - 1;
+                template_cursor++;
             }
             member_index++;
-            if ((int)source_work < (int)((u32)source + 3)) {
-                goto field_10_record_outer;
+            if ((int)template_cursor < (int)((u32)source + 3)) {
+                goto next_third_group_character;
             }
         }
     }
     /* Finalize the squad after all groups and clear all ten carried bytes before presets. */
-    if (force_scenario_roster == 0) {
-        source_record->field_18 = func_001957D0_finalize(source_record);
-    } else {
-        source_record->field_18 = func_001957D0_finalize(source_record);
-    }
-    func_00023780(source_record->items, 10);
+    do {
+        source_record->field_18 = stage_squad_get_movement_type((u8 *)source_record);
+    } while (0);
+    bzero(source_record->items, 10);
 }
 
 /* === Carried item presets === */
@@ -837,8 +868,8 @@ void scenario_init_squad_items_from_presets(u8 index, u8 preset0, u8 preset1, u8
      * The construction buffer holds 20 bytes. The squad stores ten, so keep capacity within
      * ten.
      */
-    buffer = func_80070F30(20);
-    func_80093380(buffer, 20);
+    buffer = resource_alloc(20);
+    bzero(buffer, 20);
     /* The accepted helper returns a word; retail consumes only its low16 bits. */
     capacity = (u16)stage_map_calc_squad_item_capacity(index);
 
@@ -852,11 +883,11 @@ void scenario_init_squad_items_from_presets(u8 index, u8 preset0, u8 preset1, u8
     if (((primaryValue = preset0) != 0) |
         ((secondaryValue = preset1) != 0)) {
         count = 0;
-        goto construction_entry;
+        goto build_item_patterns;
     }
     if (preset2) {
         count = 0;
-construction_entry:
+build_item_patterns:
         phase = 0;
         if (phase < capacity) {
             /* A known-zero write position lets KMC derive the moving cursor.
@@ -969,7 +1000,7 @@ construction_entry:
 
     sourceIndex = index;
     destination = g_squad_records[sourceIndex].items;
-    func_80093380(destination, 10);
+    bzero(destination, 10);
     if (preset0 || preset1 || preset2) {
         kind = 1;
         scanIndex = 0;
@@ -992,10 +1023,16 @@ construction_entry:
             scanIndex++;
         }
     }
-    func_800712C4(buffer);
+    resource_free(buffer);
 }
 
 /* === Stage entry === */
+/* Isolate the 17-byte copy so KMC reloads the destination after clearing the row. */
+static __inline__ void copy_slot_name(u8 *name)
+{
+    *(StageSlotName17 *) name = D_802172D0;
+}
+
 /*
  * Load settings, pickups, orders and placement data into the stage globals. Placement rows are
  * writable. The first pass consumes the slot high bit and stores the masked index back for
@@ -1016,7 +1053,6 @@ void func_001960A8(void) {
     void *cursor1;
     s16 offset;
     s32 hi, lo;
-    s32 saved_legion_members_base;
     s32 flagComparison;
     s32 active_value;
     u8 headerScenario;
@@ -1106,7 +1142,7 @@ void func_001960A8(void) {
     void *section0_cursor;
 
     /*
-     * Select a pointer at 0x800E7A90 plus four times the header index. The first four signed
+     * The pointer table starts 0x36 bytes before D_800E7AC6. The first four signed
      * halfwords are offsets from that header. Zero means the section is absent.
      */
     stage_data_header = *(u8 **)((u32)D_800E7AC6 + *D_800E7AC6 * 4 - 0x36);
@@ -1132,12 +1168,12 @@ void func_001960A8(void) {
     }
     /* === Map pickups and stage settings === */
     if (section0_cursor != 0) {
-        headerScenario = *(u8 *)D_8018F481;
+        headerScenario = D_8018F481;
         /* Read the pickup resource index at a stride of 12 bytes per stage. */
         scratch_calc = headerScenario << 1;
         scratch_calc += headerScenario;
         scratch_calc <<= 2;
-        resource_stream = boot_command_stream_dispatch(0x021AF9F8, 0, -3, *(u8 *)(D_801E7E16 + scratch_calc));
+        resource_stream = boot_command_stream_dispatch(0x021AF9F8, 0, -3, ((StageMapParameters *)((u8 *)D_801E7E10 + scratch_calc))->resource_index);
         index = 0;
         /*
          * One count byte precedes the six byte pickup rows. Keep the count within the 16
@@ -1188,11 +1224,11 @@ void func_001960A8(void) {
         *(u8 *)D_80196A2F = 0;
         *(u8 *)g_stage_clock_minute = stream_byte_val;
         header_param_byte = *(u8 *)section0_cursor;
-        *(u8 *)D_801F0E0C = header_param_byte;
+        D_801F0E0C = header_param_byte;
         *(u8 *)D_801F0E0D = *((u8 *)section0_cursor + 1);
         /* A zero deadline hour becomes 0xFF. The minute is retained. */
         if (header_param_byte == 0) {
-            *(u8 *)0x801F0E0C = 0xFF;
+            D_801F0E0C = 0xFF;
         }
     } else {
         /* Without section 0 only the level gets a default here. */
@@ -1274,20 +1310,20 @@ void func_001960A8(void) {
      * legions, the order tables, both inventories and the first 30 map units.
      */
     if (stage_is_id_3f_to_42() != 0) {
-        memset_00023780((void *)((u32)&g_player_soldier_pool), 0x16C);
-        memset_00023780((void *)((u32)g_player_character_records), 0x15E0);
-        memset_00023780((void *)((u32)g_squad_records), 0x2EE);
-        memset_00023780((void *)((u32)g_legion_records), 0x6E);
-        memset_00023780((void *)((u32)g_character_roster_order), 0x64);
-        memset_00023780((void *)((u32)g_army_squad_order), 0x1E);
-        memset_00023780((void *)((u32)g_army_legion_order), 0xA);
-        memset_00023780((void *)((u32)g_item_inventory), 0xA0);
-        memset_00023780((void *)((u32)g_equipment_inventory), 0x458);
-        memset_00023780((void *)((u32)&g_scenario_soldier_pool), 0x16C);
-        memset_00023780((void *)((u32)g_scenario_character_records), 0x1450);
-        memset_00023780((void *)((u32)g_squad_records + 0x2EE), 0x1F4);
-        memset_00023780((void *)((u32)g_map_unit_pool), 0x1680);
-        memset_00023780((void *)((u32)g_map_unit_ptrs), 0x78);
+        bzero((void *)((u32)&g_player_soldier_pool), 0x16C);
+        bzero((void *)((u32)g_player_character_records), 0x15E0);
+        bzero((void *)((u32)g_squad_records), 0x2EE);
+        bzero((void *)((u32)g_legion_records), 0x6E);
+        bzero((void *)((u32)g_character_roster_order), 0x64);
+        bzero((void *)((u32)g_army_squad_order), 0x1E);
+        bzero((void *)((u32)g_army_legion_order), 0xA);
+        bzero((void *)((u32)g_item_inventory), 0xA0);
+        bzero((void *)((u32)g_equipment_inventory), 0x458);
+        bzero((void *)((u32)&g_scenario_soldier_pool), 0x16C);
+        bzero((void *)((u32)g_scenario_character_records), 0x1450);
+        bzero((void *)((u32)g_squad_records + 0x2EE), 0x1F4);
+        bzero((void *)((u32)g_map_unit_pool), 0x1680);
+        bzero((void *)((u32)g_map_unit_ptrs), 0x78);
         /* Rebuild player pointers from unit 29 down to zero, one 0xC0 byte MapUnit per slot. */
         index = 0x1D;
         cursor0 = (s32 *)((u32)g_map_unit_ptrs + 0x74);
@@ -1298,7 +1334,7 @@ void func_001960A8(void) {
             index -= 1;
             player_unit_addr -= 0xC0;
         } while (index >= 0);
-        scenario_flag_val = *(u8 *)((u32)D_8018F481);
+        scenario_flag_val = D_8018F481;
         scratch_calc = (scenario_flag_val == 0x3F) | (scenario_flag_val == 0x41);
         scenario_flag_val = 1;
         if (scratch_calc == 0) {
@@ -1318,7 +1354,7 @@ void func_001960A8(void) {
     }
     healthLevel = (u16 *)D_801F1035;
     scratch_calc = *(u8 *)healthLevel;
-    work_value = (s32)D_801953F2;
+    work_value = (s32)&D_801953F2;
     *(u16 *)work_value = stream_byte_val;
     if ((u32)scratch_calc >= 2) {
         index = 0;
@@ -1340,12 +1376,12 @@ void func_001960A8(void) {
     }
     /* Only the four reset stages copy this maximum into the player soldier pool. */
     if (stage_is_id_3f_to_42() != 0) {
-        *(u16 *)((u32)D_80190F82) = *(u16 *)((u32)D_801953F2);
+        D_80190F82.pool.maximum = D_801953F2;
     }
     /* Initialize slot zero with the scene's class and level inputs. */
-    memset_00023780((void *)((u32)g_scenario_character_records), 0x34);
+    bzero(g_scenario_character_records, sizeof(g_scenario_character_records[0]));
     secondary_class_id_52 = *(u8 *)((u32)D_80187CA1);
-    D_80195560_copy = D_802172D0_copy_a;
+    copy_slot_name(g_scenario_character_records[0].name);
     *(s8 *)((u32)D_80195571) = 1;
     if (secondary_class_id_52 == 0) {
         secondary_class_id_52 = 1;
@@ -1360,9 +1396,9 @@ void func_001960A8(void) {
     *(s8 *)((u32)D_80195593) = 0;
     /* The reset stages also initialize row zero in the extended player bank. */
     if (stage_is_id_3f_to_42() != 0) {
-        memset_00023780((void *)((u32)g_player_character_records), 0x38);
+        bzero(g_player_character_records, sizeof(g_player_character_records[0]));
         secondary_class_id_56 = *(u8 *)((u32)D_80187CA1_second);
-        D_80193BC0_copy = D_802172D0_copy_b;
+        copy_slot_name(g_player_character_records[0].record.name);
         *(s8 *)((u32)D_80193BD1) = 1;
         if (secondary_class_id_56 == 0) {
             secondary_class_id_56 = 1;
@@ -1372,9 +1408,9 @@ void func_001960A8(void) {
     }
     /* Always rebuild the 20 scenario map pointers for squad indices 30 through 49. */
     enemy_unit_addr = ((u32)D_801F2700);
-    memset_00023780((void *)((u32)D_801F2700), 0xF00);
+    bzero((void *)((u32)D_801F2700), 0xF00);
     cursor0 = (s32 *)((u32)D_801F0D28);
-    memset_00023780((void *)((u32)D_801F0D28), 0x50);
+    bzero((void *)((u32)D_801F0D28), 0x50);
     index = 0x1E;
     do {
         *(s32 *)cursor0 = enemy_unit_addr;
@@ -1424,7 +1460,7 @@ void func_001960A8(void) {
             /* Typed views share the stream cursors to preserve KMC register allocation. */
 #define PLACEMENT ((ScenarioPlacement *)cursor0)
 #define PLACED_UNIT ((MapUnit *)cursor1)
-first_row:
+next_placement:
             {
                 /*
                  * A run with the same nonzero group ID shares its first X and Z. An
@@ -1446,19 +1482,19 @@ first_row:
                  * These four stage and template pairs force the high slot bit before squad
                  * construction.
                  */
-                scenario_id = *(u8 *)D_8018F481_check1;
+                scenario_id = D_8018F481;
                 if ((scenario_id == 0x15) & (template_id == 0x1D6)) {
                     PLACEMENT->slot |= 0x80;
                 }
-                scenario_id = *(u8 *)D_8018F481_check2;
+                scenario_id = D_8018F481;
                 if ((scenario_id == 0x1B) & (template_id == 0x15E)) {
                     PLACEMENT->slot |= 0x80;
                 }
-                scenario_id = *(u8 *)D_8018F481_check3;
+                scenario_id = D_8018F481;
                 if ((scenario_id == 0x2A) & (template_id == 0x174)) {
                     PLACEMENT->slot |= 0x80;
                 }
-                scenario_id = *(u8 *)D_8018F481_check4;
+                scenario_id = D_8018F481;
                 if ((scenario_id == 4) & (template_id == 0x205)) {
                     PLACEMENT->slot |= 0x80;
                 }
@@ -1478,7 +1514,7 @@ first_row:
                 D_801971FC[unit_slot_id * sizeof(SquadRecord)] = PLACEMENT->field_09;
                 (*(s8 *)(D_80197207 + ((PLACEMENT->slot * 0x19)))) = (s8) (PLACEMENT->field_08 - 1);
                 map_unit_init_from_squad(PLACEMENT->slot);
-                cursor1 = ((MapUnit **)0x801F0CB0)[PLACEMENT->slot];
+                cursor1 = g_map_unit_ptrs[PLACEMENT->slot];
                 PLACED_UNIT->eset_node_id = PLACEMENT->eset_node_id;
                 PLACED_UNIT->bytes_bb[0] = PLACEMENT->field_07;
                 /*
@@ -1488,7 +1524,7 @@ first_row:
                  */
                 if (active_group_id == 0) {
                     if (PLACEMENT->y == 0) {
-                        func_0012EA80_row(PLACEMENT->x - 1, position);
+                        func_0012EA80(PLACEMENT->x - 1, position);
                     } else {
                         first_max_x = ((f32 *)bounds)[2];
                         bounds_min_x = ((f32 *)bounds)[0];
@@ -1526,7 +1562,7 @@ first_row:
                     position[1] = func_000F315C(*(u8 *)((u32)D_800E7AB9), position[0] = group_pos_x, position[2] = group_pos_z);
                 }
                 /* Always zero; these live inputs preserve seven unused KMC spill slots. */
-                func_801CC480(cursor1, position[0], position[1], position[2],
+                func_00120BC0((RuntimeUnit *)cursor1, position[0], position[1], position[2],
                     (((u32)index << 1) | ((u32)cursor0 << 1) | ((u32)cursor1 << 1) |
                      ((u32)entry_cursor_or_index << 1) | ((u32)templates << 1) | ((u32)count << 1) |
                      ((u32)active_group_id << 1) | ((u32)bounds << 1)) & 1U);
@@ -1568,9 +1604,8 @@ first_row:
                     work_value = PLACEMENT->drop_low;
                     drop_value = work_value | (PLACEMENT->drop_high << 8);
                     /*
-                     * Slots 30 and 31 land at 0x801936B8 and 0x801936BA. The victory handler
-                     * prefers the former and falls back to the latter when the first code is
-                     * zero.
+                     * The victory handler checks row_drops[30] first and falls back to
+                     * row_drops[31] when the first code is zero.
                      */
                     row_drops[PLACEMENT->slot] = drop_value;
                     if (PLACEMENT->drop_flag != 0) {
@@ -1582,7 +1617,9 @@ first_row:
                 cursor0 += 0x12;
                 entry_cursor_or_index += 0x12;
             }
-            if (index < count) goto first_row;
+            if (index < count) {
+                goto next_placement;
+            }
         }
         /* === Legion construction === */
         /*
@@ -1622,20 +1659,24 @@ first_row:
                          */
                         work_value = 1;
                         legion_scan_offset = 0xB;
-scan_legion_slot:
-                        if ((*(u8 *)(D_801969B9 + (legion_scan_offset))) & 1) {
-                            work_value += 1;
-                            legion_scan_offset += 0xB;
-                            if (work_value >= 0xA) {
-                                legion_slot_index = -1;
-                            } else {
-                                goto scan_legion_slot;
+                        for (;;) {
+                            u8 flags;
+                            do {
+                                flags = D_801969B9[legion_scan_offset];
+                            } while (0);
+                            if (!(flags & 1)) {
+                                legion_slot_index = work_value;
+                                break;
                             }
-                        } else {
-                            legion_slot_index = work_value;
+                            work_value++;
+                            legion_scan_offset += 0xB;
+                            if (work_value >= 10) {
+                                legion_slot_index = -1;
+                                break;
+                            }
                         }
                         /* Stages 0x40 and 0x42 force group 4 into legion slot zero. */
-                        legion_scenario_id = *(u8 *)((u32)D_8018F481);
+                        legion_scenario_id = D_8018F481;
                         scratch_calc = (legion_scenario_id == 0x40) | (legion_scenario_id == 0x42);
                         if (scratch_calc != 0) {
                             legion_slot_index &= 0 - (*(u8 *)entry_cursor_or_index != 4);
@@ -1673,7 +1714,6 @@ scan_legion_slot:
                         leader_squad_offset = PLACEMENT->slot * 0x19;
                         (*(s8 *)(D_801971F1 + (leader_squad_offset))) = (s8) ((*(u8 *)(D_801971F1 + (leader_squad_offset))) | 2);
                         if (is_enemy_unit & 0xFF) {
-                            saved_legion_members_base = legion_members_base;
                             func_00121DA8(((RuntimeUnit **)bounds)[PLACEMENT->slot]);
                         }
                     } else {
@@ -1783,7 +1823,7 @@ scan_legion_slot:
              * pairs terminated by class 0xFF. Each copy gets the same ID for both classes and
              * starts at the stage level.
              */
-            if ((*(u8 *)((u32)D_8018F481) == 0x41) && (*(u8 *)((u32)D_802172BC) != 0xFF)) {
+            if ((D_8018F481 == 0x41) && (*(u8 *)((u32)D_802172BC) != 0xFF)) {
                 bonus_char_offset = 0;
                 group_slot_or_end = (u32)D_802172BC + 1;
                 bonus_class_ptr = (u8 *)((u32)D_802172BC);
@@ -1821,10 +1861,14 @@ scan_legion_slot:
                             new_character->field_36 = 0;
                             new_character->experience = 0;
                             spawn_copy_index += 1;
-                            inventory_add_and_equip_equipment(CLASS_ROWS[new_character->record.primary_class_id].default_equipment_slot_0);
-                            inventory_add_and_equip_equipment(CLASS_ROWS[new_character->record.primary_class_id].default_equipment_slot_1);
-                            inventory_add_and_equip_equipment(CLASS_ROWS[new_character->record.primary_class_id].default_equipment_slot_2);
-                            inventory_add_and_equip_equipment(CLASS_ROWS[new_character->record.primary_class_id].default_equipment_slot_3);
+                            inventory_add_and_equip_equipment(
+                                g_class_records[new_character->record.primary_class_id].default_equipment_slot_0);
+                            inventory_add_and_equip_equipment(
+                                g_class_records[new_character->record.primary_class_id].default_equipment_slot_1);
+                            inventory_add_and_equip_equipment(
+                                g_class_records[new_character->record.primary_class_id].default_equipment_slot_2);
+                            inventory_add_and_equip_equipment(
+                                g_class_records[new_character->record.primary_class_id].default_equipment_slot_3);
                         } while (spawn_copy_index < (s32) entry_cursor_or_index);
                     }
                     bonus_char_offset += 2;
@@ -1836,7 +1880,7 @@ scan_legion_slot:
              * Include the common last call when editing totals. Stages 0x3F and 0x40 grant
              * five of ID 1, two of ID 8 and two of ID 0x16 in mode zero.
              */
-            if ((u32) (*(u8 *)((u32)D_8018F481) - 0x3F) < 2U) {
+            if ((u32) (D_8018F481 - 0x3F) < 2U) {
                 func_00130E60(1, 0);
                 func_00130E60(1, 0);
                 func_00130E60(1, 0);

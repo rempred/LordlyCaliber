@@ -96,6 +96,16 @@ typedef struct {
     s16 s, t;
 } Loader79730Tile;
 
+/*
+ * Six four byte entries per region. value supplies the ordinary template number and field3
+ * is copied at purchase. The price factor is read separately at byte 2.
+ */
+typedef struct {
+    u16 value;
+    u8 field2, field3;
+} LoaderOptionValue;
+
+extern LoaderOptionValue D_801A7AE0[][6];
 extern Loader79730Node D_801A7510[];
 extern Loader79730Tile D_801A6FB8[];
 extern Loader79730State *D_80197AF8;
@@ -119,8 +129,6 @@ void world_map_draw_nodes_and_markers(s32 left, s32 top);
 void world_map_draw_paths(s32 x, s32 y);
 void func_00082924(void);
 void func_0007FFAC(void);
-/* The resident loader caller imports the draw entry by its runtime address. */
-void D_801A101C(void);
 
 s32 world_map_update(void);
 s32 world_map_update_list_selection(LoaderSelection *list);

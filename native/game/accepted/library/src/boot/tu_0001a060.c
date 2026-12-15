@@ -24,11 +24,11 @@ u8 func_0001a060(void)
 {
     u8 pattern;
     ControllerStatus status[4];
-    osCreateMesgQueue(&D_800E9B88, D_800BBE60, 8);
-    osSetEventMesg(5, &D_800E9B88, 0);
+    func_00023970(&D_800E9B88, D_800BBE60, 8);
+    func_00023d40(5, &D_800E9B88, 0);
     func_00020870(&D_800E9B88, &pattern, status);
-    osCreateThread(&D_800BBE80, 5, func_0001a19c, 0, &D_800BE030, 0x73);
-    osStartThread(&D_800BBE80);
+    func_00024C60(&D_800BBE80, 5, func_0001a19c, 0, &D_800BE030, 0x73);
+    func_00024e20(&D_800BBE80);
     return pattern;
 }
 
@@ -40,9 +40,9 @@ s32 func_0001a0f8(NUScMsg mesg, void *dataPtr)
     siCommonMesg.mesg = mesg;
     siCommonMesg.dataPtr = dataPtr;
     siCommonMesg.rtnMesgQ = &rtnMesgQ;
-    osCreateMesgQueue(&rtnMesgQ, &rtnMesgBuf, 1);
-    func_00023C10(&D_800E7988, (OSMesg)&siCommonMesg, 1);
-    func_00023AE0(&rtnMesgQ, 0, 1);
+    func_00023970(&rtnMesgQ, &rtnMesgBuf, 1);
+    osSendMesg(&D_800E7988, (OSMesg)&siCommonMesg, 1);
+    osRecvMesg(&rtnMesgQ, 0, 1);
     return siCommonMesg.error;
 }
 
@@ -53,7 +53,7 @@ void func_0001a15c(void)
 
 void func_0001a17c(void)
 {
-    osStartThread(&D_800BBE80);
+    func_00024e20(&D_800BBE80);
 }
 
 void func_0001a19c(void *unused)
@@ -65,10 +65,10 @@ void func_0001a19c(void *unused)
     s32 handled;
     u16 majorNo;
     u16 minorNo;
-    osCreateMesgQueue(&D_800E7988, mesgBuf, 8);
+    func_00023970(&D_800E7988, mesgBuf, 8);
     func_00019454(&siClient, &D_800E7988, 1);
     while (1) {
-        func_00023AE0(&D_800E7988, &siMesg, 1);
+        osRecvMesg(&D_800E7988, &siMesg, 1);
         siCallBackListPtr = &D_800A9EA0;
         switch (((NUSiCommonMesg *)siMesg)->mesg) {
         case 1:
@@ -86,7 +86,7 @@ void func_0001a19c(void *unused)
             }
             break;
         case 0x7F00:
-            func_00023C10(((NUSiCommonMesg *)siMesg)->rtnMesgQ, 0, 1);
+            osSendMesg(((NUSiCommonMesg *)siMesg)->rtnMesgQ, 0, 1);
             func_000194e4(&siClient, 0);
             func_00024f40(0);
             func_000194e4(&siClient, 1);
@@ -100,7 +100,7 @@ void func_0001a19c(void *unused)
                         ((NUSiCommonMesg *)siMesg)->error = (*(*siCallBackListPtr)->func[minorNo])(siMesg);
                     }
                     if (((NUSiCommonMesg *)siMesg)->rtnMesgQ != 0) {
-                        func_00023C10(((NUSiCommonMesg *)siMesg)->rtnMesgQ, 0, 1);
+                        osSendMesg(((NUSiCommonMesg *)siMesg)->rtnMesgQ, 0, 1);
                     }
                     break;
                 }

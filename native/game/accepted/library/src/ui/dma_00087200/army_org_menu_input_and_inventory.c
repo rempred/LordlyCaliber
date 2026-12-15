@@ -25,16 +25,9 @@
 #include "game/character_record.h"
 #include "game/equipment_data.h"
 #include "game/menu_cursor_stack.h"
-#include "game/ovl00_image.h"
+#include "game/sprite_sequence.h"
 
-/* Keep the scenario views on their address aliases while using the shared army records. */
-#define g_player_character_records D_80193BC0
-#define ScenarioInventory ScenarioItemInventory
-#define g_item_inventory D_80193AC0
-#include "game/scenario_item_views.h"
-#undef g_item_inventory
-#undef ScenarioInventory
-#undef g_player_character_records
+s32 func_00041098(u8 apply_effect, s32 effect_value, u16 item_id, u8 target_index);
 
 typedef struct {
     s8 v[5][4];
@@ -112,12 +105,14 @@ extern Moves7D D_801EFF58;
 extern Steps5FC D_801EFF6C;
 extern u8 D_801939D4;
 extern u8 D_801939D5;
-extern u8 D_8019A384[];
-extern u8 D_8019A3DC[];
-extern u8 D_8019A41C[];
+extern const u8 D_8019A384[];
+extern const u8 D_8019A3DC[];
+extern const u8 D_8019A41C[];
 extern s32 D_801939DC[];
 extern const SortHelpOffsets D_801F0118;
 extern u32 g_player_goth;
+/* Each 12 byte item row is indexed from its price halfword at +6. */
+extern u16 D_8018E6D2[][6];
 
 s32 army_org_read_menu_direction(void);
 void army_org_build_class_equipment_indices(void);
@@ -127,8 +122,8 @@ void army_org_collapse_member_preview(void);
 u8 *army_org_find_window(s32 id);
 void army_org_close_window_by_id(s32 id);
 s32 army_org_read_alternate_direction(void);
-void *func_00001330(u32);
-void *func_000016C4(void *);
+void *resource_alloc(u32);
+void *resource_free(void *);
 void *resource_load_decompressed(u32 key);
 s32 rand(void);
 u8 item_get_target_mode(s32);
@@ -147,9 +142,7 @@ void army_org_clear_member_flags(s32, s32);
 void army_org_clear_squad_flags(s32, s32);
 u16 army_org_count_or_remove_squad_items(u8 remove, u16 id);
 u16 army_org_count_or_remove_equipment_overrides(u8 remove, u16 id);
-void *resource_alloc(u32 size);
-void *resource_free(void *pointer);
-void D_801A7940(s32 first, s32 window, u8 alternate);
+void army_org_draw_inventory_entry_details(s32 first, s32 window, u8 alternate);
 void army_org_draw_inventory_sort_menu(s32 first, s32 window, u8 alternate);
 void army_org_sort_inventory_entries(void);
 void army_org_transition_window_callback(u8 *window, ArmyOrgWindowCallback draw, s32 left, s32 top, s32 right, s32 bottom);
@@ -659,7 +652,7 @@ void army_org_update_item_use_menu(void)
         scroll_state = g_army_org_workspace;
         INVENTORY(scroll_state)->first_visible[scroll_state[0x9D]] = selection->first_visible;
         g_army_org_workspace[0x9D] = slot_index;
-        resources = func_00001330(0xD0);
+        resources = resource_alloc(0xD0);
         INVENTORY(g_army_org_workspace)->resources = resources;
         resources[0] = resource_load_decompressed(0x1DE9BC0);
         resources[1] = resource_load_decompressed(0x1DE9FA4);
@@ -894,11 +887,11 @@ void army_org_update_item_use_menu(void)
             effects = g_army_org_workspace;
             INVENTORY(effects)->results[0] = result;
             INVENTORY(effects)->results[1] = result;
-            result_image = D_8019A41C;
-            INVENTORY(effects)->effects[0].source = D_8019A384;
+            result_image = (u8 *)D_8019A41C;
+            INVENTORY(effects)->effects[0].source = (u8 *)D_8019A384;
             /* Only positive results select D_8019A3DC for the second effect. */
             if (INVENTORY(effects)->results[0] > 0)
-                result_image = D_8019A3DC;
+                result_image = (u8 *)D_8019A3DC;
             INVENTORY(effects)->effects[0].field_0F = 128;
             secondary_effect = g_army_org_workspace;
             INVENTORY(effects)->effects[1].source = result_image;
@@ -967,7 +960,7 @@ void army_org_update_item_use_menu(void)
                         INVENTORY(result_base)->results[output + 1] = result;
                     }
                     effect = g_army_org_workspace;
-                    INVENTORY(effect)->effects[output].source = D_8019A384;
+                    INVENTORY(effect)->effects[output].source = (u8 *)D_8019A384;
                     INVENTORY(effect)->effects[output].field_0F = 128;
                     /* Each occupied cell reserves two adjacent result words in scan order. */
                     output += 2;
@@ -989,7 +982,7 @@ void army_org_update_item_use_menu(void)
         active = 0;
         /* Poll the same ten effect records initialized in phase 1. */
         for (slot_index = 0; slot_index < 10; slot_index++) {
-            if (func_00066e10((u8 *)&INVENTORY(g_army_org_workspace)->effects[slot_index]))
+            if (func_0006e660((SpriteSequence *)&INVENTORY(g_army_org_workspace)->effects[slot_index]))
                 active++;
         }
 
@@ -1171,9 +1164,9 @@ void army_org_update_item_use_menu(void)
         } else {
             resources = INVENTORY(g_army_org_workspace)->resources;
             if (resources) {
-                func_000016C4(resources[0]);
-                func_000016C4(resources[1]);
-                func_000016C4(INVENTORY(g_army_org_workspace)->resources);
+                resource_free(resources[0]);
+                resource_free(resources[1]);
+                resource_free(INVENTORY(g_army_org_workspace)->resources);
                 INVENTORY(g_army_org_workspace)->resources = 0;
             }
             INVENTORY(g_army_org_workspace)->field_1E2C = 0;
@@ -1346,14 +1339,14 @@ void army_org_update_inventory_swap_menu(void)
                     /* Copies take the source first. Both counts move with the ID. */
                     if (CATEGORY(g_army_org_workspace) >= 7) {
                         ScenarioInventory entry;
-                        memcpy(&g_item_inventory[current], &entry, sizeof(entry));
-                        memcpy(&g_item_inventory[saved], &g_item_inventory[current], sizeof(entry));
-                        memcpy(&entry, &g_item_inventory[saved], sizeof(entry));
+                        bcopy(&g_item_inventory[current], &entry, sizeof(entry));
+                        bcopy(&g_item_inventory[saved], &g_item_inventory[current], sizeof(entry));
+                        bcopy(&entry, &g_item_inventory[saved], sizeof(entry));
                     } else {
                         InventoryEntry entry;
-                        memcpy(&g_equipment_inventory[current], &entry, sizeof(entry));
-                        memcpy(&g_equipment_inventory[saved], &g_equipment_inventory[current], sizeof(entry));
-                        memcpy(&entry, &g_equipment_inventory[saved], sizeof(entry));
+                        bcopy(&g_equipment_inventory[current], &entry, sizeof(entry));
+                        bcopy(&g_equipment_inventory[saved], &g_equipment_inventory[current], sizeof(entry));
+                        bcopy(&entry, &g_equipment_inventory[saved], sizeof(entry));
                     }
                     g_army_org_workspace[0x9A] = 1;
                 }
@@ -1657,7 +1650,8 @@ void army_org_update_inventory_sort_menu(void)
         menu[0x9A] = 0;
         if (army_org_find_window(0x800)) {
             army_org_close_window_by_id(0x800);
-            army_org_open_animated_window(3, 10, D_801A7940, 288, 24, 296, 32, 188, 24, 296, 174);
+            army_org_open_animated_window(3, 10, army_org_draw_inventory_entry_details,
+                288, 24, 296, 32, 188, 24, 296, 174);
             army_org_push_menu_state(10, 0, 0);
         } else {
             SortMenu *sort;
@@ -1817,7 +1811,7 @@ void army_org_update_inventory_sale_menu(void)
         if (CATEGORY(WORK) < 7) {
             price = g_equipment_table[entry->equipment_id].price >> 2;
         } else {
-            price = ITEM_TABLE[entry->equipment_id].price >> 2;
+            price = D_8018E6D2[entry->equipment_id][0] >> 2;
         }
         /* Only counter values divisible by three change the stock and balance. */
         if ((u16)(INVENTORY(WORK)->field_12C % 3) == 0) {

@@ -6,7 +6,7 @@
       "size": 4580,
       "address": 2149666688,
       "source": "shops/func_001977E0.c",
-      "sourceSha256": "8263f61177148dc21d0fb3dc86dc4318c097ca4c02e3987b60eb1026d56500fe",
+      "sourceSha256": "0fbb718ffc753af61bfca1e1bea1a54bbbdec499471219ccc9b35a6c13e90ed5",
       "sha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "cSourceSha256": "16c4698be6c1266df2d89a7ed46d020739d665cc84e39864fa3fcef71b7ece21",
       "padToOwner": true,
@@ -24,12 +24,12 @@
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -44,7 +44,7 @@
         {
           "name": "game/indexed_record_lookup.h",
           "source": "accepted/library/include/game/indexed_record_lookup.h",
-          "sha256": "6be9b0377187ce920592facb71a05aacafb52e559c6d537b87d9fd9ede61fb22"
+          "sha256": "96765c18f344590b7a8168c70fb0c31e02a73202f8b477a02f2e77d989f6f0b8"
         },
         {
           "name": "game/map_unit.h",
@@ -54,7 +54,12 @@
         {
           "name": "game/panel_constructor.h",
           "source": "accepted/library/include/game/panel_constructor.h",
-          "sha256": "439710f184c5a1d2b6146a9a3073478e977cb47e03621b347d875181732b180e"
+          "sha256": "bb7d4f1391ba748a741f7c37a2517f0389f0d99e54b03f01e4ab789cd07ea364"
+        },
+        {
+          "name": "game/shop_panel_tables.h",
+          "source": "accepted/library/include/game/shop_panel_tables.h",
+          "sha256": "859cdbadcf289d9e6b372aa2ecbdaac9708a4176101e64b5e37dfcdc8b3acf30"
         },
         {
           "name": "game/sound_channel.h",
@@ -64,29 +69,29 @@
         {
           "name": "game/stage_map_commands.h",
           "source": "accepted/library/include/game/stage_map_commands.h",
-          "sha256": "d448ea622d3d0ceb1e8cef0550b158cf2e6eb77b84ee40ee8b66a05531ae99e4"
+          "sha256": "034d35a7650c94fe4e973c5547ec8ee4021b7df682c2b0f02f1241801e0765b9"
         },
         {
           "name": "game/stage_map_dialog_calls.h",
           "source": "accepted/library/include/game/stage_map_dialog_calls.h",
-          "sha256": "81a4390437002589bc26b617b920bd199085dd4d25e3fa2f0f54a723c9875ce8"
+          "sha256": "399bff06f9aa94f89ddc6725d066d4c84ded5f40c575901b0ccda510a767d663"
         },
         {
           "name": "game/character_record.h",
           "source": "accepted/library/include/game/character_record.h",
-          "sha256": "b38389b17c75f007c8af1cd336aeb18df98c8c3d910290c2da9d470ebc9dedc5"
+          "sha256": "20ef5fdeeef6e3e5ca9c89fdf6b1c056744f979719460cf81d64d587d2b3fe8e"
         },
         {
           "name": "game/equipment_data.h",
           "source": "accepted/library/include/game/equipment_data.h",
-          "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
+          "sha256": "b12242078c5d943b87afbfda14fd7dcc27516610ecbc9935be868da2e81e2ee9"
         }
       ],
       "symbols": {
         "D_80219D24": 2149686564,
         "D_8021A010": 2149687312,
         "D_80219F20": 2149687072,
-        "memset_00023780": 2148086656,
+        "bzero": 2148086656,
         "D_8021A0D8": 2149687512,
         "D_8021A114": 2149687572,
         "func_0019B1B0": 2149681488,
@@ -98,26 +103,26 @@
         "D_8021A121": 2149687585,
         "resource_alloc": 2147946288,
         "D_80219F00": 2149687040,
-        "D_80216164": 2149671268,
+        "func_001989C4": 2149671268,
         "func_00051eb0": 2149040048,
-        "D_80216C54": 2149674068,
-        "D_8021794C": 2149677388,
+        "func_001994B4": 2149674068,
+        "func_0019A1AC": 2149677388,
         "func_0019ADF0": 2149680528,
-        "D_80217A34": 2149677620,
+        "func_0019A294": 2149677620,
         "D_8021A123": 2149687587,
         "D_801F3658": 2149529176,
         "g_map_unit_ptrs": 2149518512,
-        "func_801DCF90": 2149437328,
+        "func_001316D0": 2149437328,
         "D_80219C28": 2149686312,
         "D_80219C5C": 2149686364,
         "func_0005148c": 2149037452,
-        "D_802182E4": 2149679844,
+        "func_0019AB44": 2149679844,
         "D_801F0CA0": 2149518496,
         "D_800C4BDC": 2148289500,
         "func_0019BAB4": 2149683796,
         "func_0015DF10": 2149633440,
         "D_8018E6D2": 2149115602,
-        "func_802189BC": 2149681596,
+        "func_0019B21C": 2149681596,
         "func_0019BD14": 2149684404,
         "D_8018C414": 2149106708,
         "D_80219F0C": 2149687052,
@@ -141,7 +146,7 @@
         "D_801971FD": 2149151229,
         "D_800EB1F0": 2148446704,
         "func_0003fb94": 2148443652,
-        "D_802181A4": 2149679524,
+        "func_0019AA04": 2149679524,
         "D_80219F38": 2149687096,
         "D_8021A124": 2149687588,
         "stage_map_update_message_dialog": 2149449968,
@@ -183,7 +188,7 @@
       "size": 2800,
       "address": 2149671268,
       "source": "shops/func_001989C4.c",
-      "sourceSha256": "3634e080cd86571b9ef8583fd1c96ebb24f142e58a20abd828eb633f16f140f3",
+      "sourceSha256": "0cb2cebac49db94eca49cd52aa66db931d9588c420c8214ea202d4f0069f0b52",
       "sha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "cSourceSha256": "27a40b404160c387e5997d190bfa0a821caf448cdc6dae9f8e113a7e3a1a8925",
       "padToOwner": true,
@@ -196,12 +201,12 @@
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -211,17 +216,17 @@
         {
           "name": "game/indexed_record_lookup.h",
           "source": "accepted/library/include/game/indexed_record_lookup.h",
-          "sha256": "6be9b0377187ce920592facb71a05aacafb52e559c6d537b87d9fd9ede61fb22"
+          "sha256": "96765c18f344590b7a8168c70fb0c31e02a73202f8b477a02f2e77d989f6f0b8"
         },
         {
           "name": "game/ovl09_draw.h",
           "source": "accepted/library/include/game/ovl09_draw.h",
-          "sha256": "64130cccb4f31703987b31d385fc1c3a470ac5e341928ebddb8e0ec10a63e09b"
+          "sha256": "f5839dcc70674e4caf7edee6b26f5494b1ea98bd5c7872639c53b35af62345b9"
         },
         {
           "name": "game/rect_0015f964.h",
           "source": "accepted/library/include/game/rect_0015f964.h",
-          "sha256": "e104076664771102d8434a068b01032ca87a84861c0440a4ef7ae93f7397e205"
+          "sha256": "4b7d276653c58e4d7544b90285c0d3694bd154c1803e7c752ce15753ca3ae268"
         },
         {
           "name": "game/shop_price_interface.h",
@@ -231,7 +236,7 @@
         {
           "name": "game/equipment_data.h",
           "source": "accepted/library/include/game/equipment_data.h",
-          "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
+          "sha256": "b12242078c5d943b87afbfda14fd7dcc27516610ecbc9935be868da2e81e2ee9"
         }
       ],
       "symbols": {
@@ -239,41 +244,41 @@
         "D_80219D25": 2149686565,
         "D_80219D26": 2149686566,
         "g_display_list_cursor": 2148440992,
-        "func_8017C4B4": 2149041332,
-        "func_80201384": 2149585796,
+        "func_000523b4": 2149041332,
+        "stage_map_set_scissor": 2149585796,
         "D_8021A121": 2149687585,
         "D_80219F40": 2149687104,
         "D_80210AA8": 2149649064,
         "D_80210A20": 2149648928,
         "D_80213648": 2149660232,
-        "func_80200F70": 2149584752,
-        "func_80200DD0": 2149584336,
+        "stage_map_load_icon_texture": 2149584752,
+        "stage_map_draw_icon": 2149584336,
         "D_80210258": 2149646936,
-        "func_802012D8": 2149585624,
+        "stage_map_load_palette_16": 2149585624,
         "D_80219D24": 2149686564,
-        "func_8020E7F4": 2149640180,
-        "func_80204050": 2149597264,
-        "func_8017A704": 2149033732,
+        "stage_map_draw_selection_highlight": 2149640180,
+        "stage_map_set_draw_alpha": 2149597264,
+        "func_00050604": 2149033732,
         "D_80211530": 2149651760,
         "D_8021A122": 2149687586,
         "D_8021A0D8": 2149687512,
-        "func_8016F4E0": 2148988128,
+        "item_get_name": 2148988128,
         "func_0019B21C": 2149681596,
         "D_8021A010": 2149687312,
-        "func_8016F5B0": 2148988336,
-        "func_80179034": 2149027892,
-        "func_8017A714": 2149033748,
+        "equipment_get_name": 2148988336,
+        "func_0004ef34": 2149027892,
+        "func_00050614": 2149033748,
         "func_0019AF78": 2149680920,
-        "func_801818A0": 2149062816,
+        "panel_draw_selection_cursor": 2149062816,
         "D_80211558": 2149651800,
         "D_8021A128": 2149687592,
         "D_80211578": 2149651832,
         "D_8018E6D2": 2149115602,
         "func_0019BD14": 2149684404,
         "D_8018C414": 2149106708,
-        "func_8020E0F0": 2149638384,
+        "stage_map_draw_magnitude_digits": 2149638384,
         "D_80211BC8": 2149653448,
-        "func_8020122C": 2149585452,
+        "stage_map_load_palette_256": 2149585452,
         "D_802115A0": 2149651872,
         "D_8021A11A": 2149687578,
         "D_80212318": 2149655320,
@@ -300,7 +305,7 @@
       "size": 3320,
       "address": 2149674068,
       "source": "shops/func_001994B4.c",
-      "sourceSha256": "7dd277d47f3179c4a0110a91ad03cdcfdfa0fd88ad353d2d052dbbe4a106cf5c",
+      "sourceSha256": "512a755af11dda767e7fa76aef4e63b401104b4e394632667cc2af4bb385e32c",
       "sha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "cSourceSha256": "d127a36fdd49fd995ff6bf5869adc0a40e0a62aa4756c7bbd6a37d7e65cda699",
       "padToOwner": true,
@@ -311,65 +316,85 @@
           "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"
         },
         {
+          "name": "game/character_equipment.h",
+          "source": "accepted/library/include/game/character_equipment.h",
+          "sha256": "032a7900e03c2dff0035af57362bf82bf6d05a110794f7717fd87de68245dfb4"
+        },
+        {
+          "name": "game/class_field_lookups.h",
+          "source": "accepted/library/include/game/class_field_lookups.h",
+          "sha256": "8fda870af588457f71e5476316af575da8ee0576ef08c5272b5fdeff4b21407c"
+        },
+        {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
           "source": "accepted/library/include/game/cutscene_scene.h",
           "sha256": "0bbe17f70afe976da5e89de17e91e4f8b618efdff6fa590f23275dc7064590ad"
+        },
+        {
+          "name": "game/ovl09_equipment_labels.h",
+          "source": "accepted/library/include/game/ovl09_equipment_labels.h",
+          "sha256": "04895524a20e67b47caa05229a462e340839f77941cd48b556c384111341ac5e"
+        },
+        {
+          "name": "game/shop_panel_tables.h",
+          "source": "accepted/library/include/game/shop_panel_tables.h",
+          "sha256": "859cdbadcf289d9e6b372aa2ecbdaac9708a4176101e64b5e37dfcdc8b3acf30"
         }
       ],
       "symbols": {
         "g_display_list_cursor": 2148440992,
-        "func_8017C4B4": 2149041332,
+        "func_000523b4": 2149041332,
         "D_8021A121": 2149687585,
         "D_8021A122": 2149687586,
         "D_80219F40": 2149687104,
         "D_8021A0D8": 2149687512,
-        "func_8016F500": 2148988160,
+        "item_get_category": 2148988160,
         "D_80213108": 2149658888,
-        "func_80179034": 2149027892,
+        "func_0004ef34": 2149027892,
         "D_8021311C": 2149658908,
         "D_80219BF0": 2149686256,
-        "func_8016F540": 2148988224,
+        "item_get_target_mode": 2148988224,
         "D_80213130": 2149658928,
         "func_0019B21C": 2149681596,
         "D_8021A010": 2149687312,
-        "func_8016F5C8": 2148988360,
+        "equipment_get_category": 2148988360,
         "D_802130A0": 2149658784,
-        "func_8017B58C": 2149037452,
-        "func_8016F580": 2148988288,
-        "func_8016F598": 2148988312,
+        "func_0005148c": 2149037452,
+        "equipment_get_inflict_flags": 2148988288,
+        "equipment_get_protect_flags": 2148988312,
         "D_80219BF8": 2149686264,
-        "func_8009C550": 2148123984,
+        "strcpy_0002c950": 2148123984,
         "D_80219DB0": 2149686704,
-        "func_8009C620": 2148124192,
-        "func_8016F5E0": 2148988384,
+        "strcat_0002ca20": 2148124192,
+        "equipment_get_element": 2148988384,
         "D_80187BD4": 2149088212,
-        "func_80093460": 2148086880,
+        "strlen": 2148086880,
         "D_80213140": 2149658944,
         "D_80219DB4": 2149686708,
         "D_80219C04": 2149686276,
         "D_80219C0C": 2149686284,
-        "func_802027DC": 2149591004,
+        "stage_map_load_digit_sheet": 2149591004,
         "D_80219D28": 2149686568,
         "D_80219D40": 2149686592,
         "D_80210298": 2149647000,
         "D_80210258": 2149646936,
         "D_802102B8": 2149647032,
-        "func_802012D8": 2149585624,
-        "func_802001A8": 2149581224,
+        "stage_map_load_palette_16": 2149585624,
+        "stage_map_draw_signed_digits": 2149581224,
         "D_801F36C0": 2149529280,
         "D_801F0B90": 2149518224,
-        "func_80200F70": 2149584752,
-        "func_80200DD0": 2149584336,
+        "stage_map_load_icon_texture": 2149584752,
+        "stage_map_draw_icon": 2149584336,
         "D_802129D0": 2149657040,
         "D_80212948": 2149656904,
         "lc_shop_can_buy": 2149684992,
@@ -396,7 +421,7 @@
       "size": 1904,
       "address": 2149677620,
       "source": "shops/func_0019A294.c",
-      "sourceSha256": "5a1edac01570d9ad89e1460849d55ef8ec16dc8ea426ab69624454c4d7f10f19",
+      "sourceSha256": "0e0bb6b70062946169003915249fcdee778a0a7e6eba785440069aa9b1094f5c",
       "sha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "cSourceSha256": "03dc44e6a63142737fe0433ca6fbee786b2a7511b0d5fa6ab965061479015f62",
       "padToOwner": true,
@@ -409,12 +434,12 @@
         {
           "name": "game/combat_draw.h",
           "source": "accepted/library/include/game/combat_draw.h",
-          "sha256": "15bb649bc52a8a25c7c2dcf42d07ae7fb8b75525130bedad6894a84600fdc3f4"
+          "sha256": "2d90134d3c5e043b4ef36d4d3765648e8bfcf8b88193e85247fc6f92d23bc7a1"
         },
         {
           "name": "game/cutscene_panels.h",
           "source": "accepted/library/include/game/cutscene_panels.h",
-          "sha256": "5a0e4215b1656134ef4c68495757a790f9d3566d552041e646a39c189f551d16"
+          "sha256": "692edf2c72a31ef73f7de7e92739b6f8ad3d06d91271423d2a49b45bb9fffaf5"
         },
         {
           "name": "game/cutscene_scene.h",
@@ -424,7 +449,7 @@
         {
           "name": "game/ovl09_draw.h",
           "source": "accepted/library/include/game/ovl09_draw.h",
-          "sha256": "64130cccb4f31703987b31d385fc1c3a470ac5e341928ebddb8e0ec10a63e09b"
+          "sha256": "f5839dcc70674e4caf7edee6b26f5494b1ea98bd5c7872639c53b35af62345b9"
         },
         {
           "name": "game/shop_price_interface.h",
@@ -434,12 +459,12 @@
         {
           "name": "game/equipment_data.h",
           "source": "accepted/library/include/game/equipment_data.h",
-          "sha256": "942e02fbad1bde3c76e54ca8b3b247256e2ced3518a24630ee57e9ad24928f85"
+          "sha256": "b12242078c5d943b87afbfda14fd7dcc27516610ecbc9935be868da2e81e2ee9"
         }
       ],
       "symbols": {
         "g_display_list_cursor": 2148440992,
-        "func_8017C4B4": 2149041332,
+        "func_000523b4": 2149041332,
         "D_8021A121": 2149687585,
         "D_8021A122": 2149687586,
         "D_80219F40": 2149687104,
@@ -453,21 +478,21 @@
         "D_80211558": 2149651800,
         "D_8021A128": 2149687592,
         "D_80213648": 2149660232,
-        "func_80200F70": 2149584752,
-        "func_80200DD0": 2149584336,
+        "stage_map_load_icon_texture": 2149584752,
+        "stage_map_draw_icon": 2149584336,
         "D_8021A123": 2149687587,
-        "func_802027DC": 2149591004,
-        "func_802004C4": 2149582020,
+        "stage_map_load_digit_sheet": 2149591004,
+        "stage_map_draw_split_row_digits": 2149582020,
         "g_player_goth": 2149149292,
         "D_80210258": 2149646936,
         "D_802102B8": 2149647032,
-        "func_802012D8": 2149585624,
-        "func_8016B738": 2148972344,
-        "func_8016F520": 2148988192,
+        "stage_map_load_palette_16": 2149585624,
+        "inventory_find_item_index": 2148972344,
+        "item_get_squad_pack_exclusion": 2148988192,
         "D_80193AC2": 2149137090,
-        "func_8016B6FC": 2148972284,
+        "inventory_find_equipment_index": 2148972284,
         "D_80196B02": 2149149442,
-        "func_80201384": 2149585796,
+        "stage_map_set_scissor": 2149585796,
         "D_801F36C0": 2149529280,
         "D_801F0B90": 2149518224,
         "D_8021A12C": 2149687596,
@@ -475,7 +500,7 @@
         "D_80211DD0": 2149653968,
         "D_80219D24": 2149686564,
         "D_80214F4C": 2149666636,
-        "func_801818A0": 2149062816,
+        "panel_draw_selection_cursor": 2149062816,
         "lc_shop_can_buy": 2149684992,
         "g_equipment_table": 2149106700,
         "g_consumable_table": 2149115596

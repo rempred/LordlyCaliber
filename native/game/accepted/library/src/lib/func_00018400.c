@@ -30,13 +30,13 @@ typedef struct {
     u8 pad04[0x1C];
     s32 curSamples;
 } N_ALSynthPlayers;
-u32 osSetIntMask(u32 mask);
+u32 cpu_set_int_mask(u32 mask);
 void func_00018400(ALPlayer *client) {
     N_ALSynthPlayers *syn;
-    u32 mask = osSetIntMask(1);
+    u32 mask = cpu_set_int_mask(1);
     syn = (N_ALSynthPlayers *)D_800A9E54;
     client->samplesLeft = syn->curSamples;
     client->next = syn->head;
     syn->head = client;
-    osSetIntMask(mask);
+    cpu_set_int_mask(mask);
 }

@@ -1,30 +1,30 @@
 #include "common/controller_status.h"
 #include "common/os_message_queue.h"
 
-extern void __osSiGetAccess(void);
-extern void __osSiRelAccess(void);
-extern int __osSiRawStartDma(int direction, void *buffer);
-extern void __osPackRequestData(unsigned char command);
+extern void func_00024bc4(void);
+extern void func_00024c30(void);
+extern int osi_raw_start_dma(int direction, void *buffer);
+extern void func_00020ac0(unsigned char command);
 extern unsigned char __osContLastCmd;
 extern unsigned char __osContPifRam[64];
 
 int func_000205f0(void *queue)
 {
     int result;
-    __osSiGetAccess();
+    func_00024bc4();
     if (__osContLastCmd != 0) {
-        __osPackRequestData(0);
-        __osSiRawStartDma(1, __osContPifRam);
+        func_00020ac0(0);
+        osi_raw_start_dma(1, __osContPifRam);
         osRecvMesg(queue, 0, 1);
     }
-    result = __osSiRawStartDma(0, __osContPifRam);
+    result = osi_raw_start_dma(0, __osContPifRam);
     __osContLastCmd = 0;
-    __osSiRelAccess();
+    func_00024c30();
     return result;
 }
 
 void func_00020670(void *status)
 {
     unsigned char bits;
-    __osContGetInitData(&bits, status);
+    func_00020a0c(&bits, status);
 }

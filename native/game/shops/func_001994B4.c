@@ -19,21 +19,21 @@ extern ShopCallback D_80219D28[], D_80219D40[];
 extern u8 *D_801F36C0, *D_801F0B90;
 extern u8 D_80210258[], D_80210298[], D_802102B8[], D_80212948[], D_802129D0[];
 extern u8 func_0019B21C(u8 category);
-extern u8 func_8016F500(s32 item), func_8016F540(s32 item);
-extern u8 func_8016F5C8(s32 item);
-extern s32 func_8016F580(s32 item), func_8016F5E0(s32 item);
-extern u8 func_8016F598(s32 item);
-extern s32 func_8017B58C(void *text);
-extern void func_8017C4B4(int);
-extern void func_80179034(void *text, s32 x, s32 y);
-extern unsigned char *func_8009C550(unsigned char *destination, const unsigned char *source);
-extern u8 *func_8009C620(u8 *, const u8 *);
-extern s32 func_80093460(const signed char *text);
-extern void func_802027DC(void);
-extern void func_802012D8(void *data);
-extern void func_802001A8(s32 x, s32 y, s32 value, s32 digits);
-extern void func_80200F70(void *a, void *b, s32 width, s32 height, s32 mode);
-extern void func_80200DD0(s32 x, s32 y, s32 size);
+extern u8 item_get_category(s32 item), item_get_target_mode(s32 item);
+extern u8 equipment_get_category(s32 item);
+extern s32 equipment_get_inflict_flags(s32 item), equipment_get_element(s32 item);
+extern u8 equipment_get_protect_flags(s32 item);
+extern s32 func_0005148c(void *text);
+extern void func_000523b4(int);
+extern void func_0004ef34(void *text, s32 x, s32 y);
+extern unsigned char *strcpy_0002c950(unsigned char *destination, const unsigned char *source);
+extern u8 *strcat_0002ca20(u8 *, const u8 *);
+extern s32 strlen(const signed char *text);
+extern void stage_map_load_digit_sheet(void);
+extern void stage_map_load_palette_16(void *data);
+extern void stage_map_draw_signed_digits(s32 x, s32 y, s32 value, s32 digits);
+extern void stage_map_load_icon_texture(void *a, void *b, s32 width, s32 height, s32 mode);
+extern void stage_map_draw_icon(s32 x, s32 y, s32 size);
 
 #define ROW() (&D_80219F40[D_8021A121])
 #define LOW_WORD(a,i) (*(u16 *)((u8 *)&(a)[i] + 2))
@@ -255,7 +255,7 @@ void func_001994B4(Panel *panel, s32 slot)
         g->w0 = sync; g->w1 = 0;
         value = *(s16 *)(slot_word + 0x18);
         g_display_list_cursor = (u32 *)(g + 1);
-        func_8017C4B4(value);
+        func_000523b4(value);
     }
     cached_loop_sync = 0xE7000000;
     if (D_8021A121 == D_8021A122) {
@@ -263,11 +263,11 @@ void func_001994B4(Panel *panel, s32 slot)
         u32 equipment_item;
         equipment_item = (u16)D_8021A0D8[ROW()->field00];
         left = x + 4;
-        func_80179034(D_80213108[func_8016F500(equipment_item)], left, y + 4);
+        func_0004ef34(D_80213108[item_get_category(equipment_item)], left, y + 4);
         label_x = x + 32;
-        func_80179034(D_8021311C[func_8016F500(equipment_item)], label_x, y + 17);
-        func_80179034(D_80219BF0, left, y + 34);
-        func_80179034(D_80213130[func_8016F540(equipment_item)], label_x, y + 47);
+        func_0004ef34(D_8021311C[item_get_category(equipment_item)], label_x, y + 17);
+        func_0004ef34(D_80219BF0, left, y + 34);
+        func_0004ef34(D_80213130[item_get_target_mode(equipment_item)], label_x, y + 47);
         return;
     }
     {
@@ -279,19 +279,19 @@ void func_001994B4(Panel *panel, s32 slot)
         item = (u32)&D_8021A010[ROW()->field00 + category];
         item = (u16)*(u32 *)item;
         argument_item = item & 0xFFFFu;
-        text = D_802130A0[func_8016F5C8(argument_item)];
-        width = func_8017B58C(text);
+        text = D_802130A0[equipment_get_category(argument_item)];
+        width = func_0005148c(text);
         width /= 2;
         width -= 52;
-        func_80179034(text, x - width, y + 2);
+        func_0004ef34(text, x - width, y + 2);
     }
     {
         u32 second_flags;
         s32 flag_index;
         char *tail;
-        flag_grid_or_vertical_word = func_8016F580(argument_item);
+        flag_grid_or_vertical_word = equipment_get_inflict_flags(argument_item);
         flag_grid_or_vertical_word &= 14;
-        second_flags = func_8016F598(argument_item) & 14;
+        second_flags = equipment_get_protect_flags(argument_item) & 14;
         first_byte_or_texture_y_word = (u8)flag_grid_or_vertical_word;
         presence_or_scan_draw_word = first_byte_or_texture_y_word != 0;
         byte_or_final_sync_word = (u8)second_flags;
@@ -301,13 +301,13 @@ void func_001994B4(Panel *panel, s32 slot)
             s32 length;
             tail = buffer + 1;
             buffer[0] = 14;
-            func_8009C550(tail, D_80219BF8);
-            func_8009C620((u8 *)buffer, D_80219DB0);
-            func_8009C620((u8 *)buffer, lc_shop_category_names[(u8)func_8016F5E0(argument_item)]);
-            length = func_80093460((const signed char *)buffer);
+            strcpy_0002c950(tail, D_80219BF8);
+            strcat_0002ca20((u8 *)buffer, D_80219DB0);
+            strcat_0002ca20((u8 *)buffer, lc_shop_category_names[(u8)equipment_get_element(argument_item)]);
+            length = strlen((const signed char *)buffer);
             buffer[length] = 15;
             tail[length] = 0;
-            func_80179034(buffer, x + 2, y + 16);
+            func_0004ef34(buffer, x + 2, y + 16);
             flag_index = 0;
             {
                 void *suffix;
@@ -323,8 +323,8 @@ void func_001994B4(Panel *panel, s32 slot)
                     } while (!presence_or_scan_draw_word);
                     buffer[0] = 14;
                     tail = buffer + 1;
-                    func_8009C550(tail, D_80213140[flag_index]);
-                    func_8009C620((u8 *)buffer, D_80219DB4);
+                    strcpy_0002c950(tail, D_80213140[flag_index]);
+                    strcat_0002ca20((u8 *)buffer, D_80219DB4);
                     append_base = buffer;
                     suffix = D_80219C04;
                 } else if (byte_or_final_sync_word != 0) {
@@ -337,15 +337,15 @@ void func_001994B4(Panel *panel, s32 slot)
                     } while (!shifted_flags);
                     buffer[0] = 14;
                     tail = buffer + 1;
-                    func_8009C550(tail, D_80213140[flag_index]);
-                    func_8009C620((u8 *)buffer, D_80219DB4);
+                    strcpy_0002c950(tail, D_80213140[flag_index]);
+                    strcat_0002ca20((u8 *)buffer, D_80219DB4);
                     append_base = buffer;
                     suffix = D_80219C0C;
                 } else {
                     goto display_secondary_text;
                 }
-                func_8009C620((u8 *)append_base, suffix);
-                length = func_80093460((const signed char *)buffer);
+                strcat_0002ca20((u8 *)append_base, suffix);
+                length = strlen((const signed char *)buffer);
                 delimiter = buffer;
                 delimiter += length;
                 flag_index = 15;
@@ -354,13 +354,13 @@ void func_001994B4(Panel *panel, s32 slot)
                 *tail = 0;
             }
         display_secondary_text:
-            func_80179034(buffer, x + 8, y + 29);
+            func_0004ef34(buffer, x + 8, y + 29);
         } else {
-            func_80179034(D_80219BF8, x + 4, y + 16);
-            func_80179034(lc_shop_category_names[(u8)func_8016F5E0(argument_item)], x + 32, y + 29);
+            func_0004ef34(D_80219BF8, x + 4, y + 16);
+            func_0004ef34(lc_shop_category_names[(u8)equipment_get_element(argument_item)], x + 32, y + 29);
         }
     }
-    func_802027DC();
+    stage_map_load_digit_sheet();
     {
 
         u32 consumer_offset;
@@ -383,9 +383,9 @@ void func_001994B4(Panel *panel, s32 slot)
                     resource = D_80210258;
                     if (first < 0) { resource = D_802102B8; }
                 }
-                func_802012D8(resource);
+                stage_map_load_palette_16(resource);
             }
-                func_802001A8(x + 20 + (row / 3) * 54, y + 44 + (row % 3) * 10, first, -4);
+                stage_map_draw_signed_digits(x + 20 + (row / 3) * 54, y + 44 + (row % 3) * 10, first, -4);
             }
             {
                 void *resource;
@@ -394,9 +394,9 @@ void func_001994B4(Panel *panel, s32 slot)
                     resource = D_80210258;
                     if (second < 0) { resource = D_802102B8; }
                 }
-                func_802012D8(resource);
+                stage_map_load_palette_16(resource);
             }
-            func_802001A8(x + 74, y + vertical, second, -4);
+            stage_map_draw_signed_digits(x + 74, y + vertical, second, -4);
         }
     }
     {
@@ -411,7 +411,7 @@ void func_001994B4(Panel *panel, s32 slot)
         COMMAND(0xE3001001, 0x8000);
         COMMAND(0xD7000002, SHOP_TEXTURE_SCALE);
     }
-    func_80200F70(D_801F36C0 + 0x3A0, D_801F0B90 + 0x2F48, 32, 48, 2);
+    stage_map_load_icon_texture(D_801F36C0 + 0x3A0, D_801F0B90 + 0x2F48, 32, 48, 2);
     {
         row = 0;
         flag_grid_or_vertical_word = 0xE7000000;
@@ -425,7 +425,7 @@ void func_001994B4(Panel *panel, s32 slot)
                 COMMAND(0xF1000000, 0x04000400);
                 COMMAND(flag_grid_or_vertical_word, 0);
             }
-            func_80200DD0(x + 72, y + vertical, 38);
+            stage_map_draw_icon(x + 72, y + vertical, 38);
         }
     }
     {
@@ -460,12 +460,12 @@ void func_001994B4(Panel *panel, s32 slot)
             ShopGfx *texture;
             u32 head_word, upper_y_word;
             parity = row & 1;
-            if (parity == 0) { func_802012D8(D_80212948 + row * 16); }
+            if (parity == 0) { stage_map_load_palette_16(D_80212948 + row * 16); }
             RECT_PATCH_PHASES(rectangle_x, geometry_y, x, geometry_y + 8,
                        parity << 8, byte_or_final_sync_word, upper_x, 0, 0, rectangle_y, y, flag_grid_or_vertical_word);
             COMMAND(byte_or_final_sync_word, 0);
             COMMAND(byte_or_final_sync_word, 0);
-            func_80200DD0(geometry_y, rectangle_y, 74);
+            stage_map_draw_icon(geometry_y, rectangle_y, 74);
 
             RECT_SECOND_PHASES(rectangle_x, rectangle_y, rectangle_y + 8,
                        0, first_byte_or_texture_y_word, byte_or_final_sync_word, y, flag_grid_or_vertical_word, x, 0, 0);

@@ -1,11 +1,11 @@
 /* Compiled C replacement for func_00074f90 (Controller Pak export).
- * Adapted from accepted game/accepted/library/src/lib/func_00074f90.c.
+ * Adapted from accepted game/accepted/library/src/lib/loader_00071280/campaign_name_date_and_pak_menus.c.
  * Delegates normalized SRAM packaging and Pak checksums to lc_pak_export. */
 #include "game/nu_cont_pak_file.h"
 void func_0001b240(unsigned char *companyCode, unsigned char *gameCode);
 void func_0001afd0(struct NUContPakFile *file, unsigned int contNo);
-void *func_00001330(unsigned int);
-void *func_000016C4(void *ptr);
+void *resource_alloc(unsigned int);
+void *resource_free(void *ptr);
 extern u8 *D_8019780C;
 s32 memcmp_0002cc90(void *a, void *b, s32 n);
 void func_0001aaa0(void);
@@ -70,9 +70,9 @@ s32 func_00074f90(void) {
             return 2;
         }
     }
-    save = func_00001330(0x1900);
+    save = resource_alloc(0x1900);
     if (!lc_pak_export((u32)(*(s32 *)((u8 *)(D_8019780C) + (0x48))), save, 0x1900)) {
-        func_000016C4(save);
+        resource_free(save);
         return 0;
     }
     (*(s32 *)((u8 *)(D_8019780C) + (0x438))) = 0;
@@ -104,6 +104,6 @@ s32 func_00074f90(void) {
             break;
     }
     func_0001aac0();
-    func_000016C4(save);
+    resource_free(save);
     return r;
 }

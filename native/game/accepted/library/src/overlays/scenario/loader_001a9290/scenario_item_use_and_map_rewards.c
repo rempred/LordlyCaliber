@@ -15,6 +15,7 @@
  */
 
 #include "common/bcopy.h"
+#include "game/stage_map_camera_pointer.h"
 #include "common/types.h"
 #include "game/army_records.h"
 #include "game/boot_command_stream.h"
@@ -44,8 +45,6 @@
 #undef g_player_character_records
 #undef D_801971F2
 
-typedef float f32;
-
 typedef double f64;
 
 typedef struct {
@@ -73,6 +72,69 @@ typedef struct {
 } ScenarioChoices;
 
 typedef struct RuntimeUnit RuntimeUnit;
+
+/* The item labels and pickup tables precede the menu state in one initialized span. */
+static u32 s_item_label_padding = 0;
+static u8 D_8021DF60[8] = "Empty";
+static u8 D_8021DF68[16] = "Not Applicable";
+static u8 D_8021DF78[8] = "Target:";
+static u8 D_8021DF80[20] = "\016Cannot\020cbe used\017";
+static u8 D_8021DF94[12] = "HP recovery";
+static u8 D_8021DFA0[28] = "\016Petrification\020crecovery\017";
+static u8 D_8021DFBC[16] = "Resurrection";
+static u8 D_8021DFCC[12] = "Level up";
+static u8 D_8021DFD8[16] = "Maximum HP up";
+static u8 D_8021DFE8[8] = "STR up";
+static u8 D_8021DFF0[8] = "VIT up";
+static u8 D_8021DFF8[8] = "INT up";
+static u8 D_8021E000[8] = "MEN up";
+static u8 D_8021E008[8] = "AGI up";
+static u8 D_8021E010[8] = "DEX up";
+static u8 D_8021E018[12] = "ALI rise";
+static u8 D_8021E024[12] = "ALI fall";
+static u8 D_8021E030[12] = "Luck change";
+
+typedef struct {
+    u8 duration, alpha, texture;
+} PickupFrame;
+
+static PickupFrame D_8021E03C[67] = {
+    { 2, 12, 5 }, { 2, 24, 3 }, { 2, 36, 2 }, { 2, 48, 1 },
+    { 2, 60, 4 }, { 2, 72, 14 }, { 2, 84, 11 }, { 2, 96, 12 },
+    { 2, 108, 13 }, { 2, 120, 5 }, { 2, 132, 3 }, { 2, 144, 2 },
+    { 2, 156, 1 }, { 2, 168, 4 }, { 2, 180, 14 }, { 2, 192, 11 },
+    { 2, 204, 12 }, { 2, 216, 13 }, { 2, 228, 5 }, { 2, 240, 3 },
+    { 2, 252, 2 }, { 2, 0xFF, 1 }, { 2, 0xFF, 4 }, { 2, 0xFF, 14 },
+    { 2, 0xFF, 11 }, { 2, 0xFF, 12 }, { 2, 0xFF, 13 }, { 2, 0xFF, 5 },
+    { 2, 0xFF, 3 }, { 2, 0xFF, 2 }, { 2, 0xFF, 1 }, { 2, 0xFF, 4 },
+    { 2, 0xFF, 14 }, { 2, 0xFF, 11 }, { 2, 0xFF, 12 }, { 2, 0xFF, 13 },
+    { 2, 0xFF, 5 }, { 2, 0xFF, 3 }, { 2, 0xFF, 2 }, { 2, 0xFF, 1 },
+    { 2, 0xFF, 4 }, { 4, 0xFF, 14 }, { 4, 0xFF, 11 }, { 4, 0xFF, 12 },
+    { 4, 0xFF, 13 }, { 4, 0xFF, 5 }, { 6, 0xFF, 3 }, { 8, 0xFF, 2 },
+    { 10, 0xFF, 1 }, { 24, 0xFF, 4 }, { 2, 239, 4 }, { 2, 223, 4 },
+    { 2, 207, 4 }, { 2, 191, 4 }, { 2, 175, 4 }, { 2, 159, 4 },
+    { 2, 143, 4 }, { 2, 127, 4 }, { 2, 111, 4 }, { 2, 95, 4 },
+    { 2, 79, 4 }, { 2, 63, 4 }, { 2, 47, 4 }, { 2, 31, 4 },
+    { 2, 15, 4 }, { 2, 0, 4 }, { 0xFF, 0, 4 },
+};
+
+typedef struct {
+    u8 duration, pad01[3];
+    float field04, field08;
+    u16 field0C, field0E;
+    u8 field10, pad11[3];
+} PickupStep;
+
+/* The first duration precedes its pair of floats by four bytes. */
+static PickupStep s_pickup_steps[7] = {
+    { 2, { 0 }, 0.3f, 0.3f, 0x0700, 0x0700, 0, { 0 } },
+    { 4, { 0 }, 0.6f, 0.6f, 0x0600, 0x0600, 5, { 0 } },
+    { 4, { 0 }, 0.9f, 0.9f, 0x0480, 0x0480, 11, { 0 } },
+    { 6, { 0 }, 1.0f, 1.0f, 0x0400, 0x0400, 12, { 0 } },
+    { 8, { 0 }, 1.0f, 1.0f, 0x0400, 0x0400, 12, { 0 } },
+    { 32, { 0 }, 1.0f, 1.0f, 0x0400, 0x0400, 11, { 0 } },
+    { 0xFF, { 0 }, 1.0f, 1.0f, 0x0400, 0x0400, 11, { 0 } },
+};
 
 /*
  * D_8021E194 tracks the menu. D_8021E198 holds up to 20 map indices. The next two
@@ -102,7 +164,6 @@ static u8 D_8021E1E9 = 0;
 static u8 D_8021E1EA = 0;
 static u8 dataPadding[4] = { 0 };
 
-extern ScenarioCamera *D_8018F58C;
 extern ScenarioInput *D_801F0CA0;
 extern u16 *D_800C4BDC;
 extern u16 *D_800C4C4C;
@@ -138,54 +199,37 @@ extern u8 D_80214ED9[1];
 extern u8 D_80214ECB[1];
 extern u16 D_80214EC0;
 extern u16 g_player_soldier_hp_table[];
+extern u8 D_80191010[];
 static const f64 D_8021E1F0;
 static const f64 D_8021E1F8;
 static const f64 D_8021E200;
 Blk78 *D_8021E3CC;
 u8 *D_8021E3D0;
-extern u8 D_8021DF60[];
 extern s16 D_8021E3A6;
 extern u8 D_801969BA[][11];
 extern u8 D_80213648[];
 extern u8 D_80210AA8[];
 extern u8 D_80210A20[];
 extern u8 D_80210258[];
-extern u8 D_80211530[];
-extern u8 D_80211558[];
-extern u8 D_80211578[];
-extern u8 D_802115A0[];
-extern u8 D_80211BC8[];
-extern u8 D_80212318[];
-extern u8 D_80211DD0[];
-extern u8 D_8021DF68[];
-extern u8 D_8021DF78[];
-extern void *D_80213108[];
-extern void *D_8021311C[];
-extern void *D_80213130[];
+extern const u16 D_80211530[];
+extern const u16 D_80211558[];
+extern const u16 D_80211578[];
+extern const u8 D_802115A0[];
+extern const u16 D_80211BC8[];
+extern const u16 D_80212318[];
+extern const u8 D_80211DD0[];
+extern const char *const D_80213108[];
+extern const char *const D_8021311C[];
+extern const char *const D_80213130[];
 u16 D_8021E370[1];
 u16 D_8021E372[1];
-extern void *D_801ED41C;
-extern void *D_801ED420;
+#include "game/stage_map_message_table.h"
+
 extern u8 D_8021E248[];
 extern s16 D_8021E3B0;
 extern s32 D_801F0DE0;
 extern u8 D_80210298[];
-extern u8 D_80210DA8[];
-extern u8 D_8021DF80[];
-extern u8 D_8021DF94[];
-extern u8 D_8021DFA0[];
-extern u8 D_8021DFBC[];
-extern u8 D_8021DFCC[];
-extern u8 D_8021DFD8[];
-extern u8 D_8021DFE8[];
-extern u8 D_8021DFF0[];
-extern u8 D_8021DFF8[];
-extern u8 D_8021E000[];
-extern u8 D_8021E008[];
-extern u8 D_8021E010[];
-extern u8 D_8021E018[];
-extern u8 D_8021E024[];
-extern u8 D_8021E030[];
+extern const u8 D_80210DA8[];
 extern u16 D_8019532C[];
 extern u8 D_80195480[];
 /*
@@ -197,24 +241,14 @@ u8 D_8021E384;
 u8 D_8021E385;
 u8 D_8021E386;
 u8 D_8021E3E0;
-extern void *D_801EB294;
-extern void *D_801EB298;
-extern void *D_801EB29C;
-extern void *D_801EB2A0;
-extern void *D_801EB2A4;
-extern void *D_801EB2A8;
-extern u8 D_80195560_copy[][0x34];
-extern s8 *D_801ED430;
-extern signed char *D_801ED434;
-extern signed char *D_801ED438;
+
 s32 D_8021E374;
 s32 D_8021E378;
 extern Panel *D_801EB280;
-extern s8 D_8021E31C[];
+extern const s8 D_8021E31C[];
 extern void *D_801F3614;
 extern u16 D_801F0B50;
-extern char *D_801ED428;
-extern signed char *D_801ED42C;
+
 extern Panel *D_801EB284;
 extern ScenarioChoices D_801F0FE2;
 extern u16 D_801F0FE4[];
@@ -228,11 +262,7 @@ extern u8 D_801F1004[];
 extern u8 D_801F1014[];
 extern s32 D_801F0DE8[];
 extern void *D_801EB2AC[];
-extern void *D_801EB2B0;
-extern void *D_801EB2B4;
-extern void *D_801EB2B8;
-extern void *D_801EB2BC;
-extern void *D_801EB2C0[];
+
 extern float D_801F4014[];
 extern float D_801F4018[];
 extern float D_801F3628[];
@@ -246,10 +276,7 @@ extern float D_801F0DC4;
 extern float D_801F3640[];
 extern float D_801F36A8[];
 extern float D_801F3A50[];
-extern u8 D_8021E03C[][3];
-extern u8 D_8021E03D[][3];
-extern u8 D_8021E03E[][3];
-extern u8 D_8021E108[][20];
+
 extern u8 D_801F365D;
 extern u8 D_801969B9[][11];
 u8 D_8021E37E;
@@ -264,76 +291,53 @@ u16 D_8021E380;
 extern const double D_8021E320;
 extern const double D_8021E328;
 
-void D_802187A0(Panel *panel, s32 slot);
-void func_8021741C(void);
-void func_80217458(void);
-void func_80217488(Panel *, s32);
-void func_8020CDA0(s32);
-void func_8020DDD0(ScenarioCursor *);
-void *func_800712C4(void *);
-void func_8017C384(struct Panel *);
-void func_8021997C(Panel *, s16, s16, s16, s32);
-s32 func_8016B738(s32);
+void scenario_draw_item_description_rows(Panel *panel, s32 slot);
+void func_001AB72C(void);
+void func_001AB768(void);
+void func_001AB798(u8 *data, s32 key);
+void func_0015DF10(u32 id);
+struct ShopCategoryRow;
+void stage_map_update_list_cursor(struct ShopCategoryRow *row);
+void *resource_free(void *);
+void func_00052284(Panel *panel);
+void func_001ADC8C(CombatDrawVertex *v, s16 x0, s16 y0, s16 x1, s16 y1);
+s32 inventory_find_item_index(s32);
 u8 item_get_target_mode(s32 item);
-s32 func_801FE190(u8);
-s32 func_801DA228(void *);
-s32 func_8009C7CC(void);
-u8 func_801E027C(s32, void *, s32, s32, s32, s32, s32);
-s32 func_801E00F0(u8, s32, s32, s32, s32, s32);
-f32 func_80092DB0(f32);
-f32 func_800907F0(f32);
-void func_801B2D2C(void *);
-void *D_8009DD38(u32 handle);
-void *func_000016C4(void *ptr);
-void * func_00001330(unsigned int);
+u32 stage_map_calc_squad_item_capacity(s32 source_word);
+s32 rand(void);
+s32 stage_map_update_choice_dialog(s32 id, void *a, void *b, void *c, s32 sel, s32 d, s32 x2);
+s32 stage_map_update_message_dialog(s32 id, void *a, void *b, void *c, s32 d, s32 x2);
+float sinf(float);
+float func_00020bf0(float);
+void *resource_load_decompressed(u32 handle);
 void *resource_alloc(unsigned int size);
-void memset_00023780(void *buffer, s32 size);
 void panel_load_text_bank_entry(u8 *buffer, s32 mode, s32 item);
 void stage_map_set_draw_alpha(s32 alpha);
 void func_00050604(void);
 void func_00050614(void);
 void stage_map_load_palette_256(u32);
 void panel_draw_selection_cursor(s32 x, s32 y);
-s32 inventory_find_item_index(s32);
 u8 item_get_category(s32 item);
 s32 func_0005148c(void *text);
-void D_8017C4B4(int);
-void D_80179034(void *, int, int);
 void stage_map_draw_bobbing_marker(s32 x, s32 y);
 void func_0004cb6c(s32 x0, s32 y0, s32 x1, s32 y1, s32 s, s32 t, s32 tile);
-void func_802027DC(void);
-void func_802028A4(s32, s32, u16, u16);
-void func_802012D8(void *);
-void func_80200DD0(s32, s32, s32);
-void func_802001A8(s32, s32, s32, s32);
-void func_80200F70(void *, void *, s32, s32, s32);
-void func_80179034(void *, s32, s32);
-u16 func_80201A44(u8, s32, u8);
-void D_80200DD0(void *a, s32 b, s32 c);
-u32 func_00022E60(void);
-int func_000238B0(char *, const char *, ...);
-void bzero(void *p, s32 n);
-void func_0015DF10(u32 id);
+void stage_map_draw_hp_pair(s32, s32, u16, u16);
+s16 stage_map_sum_equipment_stat_bonus(s32 side, s32 member_index, s32 stat_index);
+u32 func_00022e60(void);
+int sprintf(char *, const char *, ...);
 u8 class_get_item_capacity(int primary_class_id, int secondary_class_id);
-u16 D_801794C8(signed char *s);
-void func_00052284(Panel *panel);
+u16 func_0004f3c8(s8 *);
 void stage_rebuild_character_recovery_exclusions(void);
 int stage_squad_get_movement_type(u8 *source_record);
 u8 stage_legion_get_movement_type(u8 *record);
 void inventory_add_and_equip_equipment(u16 item_id);
-u32 stage_map_calc_squad_item_capacity(s32 source_word);
-u8 func_8016C048(void);
-signed char *D_8016F5B0(int);
-signed char *D_8016F4E0(int);
-void D_801DE440(u16 k);
-void D_8020CDA0(s32 k);
-u32 func_00022e60(void);
+u8 character_find_unused_roster_number(void);
+signed char *equipment_get_name(int);
+void stage_map_open_item_panel(s32);
 s32 inventory_find_equipment_index(s32);
 void func_00132CBC(void);
 void func_001466E4(u32);
 void stage_map_build_xz_spline(float *, float *, float *, float *, float *, s32);
-void stage_map_open_item_panel(s32);
-u16 func_0004f3c8(s8 *);
 void stage_map_close_item_panels(void);
 void map_unit_clear_opposing_pursuit_and_event_slot(RuntimeUnit *);
 void map_unit_clear_squad_deployed_flag(void *);
@@ -341,8 +345,6 @@ void func_00147BDC(void *);
 s32 func_00147DA0(s32 id);
 void stage_squad_compact_items(void *record);
 void func_00147FA8(void);
-float sinf(float);
-float func_00020bf0(float);
 
 static void func_001AD0E4(u16 item, s32 x, s32 y);
 static void func_001ADB8C(void *x, s32 y, s32 item);
@@ -353,8 +355,8 @@ static void func_001ADB8C(void *x, s32 y, s32 item);
  * POOL_FLAG addresses soldier status. LOCATION_BYTE reads squad slot 0 of an 11 byte
  * legion row.
  */
-#define POOL_FLAG(n) (*(u8 *)(0x80191010U + (n)))
-#define LOCATION_BYTE(n) (*(u8 *)(0x801969BAU + (n) * 11))
+#define POOL_FLAG(n) D_80191010[(n)]
+#define LOCATION_BYTE(n) D_801969BA[(n)][0]
 
 /*
  * Advance one menu update and return the next state. Zero lets the caller process the
@@ -373,7 +375,7 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
     MapUnit *unit;
     switch (state) {
     case 0:
-        func_8021741C();
+        func_001AB72C();
         D_8021E3C3 = mode;
         D_8021E3B4 = group;
         *item = 0;
@@ -397,7 +399,7 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                 u8 inventory;
                 D_8021E3AB[i] = 0;
                 /* This menu tests the low byte of the 0x1FF miss result. */
-                inventory = func_8016B738((u16)i);
+                inventory = inventory_find_item_index((u16)i);
                 /* List a row for any nonzero total, including copies marked equipped. */
                 if (inventory != 0xFF && g_item_inventory[inventory].field03 != 0) {
                     D_8021E3A0.field06++;
@@ -407,10 +409,10 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
             if (D_8021E3A0.field06 == -1) {
                 D_8021E194 = 0x400;
                 D_8021E368 = 0x50;
-                func_8020CDA0(9);
+                func_0015DF10(9);
                 break;
             }
-            D_8021E388[0] = func_8017BFB0(0x400, 0, D_80217648, 24, 22, 32, 30, 24, 22, 178,
+            D_8021E388[0] = func_00051eb0(0x400, 0, scenario_draw_item_list_panel, 24, 22, 32, 30, 24, 22, 178,
                 (s16)(D_8021E3A0.field06 * 16 + 64));
             selected = D_8021E3C0[D_8021E3A0.field00];
         } else {
@@ -419,21 +421,21 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
              * calculation, which sums class capacities and one per soldier.
              */
             D_8021E3A0.field04 = 8;
-            D_8021E3A0.field06 = func_801FE190(*(u8 *)0x8021E3B7) - 1;
-            D_8021E388[0] = func_8017BFB0(0x400, 0, D_80217648, 24, 22, 32, 30, 24, 22, 178, 176);
+            D_8021E3A0.field06 = stage_map_calc_squad_item_capacity((u8)D_8021E3B4) - 1;
+            D_8021E388[0] = func_00051eb0(0x400, 0, scenario_draw_item_list_panel, 24, 22, 32, 30, 24, 22, 178, 176);
             selected = D_801971F2[D_8021E3B4].items[D_8021E3A0.field00];
         }
         /*
          * Panels 0, 1 and 2 hold the list, details and description. Panel 3 is added
          * for individual target selection.
          */
-        D_8021E388[1] = func_8017BFB0(0, 0, D_80218400, 288, 24, 296, 32, 188, 24, 296, 174);
-        D_8021E388[2] = func_8017BFB0(0x100, 0, D_802187A0, 156, 214, 164, 222, 24, 182, 296, 222);
+        D_8021E388[1] = func_00051eb0(0, 0, scenario_draw_item_details_panel, 288, 24, 296, 32, 188, 24, 296, 174);
+        D_8021E388[2] = func_00051eb0(0x100, 0, scenario_draw_item_description_rows, 156, 214, 164, 222, 24, 182, 296, 222);
         D_8021E388[3] = 0;
         D_8021E388[4] = 0;
-        func_80217488(D_8021E388[0], D_8021E3B4);
-        func_80217488(D_8021E388[1], (u16)selected);
-        func_802174CC(D_8021E388[2], (u16)selected);
+        func_001AB798((u8 *)D_8021E388[0], D_8021E3B4);
+        func_001AB798((u8 *)D_8021E388[1], (u16)selected);
+        scenario_load_item_description_rows(D_8021E388[2], (u16)selected);
         D_8021E194 = 0x10000;
         D_8021E369 = 0;
         D_80214F50 = 0;
@@ -470,7 +472,7 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                 if (*item >= 24) {
                     D_8021E194 = 0x400;
                     D_8021E368 = 0x6B;
-                    func_8020CDA0(9);
+                    func_0015DF10(9);
                 } else if (item_get_target_mode(*item) & 1) {
                     D_8021E194 = 2;
                     D_8021E3BE = 0;
@@ -478,7 +480,7 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                         s32 found;
                         u8 count;
                         /*
-                         * Check map targets before roster space. Skip player units.
+                         * Check map targets before roster room. Skip player units.
                          * Require the low clash mark, 0x20, wakeable and active bits
                          * together. Repeat this mask in state 2. func_001ADD4C checks
                          * members and classes later.
@@ -496,31 +498,33 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                         if (found == 0) {
                             D_8021E194 = 0x400;
                             D_8021E368 = 0x51;
-                            func_8020CDA0(9);
-                            goto refresh_item;
+                            func_0015DF10(9);
+                        } else {
+                            /*
+                             * Rows 1 through 99 count as occupied by primary class. Keep
+                             * both limits of 94 in sync when adjusting recruitment
+                             * capacity.
+                             */
+                            i = 1;
+                            count = 0;
+                            for (; i < 100; i++)
+                                if (g_player_character_records[i].record.primary_class_id != 0) count++;
+                            if (count >= 94) {
+                                D_8021E194 = 0x400;
+                                D_8021E368 = 0x52;
+                                func_0015DF10(9);
+                            } else {
+                                func_0015DF10(6);
+                            }
                         }
-                        /*
-                         * Rows 1 through 99 count as occupied by primary class. Keep
-                         * both limits of 94 in sync when adjusting recruitment
-                         * capacity.
-                         */
-                        i = 1;
-                        count = 0;
-                        for (; i < 100; i++)
-                            if (g_player_character_records[i].record.primary_class_id != 0) count++;
-                        if (count >= 94) {
-                            D_8021E194 = 0x400;
-                            D_8021E368 = 0x52;
-                            func_8020CDA0(9);
-                            goto refresh_item;
-                        }
+                    } else {
+                        func_0015DF10(6);
                     }
-                    func_8020CDA0(6);
                 } else if (D_8021E3C3 != 0 || *item == 8) {
                     if (*item == 8) {
                         s32 location;
                         unit = g_map_unit_ptrs[group];
-                        location = func_801DA228(unit);
+                        location = func_0012E968(unit);
                         /*
                          * Item 8 cannot withdraw squad 0 or a follower whose legion
                          * starts with squad 0. The follower flag selects the rejection
@@ -530,8 +534,10 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                             D_8021E194 = 0x400;
                             if (unit->flags & 0x40) D_8021E368 = 0x7F;
                             else D_8021E368 = 0x7A;
-                            func_8020CDA0(9);
-                            goto refresh_item;
+                            func_0015DF10(9);
+                        } else {
+                            D_8021E194 = 0x80;
+                            func_0015DF10(6);
                         }
                     } else if (*item == 22) {
                         /*
@@ -546,12 +552,15 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                             (masked_value == 0x30) | (masked_value == 0x33) || (u32)(value - 0x3C) < 2) {
                             D_8021E194 = 0x400;
                             D_8021E368 = 0x54;
-                            func_8020CDA0(9);
-                            goto refresh_item;
+                            func_0015DF10(9);
+                        } else {
+                            D_8021E194 = 0x80;
+                            func_0015DF10(6);
                         }
+                    } else {
+                        D_8021E194 = 0x80;
+                        func_0015DF10(6);
                     }
-                    D_8021E194 = 0x80;
-                    func_8020CDA0(6);
                 } else if (scenario_is_item_target_eligible(*item, 0, D_8021E3B4)) {
                     /*
                      * For use without a chosen member, show the squad with no cell
@@ -565,33 +574,32 @@ u32 scenario_update_item_use_menu(s32 mode, s32 group, u16 *item, u8 *target)
                     D_8021E3BE = 1;
                     D_801F3618 = D_8021E3B4;
                     D_8021E360 = D_8021E3A0.field02;
-                    func_8020CDA0(6);
+                    func_0015DF10(6);
                 } else {
                     D_8021E3A0.field08 = 0xFF;
-                    func_8020CDA0(9);
+                    func_0015DF10(9);
                 }
             } else {
                 D_8021E3A0.field08 = 0xFF;
-                func_8020CDA0(9);
+                func_0015DF10(9);
             }
         } else if (*D_800C4BDC & D_801F0CA0->field02) {
             D_8021E194 = 0x40;
             D_80214F50 = 0;
             *item = 0;
             *target = 0;
-            func_8020CDA0(1);
+            func_0015DF10(1);
         } else {
-            func_8020DDD0(&D_8021E3A0);
+            stage_map_update_list_cursor((struct ShopCategoryRow *)&D_8021E3A0);
         }
-refresh_item:
         if (D_8021E3C3 != 0) selected = D_8021E3C0[D_8021E3A0.field00];
         else selected = D_801971F2[D_8021E3B4].items[D_8021E3A0.field00];
         /* Refresh the keyed details and parsed description on navigation input. */
         if (*D_800C4C4C & 0xC0F) {
-            func_800712C4(D_8021E388[1]->content);
-            func_80217488(D_8021E388[1], (u16)selected);
-            func_800712C4(D_8021E388[2]->content);
-            func_802174CC(D_8021E388[2], (u16)selected);
+            resource_free(D_8021E388[1]->content);
+            func_001AB798((u8 *)D_8021E388[1], (u16)selected);
+            resource_free(D_8021E388[2]->content);
+            scenario_load_item_description_rows(D_8021E388[2], (u16)selected);
         }
         break;
     /* Build the target view once the transition counter reaches four. */
@@ -615,9 +623,9 @@ refresh_item:
                 }
                 if (D_8021E3AA.field06 < 5) D_8021E3AA.field04 = D_8021E3AA.field06 + 1;
                 else D_8021E3AA.field04 = 5;
-                D_8021E388[3] = func_8017BFB0(0x400, 0, D_80218888, 24, 168, 178, 176, 24, 60, 178,
+                D_8021E388[3] = func_00051eb0(0x400, 0, scenario_draw_item_target_panel, 24, 168, 178, 176, 24, 60, 178,
                     (s16)(D_8021E3AA.field04 * 15 + 102));
-                func_80217488(D_8021E388[3], D_8021E3B4);
+                func_001AB798((u8 *)D_8021E388[3], D_8021E3B4);
                 /*
                  * Exchange the details and target panels in the linked list. Adjacent
                  * panels need separate handling.
@@ -684,8 +692,8 @@ refresh_item:
         } else if (D_8021E3BE >= 8) {
             if (D_8021E3BE >= 17) {
                 if (item_get_target_mode(*item) & 1) {
-                    D_8021E388[3] = func_8017BFB0(0x400, 0, D_80218888, 24, 168, 178, 176, 24, 152, 178, 176);
-                    func_80217488(D_8021E388[3], D_8021E3B4);
+                    D_8021E388[3] = func_00051eb0(0x400, 0, scenario_draw_item_target_panel, 24, 168, 178, 176, 24, 152, 178, 176);
+                    func_001AB798((u8 *)D_8021E388[3], D_8021E3B4);
                     D_8021E194 = 8;
                 } else D_8021E194 = 0x80;
             }
@@ -693,7 +701,8 @@ refresh_item:
             D_8021E388[0]->field38 = 173 - D_8021E3BE * 16;
             goto resize_item;
         }
-        goto advance_frame;
+        D_8021E3BE++;
+        break;
     /*
      * Select a map index from the compact list or a member ID from the squad slot. The
      * target cursor itself retains the row or slot index.
@@ -716,7 +725,7 @@ refresh_item:
                         D_8021E388[1]->field50 = 95;
                         D_8021E388[1]->field54 = 246;
                         D_8021E388[1]->field58 = 103;
-                        func_8017C384(D_8021E388[1]);
+                        func_00052284(D_8021E388[1]);
                         D_8021E3BF = 1;
                         D_80214F50 = 0;
                     }
@@ -725,16 +734,16 @@ refresh_item:
                      * two axes and the two functions of half field00. Normalize against
                      * the fixed reference and keep the unit's Y and Z.
                      */
-                    dz = D_8018F58C->eye_z - D_8018F58C->target_z;
-                    dx = D_8018F58C->field18 - D_8018F58C->field24;
+                    dz = ((ScenarioCamera *)D_8018F58C)->eye_z - ((ScenarioCamera *)D_8018F58C)->target_z;
+                    dx = ((ScenarioCamera *)D_8018F58C)->field18 - ((ScenarioCamera *)D_8018F58C)->field24;
                     unit = g_map_unit_ptrs[D_8021E198[D_8021E3AA.field00]];
                     distance = __builtin_sqrtf(dz * dz + dx * dx);
                     reference = __builtin_sqrtf(108.32835f);
                     origin_x = unit->pos[0];
-                    scaled_distance = distance * func_80092DB0((f32)((f64)(D_8018F58C->field00 / 2.0f) * D_8021E1F0));
-                    scaled_distance /= func_800907F0((f32)((f64)(D_8018F58C->field00 / 2.0f) * D_8021E1F8));
-                    reference *= func_80092DB0(0.61075f);
-                    reference /= func_800907F0(0.6125f);
+                    scaled_distance = distance * sinf((f32)((f64)(((ScenarioCamera *)D_8018F58C)->field00 / 2.0f) * D_8021E1F0));
+                    scaled_distance /= func_00020bf0((f32)((f64)(((ScenarioCamera *)D_8018F58C)->field00 / 2.0f) * D_8021E1F8));
+                    reference *= sinf(0.61075f);
+                    reference /= func_00020bf0(0.6125f);
                     scaled_distance /= reference;
                     /*
                      * D_8021E200 scales the X displacement by 4.8. State 0x2000 allows
@@ -744,9 +753,9 @@ refresh_item:
                     point.y = unit->pos[1];
                     point.z = unit->pos[2];
                     D_801F3658 = D_8021E198[D_8021E3AA.field00];
-                    func_801B8D44(point.x, point.y, point.z, D_8018F58C, 32);
+                    stage_map_begin_camera_action(point.x, point.y, point.z, D_8018F58C, 32);
                     D_8021E194 = 0x2000;
-                    func_8020CDA0(6);
+                    func_0015DF10(6);
                 } else if (D_801ED5B0 == D_801971F2[D_8021E3B4].positions[D_8021E3AA.field00]) {
                     /*
                      * A vacant cell leaves the slot cursor on its previous member.
@@ -756,17 +765,17 @@ refresh_item:
                     D_8021E194 = 0x80;
                     D_8021E3AA.field08 = D_8021E3AA.field00;
                     *target = selected;
-                    func_8020CDA0(6);
-                } else func_8020CDA0(9);
-            } else func_8020CDA0(9);
+                    func_0015DF10(6);
+                } else func_0015DF10(9);
+            } else func_0015DF10(9);
         } else if (*D_800C4BDC & D_801F0CA0->field02) {
             D_8021E194 = 0x10;
             D_8021E3A0.field08 = 0xFF;
             *item = 0;
             *target = 0;
-            func_8020CDA0(1);
+            func_0015DF10(1);
         } else if (D_8021E3C3 != 0) {
-            func_8020DDD0(&D_8021E3AA);
+            stage_map_update_list_cursor((struct ShopCategoryRow *)&D_8021E3AA);
         } else {
             u8 position = D_801ED5B0;
             u16 buttons = *D_800C4C4C;
@@ -783,7 +792,7 @@ refresh_item:
             } else if (buttons & 0x200) {
                 if ((u8)(position % 3) != 2) position = D_801ED5B0 + 1;
             }
-            if (position != D_801ED5B0) func_8020CDA0(2);
+            if (position != D_801ED5B0) func_0015DF10(2);
             for (i = 0; i <= D_8021E3AA.field06; i++) {
                 if (D_801971F2[D_8021E3B4].members[i] != 0 &&
                     position == D_801971F2[D_8021E3B4].positions[i]) D_8021E3AA.field00 = i;
@@ -809,8 +818,8 @@ refresh_item:
     case 0x10:
         if (D_8021E3C3 != 0) {
             if (D_8021E3BF != 0) {
-                D_8021E388[1] = func_8017BFB0(0, 0, D_80218400, 238, 95, 246, 103, 188, 24, 296, 174);
-                func_80217488(D_8021E388[1], D_8021E3C0[D_8021E3A0.field00]);
+                D_8021E388[1] = func_00051eb0(0, 0, scenario_draw_item_details_panel, 238, 95, 246, 103, 188, 24, 296, 174);
+                func_001AB798((u8 *)D_8021E388[1], D_8021E3C0[D_8021E3A0.field00]);
                 D_8021E3BF = 0;
                 D_801F3658 = -1;
                 D_80214F50 = 0;
@@ -819,7 +828,7 @@ refresh_item:
             D_801F3618 = -1;
             D_80214F50 = 0x12;
         }
-        func_8017C384(D_8021E388[3]);
+        func_00052284(D_8021E388[3]);
         D_8021E194 = 0x20;
         D_8021E3BE = 1;
         D_8021E388[3] = 0;
@@ -832,9 +841,12 @@ refresh_item:
                 if (D_8021E3A0.field02 != D_8021E360) D_8021E3A0.field02--;
                 if (D_8021E3A0.field06 + 8 >= D_8021E3BE) {
                     D_8021E388[0]->field38 = D_8021E3BE * 16 - 64;
-                    goto resize_item;
+                    func_001ADC8C((CombatDrawVertex *)D_8021E388[0], (s16)D_8021E388[0]->field2C,
+                        (s16)D_8021E388[0]->field30, (s16)D_8021E388[0]->field34,
+                        (s16)D_8021E388[0]->field38);
+                } else {
+                    D_8021E194 = 1;
                 }
-                D_8021E194 = 1;
             }
         } else {
             if (D_8021E3A0.field02 != D_8021E360) D_8021E3A0.field02--;
@@ -842,24 +854,25 @@ refresh_item:
             else {
                 D_8021E388[0]->field38 = D_8021E3BE * 16 + 64;
 resize_item:
-                func_8021997C(D_8021E388[0], (s16)D_8021E388[0]->field2C,
+                func_001ADC8C((CombatDrawVertex *)D_8021E388[0], (s16)D_8021E388[0]->field2C,
                     (s16)D_8021E388[0]->field30, (s16)D_8021E388[0]->field34,
                     (s16)D_8021E388[0]->field38);
             }
         }
-        goto advance_frame;
+        D_8021E3BE++;
+        break;
     /*
      * Close active panels once. A nonzero D_8021E3BF means panel 1 was already closed
      * for the camera view.
      */
     case 0x40:
-        func_8017C384(D_8021E388[0]);
-        if (D_8021E3BF == 0) func_8017C384(D_8021E388[1]);
-        func_8017C384(D_8021E388[2]);
-        if (D_8021E388[3] != 0) func_8017C384(D_8021E388[3]);
+        func_00052284(D_8021E388[0]);
+        if (D_8021E3BF == 0) func_00052284(D_8021E388[1]);
+        func_00052284(D_8021E388[2]);
+        if (D_8021E388[3] != 0) func_00052284(D_8021E388[3]);
         if (D_8021E388[4] != 0) {
-            func_8017C384(D_8021E388[4]);
-            func_8017C384(D_8021E388[5]);
+            func_00052284(D_8021E388[4]);
+            func_00052284(D_8021E388[5]);
         }
         if (D_8021E3BF != 0) D_801F3658 = -1;
         D_8021E194 = 0x4000;
@@ -875,9 +888,9 @@ resize_item:
         if (*item == 8) {
             unit = g_map_unit_ptrs[group];
             if (unit->flags & 0x40)
-                D_8021E36C = &g_player_character_records[D_801971F2[LOCATION_BYTE(func_801DA228(unit))].members[0]];
+                D_8021E36C = &g_player_character_records[D_801971F2[LOCATION_BYTE(func_0012E968(unit))].members[0]];
             else D_8021E36C = &g_player_character_records[D_801971F2[D_8021E3B4].members[0]];
-        } else D_8021E36C = func_8016F4E0((u8)selected);
+        } else D_8021E36C = item_get_name((u8)selected);
         D_8021E194 = 0x100;
         break;
     case 0x100:
@@ -893,7 +906,7 @@ resize_item:
                 unit = g_map_unit_ptrs[group];
                 if (unit->flags & 0x40) message = 125;
             } else message = 101;
-            result = func_801E027C(message, D_8021E36C, 0, 0, 0, 2, 100);
+            result = stage_map_update_choice_dialog(message, D_8021E36C, 0, 0, 0, 2, 100);
             if (result == 1) {
                 if (D_8019EE40 == 0) {
                     if (D_8021E3C3 == 0 && ((*item != 0) & (*item != 8))) {
@@ -948,13 +961,13 @@ resize_item:
                                              * An unblocked member at full HP still gets
                                              * a pair with zero gain.
                                              */
-                                            func_8021DC08(item_value, 0, 0, i, 0xFF);
+                                            scenario_init_item_effect_pair(item_value, 0, 0, i, 0xFF);
                                         } else {
                                             gain = (u16)cap < (u16)current + D_8021E364 ? (u16)cap - (u16)current : D_8021E364;
                                             if (maximum_gain < gain) maximum_gain = gain;
-                                            func_8021DC08(item_value, D_8021E3B4, gain, i, i);
+                                            scenario_init_item_effect_pair(item_value, D_8021E3B4, gain, i, i);
                                         }
-                                    } else func_8021DC08(item_value, 0, 0, i, 0xFF);
+                                    } else scenario_init_item_effect_pair(item_value, 0, 0, i, 0xFF);
                                 }
                                 D_8021E364 = maximum_gain;
                             } else {
@@ -979,10 +992,10 @@ resize_item:
                                  */
                                 gain = (u16)current + D_8021E364 > (u16)cap ? (u16)cap - (u16)current : D_8021E364;
                                 D_8021E364 = gain;
-                                func_8021DC08(item_value, D_8021E3B4, gain, 0, *(u8 *)0x8021E3AB);
+                                scenario_init_item_effect_pair(item_value, D_8021E3B4, gain, 0, D_8021E3AB[0]);
                             }
                         } else if (item_get_target_mode(item_value) & 1) {
-                            func_8021DC08(item_value, D_8021E3B4, D_8021E364, 0, *(u8 *)0x8021E3AB);
+                            scenario_init_item_effect_pair(item_value, D_8021E3B4, D_8021E364, 0, D_8021E3AB[0]);
                         } else {
                             /*
                              * Other group previews give the same value to each living
@@ -1001,11 +1014,11 @@ resize_item:
                                         blocked = POOL_FLAG(member) & 4;
                                     }
                                     if ((current == 0) | (blocked != 0)) {
-                                        func_8021DC08(item_value, 0, 0, i, 0xFF);
+                                        scenario_init_item_effect_pair(item_value, 0, 0, i, 0xFF);
                                     } else {
-                                        func_8021DC08(item_value, D_8021E3B4, D_8021E364, i, i);
+                                        scenario_init_item_effect_pair(item_value, D_8021E3B4, D_8021E364, i, i);
                                     }
-                                } else func_8021DC08(item_value, 0, 0, i, 0xFF);
+                                } else scenario_init_item_effect_pair(item_value, 0, 0, i, 0xFF);
                             }
                         }
                         D_801ED5B0 = -1;
@@ -1019,7 +1032,7 @@ resize_item:
                      * the equipped count.
                      */
                     if (D_8021E3C3 != 0 || *item == 8) {
-                        u8 inventory = func_8016B738(*item);
+                        u8 inventory = inventory_find_item_index(*item);
                         if (D_8021E3C3 == 0) {
                             D_801971F2[D_8021E3B4].items[D_8021E3A0.field00] = 0;
                             g_item_inventory[inventory].field02--;
@@ -1030,11 +1043,11 @@ resize_item:
                     D_8021E369 = 0;
                     D_8021E194 = 0x200;
                 }
-                func_8020CDA0(6);
+                func_0015DF10(6);
             } else if (result == 3) {
                 D_8021E369 = 0;
                 D_8021E194 = 0x200;
-                func_8020CDA0(1);
+                func_0015DF10(1);
             }
         }
         break;
@@ -1063,9 +1076,9 @@ resize_item:
         D_8021E194 = 0x800;
         break;
     case 0x800:
-        if (func_801E00F0(D_8021E368, 0, 0, 0, 1, 0x70) != 2) {
+        if (stage_map_update_message_dialog(D_8021E368, 0, 0, 0, 1, 0x70) != 2) {
             D_8021E194 = 0x1000;
-            func_8020CDA0(6);
+            func_0015DF10(6);
         }
         break;
     case 0x1000:
@@ -1074,7 +1087,7 @@ resize_item:
             D_8021E388[3] = 0;
             D_8021E3A0.field08 = 0xFF;
         } else {
-            func_80217458();
+            func_001AB768();
             D_8021E194 = 0;
         }
         break;
@@ -1082,20 +1095,19 @@ resize_item:
     case 0x2000:
         if (*D_800C4BDC & D_801F0CA0->field00) {
             D_8021E194 = 0x80;
-            func_8020CDA0(6);
+            func_0015DF10(6);
         } else if (*D_800C4BDC & D_801F0CA0->field02) {
             D_8021E194 = 8;
             D_8021E3AA.field08 = 0xFF;
-            func_8020CDA0(1);
+            func_0015DF10(1);
         }
         break;
     /* Wait for the panel close counter before releasing the two resource banks. */
     case 0x4000:
         if (D_8021E3BE >= 11) {
-            func_80217458();
+            func_001AB768();
             D_8021E194 = 0;
         }
-advance_frame:
         D_8021E3BE++;
         break;
     /*
@@ -1129,14 +1141,14 @@ advance_frame:
                  * This is the deferred charge. Leave a gap in the pack until
                  * func_001B0F78 compacts the squad row on menu exit.
                  */
-                inventory = func_8016B738(*item);
+                inventory = inventory_find_item_index(*item);
                 if (D_8021E3C3 == 0) {
                     D_801971F2[D_8021E3B4].items[D_8021E3A0.field00] = 0;
                     g_item_inventory[inventory].field02--;
                 }
                 g_item_inventory[inventory].field03--;
-                func_800712C4(D_8021E388[2]->content);
-                func_802174CC(D_8021E388[2], 0);
+                resource_free(D_8021E388[2]->content);
+                scenario_load_item_description_rows(D_8021E388[2], 0);
                 /*
                  * Group application tests for mode 2 exactly. Item 20 changes one squad
                  * byte instead of applying an effect per member.
@@ -1148,7 +1160,7 @@ advance_frame:
                          * remainder modulo 5 plus 1 and cap at 100. The battle win path
                          * has its own cap of 99.
                          */
-                        D_801971F2[D_8021E3B4].field_0A += func_8009C7CC() % 5 + 1;
+                        D_801971F2[D_8021E3B4].field_0A += rand() % 5 + 1;
                         if (D_801971F2[D_8021E3B4].field_0A >= 101)
                             D_801971F2[D_8021E3B4].field_0A = 100;
                     } else {
@@ -1194,7 +1206,7 @@ advance_frame:
                      */
                     if ((u32)(*item - 6) < 2 && *target == D_801971F2[D_8021E3B4].members[0]) {
                         unit = g_map_unit_ptrs[D_801F3658];
-                        func_801B2D2C(unit);
+                        func_0010746C(unit);
                         unit->words_7c[2] = -1;
                         unit->words_7c[1] = -1;
                         unit->bytes_90[2] = 0;
@@ -1209,7 +1221,7 @@ advance_frame:
                     }
                 }
                 if (D_8021E388[3] != 0) {
-                    func_8017C384(D_8021E388[3]);
+                    func_00052284(D_8021E388[3]);
                     D_8021E388[3] = 0;
                 }
             }
@@ -1219,11 +1231,11 @@ advance_frame:
              */
             if (D_80214F68 != 0 && D_80214ECB[0] == 0) {
                 D_80214ECB[0] = 1;
-                if (D_80214EC0 < 6) func_8020CDA0(19);
-                else if (D_80214EC0 >= 8) func_8020CDA0(21);
-                else func_8020CDA0(20);
+                if (D_80214EC0 < 6) func_0015DF10(19);
+                else if (D_80214EC0 >= 8) func_0015DF10(21);
+                else func_0015DF10(20);
             }
-            func_8021D97C();
+            scenario_advance_item_effects();
         }
         break;
     }
@@ -1236,21 +1248,21 @@ advance_frame:
 /* === Menu resources and descriptions === */
 
 /* Acquire the icon and digit resources used by the item list. */
-static void func_001AB72C(void) {
-    D_8021E3CC = D_8009DD38(0x1DF7BF8);
-    D_8021E3D0 = D_8009DD38(0x1DC2EE8);
+void func_001AB72C(void) {
+    D_8021E3CC = resource_load_decompressed(0x1DF7BF8);
+    D_8021E3D0 = resource_load_decompressed(0x1DC2EE8);
 }
 
 /* Release both menu resources when the list closes or opens empty. */
-static void func_001AB768(void) {
-    func_000016C4(D_8021E3CC);
-    func_000016C4(D_8021E3D0);
+void func_001AB768(void) {
+    resource_free(D_8021E3CC);
+    resource_free(D_8021E3D0);
 }
 
 /* Attach a new PanelContent to the panel at data and store its lookup key. */
-static void func_001AB798(u8 *data, s32 key) {
+void func_001AB798(u8 *data, s32 key) {
     Panel *panel = (Panel *)data;
-    PanelContent *content = func_00001330(sizeof(PanelContent));
+    PanelContent *content = resource_alloc(sizeof(PanelContent));
 
     panel->content = content;
     content->key = key;
@@ -1272,7 +1284,7 @@ void scenario_load_item_description_rows(Panel *window, s32 item)
     s32 item_half = item & 0xFFFF;
 
     window->content = resource_alloc(0x604);
-    memset_00023780(buffer, 0x500);
+    bzero(buffer, 0x500);
     if (item_half != 0) {
         panel_load_text_bank_entry(buffer, 3, item_half);
     } else {
@@ -1523,7 +1535,7 @@ void scenario_draw_item_list_panel(Panel *panel, s32 page)
     }
     if (D_8021E3C3) {
         PANEL_LIST();
-        stage_map_load_icon_texture(D_80211558, D_8021E3D0, 80, 17, 2);
+        stage_map_load_icon_texture((void *)D_80211558, D_8021E3D0, 80, 17, 2);
         for (i = 0; i < visible; i++) {
             row = i + D_8021E3A0.field02;
             x = panel->field2C;
@@ -1585,7 +1597,7 @@ void scenario_draw_item_list_panel(Panel *panel, s32 page)
     stage_map_set_scissor(panel->field2C, panel->field30 - 8, panel->field34 + 8, panel->field38);
     PANEL_LIST();
     PAIR(0xE3001201, 0);
-    stage_map_load_icon_texture(D_80212318, D_80211DD0, 48, 56, 2);
+    stage_map_load_icon_texture((void *)D_80212318, (void *)D_80211DD0, 48, 56, 2);
     stage_map_draw_icon(x + 32, y - 3, 42);
     if (D_8021E3C3) stage_map_draw_icon(x + 128, y - 3, 88);
     if ((D_8021E194 & 1) && D_8021E3A0.field04 <= D_8021E3A0.field06) {
@@ -1620,13 +1632,13 @@ void scenario_draw_item_details_panel(Panel *panel, s32 slot)
     if (!(D_80214F50 & 0xF0)) func_000523b4(SLOT_ALPHA(panel, slot));
     item = (u16)content->key;
     if (item) {
-        func_0004ef34(D_80213108[item_get_category(item)], x + 4, y + 4);
-        func_0004ef34(D_8021311C[item_get_category(item)], x + 32, y + 17);
-        func_0004ef34(D_80213130[item_get_target_mode(item)], x + 32, y + 47);
+        func_0004ef34((void *)D_80213108[item_get_category(item)], x + 4, y + 4);
+        func_0004ef34((void *)D_8021311C[item_get_category(item)], x + 32, y + 17);
+        func_0004ef34((void *)D_80213130[item_get_target_mode(item)], x + 32, y + 47);
     } else {
         s32 center = func_0005148c(D_8021DF68) / 2 - 52;
         func_0004ef34(D_8021DF68, x - center, y + 4);
-        func_0004ef34(D_80213130[0], x + 32, y + 17);
+        func_0004ef34((void *)D_80213130[0], x + 32, y + 17);
     }
     func_0004ef34(D_8021DF78, x + 4, y + 34);
 
@@ -1690,9 +1702,8 @@ void scenario_draw_item_details_panel(Panel *panel, s32 slot)
 #undef SLOT_ALPHA
 
 /* Draw the visible text rows from the scroll index using the given panel slot alpha. */
-void scenario_draw_item_description_rows(u8 *data, s32 slot) {
-    Panel *panel = (Panel *)data;
-    s16 *alpha = (s16 *)(slot * 2 + (s32)data);
+void scenario_draw_item_description_rows(Panel *panel, s32 slot) {
+    s16 *alpha = (s16 *)(slot * 2 + (s32)panel);
     s32 i;
     if (alpha[0xC] != 0) {
         s32 x = panel->field2C;
@@ -1702,13 +1713,13 @@ void scenario_draw_item_description_rows(u8 *data, s32 slot) {
         g->first = 0xE7000000;
         g->second = 0;
         g_display_list_cursor = g + 1;
-        D_8017C4B4(alpha[0xC]);
+        func_000523b4(alpha[0xC]);
         for (i = 0; i < content->field5F4; i++) {
             s32 j = content->field5F1 + i;
             if (j < content->field5F5) {
                 s32 dy = i * content->field5F6;
                 dy += 5;
-                D_80179034((s8 *)panel->content->rows[j], x + 6, y + dy);
+                func_0004ef34((s8 *)panel->content->rows[j], x + 6, y + dy);
             }
         }
     }
@@ -1735,8 +1746,8 @@ void scenario_draw_item_target_panel(Panel *panel, s32 page)
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     func_000523b4(PANEL_ALPHA(panel, page));
     if (D_8021E3C3) {
-        func_0004ef34(D_801ED41C, x + 8, y + 6);
-        func_0004ef34(D_801ED420, x + 8, y + 21);
+        func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ITEM_TARGET_0], x + 8, y + 6);
+        func_0004ef34((void *)D_801ED290[STAGE_MESSAGE_ITEM_TARGET_1], x + 8, y + 21);
         visible = D_8021E3B0 + 1 >= 6 ? 5 : D_8021E3B0 + 1;
         {
             Panel *active_panel;
@@ -1796,9 +1807,7 @@ void scenario_draw_item_target_panel(Panel *panel, s32 page)
         member = D_801971F2[D_801F3658].members[slot];
         position = D_801971F2[D_8021E3B4].positions[slot];
         /* Use the placeholder for a cell mismatch or a soldier ID. */
-        if (D_8021E3B8 != position) goto empty_member;
-        member = (u8)member;
-        if ((u8)member < 100U) {
+        if (D_8021E3B8 == position && (member = (u8)member) < 100U) {
             func_0004ef34(&g_player_character_records[member], x + 22, y + 4);
             if (D_8021E3AA.field00 == 0) {
                 s32 left, top, bottom;
@@ -1823,7 +1832,6 @@ void scenario_draw_item_target_panel(Panel *panel, s32 page)
                 COMBAT_DRAW_PAIR(0xE7000000, 0);
             }
         } else {
-        empty_member:
             func_0004ef34(D_8021E248, x + 22, y + 7);
         }
     }
@@ -1852,7 +1860,7 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
     switch (item) {
     case 1: case 2:
         eligible = 1;
-        func_802027DC();
+        stage_map_load_digit_sheet();
         if ((u8)member < 100) {
             maximum = g_player_character_records[(u8)member].record.max_hp;
             current = g_player_character_records[(u8)member].record.hp;
@@ -1871,9 +1879,9 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
              * the remaining groups. This display checks zero HP below and omits the
              * soldier status check used on confirm.
              */
-            current = *(u16 *)(0x80190EBCU + (u8)member * 2);
+            current = g_player_soldier_hp_table[(u8)member];
             segments = func_00040FF4(0, member);
-            total = *(u16 *)0x80190F82;
+            total = D_80190F82.entries[0];
             third = total / 3;
             cap = third * segments;
             if (segments == 3)
@@ -1883,11 +1891,11 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
         invalid = eligible ^ 1;
         invalid |= ((u16)current == 0);
         if (invalid) {
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
         } else {
-            func_802028A4(x + 6, y + 0x50, (u16)current, maximum);
-            func_802012D8(D_80210258);
-            func_80200DD0(x + 0x30, y + 0x5A, 0x3E);
+            stage_map_draw_hp_pair(x + 6, y + 0x50, (u16)current, maximum);
+            stage_map_load_palette_16((u32)D_80210258);
+            stage_map_draw_icon(x + 0x30, y + 0x5A, 0x3E);
             /*
              * Mirror the 100 and 300 HP amounts in func_00041098. Only a higher result
              * changes the number palette.
@@ -1904,38 +1912,38 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
                     next = current + 300;
             }
             heal_y = y + 0x64;
-            func_80200DD0(x + 0x20, heal_y, 2);
+            stage_map_draw_icon(x + 0x20, heal_y, 2);
             displayed_next = next;
             if ((u16)current < displayed_next)
-                func_802012D8(D_80210298);
-            func_802001A8(x + 0x34, heal_y, displayed_next, -3);
-            func_80200DD0(x + 0x4A, heal_y, 7);
-            func_802012D8(D_80210258);
-            func_802001A8(x + 0x52, heal_y, maximum, -3);
-            func_80179034(D_8021DF94, x + 0x1C, y + 0x3C);
+                stage_map_load_palette_16((u32)D_80210298);
+            stage_map_draw_signed_digits(x + 0x34, heal_y, displayed_next, -3);
+            stage_map_draw_icon(x + 0x4A, heal_y, 7);
+            stage_map_load_palette_16((u32)D_80210258);
+            stage_map_draw_signed_digits(x + 0x52, heal_y, maximum, -3);
+            func_0004ef34(D_8021DF94, x + 0x1C, y + 0x3C);
         }
         break;
     /* The two status prompts use the same cached checks as confirmation. */
     case 6:
         if (scenario_is_item_target_eligible(item, member, 0))
-            func_80179034(D_8021DFA0, x + 0x1C, y + 0x46);
+            func_0004ef34(D_8021DFA0, x + 0x1C, y + 0x46);
         else
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
         break;
     case 7:
         if (scenario_is_item_target_eligible(item, member, 0))
-            func_80179034(D_8021DFBC, x + 0x1C, y + 0x46);
+            func_0004ef34(D_8021DFBC, x + 0x1C, y + 0x46);
         else
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
         break;
     case 9: case 10: case 11: case 12:
     case 13: case 14: case 15: case 16:
         if (member >= 100) {
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
             break;
         }
         COMMAND(0xDE000000, D_80213648);
-        func_80200F70(D_80210258, D_80210DA8, 0x20, 0x30, 0);
+        stage_map_load_icon_texture(D_80210258, (void *)D_80210DA8, 0x20, 0x30, 0);
         i = 0;
 
         do {
@@ -1981,21 +1989,21 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
 
             i++;
         } while (i < 6);
-        func_802027DC();
-        func_80200DD0(x + 6, y + 0x42, 1);
+        stage_map_load_digit_sheet();
+        stage_map_draw_icon(x + 6, y + 0x42, 1);
         {
             s32 number_x = g_player_character_records[member].record.level < 10 ? x + 0x30 : x + 0x2D;
             u32 shown_level;
             masked_member = member & 0xFF;
             shown_level = g_player_character_records[masked_member].record.level;
 
-            func_802001A8(number_x, y + 0x42, shown_level, 0);
+            stage_map_draw_signed_digits(number_x, y + 0x42, shown_level, 0);
 
         }
         {
             u16 shown_current = g_player_character_records[masked_member].record.hp;
             u16 shown_maximum = g_player_character_records[masked_member].record.max_hp;
-            func_802028A4(x + 6, y + 0x4C, shown_current, shown_maximum);
+            stage_map_draw_hp_pair(x + 6, y + 0x4C, shown_current, shown_maximum);
         }
         i = 0;
         stat_member = masked_member;
@@ -2007,10 +2015,10 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
              * block use.
              */
             current = stage_map_get_stored_character_stat(0, stat_member, i);
-            current += func_80201A44(0, stat_member, i);
+            current += (u16)stage_map_sum_equipment_stat_bonus(0, stat_member, (u8)i);
             if (current >= 1000)
                 current = 999;
-            func_802001A8(x + 0x26, y + row_y, current, -3);
+            stage_map_draw_signed_digits(x + 0x26, y + row_y, current, -3);
             i++;
             row_y += 10;
         } while (i < 6);
@@ -2024,8 +2032,8 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
             second_arrow_y = 0x42;
             arrow_y = 0x41;
             do {
-                func_80200DD0(x + 0x52, y + arrow_y, 0x3C);
-                func_80200DD0(x + 0x5B, y + second_arrow_y, 0x3A);
+                stage_map_draw_icon(x + 0x52, y + arrow_y, 0x3C);
+                stage_map_draw_icon(x + 0x5B, y + second_arrow_y, 0x3A);
                 second_arrow_y += 10;
                 i++;
                 arrow_y += 10;
@@ -2033,19 +2041,19 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
         } else {
             s32 offset = (item - 9) * 10;
             s32 first_y = offset + 0x41;
-            func_80200DD0(x + 0x52, y + first_y, 0x3C);
+            stage_map_draw_icon(x + 0x52, y + first_y, 0x3C);
             offset += 0x42;
-            func_80200DD0(x + 0x5B, y + offset, 0x3A);
+            stage_map_draw_icon(x + 0x5B, y + offset, 0x3A);
         }
         switch (item) {
-        case 9: func_80179034(D_8021DFCC, x + 10, y + 0x2E); break;
-        case 10: func_80179034(D_8021DFD8, x + 10, y + 0x2E); break;
-        case 11: func_80179034(D_8021DFE8, x + 20, y + 0x2E); break;
-        case 12: func_80179034(D_8021DFF0, x + 20, y + 0x2E); break;
-        case 13: func_80179034(D_8021DFF8, x + 20, y + 0x2E); break;
-        case 14: func_80179034(D_8021E000, x + 20, y + 0x2E); break;
-        case 15: func_80179034(D_8021E008, x + 20, y + 0x2E); break;
-        case 16: func_80179034(D_8021E010, x + 20, y + 0x2E); break;
+        case 9: func_0004ef34(D_8021DFCC, x + 10, y + 0x2E); break;
+        case 10: func_0004ef34(D_8021DFD8, x + 10, y + 0x2E); break;
+        case 11: func_0004ef34(D_8021DFE8, x + 20, y + 0x2E); break;
+        case 12: func_0004ef34(D_8021DFF0, x + 20, y + 0x2E); break;
+        case 13: func_0004ef34(D_8021DFF8, x + 20, y + 0x2E); break;
+        case 14: func_0004ef34(D_8021E000, x + 20, y + 0x2E); break;
+        case 15: func_0004ef34(D_8021E008, x + 20, y + 0x2E); break;
+        case 16: func_0004ef34(D_8021E010, x + 20, y + 0x2E); break;
         }
         break;
     /*
@@ -2054,31 +2062,27 @@ static void func_001AD0E4(u16 item, s32 x, s32 y)
      */
     case 17:
         if (member >= 100)
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
         else
-            func_80179034(D_8021E018, x + 10, y + 0x46);
+            func_0004ef34(D_8021E018, x + 10, y + 0x46);
         break;
     case 18:
         if (member >= 100)
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
         else
-            func_80179034(D_8021E024, x + 10, y + 0x46);
+            func_0004ef34(D_8021E024, x + 10, y + 0x46);
         break;
     case 19:
         if (member >= 100)
-            func_80179034(D_8021DF80, x + 0x10, y + 0x46);
+            func_0004ef34(D_8021DF80, x + 0x10, y + 0x46);
         else
-            func_80179034(D_8021E030, x + 0x22, y + 0x46);
+            func_0004ef34(D_8021E030, x + 0x22, y + 0x46);
         break;
     }
 }
 
 #undef CLIP4
 #undef COMMAND
-
-/* These aliases address 0x38-byte persistent characters by member index. */
-/* Absolute table access preserves this item check's address materialization. */
-#define ITEM_CHARACTER(id) (((CharacterRecord56 *)0x80193BC0U)[id].record)
 
 /*
  * Return whether item passes its local test. Use member for a single target and group
@@ -2098,10 +2102,11 @@ u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)
     case 1:
     case 2:
         if (member < 100) {
-            u16 current = ITEM_CHARACTER(member).hp;
+            u16 current = g_player_character_records[member].record.hp;
             eligible = 0;
-            if (current != 0 && !(ITEM_CHARACTER(member).status_flags & CHARACTER_STATUS_PETRIFIED))
-                eligible = current < ITEM_CHARACTER(member).max_hp;
+            if (current != 0 &&
+                !(g_player_character_records[member].record.status_flags & CHARACTER_STATUS_PETRIFIED))
+                eligible = current < g_player_character_records[member].record.max_hp;
         } else {
             /*
              * For M total HP, func_00040FF4 counts how many subtractions of floor(M /
@@ -2119,7 +2124,7 @@ u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)
             /* Entry 0 is the maximum. Soldier ID 100 starts at entry 1. */
             current = D_80190F82.entries[member - 99];
             eligible = 0;
-            if (current != 0 && !(*(u8 *)(0x80191010U + member) & 4))
+            if (current != 0 && !(D_80191010[member] & 4))
                 eligible = current < maximum;
         }
         break;
@@ -2145,10 +2150,10 @@ u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)
      * HP and clear that bit.
      */
     case 6:
-        eligible = (*(u8 *)0x8021E3C8 >> 2) & 1;
+        eligible = (D_8021E3C8 >> 2) & 1;
         break;
     case 7:
-        eligible = *(s32 *)0x8021E3C4 == 0;
+        eligible = D_8021E3C4 == 0;
         break;
     /*
      * IDs 9 through 19 exclude soldiers. There is no general HP or petrification check
@@ -2164,9 +2169,9 @@ u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)
              * stop at 999.
              */
             if (item == 9)
-                eligible = ITEM_CHARACTER(member).level < 99;
+                eligible = g_player_character_records[member].record.level < 99;
             else if (item == 10)
-                eligible = ITEM_CHARACTER(member).max_hp < 999;
+                eligible = g_player_character_records[member].record.max_hp < 999;
             else if (stage_map_get_stored_character_stat(0, member, item - 11) >= 999)
                 return 0;
         } else {
@@ -2180,12 +2185,12 @@ u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)
     case 17:
         eligible = 0;
         if (member < 100)
-            eligible = ITEM_CHARACTER(member).alignment < 100;
+            eligible = g_player_character_records[member].record.alignment < 100;
         break;
     case 18:
         eligible = 0;
         if (member < 100)
-            eligible = ITEM_CHARACTER(member).alignment != 0;
+            eligible = g_player_character_records[member].record.alignment != 0;
         break;
     case 19:
         eligible = member < 100;
@@ -2193,8 +2198,6 @@ u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)
     }
     return eligible;
 }
-
-#undef ITEM_CHARACTER
 
 /* Draw tile item minus 1 at (x, y) after the 0x200 byte palette, stride 0x100. */
 static void func_001ADB8C(void *x, s32 y, s32 item) {
@@ -2207,11 +2210,11 @@ static void func_001ADB8C(void *x, s32 y, s32 item) {
     COMBAT_DRAW_PAIR(0xE7000000, 0);
     COMBAT_DRAW_PAIR(0xF5480400, 0);
     COMBAT_DRAW_PAIR(0xF2000000, 0x0003C03C);
-    D_80200DD0(x, y, 0x1B);
+    stage_map_draw_icon((s32)x, y, 0x1B);
 }
 
 /* Set vertices 9 to 12 relative to (160, 120) with texture extents scaled by 64. */
-static void func_001ADC8C(CombatDrawVertex *v, s16 x0, s16 y0, s16 x1, s16 y1) {
+void func_001ADC8C(CombatDrawVertex *v, s16 x0, s16 y0, s16 x1, s16 y1) {
     s32 cx = 160;
     s32 cy = 120;
     s16 sw = (x1 - x0 > 0 ? x1 - x0 : x0 - x1) - 1;
@@ -2252,18 +2255,18 @@ static void func_001ADD4C(u8 group_index)
      * the squad at group_index.
      */
     if (*first_resource == 0) {
-        *first_resource = func_0000978C(0x0218E9B4u, 0x14, -3, 0);
-        D_801EB294 = func_0000978C(0x0218E9B4u, 0x14, -3, 1);
-        D_801EB298 = func_0000978C(0x0218E9B4u, 0x14, -3, 2);
-        D_801EB29C = func_0000978C(0x0218E9B4u, 0x14, -3, 3);
-        D_801EB2A0 = func_0000978C(0x0218E9B4u, 0x14, -3, 4);
-        D_801EB2A4 = func_0000978C(0x0218E9B4u, 0x14, -3, 5);
-        D_801EB2A8 = func_0000978C(0x0218E9B4u, 0x14, -3, 6);
+        *first_resource = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 0);
+        D_801EB290[1] = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 1);
+        D_801EB290[2] = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 2);
+        D_801EB290[3] = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 3);
+        D_801EB290[4] = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 4);
+        D_801EB290[5] = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 5);
+        D_801EB290[6] = boot_command_stream_dispatch(0x0218E9B4u, 0x14, -3, 6);
     }
 
     /*
      * Repeat the menu's roster check. A zero primary class marks a free row. Even with
-     * space available, 94 occupied rows among 1 through 99 disable the roll.
+     * room available, 94 occupied rows among 1 through 99 disable the roll.
      */
     first_free = 0;
     occupied = 0;
@@ -2345,13 +2348,13 @@ static void func_001ADD4C(u8 group_index)
          * Test the remainder against 75, then draw again only on success. Store the
          * chosen slot in D_8021E385 and resolve its member ID at transfer time.
          */
-        if ((s32)func_00022E60() % 100 < 75) {
+        if ((s32)func_00022e60() % 100 < 75) {
             D_8021E383 = 1;
         } else {
             D_8021E383 = 0;
         }
         if (D_8021E383 != 0) {
-            D_8021E385 = candidate_slots[(s32)func_00022E60() % candidate_count];
+            D_8021E385 = candidate_slots[(s32)func_00022e60() % candidate_count];
         }
     }
 }
@@ -2360,14 +2363,14 @@ static void func_001ADD4C(u8 group_index)
 void scenario_release_recruitment_images(void) {
     void **p = D_801EB290;
     if (*p != 0) {
-        D_80079618(0x218E9B4, 0x14, -0x11);
+        boot_command_stream_resource_node_dispatch(0x218E9B4, 0x14, -0x11);
         *p = 0;
-        D_801EB294 = 0;
-        D_801EB298 = 0;
-        D_801EB29C = 0;
-        D_801EB2A0 = 0;
-        D_801EB2A4 = 0;
-        D_801EB2A8 = 0;
+        D_801EB290[1] = 0;
+        D_801EB290[2] = 0;
+        D_801EB290[3] = 0;
+        D_801EB290[4] = 0;
+        D_801EB290[5] = 0;
+        D_801EB290[6] = 0;
     }
 }
 
@@ -2382,15 +2385,15 @@ void scenario_draw_recruitment_result_panel(struct Panel *panel, s32 slot) {
         g->first = 0xE7000000;
         g->second = 0;
         g_display_list_cursor = g + 1;
-        D_8017C4B4(alpha[0xC]);
+        func_000523b4(alpha[0xC]);
         bzero(buf, 0x20);
         if (D_8021E383 != 0) {
             u8 *m = g_squad_records[D_8021E384].members;
-            func_000238B0(buf, (const char *)D_801ED430, &D_80195560_copy[m[D_8021E385]]);
-            D_80179034(buf, x + 4, y + 2);
-            D_80179034(D_801ED434, x + 4, y + 0x12);
+            sprintf(buf, D_801ED290[STAGE_MESSAGE_PERSUADED_0], g_scenario_character_records[m[D_8021E385]].name);
+            func_0004ef34(buf, x + 4, y + 2);
+            func_0004ef34((signed char *)D_801ED290[STAGE_MESSAGE_PERSUADED_1], x + 4, y + 0x12);
         } else {
-            D_80179034(D_801ED438, x + 5, y + 2);
+            func_0004ef34((signed char *)D_801ED290[STAGE_MESSAGE_PERSUASION_FAILED], x + 5, y + 2);
         }
     }
 }
@@ -2603,14 +2606,14 @@ void scenario_update_and_draw_recruitment(void)
             if (D_8021E383 != 0) {
                 u32 member_id = D_801971F2[D_8021E384].members[D_8021E385];
                 s32 name_width = func_0005148c(&g_scenario_character_records[member_id]);
-                u16 template_width = D_801794C8(D_801ED434);
-                width = name_width + (template_width - D_801794C8(D_8021E31C));
-                if (width < D_801794C8(D_801ED430)) {
-                    width = D_801794C8(D_801ED430);
+                u16 template_width = func_0004f3c8((signed char *)D_801ED290[STAGE_MESSAGE_PERSUADED_1]);
+                width = name_width + (template_width - func_0004f3c8((s8 *)D_8021E31C));
+                if (width < func_0004f3c8((s8 *)D_801ED290[STAGE_MESSAGE_PERSUADED_0])) {
+                    width = func_0004f3c8((s8 *)D_801ED290[STAGE_MESSAGE_PERSUADED_0]);
                 }
                 offset = 8;
             } else {
-                width = D_801794C8(D_801ED438);
+                width = func_0004f3c8((signed char *)D_801ED290[STAGE_MESSAGE_PERSUASION_FAILED]);
                 offset = 0;
             }
             D_801EB280 = func_00051eb0(0, 0, scenario_draw_recruitment_result_panel, 158,
@@ -2690,7 +2693,7 @@ void scenario_update_and_draw_recruitment(void)
                 inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_1);
                 inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_2);
                 inventory_add_and_equip_equipment(g_scenario_character_records[member_id].equipment_slot_3);
-                destination_status = func_8016C048();
+                destination_status = character_find_unused_roster_number();
                 record = &g_scenario_character_records[member_id];
                 destination = &g_player_character_records[D_8021E386];
                 /*
@@ -2699,7 +2702,7 @@ void scenario_update_and_draw_recruitment(void)
                  * status and experience and initialize the player suffix. No player
                  * squad is assigned here.
                  */
-                func_00023460(record, &destination->record, sizeof(CharacterRecord));
+                bcopy(record, &destination->record, sizeof(CharacterRecord));
                 destination->record.status_flags = 0;
                 destination->experience = 0;
                 destination->field_36 = 0;
@@ -2825,22 +2828,22 @@ void scenario_draw_item_result_text(struct Panel *panel, s32 slot) {
         g->first = 0xE7000000;
         g->second = 0;
         g_display_list_cursor = g + 1;
-        D_8017C4B4(alpha[0xC]);
+        func_000523b4(alpha[0xC]);
         bzero(buf, 0x20);
         id = D_801F0B50;
         if (id != 0) {
             signed char *name;
             if (id & 0x8000) {
-                name = D_8016F5B0(id & 0x7FFF);
+                name = equipment_get_name(id & 0x7FFF);
             } else {
-                name = D_8016F4E0(id);
+                name = item_get_name(id);
             }
-            func_000238B0(buf, D_801ED428, name);
+            sprintf(buf, (char *)D_801ED290[STAGE_MESSAGE_FOUND_ITEM], name);
             s = buf;
         } else {
-            s = D_801ED42C;
+            s = (signed char *)D_801ED290[STAGE_MESSAGE_NO_ITEMS];
         }
-        D_80179034(s, x + 5, y + 2);
+        func_0004ef34(s, x + 5, y + 2);
     }
 }
 
@@ -2850,12 +2853,12 @@ void scenario_draw_item_result_text(struct Panel *panel, s32 slot) {
  */
 void scenario_open_item_result_panel(s32 k) {
     if ((u16)k != 0) {
-        D_801DE440(k);
+        stage_map_open_item_panel((u16)k);
     } else {
-        s32 w = (u16)D_801794C8(D_801ED42C);
-        D_801EB284 = D_8017BFB0(4, 0, scenario_draw_item_result_text, 0x9E, 0x7E, 0xA2, 0x82, (s16)(0x9C - (w >> 1)), 0x76,
+        s32 w = (u16)func_0004f3c8((signed char *)D_801ED290[STAGE_MESSAGE_NO_ITEMS]);
+        D_801EB284 = func_00051eb0(4, 0, scenario_draw_item_result_text, 0x9E, 0x7E, 0xA2, 0x82, (s16)(0x9C - (w >> 1)), 0x76,
                                    (s16)((w >> 1) + 0xA4), 0x8A);
-        D_8020CDA0(0x2D3);
+        func_0015DF10(0x2D3);
         D_801F0B50 = k;
     }
 }
@@ -2877,7 +2880,7 @@ s32 scenario_select_and_mark_map_pickup(void)
     s32 count, marked, slot, ordinal;
     s32 bit, entry;
 
-    memset_00023780(candidates, sizeof(candidates));
+    bzero(candidates, sizeof(candidates));
     marked = 0;
     count = 0;
     /*
@@ -2979,7 +2982,7 @@ void scenario_grant_map_pickup_and_start_camera(s8 slot)
         } else {
             /*
              * Ordinary items have 40 rows. Both inventories add one copy up to 99 and
-             * assume space for a new ID.
+             * assume room for a new ID.
              */
             i = (u16)inventory_find_item_index(D_801F0B50);
             if (i == 0x1FF) {
@@ -2998,20 +3001,20 @@ void scenario_grant_map_pickup_and_start_camera(s8 slot)
     func_00132CBC();
     D_801F0BC0 = slot;
     D_801EB2AC[0] = LOAD_FRAME(0);
-    D_801EB2B0 = LOAD_FRAME(1);
-    D_801EB2B4 = LOAD_FRAME(2);
-    D_801EB2B8 = LOAD_FRAME(3);
-    D_801EB2BC = LOAD_FRAME(4);
-    D_801EB2C0[0] = LOAD_FRAME(5);
+    D_801EB2AC[1] = LOAD_FRAME(1);
+    D_801EB2AC[2] = LOAD_FRAME(2);
+    D_801EB2AC[3] = LOAD_FRAME(3);
+    D_801EB2AC[4] = LOAD_FRAME(4);
+    D_801EB2AC[5] = LOAD_FRAME(5);
     D_801F0DE8[0] = -1;
     /*
      * Save the target relative to the eye. The old target becomes point zero and the
      * first sample uses counter 1.
      */
-    D_801F4014[0] = D_8018F58C->target_x - D_8018F58C->eye_x;
-    D_801F4018[0] = D_8018F58C->target_z - D_8018F58C->eye_z;
-    D_801F3628[0] = D_8018F58C->target_x;
-    D_801F3688[0] = D_8018F58C->target_z;
+    D_801F4014[0] = ((ScenarioCamera *)D_8018F58C)->target_x - ((ScenarioCamera *)D_8018F58C)->eye_x;
+    D_801F4018[0] = ((ScenarioCamera *)D_8018F58C)->target_z - ((ScenarioCamera *)D_8018F58C)->eye_z;
+    D_801F3628[0] = ((ScenarioCamera *)D_8018F58C)->target_x;
+    D_801F3688[0] = ((ScenarioCamera *)D_8018F58C)->target_z;
     D_801F4020 = 1;
     D_801F0BD1 = 0;
     /*
@@ -3089,18 +3092,19 @@ void scenario_update_and_draw_map_pickup(void)
      * Each three byte entry holds duration, alpha and texture selector. The 32 pixel
      * square moves down as alpha falls.
      */
-    s32 y = (255 - D_8021E03D[D_8021E1E2][0]) / 12 + 92;
+    s32 y = (255 - D_8021E03C[D_8021E1E2].alpha) / 12 + 92;
     PAIR(0xE7000000, 0);
     PAIR(0xE200001C, 0x005041C8);
     PAIR(0xFCFF9BFF, 0xFF34FE7F);
     PAIR(0xE3001201, 0x2000);
     PAIR(0xE3001001, 0);
-    PAIR(0xFB000000, D_8021E03D[D_8021E1E2][0]);
+    PAIR(0xFB000000, D_8021E03C[D_8021E1E2].alpha);
     /*
      * Selectors from 10 up reuse the image ten places earlier with a different texture
      * origin.
      */
-    PAIR(0xFD180000, (u32)D_801EB2AC[D_8021E03E[D_8021E1E2][0] >= 10 ? D_8021E03E[D_8021E1E2][0] - 10 : D_8021E03E[D_8021E1E2][0]]);
+    PAIR(0xFD180000, (u32)D_801EB2AC[D_8021E03C[D_8021E1E2].texture >= 10
+        ? D_8021E03C[D_8021E1E2].texture - 10 : D_8021E03C[D_8021E1E2].texture]);
     PAIR(0xF5180000, 0x07094150);
     PAIR(0xE6000000, 0);
     PAIR(0xF3000000, 0x073FF080);
@@ -3109,7 +3113,7 @@ void scenario_update_and_draw_map_pickup(void)
     PAIR(0xF2000000, 0x7C07C);
     PAIR(0xE7000000, 0);
     PAIR(0xE4000000 | (Y_COORD(center + 16) << 12) | Y_COORD(y + 32), (Y_COORD(center - 16) << 12) | Y_COORD(y));
-    PAIR(0xE1000000, (D_8021E03E[D_8021E1E2][0] >= 10) << 26);
+    PAIR(0xE1000000, (D_8021E03C[D_8021E1E2].texture >= 10) << 26);
     PAIR(0xF1000000, 0x04000400);
     PAIR(0xE7000000, 0);
     PAIR(0xE7000000, 0);
@@ -3118,7 +3122,7 @@ void scenario_update_and_draw_map_pickup(void)
      * Compare the incremented counter with half the duration. While the spline runs,
      * loop entries 27 through 35.
      */
-    if (++D_8021E1E3 >= (u32)(D_8021E03C[D_8021E1E2][0] >> 1)) {
+    if (++D_8021E1E3 >= (u32)(D_8021E03C[D_8021E1E2].duration >> 1)) {
         D_8021E1E3 = 0;
         if (++D_8021E1E2 >= 36U && D_801F4020) D_8021E1E2 = 27;
     }
@@ -3126,14 +3130,14 @@ void scenario_update_and_draw_map_pickup(void)
      * Read the updated frame's alpha. The inventory grant has already happened by the
      * time this panel opens.
      */
-    if (!D_8021E03D[D_8021E1E2][0]) {
+    if (!D_8021E03C[D_8021E1E2].alpha) {
         if (D_801EB284 == 0) {
             u16 item;
             func_001466E4(0);
             item = D_801F0B50;
-            if (item) stage_map_open_item_panel(item);
+            if (item) stage_map_open_item_panel((u16)item);
             else {
-                s32 width = func_0004f3c8(D_801ED42C);
+                s32 width = func_0004f3c8((signed char *)D_801ED290[STAGE_MESSAGE_NO_ITEMS]);
                 s32 half_width = width >> 1;
                 D_801EB284 = func_00051eb0(4, 0, scenario_draw_item_result_text, 158, 126, 162, 130, 156 - half_width, 118, 164 + half_width, 138);
                 func_0015DF10(0x2D3);
@@ -3141,11 +3145,11 @@ void scenario_update_and_draw_map_pickup(void)
             }
         }
         D_8021E1E5 += 32;
-        if (D_8021E1E5 >= (u32)(D_8021E108[D_8021E1E4][0] >> 1)) {
+        if (D_8021E1E5 >= (u32)(s_pickup_steps[D_8021E1E4].duration >> 1)) {
             D_8021E1E4++;
             D_8021E1E5 = 0;
         }
-        if (D_8021E108[D_8021E1E4][0] == 255) {
+        if (s_pickup_steps[D_8021E1E4].duration == 255) {
             D_8021E1E4 = 6;
             D_8021E1E5 = 0;
             if (D_8021E1E6 >= 64) D_8021E1E6 -= 64; else D_8021E1E6 = 0;
@@ -3155,7 +3159,7 @@ void scenario_update_and_draw_map_pickup(void)
         }
     }
     /* Duration 0xFF holds the final entry until both counters permit cleanup. */
-    if (D_8021E03C[D_8021E1E2][0] == 255) {
+    if (D_8021E03C[D_8021E1E2].duration == 255) {
         D_8021E1E3 = 0;
         if (D_8021E1E6 == 0 && D_801F0BD1 == 0) {
             stage_map_close_item_panels();
@@ -3172,11 +3176,11 @@ void scenario_update_and_draw_map_pickup(void)
             RELEASE(4);
             RELEASE(5);
             D_801EB2AC[0] = 0;
-            D_801EB2B0 = 0;
-            D_801EB2B4 = 0;
-            D_801EB2B8 = 0;
-            D_801EB2BC = 0;
-            D_801EB2C0[0] = 0;
+            D_801EB2AC[1] = 0;
+            D_801EB2AC[2] = 0;
+            D_801EB2AC[3] = 0;
+            D_801EB2AC[4] = 0;
+            D_801EB2AC[5] = 0;
         }
     }
 }
@@ -3418,7 +3422,7 @@ void scenario_update_inventory_item_use(void)
             ScenarioCamera *camera;
             stage_map_sample_xz_spline(D_801F4020 / 175.0f, outputs, outputs + 1, D_801F3640,
                           D_801F3628, D_801F3688, D_801F36A8, D_801F3A50, 5);
-            camera = D_8018F58C;
+            camera = (ScenarioCamera *)D_8018F58C;
             sample_z = outputs[1];
             sample_x = outputs[0];
             dx = camera->target_x - camera->eye_x;
@@ -3433,7 +3437,7 @@ void scenario_update_inventory_item_use(void)
             camera->eye_z = camera->target_z - dz;
             camera->eye_x = camera->target_x - sinf(D_801F4020 * D_8021E320 / D_8021E328) * D_801F4018[0];
             {
-                ScenarioCamera *next_camera = D_8018F58C;
+                ScenarioCamera *next_camera = (ScenarioCamera *)D_8018F58C;
                 next_camera->eye_z = next_camera->target_z - func_00020bf0(D_801F4020 * D_8021E320 / D_8021E328) * D_801F4018[0];
             }
             D_801F4020++;
@@ -3463,12 +3467,12 @@ finish:
     if (first_group_resource()) {
         boot_command_stream_resource_node_dispatch(0x0218E9B4, 20, -17);
         D_801EB290[0] = 0;
-        D_801EB294 = 0;
-        D_801EB298 = 0;
-        D_801EB29C = 0;
-        D_801EB2A0 = 0;
-        D_801EB2A4 = 0;
-        D_801EB2A8 = 0;
+        D_801EB290[1] = 0;
+        D_801EB290[2] = 0;
+        D_801EB290[3] = 0;
+        D_801EB290[4] = 0;
+        D_801EB290[5] = 0;
+        D_801EB290[6] = 0;
     }
     D_801F0DE0 = 3;
     D_801F3658 = -1;

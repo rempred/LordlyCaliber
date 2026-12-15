@@ -14,7 +14,7 @@ s32 battle_attack_id_to_effect_id(u8);
 u8 battle_effect_id_to_attack_id(u32);
 int battle_art_get_action_pose_selector(s32, s32, s32, s32);
 s32 battle_formation_row_to_world_x(s32);
-s32 func_0020BFE4();
+s32 func_0020BFE4(void);
 s32 battle_actor_primary_class_is_135_136_or_161(void *);
 void *battle_roster_lookup_actor(unsigned int index);
 u8 battle_formation_row_to_rank(s32);
@@ -36,7 +36,7 @@ int battle_compute_evasion_power(BattleRosterRecord *);
 int battle_compute_hit_chance(BattleRosterRecord *, BattleRosterRecord *, int, int);
 int battle_find_triggered_class_change(BattleRosterRecord *, int);
 void battle_target_to_formation_pos(s32, s32 *, s32 *);
-s32 memset_00023780(s32 *, s32);
+#include "common/bcopy.h"
 int rand(void);
 
 int lc_behavior(int);
@@ -190,7 +190,7 @@ s32 lc_attack_generic(BattleRosterRecord *source, s32 *arg1) {
     sp1A4 = 0;
     sp1B7 = 0;
     sp1BC = 0;
-    memset_00023780(&prefix.buffer[0], 0x18);
+    bzero(&prefix.buffer[0], 0x18);
     sp164 = battle_attack_id_to_effect_id((u8)source->action_id) & 0xFF;
     excluded_count = 0;
     sp1D7 = 0;

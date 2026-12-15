@@ -39,15 +39,10 @@ typedef char ThreadSizeCheck[sizeof(Thread) == 0x1B0 ? 1 : -1];
 
 void func_00024C60(Thread *thread, int id, ThreadEntry entry, void *argument,
                   void *stack, int priority);
-void osCreateThread(Thread *thread, int id, ThreadEntry entry, void *argument,
-                    void *stack, int priority);
 void func_00024e20(Thread *thread);
-void func_00024E20(Thread *thread);
-void osStartThread(Thread *thread);
 
 void __osEnqueueAndYield(ThreadQueueNode **queue);
 ThreadQueueNode *__osPopThread(ThreadQueueNode **queue);
-void func_00025000(ThreadQueueNode **queue, Thread *thread);
-void __osDequeueThread(ThreadQueueNode **queue, Thread *thread);
+void func_00025000(ThreadQueueNode **head, Thread *thread);
 
 #endif

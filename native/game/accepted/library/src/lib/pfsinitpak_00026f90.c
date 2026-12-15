@@ -61,7 +61,7 @@ int func_00026f90(struct MessageQueue *queue, OSPfs *state, int channel)
         if (!(active->field18 & 1))
             return 11;
     }
-    func_80093060(active, state->id, 32);
+    bcopy(active, state->id, 32);
     state->version = active->field1b;
     state->banks = active->field1a;
     /* Keep the first bank-byte use adjacent: intervening word stores cause

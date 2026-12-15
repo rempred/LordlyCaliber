@@ -204,7 +204,7 @@ for(const handle of [1,99,100,127,128,219,220,254])for(const kind of [1,2]){
  m.load(symbols.lc_enemy_characters,template0);m.load(symbols.lc_capacity_sources,players);
  m.load(specAt,template(false));for(let source=30;source<60;source++)assert.equal(call('lc_enemy_construct',specAt,source),1);
  m.load(mapBase,Buffer.alloc(61*192));for(let i=0;i<61;i++)m.w32(pointerBase+i*4,mapBase+i*192);
- m.w32(binding.stage_cleanup_runtime_units_and_enemies.g_map_unit_active_count??binding.stage_cleanup_runtime_units_and_enemies.D_801F367C,61);call(adapters.stage_cleanup_runtime_units_and_enemies);
+ m.w32(binding.stage_cleanup_runtime_units_and_enemies.g_map_unit_active_count,61);call(adapters.stage_cleanup_runtime_units_and_enemies);
  assert.deepEqual(read(symbols.lc_enemy_characters,52),template0);
  assert.deepEqual(read(symbols.lc_enemy_characters+52,255*52),Buffer.alloc(255*52));
  assert.deepEqual(read(symbols.lc_enemy_types,256),Buffer.alloc(256));

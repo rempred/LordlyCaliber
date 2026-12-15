@@ -1,4 +1,6 @@
+extern volatile unsigned int g_rand_state;
+
 void srand(unsigned int seed)
 {
-    *(unsigned int *)0x800C47D0 = seed;
+    g_rand_state = seed;
 }

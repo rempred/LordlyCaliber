@@ -220,7 +220,8 @@ function main(args) {
     if (digest(fs.readFileSync(path.join(native, owner.adaptedSource))) !== owner.adaptedSha256.toUpperCase())
       throw Error('Changed capacity suspend C adaptation: ' + owner.symbol);
     const original = accepted.find(t => t.symbol === owner.symbol);
-    if (!original || original.sourceSha256 !== owner.originalSha256)
+    if (!original || original.source !== owner.originalSource || original.sourceSha256 !== owner.originalSha256 ||
+        digest(fs.readFileSync(path.join(native, 'game/accepted/library', original.source))) !== owner.originalSha256)
       throw Error('Capacity suspend C provenance differs from accepted source: ' + owner.symbol);
     check('capacity suspend ' + owner.symbol, owner.start, owner.size, 'adapted-c',
       'rebuild/capacity_runtime.cpp', owner.adaptedSource);

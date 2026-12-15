@@ -27,7 +27,7 @@ extern u32 D_800E7A14;
 
 void *func_00015edc(s32 size);
 void func_00015f30(void *dest, u8 value, u32 length);
-u32 osVirtualToPhysical(void *addr);
+u32 os_virtual_to_physical(void *addr);
 
 static DmaBuffer *func_0001587c(u32 address, s32 length);
 
@@ -53,7 +53,7 @@ ALDMANew func_000155c0(s32 count, s32 length)
     D_800B1878 = 0;
     D_800B1860 = 0;
     D_800B1864 = D_800B1868;
-    osCreateMesgQueue(&D_800B1880, D_800B1870, count * 2);
+    func_00023970(&D_800B1880, D_800B1870, count * 2);
     return func_00015804;
 }
 
@@ -62,7 +62,7 @@ void func_00015734(void)
     void *msg;
     DmaBuffer *active, *next;
     while (D_800B1878 != 0) {
-        func_00023AE0(&D_800B1880, &msg, 0);
+        osRecvMesg(&D_800B1880, &msg, 0);
         D_800B1878--;
     }
     active = D_800B1860;
@@ -98,13 +98,13 @@ s32 func_00015810(s32 address, s32 length, void *state)
     u32 addr = address;
     DmaBuffer *active = func_0001587c(addr, length);
     if (active == 0) {
-        return osVirtualToPhysical((void *)addr);
+        return os_virtual_to_physical((void *)addr);
     }
     if ((addr & 0xFF000000) == 0xFF000000) {
         addr &= 0xFFFFFF;
         addr += 0x140000;
     }
-    return osVirtualToPhysical(active->ptr + addr - active->startAddr);
+    return os_virtual_to_physical(active->ptr + addr - active->startAddr);
 }
 
 static DmaBuffer *func_0001587c(u32 address, s32 length)

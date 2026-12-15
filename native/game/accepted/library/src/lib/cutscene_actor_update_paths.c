@@ -1,28 +1,40 @@
 #include "game/cutscene_scene.h"
+#include "game/loader_scene.h"
 
-typedef float f32;
-void *func_000016C4(void *ptr);
-static inline void func_002a3a00(s32 i) {
-    u8 *a = (u8 *)(&g_cutscene_scene_manager->field_0248[0x1C])[i];
-    func_000016C4((*(void * *)((u8 *)(a) + (0x14))));
-    func_000016C4((*(void * *)((u8 *)(a) + (0x18))));
-    func_000016C4((*(void * *)((u8 *)(a) + (0x1C))));
-    func_000016C4((&g_cutscene_scene_manager->field_0248[0x1C])[i]);
-    (&g_cutscene_scene_manager->field_0248[0x1C])[i] = ((void *)0);
+typedef struct {
+    s32 length, index;
+    float *x, *y, *z;
+    float *out_x, *out_y, *out_z;
+} SamplePath;
+
+void *resource_free(void *ptr);
+
+static inline void func_002a3a00(s32 slot)
+{
+    SamplePath *path = (&g_cutscene_scene_manager->field_0248[28])[slot];
+
+    resource_free(path->out_x);
+    resource_free(path->out_y);
+    resource_free(path->out_z);
+    resource_free((&g_cutscene_scene_manager->field_0248[28])[slot]);
+    (&g_cutscene_scene_manager->field_0248[28])[slot] = 0;
 }
-void cutscene_actor_update_paths(void) {
-    s32 i;
-    for (i = 0; i < 28; i++) {
-        u8 *a = (u8 *)(&g_cutscene_scene_manager->field_0248[0x1C])[i];
-        if (a != ((void *)0)) {
-            u8 *u = (u8 *)g_cutscene_scene_manager->actors[i];
-            s32 k = (*(s32 *)((u8 *)(a) + (4)));
-            (*(s32 *)((u8 *)(a) + (4))) = k + 1;
-            (*(f32 *)((u8 *)(u) + (0x11C))) = (*(f32 * *)((u8 *)(a) + (0x14)))[k];
-            (*(f32 *)((u8 *)(u) + (0x120))) = (*(f32 * *)((u8 *)(a) + (0x18)))[k];
-            (*(f32 *)((u8 *)(u) + (0x124))) = (*(f32 * *)((u8 *)(a) + (0x1C)))[k];
-            if ((*(s32 *)((u8 *)(a) + (4))) == (*(s32 *)((u8 *)(a) + (0)))) {
-                func_002a3a00(i);
+
+void cutscene_actor_update_paths(void)
+{
+    s32 slot;
+
+    for (slot = 0; slot < 28; slot++) {
+        SamplePath *path = (&g_cutscene_scene_manager->field_0248[28])[slot];
+        if (path != 0) {
+            struct BodyActor *actor = g_cutscene_scene_manager->actors[slot];
+            s32 sample = path->index++;
+
+            actor->x = path->out_x[sample];
+            actor->y = path->out_y[sample];
+            actor->z = path->out_z[sample];
+            if (path->index == path->length) {
+                func_002a3a00(slot);
             }
         }
     }

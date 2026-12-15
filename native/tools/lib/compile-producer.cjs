@@ -34,6 +34,7 @@ function sections(data) {
     if (!type) continue;
     assert.ok(!(name in result) && (type === 8 || offset + size <= data.length), 'Invalid ELF section: ' + name);
     result[name] = {index, header, type, flags: field(8), address: field(12), size, align: field(32),
+      link: field(24), info: field(28), entrySize: field(36),
       bytes: type === 8 ? Buffer.alloc(0) : data.subarray(offset, offset + size)};
   }
   return result;
@@ -41,7 +42,8 @@ function sections(data) {
 
 function symbolRecords(raw) {
   const table = raw['.symtab'], strings = raw['.strtab'];
-  assert.ok(table?.type === 2 && table.size % 16 === 0 && strings?.type === 3, 'Invalid ELF symbol table');
+  assert.ok(table?.type === 2 && table.entrySize === 16 && table.size % 16 === 0 &&
+    strings?.type === 3 && table.link === strings.index, 'Invalid ELF symbol table');
   const records = [];
   for (let i = 0; i < table.size; i += 16) {
     const record = table.bytes.subarray(i, i + 16);
@@ -195,6 +197,40 @@ function validateMembers(g) {
   assert.ok(cursor === g.textBytes && part === code.length, 'Incomplete TU text');
 }
 
+// MIPS REL stores the addend in the relocated word. Use the same checks for
+// the authenticated unsplit object at intake and the Editor's fresh object.
+function dataRelocations(g, raw, symbols, records) {
+  const input = name => name === '.text' ? g.textSection : '.ob64.tu.' + g.tuId + name;
+  const result = [];
+  for (const section of ['.data', '.rodata']) {
+    const name = input(section), data = raw[name], rel = raw['.rel' + name];
+    const expected = records.filter(r => r.section === section);
+    assert.equal(rel?.size || 0, expected.length * 8, 'TU data relocation census: ' + name);
+    if (!rel) continue;
+    assert.ok(data?.type === 1 && data.flags === (section === '.data' ? 3 : 2) &&
+      rel.type === 9 && rel.entrySize === 8 && rel.info === data.index && rel.link === raw['.symtab'].index,
+    'Invalid ELF relocation section: ' + name);
+    const seen = new Set();
+    for (const [i, {offset, symbol}] of expected.entries()) {
+      const info = rel.bytes.readUInt32BE(i * 8 + 4), symbolIndex = info >>> 8, target = symbols[symbolIndex];
+      assert.ok(rel.bytes.readUInt32BE(i * 8) === offset && offset % 4 === 0 && offset + 4 <= data.size &&
+        !seen.has(offset) && (info & 255) === 2 && symbolIndex > 0 && target &&
+        (symbol.startsWith('.') ? target.info === 3 && !target.name && target.index === raw[input(symbol)]?.index :
+          target.name === symbol && target.info === 0x10 && target.index === 0),
+      'Invalid R_MIPS_32: ' + name + '+' + offset + ' ' + symbol);
+      seen.add(offset);
+      result.push({section, offset, symbol, symbolIndex, addend: data.bytes.readUInt32BE(offset)});
+    }
+  }
+  assert.equal(result.length, records.length, 'Unexpected TU data relocation section');
+  return result;
+}
+
+function recoverDataRelocations(g, object, records) {
+  const raw = sections(object);
+  return dataRelocations(g, raw, symbolRecords(raw), records);
+}
+
 function validateTuObject(g, raw, symbols, inputName) {
   const text = raw[g.textSection];
   assert.ok(text?.type === 1 && text.flags === 6 && text.size === g.textBytes, 'Invalid TU text section');
@@ -227,16 +263,9 @@ function validateTuObject(g, raw, symbols, inputName) {
         sym.size === spec.bytes && !sym.visibility && sym.value + sym.size <= section.size,
       'Invalid TU data symbol: ' + spec.symbol);
     }
-    const rel = raw['.rel' + inputName(name)];
-    const records = (g.dataRelocations || []).filter(r => r.section === name);
-    assert.equal(rel?.size || 0, records.length * 8, 'TU data relocation census');
-    for (const [i, r] of records.entries()) {
-      const info = rel.bytes.readUInt32BE(i * 8 + 4), target = symbols[info >>> 8];
-      assert.ok(rel.bytes.readUInt32BE(i * 8) === r.offset && (info & 255) === 2 &&
-        (r.symbol.startsWith('.') ? target.index === raw[inputName(r.symbol)].index : target.name === r.symbol) &&
-        section.bytes.readUInt32BE(r.offset) === r.addend, 'Invalid R_MIPS_32: ' + r.symbol);
-    }
   }
+  assert.deepEqual(dataRelocations(g, raw, symbols, g.dataRelocations), g.dataRelocations,
+    'TU relocation symbol index or addend differs: ' + g.tuId);
 }
 
 function prepareObject(object, g, text) {
@@ -368,4 +397,4 @@ function createCompiler(native, tools) {
 }
 
 module.exports = {sections, prepareObject, createCompiler, sourceVerifier, recipeVersion, projectionPolicy, compilerFlags, assemblerFlags,
-  validateMembers, validateAllocated, projectBss, extractBlocks};
+  validateMembers, validateAllocated, projectBss, extractBlocks, recoverDataRelocations};

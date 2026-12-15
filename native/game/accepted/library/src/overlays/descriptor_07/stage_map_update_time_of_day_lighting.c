@@ -3,12 +3,14 @@
 typedef unsigned char u8;
 extern unsigned short g_stage_clock_hour;
 extern u8 g_stage_clock_minute, D_80196A33;
-extern u8 D_801F0E09, D_801F0E0A, D_801F0E0B;
+extern u8 D_801F0E09, D_801F0E0B;
+typedef struct { u8 value; } ClockByte;
+extern struct { ClockByte hour, minute, other_hour, other_minute; } gStageMapClock;
 extern u8 D_8018F550, D_8018F551, D_8018F552;
 extern u8 D_8018F553, D_8018F554, D_8018F555, D_8018F556;
 extern int D_8018F548, D_8018F54C;
 void stage_update_day_night_class_forms(int);
-int func_801DD244(void);
+int func_00131984(void);
 void func_0005c090(int, int);
 
 #define SET_LIGHT(r, g, b, distance, intensity) { \
@@ -27,17 +29,17 @@ void stage_map_update_time_of_day_lighting(int update_flags)
 {
     unsigned short *clock_hour = &g_stage_clock_hour;
     int hour, minute, elapsed;
-    if (D_801F0E0A != *clock_hour) {
+    if (gStageMapClock.hour.value != *clock_hour) {
         if (*clock_hour == 6) {
             if (update_flags)
                 stage_update_day_night_class_forms(1);
         } else if (*clock_hour == 18) {
             if (update_flags) {
                 stage_update_day_night_class_forms(0);
-                if (func_801DD244())
+                if (func_00131984())
                     func_0005c090(0x25, 1);
             }
-        } else if (update_flags && func_801DD244()) {
+        } else if (update_flags && func_00131984()) {
             switch (*clock_hour) {
             case 13: func_0005c090(0x25, 1); break;
             case 16: func_0005c090(0x25, 1); break;
@@ -48,8 +50,8 @@ void stage_map_update_time_of_day_lighting(int update_flags)
     }
     minute = g_stage_clock_minute;
     D_801F0E0B = minute;
-    D_801F0E0A = g_stage_clock_hour;
-    hour = D_801F0E0A;
+    gStageMapClock.hour.value = g_stage_clock_hour;
+    hour = gStageMapClock.hour.value;
     D_801F0E09 = D_80196A33;
     if ((unsigned)hour < 4) {
         SET_LIGHT(30, 30, 80, 200, 200 - hour * 2);

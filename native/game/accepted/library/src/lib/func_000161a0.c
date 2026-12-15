@@ -1,7 +1,7 @@
 #include "common/audio_filter.h"
 #include "common/mus_synth.h"
 
-void _init_lpfilter(L4Lowpass *filter);
+void func_0001c9f0(L4Lowpass *filter);
 void *bump_alloc(void *file, int line, void *heap, int count, int size);
 extern int D_800A9BB0[], D_800A9C18[], D_800A9CA0[], D_800A9CC8[], D_800A9CF0[], D_800A9D18[];
 
@@ -56,7 +56,7 @@ void func_000161a0(void *destination, void *config, void *heap)
             delay->lowpass = bump_alloc(0, 0, heap, 1, sizeof(L4Lowpass));
             delay->lowpass->state = bump_alloc(0, 0, heap, 1, 8);
             delay->lowpass->cutoff = params[index++];
-            _init_lpfilter(delay->lowpass);
+            func_0001c9f0(delay->lowpass);
         } else {
             delay->lowpass = 0;
             index++;
