@@ -1311,6 +1311,55 @@ class AgentCliTests : public QObject {
         }
     }
 
+    void shiftableClassPlacementComposition() {
+        try {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and tools required");
+        CommandFixture f;
+        const int customClass = f.call({{"op", "create"}, {"kind", "classes"}, {"template", 1}, {"name", "Vanguard"}}).toInt();
+        QVERIFY(customClass >= 122);
+        auto scopeRow = [&](const QString &id) {
+            return f.call({{"op", "scopes"}, {"scope", id}}).toArray().first().toObject();
+        };
+        QVERIFY(scopeRow("ovl_00")["activeFeatureConflicts"].toArray().isEmpty());
+        // ClassPlacement legitimately patches g_class_records ROM references in ovl_17 and
+        // binds fixed ovl_01 symbols via army_org_update_class_change_menu.
+        QVERIFY(!scopeRow("ovl_17")["activeFeatureConflicts"].toArray().isEmpty());
+        QVERIFY(!scopeRow("ovl_01")["activeFeatureConflicts"].toArray().isEmpty());
+        QVERIFY(!scopeRow("slab:loader-dma-00087200")["activeFeatureConflicts"].toArray().isEmpty());
+        QVERIFY(!scopeRow("slab:cold-boot-loader-00040e80")["activeFeatureConflicts"].toArray().isEmpty());
+
+        const QString unit00 = "src/overlays/descriptor_00/battle_background_selection_and_loading.c";
+        const auto src00 = readFixture(":/game/accepted/library/" + unit00);
+        f.call({{"op", "patch.put"}, {"patch", QJsonObject{
+            {"id", "grow_ovl00"}, {"language", "c"}, {"unit", unit00},
+            {"expectedSourceSha256", QString::fromLatin1(sha256(src00))},
+            {"source", QString::fromUtf8(src00) + "\nconst unsigned int g_disjoint_pad[128] = {0x4F564C30u, 1u, 2u, 3u};\n"}
+        }}});
+        QTemporaryDir buildDir(exportTestTemplate());
+        QVERIFY(buildDir.isValid());
+        const auto built = rebuild(f.project, testToolsPath(), buildDir.path());
+        QVERIFY(built.linkedLayout && built.linkedLayout->expandedArenaDirectory);
+        const auto rom = Rom::fromBytes(built.image);
+        QVERIFY(ClassPlacement::read(rom).has_value());
+        QVERIFY(!UserExtensionPlacement::read(rom).has_value());
+        const auto ovl00 = built.linkedLayout->scopes.value("ovl_00");
+        QCOMPARE(ovl00.mode, QString("full-relink"));
+        QVERIFY(ovl00.romStart >= 0x2800000U);
+        validateShiftedRomImage(built.image, *built.linkedLayout);
+
+        // A genuine fixed RAM reference into ovl_00 (e.g. a user-extension calling an ovl_00 symbol)
+        // must still fail closed with Stale fixed RAM reference into ovl_00.
+        const auto rejected = f.call({{"op", "patch.check"}, {"patch", QJsonObject{
+            {"id", "ext_ref_ovl00"}, {"language", "c"}, {"allocation", "expansionPak"},
+            {"bindings", QJsonObject{{"func_00067320", qint64(0x80198080U)}}},
+            {"source", "extern void func_00067320(void); void call_ovl00(void) { func_00067320(); }\n"}
+        }}}).toObject();
+        QVERIFY(!rejected["preflightPassed"].toBool());
+        QVERIFY2(QJsonDocument(rejected).toJson().contains("Stale fixed RAM reference into ovl_00"),
+                 QJsonDocument(rejected).toJson().constData());
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
+
     void shiftableBodyCompositionAndLabels() {
         if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and tools required");
         CommandFixture f;

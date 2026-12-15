@@ -27,14 +27,26 @@ Catalog::Catalog() {
     for (const auto &v : data["producers"].toArray()) {
         const auto p = v.toObject();
         const auto path = p["source"].toString();
+        const auto scope = p["scope"].toString();
         units[path] = p;
-        byScope[p["scope"].toString()] << path;
+        byScope[scope] << path;
+        for (const auto &sym : names(p["definedGlobals"])) symbolOwners.insert(sym, scope);
+        for (const auto &sym : p["aliases"].toObject().keys()) symbolOwners.insert(sym, scope);
+        for (const auto &sym : p["functionSpans"].toObject().keys()) symbolOwners.insert(sym, scope);
+        const auto bss = p["bssContract"].toObject();
+        for (const auto &c : bss["commonSymbols"].toArray())
+            symbolOwners.insert(c.toObject()["symbol"].toString(), scope);
+        for (const auto &c : bss["staticSymbols"].toArray())
+            symbolOwners.insert(c.toObject()["symbol"].toString(), scope);
     }
     for (const auto &v : data["scopes"].toArray()) {
         const auto m = v.toObject();
         const auto id = m["id"].toString();
         metadata[id] = m;
-        for (const auto &sym : m["boundaries"].toObject().keys()) boundaries.insert(sym);
+        for (const auto &sym : m["boundaries"].toObject().keys()) {
+            boundaries.insert(sym);
+            symbolOwners.insert(sym, id);
+        }
         LinkedScope s{id, "retail", m["overlayId"].toInt(-1), number(m["vramStart"]), number(m["reservationEnd"]),
                       number(m["romStart"]), number(m["romEnd"]), number(m["bssStart"]), number(m["bssEnd"])};
         s.textStart = s.start;
@@ -77,6 +89,12 @@ const Catalog &catalog() {
 bool Catalog::coexist(const QString &a, const QString &b) const {
     return a == b || metadata.value(a)["coResidentScopes"].toArray().contains(b) ||
            retail.value(a).bssEnd <= retail.value(b).start || retail.value(b).bssEnd <= retail.value(a).start;
+}
+
+QString Catalog::scopeForRom(quint32 romOffset) const {
+    for (const auto &s : retail)
+        if (romOffset >= s.romStart && romOffset < s.romEnd) return s.id;
+    return {};
 }
 
 quint32 predecessorEnd(const LinkedScope &candidate, const QString &next) {

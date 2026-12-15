@@ -62,10 +62,12 @@ struct Catalog {
     QVector<QPair<QString, QString>> overlayPairs, slabPairs;
     Addresses fallback;
     QMap<QString, QSet<QString>> reverseCallers;
+    QMap<QString, QString> symbolOwners;
     QSet<QString> fixed, boundaries;
     QByteArray fingerprint, romSha256;
     Catalog();
     bool coexist(const QString &a, const QString &b) const;
+    QString scopeForRom(quint32 romOffset) const;
 };
 const Catalog &catalog();
 quint32 predecessorEnd(const LinkedScope &candidate, const QString &next);

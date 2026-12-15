@@ -58,14 +58,7 @@ void Build::checkEdits() {
 }
 
 void Build::checkMoved() const {
-    QMap<QString, QString> symbolOwner;
-    for (auto i = cat.units.cbegin(); i != cat.units.cend(); ++i) {
-        const auto scope = (*i)["scope"].toString();
-        for (const auto &sym : names((*i)["definedGlobals"]))
-            symbolOwner.insert(sym, scope);
-        for (const auto &sym : (*i)["aliases"].toObject().keys())
-            symbolOwner.insert(sym, scope);
-    }
+    auto symbolOwner = cat.symbolOwners;
     for (const auto &out : outputs) {
         for (const auto &sym : out.symbols)
             if (sym.binding != "LOCAL")

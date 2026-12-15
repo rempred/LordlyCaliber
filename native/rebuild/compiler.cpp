@@ -297,9 +297,9 @@ void observeLinkBindings(const Compiler::BindingObserver &observer, quint32 addr
                          const QByteArray &source, QMap<QString, quint32> symbols) {
     if (!observer) return;
     // These two assignments are implicit in the assembly and extension link scripts.
-    if (source.contains("FAMILY_LOOKUP")) symbols["FAMILY_LOOKUP"] = 0x801cf2f0;
-    if (source.contains("CHECK_CHANGE")) symbols["CHECK_CHANGE"] = 0x801d2358;
-    observer(address, symbols);
+    if (source.contains("FAMILY_LOOKUP")) symbols["army_org_get_class_change_family"] = 0x801cf2f0;
+    if (source.contains("CHECK_CHANGE")) symbols["army_org_can_change_class"] = 0x801d2358;
+    observer(address, 0, symbols);
 }
 
 void verifyNoAccidentalZeroJumps(const QByteArray &binary, bool explicitZeroJump,

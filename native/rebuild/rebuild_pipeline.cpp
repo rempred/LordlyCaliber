@@ -153,7 +153,12 @@ class RebuildPipeline {
     ShiftableFeatureConstraints featureConstraints(const QByteArray &image) const;
     void linkPatches(QByteArray &image, const QVector<ShiftableOverride> &overrides,
                      const ShiftableFeatureConstraints &features);
-    QMap<QString, QSet<quint32>> bindings;
+    struct ObservedBinding {
+        quint32 address = 0;
+        quint32 retailRomStart = 0;
+        QMap<QString, quint32> symbols;
+    };
+    QMap<QString, QVector<ObservedBinding>> bindings;
     void verifyExport();
     void verifyReopenedImage(const QByteArray &candidateBytes);
 
@@ -199,10 +204,8 @@ class RebuildPipeline {
 void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints *activeFeatures) {
     const auto overrides = shiftableOverrides(p.codePatches());
     if (!overrides.isEmpty() || activeFeatures) {
-        compiler.observeBindings([this](quint32 address, const QMap<QString, quint32> &symbols) {
-            auto &addresses = bindings[exportPlan.currentStep()];
-            addresses.insert(address);
-            for (auto value : symbols) addresses.insert(value);
+        compiler.observeBindings([this](quint32 address, quint32 retailRomStart, const QMap<QString, quint32> &symbols) {
+            bindings[exportPlan.currentStep()].append({address, retailRomStart, symbols});
         });
     }
     prepareProject();
@@ -243,24 +246,62 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
 ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray &image) const {
     ShiftableFeatureConstraints features;
     const auto &owners = exportPlan.activeOwners();
+    const auto &cat = shift::catalog();
+    QSet<QPair<QString, quint32>> seen;
+    auto record = [&](const QString &scope, quint32 address) {
+        if (!cat.metadata.value(scope)["shiftable"].toBool()) return;
+        const auto s = cat.retail.value(scope);
+        if (address < s.start || address >= s.bssEnd) return;
+        if (seen.contains({scope, address})) return;
+        seen.insert({scope, address});
+        features.fixedRamBindings.append({scope, address, 1});
+    };
+    auto recordByAddress = [&](quint32 address, const QString &callerScope) {
+        for (const auto &s : cat.retail) {
+            if (!cat.metadata.value(s.id)["shiftable"].toBool()) continue;
+            if (address < s.start || address >= s.bssEnd) continue;
+            if (!callerScope.isEmpty() && !cat.coexist(callerScope, s.id)) continue;
+            record(s.id, address);
+        }
+    };
+    auto ingestStep = [&](const QString &step) {
+        for (const auto &obs : bindings.value(step)) {
+            const QString callerScope = obs.retailRomStart ? cat.scopeForRom(obs.retailRomStart) : QString{};
+            if (!callerScope.isEmpty() && obs.address >= cat.retail.value(callerScope).start &&
+                obs.address < cat.retail.value(callerScope).bssEnd) {
+                record(callerScope, obs.address);
+            } else {
+                recordByAddress(obs.address, callerScope);
+            }
+            for (auto it = obs.symbols.cbegin(); it != obs.symbols.cend(); ++it) {
+                const auto owner = cat.symbolOwners.value(it.key());
+                if (!owner.isEmpty() && (!cat.fallback.contains(it.key()) || cat.fallback.value(it.key()) == it.value()))
+                    record(owner, it.value());
+                else
+                    recordByAddress(it.value(), callerScope);
+            }
+        }
+    };
     // The extension is compiled at registration time. Deferred builders are grouped by step.
-    QSet<quint32> addresses = bindings.value(QString{});
+    ingestStep(QString{});
     for (auto it = owners.begin(); it != owners.end(); ++it) {
         features.fixedRomWrites += it.value();
-        addresses.unite(bindings.value(it.key()));
+        ingestStep(it.key());
     }
     features.expandedArenaDirectory = ClassPlacement::read(Rom::fromBytes(image)).has_value();
     if (features.expandedArenaDirectory)
         features.fixedRamBindings.append({"slab:cold-boot-loader-00040e80", 0x80187c14, 0x8018fec0 - 0x80187c14});
-    if (owners.contains("promotion") || expandedClasses) addresses.unite({0x801cf2f0, 0x801d2358});
-    if (owners.contains("pose-runtime")) addresses.unite({0x80230fd4, 0x80233968});
-    if (owners.contains("body-selection")) addresses.unite({0x80239c04, 0x8023be14});
-    const auto &cat = shift::catalog();
-    for (const auto &s : cat.retail) {
-        if (!cat.metadata.value(s.id)["shiftable"].toBool()) continue;
-        for (auto address : std::as_const(addresses))
-            if (address >= s.start && address < s.bssEnd)
-                features.fixedRamBindings.append({s.id, address, 1});
+    if (owners.contains("promotion") || expandedClasses) {
+        record("slab:loader-dma-00087200", 0x801cf2f0);
+        record("slab:loader-dma-00087200", 0x801d2358);
+    }
+    if (owners.contains("pose-runtime")) {
+        record("slab:loader-dma-0029a4c0", 0x80230fd4);
+        record("slab:loader-dma-0029a4c0", 0x80233968);
+    }
+    if (owners.contains("body-selection")) {
+        record("slab:resource-dispatcher-002a8d20", 0x80239c04);
+        record("slab:resource-dispatcher-002a8d20", 0x8023be14);
     }
     return features;
 }

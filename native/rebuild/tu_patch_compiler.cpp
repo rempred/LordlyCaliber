@@ -256,7 +256,8 @@ CompiledModule Compiler::compileTuPatch(const QByteArray &source, const QString 
                   {"relocated", true}, {"padToOwner", true}};
     }
     const auto bytes = compileAtLayout(source, directory, name, allocation.address, ".text", patch.headers,
-                                       member.bindings, expansion || patch.inlineTables, layout, library.headers.path());
+                                       member.bindings, expansion || patch.inlineTables, layout, library.headers.path(),
+                                       member.start);
     auto module =
         readLinkedModule(directory, name, allocation.address, bytes, member.bindings, expansion || patch.inlineTables,
                          patch.verifyTables || patch.rebuildTables);
@@ -437,7 +438,8 @@ CompiledOwner Compiler::compileQualifiedOwner(const QJsonObject &owner, const QS
     input["sha256"] = owner["sourceSha256"];
     CompiledOwner result;
     result.code = compileAtLayout(owner["config"].toString().toLatin1() + authenticated(input), directory, name,
-        quint32(owner["address"].toInteger()), ".text", headers, symbols, false, owner);
+        quint32(owner["address"].toInteger()), ".text", headers, symbols, false, owner, {},
+        quint32(owner["start"].toInteger()));
     if (!owner["tables"].toArray().isEmpty()) {
         const auto data = elfSectionBytes(readBuildFile(QDir(directory).filePath(name + ".elf")), ".rodata");
         for (const auto &v : owner["tables"].toArray()) {

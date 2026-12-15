@@ -66,7 +66,7 @@ class Compiler {
     void setProjectModules(const QJsonArray &patches);
     void verifyProjectModules(QStringList &report) const;
     const QString &toolsRoot() const { return root_; }
-    using BindingObserver = std::function<void(quint32, const QMap<QString, quint32> &)>;
+    using BindingObserver = std::function<void(quint32, quint32, const QMap<QString, quint32> &)>;
     void observeBindings(BindingObserver observer) { bindingObserver_ = std::move(observer); }
     void collectModuleInventory(QJsonArray *target) { moduleInventory_ = target; }
     // Compile authenticated original C at its exact game address; cached output
@@ -97,7 +97,8 @@ class Compiler {
                                const QMap<QString, QByteArray> &headers,
                                const QMap<QString, quint32> &symbols, bool inlineReadOnlyData,
                                const QJsonObject &fixedLayout,
-                               const QString &tuIncludes = {}) const;
+                               const QString &tuIncludes = {},
+                               quint32 retailRomStart = 0) const;
     void run(const QString &tool, const QStringList &args, const QString &directory) const;
     QString root_, nativeRoot_;
     mutable QJsonObject producerPlans_;
