@@ -2,28 +2,36 @@
 #include "app/event_flag_links.h"
 #include "app/event_flow_editor.h"
 #include "app/event_rule_edit_service.h"
+#include "app/event_step_inspector_box.h"
 #include "app/event_tree_dialog.h"
 #include "app/scenario_flowchart_model.h"
 #include "engine/event_authoring.h"
+#include "engine/event_lifter.h"
 #include "engine/event_tree.h"
 #include "engine/retail_event_gate.h"
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScopedValueRollback>
+#include <QScrollArea>
 #include <QSet>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -36,7 +44,80 @@ QLabel *label(const QString &text) {
     result->setWordWrap(true);
     return result;
 }
+
+QLabel *mutedNote(const QString &text) {
+    auto *l = new QLabel(text);
+    l->setWordWrap(true);
+    l->setStyleSheet("QLabel { color:#6b553b; font-size:11px; }");
+    return l;
+}
+
+QLabel *stepSummaryLabel(const QString &text) {
+    auto *l = new QLabel(text);
+    l->setObjectName("storySelectedStepSummary");
+    l->setWordWrap(true);
+    l->setStyleSheet("QLabel { font-weight:600; color:#2a1a08; }");
+    return l;
+}
+
+// Creates a vertical splitter holding the Rule Steps tree on top and a framed
+// Selected Step box (styled like the Trigger box) pinned below it.
+struct SplitFlowUi {
+    QSplitter *splitter = nullptr;
+    QGroupBox *stepBox = nullptr;
+    QScrollArea *stepScroll = nullptr;
+};
+
+SplitFlowUi makeFlowSplitter(QWidget *treeWidget) {
+    SplitFlowUi ui;
+    ui.splitter = new QSplitter(Qt::Vertical);
+    ui.splitter->setObjectName("storyRuleFlowSplit");
+    ui.splitter->setChildrenCollapsible(false);
+    ui.splitter->setMinimumHeight(340);
+
+    ui.splitter->addWidget(treeWidget);
+
+    ui.stepBox = new QGroupBox("Selected Step");
+    ui.stepBox->setObjectName("storySelectedStepBox");
+    auto *boxLayout = new QVBoxLayout(ui.stepBox);
+    boxLayout->setContentsMargins(6, 2, 6, 4);
+    ui.stepScroll = new QScrollArea(ui.stepBox);
+    ui.stepScroll->setWidgetResizable(true);
+    ui.stepScroll->setFrameShape(QFrame::NoFrame);
+    ui.stepScroll->setStyleSheet("QScrollArea { background:transparent; }");
+    boxLayout->addWidget(ui.stepScroll, 1);
+
+    ui.splitter->addWidget(ui.stepBox);
+    ui.splitter->setStretchFactor(0, 5);
+    ui.splitter->setStretchFactor(1, 5);
+    ui.splitter->setSizes({215, 255});
+    return ui;
+}
+
+QWidget *resetStepBoxContent(QScrollArea *stepScroll, const QString &objectName = {}) {
+    if (auto *old = stepScroll->takeWidget()) {
+        old->hide();
+        old->deleteLater();
+    }
+    auto *inner = new QWidget;
+    inner->setStyleSheet("QWidget { background:transparent; }");
+    if (!objectName.isEmpty()) inner->setObjectName(objectName);
+    stepScroll->setWidget(inner);
+    return inner;
+}
+
+void addButtonsGrid(QFormLayout *form, const QVector<QPushButton *> &buttons) {
+    if (buttons.isEmpty()) return;
+    auto *grid = new QGridLayout;
+    grid->setContentsMargins(0, 2, 0, 0);
+    grid->setHorizontalSpacing(6);
+    grid->setVerticalSpacing(4);
+    for (int i = 0; i < buttons.size(); ++i)
+        grid->addWidget(buttons[i], i / 2, i % 2);
+    form->addRow(grid);
+}
 } // namespace
+
 QString EventRuleInspector::destination(int offset) const {
     QSet<int> seen;
     QString fallback;
@@ -75,6 +156,7 @@ QString EventRuleInspector::destination(int offset) const {
     }
     return fallback.isEmpty() ? QString("Event step (see raw instructions)") : fallback;
 }
+
 void EventRuleInspector::addField(QFormLayout *form, StoryField field) {
     if (field.kind == "scenario-site" || field.kind == "scenario-squad") {
         field.choices = eventTargets(project_, selection_.row, field.kind == "scenario-site" ? 2 : 3);
@@ -103,8 +185,6 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field) {
             for (const auto &action : event.actions)
                 if (!action.instructions.isEmpty()) starts[action.instructions.first()] = event.title;
         }
-        // Normal editing addresses complete semantic steps. The current native
-        // target is retained even when it enters the middle of a grouped step.
         for (auto i = field.choices.begin(); i != field.choices.end();) {
             if (!starts.contains(i.key()))
                 i = field.choices.erase(i);
@@ -145,6 +225,7 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field) {
         combo->setObjectName(object);
         combo->setEditable(true);
         combo->setInsertPolicy(QComboBox::NoInsert);
+        combo->setMaxVisibleItems(16);
         combo->setMinimumContentsLength(16);
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         const bool namedOnly =
@@ -166,6 +247,7 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field) {
                 [this, field, combo](int index) { change(field, combo->itemData(index).toInt()); });
     }
 }
+
 void EventRuleInspector::addCondition(QFormLayout *form, const StoryCondition &condition) {
     if (condition.operation == "all" || condition.operation == "any" || condition.operation == "not") {
         const auto title = condition.operation == "all"   ? "ALL OF (AND)"
@@ -176,14 +258,21 @@ void EventRuleInspector::addCondition(QFormLayout *form, const StoryCondition &c
         group->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
         for (const auto &child : condition.children) {
             if (child.operation == condition.operation && condition.operation != "not")
-                for (const auto &part : child.children)
+                for (const auto &part : child.children) {
+                    if (part.operation != "all" && part.operation != "any" && part.operation != "not" &&
+                        !part.title.isEmpty())
+                        nested->addRow(label(part.title));
                     addCondition(nested, part);
-            else
+                }
+            else {
+                if (child.operation != "all" && child.operation != "any" && child.operation != "not" &&
+                    !child.title.isEmpty())
+                    nested->addRow(label(child.title));
                 addCondition(nested, child);
+            }
         }
         form->addRow(group);
     } else {
-        form->addRow(label(condition.title));
         for (const auto &field : condition.fields) {
             addField(form, field);
             if (field.key == "destination") {
@@ -219,12 +308,13 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
     program_ = program;
     hasDecisions_ = hasDecisions;
     if (auto old = takeWidget()) {
+        for (auto *t : old->findChildren<QTreeWidget *>()) t->blockSignals(true);
         old->hide();
         old->deleteLater();
     }
     auto content = new QWidget;
     auto layout = new QVBoxLayout(content);
-    layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
+    layout->setSpacing(6);
     setWidget(content);
     if (!rule) {
         layout->addWidget(label("Select an event."));
@@ -232,16 +322,25 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
         return;
     }
     const auto &event = events_.at(rule->summary.eventIndex);
+    const bool liftable =
+        EventRuleEditService::canChangeTrigger(selection_.row, event) && !event.disabled &&
+        selection_.row != 1 && EventLifter::lift(program_, selection_.row, event.group, event.entry).ok;
+
     auto heading = label(event.simpleVisit ? event.trigger + " · " + event.title : event.title);
     auto font = heading->font();
     font.setBold(true);
-    font.setPointSize(font.pointSize() + 2);
+    font.setPointSize(font.pointSize() + 1);
     heading->setFont(font);
     layout->addWidget(heading);
+
     if (event.group == 5) showMissionEnd(layout);
-    if (event.authoredId.isEmpty() && showGatedRule(layout, event)) return;
+
+    // Unified Trigger (WHEN) box across Retail, Gated Retail, and Custom rules.
     auto when = new QGroupBox("Trigger");
+    when->setObjectName("storyTriggerBox");
     auto triggerForm = new QFormLayout(when);
+    triggerForm->setContentsMargins(8, 6, 8, 6);
+    triggerForm->setVerticalSpacing(4);
     QString trigger = event.trigger;
     if (event.disabled)
         trigger += " · Disabled (skipped during gameplay)";
@@ -255,25 +354,31 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
 
     if (event.group == 4 &&
         ((selection_.row >= 4 && selection_.row <= 61) || EventAuthoring::newMissionSlot(selection_.row)))
-        triggerForm->addRow(label("Runs after shared Program 65 (Magnus or Deneb defeat reaction)."));
-    if (!event.authoredId.isEmpty()) {
-        if (!rule->summary.targetLabel.isEmpty()) triggerForm->addRow(label(rule->summary.targetLabel));
-        layout->addWidget(when);
-        showAuthored(layout, event, *rule);
-        return;
-    }
-    if (EventRuleEditService::canChangeTrigger(selection_.row, event)) {
+        triggerForm->addRow(mutedNote("Runs after shared Row 65 (Magnus or Deneb defeat reaction)."));
+
+    if (!event.authoredId.isEmpty() && !rule->summary.targetLabel.isEmpty())
+        triggerForm->addRow(label(rule->summary.targetLabel));
+
+    if (EventRuleEditService::canEditTrigger(selection_.row, event)) {
         auto change = new QPushButton("Change WHEN…");
         change->setObjectName("storyChangeWhen");
         triggerForm->addRow(change);
         connect(change, &QPushButton::clicked, this,
                 [this, event] { edits_.editWhen(selection_.row, event); });
     }
-    for (const auto &f : event.triggerFields)
-        addField(triggerForm, f);
-    when->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+    if (event.authoredId.isEmpty()) {
+        for (const auto &f : event.triggerFields)
+            addField(triggerForm, f);
+    }
+    when->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
     layout->addWidget(when);
-    showRetail(layout, event);
+
+    if (!event.authoredId.isEmpty()) {
+        showAuthored(layout, event, *rule);
+        return;
+    }
+    if (showGatedRule(layout, event, liftable)) return;
+    showRetail(layout, event, liftable);
 }
 
 void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
@@ -285,8 +390,8 @@ void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
     outline->setWordWrap(true);
     outline->setTextElideMode(Qt::ElideNone);
     outline->setIndentation(16);
-    outline->setMinimumHeight(320);
-    outline->setMaximumHeight(420);
+    outline->setMinimumHeight(220);
+    outline->setMaximumHeight(340);
     box->addWidget(outline);
     auto detail = label({});
     detail->setObjectName("storyMissionEndDetail");
@@ -356,7 +461,126 @@ void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
     layout->addWidget(common);
 }
 
-bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &event) {
+void EventRuleInspector::addRetailRuleBar(QVBoxLayout *layout, const StoryEvent &event, bool liftable) {
+    const bool canManage =
+        EventRuleEditService::canChangeTrigger(selection_.row, event) &&
+        (EventAuthoring::newMissionSlot(selection_.row) || selection_.row < 2 ||
+         event.entry < SceneEvents::retailRow(project_->rom(), selection_.row).size());
+
+    if (canManage && event.disabled)
+        layout->addWidget(mutedNote("This built-in game rule is disabled and will be skipped during gameplay."));
+
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(6);
+
+    if (canManage) {
+        if (selection_.row != 1) {
+            if (liftable) {
+                auto *convert = new QPushButton("Make editable");
+                convert->setObjectName("storyConvertRetailRule");
+                convert->setToolTip("Convert this built-in rule into an editable custom rule while keeping its logic");
+                connect(convert, &QPushButton::clicked, this,
+                        [this, event] { edits_.convertRetailRule(selection_.row, event); });
+                row->addWidget(convert);
+            } else {
+                auto *replace = new QPushButton("Replace with custom rule…");
+                replace->setObjectName("storyReplaceRetailRule");
+                connect(replace, &QPushButton::clicked, this,
+                        [this, event] { edits_.replaceRetailRule(selection_.row, event); });
+                row->addWidget(replace);
+            }
+        }
+        auto *toggle = new QPushButton(event.disabled ? "Enable rule" : "Disable rule");
+        toggle->setObjectName("storyToggleRetailRule");
+        connect(toggle, &QPushButton::clicked, this,
+                [this, event] { edits_.toggleRetailRule(selection_.row, event); });
+        row->addWidget(toggle);
+    }
+
+    row->addStretch(1);
+
+    auto *moreBtn = new QPushButton("More");
+    moreBtn->setObjectName("storyRuleMoreActions");
+    auto *menu = new QMenu(moreBtn);
+    if (canManage && selection_.row != 1) {
+        const int target = event.triggerFields.isEmpty() ? -1 : event.triggerFields.first().value;
+        if (liftable) {
+            auto *replaceAct = menu->addAction("Replace from scratch with custom rule…");
+            replaceAct->setObjectName("storyReplaceRetailRule");
+            connect(replaceAct, &QAction::triggered, this,
+                    [this, event] { edits_.replaceRetailRule(selection_.row, event); });
+        }
+        auto *beforeAct = menu->addAction("Add new rule before this one…");
+        beforeAct->setObjectName("storyAddBeforeRule");
+        connect(beforeAct, &QAction::triggered, this, [this, event, target] {
+            host_.editTree(
+                {}, {}, -1,
+                {{"group", event.group}, {"relativeTo", event.entry}, {"after", false}, {"target", target}});
+        });
+        auto *afterAct = menu->addAction("Add new rule after this one…");
+        afterAct->setObjectName("storyAddAfterRule");
+        connect(afterAct, &QAction::triggered, this, [this, event, target] {
+            host_.editTree(
+                {}, {}, -1,
+                {{"group", event.group}, {"relativeTo", event.entry}, {"after", true}, {"target", target}});
+        });
+        menu->addSeparator();
+    }
+    auto *rawAct = menu->addAction("View raw VM instructions…");
+    rawAct->setObjectName("storyRawInstructionsAction");
+    connect(rawAct, &QAction::triggered, this, [this, at = event.entry] {
+        if (host_.rawInstructions) host_.rawInstructions(at);
+    });
+    moreBtn->setMenu(menu);
+    row->addWidget(moreBtn);
+
+    layout->addLayout(row);
+}
+
+void EventRuleInspector::addRetailStructuralActions(QFormLayout *form, const StoryEvent &event,
+                                                    bool liftable, const QString &actionVerb) {
+    const bool canManage =
+        EventRuleEditService::canChangeTrigger(selection_.row, event) && selection_.row != 1 &&
+        (EventAuthoring::newMissionSlot(selection_.row) || selection_.row < 2 ||
+         event.entry < SceneEvents::retailRow(project_->rom(), selection_.row).size());
+    if (!canManage) return;
+
+    const int target = event.triggerFields.isEmpty() ? -1 : event.triggerFields.first().value;
+    if (liftable) {
+        form->addRow(mutedNote(
+            "Built-in game rules have fixed steps. Convert this rule to editable blocks to replace, add, or remove steps while keeping its existing logic."));
+        auto *convert = new QPushButton(QString("Convert rule to %1…").arg(actionVerb));
+        convert->setObjectName("storyChangeStep");
+        connect(convert, &QPushButton::clicked, this,
+                [this, event] { edits_.convertRetailRule(selection_.row, event); });
+        form->addRow(convert);
+    } else {
+        form->addRow(mutedNote(
+            "This built-in game rule uses specialized engine logic with fixed steps. Replace it with a custom rule to change what happens, or add a custom rule before or after it."));
+        auto *replace = new QPushButton("Replace with custom rule…");
+        replace->setObjectName("storyChangeStep");
+        connect(replace, &QPushButton::clicked, this,
+                [this, event] { edits_.replaceRetailRule(selection_.row, event); });
+        form->addRow(replace);
+
+        auto *before = new QPushButton("Add custom rule before…");
+        connect(before, &QPushButton::clicked, this, [this, event, target] {
+            host_.editTree(
+                {}, {}, -1,
+                {{"group", event.group}, {"relativeTo", event.entry}, {"after", false}, {"target", target}});
+        });
+        auto *after = new QPushButton("Add custom rule after…");
+        connect(after, &QPushButton::clicked, this, [this, event, target] {
+            host_.editTree(
+                {}, {}, -1,
+                {{"group", event.group}, {"relativeTo", event.entry}, {"after", true}, {"target", target}});
+        });
+        addButtonsGrid(form, {before, after});
+    }
+}
+
+bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &event, bool liftable) {
     const auto gates =
         project_->sceneEvents()->flagEdits()[QString::number(selection_.row)].toObject()["gates"].toObject();
     bool gated = false;
@@ -366,158 +590,268 @@ bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &ev
         for (const auto &action : event.requirements + event.actions)
             gated |= action.instructions.contains(pc);
     }
-    if (gated) {
-        // Both views use the same edited graph, including bypassed native guards.
-        const auto charts = scenarioChart(*project_, {{"Mission", {selection_.row, event.entry, {}}}});
-        const auto graph = std::find_if(charts.cbegin(), charts.cend(),
-                                        [&](const auto &g) { return g.address.offset == event.entry; });
-        if (graph != charts.cend()) {
-            addRetailRuleControls(layout, event);
-            layout->addWidget(label("WHEN · " + graph->trigger));
-            auto outline = new QTreeWidget;
-            outline->setHeaderHidden(true);
-            outline->setObjectName("storyCompactTree");
-            outline->setWordWrap(true);
-            layout->addWidget(outline);
-            QSet<int> visited;
-            QTreeWidgetItem *focused = nullptr;
-            std::function<void(int, QTreeWidgetItem *)> show = [&](int step, QTreeWidgetItem *parent) {
-                if (step < 0 || step >= graph->steps.size()) return;
-                const auto &s = graph->steps[step];
-                auto item = new QTreeWidgetItem(parent, {(visited.contains(step) ? "Continue → "
-                                                          : s.decision           ? "IF "
-                                                                                 : "") +
-                                                         s.title});
-                item->setData(0, Qt::UserRole, step);
-                if (visited.contains(step)) return;
-                visited.insert(step);
-                if (!focused && (s.address.offset == selection_.instruction ||
-                                 s.instructions.contains(selection_.instruction)))
-                    focused = item;
-                for (const auto &edge : graph->edges)
-                    if (edge.from == step) {
-                        auto branch = edge.label.isEmpty()
-                                          ? parent
-                                          : new QTreeWidgetItem(item, {edge.label == "Yes"  ? "THEN"
-                                                                       : edge.label == "No" ? "ELSE"
-                                                                                            : edge.label});
-                        show(edge.to, branch);
+    if (!gated) return false;
+
+    const auto charts = scenarioChart(*project_, {{"Mission", {selection_.row, event.entry, {}}}});
+    const auto graph = std::find_if(charts.cbegin(), charts.cend(),
+                                    [&](const auto &g) { return g.address.offset == event.entry; });
+    if (graph == charts.cend()) return false;
+
+    addRetailRuleBar(layout, event, liftable);
+
+    auto *outline = new QTreeWidget;
+    outline->setHeaderHidden(true);
+    outline->setObjectName("storyCompactTree");
+    outline->setWordWrap(true);
+    outline->setTextElideMode(Qt::ElideNone);
+    outline->setIndentation(16);
+
+    auto splitUi = makeFlowSplitter(outline);
+    layout->addWidget(splitUi.splitter, 1);
+
+    struct GatedEntry {
+        int stepIndex = -1;
+        QString branchContext;
+        bool isBranchHeader = false;
+        QString branchLabel;
+        QTreeWidgetItem *parentIfItem = nullptr;
+    };
+    QVector<GatedEntry> entries;
+    QSet<int> visited;
+    QTreeWidgetItem *focused = nullptr;
+
+    std::function<void(int, QTreeWidgetItem *, const QString &)> buildTree =
+        [&](int step, QTreeWidgetItem *parent, const QString &branchCtx) {
+            if (step < 0 || step >= graph->steps.size()) return;
+            const auto &s = graph->steps[step];
+            const bool again = visited.contains(step);
+            auto *item = new QTreeWidgetItem(
+                parent, {(again ? "Continue → " : s.decision ? "IF  " : "") + s.title});
+            item->setData(0, Qt::UserRole, entries.size());
+            entries << GatedEntry{step, branchCtx, false, {}, nullptr};
+            if (again) return;
+            visited.insert(step);
+            if (!focused && (s.address.offset == selection_.instruction ||
+                             s.instructions.contains(selection_.instruction)))
+                focused = item;
+            for (const auto &edge : graph->edges)
+                if (edge.from == step) {
+                    if (edge.label.isEmpty()) {
+                        buildTree(edge.to, parent, branchCtx);
+                    } else {
+                        const QString lbl =
+                            edge.label == "Yes" ? "THEN" : edge.label == "No" ? "ELSE" : edge.label;
+                        auto *branch = new QTreeWidgetItem(item, {lbl});
+                        branch->setData(0, Qt::UserRole, entries.size());
+                        entries << GatedEntry{-1, lbl, true, lbl, item};
+                        buildTree(edge.to, branch, lbl);
                     }
-            };
-            if (!graph->steps.isEmpty()) show(0, outline->invisibleRootItem());
-            outline->expandAll();
-            outline->setMinimumHeight(200);
-            auto details = new QWidget;
-            auto form = new QFormLayout(details);
-            layout->addWidget(details);
-            const auto native =
-                EventFlow::read(project_->rom(), *project_->sceneEvents(), *project_->scenePrograms(),
-                                selection_.row, project_->runtimeRom().isVanillaRetail(), false,
-                                &*project_->campaignMap(), &*project_->dialogues());
-            auto inspect = [this, form, graph = *graph, native, group = event.group](QTreeWidgetItem *item) {
-                while (form->rowCount())
-                    form->removeRow(0);
-                if (!item || !item->data(0, Qt::UserRole).isValid()) return;
-                const auto &step = graph.steps[item->data(0, Qt::UserRole).toInt()];
-                const auto address = step.address;
-                if (address.gateControl) {
-                    const auto old = project_->sceneEvents()
-                                         ->flagEdits()[QString::number(selection_.row)]
-                                         .toObject()["gates"]
-                                         .toObject()[QString::number(address.gate)]
-                                         .toObject();
-                    auto edit =
-                        new QPushButton(old["mode"] == "keep" ? "Restore condition" : "Edit condition…");
-                    form->addRow(edit);
-                    connect(edit, &QPushButton::clicked, this, [this, address, old, group] {
-                        try {
-                            auto next = *project_->sceneEvents();
-                            QJsonObject gate, flags;
-                            auto translate = [&](QJsonObject value) {
-                                if (address.gateReversed)
-                                    for (const QString key : {"yes", "no"}) {
-                                        if (value[key] == "yes")
-                                            value[key] = "no";
-                                        else if (value[key] == "no")
-                                            value[key] = "yes";
-                                    }
-                                return value;
-                            };
-                            if (old["mode"] == "if") {
-                                auto result = editRetailCondition(project_, selection_.row, group,
-                                                                  translate(old), this, &flags);
-                                if (!result) return;
-                                gate = translate(*result);
-                                next.apply(flags, *project_->scenePrograms());
-                            }
-                            next.setRetailGate(selection_.row, address.gate, gate,
-                                               *project_->scenePrograms());
-                            edits_.commit(next);
-                        } catch (const std::exception &e) {
-                            edits_.error(QString::fromUtf8(e.what()));
-                        }
-                    });
-                } else
-                    for (const auto &e : native) {
-                        if (e.triggerInstructions.contains(address.offset)) {
-                            for (const auto &f : e.triggerFields)
-                                addField(form, f);
-                            break;
-                        }
-                        bool found = false;
-                        for (const auto &a : e.requirements + e.actions)
-                            if (a.instructions.contains(address.offset)) {
-                                if (!a.condition.operation.isEmpty()) addCondition(form, a.condition);
-                                for (const auto &f : a.fields)
-                                    addField(form, f);
-                                if (a.scene >= 0 && host_.editCutscene) {
-                                    auto edit = new QPushButton("Edit cutscene…");
-                                    form->addRow(edit);
-                                    connect(edit, &QPushButton::clicked, this,
-                                            [this, id = a.scene, at = a.requestOffset] {
-                                                host_.editCutscene(id, selection_.row, at);
-                                            });
-                                }
-                                found = true;
-                                break;
-                            }
-                        if (found) break;
-                    }
-                for (const auto &flag : step.flags)
-                    form->addRow(eventFlagLinks(project_, selection_.row, flag.id, [this](int row, int at) {
-                        if (host_.openEventInstruction) host_.openEventInstruction(row, at);
-                    }));
-            };
-            outline->setCurrentItem(focused ? focused : outline->topLevelItem(0));
-            inspect(outline->currentItem());
-            connect(outline, &QTreeWidget::currentItemChanged, details,
-                    [this, inspect, steps = graph->steps](QTreeWidgetItem *item) {
-                        if (item && item->data(0, Qt::UserRole).isValid()) {
-                            const auto address = steps[item->data(0, Qt::UserRole).toInt()].address;
-                            if (address.offset >= 0) {
-                                selection_.instruction = address.offset;
-                                focusStep(address.offset, {});
-                            }
-                        }
-                        inspect(item);
-                    });
-            layout->addStretch();
-            return true;
+                }
+        };
+    if (!graph->steps.isEmpty()) buildTree(0, outline->invisibleRootItem(), {});
+    outline->expandAll();
+
+    const auto native =
+        EventFlow::read(project_->rom(), *project_->sceneEvents(), *project_->scenePrograms(),
+                        selection_.row, project_->runtimeRom().isVanillaRetail(), false,
+                        &*project_->campaignMap(), &*project_->dialogues());
+
+    auto inspect = [this, outline, stepBox = splitUi.stepBox, stepScroll = splitUi.stepScroll,
+                    entries, graph = *graph, native, event, liftable](QTreeWidgetItem *item) {
+        if (!item || !item->data(0, Qt::UserRole).isValid()) return;
+        const auto &entry = entries[item->data(0, Qt::UserRole).toInt()];
+        auto *inner = resetStepBoxContent(stepScroll);
+        auto *form = new QFormLayout(inner);
+        form->setContentsMargins(2, 2, 2, 2);
+        form->setVerticalSpacing(4);
+
+        if (entry.isBranchHeader) {
+            stepBox->setTitle(entry.branchLabel + " Branch");
+            form->addRow(stepSummaryLabel(
+                entry.branchLabel == "THEN"
+                    ? "Steps inside this branch run when the IF condition above is TRUE."
+                    : "Steps inside this branch run when the IF condition above is FALSE."));
+            if (entry.parentIfItem) {
+                auto *selIf = new QPushButton("Select parent IF");
+                connect(selIf, &QPushButton::clicked, outline,
+                        [outline, parent = entry.parentIfItem] { outline->setCurrentItem(parent); });
+                form->addRow(selIf);
+            }
+            addRetailStructuralActions(form, event, liftable, "add or change " + entry.branchLabel + " steps");
+            return;
         }
-    }
-    return false;
+
+        const auto &step = graph.steps[entry.stepIndex];
+        const auto address = step.address;
+        if (address.offset >= 0) inner->setObjectName(QString("storyAction_%1").arg(address.offset));
+
+        if (address.gateControl) {
+            stepBox->setTitle("IF Condition (Edited)");
+            const auto old = project_->sceneEvents()
+                                 ->flagEdits()[QString::number(selection_.row)]
+                                 .toObject()["gates"]
+                                 .toObject()[QString::number(address.gate)]
+                                 .toObject();
+            const bool isKeep = old["mode"] == "keep";
+            form->addRow(stepSummaryLabel(
+                isKeep ? QString("Bypassed condition: %1.").arg(step.title)
+                       : QString("Edited IF condition: %1.").arg(step.title)));
+            QVector<QPushButton *> btns;
+            if (!isKeep) {
+                auto *edit = new QPushButton("Change IF…");
+                edit->setObjectName("storyEditRetailCondition");
+                btns << edit;
+                connect(edit, &QPushButton::clicked, this, [this, address, old, group = event.group] {
+                    try {
+                        auto next = *project_->sceneEvents();
+                        QJsonObject gate, flags;
+                        auto translate = [&](QJsonObject value) {
+                            if (address.gateReversed)
+                                for (const QString key : {"yes", "no"}) {
+                                    if (value[key] == "yes")
+                                        value[key] = "no";
+                                    else if (value[key] == "no")
+                                        value[key] = "yes";
+                                }
+                            return value;
+                        };
+                        auto result = editRetailCondition(project_, selection_.row, group,
+                                                          translate(old), this, &flags);
+                        if (!result) return;
+                        gate = translate(*result);
+                        next.apply(flags, *project_->scenePrograms());
+                        next.setRetailGate(selection_.row, address.gate, gate,
+                                           *project_->scenePrograms());
+                        edits_.commit(next);
+                    } catch (const std::exception &e) {
+                        edits_.error(QString::fromUtf8(e.what()));
+                    }
+                });
+            }
+            auto *restore = new QPushButton("Restore original IF");
+            restore->setObjectName("storyRestoreRetailCondition");
+            btns << restore;
+            connect(restore, &QPushButton::clicked, this, [this, address] {
+                try {
+                    auto next = *project_->sceneEvents();
+                    next.setRetailGate(selection_.row, address.gate, {}, *project_->scenePrograms());
+                    edits_.commit(next);
+                } catch (const std::exception &e) {
+                    edits_.error(QString::fromUtf8(e.what()));
+                }
+            });
+            addButtonsGrid(form, btns);
+        } else {
+            const QString roleTitle =
+                step.decision ? QString("IF Condition")
+                              : (entry.branchContext.isEmpty() ? QString("Action")
+                                                               : entry.branchContext + " Action");
+            stepBox->setTitle(roleTitle);
+            bool foundNative = false;
+            for (const auto &e : native) {
+                if (e.triggerInstructions.contains(address.offset)) {
+                    form->addRow(stepSummaryLabel(step.title));
+                    for (const auto &f : e.triggerFields)
+                        addField(form, f);
+                    foundNative = true;
+                    break;
+                }
+                for (const auto &a : e.requirements + e.actions) {
+                    if (!a.instructions.contains(address.offset)) continue;
+                    form->addRow(stepSummaryLabel(
+                        describeRetailStep(a, a.condition, step.decision, a.kind == "requirement", false, {})));
+                    if (!a.condition.operation.isEmpty()) addCondition(form, a.condition);
+                    for (const auto &f : a.fields)
+                        addField(form, f);
+                    if (!a.detail.isEmpty()) form->addRow(mutedNote(a.detail));
+                    QVector<QPushButton *> btns = gateControls(a, event.group);
+                    if (a.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
+                        auto *edit = new QPushButton("Edit cutscene…");
+                        edit->setObjectName("storyEditCutscene");
+                        btns << edit;
+                        connect(edit, &QPushButton::clicked, this, [this, id = a.scene, at = a.requestOffset] {
+                            if (host_.editCutsceneWithRule)
+                                host_.editCutsceneWithRule(id, selection_.row, at, {});
+                            else if (host_.editCutscene)
+                                host_.editCutscene(id, selection_.row, at);
+                        });
+                    }
+                    addButtonsGrid(form, btns);
+                    if (!step.decision)
+                        addRetailStructuralActions(
+                            form, event, liftable,
+                            entry.branchContext.isEmpty() ? "change action"
+                                                          : "change " + entry.branchContext);
+                    foundNative = true;
+                    break;
+                }
+                if (foundNative) break;
+            }
+            if (!foundNative) {
+                form->addRow(stepSummaryLabel(step.title.isEmpty() ? "Built-in event step." : step.title + "."));
+                if (!step.decision)
+                    addRetailStructuralActions(
+                        form, event, liftable,
+                        entry.branchContext.isEmpty() ? "change action" : "change " + entry.branchContext);
+            }
+        }
+        for (const auto &flag : step.flags)
+            form->addRow(eventFlagLinks(project_, selection_.row, flag.id, [this](int row, int at) {
+                if (host_.openEventInstruction) host_.openEventInstruction(row, at);
+            }));
+    };
+
+    outline->setCurrentItem(focused ? focused : outline->topLevelItem(0));
+    inspect(outline->currentItem());
+    connect(outline, &QTreeWidget::currentItemChanged, this,
+            [this, inspect, entries, steps = graph->steps](QTreeWidgetItem *item) {
+                if (!item) return;
+                if (item->data(0, Qt::UserRole).isValid()) {
+                    const auto &entry = entries[item->data(0, Qt::UserRole).toInt()];
+                    if (!entry.isBranchHeader && entry.stepIndex >= 0 && entry.stepIndex < steps.size()) {
+                        const auto address = steps[entry.stepIndex].address;
+                        if (address.offset >= 0) {
+                            selection_.instruction = address.offset;
+                            focusStep(address.offset, {});
+                        }
+                    }
+                }
+                inspect(item);
+            });
+    return true;
 }
 
 void EventRuleInspector::showAuthored(QVBoxLayout *layout, const StoryEvent &event,
                                       const EventRulePresentation &rule) {
     const auto tree = rule.tree;
-    auto controls = new QHBoxLayout;
-    auto edit = new QPushButton("Edit rule…"), copy = new QPushButton("Duplicate rule…"),
-         remove = new QPushButton("Delete rule");
+
+    // Compact 1-row Rule bar matching the Retail Rule bar.
+    auto *controls = new QHBoxLayout;
+    controls->setContentsMargins(0, 0, 0, 0);
+    controls->setSpacing(6);
+    auto *edit = new QPushButton("Edit full rule…");
+    edit->setObjectName("storyEditFullRule");
+    auto *copy = new QPushButton("Duplicate");
+    copy->setObjectName("storyDuplicateRule");
+    auto *remove = new QPushButton("Delete");
+    remove->setObjectName("storyDeleteRule");
     controls->addWidget(edit);
     controls->addWidget(copy);
     controls->addWidget(remove);
+    controls->addStretch(1);
+
+    auto *moreBtn = new QPushButton("More");
+    moreBtn->setObjectName("storyRuleMoreActions");
+    auto *menu = new QMenu(moreBtn);
+    auto *rawAct = menu->addAction("View raw VM instructions…");
+    rawAct->setObjectName("storyRawInstructionsAction");
+    connect(rawAct, &QAction::triggered, this, [this, at = event.entry] {
+        if (host_.rawInstructions) host_.rawInstructions(at);
+    });
+    moreBtn->setMenu(menu);
+    controls->addWidget(moreBtn);
     layout->addLayout(controls);
+
     connect(edit, &QPushButton::clicked, this, [this, id = event.authoredId] { host_.editTree(id); });
     connect(copy, &QPushButton::clicked, this, [this, tree] {
         auto draft = tree;
@@ -527,32 +861,38 @@ void EventRuleInspector::showAuthored(QVBoxLayout *layout, const StoryEvent &eve
     });
     connect(remove, &QPushButton::clicked, this,
             [this, id = event.authoredId, row = selection_.row] { edits_.removeRule(row, id); });
-    auto preview = new QTreeWidget;
+
+    const bool hasSceneButtons =
+        (host_.editCutscene || host_.editCutsceneWithRule) &&
+        std::any_of(rule.outline.cbegin(), rule.outline.cend(),
+                    [](const EventOutlineItem &n) { return n.scene >= 0; });
+    auto *preview = new QTreeWidget;
     preview->setObjectName("storyAuthoredTree");
-    preview->setColumnCount(2);
+    preview->setColumnCount(hasSceneButtons ? 2 : 1);
     preview->setHeaderHidden(true);
     preview->setWordWrap(true);
-    layout->addWidget(preview);
+    preview->setTextElideMode(Qt::ElideNone);
+    preview->setIndentation(16);
     preview->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    preview->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    if (hasSceneButtons) preview->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+
+    auto splitUi = makeFlowSplitter(preview);
+    layout->addWidget(splitUi.splitter, 1);
 
     QMap<QVector<int>, QTreeWidgetItem *> items;
+    QMap<QVector<int>, EventOutlineItem> outlineByPath;
     items.insert({}, preview->invisibleRootItem());
     for (const auto &node : rule.outline) {
         auto parent = node.path;
         parent.removeLast();
-        auto item = new QTreeWidgetItem(items.value(parent),
-                                        {node.reachable ? node.label : "Unreachable · " + node.label});
+        auto *item = new QTreeWidgetItem(items.value(parent),
+                                         {node.reachable ? node.label : "Unreachable · " + node.label});
         items.insert(node.path, item);
+        outlineByPath.insert(node.path, node);
         item->setData(0, Qt::UserRole, QVariant::fromValue(node.path));
         item->setData(0, Qt::UserRole + 1, rule.stepOffsets.value(node.path, event.entry));
-        if (node.flag >= 0)
-            preview->setItemWidget(
-                item, 1, eventFlagLinks(project_, selection_.row, node.flag, [this](int row, int at) {
-                    if (host_.openEventInstruction) host_.openEventInstruction(row, at);
-                }));
-        if (node.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
-            auto open = new QPushButton("Edit cutscene…");
+        if (hasSceneButtons && node.scene >= 0) {
+            auto *open = new QPushButton("Edit cutscene…");
             preview->setItemWidget(item, 1, open);
             connect(open, &QPushButton::clicked, this, [this, node, id = event.authoredId] {
                 if (host_.editCutsceneWithRule)
@@ -563,60 +903,231 @@ void EventRuleInspector::showAuthored(QVBoxLayout *layout, const StoryEvent &eve
         }
     }
     preview->expandAll();
-    if (!selection_.nodePath.isEmpty()) preview->setCurrentItem(items.value(selection_.nodePath));
     if (rule.fallsThrough)
-        layout->addWidget(label("When the steps finish, try the next rule for this trigger."));
-    connect(preview, &QTreeWidget::currentItemChanged, preview, [this](QTreeWidgetItem *item) {
-        if (!item) return;
-        selection_.nodePath = item->data(0, Qt::UserRole).value<QVector<int>>();
-        selection_.instruction = item->data(0, Qt::UserRole + 1).toInt();
-        focusStep(selection_.instruction, selection_.nodePath);
-    });
-    connect(preview, &QTreeWidget::itemDoubleClicked, preview,
-            [this, id = event.authoredId](QTreeWidgetItem *item) {
-                host_.editTree(id, item->data(0, Qt::UserRole).value<QVector<int>>());
+        layout->addWidget(mutedNote("When these steps finish, the next rule for this trigger runs."));
+
+    auto inspect = [this, stepBox = splitUi.stepBox, stepScroll = splitUi.stepScroll, tree,
+                    outlineByPath, event](QTreeWidgetItem *item) {
+        auto *inner = resetStepBoxContent(stepScroll);
+        auto *form = new QFormLayout(inner);
+        form->setContentsMargins(2, 2, 2, 2);
+        form->setVerticalSpacing(4);
+
+        if (!item) {
+            stepBox->setTitle("Rule Steps");
+            form->addRow(stepSummaryLabel("This custom rule has no steps yet."));
+            auto *addAction = new QPushButton("+ Add THEN action…");
+            addAction->setObjectName("storyAddStepAfter");
+            connect(addAction, &QPushButton::clicked, this, [this, event] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, {}, ChartTreeEdit::AddAction);
             });
-    layout->addStretch();
+            auto *addIf = new QPushButton("+ Add IF condition…");
+            addIf->setObjectName("storyAddIfHere");
+            connect(addIf, &QPushButton::clicked, this, [this, event] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, {}, ChartTreeEdit::AddDecision);
+            });
+            addButtonsGrid(form, {addAction, addIf});
+            return;
+        }
+
+        const auto path = item->data(0, Qt::UserRole).value<QVector<int>>();
+        const auto outlineNode = outlineByPath.value(path);
+        const auto info = describeAuthoredStep(tree, path, outlineNode.label, selection_.row, project_);
+
+        stepBox->setTitle(info.boxTitle.isEmpty() ? "Selected Step" : info.boxTitle);
+        form->addRow(stepSummaryLabel(info.description.isEmpty() ? outlineNode.label : info.description));
+        if (!outlineNode.reachable)
+            form->addRow(mutedNote("Note: Earlier steps end this rule before reaching this line."));
+
+        if (info.flagId >= 0) {
+            form->addRow(eventFlagLinks(project_, selection_.row, info.flagId, [this](int row, int at) {
+                if (host_.openEventInstruction)
+                    host_.openEventInstruction(row, at);
+                else if (row == selection_.row)
+                    host_.selectOffset(at);
+            }));
+        }
+
+        if (info.kind == AuthoredStepInfo::DecisionIf || info.kind == AuthoredStepInfo::ConditionLeaf) {
+            auto *changeIf = new QPushButton(info.changeLabel);
+            changeIf->setObjectName("storyChangeStep");
+            connect(changeIf, &QPushButton::clicked, this, [this, event, targetPath = info.editPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, targetPath, ChartTreeEdit::Edit);
+            });
+            form->addRow(changeIf);
+
+            auto *addThen = new QPushButton("+ Add THEN step…");
+            addThen->setObjectName("storyAddThenStep");
+            connect(addThen, &QPushButton::clicked, this, [this, event, p = info.ifPath + QVector<int>{1}] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, p, ChartTreeEdit::AddAction);
+            });
+            auto *addElse = new QPushButton("+ Add ELSE step…");
+            addElse->setObjectName("storyAddElseStep");
+            connect(addElse, &QPushButton::clicked, this, [this, event, p = info.ifPath + QVector<int>{2}] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, p, ChartTreeEdit::AddAction);
+            });
+            auto *removeIf = new QPushButton("Remove IF…");
+            removeIf->setObjectName("storyRemoveStep");
+            connect(removeIf, &QPushButton::clicked, this, [this, event, p = info.ifPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, p, ChartTreeEdit::Remove);
+            });
+            addButtonsGrid(form, {addThen, addElse, removeIf});
+        } else if (info.kind == AuthoredStepInfo::BranchFolder) {
+            const QString lbl = info.branchContext.isEmpty() ? QString("branch") : info.branchContext;
+            auto *addAction = new QPushButton(QString("+ Add %1 action…").arg(lbl));
+            addAction->setObjectName("storyAddStepAfter");
+            connect(addAction, &QPushButton::clicked, this, [this, event, p = info.branchPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, p, ChartTreeEdit::AddAction);
+            });
+            auto *addIf = new QPushButton(QString("+ Add IF inside %1…").arg(lbl));
+            addIf->setObjectName("storyAddIfHere");
+            connect(addIf, &QPushButton::clicked, this, [this, event, p = info.branchPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, p, ChartTreeEdit::AddDecision);
+            });
+            addButtonsGrid(form, {addAction, addIf});
+        } else if (info.kind == AuthoredStepInfo::Action) {
+            auto *changeAction = new QPushButton(info.changeLabel);
+            changeAction->setObjectName("storyChangeStep");
+            connect(changeAction, &QPushButton::clicked, this, [this, event, targetPath = info.editPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, targetPath, ChartTreeEdit::Edit);
+            });
+            form->addRow(changeAction);
+
+            QVector<QPushButton *> secondary;
+            if (outlineNode.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
+                auto *editScene = new QPushButton("Edit cutscene…");
+                editScene->setObjectName("storyEditCutscene");
+                connect(editScene, &QPushButton::clicked, this, [this, outlineNode, id = event.authoredId] {
+                    if (host_.editCutsceneWithRule)
+                        host_.editCutsceneWithRule(outlineNode.scene, selection_.row, outlineNode.request, id);
+                    else if (host_.editCutscene)
+                        host_.editCutscene(outlineNode.scene, selection_.row, outlineNode.request);
+                });
+                secondary << editScene;
+            }
+            auto *addAfter = new QPushButton("+ Add step after…");
+            addAfter->setObjectName("storyAddStepAfter");
+            connect(addAfter, &QPushButton::clicked, this, [this, event, targetPath = info.editPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, targetPath,
+                                    ChartTreeEdit::AddAction);
+            });
+            secondary << addAfter;
+
+            auto *addIf = new QPushButton("+ Add IF here…");
+            addIf->setObjectName("storyAddIfHere");
+            connect(addIf, &QPushButton::clicked, this, [this, event, targetPath = info.editPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, targetPath,
+                                    ChartTreeEdit::AddDecision);
+            });
+            secondary << addIf;
+
+            auto *removeStep = new QPushButton("Remove step");
+            removeStep->setObjectName("storyRemoveStep");
+            connect(removeStep, &QPushButton::clicked, this, [this, event, targetPath = info.editPath] {
+                edits_.editTreeStep(selection_.row, event, event.authoredId, targetPath,
+                                    ChartTreeEdit::Remove);
+            });
+            secondary << removeStep;
+
+            addButtonsGrid(form, secondary);
+        }
+    };
+
+    QTreeWidgetItem *initial =
+        !selection_.nodePath.isEmpty() ? items.value(selection_.nodePath) : preview->topLevelItem(0);
+    if (initial) preview->setCurrentItem(initial);
+    inspect(preview->currentItem());
+
+    connect(preview, &QTreeWidget::currentItemChanged, this,
+            [this, inspect](QTreeWidgetItem *item) {
+                if (!item) return;
+                selection_.nodePath = item->data(0, Qt::UserRole).value<QVector<int>>();
+                selection_.instruction = item->data(0, Qt::UserRole + 1).toInt();
+                focusStep(selection_.instruction, selection_.nodePath);
+                inspect(item);
+            });
+    connect(preview, &QTreeWidget::itemDoubleClicked, this,
+            [this, event, tree, outlineByPath](QTreeWidgetItem *item) {
+                if (!item) return;
+                const auto path = item->data(0, Qt::UserRole).value<QVector<int>>();
+                const auto info =
+                    describeAuthoredStep(tree, path, outlineByPath.value(path).label, selection_.row, project_);
+                if (info.kind == AuthoredStepInfo::BranchFolder)
+                    edits_.editTreeStep(selection_.row, event, event.authoredId, info.branchPath,
+                                        ChartTreeEdit::AddAction);
+                else if (!info.editPath.isEmpty())
+                    edits_.editTreeStep(selection_.row, event, event.authoredId, info.editPath,
+                                        ChartTreeEdit::Edit);
+                else
+                    host_.editTree(event.authoredId, path);
+            });
 }
-void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event) {
-    addRetailRuleControls(layout, event);
-    if (event.simpleVisit) layout->addWidget(label("After the cutscene, return to gameplay."));
-    auto outline = new QTreeWidget;
+
+void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event, bool liftable) {
+    addRetailRuleBar(layout, event, liftable);
+    if (event.simpleVisit) layout->addWidget(mutedNote("After the cutscene, return to gameplay."));
+
+    auto *outline = new QTreeWidget;
     outline->setObjectName("storyCompactTree");
     outline->setHeaderHidden(true);
     outline->setWordWrap(true);
     outline->setTextElideMode(Qt::ElideNone);
     outline->setIndentation(16);
-    layout->addWidget(outline);
-    auto details = new QWidget;
-    auto detailLayout = new QVBoxLayout(details);
-    detailLayout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(details);
+
+    auto splitUi = makeFlowSplitter(outline);
+    layout->addWidget(splitUi.splitter, 1);
+
     struct Step {
         StoryAction action;
         StoryCondition predicate;
-        int offset;
+        int offset = -1;
         bool reference = false;
+        bool isDecision = false;
+        bool isRequirement = false;
+        bool isBranchHeader = false;
+        QString branchContext;
+        QString branchLabel;
+        QTreeWidgetItem *parentIfItem = nullptr;
     };
     QVector<Step> steps;
     QTreeWidgetItem *selected = nullptr;
     auto add = [&](QTreeWidgetItem *parent, QString text, Step step) {
-        auto item = new QTreeWidgetItem(parent, {text});
+        auto *item = new QTreeWidgetItem(parent, {text});
         item->setData(0, Qt::UserRole, steps.size());
-        if (!selected || step.action.instructions.contains(selection_.instruction)) selected = item;
+        if (!step.isBranchHeader &&
+            (!selected || step.action.instructions.contains(selection_.instruction)))
+            selected = item;
         steps << std::move(step);
         return item;
     };
-    auto root = outline->invisibleRootItem();
-    auto bodyRoot = root;
+
+    auto *root = outline->invisibleRootItem();
+    auto *bodyRoot = root;
+    QString currentBranch;
     for (const auto &a : event.requirements) {
-        auto predicate =
-            add(bodyRoot, "IF  " + storyConditionText(a.condition), {a, a.condition, a.instructions.first()});
-        bodyRoot = new QTreeWidgetItem(predicate, {"THEN"});
-        bodyRoot->setFlags(bodyRoot->flags() & ~Qt::ItemIsSelectable);
-        auto skip = new QTreeWidgetItem(predicate, {"ELSE  Skip this event"});
-        skip->setFlags(skip->flags() & ~Qt::ItemIsSelectable);
+        Step reqStep;
+        reqStep.action = a;
+        reqStep.predicate = a.condition;
+        reqStep.offset = a.instructions.first();
+        reqStep.isDecision = true;
+        reqStep.isRequirement = true;
+        reqStep.branchContext = currentBranch;
+        auto *predicate = add(bodyRoot, "IF  " + storyConditionText(a.condition), std::move(reqStep));
+
+        Step thenHeader;
+        thenHeader.isBranchHeader = true;
+        thenHeader.branchLabel = "THEN";
+        thenHeader.parentIfItem = predicate;
+        bodyRoot = add(predicate, "THEN", std::move(thenHeader));
+        currentBranch = "THEN";
+
+        Step skipBranch;
+        skipBranch.isBranchHeader = true;
+        skipBranch.branchLabel = "ELSE";
+        skipBranch.parentIfItem = predicate;
+        add(predicate, "ELSE  Skip this event", std::move(skipBranch));
     }
+
     auto tree = storyTree(event, program_);
     auto containsFocus = [&](auto &&self, const QVector<StoryTreeNode> &nodes) -> bool {
         for (const auto &n : nodes)
@@ -639,59 +1150,106 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
                 break;
             }
     }
-    std::function<void(QTreeWidgetItem *, const QVector<StoryTreeNode> &)> render;
-    render = [&](QTreeWidgetItem *parent, const QVector<StoryTreeNode> &nodes) {
+
+    std::function<void(QTreeWidgetItem *, const QVector<StoryTreeNode> &, const QString &)> render;
+    render = [&](QTreeWidgetItem *parent, const QVector<StoryTreeNode> &nodes, const QString &branchCtx) {
         for (const auto &n : nodes) {
             if (n.kind == StoryTreeNode::Reference) {
-                add(parent, n.referenceLabel + " → " + destination(n.offset), {{}, {}, n.offset, true});
+                Step ref;
+                ref.offset = n.offset;
+                ref.reference = true;
+                ref.branchContext = branchCtx;
+                add(parent, n.referenceLabel + " → " + destination(n.offset), std::move(ref));
                 continue;
             }
             const auto &a = event.actions[n.action];
             const bool decision = n.kind == StoryTreeNode::Decision;
+            const bool req = a.kind == "requirement";
             auto condition = decision ? n.condition : a.condition;
-            auto item = add(parent,
-                            (decision || a.kind == "requirement" ? "IF  " : "") +
-                                (condition.operation.isEmpty() ? a.title : storyConditionText(condition)),
-                            {a, condition, n.offset});
+            Step step;
+            step.action = a;
+            step.predicate = condition;
+            step.offset = n.offset;
+            step.isDecision = decision || req || !condition.operation.isEmpty();
+            step.isRequirement = req;
+            step.branchContext = branchCtx;
+            auto *item = add(parent,
+                             (decision || req ? "IF  " : "") +
+                                 (condition.operation.isEmpty() ? a.title : storyConditionText(condition)),
+                             std::move(step));
             if (decision) {
                 for (auto branch :
                      {qMakePair(QString("THEN"), &n.thenBranch), qMakePair(QString("ELSE"), &n.elseBranch)}) {
                     if (branch.second->isEmpty()) continue;
-                    auto group = new QTreeWidgetItem(item, {branch.first});
-                    group->setFlags(group->flags() & ~Qt::ItemIsSelectable);
-                    render(group, *branch.second);
+                    Step hdr;
+                    hdr.isBranchHeader = true;
+                    hdr.branchLabel = branch.first;
+                    hdr.parentIfItem = item;
+                    auto *group = add(item, branch.first, std::move(hdr));
+                    render(group, *branch.second, branch.first);
                 }
             }
         }
     };
-    render(bodyRoot, tree.nodes);
+    render(bodyRoot, tree.nodes, currentBranch);
     outline->expandAll();
     outline->setVisible(!steps.isEmpty());
-    outline->setFixedHeight(
-        qBound(65, static_cast<int>(steps.size() + 2 * event.requirements.size()) * 27 + 12, 300));
-    auto inspect = [this, steps, detailLayout, details, group = event.group,
-                    authoredId = event.authoredId](QTreeWidgetItem *item) {
-        while (auto cell = detailLayout->takeAt(0)) {
-            if (auto w = cell->widget()) {
-                w->hide();
-                w->deleteLater();
-            }
-            delete cell;
+
+    auto inspect = [this, outline, steps, stepBox = splitUi.stepBox, stepScroll = splitUi.stepScroll,
+                    event, liftable](QTreeWidgetItem *item) {
+        if (!item || !item->data(0, Qt::UserRole).isValid()) {
+            stepBox->setTitle("Selected Step");
+            auto *inner = resetStepBoxContent(stepScroll);
+            auto *form = new QFormLayout(inner);
+            form->addRow(stepSummaryLabel("Select any line above to inspect or change what it does."));
+            return;
         }
-        if (!item || !item->data(0, Qt::UserRole).isValid()) return;
         const auto &step = steps[item->data(0, Qt::UserRole).toInt()];
         const auto &a = step.action;
-        auto box = new QWidget(details);
-        box->setObjectName(QString("storyAction_%1").arg(step.offset));
-        detailLayout->addWidget(box);
-        auto form = new QFormLayout(box);
-        form->setContentsMargins(0, 2, 0, 2);
+        auto *inner = resetStepBoxContent(
+            stepScroll, step.offset >= 0 ? QString("storyAction_%1").arg(step.offset) : QString{});
+        auto *form = new QFormLayout(inner);
+        form->setContentsMargins(2, 2, 2, 2);
+        form->setVerticalSpacing(4);
+
+        if (step.isBranchHeader) {
+            stepBox->setTitle(step.branchLabel + " Branch");
+            form->addRow(stepSummaryLabel(
+                step.branchLabel == "THEN"
+                    ? "Steps inside this branch run when the IF condition above is TRUE."
+                    : "Steps inside this branch run when the IF condition above is FALSE."));
+            if (step.parentIfItem) {
+                auto *selIf = new QPushButton("Select parent IF");
+                connect(selIf, &QPushButton::clicked, outline,
+                        [outline, parent = step.parentIfItem] { outline->setCurrentItem(parent); });
+                form->addRow(selIf);
+            }
+            addRetailStructuralActions(form, event, liftable, "add or change " + step.branchLabel + " steps");
+            return;
+        }
+
         if (step.reference) {
-            auto open = new QPushButton("Open linked step");
+            const QString destName = destination(step.offset);
+            stepBox->setTitle(step.branchContext.isEmpty() ? "Jump"
+                                                           : QString("Jump (%1)").arg(step.branchContext));
+            form->addRow(stepSummaryLabel(describeRetailStep({}, {}, false, false, true, destName)));
+            auto *open = new QPushButton("Jump to target step");
             form->addRow(open);
             connect(open, &QPushButton::clicked, this, [this, at = step.offset] { host_.selectOffset(at); });
             return;
         }
+
+        // Dynamic box title clearly distinguishing IF Condition vs THEN / ELSE Action.
+        if (step.isDecision) {
+            stepBox->setTitle("IF Condition");
+        } else {
+            stepBox->setTitle(step.branchContext.isEmpty() ? "Action"
+                                                           : QString("%1 Action").arg(step.branchContext));
+        }
+
+        form->addRow(stepSummaryLabel(
+            describeRetailStep(a, step.predicate, step.isDecision, step.isRequirement, false, {})));
+
         if (!step.predicate.operation.isEmpty()) addCondition(form, step.predicate);
         for (const auto &f : a.fields) {
             addField(form, f);
@@ -703,27 +1261,31 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
                         host_.selectOffset(at);
                 }));
         }
-        if (!a.detail.isEmpty()) form->addRow(label(a.detail));
-        auto controlButtons = gateControls(a, group);
+        if (!a.detail.isEmpty() && a.detail != describeRetailStep(a, step.predicate, step.isDecision,
+                                                                   step.isRequirement, false, {})) {
+            form->addRow(mutedNote(a.detail));
+        }
+
+        auto controlButtons = gateControls(a, event.group);
         if (a.answerScene >= 0 && hasDecisions_) {
-            auto decide = new QPushButton("Swap / inspect answers…");
+            auto *decide = new QPushButton("Swap / inspect answers…");
             decide->setObjectName("storyInspectDecision");
             controlButtons << decide;
             connect(decide, &QPushButton::clicked, this, [this] { showDecisions(); });
         }
         if (a.kind == "program" && !a.fields.isEmpty() && host_.openEventProgram) {
-            auto open = new QPushButton("Open related events");
+            auto *open = new QPushButton("Open related events");
             open->setObjectName(QString("storyOpenProgram_%1").arg(a.fields.first().offset));
             controlButtons << open;
             connect(open, &QPushButton::clicked, this,
                     [this, row = a.fields.first().value] { host_.openEventProgram(row); });
         }
         if (a.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
-            auto open = new QPushButton("Edit cutscene…");
+            auto *open = new QPushButton("Edit cutscene…");
             open->setObjectName("storyEditCutscene");
             controlButtons << open;
             connect(open, &QPushButton::clicked, this,
-                    [this, id = a.scene, at = a.requestOffset, authoredId] {
+                    [this, id = a.scene, at = a.requestOffset, authoredId = event.authoredId] {
                         if (host_.editCutsceneWithRule)
                             host_.editCutsceneWithRule(id, selection_.row, at, authoredId);
                         else if (host_.editCutscene)
@@ -732,63 +1294,62 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
         }
         if (a.target >= 0 && step.predicate.operation.isEmpty()) {
             auto link = [&](QString prefix, int at) {
-                auto open = new QPushButton(prefix + destination(at));
+                auto *open = new QPushButton(prefix + destination(at));
                 controlButtons << open;
                 connect(open, &QPushButton::clicked, this, [this, at] { host_.selectOffset(at); });
             };
-            link(a.otherwise >= 0 ? "Yes → " : "Go to → ", a.target);
-            if (a.otherwise >= 0) link("No → ", a.otherwise);
+            link(a.otherwise >= 0 ? "THEN → " : "Go to → ", a.target);
+            if (a.otherwise >= 0) link("ELSE → ", a.otherwise);
         }
-        if (a.advanced || !a.detail.isEmpty()) {
-            auto raw = new QPushButton("Raw instructions…");
-            controlButtons << raw;
-            connect(raw, &QPushButton::clicked, this, [this, at = step.offset] {
-                if (host_.rawInstructions) host_.rawInstructions(at);
-            });
-        }
-        if (!controlButtons.isEmpty()) {
-            auto controlsGrid = new QGridLayout;
-            controlsGrid->setContentsMargins(0, 0, 0, 0);
-            controlsGrid->setHorizontalSpacing(6);
-            controlsGrid->setVerticalSpacing(4);
-            for (int bi = 0; bi < controlButtons.size(); ++bi)
-                controlsGrid->addWidget(controlButtons[bi], bi / 2, bi % 2);
-            form->addRow(controlsGrid);
+        addButtonsGrid(form, controlButtons);
+
+        // Always show a clear path to structurally change THEN/ELSE actions (or non-gateable IFs).
+        if (!step.isDecision) {
+            const QString verb =
+                step.branchContext.isEmpty() ? "change this action" : "change " + step.branchContext;
+            addRetailStructuralActions(form, event, liftable, verb);
+        } else if (controlButtons.isEmpty()) {
+            addRetailStructuralActions(form, event, liftable, "change this IF condition");
         }
     };
+
     outline->setCurrentItem(selected);
     if (selected) outline->scrollToItem(selected);
     inspect(selected);
-    connect(outline, &QTreeWidget::currentItemChanged, details,
+
+    connect(outline, &QTreeWidget::currentItemChanged, this,
             [this, inspect, steps](QTreeWidgetItem *item) {
-                if (item && item->data(0, Qt::UserRole).isValid()) {
+                if (!item) return;
+                if (item->data(0, Qt::UserRole).isValid()) {
                     const auto &step = steps[item->data(0, Qt::UserRole).toInt()];
-                    if (!step.reference) {
+                    if (!step.reference && !step.isBranchHeader && step.offset >= 0) {
                         selection_.instruction = step.offset;
                         focusStep(step.offset, {});
                     }
                 }
                 inspect(item);
             });
-    connect(outline, &QTreeWidget::itemActivated, details, [this, steps](QTreeWidgetItem *item) {
-        if (!item->data(0, Qt::UserRole).isValid()) return;
+    connect(outline, &QTreeWidget::itemActivated, this, [this, steps](QTreeWidgetItem *item) {
+        if (!item || !item->data(0, Qt::UserRole).isValid()) return;
         const auto &s = steps[item->data(0, Qt::UserRole).toInt()];
         if (s.reference) host_.selectOffset(s.offset);
     });
+
     if (selection_.instruction >= 0 && selection_.instruction != event.entry) {
-        auto back = new QPushButton("Back to event start");
+        auto *back = new QPushButton("Back to event start");
         layout->addWidget(back);
         connect(back, &QPushButton::clicked, this, [this] { host_.selectOffset(selection_.entryOffset); });
     }
     if (!tree.otherEntries.isEmpty()) {
-        auto other = new QHBoxLayout;
-        auto choices = new QComboBox;
+        auto *other = new QHBoxLayout;
+        auto *choices = new QComboBox;
         choices->setObjectName("storyOtherPaths");
+        choices->setMaxVisibleItems(16);
         choices->setMinimumContentsLength(16);
         choices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         for (int at : tree.otherEntries)
             choices->addItem(destination(at), at);
-        auto open = new QPushButton("Open path");
+        auto *open = new QPushButton("Open path");
         other->addWidget(new QLabel("Other event paths"));
         other->addWidget(choices, 1);
         other->addWidget(open);
@@ -796,13 +1357,8 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
                 [this, choices] { host_.selectOffset(choices->currentData().toInt()); });
         layout->addLayout(other);
     }
-    auto raw = new QPushButton("View this event’s raw instructions");
-    layout->addWidget(raw);
-    connect(raw, &QPushButton::clicked, this, [this, at = event.entry] {
-        if (host_.rawInstructions) host_.rawInstructions(at);
-    });
-    layout->addStretch();
 }
+
 QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, int group) {
     QVector<QPushButton *> controlButtons;
     const auto retailBytes = selection_.row >= 4 && !EventAuthoring::newMissionSlot(selection_.row)
@@ -816,7 +1372,7 @@ QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, in
                               .toObject();
         if (!gate.isEmpty()) {
             if (gate["mode"] == "if") {
-                auto edit = new QPushButton("Edit condition…");
+                auto *edit = new QPushButton("Change IF…");
                 edit->setObjectName("storyEditRetailCondition");
                 controlButtons << edit;
                 connect(edit, &QPushButton::clicked, this, [this, pc, gate, group] {
@@ -834,7 +1390,7 @@ QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, in
                     }
                 });
             }
-            auto restore = new QPushButton("Restore original condition");
+            auto *restore = new QPushButton("Restore original IF");
             restore->setObjectName("storyRestoreRetailCondition");
             controlButtons << restore;
             connect(restore, &QPushButton::clicked, this, [this, pc] {
@@ -847,7 +1403,7 @@ QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, in
                 }
             });
         } else if (!retailBytes.isEmpty() && RetailEventGate::supports(retailBytes, selection_.row, pc)) {
-            auto addCond = new QPushButton("Add / override condition…");
+            auto *addCond = new QPushButton("Change IF…");
             addCond->setObjectName("storyAddRetailCondition");
             controlButtons << addCond;
             connect(addCond, &QPushButton::clicked, this, [this, pc, group] {
@@ -863,14 +1419,14 @@ QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, in
                     edits_.error(QString::fromUtf8(e.what()));
                 }
             });
-            auto bypass = new QPushButton("Keep one branch…");
+            auto *bypass = new QPushButton("Always run THEN / ELSE…");
             bypass->setObjectName("storyBypassRetailCondition");
             controlButtons << bypass;
             connect(bypass, &QPushButton::clicked, this, [this, pc] {
-                QMessageBox dialog(QMessageBox::Question, "Bypass condition",
+                QMessageBox dialog(QMessageBox::Question, "Bypass IF condition",
                                    "Which branch should always run?", QMessageBox::Cancel, this);
-                auto yes = dialog.addButton("Keep Yes", QMessageBox::ActionRole),
-                     no = dialog.addButton("Keep No", QMessageBox::ActionRole);
+                auto *yes = dialog.addButton("Always run THEN", QMessageBox::ActionRole);
+                auto *no = dialog.addButton("Always run ELSE", QMessageBox::ActionRole);
                 dialog.exec();
                 if (dialog.clickedButton() != yes && dialog.clickedButton() != no) return;
                 try {
@@ -910,8 +1466,8 @@ void EventRuleInspector::change(StoryField field, int value) {
         }
     });
 }
-void EventRuleInspector::editChartStep(int row, int offset, QWidget *owner) {
 
+void EventRuleInspector::editChartStep(int row, int offset, QWidget *owner) {
     const auto native = EventFlow::read(project_->rom(), *project_->sceneEvents(), *project_->scenePrograms(),
                                         row, project_->runtimeRom().isVanillaRetail(), false,
                                         &*project_->campaignMap(), &*project_->dialogues());
@@ -952,115 +1508,5 @@ void EventRuleInspector::editChartStep(int row, int offset, QWidget *owner) {
     if (dialog.exec() == QDialog::Accepted && draft.json() != project_->sceneEvents()->json()) {
         edits_.commit(draft);
     }
-}
-void EventRuleInspector::addRetailRuleControls(QVBoxLayout *layout, const StoryEvent &event) {
-    if (!EventRuleEditService::canChangeTrigger(selection_.row, event)) return;
-    if (!EventAuthoring::newMissionSlot(selection_.row) && selection_.row >= 2 &&
-        event.entry >= SceneEvents::retailRow(project_->rom(), selection_.row).size())
-        return;
-    if (event.disabled)
-        layout->addWidget(label("This game rule is disabled and will be skipped during gameplay."));
-    auto controlsGrid = new QGridLayout;
-    controlsGrid->setContentsMargins(0, 0, 0, 0);
-    controlsGrid->setHorizontalSpacing(6);
-    controlsGrid->setVerticalSpacing(4);
-    int colIdx = 0;
-    auto addRuleBtn = [&](QPushButton *btn) {
-        controlsGrid->addWidget(btn, colIdx / 2, colIdx % 2);
-        ++colIdx;
-    };
-    if (selection_.row != 1) {
-        auto replace = new QPushButton("Replace with custom rule…");
-        replace->setObjectName("storyReplaceRetailRule");
-        addRuleBtn(replace);
-        connect(replace, &QPushButton::clicked, this,
-                [this, event] { edits_.replaceRetailRule(selection_.row, event); });
-    }
-    auto toggle = new QPushButton(event.disabled ? "Enable rule" : "Disable rule");
-    toggle->setObjectName("storyToggleRetailRule");
-    addRuleBtn(toggle);
-    connect(toggle, &QPushButton::clicked, this,
-            [this, event] { edits_.toggleRetailRule(selection_.row, event); });
-    if (selection_.row != 1) {
-        const int target = event.triggerFields.isEmpty() ? -1 : event.triggerFields.first().value;
-        auto gateBtn = new QPushButton("Gate rule with condition…");
-        gateBtn->setObjectName("storyGateRetailRule");
-        addRuleBtn(gateBtn);
-        connect(gateBtn, &QPushButton::clicked, this, [this, event, target] {
-            try {
-                const auto retailBytes =
-                    selection_.row >= 4 && !EventAuthoring::newMissionSlot(selection_.row)
-                        ? SceneEvents::retailRow(project_->rom(), selection_.row)
-                        : QByteArray{};
-                int gatePc = -1;
-                for (const auto &req : event.requirements)
-                    for (int pc : req.instructions)
-                        if (!retailBytes.isEmpty() &&
-                            RetailEventGate::supports(retailBytes, selection_.row, pc)) {
-                            gatePc = pc;
-                            break;
-                        }
-                if (gatePc < 0) {
-                    for (const auto &act : event.actions)
-                        for (int pc : act.instructions)
-                            if (!retailBytes.isEmpty() &&
-                                RetailEventGate::supports(retailBytes, selection_.row, pc)) {
-                                gatePc = pc;
-                                break;
-                            }
-                }
-                if (gatePc >= 0) {
-                    auto next = *project_->sceneEvents();
-                    QJsonObject flags;
-                    const auto old = next.flagEdits()[QString::number(selection_.row)]
-                                         .toObject()["gates"]
-                                         .toObject()[QString::number(gatePc)]
-                                         .toObject();
-                    auto result =
-                        editRetailCondition(project_, selection_.row, event.group, old, this, &flags);
-                    if (!result) return;
-                    next.apply(flags, *project_->scenePrograms());
-                    next.setRetailGate(selection_.row, gatePc, *result, *project_->scenePrograms());
-                    edits_.commit(next);
-                    return;
-                }
-                QJsonObject guardNode{
-                    {"type", "if"},
-                    {"condition",
-                     QJsonObject{
-                         {"type", "not"},
-                         {"condition",
-                          QJsonObject{{"type", "flag"}, {"flag", 200}, {"value", 1}, {"comparison", 10}}}}},
-                    {"then", QJsonArray{QJsonObject{{"type", "return"}}}},
-                    {"else", QJsonArray{}}};
-                host_.editTree({}, {}, -1,
-                               {{"name", "Guard: " + event.title.left(90)},
-                                {"group", event.group},
-                                {"relativeTo", event.entry},
-                                {"after", false},
-                                {"target", target},
-                                {"nodes", QJsonArray{guardNode}}});
-            } catch (const std::exception &e) {
-                edits_.error(QString::fromUtf8(e.what()));
-            }
-        });
-        auto before = new QPushButton("Add rule before…");
-        before->setObjectName("storyAddBeforeRule");
-        addRuleBtn(before);
-        connect(before, &QPushButton::clicked, this, [this, event, target] {
-            host_.editTree(
-                {}, {}, -1,
-                {{"group", event.group}, {"relativeTo", event.entry}, {"after", false}, {"target", target}});
-        });
-        auto after = new QPushButton("Add rule after…");
-        after->setObjectName("storyAddAfterRule");
-        addRuleBtn(after);
-        connect(after, &QPushButton::clicked, this, [this, event, target] {
-            host_.editTree(
-                {}, {}, -1,
-                {{"group", event.group}, {"relativeTo", event.entry}, {"after", true}, {"target", target}});
-        });
-    }
-    layout->addLayout(controlsGrid);
 }
 } // namespace lordly

@@ -185,13 +185,10 @@ void ScenarioFlowchart::drawGroup(const QVector<int> &list,qreal &y){
         auto title=textItem(scene_,(open?QString("−  "):QString("+  "))+events_[e].title,w-22,true,open?Qt::white:ink);
         const qreal h=qMax<qreal>(40,title->boundingRect().height()+16);
         QRectF box(12+col*(cardWidth+16),y,w,h);
-        const bool hit=simRow_>=0 && events_[e].address.row==simRow_ && simMatchedEntries_.contains(events_[e].address.offset);
-        const auto color=hit?QColor("#15803d"):burgundy;
-        auto card=plate(scene_,box,open?color:hit?QColor("#c7f5d9"):selected_.first==e?QColor("#f7d89c"):QColor("#eddbaf"),
-                        open || hit || selected_.first==e?color:gold);
+        auto card=plate(scene_,box,open?burgundy:selected_.first==e?QColor("#f7d89c"):QColor("#eddbaf"),
+                        open || selected_.first==e?burgundy:gold);
         tag(card,"event",e);
         card->setData(4,events_[e].address.tree);
-        card->setData(5,hit);
         title->setParentItem(card);title->setPos(box.topLeft()+QPointF(10,8));positions_[{e,-1}]=box;
         if(open){
             y+=h+30;qreal bottom=y;drawEvent(e,y,bottom);y=bottom+24;col=0;rowHeight=0;
@@ -200,23 +197,6 @@ void ScenarioFlowchart::drawGroup(const QVector<int> &list,qreal &y){
         }
     }
     if(col)y+=rowHeight+8;
-}
-void ScenarioFlowchart::highlightSimulation(const EventSimulationResult &result){
-    simRow_=result.row;
-    simOffsets_.clear();
-    simMatchedEntries_.clear();
-    for(const auto &h:result.handlers){
-        if(h.matched && !h.unsupported)simMatchedEntries_.insert(h.entry);
-        for(int off:h.visitedOffsets)simOffsets_.insert(off);
-    }
-    draw();
-}
-void ScenarioFlowchart::clearSimulationHighlight(){
-    if(simRow_<0)return;
-    simRow_=-1;
-    simOffsets_.clear();
-    simMatchedEntries_.clear();
-    draw();
 }
 void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
     const auto &graph=events_[e];const int count=graph.steps.size();if(!count)return;
@@ -254,12 +234,11 @@ void ScenarioFlowchart::drawEvent(int e,qreal top,qreal &bottom){
         }
         const bool lit=flag_>=0&&(!EventFlagLinks::programScoped(flag_)||graph.address.row==scope_)&&
             std::any_of(step.flags.cbegin(),step.flags.cend(),[&](const auto &f){return f.id==flag_;});
-        const bool simHit=simRow_>=0&&graph.address.row==simRow_&&step.address.offset>=0&&simOffsets_.contains(step.address.offset);
         const bool focused=selected_==Index{e,s};
-        const QColor fill=simHit?QColor("#c7f5d9"):(lit||focused?QColor("#f7d89c"):step.decision?QColor("#f6eacb"):QColor("#fffaf0"));
-        const QColor stroke=simHit?QColor("#15803d"):(lit||focused?burgundy:gold);
+        const QColor fill=lit||focused?QColor("#f7d89c"):step.decision?QColor("#f6eacb"):QColor("#fffaf0");
+        const QColor stroke=lit||focused?burgundy:gold;
         const QRectF box(0,0,cardWidth,h);auto card=plate(scene_,box,fill,stroke);
-        tag(card,"step",e,s);card->setData(5,simHit);if(step.address.row<0)card->unsetCursor();
+        tag(card,"step",e,s);if(step.address.row<0)card->unsetCursor();
         card->setToolTip((step.address.row<0?QString{}:QString("Double-click to edit this step\n"))+step.detail);
         title->setParentItem(card);title->setPos(10,7);
         auto y=title->boundingRect().height()+11;

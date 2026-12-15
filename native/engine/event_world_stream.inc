@@ -73,14 +73,26 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
     int stop=first;
     while(valid(stop) && u8(bytes,stop)==0x1b){++group.count;stop+=2;}
     const QMap<int,QString> actions{{0,"Hide location"},{1,"Mark location cleared / normal"},
-        {2,"Open location for a scenario"},{3,"Open the next connecting road"},
-        {4,"Close the next connecting road"},{5,"Clear active scenario marker"},
+        {2,"Open location for a scenario"},{3,"Animate road from here to next location"},
+        {4,"Close road from here to next location"},{5,"Clear active scenario marker"},
         {6,"Set active scenario marker"}};
     QMap<int,QString> locations;
     const auto known=names("world-location");
     for(auto it=known.begin();it!=known.end();++it)if(it.key()>=1 && it.key()<=40)locations[it.key()]=it.value();
     QStringList changes,namedLocations;QString currentLocation;
     bool fragment=phase==WorldUnknown || phase==WorldAction || phase==WorldEnded,roads=false;
+    int chainIndex=0,pairInChain=0,chainPairs=0;
+    auto countChainPairs=[&](int startPc,int startPhase){
+        int p=startPhase,count=0;
+        for(int scan=startPc;scan<stop;scan+=2){
+            const int v=u8(bytes,scan+1);
+            if(p==WorldUnknown||p==WorldEnded)break;
+            if((p==WorldLocation||p==WorldNext)&&v==255)break;
+            if(p==WorldAction)++count;
+            p=advanceWorldStreamPhase(p,v);
+        }
+        return count;
+    };
     for(int pc=first;pc<stop;pc+=2){
         const int value=u8(bytes,pc+1);
         StoryField field{"Update list value","operand",pc,value,0,255};
@@ -92,14 +104,29 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
         }
         if(phase==WorldAction){
             if(actions.contains(value) && !currentLocation.isEmpty()){
-                field.label=currentLocation+" update";
+                if(chainPairs>=2){
+                    if(pairInChain==0)field.label=QString("Road %1 · Road action").arg(chainIndex);
+                    else if(chainPairs==2)field.label=QString("Road %1 · Destination state").arg(chainIndex);
+                    else field.label=QString("Road %1 · Step %2 action").arg(chainIndex).arg(pairInChain+1);
+                }else field.label=QString("Update %1 · Action").arg(chainIndex);
                 field.kind="named-state";field.choices=actions;group.fields<<field;
+                ++pairInChain;
             }else fragment=true;
         }else if(value!=255){
+            if(phase==WorldLocation||pairInChain==0){
+                ++chainIndex;
+                pairInChain=0;
+                chainPairs=countChainPairs(pc,phase);
+            }
             const auto name=locations.value(value,QString("Map location ID %1 (unclassified)").arg(value));
             currentLocation=locations.contains(value) && pc+2<stop && u8(bytes,pc+3)<=6?name:QString{};
             if(!currentLocation.isEmpty()){
-                field.label="Map location";field.kind="world-location";field.choices=locations;group.fields<<field;
+                if(chainPairs>=2){
+                    if(pairInChain==0)field.label=QString("Road %1 · From location").arg(chainIndex);
+                    else if(chainPairs==2)field.label=QString("Road %1 · To destination").arg(chainIndex);
+                    else field.label=QString("Road %1 · Step %2 location").arg(chainIndex).arg(pairInChain+1);
+                }else field.label=QString("Update %1 · Location").arg(chainIndex);
+                field.kind="world-location";field.choices=locations;group.fields<<field;
             }else fragment=true;
             if(!namedLocations.contains(name))namedLocations<<name;
             if(pc+2<stop){
@@ -115,7 +142,7 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
                     changes<<"Finish road chain at "+name;
             }else {changes<<"Begin location update · "+name;fragment=true;}
         }
-        if(value==255 && phase!=WorldAction)currentLocation.clear();
+        if(value==255 && phase!=WorldAction){currentLocation.clear();pairInChain=0;chainPairs=0;}
         phase=advanceWorldStreamPhase(phase,value);
     }
     if(namedLocations.isEmpty())group.title=fragment?"World map update fragment":"Finish world map update list";

@@ -3,8 +3,9 @@
 #include <QScrollArea>
 
 class QFormLayout;
-class QVBoxLayout;
+class QGroupBox;
 class QPushButton;
+class QVBoxLayout;
 namespace lordly {
 class Project;
 class EventFlowEditor;
@@ -22,11 +23,12 @@ class EventRuleInspector final : public QScrollArea {
 
   private:
     void showMissionEnd(QVBoxLayout *);
-    bool showGatedRule(QVBoxLayout *, const StoryEvent &);
+    bool showGatedRule(QVBoxLayout *, const StoryEvent &, bool liftable);
     QVector<QPushButton *> gateControls(const StoryAction &, int group);
     void showAuthored(QVBoxLayout *, const StoryEvent &, const EventRulePresentation &);
-    void showRetail(QVBoxLayout *, const StoryEvent &);
-    void addRetailRuleControls(QVBoxLayout *, const StoryEvent &);
+    void showRetail(QVBoxLayout *, const StoryEvent &, bool liftable);
+    void addRetailRuleBar(QVBoxLayout *, const StoryEvent &, bool liftable);
+    void addRetailStructuralActions(QFormLayout *, const StoryEvent &, bool liftable, const QString &actionVerb);
     void addField(QFormLayout *, StoryField);
     void addCondition(QFormLayout *, const StoryCondition &);
     void change(StoryField, int);

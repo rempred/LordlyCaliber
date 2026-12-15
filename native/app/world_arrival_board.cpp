@@ -39,11 +39,6 @@ WorldArrivalBoard::WorldArrivalBoard(Project *project, QWidget *parent)
     addBtn_->setObjectName("worldArrivalAddRule");
     connect(addBtn_, &QPushButton::clicked, this, [this] { editRule(-1); });
     top->addWidget(addBtn_);
-
-    testBtn_ = new QPushButton("Test Arrival", this);
-    testBtn_->setObjectName("worldArrivalTest");
-    connect(testBtn_, &QPushButton::clicked, this, [this] { emit testLocationRequested(row_, location_); });
-    top->addWidget(testBtn_);
     root->addLayout(top);
 
     auto *hint = new QLabel("Rules are checked top-to-bottom. The first matching rule wins. If none matches, the existing arrival logic runs.", this);
@@ -68,18 +63,6 @@ void WorldArrivalBoard::setLocation(int row, int location) {
     if(row!=row_ || location!=location_)selectedRule_=-1;
     row_ = row;
     location_ = location;
-    matchedRule_ = -1;
-    rebuild();
-}
-
-void WorldArrivalBoard::applySimulation(const EventSimulationResult &result) {
-    matchedRule_ = result.row == row_ && result.location == location_ ? result.matchedArrivalRule : -1;
-    rebuild();
-}
-
-void WorldArrivalBoard::clearSimulation() {
-    if (matchedRule_ < 0) return;
-    matchedRule_ = -1;
     rebuild();
 }
 
@@ -129,12 +112,8 @@ void WorldArrivalBoard::rebuild() {
 
         auto *card = new QFrame(container_);
         card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        const bool matched = matchedRule_ == i;
         card->setProperty("arrivalRule", i);
-        card->setProperty("matched", matched);
-        card->setStyleSheet(QString("QFrame { background:%1; border:%2; border-radius:6px; }")
-                                .arg(matched ? "#e6f6ec" : "#fffaf0",
-                                     matched ? "2px solid #15803d" : "1px solid #cbb994"));
+        card->setStyleSheet("QFrame { background:#fffaf0; border:1px solid #cbb994; border-radius:6px; }");
         auto *cl = new QVBoxLayout(card);
         cl->setContentsMargins(10, 8, 10, 8);
         cl->setSpacing(4);

@@ -18,7 +18,6 @@ class QFormLayout;
 class QTreeWidgetItem;
 
 class QTabBar;
-class QListWidget;
 namespace lordly {
 class PendingEdits;
 class EventFlowEditor;
@@ -50,8 +49,6 @@ class ScenarioEventEditor : public QWidget {
     int selectedEntry() const;
     void showRow();
     void showChart();
-    void showDiagnostics();
-    void openIssue();
     void syncSelection(const EventSelection &);
     void updateView();
     void selectStep();
@@ -86,10 +83,6 @@ class ScenarioEventEditor : public QWidget {
     QTabBar *scopeTabs_ = nullptr;
     QTabBar *phases_;
     QCheckBox *otherPrograms_;
-    QWidget *diagPage_ = nullptr;
-    QCheckBox *diagAllCampaign_ = nullptr;
-    QListWidget *diagList_ = nullptr;
-    QLabel *diagSummary_ = nullptr;
     std::unique_ptr<EventContexts> contexts_;
     QByteArray contextSignature_;
     const char *contextRom_ = nullptr;
@@ -106,8 +99,6 @@ class ScenarioEventEditor : public QWidget {
     QCheckBox *raw_;
     QWidget *rawPage_;
     QLabel *breadcrumb_;
-    QComboBox *severity_;
-    QPushButton *goToIssue_;
     EventFlowEditor *eventsView_;
     QTabBar *viewChoice_;
     ScenarioFlowchart *chart_;

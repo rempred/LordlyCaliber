@@ -1,7 +1,6 @@
 #pragma once
 #include "app/event_rule_edit_service.h"
 #include "app/event_selection_controller.h"
-#include "engine/event_simulator.h"
 #include "engine/project.h"
 #include <QWidget>
 #include <functional>
@@ -19,7 +18,6 @@ namespace lordly {
 class EventTriggerBoard;
 class EventRuleInspector;
 class WorldArrivalBoard;
-class EventSimulatorPanel;
 class EventFlowEditor : public QWidget {
   public:
     EventFlowEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
@@ -34,17 +32,14 @@ class EventFlowEditor : public QWidget {
     void setBrowser(QWidget *);
     void setSecondaryView(QWidget *);
     std::function<void(const EventSelection &)> selectionChanged;
-    std::function<void()> simulationCleared;
     void editChartStep(int row, int offset, QWidget *owner);
     int selectedOffset() const;
     void editTree(QString id = {}, QVector<int> path = {}, int offset = -1, QJsonObject draft = {});
-    void openSimulatorFor(int group, int entry = -1, int worldLocation = -1);
     std::function<void(int)> rawInstructions;
     std::function<void(int selector, int row, int requestOffset)> editCutscene;
     std::function<void(int selector, int row, int requestOffset, const QString &authoredId)> editCutsceneWithRule;
     std::function<void(int)> openEventProgram;
     std::function<void(int, int)> openEventInstruction;
-    std::function<void(const EventSimulationResult &)> simulationFinished;
 
   private:
     void renderSelection();
@@ -71,9 +66,7 @@ class EventFlowEditor : public QWidget {
     QStackedWidget *leftStack_ = nullptr;
     EventTriggerBoard *triggerBoard_ = nullptr;
     WorldArrivalBoard *worldBoard_ = nullptr;
-    EventSimulatorPanel *simPanel_ = nullptr;
     QPushButton *boardModeBtn_ = nullptr;
-    QPushButton *simToggleBtn_ = nullptr;
     bool listMode_ = false;
     QListWidget *list_;
     QComboBox *triggerFilter_;

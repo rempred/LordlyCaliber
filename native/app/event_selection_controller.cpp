@@ -73,10 +73,4 @@ void EventSelectionController::selectAuthored(QString id, QVector<int> path) {
             return;
         }
 }
-
-void EventSelectionController::setSimulatorOpen(bool open) {
-    if (open_ == open) return;
-    open_ = open;
-    if (changed) changed();
-}
 } // namespace lordly

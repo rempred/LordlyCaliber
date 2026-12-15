@@ -822,6 +822,28 @@ class TreeDialog:public QDialog {
             kinds->setCurrentIndex(kinds->findData(type));form->addRow("Condition",kinds);
             connect(kinds,&QComboBox::activated,this,[this,item,kinds](int at){auto parent=item->parent();const int index=parent->indexOfChild(item);const auto value=conditionDefault(kinds->itemData(at).toString());append(parent,value,"condition");auto replacement=parent->takeChild(parent->childCount()-1);parent->insertChild(index,replacement);delete item;tree->setCurrentItem(replacement);replacement->setExpanded(true);});
             if(type=="all"||type=="any"||type=="not")return;
+        }else if(type!="if"&&type!="choice"){
+            auto kinds=new QComboBox;
+            kinds->setObjectName("eventTreeActionType");
+            const int group=trigger->currentData().toInt();
+            bool hasCurrent=false;
+            for(const auto &at:EventAuthoring::actionTypesFor(row,group)){
+                if(at.type=="if"||at.type=="choice")continue;
+                kinds->addItem(QString("%1 · %2").arg(at.group,at.name),at.type);
+                if(at.type==type)hasCurrent=true;
+            }
+            if(!hasCurrent)kinds->addItem(EventAuthoring::actions().value(type,type),type);
+            kinds->setCurrentIndex(kinds->findData(type));
+            form->addRow("Action",kinds);
+            connect(kinds,&QComboBox::activated,this,[this,item,kinds](int at){
+                const QString nextType=kinds->itemData(at).toString();
+                if(nextType==item->data(0,Qt::UserRole).toJsonObject()["type"].toString())return;
+                auto nextNode=actionDefault(nextType);
+                if(nextType=="scene")nextNode["scene"]=preferredEventSceneSelector(project,row,trigger->currentData().toInt());
+                item->setData(0,Qt::UserRole,nextNode);
+                title(item);
+                QTimer::singleShot(0,this,[this,item]{if(tree->currentItem()==item)showFields();});
+            });
         }else form->addRow(new QLabel(EventAuthoring::actions().value(type,type=="if"?"Choose the condition below this IF.":type)));
         auto setStr=[this,item](const QString &key,const QString &val){auto obj=item->data(0,Qt::UserRole).toJsonObject();obj[key]=val;item->setData(0,Qt::UserRole,obj);title(item);};
         auto setBool=[this,item](const QString &key,bool val){auto obj=item->data(0,Qt::UserRole).toJsonObject();obj[key]=val;item->setData(0,Qt::UserRole,obj);title(item);};
@@ -866,7 +888,20 @@ class TreeDialog:public QDialog {
             }
         }
         else if(type=="worldRoad"){
-            number("road","World road ID (1..127)",1,127,1);
+            project->loadCampaignMap();
+            QMap<int,QString> roads;
+            if(project->campaignMap()){
+                const auto &map=*project->campaignMap();
+                for(int r=1;r<=map.totalRoads();++r){
+                    const auto edge=map.road(r);
+                    if(edge.first&&edge.second)
+                        roads[r]=QString("%1 <-> %2").arg(map.name(edge.first),map.name(edge.second));
+                }
+            }
+            const int curRoad=n["road"].toInt(roads.isEmpty()?1:roads.firstKey());
+            if(!roads.contains(curRoad))roads[curRoad]=QString("World road %1").arg(curRoad);
+            auto *roadCombo=choice("road","World road",roads,curRoad);
+            roadCombo->setObjectName("eventWorldRoad");
             if(condition)choice("value","Road state",{{0,"Closed"},{1,"Open"}},1,false);
             else{
                 auto *open=new QCheckBox("Open / unlock road");open->setChecked(n["open"].isBool()?n["open"].toBool():n["open"].toInt(1)!=0);form->addRow(open);
@@ -877,6 +912,22 @@ class TreeDialog:public QDialog {
             project->loadCampaignMap();QMap<int,QString> places;for(int id=1;id<=40;++id)if(project->campaignMap()->position(id).x())places[id]=project->campaignMap()->name(id);
             choice("location","Map location",places,6);
             choice("state","Location state",{{0,"Hidden (0)"},{1,"Cleared / normal (1)"},{2,"Active scenario (2)"},{3,"Special (3)"}},1,false);
+            auto *marker=new QComboBox;
+            marker->setObjectName("eventWorldLocationMarker");
+            marker->addItem("Leave unchanged","");
+            marker->addItem("Set active marker ON","on");
+            marker->addItem("Clear active marker OFF","off");
+            const QString curMarker=!n.contains("activeMarker")?QString{}:(n["activeMarker"].isBool()?n["activeMarker"].toBool():n["activeMarker"].toInt()!=0)?QString("on"):QString("off");
+            marker->setCurrentIndex(qMax(0,marker->findData(curMarker)));
+            form->addRow("Active scenario marker",marker);
+            connect(marker,&QComboBox::activated,this,[this,item,marker](int at){
+                auto a=item->data(0,Qt::UserRole).toJsonObject();
+                const auto v=marker->itemData(at).toString();
+                if(v.isEmpty())a.remove("activeMarker");
+                else a["activeMarker"]=(v=="on");
+                item->setData(0,Qt::UserRole,a);
+                title(item);
+            });
         }
         else if(type=="townOwner"){
             auto townOpts=eventTargets(project,row,2);townOpts.remove(-1);
@@ -1048,8 +1099,26 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
     if(type=="giveItem")return QString("Give %1 #%2 x%3").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(n["count"].toInt(1));
     if(type=="takeItem")return QString("Take %1 #%2 x%3").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(n["count"].toInt(1));
     if(type=="chaosDelta")return QString("Adjust Chaos Frame %1%2").arg(n["delta"].toInt()>=0?"+":"").arg(n["delta"].toInt());
-    if(type=="worldRoad")return QString("%1 world road %2").arg(n["open"].toBool(true)?"Open":"Close").arg(n["road"].toInt());
-    if(type=="worldLocationState")return QString("Set map location %1 state to %2").arg(n["location"].toInt()).arg(n["state"].toInt());
+    if(type=="worldRoad"){
+        const int roadId=n["road"].toInt();
+        QString label=QString("world road %1").arg(roadId);
+        if(project && project->campaignMap() && roadId>=1 && roadId<=project->campaignMap()->totalRoads()){
+            const auto edge=project->campaignMap()->road(roadId);
+            if(edge.first && edge.second)
+                label=QString("road · %1 <-> %2").arg(project->campaignMap()->name(edge.first),project->campaignMap()->name(edge.second));
+        }
+        return QString("%1 %2").arg(n["open"].toBool(true)?"Open":"Close",label);
+    }
+    if(type=="worldLocationState"){
+        const int locId=n["location"].toInt();
+        const QString place=project&&project->campaignMap()?project->campaignMap()->name(locId):named("world-location",row).value(locId,QString("Map location %1").arg(locId));
+        static const QMap<int,QString> stateLabels{{0,"Hidden"},{1,"Cleared / normal"},{2,"Active scenario"},{3,"Special"}};
+        const int st=n["state"].toInt(1);
+        QString out=QString("Set %1 · %2").arg(place,stateLabels.value(st,QString("state %1").arg(st)));
+        if(n.contains("activeMarker"))
+            out+=(n["activeMarker"].isBool()?n["activeMarker"].toBool():n["activeMarker"].toInt()!=0)?" · marker ON":" · marker OFF";
+        return out;
+    }
     if(type=="townOwner")return QString("Set town %1 owner to %2").arg(n["town"].toInt()).arg(n["owner"].toString("player"));
     if(type=="sceneSubstitution")return QString("Set cutscene %1[%2] = %3").arg(n["slot"].toString("rewardText")).arg(n["index"].toInt(255)).arg(n["value"].toInt());
     if(type=="removeCharacter")return QString("Remove character #%1").arg(n["character"].toInt());
@@ -1131,8 +1200,8 @@ std::optional<QJsonObject> editEventTree(Project *p,int row,QJsonObject tree,QWi
             }
             if(item->data(0,Qt::UserRole).toJsonObject()["type"]=="if"){
                 QMessageBox confirm(QMessageBox::Question,"Remove IF condition","Which branch should run in its place?",QMessageBox::Cancel,parent);
-                auto yes=confirm.addButton("Keep Yes",QMessageBox::ActionRole);
-                auto no=confirm.addButton("Keep No",QMessageBox::ActionRole);
+                auto yes=confirm.addButton("Keep THEN",QMessageBox::ActionRole);
+                auto no=confirm.addButton("Keep ELSE",QMessageBox::ActionRole);
                 auto both=confirm.addButton("Remove both branches",QMessageBox::DestructiveRole);
                 confirm.exec();auto answer=confirm.clickedButton();
                 if(answer!=yes&&answer!=no&&answer!=both)return {};
@@ -1176,7 +1245,7 @@ std::optional<QJsonObject> editRetailCondition(Project *project,int row,int grou
     dialog.tree->setCurrentItem(root->child(0));
 
     auto outcome=[&](const QString &key,const QString &label,const QString &fallback){
-        auto box=new QComboBox;box->addItem("Check the original condition","original");box->addItem("Take the original Yes branch","yes");box->addItem("Take the original No branch","no");
+        auto box=new QComboBox;box->addItem("Check the original condition","original");box->addItem("Take the original THEN branch","yes");box->addItem("Take the original ELSE branch","no");
         box->setCurrentIndex(box->findData(gate[key].toString(fallback)));dialog.outcomes->addRow(label,box);return box;
     };
     auto yes=outcome("yes","When this is true","original"),no=outcome("no","Otherwise","no");

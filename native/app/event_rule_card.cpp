@@ -30,7 +30,7 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
     root->setContentsMargins(8, 7, 8, 7);
     root->setSpacing(5);
 
-    // Header row: #order, origin pill, target pill, title, sim badge, quick buttons
+    // Header row: #order, origin pill, target pill, title, quick buttons
     auto *hdr = new QHBoxLayout;
     hdr->setSpacing(5);
     if (info.ruleIndex >= 0) {
@@ -54,10 +54,6 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
                                 ? "QLabel { font-weight:600; color:#7c6d58; text-decoration:line-through; border:none; background:transparent; }"
                                 : "QLabel { font-weight:700; color:#2c1d10; border:none; background:transparent; }");
     hdr->addWidget(titleLbl, 1);
-
-    simBadge_ = new QLabel(this);
-    simBadge_->hide();
-    hdr->addWidget(simBadge_);
 
     auto mkMiniBtn = [&](const QString &txt, const QString &tip) {
         auto *b = new QPushButton(txt, this);
@@ -89,10 +85,6 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
         hdr->addWidget(togBtn);
     }
 
-    auto *testBtn = mkMiniBtn("Test", "Simulate this rule in the Rule Tester");
-    testBtn->setObjectName("eventRuleTest");
-    connect(testBtn, &QPushButton::clicked, this, [this] { emit testRequested(info_.eventIndex); });
-    hdr->addWidget(testBtn);
     root->addLayout(hdr);
 
     // WHEN -> DO readable summary
@@ -175,22 +167,6 @@ void EventRuleCard::setSelected(bool selected) {
     updateStyle();
 }
 
-void EventRuleCard::setSimulationState(int state, const QString &badgeText) {
-    simState_ = state;
-    if (state == 0) {
-        simBadge_->hide();
-    } else if (state == 1) {
-        simBadge_->setText(badgeText.isEmpty() ? "Matched" : badgeText);
-        simBadge_->setStyleSheet("QLabel { background:#15803d; color:#ffffff; border-radius:4px; padding:2px 6px; font-size:11px; font-weight:600; border:none; }");
-        simBadge_->show();
-    } else {
-        simBadge_->setText(badgeText.isEmpty() ? "Skipped" : badgeText);
-        simBadge_->setStyleSheet("QLabel { background:#d6cbb2; color:#5a4a35; border-radius:4px; padding:2px 6px; font-size:11px; border:none; }");
-        simBadge_->show();
-    }
-    updateStyle();
-}
-
 void EventRuleCard::mousePressEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton)
         emit clicked(info_.eventIndex);
@@ -198,14 +174,8 @@ void EventRuleCard::mousePressEvent(QMouseEvent *event) {
 }
 
 void EventRuleCard::updateStyle() {
-    QString border = selected_ ? "2px solid #7a2222" : "1px solid #cbb994";
-    QString bg = selected_ ? "#f7e7c8" : "#fffaf0";
-    if (simState_ == 1) {
-        border = selected_ ? "2px solid #15803d" : "2px solid #22c55e";
-        bg = "#e6f6ec";
-    } else if (simState_ == 2) {
-        bg = "#f2ead9";
-    }
+    const QString border = selected_ ? "2px solid #7a2222" : "1px solid #cbb994";
+    const QString bg = selected_ ? "#f7e7c8" : "#fffaf0";
     setStyleSheet(QString("QFrame#eventRuleCard { background:%1; border:%2; border-radius:6px; }").arg(bg, border));
 }
 

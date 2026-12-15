@@ -72,7 +72,6 @@ EventTriggerBoard::EventTriggerBoard(QWidget *parent) : QWidget(parent) {
 
 void EventTriggerBoard::setRules(int row, bool authoringSupported, bool singleGroup,
                                  const QVector<EventRuleCard::Info> &cards) {
-    if (row_ != row) badges_.clear();
     row_ = row;
     authoringSupported_ = authoringSupported;
     singleGroup_ = singleGroup;
@@ -105,34 +104,6 @@ void EventTriggerBoard::selectEventIndex(int eventIndex) {
                 if (w->isSelected() && w->isVisible()) scroll_->ensureWidgetVisible(w, 8, 8);
             });
     }
-}
-
-void EventTriggerBoard::applySimulation(const EventSimulationResult &result) {
-    QMap<int, const SimulatedHandler *> byEntry;
-    if (result.row == row_)
-        for (const auto &h : result.handlers)
-            byEntry.insert(h.entry, &h);
-    badges_.clear();
-    for (const auto &card : cards_) {
-        if (result.row != row_ || card.group != result.group) continue;
-        const auto *h = byEntry.value(card.entry, nullptr);
-        if (h && h->authoredId == card.authoredId) {
-            const bool hit = h->matched && !h->unsupported;
-            badges_[card.eventIndex] = {hit ? 1 : 2, hit ? QString("Matched (%1 steps)").arg(h->stepsExecuted)
-                                                         : h->outcome()};
-        } else if (result.notReached.contains(card.entry))
-            badges_[card.eventIndex] = {2, "Not reached"};
-    }
-    for (auto card : cardWidgets_) {
-        const auto badge = badges_.value(card->eventIndex());
-        card->setSimulationState(badge.first, badge.second);
-    }
-}
-
-void EventTriggerBoard::clearSimulation() {
-    badges_.clear();
-    for (auto *w : cardWidgets_)
-        w->setSimulationState(0);
 }
 
 void EventTriggerBoard::rebuild() {
@@ -240,8 +211,6 @@ void EventTriggerBoard::rebuild() {
                 for (const auto &info : laneCards) {
                     auto *card = new EventRuleCard(info, section);
                     card->setSelected(info.eventIndex == selectedIndex_);
-                    const auto badge = badges_.value(info.eventIndex);
-                    if (badge.first) card->setSimulationState(badge.first, badge.second);
                     connect(card, &EventRuleCard::clicked, this, &EventTriggerBoard::ruleSelected);
                     connect(card, &EventRuleCard::editRequested, this, &EventTriggerBoard::editRuleRequested);
                     connect(card, &EventRuleCard::convertRequested, this,
@@ -249,7 +218,6 @@ void EventTriggerBoard::rebuild() {
                     connect(card, &EventRuleCard::toggleDisabledRequested, this,
                             &EventTriggerBoard::toggleDisabledRequested);
                     connect(card, &EventRuleCard::moveRequested, this, &EventTriggerBoard::moveRuleRequested);
-                    connect(card, &EventRuleCard::testRequested, this, &EventTriggerBoard::testRuleRequested);
                     connect(card, &EventRuleCard::flagClicked, this, &EventTriggerBoard::flagClicked);
                     connect(card, &EventRuleCard::sceneClicked, this, &EventTriggerBoard::sceneClicked);
                     cardWidgets_ << card;

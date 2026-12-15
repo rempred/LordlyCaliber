@@ -22,8 +22,6 @@ class EventSelectionController {
     void select(int index, int offset = -1, QVector<int> path = {});
     void selectOffset(int offset);
     void selectAuthored(QString id, QVector<int> path = {});
-    void setSimulatorOpen(bool open);
-    bool simulatorOpen() const { return open_; }
     std::function<void()> changed;
 
   private:
@@ -31,6 +29,5 @@ class EventSelectionController {
     const EventRowPresentationModel &model_;
     EventSelection current_;
     int index_ = -1, filter_ = -1;
-    bool open_ = false;
 };
 } // namespace lordly

@@ -17,6 +17,7 @@
 #include "engine/effect_machine.h"
 #include "rebuild/accepted_rom.h"
 #include "rebuild/compiler.h"
+#include <QAction>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QPushButton>
@@ -713,7 +714,9 @@ class EventAuthoringTests:public QObject {
 
       // 3. Replace retail rule 150 (Zemio) in-place with a custom rule in a single Undo step, then export & reopen ROM.
       view->selectOffset(150);QApplication::processEvents();
-      auto replaceBtn=view->findChild<QPushButton *>("storyReplaceRetailRule");QVERIFY(replaceBtn);
+      auto replaceBtn=view->findChild<QPushButton *>("storyReplaceRetailRule");
+      auto replaceAct=view->findChild<QAction *>("storyReplaceRetailRule");
+      QVERIFY(replaceBtn || replaceAct);
       QTimer::singleShot(0,[&]{
         auto dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());QVERIFY(dialog);
         QTimer::singleShot(8000,dialog,&QDialog::reject);
@@ -733,7 +736,8 @@ class EventAuthoringTests:public QObject {
         dialog->findChild<QLineEdit *>("eventTreeName")->setText("Zemio custom replacement");
         dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
       });
-      replaceBtn->click();QApplication::processEvents();
+      if(replaceBtn)replaceBtn->click(); else replaceAct->trigger();
+      QApplication::processEvents();
       QCOMPARE(undo.count(),1);
       const auto replacedTable=tableEntries(p.sceneEvents()->program(4),2);
       QCOMPARE(replacedTable.size(),origTable.size());

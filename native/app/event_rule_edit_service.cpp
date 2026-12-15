@@ -23,6 +23,9 @@ bool EventRuleEditService::canChangeTrigger(int row, const StoryEvent &event) {
     return EventAuthoring::supported(row) && row != 0 && row != 70 && event.group >= 0 && event.group <= 5 &&
            event.authoredId.isEmpty();
 }
+bool EventRuleEditService::canEditTrigger(int row, const StoryEvent &event) {
+    return EventAuthoring::supported(row) && row != 0 && row != 70 && event.group >= 0 && event.group <= 5;
+}
 void EventRuleEditService::convertRetailRule(int row_, StoryEvent event) {
     if (!canChangeTrigger(row_, event)) return;
     try {
@@ -146,6 +149,49 @@ void EventRuleEditService::editTree(int row_, StoryEvent selected, QString id, Q
         error(QString::fromUtf8(e.what()));
     }
 }
+void EventRuleEditService::editTreeStep(int row_, StoryEvent, QString id, QVector<int> path,
+                                        ChartTreeEdit edit) {
+    if (id.isEmpty()) return;
+    try {
+        const auto trees =
+            project_->sceneEvents()->flagEdits()[QString::number(row_)].toObject()["trees"].toArray();
+        QJsonObject draft;
+        int index = -1;
+        for (int n = 0; n < trees.size(); ++n) {
+            if (trees[n].toObject()["id"] == id) {
+                draft = trees[n].toObject();
+                index = n;
+                break;
+            }
+        }
+        if (index < 0) return;
+        QJsonObject flags;
+        auto candidate = *project_;
+        int scene = -1;
+        const auto openSceneCallback = this->openScene;
+        if (auto result = editEventTree(&candidate, row_, draft, owner_, &flags, path, edit, true,
+                                        openSceneCallback ? &scene : nullptr)) {
+            auto next = *candidate.sceneEvents();
+            next.apply(flags, *candidate.scenePrograms());
+            auto edited = trees;
+            edited[index] = *result;
+            next.setTrees(row_, edited, *candidate.scenePrograms());
+            const QString label = edit == ChartTreeEdit::Remove       ? "Remove event step"
+                                  : edit == ChartTreeEdit::AddAction  ? "Add event step"
+                                  : edit == ChartTreeEdit::AddDecision ? "Add IF condition"
+                                                                       : "Edit event step";
+            commit(next, label, &candidate);
+            const QVector<int> focusPath = edit == ChartTreeEdit::Remove ? QVector<int>{} : path;
+            if (selectAuthoredRuleAt)
+                selectAuthoredRuleAt((*result)["id"].toString(), focusPath);
+            else if (selectAuthoredRule)
+                selectAuthoredRule((*result)["id"].toString());
+            if (scene >= 0 && openSceneCallback) openSceneCallback(scene, row_, (*result)["id"].toString());
+        }
+    } catch (const std::exception &e) {
+        error(QString::fromUtf8(e.what()));
+    }
+}
 void EventRuleEditService::toggleRetailRule(int row_, StoryEvent event) {
     if (!canChangeTrigger(row_, event)) return;
     const int entry = event.entry;
@@ -216,7 +262,41 @@ void EventRuleEditService::replaceRetailRule(int row_, StoryEvent event) {
     }
 }
 void EventRuleEditService::editWhen(int row_, StoryEvent event) {
-    if (!canChangeTrigger(row_, event)) return;
+    if (!canEditTrigger(row_, event)) return;
+    if (!event.authoredId.isEmpty()) {
+        try {
+            auto events = *project_->sceneEvents();
+            auto trees = events.flagEdits()[QString::number(row_)].toObject()["trees"].toArray();
+            int idx = -1;
+            for (int i = 0; i < trees.size(); ++i)
+                if (trees[i].toObject()["id"].toString() == event.authoredId) {
+                    idx = i;
+                    break;
+                }
+            if (idx < 0) return;
+            auto tree = trees[idx].toObject();
+            const int oldGroup = tree["group"].toInt(event.group);
+            QJsonObject current{{"group", oldGroup},
+                                {"target", tree["target"].toInt(-1)},
+                                {"guard", 0}};
+            if (auto selected = editEventTrigger(project_, row_, current, owner_)) {
+                const int nextGroup = (*selected)["group"].toInt(oldGroup);
+                tree["group"] = nextGroup;
+                tree["target"] = (*selected)["target"].toInt(-1);
+                if (nextGroup != oldGroup) {
+                    tree.remove("relativeTo");
+                    tree.remove("after");
+                }
+                trees[idx] = tree;
+                events.setTrees(row_, trees, *project_->scenePrograms());
+                commit(events, "Change rule trigger");
+                if (selectAuthoredRule) selectAuthoredRule(event.authoredId);
+            }
+        } catch (const std::exception &e) {
+            error(QString::fromUtf8(e.what()));
+        }
+        return;
+    }
     try {
         auto events = *project_->sceneEvents();
         const auto bytes = events.program(row_);

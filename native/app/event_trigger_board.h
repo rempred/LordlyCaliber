@@ -1,6 +1,5 @@
 #pragma once
 #include "app/event_rule_card.h"
-#include "engine/event_simulator.h"
 #include <QMap>
 #include <QSet>
 #include <QWidget>
@@ -22,8 +21,6 @@ class EventTriggerBoard final : public QWidget {
     int selectedEventIndex() const { return selectedIndex_; }
     void setTriggerFilter(QString trigger);
     void selectEventIndex(int eventIndex);
-    void applySimulation(const EventSimulationResult &result);
-    void clearSimulation();
 
   signals:
     void ruleSelected(int eventIndex);
@@ -32,7 +29,6 @@ class EventTriggerBoard final : public QWidget {
     void convertRuleRequested(int eventIndex);
     void toggleDisabledRequested(int eventIndex);
     void moveRuleRequested(int eventIndex, int delta);
-    void testRuleRequested(int eventIndex);
     void flagClicked(int flagId);
     void sceneClicked(int selector, int requestOffset);
 
@@ -43,7 +39,6 @@ class EventTriggerBoard final : public QWidget {
     bool singleGroup_ = false;
     int selectedIndex_ = -1;
     QString triggerFilter_;
-    QMap<int,QPair<int,QString>> badges_;
     QVector<EventRuleCard::Info> cards_;
     QVector<EventRuleCard *> cardWidgets_;
     QSet<int> collapsedGroups_;

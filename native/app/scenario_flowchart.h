@@ -1,7 +1,6 @@
 #pragma once
 #include "app/scenario_flowchart_model.h"
 #include "app/event_tree_dialog.h"
-#include "engine/event_simulator.h"
 #include <QWidget>
 #include <functional>
 class QGraphicsView;
@@ -18,11 +17,8 @@ class ScenarioFlowchart final : public QWidget {
     void setScenario(QString key,QVector<ChartEvent>);
     void selectRule(const EventSelection &);
     ChartAddress selectedAddress() const;
-    bool hasSimulationHighlight() const { return simRow_>=0; }
     std::function<void(ChartAddress)> selected;
     void focusTree(int row,const QString &tree,const QVector<int> &path);
-    void highlightSimulation(const EventSimulationResult &result);
-    void clearSimulationHighlight();
     std::function<void(ChartAddress)> edit;
     std::function<void(ChartAddress,ChartTreeEdit)> editStructure;
     std::function<void(int)> createEvent;
@@ -55,8 +51,5 @@ class ScenarioFlowchart final : public QWidget {
     QString key_;
     int flag_=-1,scope_=-1;
     Index source_{-1,-1};
-    int simRow_=-1;
-    QSet<int> simOffsets_;
-    QSet<int> simMatchedEntries_;
 };
 }

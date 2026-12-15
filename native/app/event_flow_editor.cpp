@@ -2,7 +2,6 @@
 #include "app/content_refresh.h"
 #include "app/event_flag_links.h"
 #include "app/event_rule_inspector.h"
-#include "app/event_simulator_panel.h"
 #include "app/event_tree_dialog.h"
 #include "app/event_trigger_board.h"
 #include "app/player_decision_dialog.h"
@@ -113,10 +112,6 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     boardModeBtn_->setObjectName("storyToggleBoardList");
     boardModeBtn_->setCheckable(true);
     modeBar->addWidget(boardModeBtn_);
-    simToggleBtn_ = new QPushButton("Simulate…", this);
-    simToggleBtn_->setObjectName("storyToggleSimulator");
-    simToggleBtn_->setCheckable(true);
-    modeBar->addWidget(simToggleBtn_);
     modeBar->addStretch(1);
     leftLayout->addLayout(modeBar);
 
@@ -155,9 +150,6 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     });
     connect(triggerBoard_, &EventTriggerBoard::moveRuleRequested, this, [this](int idx, int delta) {
         if (idx >= 0 && idx < events_.size()) edits_.moveCustomRule(selection().row, events_, events_[idx], delta);
-    });
-    connect(triggerBoard_, &EventTriggerBoard::testRuleRequested, this, [this](int idx) {
-        if (idx >= 0 && idx < events_.size()) openSimulatorFor(events_[idx].group, events_[idx].entry, -1);
     });
     connect(triggerBoard_, &EventTriggerBoard::flagClicked, this, [this](int flagId) {
         QDialog dlg(this);
@@ -209,10 +201,6 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     connect(worldBoard_, &WorldArrivalBoard::openTargetMission, this, [this](int targetRow) {
         if (openEventProgram) openEventProgram(targetRow);
     });
-    connect(worldBoard_, &WorldArrivalBoard::testLocationRequested, this, [this](int r, int loc) {
-        openSimulatorFor(-1, -1, loc);
-        Q_UNUSED(r);
-    });
     auto addRow = new QVBoxLayout;
     addRow->setContentsMargins(0, 0, 0, 0);
     addRow->setSpacing(4);
@@ -252,47 +240,17 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     browser_->addStretch();
     connect(flags, &QPushButton::clicked, this, [this] { edits_.editFlags(); });
 
-    auto *rightSplit = new QSplitter(Qt::Vertical);
-    rightSplit->setMinimumWidth(285);
     inspector_ = new EventRuleInspector(*this, project_, edits_);
+    inspector_->setMinimumWidth(285);
     inspector_->showDecisions = [this] { showDecisions(); };
     inspector_->focusStep = [this](int offset, QVector<int> path) {
         QScopedValueRollback<bool> guard(inspecting_, true);
         selection_.select(selection_.index(), offset, std::move(path));
     };
-    rightSplit->addWidget(inspector_);
-    simPanel_ = new EventSimulatorPanel(project_, this);
-    simPanel_->hide();
-    rightSplit->addWidget(simPanel_);
-    rightSplit->setStretchFactor(0, 2);
-    rightSplit->setStretchFactor(1, 1);
-    split->addWidget(rightSplit);
+    split->addWidget(inspector_);
     split->setStretchFactor(1, 2);
     split->setStretchFactor(2, 1);
     split->setSizes({303, 620, 450});
-    connect(simToggleBtn_, &QPushButton::toggled, this, [this](bool checked) { selection_.setSimulatorOpen(checked); });
-    connect(simPanel_, &EventSimulatorPanel::invalidated, this, [this] {
-        triggerBoard_->clearSimulation();
-        worldBoard_->clearSimulation();
-        if (simulationCleared) simulationCleared();
-    });
-    watchProjectChanges(undo, this, Domain::All, [this](const ProjectChangeSet &changes) {
-        simPanel_->invalidate(changes.domains.testFlag(Domain::Events));
-    });
-    connect(simPanel_, &EventSimulatorPanel::simulationCompleted, this, [this](const EventSimulationResult &res) {
-        triggerBoard_->applySimulation(res);
-        if (EventAuthoring::isWorldMapRow(selection().row) && selection().worldLocation > 0)
-            worldBoard_->applySimulation(res);
-        if (simulationFinished) simulationFinished(res);
-    });
-    connect(simPanel_, &EventSimulatorPanel::openSceneRequested, this, [this](int sel, int off) {
-        if (off >= 0) selectOffset(off);
-        const auto current = selection();
-        if (editCutsceneWithRule)
-            editCutsceneWithRule(sel, current.row, off, current.authoredId);
-        else if (editCutscene)
-            editCutscene(sel, current.row, off);
-    });
     notice_ = label({});
     notice_->setObjectName("storyEventNotice");
     layout->addWidget(notice_);
@@ -305,8 +263,15 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     connect(list_, &QListWidget::currentRowChanged, this, [this](int index) { selection_.select(index); });
     selection_.changed = [this] { renderSelection(); };
     edits_.selectAuthoredRule = [this](QString id) { selectAuthoredRule(id); };
+    edits_.selectAuthoredRuleAt = [this](QString id, QVector<int> path) { selectAuthoredRule(std::move(id), std::move(path)); };
     edits_.selectOffset = [this](int offset) { selectOffset(offset); };
     edits_.error = [this](QString error) { notice_->setText(error); };
+    edits_.openScene = [this](int scene, int row, QString id) {
+        if (editCutsceneWithRule)
+            editCutsceneWithRule(scene, row, -1, id);
+        else if (editCutscene)
+            editCutscene(scene, row, -1);
+    };
 }
 
 void EventFlowEditor::setBrowser(QWidget *widget) {
@@ -324,30 +289,6 @@ void EventFlowEditor::setSecondaryView(QWidget *view) {
         const bool world = EventAuthoring::isWorldMapRow(current.row) && current.worldLocation > 0;
         leftStack_->setCurrentIndex(listMode_ ? 2 : world ? 1 : 0);
     }
-}
-
-void EventFlowEditor::openSimulatorFor(int group, int entry, int worldLocation) {
-    if (entry >= 0) {
-        for (int i = 0; i < events_.size(); ++i)
-            if (events_[i].entry == entry && events_[i].group == group) {
-                selection_.select(i);
-                break;
-            }
-        if (selection().entryOffset != entry || selection().triggerGroup != group) return;
-    }
-    if (entry < 0 && group >= 0 && selection().triggerGroup != group) {
-        for (int i = 0; i < events_.size(); ++i)
-            if (events_[i].group == group) {
-                selection_.select(i);
-                break;
-            }
-        if (selection().triggerGroup != group) return;
-    }
-    if (worldLocation > 0 && worldLocation != selection().worldLocation) setRow(selection().row, -1, worldLocation);
-    if (entry >= 0 && EventAuthoring::isWorldMapRow(selection().row)) return;
-    selection_.setSimulatorOpen(true);
-    simPanel_->setScope(entry >= 0 ? SimulationScope::SingleRule : SimulationScope::WholeTriggerGroup);
-    simPanel_->runSimulation();
 }
 
 void EventFlowEditor::setRow(int row, int entryFilter, int worldLocation) {
@@ -370,7 +311,6 @@ void EventFlowEditor::setRow(int row, int entryFilter, int worldLocation) {
         if (row >= 0) {
             if (row != 65 && !((row >= 4 && row <= 61) || EventAuthoring::newMissionSlot(row))) returnMissionRow_ = -1;
             program_ = project_->sceneEvents()->program(row);
-            if (row == selection().row && program_ != oldProgram) simPanel_->invalidate();
             events_ = EventRowPresentationModel::readEvents(*project_, row);
             if (std::any_of(events_.cbegin(), events_.cend(), [](const auto &e) {
                     return std::any_of(e.actions.cbegin(), e.actions.cend(),
@@ -438,14 +378,13 @@ void EventFlowEditor::renderSelection() {
     const int index = selection_.index();
     const auto *rule = index < 0 ? nullptr : &model_.at(index);
     {
-        const QSignalBlocker listBlock(list_), triggerBlock(triggerFilter_), searchBlock(search_), simBlock(simToggleBtn_);
+        const QSignalBlocker listBlock(list_), triggerBlock(triggerFilter_), searchBlock(search_);
         if (rule && triggerFilter_->currentIndex() > 0 && triggerFilter_->currentData() != rule->summary.trigger)
             triggerFilter_->setCurrentIndex(0);
         if (rule && !list_->item(index)->data(Qt::UserRole + 1).toString().contains(search_->text(), Qt::CaseInsensitive))
             search_->clear();
         filter(false);
         list_->setCurrentRow(index);
-        simToggleBtn_->setChecked(selection_.simulatorOpen());
     }
     triggerBoard_->setTriggerFilter(triggerFilter_->currentData().toString());
     triggerBoard_->selectEventIndex(index);
@@ -461,9 +400,6 @@ void EventFlowEditor::renderSelection() {
         worldBoard_->selectRule(arrival);
     }
     if (!inspecting_) inspector_->display(current, events_, rule, program_, !decisions_.isEmpty());
-    simPanel_->setContext(current, rule ? rule->summary : EventRuleSummary{});
-    simPanel_->setVisible(selection_.simulatorOpen());
-    if (!selection_.simulatorOpen()) simPanel_->invalidate();
     if (selectionChanged) selectionChanged(current);
 }
 

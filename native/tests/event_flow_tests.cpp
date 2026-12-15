@@ -1,7 +1,7 @@
 #include "app/scenario_event_editor.h"
 #include "app/event_flow_editor.h"
 #include "app/event_rule_inspector.h"
-#include "app/event_simulator_panel.h"
+#include "engine/event_simulator.h"
 #include "app/main_window.h"
 #include "app/pending_edits.h"
 #include "app/story_edit_command.h"
@@ -88,12 +88,14 @@ class EventFlowTests:public QObject {
         editor.selectEventRule(10, -1, "bridge");
         auto board = editor.findChild<EventTriggerBoard *>();
         auto inspector = editor.findChild<EventRuleInspector *>();
-        auto sim = editor.findChild<EventSimulatorPanel *>();
         auto chart = editor.findChild<ScenarioFlowchart *>();
         auto list = editor.findChild<QListWidget *>("storyEventList");
         auto modes = editor.findChild<QTabBar *>("scenarioEventViewChoice");
         auto raw = editor.findChild<QTreeWidget *>("scenarioEventSteps");
-        QVERIFY(board && inspector && sim && chart && list && modes && raw);
+        QVERIFY(board && inspector && chart && list && modes && raw);
+        QCOMPARE(modes->count(), 2);
+        QVERIFY(!editor.findChild<QPushButton *>("storyToggleSimulator"));
+        QVERIFY(!editor.findChild<QWidget *>("eventSimulatorPanel"));
         auto card = [&](QString id) -> EventRuleCard * {
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             for (auto w : board->findChildren<EventRuleCard *>())
@@ -103,14 +105,13 @@ class EventFlowTests:public QObject {
         auto verify = [&](QString id) {
             auto w = card(id);
             QVERIFY(w && w->isSelected());
+            QVERIFY(!w->findChild<QPushButton *>("eventRuleTest"));
             QCOMPARE(board->selectedEventIndex(), w->eventIndex());
             QVERIFY(list->currentItem());
             QCOMPARE(list->currentItem()->data(Qt::UserRole + 3).toString(), id);
             QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(), w->entry());
             QCOMPARE(inspector->selection().authoredId, id);
             QCOMPARE(inspector->selection().entryOffset, w->entry());
-            QCOMPARE(sim->request().authoredId, id);
-            QCOMPARE(sim->request().entryOffset, w->entry());
             QVERIFY(raw->currentItem());
             QCOMPARE(raw->currentItem()->data(0, Qt::UserRole).toInt(), inspector->selection().instruction);
         };
@@ -145,76 +146,24 @@ class EventFlowTests:public QObject {
         QCOMPARE(chart->selectedAddress().path, QVector<int>{1});
         QCOMPARE(inspector->selection().nodePath, QVector<int>{1});
         modes->setCurrentIndex(0);
-        EventSimulationResult result;
-        connect(sim, &EventSimulatorPanel::simulationCompleted, this,
-                [&](const auto &value) { result = value; });
-        auto run = [&] { card("bridge")->findChild<QPushButton *>("eventRuleTest")->click(); };
-        run();
-        verify("bridge");
-        QCOMPARE(sim->request().scope, SimulationScope::SingleRule);
-        QCOMPARE(result.handlers.size(), 1);
-        QCOMPARE(result.handlers.first().authoredId, QString("bridge"));
-        QVERIFY(result.flagChanges.value(second) && !result.flagChanges.contains(first));
-        auto banner = sim->findChild<QLabel *>("eventSimScope");
-        QVERIFY(banner && banner->isVisible() && banner->text().contains("Row 10") &&
-                banner->text().contains("bridge") && banner->text().contains("Selected rule only"));
-        auto results = sim->findChild<QListWidget *>("eventSimResults");
-        QVERIFY(results && results->count() > 0);
-        QCOMPARE(card("bridge")->simulationState(), 1);
-        QVERIFY(chart->hasSimulationHighlight());
-        auto highlighted = [&] {
-            for (auto item : view->scene()->items())
-                if (item->data(0) == "event" && item->data(4) == "bridge" && item->data(5).toBool())
-                    return true;
-            return false;
-        };
-        QVERIFY(highlighted());
-        auto cleared = [&] {
-            QCOMPARE(results->count(), 0);
-            QVERIFY(banner->text().isEmpty());
-            QCOMPARE(card("bridge")->simulationState(), 0);
-            QVERIFY(!chart->hasSimulationHighlight());
-            QVERIFY(!highlighted());
-        };
-        sim->findChild<QSlider *>()->setValue(21);
-        cleared();
-        run();
-        sim->findChild<QSpinBox *>("eventSimTarget")->setValue(7);
-        cleared();
-        sim->runSimulation();
-        QVERIFY(!results->findItems("Skipped", Qt::MatchContains).isEmpty());
-        // Campaign initialization requires the game service that the dry run cannot execute.
+        // Campaign initialization requires the game service that the headless dry run cannot execute.
         const auto unsupported =
             EventSimulator::simulateProgram(QByteArray::fromHex("09002f00"), 1, 0, {}, 0);
         QCOMPARE(unsupported.handlers.size(), 1);
         QCOMPARE(unsupported.handlers.first().outcome(), QString("Unsupported"));
-        sim->findChild<QSpinBox *>("eventSimTarget")->setValue(6);
-        run();
-        list->setCurrentRow(card("crossing")->eventIndex());
-        cleared();
-        run();
-        sim->findChild<QComboBox *>("eventSimMode")->setCurrentIndex(0);
-        cleared();
-        sim->runSimulation();
-        QVERIFY(banner->text().contains("Whole trigger group"));
-        QVERIFY(!result.notReached.isEmpty());
-        QVERIFY(!results->findItems("Not reached", Qt::MatchContains).isEmpty());
-        run();
-        editor.findChild<QPushButton *>("storyToggleSimulator")->click();
-        cleared();
-        run();
         auto edited = *project.sceneEvents();
-        edited.renameFlag(second, "Changed after simulation");
+        edited.renameFlag(second, "Changed after edit");
         StoryEditCommand::commit(&project, &undo, edited);
-        cleared();
-        verify("bridge");
+        verify("crossing");
         editor.setRawInstructions(true);
         editor.selectEventRow(10, card("crossing")->entry());
         verify("crossing");
-        run();
-        editor.selectEventRow(4, 0xa8);
-        QCOMPARE(results->count(), 0);
-        QVERIFY(!chart->hasSimulationHighlight());
+        auto rawBack = editor.findChild<QPushButton *>("scenarioEventRawBack");
+        QVERIFY(rawBack && rawBack->isVisible());
+        rawBack->click();
+        QApplication::processEvents();
+        QVERIFY(!editor.findChild<QCheckBox *>("scenarioEventRaw")->isChecked());
+        QVERIFY(board->isVisible());
     }
 
     void wave42ArrivalIdentity() {
@@ -233,24 +182,13 @@ class EventFlowTests:public QObject {
         project.setSceneEvents(events.json());
         WorldArrivalBoard board(&project);
         board.setLocation(0, 6);
+        QVERIFY(!board.findChild<QPushButton *>("worldArrivalTest"));
         for (int i : {0, 1}) {
             EventSimulationState state;
             state.flags[3] = i == 1;
             auto result = EventSimulator::simulateWorldLocation(project.rom(), events, 0, 6, state);
             QCOMPARE(result.switchedToRow, 71);
             QCOMPARE(result.matchedArrivalRule, i);
-            board.applySimulation(result);
-            QCOMPARE(board.matchedRule(), i);
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            int hits = 0;
-            for (auto frame : board.findChildren<QFrame *>())
-                if (frame->property("matched").toBool()) {
-                    ++hits;
-                    QCOMPARE(frame->property("arrivalRule").toInt(), i);
-                }
-            QCOMPARE(hits, 1);
-            board.clearSimulation();
-            QCOMPARE(board.matchedRule(), -1);
         }
     }
 
@@ -370,6 +308,19 @@ class EventFlowTests:public QObject {
         events.setTrees(10, {rule("write", write), rule("invalid-template", recruit)},
                         *project.scenePrograms());
         project.setSceneEvents(events.json());
+        const auto diags = EventSimulator::diagnostics(project.rom(), *project.sceneEvents(),
+                                                       *project.scenePrograms(), 556, -1);
+        EditLocation invalidLoc, unusedFlagLoc;
+        for (const auto &d : diags) {
+            if (d.severity == "error" && d.location.editor == "story-event" &&
+                d.location.key == "invalid-template")
+                invalidLoc = d.location;
+            if (d.severity == "warning" && d.location.editor == "story-flag" && d.location.id == id)
+                unusedFlagLoc = d.location;
+        }
+        QCOMPARE(invalidLoc.editor, QString("story-event"));
+        QCOMPARE(unusedFlagLoc.editor, QString("story-flag"));
+
         MainWindow window;
         window.show();
         window.installProject(std::move(project));
@@ -377,19 +328,15 @@ class EventFlowTests:public QObject {
         auto editor = dynamic_cast<ScenarioEventEditor *>(window.findChild<QWidget *>("storylineEvents"));
         QVERIFY(editor && editor->isVisible());
         auto modes = editor->findChild<QTabBar *>("storylineEventViewChoice");
-        auto severity = editor->findChild<QComboBox *>("storylineEventSeverity");
-        auto list = editor->findChild<QListWidget *>("storylineEventDiagnosticsList");
-        auto go = editor->findChild<QPushButton *>("storylineEventGoToIssue");
-        QVERIFY(modes && severity && list && go);
+        QVERIFY(modes && modes->count() == 2);
+        QVERIFY(!editor->findChild<QWidget *>("storylineEventDiagnosticsPage"));
         auto verify = [&](QString key) {
             auto board = editor->findChild<EventTriggerBoard *>();
             auto inspector = editor->findChild<EventRuleInspector *>();
-            auto sim = editor->findChild<EventSimulatorPanel *>();
             auto compact = editor->findChild<QListWidget *>("storyEventList");
-            QVERIFY(board && inspector && sim && compact && compact->currentItem());
+            QVERIFY(board && inspector && compact && compact->currentItem());
             QCOMPARE(compact->currentItem()->data(Qt::UserRole + 3).toString(), key);
             QCOMPARE(inspector->selection().authoredId, key);
-            QCOMPARE(sim->request().authoredId, key);
             QCOMPARE(board->selectedEventIndex(), compact->currentRow());
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             int hits = 0;
@@ -401,21 +348,9 @@ class EventFlowTests:public QObject {
             QCOMPARE(hits, 1);
         };
         verify("write");
-        modes->setCurrentIndex(2);
-        severity->setCurrentIndex(severity->findData("error"));
-        QVERIFY(list->count() > 0);
-        auto location = list->item(0)->data(Qt::UserRole).value<EditLocation>();
-        QCOMPARE(location.editor, QString("story-event"));
-        QCOMPARE(location.key, QString("invalid-template"));
-        go->click();
+        window.navigateTo(invalidLoc);
         verify("invalid-template");
-        modes->setCurrentIndex(2);
-        severity->setCurrentIndex(severity->findData("warning"));
-        QCOMPARE(list->count(), 1);
-        location = list->item(0)->data(Qt::UserRole).value<EditLocation>();
-        QCOMPARE(location.editor, QString("story-flag"));
-        QCOMPARE(location.id, id);
-        go->click();
+        window.navigateTo(unusedFlagLoc);
         auto flags = window.findChild<StoryFlagsEditor *>();
         QVERIFY(flags && flags->isVisible());
         QCOMPARE(flags->selectedFlag(), id);
@@ -792,7 +727,7 @@ class EventFlowTests:public QObject {
         QTimer chooseBranch;
         QObject::connect(&chooseBranch,&QTimer::timeout,&scenario,[&]{
             auto dialog=qobject_cast<QMessageBox *>(QApplication::activeModalWidget());if(!dialog)return;
-            for(auto button:dialog->buttons())if(button->text()=="Keep Yes"){button->click();return;}
+            for(auto button:dialog->buttons())if(button->text()=="Keep THEN"){button->click();return;}
             qWarning().noquote()<<dialog->text();dialog->reject();
         });
         ChartAddress address{10,0x7a};address.gate=0x7e;
@@ -1051,7 +986,7 @@ class EventFlowTests:public QObject {
         QVERIFY(at(read(66),4100).title.contains("0–2"));QVERIFY(at(read(54),868).title.contains("locked"));
         const auto intro=read(1);const auto reveal=at(intro,2318);
         QVERIFY(reveal.title.contains("Tenne"));QVERIFY(reveal.instructions.size()>1);
-        QVERIFY(std::any_of(reveal.fields.cbegin(),reveal.fields.cend(),[](const auto &f){return f.label=="Map location"&&f.choices.contains(f.value);}));
+        QVERIFY(std::any_of(reveal.fields.cbegin(),reveal.fields.cend(),[](const auto &f){return f.kind=="world-location"&&f.choices.contains(f.value);}));
         const auto gift=at(read(71),258);
         auto fallback=std::find_if(gift.condition.fields.cbegin(),gift.condition.fields.cend(),[](const auto &f){return f.offset==258&&f.value==0;});
         QVERIFY(fallback!=gift.condition.fields.cend());QVERIFY(fallback->label.contains("no inventory entry"));
@@ -1260,14 +1195,19 @@ class EventFlowTests:public QObject {
             auto toggleList=editor.findChild<QPushButton *>("storyToggleBoardList");QVERIFY(toggleList);
             toggleList->click();QApplication::processEvents();QVERIFY(list->isVisible());
             toggleList->click();QApplication::processEvents();QVERIFY(board->isVisible());
-            // Verify 3-scope navigator and Simulator drawer work cleanly
-            auto scope=editor.findChild<QTabBar *>("scenarioEventScope");QVERIFY(scope&&scope->count()==3);
-            auto simBtn=editor.findChild<QPushButton *>("storyToggleSimulator");QVERIFY(simBtn);
-            simBtn->click();QApplication::processEvents();
-            auto simPanel=editor.findChild<QWidget *>("eventSimulatorPanel");QVERIFY(simPanel&&simPanel->isVisible());
-            auto runSim=editor.findChild<QPushButton *>("eventSimRun");QVERIFY(runSim);
-            runSim->click();QApplication::processEvents();
-            simBtn->click();QApplication::processEvents();
+            // Verify 2-scope navigator (Scenarios & Areas, Campaign & Chronicle), campaign-ordered Map location,
+            // no Simulator / Diagnostics tabs, and framed Selected Step box.
+            auto scope=editor.findChild<QTabBar *>("scenarioEventScope");QVERIFY(scope&&scope->count()==2);
+            auto views=editor.findChild<QTabBar *>("scenarioEventViewChoice");QVERIFY(views&&views->count()==2);
+            QVERIFY(!editor.findChild<QPushButton *>("storyToggleSimulator"));
+            QVERIFY(!editor.findChild<QWidget *>("eventSimulatorPanel"));
+            auto locCombo=editor.findChild<QComboBox *>("scenarioEventLocation");
+            QVERIFY(locCombo && locCombo->count() >= 2);
+            QCOMPARE(locCombo->itemData(0).toInt(), 6); // Tenne Plains (Key 1) first in campaign order
+            QCOMPARE(locCombo->itemData(1).toInt(), 4); // Volmus Mine (Key 2) second in campaign order
+            auto stepBox=editor.findChild<QGroupBox *>("storySelectedStepBox");
+            auto stepSummary=editor.findChild<QLabel *>("storySelectedStepSummary");
+            QVERIFY(stepBox && stepBox->isVisible() && stepSummary && !stepSummary->text().isEmpty());
             auto visibleCombo=[&](const QString &name){for(auto c:editor.findChildren<QComboBox *>(name))if(c->isVisible())return c;return static_cast<QComboBox *>(nullptr);};
             auto town=visibleCombo("storyValue_170_value");QVERIFY(town);QCOMPARE(town->currentData().toInt(),2);
             const int choice=town->findData(3);town->setCurrentIndex(choice);QMetaObject::invokeMethod(town,"activated",Q_ARG(int,choice));
@@ -1292,6 +1232,183 @@ class EventFlowTests:public QObject {
             QCOMPARE(reopened.sceneEvents()->program(4),project.sceneEvents()->program(4));
         }catch(const std::exception &e){QFAIL(e.what());}
     }
+    void selectedStepBoxAndWorldUnlockUx() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        const auto shotDir = qEnvironmentVariable("LORDLY_UX_SCREENSHOT_DIR");
+        if (!shotDir.isEmpty()) {
+            applyEditorTheme(*qApp);
+            QDir().mkpath(shotDir);
+        }
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        project.loadCampaignMap();
+        QUndoStack undo;
+        ScenarioEventEditor editor(&project, &undo, [] {});
+        editor.resize(1280, 720);
+        editor.showAllRows();
+        editor.show();
+        auto snap = [&](const QString &name) {
+            if (shotDir.isEmpty()) return;
+            QApplication::processEvents();
+            QVERIFY(editor.grab().save(QDir(shotDir).filePath(name)));
+        };
+
+        // 1. Debonair non-liftable retail rule (Row 32, entry 74): clicking "Finish this event" shows non-empty THEN Action box.
+        editor.selectEventRow(32, 74);
+        QApplication::processEvents();
+        auto compact = editor.findChild<QTreeWidget *>("storyCompactTree");
+        QVERIFY(compact);
+        auto finishItems = compact->findItems("Finish this event", Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!finishItems.isEmpty());
+        compact->setCurrentItem(finishItems.first());
+        QApplication::processEvents();
+        auto stepBox = editor.findChild<QGroupBox *>("storySelectedStepBox");
+        auto summary = editor.findChild<QLabel *>("storySelectedStepSummary");
+        QVERIFY(stepBox && summary);
+        QCOMPARE(stepBox->title(), QString("THEN Action"));
+        QVERIFY(summary->text().contains("Stops running this rule"));
+        auto changeStep = editor.findChild<QPushButton *>("storyChangeStep");
+        QVERIFY(changeStep && changeStep->isVisible());
+        snap("ux_debonair_then_1280x720.png");
+        if (!shotDir.isEmpty()) {
+            editor.resize(1920, 1080);
+            snap("ux_debonair_then_1920x1080.png");
+            editor.resize(1280, 720);
+        }
+
+        // Clicking Debonair's IF Flag 202 shows IF Condition box with inline Flag/State controls.
+        auto flagIfItems = compact->findItems("*Flag 202*", Qt::MatchWildcard | Qt::MatchRecursive);
+        QVERIFY(!flagIfItems.isEmpty());
+        compact->setCurrentItem(flagIfItems.first());
+        QApplication::processEvents();
+        QCOMPARE(stepBox->title(), QString("IF Condition"));
+        QVERIFY(editor.findChild<QPushButton *>("storyChangeStep"));
+        snap("ux_debonair_if_1280x720.png");
+
+        // Clicking a gate-supported retail IF (Row 10 @ 0x7e) shows Change IF and Always run THEN / ELSE buttons.
+        editor.selectEventRow(10, 0x7e);
+        QApplication::processEvents();
+        stepBox = editor.findChild<QGroupBox *>("storySelectedStepBox");
+        QVERIFY(stepBox);
+        QCOMPARE(stepBox->title(), QString("IF Condition"));
+        QVERIFY(editor.findChild<QPushButton *>("storyAddRetailCondition"));
+        QVERIFY(editor.findChild<QPushButton *>("storyBypassRetailCondition"));
+        snap("ux_gateable_if_1280x720.png");
+
+        // 2. Retail World-Map Update Stream on Tenne Plains completion (Row 4) groups standalone vs Road Reveal chains.
+        const auto row4Flow = EventFlow::read(project.rom(), *project.sceneEvents(), *project.scenePrograms(), 4);
+        int worldStreamOffset = -1;
+        bool foundGroupedWorldStream = false;
+        for (const auto &ev : row4Flow) {
+            for (const auto &act : ev.actions) {
+                if (act.title.startsWith("Update world map")) {
+                    QStringList labels;
+                    for (const auto &f : act.fields) labels << f.label;
+                    QVERIFY2(labels.contains("Update 1 · Location"), qPrintable(labels.join(", ")));
+                    QVERIFY2(labels.contains("Road 2 · From location"), qPrintable(labels.join(", ")));
+                    QVERIFY2(labels.contains("Road 2 · To destination"), qPrintable(labels.join(", ")));
+                    worldStreamOffset = act.instructions.first();
+                    foundGroupedWorldStream = true;
+                }
+            }
+        }
+        QVERIFY(foundGroupedWorldStream);
+        if (worldStreamOffset >= 0) {
+            editor.selectEventRow(4, worldStreamOffset);
+            QApplication::processEvents();
+            snap("ux_world_stream_1280x720.png");
+        }
+
+        // 3. Custom worldRoad / worldLocationState summaries use named roads and active scenario marker labels.
+        const QString roadSummary = eventTreeSummary(
+            QJsonObject{{"type", "worldRoad"}, {"road", 5}, {"open", true}}, 4, &*project.sceneEvents(), &project);
+        QVERIFY2(roadSummary.contains("<->") && roadSummary.contains("Open road"), qPrintable(roadSummary));
+        const QString locSummary = eventTreeSummary(
+            QJsonObject{{"type", "worldLocationState"}, {"location", 4}, {"state", 2}, {"activeMarker", true}}, 4,
+            &*project.sceneEvents(), &project);
+        QVERIFY2(locSummary.contains("Volmus Mine") && locSummary.contains("Active scenario") &&
+                     locSummary.contains("marker ON"),
+                 qPrintable(locSummary));
+
+        // 4. Authored rule: Trigger box has Change WHEN, clicking IF / THEN / THEN Action updates Selected Step box.
+        auto events = *project.sceneEvents();
+        const int flagId = events.createFlag("UX test flag");
+        QJsonObject customRule{
+            {"id", "ux-rule"},
+            {"name", "UX test rule"},
+            {"group", 2},
+            {"target", 2},
+            {"nodes",
+             QJsonArray{QJsonObject{
+                 {"type", "if"},
+                 {"condition", QJsonObject{{"type", "flag"}, {"flag", flagId}, {"value", 0}}},
+                 {"then", QJsonArray{QJsonObject{{"type", "flag"}, {"flag", flagId}, {"value", 1}},
+                                     QJsonObject{{"type", "return"}}}},
+                 {"else", QJsonArray{QJsonObject{{"type", "continue"}}}}}}}};
+        events.setTrees(4, {customRule}, *project.scenePrograms());
+        StoryEditCommand::commit(&project, &undo, events);
+        editor.selectEventRule(4, -1, "ux-rule");
+        QApplication::processEvents();
+
+        QVERIFY(editor.findChild<QPushButton *>("storyChangeWhen"));
+        auto authored = editor.findChild<QTreeWidget *>("storyAuthoredTree");
+        QVERIFY(authored && authored->topLevelItemCount() == 1);
+        auto *ifItem = authored->topLevelItem(0);
+        authored->setCurrentItem(ifItem);
+        QApplication::processEvents();
+        stepBox = editor.findChild<QGroupBox *>("storySelectedStepBox");
+        QVERIFY(stepBox);
+        QCOMPARE(stepBox->title(), QString("IF Condition"));
+        QCOMPARE(editor.findChild<QPushButton *>("storyChangeStep")->text(), QString("Change IF…"));
+        QVERIFY(editor.findChild<QPushButton *>("storyAddThenStep"));
+        QVERIFY(editor.findChild<QPushButton *>("storyAddElseStep"));
+        snap("ux_custom_if_1280x720.png");
+
+        // Click THEN folder -> THEN Branch
+        auto *thenBranch = ifItem->child(1);
+        QVERIFY(thenBranch);
+        authored->setCurrentItem(thenBranch);
+        QApplication::processEvents();
+        QCOMPARE(stepBox->title(), QString("THEN Branch"));
+        QVERIFY(editor.findChild<QPushButton *>("storyAddStepAfter"));
+
+        // Click action inside THEN -> THEN Action with Change THEN...
+        QVERIFY(thenBranch->childCount() >= 2);
+        authored->setCurrentItem(thenBranch->child(0));
+        QApplication::processEvents();
+        QCOMPARE(stepBox->title(), QString("THEN Action"));
+        QCOMPARE(editor.findChild<QPushButton *>("storyChangeStep")->text(), QString("Change THEN…"));
+        QVERIFY(editor.findChild<QPushButton *>("storyRemoveStep"));
+        snap("ux_custom_then_1280x720.png");
+
+        // Click action inside ELSE -> ELSE Action with Change ELSE...
+        auto *elseBranch = ifItem->child(2);
+        QVERIFY(elseBranch && elseBranch->childCount() >= 1);
+        authored->setCurrentItem(elseBranch->child(0));
+        QApplication::processEvents();
+        QCOMPARE(stepBox->title(), QString("ELSE Action"));
+        QCOMPARE(editor.findChild<QPushButton *>("storyChangeStep")->text(), QString("Change ELSE…"));
+
+        // 5. Raw Instructions escape button + Fair Heights Arrival screenshot.
+        editor.setRawInstructions(true);
+        QApplication::processEvents();
+        auto *rawBack = editor.findChild<QPushButton *>("scenarioEventRawBack");
+        QVERIFY(rawBack && rawBack->isVisible());
+        snap("ux_raw_back_1280x720.png");
+        rawBack->click();
+        QApplication::processEvents();
+        QVERIFY(!editor.findChild<QCheckBox *>("scenarioEventRaw")->isChecked());
+
+        if (!shotDir.isEmpty()) {
+            editor.selectLocation(16); // Fair Heights Arrival
+            auto *phases = editor.findChild<QTabBar *>("scenarioEventPhase");
+            if (phases) phases->setCurrentIndex(0);
+            QApplication::processEvents();
+            snap("ux_fair_heights_arrival_1280x720.png");
+        }
+    }
+
     void exportReopen(){
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"),tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");if(path.isEmpty()||tools.isEmpty())QSKIP("Private ROM and N64 tools required");
         try{const auto rom=Rom::open(path);auto project=Project::fromRom(rom);project.loadSceneEvents();auto events=*project.sceneEvents();

@@ -158,6 +158,7 @@ QLineEdit, QComboBox {
     border: 1px solid #b69a64; border-radius: 3px; padding: 3px 5px;
     selection-background-color: #852c24; selection-color: #fff5dc;
 }
+QComboBox { combobox-popup: 0; }
 QLineEdit:hover, QComboBox:hover { border-color: #8a6838; }
 QLineEdit:focus, QComboBox:focus { border-color: #982018; }
 QLineEdit:disabled, QComboBox:disabled {
