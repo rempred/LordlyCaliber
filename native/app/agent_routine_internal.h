@@ -1,5 +1,7 @@
 #pragma once
 #include "app/agent_routine_check.h"
+#include "rebuild/shiftable_linker.h"
+#include <QSet>
 #include <QJsonArray>
 #include <QVector>
 
@@ -8,6 +10,7 @@ struct Region {
     quint32 address = 0, size = 0, offset = 0;
     bool writable = false, executable = false, stack = false, directBytes = false;
     QByteArray bytes;
+    bool zeroFill = false;
 };
 
 enum class ObsKind { IntReg, FloatReg32, FloatReg64, MemU8, MemU16, MemU32, MemF32, MemF64 };
@@ -41,7 +44,18 @@ QVector<Region> mapping(const QJsonObject &o, const QString &library, bool entry
 void requireOwnerLayout(const QJsonObject &mappingObj, const Rom &rom, const QString &image);
 void mountPlacementForRom(const QString &placementName, const QString &library, const Rom &rom,
                           const QString &imageLabel, QVector<Region> &targetRegions);
-Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
+struct ImageMappings {
+    const LinkedLayout *layout;
+    bool candidate;
+    QVector<Region> regions;
+    QSet<QString> mounted;
+
+    quint32 add(const QJsonObject &o, const QString &library, bool entry);
+    void place(const QString &name, const QString &library, const Rom &rom);
+    quint32 address(quint32 retail, const QString &scope = {}) const;
+    void mount(const QString &scope);
+};
+Run run(const Rom &rom, const ImageMappings &mappings, const QJsonObject &c,
         const QVector<Observation> &obs, const QJsonArray &stubs, const QJsonArray &watchpointsSpec,
         quint32 entry, quint32 stopAddress, quint32 budget, bool strictIntegerOnly);
 } // namespace lordly::agent_routine

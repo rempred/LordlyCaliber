@@ -60,6 +60,7 @@ QByteArray ExportPlan::run(QJsonArray *inventory) {
     RomWriter writer(original_);
     writer.derived(derived_);
     changedSteps_=0;
+    activeOwners_.clear();
     bool restored=false;
     try {
         for(const auto &step:steps_) {
@@ -67,7 +68,10 @@ QByteArray ExportPlan::run(QJsonArray *inventory) {
             for(const auto &rule:compositions_) if(rule.later==step.name)
                 writer.allow(rule.later,rule.earlier,rule.ranges(writer.bytes()));
             const auto changes=writer.changes().size();
+            currentStep_ = step.name;
             writer.edit(step.name,step.prepare,step.owners);
+            if (!step.restoration && writer.changes().size() != changes)
+                activeOwners_[step.name] = step.owners + writer.changes().last().ranges;
             if (inventory) {
                 auto describe = [](const Ranges &ranges) {
                     QJsonArray rows;
@@ -90,6 +94,7 @@ QByteArray ExportPlan::run(QJsonArray *inventory) {
         image_=writer.bytes();
         return image_;
     } catch(...) {
+        activeOwners_.clear();
         image_=original_;
         changedSteps_=0;
         throw;

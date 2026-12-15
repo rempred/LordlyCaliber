@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/rom_writer.h"
+#include <QMap>
 #include <QStringList>
 #include <QJsonArray>
 #include <QVector>
@@ -25,6 +26,8 @@ class ExportPlan {
     void validate() const;
     QByteArray run(QJsonArray *inventory = nullptr);
     const QByteArray &image() const { return image_; }
+    const QMap<QString, Ranges> &activeOwners() const { return activeOwners_; }
+    const QString &currentStep() const { return currentStep_; }
     int changedSteps() const { return changedSteps_; }
     static Ranges changedRanges(const QByteArray &before, const QByteArray &after);
   private:
@@ -40,6 +43,8 @@ class ExportPlan {
     QVector<Step> steps_;
     QVector<Composition> compositions_;
     Ranges derived_;
+    QString currentStep_;
+    QMap<QString, Ranges> activeOwners_;
     int changedSteps_ = 0;
     bool building_ = false;
 };

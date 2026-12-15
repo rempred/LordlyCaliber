@@ -64,15 +64,16 @@ void setFloatRegisterValue(EffectMachine &machine, int fpr, const QJsonValue &va
 }
 } // namespace
 
-Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
+Run run(const Rom &rom, const ImageMappings &mappings, const QJsonObject &c,
         const QVector<Observation> &obs, const QJsonArray &stubs, const QJsonArray &watchpointsSpec,
         quint32 entry, quint32 stopAddress, quint32 budget, bool strictIntegerOnly) {
     EffectMachine machine;
     Run result;
+    QJsonArray actualCalls;
     quint32 instructionAttempts = 0;
     QVector<Region> regions;
     try {
-        for (auto r : romRegions) {
+        for (auto r : mappings.regions) {
             if (!r.directBytes) {
                 if (quint64(r.offset) + r.size > quint64(rom.bytes().size()))
                     throw Error("ROM mapping extends beyond this image at " + hex(r.offset));
@@ -83,7 +84,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
         for (const auto &v : array(c, "memory")) {
             const auto o = object(v, "memory region");
             Region r;
-            r.address = agentUInt32(o.value("address"), "memory.address");
+            r.address = mappings.address(agentUInt32(o.value("address"), "memory.address"));
             r.bytes = bytes(o);
             r.size = quint32(r.bytes.size());
             r.writable = o.value("writable").toBool(false);
@@ -169,7 +170,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
         QSet<quint32> watchAddresses;
         for (const auto &wv : watchpointsSpec) {
             const auto w = object(wv, "watchpoint");
-            const auto wpAddr = agentUInt32(w.value("address"), "watchpoint.address");
+            const auto wpAddr = mappings.address(agentUInt32(w.value("address"), "watchpoint.address"));
             physical(wpAddr, 4);
             if ((wpAddr & 3U) || watchAddresses.contains(wpAddr))
                 throw Error("Watchpoint addresses must be word-aligned and unique");
@@ -197,7 +198,8 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
         QJsonArray stubbedMounted;
         for (const auto &v : stubs) {
             const auto s = object(v, "stub");
-            const auto address = agentUInt32(s.value("address"), "stub.address");
+            const auto logical = agentUInt32(s.value("address"), "stub.address");
+            const auto address = mappings.address(logical);
             physical(address, 4);
             if (address % 4 || serviceAddresses.contains(address))
                 throw Error("Stub addresses must be aligned and unique");
@@ -224,15 +226,18 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                 stubBytes += bytes(object(w, "stub write")).size();
             if (stubBytes > 4096)
                 throw Error("At most 4096 fixed bytes may be written per stub invocation");
-            machine.service(address, [&, s, address, returns, floatReturns, writes]() {
+            machine.service(address, [&, s, address, logical, returns, floatReturns, writes]() {
                 if (result.calls.size() >= 4096)
                     throw Error("Stub-call trace limit (4096) exceeded");
                 QJsonArray args;
                 for (int r = 4; r <= 7; ++r)
                     args.append(double(machine.registers[r]));
-                result.calls.append(QJsonObject{{"name", s.value("name").toString(hex(address))},
-                                                {"address", hex(address)},
-                                                {"arguments", args}});
+                // Compare calls by the fixture address, but expose the executed PC in each trace.
+                QJsonObject call{{"name", s.value("name").toString(hex(logical))},
+                                 {"address", hex(logical)}, {"arguments", args}};
+                result.calls.append(call);
+                call["address"] = hex(address);
+                actualCalls.append(call);
                 for (auto it = returns.begin(); it != returns.end(); ++it) {
                     const int r = reg(it.key());
                     if (r != 2 && r != 3)
@@ -248,7 +253,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
                 }
                 for (const auto &w : writes) {
                     const auto o = object(w, "stub write");
-                    const auto a = agentUInt32(o.value("address"), "stub.write.address");
+                    const auto a = mappings.address(agentUInt32(o.value("address"), "stub.write.address"));
                     const auto data = bytes(o);
                     for (qsizetype i = 0; i < data.size(); ++i)
                         machine.byte(a + quint32(i), quint8(data[i]));
@@ -278,7 +283,8 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
         result.report.insert("clobberedPreservedRegisters", abiErrors);
         if (!abiErrors.isEmpty())
             throw Error("Routine did not preserve its o32 callee-saved registers");
-        for (const auto &o : obs) {
+        for (auto o : obs) {
+            if (o.address) o.address = mappings.address(o.address);
             switch (o.kind) {
             case ObsKind::IntReg:
                 result.values.insert(o.name, double(machine.registers[o.index]));
@@ -320,7 +326,7 @@ Run run(const Rom &rom, const QVector<Region> &romRegions, const QJsonObject &c,
     result.report.insert("guestInstructionAttempts", double(instructionAttempts));
     result.report.insert("lastAttemptedPc", hex(machine.lastInstruction()));
     result.report.insert("observations", result.values);
-    result.report.insert("stubCalls", result.calls);
+    result.report.insert("stubCalls", actualCalls);
     if (!result.watchpoints.isEmpty())
         result.report.insert("watchpointHits", result.watchpoints);
     return result;

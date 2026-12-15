@@ -18,7 +18,7 @@ qt_add_resources(lordly_catalog_resource catalog PREFIX "/" BASE assets FILES as
 add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/promotion_runtime.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
 target_sources(lordly_engine PRIVATE
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
-  rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
+  rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
   rebuild/elf_linker.cpp rebuild/elf_linker.h
   rebuild/tu_patch_compiler.cpp rebuild/tu_patch_compiler.h
   rebuild/rebuild_pipeline.cpp rebuild/rebuild_pipeline.h
@@ -487,6 +487,7 @@ add_library(lordly_cli_core STATIC
   app/agent_xrefs.cpp app/agent_xrefs.h app/agent_xref_scan.cpp app/agent_xref_scan.h
   app/agent_disassembly.cpp app/agent_disassembly.h app/agent_rom_sources.cpp app/agent_rom_sources.h
   app/agent_rom_toolbox.cpp
+  app/agent_scope_commands.cpp
   app/agent_patch_commands.cpp app/agent_patch_inspect.cpp app/agent_patch_inspect.h
   app/agent_workspace.cpp app/agent_workspace.h app/agent_workspace_session.h
   app/agent_workspace_operations.cpp app/agent_workspace_controls.cpp app/agent_workspace_input.cpp
@@ -636,7 +637,7 @@ if(BUILD_TESTING)
   add_test(NAME native_background_edit COMMAND engine_suite_tests background_edit_tests -o background-edit-tests.txt,txt)
   add_test(NAME native_change_report COMMAND engine_suite_tests change_report_tests -o change-report-tests.txt,txt)
   add_test(NAME native_artwork_dither COMMAND engine_suite_tests artwork_dither_tests -o artwork-dither-report.txt,txt)
-  add_test(NAME native_agent_routine_check COMMAND engine_suite_tests agent_routine_check_tests)
+  add_test(NAME native_agent_routine_check COMMAND engine_suite_tests agent_routine_check_tests -o -,txt -o agent-routine-test-report.txt,txt)
   add_test(NAME native_pose_banks COMMAND engine_suite_tests pose_bank_tests -o pose-bank-report.txt,txt)
   add_test(NAME native_animation_descriptors COMMAND engine_suite_tests animation_descriptor_tests -o animation-descriptor-report.txt,txt)
   add_test(NAME native_animation_sequences COMMAND engine_suite_tests animation_sequences_tests -o animation-sequences-report.txt,txt)
@@ -706,7 +707,7 @@ if(BUILD_TESTING)
   add_test(NAME automatic_class_requirements COMMAND ui_suite_tests automatic_promotion_tests -platform offscreen)
   add_test(NAME native_audio_cues COMMAND ui_suite_tests audio_cues_tests -platform offscreen)
   add_test(NAME native_movement_types COMMAND ui_suite_tests movement_types_tests -platform offscreen)
-  add_test(NAME native_agent_cli COMMAND ui_suite_tests agent_cli_tests -platform offscreen)
+  add_test(NAME native_agent_cli COMMAND ui_suite_tests agent_cli_tests -platform offscreen -o -,txt -o agent-cli-test-report.txt,txt)
   find_program(NODE_EXECUTABLE node)
   if(NODE_EXECUTABLE)
     add_test(NAME event_register_labels COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/event-register-labels.cjs")

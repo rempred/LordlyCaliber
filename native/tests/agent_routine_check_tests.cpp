@@ -1,4 +1,7 @@
 #include "app/agent_routine_check.h"
+#include "rebuild/elf_linker.h"
+#include "rebuild/shiftable_linker.h"
+#include "rebuild/user_patches.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -75,6 +78,38 @@ class AgentRoutineCheckTests : public QObject {
             QVERIFY(result["passed"].toBool());
         }
     }
+    void movedSlabMember() {
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty() || tools.isEmpty()) QSKIP("Private ROM and tools required");
+        const auto original = Rom::open(path);
+        const auto unit = QStringLiteral("src/engine/class_table_queries.c");
+        const auto source = readBuildFile(":/game/accepted/library/" + unit);
+        const QJsonObject patch{{"id", "movement"}, {"language", "c"}, {"shiftable", true},
+                                {"owner", "class_get_movement_type"},
+                                {"expectedSourceSha256", QString::fromLatin1(sha256(source))},
+                                {"source", "{ return (u8)(primary_class_id + secondary_class_id); }"}};
+        auto image = original.bytes();
+        const auto result = ShiftableLinker(tools).link(original.bytes(), image, shiftableOverrides({patch}));
+        const auto rom = Rom::fromBytes(image);
+        const auto expected = int(u8(original.bytes(), 0x40e80 + (0x80187c14 - 0x8016af80) + 5 * 0x48 + 0x37));
+        const QJsonObject sample{{"name", "Knight front attack"},
+                                 {"registers", QJsonObject{{"a0", 5}, {"a1", 5}}},
+                                 {"expectOriginal", QJsonObject{{"v0", expected}}},
+                                 {"expectCandidate", QJsonObject{{"v0", expected}}}};
+        const QJsonObject request{{"entry", QJsonObject{{"symbol", "class_get_front_row_attack_id"}}},
+                                  {"placements", QJsonArray{"cold-boot-loader-00040e80"}},
+                                  {"watchpoints", QJsonArray{QJsonObject{{"address", "0x8016dc2c"}}}},
+                                  {"cases", QJsonArray{sample}}};
+        const auto response = agentRoutineCheck(original, QStringLiteral(LORDLY_SOURCE_DIR), request,
+                                                &rom, &result.layout);
+        QVERIFY2(response["passed"].toBool(), QJsonDocument(response).toJson().constData());
+        QCOMPARE(response["entryAddress"].toString(), "0x8016dc2c");
+        QCOMPARE(response["candidateEntryAddress"].toString(), "0x8016dbe4");
+        const auto run = firstCase(response)["candidate"].toObject();
+        QCOMPARE(run["watchpointHits"].toArray().first().toObject()["address"].toString(), "0x8016dbe4");
+    }
+
     void equalAndExpectedReturns() {
         const auto original = image({0x8c820000, 0x03e00008, 0}); // lw v0,0(a0); jr ra; nop
         const auto candidate = image({0x03e00008, 0x2402002a});   // return 42, in delay slot

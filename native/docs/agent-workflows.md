@@ -66,7 +66,7 @@ Read `{"op":"campaign.setup"}`. On an uninitialized project, use `{"op":"campaig
 
 ## Recipe 4: C/ASM Code Patch and Verification
 
-1. **Research before writing code:** Run `search` -> `symbol` -> `xrefs` -> `read` (`symbol`) -> `extension.options` (`newStorage: true`, `details: true`) to decide between an in-place C/ASM owner (`4 MiB` safe) and an `allocation: "expansionPak"` module (`0x80500000..0x807DFFFF`). See `--system extension-selection`.
+1. **Research before writing code:** Run `search` -> `symbol` -> `xrefs` -> `read` (`symbol`) -> `extension.options` (`newStorage: true`, `details: true`) and `scopes` to choose an in-place owner, shiftable C on 4 MiB RAM or an `allocation: "expansionPak"` module (`0x80500000..0x807DFFFF`). See `--system extension-selection`.
 2. **Preflight and install:**
    - Check fit and emitted disassembly with `patch.check`, then persist with `patch.put`.
    - If a patch uses `"after": "<builtin-module>"` (such as `"class-runtime"`), verify that its target byte span does not collide with the builtin module's relocation span, or narrow the hook window outside the conflict.
@@ -74,6 +74,30 @@ Read `{"op":"campaign.setup"}`. On an uninitialized project, use `{"op":"campaig
    - Pass `"useProjectBuild": true`, `"entry": {"symbol": "..."}`, and `"placements": [...]` (include `"expansionPak"` if calling into `0x80500000+`).
    - **`v0` is a built-in observation:** Do NOT declare `{"name": "v0", "register": "v0"}` inside `observe`. When your candidate intentionally returns a different `v0`, list `"v0"` directly in `allowDifferences`, `expectOriginal`, and `expectCandidate`. See `--system routine-check`.
 4. **Cold-boot verification:** Export to a separate ROM path and confirm behavior through a natural boot or seeded `.sra` save (never rely on a savestate that restores old RAM over your code patch).
+
+## Recipe 5. Change a C body on 4 MiB RAM
+
+Start from a clean US Rev 0 ROM. This test mod gives every class movement code 1. Inspect the producer first with `[{"op":"scopes","producer":"src/engine/class_table_queries.c"}]`. Check that `class_get_movement_type` appears in `functionBodies` and that the source hash matches the example.
+
+Save the following array as `movement.json` and run it with `--commands movement.json --build-plan`. The project stays in memory for this check.
+
+```json
+[
+  {"op":"patch.put","patch":{
+    "id":"movement_test","language":"c","owner":"class_get_movement_type",
+    "shiftable":true,"source":"{ return 1; }",
+    "expectedSourceSha256":"AB5B7BE7240CB7EB05FA67BFA05751C5D842E8C8B7B7C560A2CD8E07411532C4"
+  }},
+  {"op":"patch.check","id":"movement_test"},
+  {"op":"routine.check","useProjectBuild":true,
+   "entry":{"symbol":"class_get_movement_type"},
+   "placements":["cold-boot-loader-00040e80"],
+   "cases":[{"name":"Knight","registers":{"a0":5,"a1":5},
+             "expectOriginal":{"v0":2},"expectCandidate":{"v0":1},"allowDifferences":["v0"]}]}
+]
+```
+
+Check `preflightPassed`, the linked scopes and the routine result. Repeat with `--save-project movement.lcproject --output movement.v64` to keep the edit and export. Keep `movement.v64.layout.json` beside the ROM. Run the last operation again with `"candidateRom":"movement.v64"` in place of `"useProjectBuild":true`. For a complete file edit, replace `owner`, `shiftable` and `source` with `unit` and `sourceFile`, retaining the same retail digest.
 
 ## Common Pitfalls Quick Reference
 

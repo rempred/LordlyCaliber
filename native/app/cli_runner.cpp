@@ -32,6 +32,7 @@ int runProject(QCoreApplication &app, const QCommandLineParser &parser, bool wor
     const auto savePath = parser.value("save-project");
     const lordly::ProjectSaveTarget saveTarget(savePath);
     const auto savedFile = saveTarget.filePath();
+    const auto layoutPath = parser.value("output") + ".layout.json";
     QStringList inputs{sourcePath};
     if (parser.isSet("project")) {
         const auto path = parser.value("project");
@@ -42,6 +43,14 @@ int runProject(QCoreApplication &app, const QCommandLineParser &parser, bool wor
         inputs << commandsSource;
         if (parser.isSet("save-project") && samePath(savedFile, commandsSource))
             throw lordly::Error("Project destination overlaps the command file");
+    }
+    if (parser.isSet("output")) {
+        for (const auto &input : std::as_const(inputs))
+            if (samePath(input, layoutPath)) throw lordly::Error("Layout file overlaps an input");
+        if ((parser.isSet("save-project") && samePath(savedFile, layoutPath)) ||
+            (parser.isSet("report") && samePath(parser.value("report"), layoutPath)))
+            throw lordly::Error("Choose separate layout, project and report paths");
+        inputs << layoutPath;
     }
     for (const auto &input : inputs)
         for (const auto &flag : {QString("output"), QString("report")})
@@ -176,7 +185,8 @@ int runProject(QCoreApplication &app, const QCommandLineParser &parser, bool wor
             for (const auto &inputFile : commandInputs) {
                 if (inputFile.isEmpty())
                     continue;
-                if ((parser.isSet("output") && samePath(inputFile, parser.value("output"))) ||
+                if ((parser.isSet("output") && (samePath(inputFile, parser.value("output")) ||
+                                                samePath(inputFile, layoutPath))) ||
                     (parser.isSet("report") && samePath(inputFile, parser.value("report"))) ||
                     (parser.isSet("save-project") && samePath(inputFile, savedFile)))
                     throw lordly::Error("Choose destinations separate from command input files: " +
@@ -279,6 +289,7 @@ int runProject(QCoreApplication &app, const QCommandLineParser &parser, bool wor
         if (parser.isSet("build-plan")) {
             report["modules"] = modules;
             report["steps"] = steps;
+            if (result.linkedLayout) report["shiftedScopes"] = result.shiftedScopes;
             report["requiresExpansionPak"] =
                 lordly::UserExtensionPlacement::read(lordly::Rom::fromBytes(result.image))
                     .has_value() ||
@@ -287,6 +298,7 @@ int runProject(QCoreApplication &app, const QCommandLineParser &parser, bool wor
         if (parser.isSet("output")) {
             lordly::exportRom(project, result, parser.value("output"));
             report["output"] = parser.value("output");
+            if (result.linkedLayout) report["layoutFile"] = layoutPath;
         }
         report["build"] = QJsonArray::fromStringList(result.report);
     }

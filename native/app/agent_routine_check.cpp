@@ -2,6 +2,8 @@
 #include "app/agent_routine_internal.h"
 #include "app/agent_common.h"
 #include <QJsonDocument>
+#include <QFileInfo>
+#include <optional>
 #include <QSet>
 #include <algorithm>
 #include <bit>
@@ -150,7 +152,8 @@ bool observationValuesEqual(const Observation &o, const QJsonValue &a, const QJs
 } // namespace
 
 QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
-                              const QJsonObject &request, const Rom *builtCandidate) {
+                              const QJsonObject &request, const Rom *builtCandidate,
+                              const LinkedLayout *builtLayout, bool requireLayout) {
     const auto path = request.value("candidateRom").toString();
     const bool useBuild = request.value("useProjectBuild").toBool(false);
     if (path.isEmpty() && (!builtCandidate || (request.contains("useProjectBuild") && !useBuild)))
@@ -158,15 +161,25 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
     if (!path.isEmpty() && useBuild)
         throw Error("routine.check accepts candidateRom or useProjectBuild:true, not both");
     const Rom candidate = builtCandidate ? *builtCandidate : Rom::open(path);
+    std::optional<LinkedLayout> external;
+    if (builtCandidate && request.contains("candidateLayout"))
+        throw Error("candidateLayout requires an external candidateRom");
+    if (!builtCandidate) {
+        const auto file = request.value("candidateLayout").toString(path + ".layout.json");
+        if (request.contains("candidateLayout") || QFileInfo::exists(file)) {
+            external = LinkedLayout::fromJson(QJsonDocument::fromJson(agentFileBytes(file)).object());
+            builtLayout = &*external;
+        } else if (requireLayout) {
+            throw Error("Shiftable project requires candidateLayout or an adjacent .layout.json");
+        }
+    }
+    if (builtLayout) validateShiftedRomImage(candidate.bytes(), *builtLayout);
     const auto entryObject = object(request.value("entry"), "entry");
     requireOwnerLayout(entryObject, original, "original");
     requireOwnerLayout(entryObject, candidate, "candidate");
-    const auto entry = mapping(entryObject, library, true);
-    QVector<Region> originalRegions, candidateRegions;
-    for (const auto &r : entry) {
-        append(originalRegions, r);
-        append(candidateRegions, r);
-    }
+    ImageMappings source{builtLayout, false}, target{builtLayout, true};
+    const auto originalEntry = source.add(entryObject, library, true);
+    const auto candidateEntry = target.add(entryObject, library, true);
     const auto maps = array(request, "mappings");
     if (maps.size() > 128)
         throw Error("At most 128 additional mappings are supported");
@@ -179,12 +192,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             requireOwnerLayout(o, original, "original");
         if (image != "original")
             requireOwnerLayout(o, candidate, "candidate");
-        for (const auto &r : mapping(o, library, false)) {
-            if (image != "candidate")
-                coalesceReadOnlyRomRegion(originalRegions, r);
-            if (image != "original")
-                coalesceReadOnlyRomRegion(candidateRegions, r);
-        }
+        if (image != "candidate") source.add(o, library, false);
+        if (image != "original") target.add(o, library, false);
     }
     const auto placements = array(request, "placements");
     if (placements.size() > 32)
@@ -193,8 +202,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
         if (!pv.isString() || pv.toString().trimmed().isEmpty())
             throw Error("Each entry in placements must be a non-empty placement name");
         const QString pName = pv.toString().trimmed();
-        mountPlacementForRom(pName, library, original, "original", originalRegions);
-        mountPlacementForRom(pName, library, candidate, "candidate", candidateRegions);
+        source.place(pName, library, original);
+        target.place(pName, library, candidate);
     }
 
     const auto cases = array(request, "cases", true);
@@ -255,16 +264,16 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             r.size = agentUInt32(o.value("size"), "allowed.size");
             append(allowMemory, r);
         }
-        const auto a = run(original, originalRegions, c, obs, stubs, watchpointsSpec,
-                           entry.first().address, caseStop, budget, strictIntegerOnly);
-        const auto b = run(candidate, candidateRegions, c, obs, stubs, watchpointsSpec,
-                           entry.first().address, caseStop, budget, strictIntegerOnly);
+        const auto a = run(original, source, c, obs, stubs, watchpointsSpec,
+                           originalEntry, caseStop, budget, strictIntegerOnly);
+        const auto b = run(candidate, target, c, obs, stubs, watchpointsSpec,
+                           candidateEntry, target.address(caseStop), budget, strictIntegerOnly);
         QJsonArray failures, differences;
         if (caseStop) {
             if (!a.report.value("stoppedAtAddress").toBool())
                 failures.append("Original stopAddress was not reached: " + hex(caseStop));
             if (!b.report.value("stoppedAtAddress").toBool())
-                failures.append("Candidate stopAddress was not reached: " + hex(caseStop));
+                failures.append("Candidate stopAddress was not reached: " + hex(target.address(caseStop)));
             if (!failures.isEmpty())
                 conclusive = false;
         }
@@ -310,8 +319,9 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                 const auto address = agentUInt32(o.value("address"), "memory.address");
                 const auto data = bytes(o);
                 const auto p = physical(address, quint32(data.size()));
+                const auto qCandidate = physical(target.address(address), quint32(data.size()));
                 for (qsizetype i = 0; i < data.size(); ++i) {
-                    if (a.finalMemory[p + i] == b.finalMemory[p + i])
+                    if (a.finalMemory[p + i] == b.finalMemory[qCandidate + i])
                         continue;
                     ++totalDifferences;
                     const auto at = p + quint32(i);
@@ -340,7 +350,7 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
                     if (totalDifferences <= 128)
                         differences.append(QJsonObject{{"address", hex(address + quint32(i))},
                                                        {"original", quint8(a.finalMemory[p + i])},
-                                                       {"candidate", quint8(b.finalMemory[p + i])},
+                                                       {"candidate", quint8(b.finalMemory[qCandidate + i])},
                                                        {"allowed", allowed}});
                 }
             }
@@ -375,7 +385,8 @@ QJsonObject agentRoutineCheck(const Rom &original, const QString &library,
             {"candidateRom", candidate.sourcePath()},
             {"originalNormalizedSha256", QString::fromLatin1(original.sha256Hex())},
             {"candidateNormalizedSha256", QString::fromLatin1(candidate.sha256Hex())},
-            {"entryAddress", hex(entry.first().address)},
+            {"entryAddress", hex(originalEntry)},
+            {"candidateEntryAddress", hex(candidateEntry)},
             {"budgetPerCall", double(budget)},
             {"cases", results},
             {"scope",
@@ -440,6 +451,7 @@ QJsonObject agentRoutineCheckSchema() {
           "registers":{"type":"array","items":{"type":"string"}}}}
       },
       "properties":{"op":{"const":"routine.check"},"candidateRom":{"type":"string","minLength":1},
+        "candidateLayout":{"type":"string","minLength":1},
         "useProjectBuild":{"type":"boolean"},"strictIntegerOnly":{"type":"boolean"},
         "stopAddress":{"$ref":"#/$defs/uint32"},
         "placements":{"type":"array","maxItems":32,"items":{"type":"string"}},
@@ -466,7 +478,7 @@ QJsonObject agentRoutineCheckSchema() {
         "conclusive":{"type":"boolean"},"originalRom":{"type":"string"},
         "candidateRom":{"type":"string"},"originalNormalizedSha256":{"type":"string"},
         "candidateNormalizedSha256":{"type":"string"},"entryAddress":{"type":"string"},
-        "budgetPerCall":{"type":"integer"},"scope":{"type":"string"},
+        "candidateEntryAddress":{"type":"string"},"budgetPerCall":{"type":"integer"},"scope":{"type":"string"},
         "cases":{"type":"array","items":{"type":"object","required":["name","passed",
           "original","candidate","differences","failures"],"properties":{
           "name":{"type":"string"},"passed":{"type":"boolean"},
@@ -510,7 +522,8 @@ QJsonObject agentRoutineCheckSchema() {
               "Can intercept callees inside mounted read-only placements without overlap errors."},
              {"stopAddress",
               "Both images must reach the requested nonzero, word-aligned address before return."},
-             {"candidate", "Supply candidateRom or useProjectBuild:true. False alone supplies no candidate."},
+             {"candidate", "Use useProjectBuild:true or supply candidateRom. A shifted export needs "
+                           "candidateLayout or the adjacent <rom>.layout.json file."},
              {"observations",
               "v0 is built-in. Use it in allowDifferences, expectOriginal and expectCandidate "
               "without redeclaring it in observe. An explicit alias for register v0 uses that name. "

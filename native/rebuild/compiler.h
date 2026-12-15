@@ -65,6 +65,9 @@ class Compiler {
     void authenticate() const;
     void setProjectModules(const QJsonArray &patches);
     void verifyProjectModules(QStringList &report) const;
+    const QString &toolsRoot() const { return root_; }
+    using BindingObserver = std::function<void(quint32, const QMap<QString, quint32> &)>;
+    void observeBindings(BindingObserver observer) { bindingObserver_ = std::move(observer); }
     void collectModuleInventory(QJsonArray *target) { moduleInventory_ = target; }
     // Compile authenticated original C at its exact game address; cached output
     // must still pass the original owner checks.
@@ -103,6 +106,7 @@ class Compiler {
     mutable CompilationCache cache_;
     QMap<QString,QJsonObject> projectModules_;
     mutable QSet<QString> builtProjectModules_;
+    BindingObserver bindingObserver_;
     QJsonArray *moduleInventory_ = nullptr;
 };
 } // namespace lordly

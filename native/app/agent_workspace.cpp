@@ -228,10 +228,13 @@ QJsonValue AgentWorkspace::handle(const QJsonObject &command) {
         QJsonArray modules, steps;
         const auto built = rebuild(snapshot, tools_, buildDir.path(), {},
                                    wantPlan ? &modules : nullptr, wantPlan ? &steps : nullptr);
+        if (built.linkedLayout) checkAgentDestination(path + ".layout.json", inputs_);
         exportRom(snapshot, built, path);
         QJsonObject out{{"output", path},
                         {"build", QJsonArray::fromStringList(built.report)}};
+        if (built.linkedLayout) out["layoutFile"] = path + ".layout.json";
         if (wantPlan) {
+            if (built.linkedLayout) out["shiftedScopes"] = built.shiftedScopes;
             out["modules"] = modules;
             out["steps"] = steps;
         }

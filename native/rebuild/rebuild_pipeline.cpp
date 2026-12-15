@@ -57,6 +57,7 @@
 #include "rebuild/scene_logic.h"
 #include "rebuild/shop_runtime.h"
 #include "rebuild/user_patches.h"
+#include "rebuild/shiftable_internal.h"
 #include "rebuild/weapon_status.h"
 #include "rebuild/weapon_types.h"
 #include <QByteArray>
@@ -132,7 +133,7 @@ class RebuildPipeline {
         : p(project), compiler(compiler), directory(directory), result(result), reporter(reporter),
           exportPlan(p.rom().bytes()) {}
 
-    void run(QJsonArray *stepInventory);
+    void run(QJsonArray *stepInventory, ShiftableFeatureConstraints *activeFeatures);
 
   private:
     void prepareProject();
@@ -149,6 +150,10 @@ class RebuildPipeline {
     void addCapacityAndAttacks();
     void addWorldAndMissionRuntime();
     void configureComposition();
+    ShiftableFeatureConstraints featureConstraints(const QByteArray &image) const;
+    void linkPatches(QByteArray &image, const QVector<ShiftableOverride> &overrides,
+                     const ShiftableFeatureConstraints &features);
+    QMap<QString, QSet<quint32>> bindings;
     void verifyExport();
     void verifyReopenedImage(const QByteArray &candidateBytes);
 
@@ -191,7 +196,15 @@ class RebuildPipeline {
     quint32 battlefieldModelAddress = 0, missionTableAddress = 0, bodyHeight = 0;
 };
 
-void RebuildPipeline::run(QJsonArray *stepInventory) {
+void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints *activeFeatures) {
+    const auto overrides = shiftableOverrides(p.codePatches());
+    if (!overrides.isEmpty() || activeFeatures) {
+        compiler.observeBindings([this](quint32 address, const QMap<QString, quint32> &symbols) {
+            auto &addresses = bindings[exportPlan.currentStep()];
+            addresses.insert(address);
+            for (auto value : symbols) addresses.insert(value);
+        });
+    }
     prepareProject();
     validateRecords();
     prepareClasses();
@@ -207,13 +220,85 @@ void RebuildPipeline::run(QJsonArray *stepInventory) {
     addCapacityAndAttacks();
     addWorldAndMissionRuntime();
     configureComposition();
-    addUserPatches(exportPlan, p.codePatches(), compiler, directory, result.report, p.rom().bytes(),
+    const auto extension = addUserExpansionPak(exportPlan, p.codePatches(), compiler, directory, result.report);
+    if (!overrides.isEmpty()) {
+        QStringList dependencies{"scene-logic"};
+        if (extension.moduleCount) dependencies << "user-extension";
+        exportPlan.add("shiftable-scopes", dependencies, [this, &overrides, activeFeatures](QByteArray &image) {
+            const auto features = featureConstraints(image);
+            if (activeFeatures) *activeFeatures = features;
+            linkPatches(image, overrides, features);
+        });
+    }
+    addUserPatches(exportPlan, p.codePatches(), compiler, directory, result.report, extension, p.rom().bytes(),
                    &preUserPatchSnapshots);
     result.image = exportPlan.run(stepInventory);
+    if (activeFeatures && overrides.isEmpty()) *activeFeatures = featureConstraints(result.image);
     compiler.verifyProjectModules(result.report);
     result.report << QString("Checked write ownership across %1 changed export steps")
                          .arg(exportPlan.changedSteps());
     verifyExport();
+}
+
+ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray &image) const {
+    ShiftableFeatureConstraints features;
+    const auto &owners = exportPlan.activeOwners();
+    // The extension is compiled at registration time. Deferred builders are grouped by step.
+    QSet<quint32> addresses = bindings.value(QString{});
+    for (auto it = owners.begin(); it != owners.end(); ++it) {
+        features.fixedRomWrites += it.value();
+        addresses.unite(bindings.value(it.key()));
+    }
+    features.expandedArenaDirectory = ClassPlacement::read(Rom::fromBytes(image)).has_value();
+    if (features.expandedArenaDirectory)
+        features.fixedRamBindings.append({"slab:cold-boot-loader-00040e80", 0x80187c14, 0x8018fec0 - 0x80187c14});
+    if (owners.contains("promotion") || expandedClasses) addresses.unite({0x801cf2f0, 0x801d2358});
+    if (owners.contains("pose-runtime")) addresses.unite({0x80230fd4, 0x80233968});
+    if (owners.contains("body-selection")) addresses.unite({0x80239c04, 0x8023be14});
+    const auto &cat = shift::catalog();
+    for (const auto &s : cat.retail) {
+        if (!cat.metadata.value(s.id)["shiftable"].toBool()) continue;
+        for (auto address : std::as_const(addresses))
+            if (address >= s.start && address < s.bssEnd)
+                features.fixedRamBindings.append({s.id, address, 1});
+    }
+    return features;
+}
+
+void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOverride> &overrides,
+                                  const ShiftableFeatureConstraints &features) {
+    const auto before = image;
+    // The final checksum belongs to verifyExport, after any compatible fixed and tail patches.
+    auto linked = ShiftableLinker(compiler.toolsRoot()).link(p.rom().bytes(), image, overrides, features, false);
+    result.invalidatedRetailSpans = linked.invalidatedRetailSpans;
+    for (const auto &range : enabledUserPatchRanges(p.codePatches()))
+        for (const auto &span : std::as_const(result.invalidatedRetailSpans))
+            if (range.begin < span.end && span.begin < range.end)
+                throw Error("Fixed user patch writes into an abandoned retail overlay slot");
+    for (const auto &w : std::as_const(linked.writes))
+        if (w.offset < before.size())
+            preUserPatchSnapshots.append({w.offset, before.mid(w.offset, w.bytes.size())});
+    QMap<QString, QJsonArray> targets;
+    for (const auto &v : p.codePatches()) {
+        const auto patch = v.toObject();
+        if (!isShiftablePatch(patch) || !patch["enabled"].toBool(true)) continue;
+        const auto target = shiftableTarget(patch);
+        QJsonObject edit{{"id", patch["id"]}, {"unit", target.unit}};
+        if (!target.symbol.isEmpty()) edit["owner"] = target.symbol;
+        targets[target.scope].append(edit);
+    }
+    for (const auto &s : std::as_const(linked.layout.scopes)) {
+        if (s.mode == "retail") continue;
+        result.shiftedScopes.append(QJsonObject{
+            {"scope", s.id}, {"patches", targets.value(s.id)}, {"linkMode", s.mode}, {"relocatedToTail", linked.relocatedToTail.contains(s.id)},
+            {"overlayDescriptor", s.overlayId < 0 ? QJsonValue() : QJsonValue(QString::fromLatin1(s.descriptor().toHex()))},
+            {"romStart", qint64(s.romStart)}, {"romEnd", qint64(s.romEnd)}, {"vramStart", qint64(s.start)},
+            {"movedSymbolCount", linked.movedSymbolCounts.value(s.id)},
+            {"cascadedScopes", QJsonArray::fromStringList(linked.cascadedScopes)}});
+        result.report << QString("Linked %1 (%2), %3 moved symbols").arg(s.id, s.mode)
+                             .arg(linked.movedSymbolCounts.value(s.id));
+    }
+    result.linkedLayout = std::move(linked.layout);
 }
 
 void RebuildPipeline::prepareProject() {
@@ -1617,8 +1702,12 @@ void RebuildPipeline::verifyExport() {
     reporter.stage(6, "Verifying ROM");
     reporter.activity("Updating checksum and reopening the rebuilt ROM");
     Rom::updateChecksum(result.image);
+    if (result.linkedLayout) {
+        result.linkedLayout->candidateSha256 = sha256(result.image);
+        validateShiftedRomImage(result.image, *result.linkedLayout);
+    }
     const auto userRanges = enabledUserPatchRanges(p.codePatches());
-    if (userRanges.isEmpty()) {
+    if (userRanges.isEmpty() && preUserPatchSnapshots.isEmpty()) {
         verifyReopenedImage(result.image);
     } else {
         try {
@@ -1659,7 +1748,8 @@ void RebuildPipeline::verifyExport() {
 } // namespace
 
 BuildResult rebuild(const Project &input, const QString &toolsRoot, const QString &directory,
-                    const BuildProgressCallback &progress, QJsonArray *moduleInventory, QJsonArray *stepInventory) {
+                    const BuildProgressCallback &progress, QJsonArray *moduleInventory, QJsonArray *stepInventory,
+                    ShiftableFeatureConstraints *activeFeatures) {
     BuildResult result{input.rom().bytes(), {}};
     BuildReporter reporter(progress, result.report);
     reporter.stage(0, "Preparing project");
@@ -1671,7 +1761,7 @@ BuildResult rebuild(const Project &input, const QString &toolsRoot, const QStrin
     compiler.authenticate();
     compiler.collectModuleInventory(moduleInventory);
     compiler.setProjectModules(p.codePatches());
-    RebuildPipeline(p, compiler, directory, result, reporter).run(stepInventory);
+    RebuildPipeline(p, compiler, directory, result, reporter).run(stepInventory, activeFeatures);
     return result;
 }
 
@@ -1684,7 +1774,14 @@ void exportRom(const Project &p, const BuildResult &result, const QString &path,
     if (!source.isEmpty() && (output == source || QFileInfo(path).absoluteFilePath().compare(
                                                       source, Qt::CaseInsensitive) == 0))
         throw Error("Choose an output path different from the source ROM");
+    const auto sidecar = path + ".layout.json";
+    if (result.linkedLayout && !source.isEmpty() &&
+        (QFileInfo(sidecar).canonicalFilePath().compare(source, Qt::CaseInsensitive) == 0 ||
+         QFileInfo(sidecar).absoluteFilePath().compare(source, Qt::CaseInsensitive) == 0))
+        throw Error("Choose a layout destination different from the source ROM");
     atomicWrite(path, p.rom().serialize(result.image));
+    if (result.linkedLayout)
+        atomicWrite(sidecar, QJsonDocument(result.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
     if (progress) progress({BuildProgress::stageCount, "ROM exported", "Saved " + path,
                             {"ROM saved successfully"}, 1, 1});
 }

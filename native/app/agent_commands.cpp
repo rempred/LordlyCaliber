@@ -13,6 +13,8 @@ namespace lordly {
 QStringList agentCommandInputs(const QJsonObject &command) {
     QStringList paths{command["patch"].toObject()["sourceFile"].toString(),
                       command["candidateRom"].toString(), command["saveFile"].toString()};
+    if (command["op"] == "routine.check" && command.contains("candidateRom"))
+        paths << command["candidateLayout"].toString(command["candidateRom"].toString() + ".layout.json");
     const auto *spec = AgentRegistry::instance().find(command["op"].toString());
     if (!spec || spec->effects.outputField != "file")
         paths << command["file"].toString();

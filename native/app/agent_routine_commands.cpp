@@ -2,7 +2,7 @@
 #include "app/agent_routine_check.h"
 #include "app/agent_schema.h"
 #include "engine/project.h"
-#include "rebuild/compiler.h"
+#include "rebuild/user_patches.h"
 #include <QTemporaryDir>
 
 namespace lordly {
@@ -17,9 +17,11 @@ QJsonValue checkRoutine(AgentExecutionContext &ctx, const QJsonObject &o) {
             throw Error("Cannot create temporary routine.check build directory");
         const auto built = rebuild(p, tools, buildDir.path());
         const auto candidateRom = Rom::fromBytes(built.image, "in-memory project build");
-        return agentRoutineCheck(p.rom(), root.absolutePath(), o, &candidateRom);
+        return agentRoutineCheck(p.rom(), root.absolutePath(), o, &candidateRom,
+                                 built.linkedLayout ? &*built.linkedLayout : nullptr);
     }
-    return agentRoutineCheck(p.rom(), root.absolutePath(), o);
+    return agentRoutineCheck(p.rom(), root.absolutePath(), o, nullptr, nullptr,
+                             hasEnabledShiftablePatches(p.codePatches()));
 }
 } // namespace
 

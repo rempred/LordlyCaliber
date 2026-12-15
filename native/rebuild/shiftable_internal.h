@@ -86,7 +86,7 @@ class Build {
   public:
     Build(const QString &tools, const QByteArray &source);
     ShiftableLinkResult run(QByteArray &image, const QVector<ShiftableOverride> &edits,
-                            const ShiftableFeatureConstraints &features);
+                            const ShiftableFeatureConstraints &features, bool finalizeChecksum);
   private:
     const Catalog &cat = catalog();
     const QByteArray &retail;

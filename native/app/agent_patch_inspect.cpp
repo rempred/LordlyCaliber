@@ -22,6 +22,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
         diagnostics.append(
             QJsonObject{{"severity", severity}, {"stage", stage}, {"message", message}});
     };
+    const bool shiftable = isShiftablePatch(inputPatch);
     const bool isModule = inputPatch.contains("module");
     const bool isExpPak = isExpansionPakPatch(inputPatch);
     const bool isData = isDataPatch(inputPatch);
@@ -55,7 +56,13 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
 
     QJsonObject prepared = inputPatch;
     bool missingExpectedSha = false;
-    if (!isModule && !isExpPak && !isTail) {
+    if (shiftable) {
+        result["preflightScope"] = "Full project export, shiftable linking and validated ROM reopen";
+        result["allocation"] = "shiftable";
+        result["tailPolicy"] = "managed";
+        result["requiresExpansionPak"] = false;
+        result["conflicts"] = QJsonArray{};
+    } else if (!isModule && !isExpPak && !isTail) {
         const qint64 offset = parsePatchInteger(prepared.value("offset"), -1);
         const qint64 capacity = parsePatchInteger(prepared.value("size"), -1);
         if (offset >= 0 && capacity > 0 && offset + capacity <= rom.bytes().size()) {
@@ -88,9 +95,33 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             Project candidate = *project;
             candidate.setCodePatches(patches);
             QDir().mkpath(buildDir);
-            rebuild(candidate, tools, buildDir, {}, &modules, &steps);
+            return rebuild(candidate, tools, buildDir, {}, &modules, &steps);
         };
-        if (isModule) {
+        if (shiftable) {
+            const auto target = shiftableTarget(p);
+            result["unit"] = target.unit;
+            result["scope"] = target.scope;
+            if (!target.symbol.isEmpty()) result["owner"] = target.symbol;
+            result["expectedSourceSha256"] = p["expectedSourceSha256"];
+            result["enabled"] = p["enabled"].toBool(true);
+            stage = "link";
+            QJsonArray modules, steps;
+            const auto build = checkExport(modules, steps);
+            for (const auto &v : build.shiftedScopes) {
+                const auto row = v.toObject();
+                if (row["scope"] == target.scope)
+                    for (auto i = row.begin(); i != row.end(); ++i) result[i.key()] = i.value();
+            }
+            if (!build.linkedLayout || !result.contains("linkMode"))
+                throw Error("No linked layout for " + target.scope);
+            result["requiresExpansionPak"] = hasEnabledExpansionPakPatches(patches);
+            result["candidateSha256"] = QString::fromLatin1(build.linkedLayout->candidateSha256);
+            result["compiled"] = true;
+            result["fits"] = true;
+            result["exportContextVerified"] = true;
+            result["preflightPassed"] = true;
+            result["status"] = "preflightPassed";
+        } else if (isModule) {
             const QString modName = p["module"].toString();
             result["module"] = modName;
             result["enabled"] = p["enabled"].toBool(true);
@@ -199,7 +230,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             result["installedBytes"] = qint64(installed.size());
             result["remainingExpansionPakBytes"] =
                 qint64(UserExtensionPlacement::ramCapacity) - build.payload.size() - build.bssBytes;
-            if (p.contains("owner")) {
+            if (p.contains("owner") || hasEnabledShiftablePatches(patches)) {
                 stage = "baseline";
                 QJsonArray modules, steps;
                 checkExport(modules, steps);
@@ -266,7 +297,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                 result["fits"] = fits;
                 result["installedBytes"] = qint64(payload.size());
                 result["overageBytes"] = std::max<qint64>(0, payload.size() - capacity);
-                const bool requiresContext = !p["after"].toString().isEmpty();
+                const bool requiresContext = hasEnabledShiftablePatches(patches) || !p["after"].toString().isEmpty();
                 result["requiresExportContext"] = requiresContext;
                 if (requiresContext && fits && !missingExpectedSha) {
                     stage = "baseline";
@@ -310,7 +341,8 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             }
             if (!sectionMatches.isEmpty())
                 result["dataSectionBaselineMatches"] = sectionMatches;
-            const bool requiresContext = p.contains("owner") || !p["after"].toString().isEmpty();
+            const bool requiresContext = hasEnabledShiftablePatches(patches) || p.contains("owner") ||
+                                         !p["after"].toString().isEmpty();
             result["baselineBytesMatch"] = baselineMatches;
             result["requiresExportContext"] = requiresContext;
             if (!digest.isEmpty())
@@ -418,6 +450,10 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
     } catch (const std::exception &e) {
         result["status"] = stage + "Failed";
         diagnostic("error", stage, QString::fromUtf8(e.what()));
+        if (shiftable) result["conflicts"] = QJsonArray{QString::fromUtf8(e.what())};
+        if (stage == "fit" && p["language"] == "c" && result["overageBytes"].toInteger() > 0)
+            diagnostic("info", stage, "For movable C, use an owner body with \"shiftable\": true or "
+                                      "a complete \"unit\" to lift the retail size limit on 4 MiB RAM.");
     }
     QJsonArray artifacts;
     if (result["compiled"].toBool() || stage == "compile" || stage == "fit") {

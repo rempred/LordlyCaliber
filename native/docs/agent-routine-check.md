@@ -6,6 +6,12 @@ Run `LordlyCaliber-cli.exe --schema-op routine.check` for the full JSON schema.
 
 ---
 
+## Candidate addresses after a shiftable build
+
+With `useProjectBuild: true`, the checker keeps the in-memory `LinkedLayout` from the export pipeline. For `candidateRom: "test.v64"` it looks for `test.v64.layout.json` beside the ROM. Supply `candidateLayout: "layouts/test.json"` to select a different file. Every loaded sidecar must match the normalized ROM SHA-256 and packaged catalog fingerprint and pass descriptor, symbol and relocation readback. An external ROM for a project with enabled shifts requires a sidecar. Re-export the project if the file is missing or stale.
+
+Use the same named entry for both images. Compare `entryAddress` with `candidateEntryAddress` and inspect each run's watchpoint hits. A function can move inside an unchanged overlay descriptor or a direct DMA slab. The checker maps the linked scope's actual ROM payload, executable text, data and zero-filled writable BSS. It resolves fixture watchpoints, stubs and stop addresses from retail addresses for each image. A bounded comparison covers only the cases and context you supply.
+
 ## Key capabilities
 
 1. **In-memory project builds (`useProjectBuild: true`):** Test `patch.put` edits (including multi-part C owners and `"allocation": "expansionPak"` modules) immediately without writing a temporary ROM to disk first.

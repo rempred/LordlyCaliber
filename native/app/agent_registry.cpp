@@ -285,6 +285,7 @@ void AgentRegistry::registerOperations() {
     registerSceneOperations(*this);
     registerStoryOperations(*this);
     registerCodeOperations(*this);
+    registerScopeOperations(*this);
     registerPatchOperations(*this);
     registerSaveOperations(*this);
     registerMissionOperations(*this);

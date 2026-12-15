@@ -293,6 +293,15 @@ QByteArray rewriteAssemblySource(const QByteArray &rawSource, quint32 address,
     return out.toLatin1();
 }
 
+void observeLinkBindings(const Compiler::BindingObserver &observer, quint32 address,
+                         const QByteArray &source, QMap<QString, quint32> symbols) {
+    if (!observer) return;
+    // These two assignments are implicit in the assembly and extension link scripts.
+    if (source.contains("FAMILY_LOOKUP")) symbols["FAMILY_LOOKUP"] = 0x801cf2f0;
+    if (source.contains("CHECK_CHANGE")) symbols["CHECK_CHANGE"] = 0x801d2358;
+    observer(address, symbols);
+}
+
 void verifyNoAccidentalZeroJumps(const QByteArray &binary, bool explicitZeroJump,
                                  bool hasDataDirectives) {
     if (explicitZeroJump || hasDataDirectives)
@@ -328,6 +337,7 @@ QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &dire
     if (preserveInstructionPositions)
         arguments.prepend("--vr4300mul-off");
     run("mips-kmc-elf-as.exe", arguments, directory);
+    observeLinkBindings(bindingObserver_, address, source, localSymbols);
     QByteArray bindings;
     for (auto it = localSymbols.begin(); it != localSymbols.end(); ++it) {
         if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(it.key()).hasMatch())
@@ -413,6 +423,7 @@ CompiledModule Compiler::compileExpansionModule(
             directory);
     }
 
+    observeLinkBindings(bindingObserver_, address, source, localSymbols);
     QByteArray bindings;
     for (auto it = localSymbols.begin(); it != localSymbols.end(); ++it) {
         if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(it.key()).hasMatch())

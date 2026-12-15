@@ -1,4 +1,11 @@
 #include "app/agent_commands.h"
+#include "app/code_patch_dialog.h"
+#include <QApplication>
+#include <QDialog>
+#include <QLabel>
+#include <QListWidget>
+#include <QTimer>
+#include <QUndoStack>
 #include "app/agent_disassembly.h"
 #include "app/agent_knowledge.h"
 #include "app/agent_registry.h"
@@ -111,6 +118,12 @@ void checkExampleResult(CommandFixture &fixture, const QString &name, const QJso
         QCOMPARE(first["choice"].toInt(-1), 0);
         QCOMPARE(first["location"].toString(), "Tenne Plains");
         QCOMPARE(first["event"].toInt(), 4);
+    } else if (name == "scopes") {
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(first["id"].toString(), "ovl_00");
+        QCOMPARE(first["producerCount"].toInt(), 3);
+        QCOMPARE(first["producers"].toArray().size(), 3);
+        QCOMPARE(first["heapCeiling"].toInteger(), 0x80243db0LL);
     } else if (name == "toolchain") {
         const auto tools = result["tools"].toObject();
         for (const auto exe : {"cc1.exe", "mips-kmc-elf-as.exe", "mips-kmc-elf-ld.exe"})
@@ -295,8 +308,8 @@ class AgentCliTests : public QObject {
         QCOMPARE(published["operations"].toObject(), schema);
         QCOMPARE(published["workspaceOperations"].toObject(),
                  agentSchema("workspace")["workspaceOperations"].toObject());
-        QCOMPARE(registry.operations().size(), 105);
-        QCOMPARE(caps.size(), 105);
+        QCOMPARE(registry.operations().size(), 106);
+        QCOMPARE(caps.size(), 106);
         QCOMPARE(caps.keys(), schema.keys());
         QCOMPARE(caps.keys(), registry.operations().keys());
         QVERIFY(!registry.find("unknown.operation"));
@@ -396,10 +409,10 @@ class AgentCliTests : public QObject {
                 QVERIFY(!executed.contains(name));
                 executed.insert(name);
             }
-            QCOMPARE(executed.size(), 105);
-            QCOMPARE(readCount, 70);
-            QCOMPARE(paged, 36);
-            qInfo() << executed.size() << "of 105 examples executed and validated," << paged
+            QCOMPARE(executed.size(), 106);
+            QCOMPARE(readCount, 71);
+            QCOMPARE(paged, 37);
+            qInfo() << executed.size() << "of 106 examples executed and validated," << paged
                     << "paged responses validated";
             for (const auto &[op, field] :
                  QList<QPair<QString, QString>>{{"artwork.export", "file"},
@@ -1158,6 +1171,217 @@ class AgentCliTests : public QObject {
         const auto local = verifiedTuMember("func_0003f758");
         QCOMPARE(local.bindings.value("func_0003F94C"), local.address + 500);
         QCOMPARE(verifiedTuMember("battle_effect_draw_all").bindings.value("D_801E659C"), 0x801e659cu);
+    }
+
+    void shiftableProjectExports() {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and tools required");
+        const QString unit = "src/overlays/descriptor_00/battle_background_selection_and_loading.c";
+        const auto source = readFixture(":/game/accepted/library/" + unit);
+        const auto digest = QString::fromLatin1(sha256(source));
+        const auto body = QString("{ volatile int x = 1; ") + QString("x += 3; ").repeated(94) + "return source; }";
+        const QJsonObject routine{{"op", "routine.check"}, {"entry", QJsonObject{{"symbol", "func_00067570"}}},
+            {"placements", QJsonArray{"descriptor 0"}},
+            {"watchpoints", QJsonArray{QJsonObject{{"address", "0x801982d0"}}}},
+            {"cases", QJsonArray{QJsonObject{{"name", "two groups of four by three rows"},
+                {"registers", QJsonObject{{"a0", 1}, {"a1", "0x80024000"}}},
+                {"memory", QJsonArray{QJsonObject{{"address", "0x80024000"}, {"hex", "0000000000050003"}}}},
+                {"expectOriginal", QJsonObject{{"v0", 48}}}, {"expectCandidate", QJsonObject{{"v0", 48}}}}}}};
+        for (bool whole : {true, false}) {
+            CommandFixture f;
+            QTemporaryDir dir(exportTestTemplate());
+            QVERIFY(dir.isValid());
+            const auto output = dir.filePath(QFileInfo(testRomPath()).fileName());
+            const auto project = dir.filePath("growth.lcproject");
+            QJsonObject patch{{"id", "grow"}, {"language", "c"}, {"expectedSourceSha256", digest}};
+            if (whole) {
+                patch["unit"] = unit;
+                patch["sourceFile"] = dir.filePath("grow.c");
+                atomicWrite(patch["sourceFile"].toString(), source +
+                    "\nconst unsigned int test_rows[128] = {1,2,3};\nunsigned int read_row(unsigned int n) { return test_rows[n & 127]; }\n");
+                f.call(publishedExample("set"));
+            } else {
+                patch["target"] = "func_00066e10";
+                patch["shiftable"] = true;
+                patch["source"] = body;
+            }
+            QCOMPARE(f.call({{"op", "patch.put"}, {"patch", patch}}).toString(), "grow");
+            const auto stored = f.call({{"op", "patches"}}).toArray().first().toObject();
+            QVERIFY(!stored.contains("bindings") && !stored.contains("offset") && !stored.contains("sourceFile"));
+            const auto check = f.call({{"op", "patch.check"}, {"id", "grow"}}).toObject();
+            QVERIFY2(check["preflightPassed"].toBool(), QJsonDocument(check).toJson().constData());
+            validateAgentValue(check, AgentRegistry::instance().find("patch.check")->responseSchema, "check");
+            QCOMPARE(check["scope"].toString(), "ovl_00");
+            QCOMPARE(check["linkMode"].toString(), "full-relink");
+            QVERIFY(check["relocatedToTail"].toBool());
+            QVERIFY(!check["requiresExpansionPak"].toBool());
+            QCOMPARE(check["overlayDescriptor"].toString().size(), 80);
+            f.project.saveArchive(project);
+            QProcess cli;
+            cli.start(cliPath(), {"--rom", testRomPath(), "--project", project, "--tools", testToolsPath(),
+                                  "--library", QStringLiteral(LORDLY_SOURCE_DIR), "--output", output, "--build-plan"});
+            QVERIFY(cli.waitForFinished(180000));
+            QVERIFY2(cli.exitCode() == 0, cli.readAllStandardError().constData());
+            const auto report = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
+            QCOMPARE(report["layoutFile"].toString(), output + ".layout.json");
+            QVERIFY(!report["requiresExpansionPak"].toBool());
+            QVERIFY(!report["shiftedScopes"].toArray().isEmpty());
+            const auto rom = Rom::open(output);
+            auto json = QJsonDocument::fromJson(readFixture(output + ".layout.json")).object();
+            const auto layout = LinkedLayout::fromJson(json);
+            validateShiftedRomImage(rom.bytes(), layout);
+            QCOMPARE(layout.candidateSha256, check["candidateSha256"].toString().toLatin1());
+            QCOMPARE(rom.bytes().mid(0x387c0, 40), layout.scopes.value("ovl_00").descriptor());
+            QVERIFY(!UserExtensionPlacement::read(rom));
+            const auto reopened = Project::fromRom(rom, loadCatalog());
+            QCOMPARE(reopened.record(Table::Classes, 1).bytes, f.project.record(Table::Classes, 1).bytes);
+            if (whole) {
+                QVERIFY(reopened.record(Table::Classes, 1).bytes != f.project.record(Table::Classes, 1).original);
+                continue;
+            }
+            QVERIFY(check["movedSymbolCount"].toInt() > 0);
+            quint32 moved = 0;
+            for (const auto &s : layout.symbols)
+                if (s.name == "func_00067570") {
+                    QCOMPARE(s.retailVram, 0x801982d0U);
+                    QVERIFY(s.romOffset >= 0x2800000U);
+                    moved = s.vram;
+                }
+            QVERIFY(moved && moved != 0x801982d0U);
+            for (bool inMemory : {true, false}) {
+                auto query = routine;
+                if (inMemory) query["useProjectBuild"] = true;
+                else query["candidateRom"] = output;
+                const auto result = f.call(query).toObject();
+                QVERIFY2(result["passed"].toBool(), QJsonDocument(result).toJson().constData());
+                QCOMPARE(result["entryAddress"].toString(), "0x801982d0");
+                QCOMPARE(result["candidateEntryAddress"].toString(), "0x" + QString::number(moved, 16));
+                const auto run = result["cases"].toArray().first().toObject()["candidate"].toObject();
+                QCOMPARE(run["watchpointHits"].toArray().first().toObject()["address"], result["candidateEntryAddress"]);
+                QCOMPARE(run["observations"].toObject()["v0"].toInt(), 48);
+                qInfo() << (inMemory ? "project" : "sidecar") << "moved function" << result["entryAddress"]
+                        << result["candidateEntryAddress"] << "returned 48";
+            }
+            auto external = routine;
+            external["candidateRom"] = output;
+            for (const auto key : {"candidateSha256", "fingerprint"}) {
+                auto bad = json;
+                bad[key] = QString(64, '0');
+                atomicWrite(output + ".layout.json", QJsonDocument(bad).toJson());
+                QVERIFY(!f.rejection(external).isEmpty());
+            }
+            QVERIFY(QFile::remove(output + ".layout.json"));
+            QVERIFY(f.rejection(external).contains("candidateLayout"));
+            external["candidateLayout"] = dir.filePath("override.json");
+            atomicWrite(external["candidateLayout"].toString(), QJsonDocument(json).toJson());
+            QVERIFY(f.call(external).toObject()["passed"].toBool());
+            // Composition can change descriptor bytes after the linker has validated its own image.
+            const QJsonObject tamper{{"id", "descriptor"}, {"language", "hex"}, {"offset", 0x387c8},
+                                     {"source", "00000000"}, {"after", "shiftable-scopes"},
+                                     {"autoExpectedSha256", true}};
+            const auto damaged = f.call({{"op", "patch.check"}, {"patch", tamper}}).toObject();
+            QVERIFY(!damaged["preflightPassed"].toBool());
+            QVERIFY2(QJsonDocument(damaged).toJson().contains("descriptor readback failed"),
+                     QJsonDocument(damaged).toJson().constData());
+            for (bool compose : {false, true}) {
+                QJsonObject fixed{{"id", "old"}, {"language", "hex"}, {"offset", 0x66e10},
+                                  {"source", "12345678"}, {"autoExpectedSha256", true}};
+                if (compose) fixed["after"] = "shiftable-scopes";
+                const auto blocked = f.call({{"op", "patch.check"}, {"patch", fixed}}).toObject();
+                QVERIFY(!blocked["preflightPassed"].toBool());
+                QVERIFY2(QJsonDocument(blocked).toJson().contains("abandoned"), QJsonDocument(blocked).toJson().constData());
+            }
+            f.call(publishedExample("patch.put"));
+            const QJsonObject tail{{"id", "last"}, {"language", "hex"}, {"allocation", "romTail"},
+                                   {"source", "aabbccdd"}};
+            f.call({{"op", "patch.put"}, {"patch", tail}});
+            QTemporaryDir mixed;
+            QVERIFY(mixed.isValid());
+            QJsonArray steps;
+            const auto built = rebuild(f.project, testToolsPath(), mixed.path(), {}, nullptr, &steps);
+            QVERIFY(built.linkedLayout && built.linkedLayout->expandedArenaDirectory);
+            const auto extension = UserExtensionPlacement::read(Rom::fromBytes(built.image));
+            QVERIFY(extension.has_value());
+            const auto scope = built.linkedLayout->scopes.value("ovl_00");
+            QVERIFY(scope.romStart >= extension->romOffset + extension->loadBytes);
+            QCOMPARE(built.image.mid(scope.romEnd), QByteArray::fromHex("aabbccdd"));
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            QStringList order;
+            for (const auto &v : steps) order << v.toObject()["name"].toString();
+            QCOMPARE(order.mid(order.size() - 4), QStringList({"scene-logic", "user-extension", "shiftable-scopes", "user-last"}));
+        }
+    }
+
+    void shiftableBodyCompositionAndLabels() {
+        if (testRomPath().isEmpty() || testToolsPath().isEmpty()) QSKIP("Private ROM and tools required");
+        CommandFixture f;
+        const auto scopes = f.call({{"op", "scopes"}, {"shiftableOnly", true}}).toArray();
+        QCOMPARE(scopes.size(), 48);
+        int producers = 0;
+        for (const auto &row : scopes) producers += row.toObject()["producerCount"].toInt();
+        QCOMPARE(producers, 595);
+        const auto alias = shiftableTarget({{"owner", "func_00043ad8"}, {"shiftable", true}});
+        QCOMPARE(alias.symbol, "class_get_movement_type");
+        QCOMPARE(alias.unit, "src/engine/class_table_queries.c");
+        const QJsonObject big{{"id", "fixed"}, {"language", "c"}, {"owner", "class_get_movement_type"},
+                              {"source", "int class_get_movement_type(int x, int y) { volatile int n=x; " +
+                                             QString("n += y; ").repeated(30) + "return n; }"}};
+        const auto over = f.call({{"op", "patch.check"}, {"patch", big}}).toObject();
+        QVERIFY(over["overageBytes"].toInt() > 0);
+        const auto hint = QJsonDocument(over["diagnostics"].toArray()).toJson();
+        QVERIFY2(hint.contains("shiftable") && hint.contains("unit") && hint.contains("4 MiB"), hint.constData());
+        const QString unit = "src/overlays/descriptor_00/battle_background_selection_and_loading.c";
+        const auto source = readFixture(":/game/accepted/library/" + unit);
+        QJsonObject first{{"id", "first"}, {"language", "c"}, {"owner", "func_00066e10"},
+                          {"shiftable", true}, {"source", "{ return source; }"}};
+        auto rejected = [&](const QJsonObject &patch) { return f.rejection({{"op", "patch.put"}, {"patch", patch}}); };
+        QVERIFY(rejected(first).contains("expectedSourceSha256"));
+        first["expectedSourceSha256"] = QString(64, '0');
+        QVERIFY(rejected(first).contains("expectedSourceSha256"));
+        first["expectedSourceSha256"] = QString::fromLatin1(sha256(source));
+        auto invalid = first;
+        invalid["owner"] = "missing_function";
+        QVERIFY(rejected(invalid).contains("authenticated"));
+        invalid = first;
+        invalid["source"] = "{ return source; } int injected(void) { return 3; }";
+        QVERIFY(rejected(invalid).contains("body"));
+        f.call({{"op", "patch.put"}, {"patch", first}});
+        auto next = first;
+        next["id"] = "next";
+        QVERIFY(rejected(next).contains("Duplicate"));
+        auto whole = next;
+        whole.remove("owner");
+        whole.remove("shiftable");
+        whole["unit"] = unit;
+        whole["source"] = QString::fromUtf8(source);
+        QVERIFY(rejected(whole).contains("Mixed"));
+        next["owner"] = "func_000670dc";
+        next["source"] = "{ return 3; }";
+        f.call({{"op", "patch.put"}, {"patch", next}});
+        const auto lowered = shiftableOverrides(f.project.codePatches());
+        QCOMPARE(lowered.size(), 1);
+        QCOMPARE(lowered.first().source, shiftableOverrides({next, first}).first().source);
+        QVERIFY(lowered.first().source.contains("void *func_00066e10(void *source)\n{ return source; }"));
+        const auto check = f.call({{"op", "patch.check"}, {"id", "first"}}).toObject();
+        QVERIFY2(check["preflightPassed"].toBool(), QJsonDocument(check).toJson().constData());
+        whole["enabled"] = false;
+        whole["id"] = "whole";
+        f.call({{"op", "patch.put"}, {"patch", whole}});
+        QUndoStack undo;
+        QStringList labels;
+        QTimer::singleShot(0, [&] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto list = dialog->findChild<QListWidget *>("projectCodePatches");
+            if (list) for (int row : {0, 2}) {
+                list->setCurrentRow(row);
+                for (auto label : dialog->findChildren<QLabel *>())
+                    if (label->text().contains("Shiftable")) labels << label->text();
+            }
+            dialog->reject();
+        });
+        showCodePatches(nullptr, f.project, undo);
+        QCOMPARE(labels, QStringList({"c · Shiftable owner func_00066e10 (4 MiB compatible)",
+                                      "c · Shiftable TU " + unit + " (ovl_00)"}));
     }
 
     void namedMemberExport() {

@@ -83,7 +83,7 @@ static void collectPackagedAcceptedIncludes(const QString &source,
         scan(QString::fromUtf8(includes.value(queue[i])));
 }
 
-void checkC(const QString &source, const QJsonObject &headers) {
+void checkC(const QString &source, const QJsonObject &headers, bool body = false) {
     // Bind every include to a file carried in the project. Do not allow computed
     // includes, alternative directive spellings or directives that open host paths.
     auto logical = source;
@@ -105,10 +105,11 @@ void checkC(const QString &source, const QJsonObject &headers) {
             } else if (c == '\n')
                 clean += c;
         } else if (!quote.isNull()) {
-            clean += c;
-            if (c == '\\' && !next.isNull())
-                clean += logical[++i];
-            else if (c == quote)
+            clean += body ? QChar(' ') : c;
+            if (c == '\\' && !next.isNull()) {
+                ++i;
+                if (!body) clean += logical[i];
+            } else if (c == quote)
                 quote = {};
             else if (c == '\n')
                 throw Error("Unterminated C literal in code patch");
@@ -127,6 +128,22 @@ void checkC(const QString &source, const QJsonObject &headers) {
     }
     if (block || !quote.isNull())
         throw Error("Unterminated C comment or literal in code patch");
+    if (body) {
+        const auto blockText = clean.trimmed();
+        int depth = 0;
+        if (!source.trimmed().startsWith('{') || !source.trimmed().endsWith('}') ||
+            !blockText.startsWith('{') || !blockText.endsWith('}') || blockText.contains('#') ||
+            blockText.contains("<%") || blockText.contains("%>"))
+            throw Error("A shiftable owner requires one C body enclosed in braces");
+        for (qsizetype i = 0; i < blockText.size(); ++i) {
+            if (blockText[i] == '{') ++depth;
+            if (blockText[i] == '}') --depth;
+            if (!depth && i + 1 < blockText.size())
+                throw Error("Only the authenticated function body can be replaced");
+        }
+        if (depth) throw Error("Unbalanced shiftable function body");
+        return;
+    }
     const QRegularExpression include(
         "^\\s*#\\s*include\\s*([<\"])([A-Za-z_][A-Za-z0-9_/.-]*)[>\"]\\s*$");
     const QRegularExpression directive(
@@ -510,7 +527,7 @@ QByteArray materializeDataPatchBytes(const QJsonObject &p, const Rom &rom) {
 // A named relocated replacement also owns a bounded jump at the retail entry.
 // Use the regular fixed patch path for overlap, baseline and reopen checks.
 static QJsonObject fixedUserPatch(const QJsonObject &patch) {
-    if (!patch["enabled"].toBool(true) || patch.contains("module"))
+    if (!patch["enabled"].toBool(true) || patch.contains("module") || isShiftablePatch(patch))
         return {};
     if (!patch.contains("owner"))
         return isExpansionPakPatch(patch) ? QJsonObject{} : patch;
@@ -584,7 +601,7 @@ void validateUserPatches(const QJsonValue &value) {
         "after",       "inlineConstants",   "padWithNop",    "dataParts",
         "enabled",     "container",         "stride",        "count",
         "rows",        "bytePatches",       "padByte",       "repoint",
-        "envelope",    "lhaName"};
+        "envelope",    "lhaName", "shiftable", "unit"};
     QSet<QString> ids;
     for (const auto &v : value.toArray()) {
         if (!v.isObject())
@@ -608,6 +625,12 @@ void validateUserPatches(const QJsonValue &value) {
             throw Error("Code patch " + id + " needs C, assembly, or hex/data source");
         if (p.contains("enabled") && !p["enabled"].isBool())
             throw Error("Invalid code patch enabled flag");
+        if (p.contains("shiftable") && !p["shiftable"].isBool())
+            throw Error("Invalid shiftable flag");
+        if (isShiftablePatch(p)) {
+            checkC(p["source"].toString(), {}, !p.contains("unit"));
+            continue;
+        }
         if (p.contains("padWithNop") && !p["padWithNop"].isBool())
             throw Error("Invalid code patch padWithNop flag");
         if (p.contains("allocation")) {
@@ -753,6 +776,7 @@ void validateUserPatches(const QJsonValue &value) {
         } else
             checkAssembly(p["source"].toString());
     }
+    shiftableOverrides(value.toArray());
 }
 
 UserExtensionBuild buildUserExpansionPak(const QJsonArray &patches, const Compiler &compiler,
@@ -989,14 +1013,11 @@ qsizetype appendRomTailPatch(QByteArray &image, const QJsonObject &p, const QByt
     return alignedOffset;
 }
 
-void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
-                    const QString &directory, QStringList &report,
-                    const QByteArray &baselineRom,
-                    QVector<QPair<qsizetype, QByteArray>> *prePatchSnapshots) {
+UserExtensionBuild addUserExpansionPak(ExportPlan &plan, const QJsonArray &patches,
+                                       const Compiler &compiler, const QString &directory,
+                                       QStringList &report) {
     validateUserPatches(patches);
     const auto extBuild = buildUserExpansionPak(patches, compiler, directory);
-    const QMap<QString, quint32> extSymbols = extBuild.exportedSymbols;
-
     if (extBuild.moduleCount > 0) {
         plan.add(
             "user-extension", {"scene-logic"},
@@ -1035,6 +1056,17 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
               UserExtensionPlacement::descriptorOffset + UserExtensionPlacement::descriptorSize}});
     }
 
+    return extBuild;
+}
+
+void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
+                    const QString &directory, QStringList &report,
+                    const UserExtensionBuild &extBuild, const QByteArray &baselineRom,
+                    QVector<QPair<qsizetype, QByteArray>> *prePatchSnapshots) {
+    const auto extSymbols = extBuild.exportedSymbols;
+    QStringList prerequisites{"scene-logic"};
+    if (extBuild.moduleCount) prerequisites << "user-extension";
+    if (hasEnabledShiftablePatches(patches)) prerequisites << "shiftable-scopes";
     QVector<ExportRange> used;
     QString lastRomTailStep;
     for (const auto &value : patches) {
@@ -1072,9 +1104,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                         throw Error("Data patch " + id + " overlaps another enabled patch");
                 used.append(r);
             }
-            QStringList dependencies{"scene-logic"};
-            if (extBuild.moduleCount > 0)
-                dependencies.append("user-extension");
+            QStringList dependencies = prerequisites;
             if (tail && !lastRomTailStep.isEmpty() && !dependencies.contains(lastRomTailStep))
                 dependencies.append(lastRomTailStep);
             const auto after = p["after"].toString();
@@ -1143,9 +1173,7 @@ void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler 
                     throw Error("Code patch " + id + " overlaps another enabled code patch");
             used.append(r);
         }
-        QStringList dependencies{"scene-logic"};
-        if (extBuild.moduleCount > 0)
-            dependencies.append("user-extension");
+        QStringList dependencies = prerequisites;
         const auto after = p["after"].toString();
         if (!after.isEmpty() && !dependencies.contains(after))
             dependencies.append(after);

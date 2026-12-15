@@ -117,6 +117,13 @@ QJsonObject preparePatch(const QDir &root, QJsonObject patch, const Rom *sourceR
             throw Error("Specify one named patch target using owner or target");
         patch["owner"] = patch.take("target");
     }
+    if (isShiftablePatch(patch)) {
+        if (!sourceRom || sourceRom->revision() != 0)
+            throw Error("Shiftable C patches require a US Rev 0 input");
+        const auto target = shiftableTarget(patch);
+        if (!target.symbol.isEmpty()) patch["owner"] = target.symbol;
+        return patch;
+    }
     if (!patch.contains("owner"))
         return normalizePatchIntegers(std::move(patch), sourceRom);
     if (!sourceRom || sourceRom->revision() != 0)
@@ -417,6 +424,8 @@ QJsonObject patchSchema() {
          {"source", text()},
          {"hex", text()},
          {"sourceFile", text()},
+         {"unit", QJsonObject{{"type", "string"}, {"description", "Movable KMC producer path. Supply complete C source and expectedSourceSha256."}}},
+         {"shiftable", QJsonObject{{"type", "boolean"}, {"description", "Replace only the authenticated owner body, including braces. Requires the retail TU expectedSourceSha256."}}},
          {"owner",
           QJsonObject{{"type", "string"},
                       {"description", "Named KMC member or legacy alias. With expansionPak, "
@@ -491,6 +500,12 @@ void registerPatchOperations(AgentRegistry &registry) {
              {"fits", type("boolean")},
              {"preflightPassed", type("boolean")},
              {"preflightScope", text()},
+             {"unit", text()}, {"owner", text()}, {"scope", text()}, {"linkMode", text()},
+             {"relocatedToTail", type("boolean")}, {"overlayDescriptor", either({text(), type("null")})},
+             {"patches", list(strictShape({{"id", text()}, {"unit", text()}, {"owner", text()}}, {"id", "unit"}))},
+             {"movedSymbolCount", number()}, {"cascadedScopes", list(text())},
+             {"conflicts", list(text())}, {"romStart", number()}, {"romEnd", number()},
+             {"vramStart", number()},
              {"behaviorVerified", QJsonObject{{"const", false}}},
              {"tailPolicy", options({"preserve", "managed", "zero-nop-pad"})},
              {"status", text()},
@@ -539,7 +554,7 @@ void registerPatchOperations(AgentRegistry &registry) {
             {"schemaVersion", "compiled", "fits", "behaviorVerified", "status",
              "artifactsRetained"}),
         {{"id", "my_patch"}},
-        "Supports both fixed-allocation patches and active managed build-module replacements.",
+        "Shiftable unit and body patches run the full project export preflight.",
         {{"oneOf", QJsonArray{QJsonObject{{"required", QJsonArray{"patch"}}},
                               QJsonObject{{"required", QJsonArray{"id"}}}}}});
     registry.add(

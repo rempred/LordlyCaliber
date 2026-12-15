@@ -67,7 +67,8 @@ class ShiftableLinker {
     // Call inside an ExportPlan action. Publish the candidate only after validation.
     ShiftableLinkResult link(const QByteArray &normalizedRetail, QByteArray &image,
                              const QVector<ShiftableOverride> &edits,
-                             const ShiftableFeatureConstraints &constraints = {}) const;
+                             const ShiftableFeatureConstraints &constraints = {},
+                             bool finalizeChecksum = true) const;
   private:
     QString toolsRoot_;
 };

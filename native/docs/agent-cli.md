@@ -41,11 +41,11 @@ Run `LordlyCaliber-cli` with no arguments for a short introduction, `--guide` to
 3. **Avoid inline JSON in Windows PowerShell.** PowerShell strips inner double quotes when forwarding arguments to native executables. Always write commands to a file and pass `--commands path/to/commands.json`, pipe to `--commands -`, or use `reference/lordly_client.py`. Wrap even a single operation in a JSON array `[...]`.
 4. **Stay context-safe when reading docs and schemas.** Use `--systems` to pick a topic, `--system TOPIC --toc` to preview headings and line counts of large guides, `--system TOPIC --section HEADING` to pull only the section you need, and `--schema-op OP` instead of dumping the full `--schema`.
 5. **Validate against the selected operation.** Check nested object keys, list entries, required fields, scalar types, alternatives and bounds. A string such as `"0x1000"` works for `extension.options.requiredBytes` and other `intOrHex` fields. Ordinary integer fields such as `page.limit` require a JSON number. Use JSON booleans for flags.
-6. **Prefer structured operations first, then in-place or Expansion Pak C/ASM.** Never raw-hex-edit over regions managed by editor descriptors; export updates all descriptors and recalculates the CIC-6102 CRC automatically.
+6. **Prefer structured operations first, then in-place C/ASM, shiftable C or an Expansion Pak module.** Never raw-hex-edit over regions managed by editor descriptors; export updates all descriptors and recalculates the CIC-6102 CRC automatically.
 
 ### Requests, results and files
 
-`--schema` lists **105 structured operations** in `operations` and **27 workspace operations** in `workspaceOperations`. For a structured request, start with `--schema-op records` or the operation of interest. Its `example` is one command. Put it in an array for `--commands`. Validate each `results` value against `response`. For operations with `supportsPage: true`, add `"page": {"start": 0, "limit": 20}` to get `start`, `total` and `items`.
+`--schema` lists **106 structured operations** in `operations` and **27 workspace operations** in `workspaceOperations`. For a structured request, start with `--schema-op records` or the operation of interest. Its `example` is one command. Put it in an array for `--commands`. Validate each `results` value against `response`. For operations with `supportsPage: true`, add `"page": {"start": 0, "limit": 20}` to get `start`, `total` and `items`.
 
 The default batch validates every request recursively before executing the first command. A failure identifies the command and field. `--read-batch` accepts independent reads without file output and returns an `ok` flag and either `result` or `error` per row. Use a normal batch for any project mutation, save edit or file destination.
 
@@ -113,9 +113,20 @@ report = client.request(
 - **In-place vs Expansion Pak (`0x80500000..0x807DFFFF`):** Single-part and multi-part `.rodata` C functions compile in place (`4 MiB` compatible); larger modules or mutable state use `patch.put` (`allocation: "expansionPak"`) loaded at cold boot via `LC06UEXT` (`z64 0x27C5B00`) with automatic symbol binding for in-place `jal`/`j` hooks. See `--system extension-selection` and `--system routine-check`.
 - **Direct ROM toolbox:** Inspect raw tables and compressed containers with `bytes`, `lzss`, `assets`, `asset` (`stride` + `schema`), `rom.map`, and `rom.diff`; write byte-aligned or container-repacked patches with `patch.put` (`language: "hex" | "data"`, `container: "lha" | "lzss"`, `allocation: "fixed" | "romTail"` + `repoint`). See `--system rom-and-overlays`.
 
+## Shiftable C on 4 MiB RAM
+
+Use `[{"op":"scopes","overlayId":0,"includeProducers":true}]` to list the KMC producers, accepted body names and retail source hashes for an overlay. You can also filter by `scope`, exact `producer` path or `shiftableOnly`. Check the separate ROM, successor, slab and heap limits and the project's `activeFeatureConflicts` before choosing a target.
+
+Both forms take `id`, `language: "c"`, the producer's `sourceSha256` as `expectedSourceSha256`, and either `source` or a UTF-8 `sourceFile`. Set `enabled: false` to store a disabled patch.
+
+* Use `unit: "src/engine/class_table_queries.c"` for a complete translation unit.
+* Use `owner: "class_get_movement_type"` with `shiftable: true` for a single body including its braces. `target` is an alias for `owner`.
+
+Use `patch.check` to link in the current project, `patch.put` to install and `patches` to inspect. The `--build-plan` report includes `shiftedScopes`. A shifted `--output` export writes `<output>.layout.json` and reports its path in `layoutFile`. Keep that file with the ROM for `routine.check`. See `--system workflows` for a complete request.
+
 ## Named patches and workspace readback
 
-For a KMC producer with several functions, pass the member name or its legacy alias in `patch.owner` or `patch.target`. Supply just the replacement C function and its declarations. The entry defaults to the canonical name. In-place patches use the verified member extent. With `allocation: "expansionPak"`, a named replacement installs an entry jump automatically. Unnamed modules still need an explicit hook. IDO imports are available for inspection.
+For an in-place or Expansion Pak patch on a KMC producer with several functions, pass the member name or its legacy alias in `patch.owner` or `patch.target`. Supply just the replacement C function and its declarations. The entry defaults to the canonical name. In-place patches use the verified member extent. With `allocation: "expansionPak"`, a named replacement installs an entry jump automatically. Unnamed modules still need an explicit hook. IDO imports are available for inspection.
 
 Look up a workspace request with `--schema-op workspace.set`. Send `{"op":"set","name":"scenePosition","value":120,"autoAdvance":false,"readBack":true}` to seek to update 120 and return the control state. For editable fields, `commit` defaults to true. Set it to false to leave a draft. The workspace operation `set` addresses a control by name or ID. The structured operation `set` edits table records.
 
@@ -129,7 +140,7 @@ The suite supplies `portrait.png` (40 by 48), `hero.png`, `hit_0.png`, `hit_1.pn
 
 | Input | Expected behavior | Observed |
 | --- | --- | --- |
-| Published requests and the fixtures listed here | All 105 results and every supported page match the advertised schemas. Malformed nested requests fail before execution. | 105 examples and 36 paged requests passed both the native validator and an independent Draft 2020-12 check. No skips. |
+| Published requests and the fixtures listed here | All 106 results and every supported page match the advertised schemas. Malformed nested requests fail before execution. | 106 examples and 37 paged requests passed recursive native response validation. No skips. |
 | Class 8 player sequence 22, a scripted track and a saved project | Inspection leaves the retail project unchanged. A loop edit persists after reopening. Scripted tracks reject the edit. | Sequence 22 changed from play once to loop. The reopened project retained it, Heal Leaf at 150, the XP scale, map name and terrain edit. Sequence 5 rejected the edit. |
 | Custom library, noisy workspace and a stalled reply | Extraction uses the selected library. Diagnostics drain while replies arrive. A stalled call times out. | The client rejected an empty library and extracted 1,241 files from the selected library. It drained over 1 MiB per reply and enforced both startup and request timeouts. |
 | Actor identity and roster scan members in shared C files | Both patches fit, the exported instructions match and the five predicate cases pass. | The disabled baseline matched byte for byte. Five predicate cases passed. The no-match scan visited 100 retail rows and 50 patched rows. Gameplay was outside this check. |

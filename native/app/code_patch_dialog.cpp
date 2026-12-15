@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QMessageBox>
 #include <QUndoStack>
 #include <QVBoxLayout>
 namespace lordly {
@@ -59,6 +60,10 @@ void showCodePatches(QWidget *parent, Project &project, QUndoStack &undo) {
         source->setPlainText(patch["source"].toString());
         target->setText(
             patch.contains("module") ? "Build module " + patch["module"].toString()
+            : patch.contains("unit")
+                ? QString("c · Shiftable TU %1 (%2)").arg(patch["unit"].toString(), shiftableTarget(patch).scope)
+            : isShiftablePatch(patch)
+                ? QString("c · Shiftable owner %1 (4 MiB compatible)").arg(patch["owner"].toString())
             : isExpansionPakPatch(patch)
                 ? QString("%1 · Expansion Pak (RAM 0x80500000+, requires 8 MiB RAM)")
                       .arg(patch["language"].toString())
@@ -83,7 +88,14 @@ void showCodePatches(QWidget *parent, Project &project, QUndoStack &undo) {
             patches[i] = patch;
         }
     }
-    if (patches != project.codePatches())
+    if (patches != project.codePatches()) {
+        try {
+            validateUserPatches(patches);
+        } catch (const Error &e) {
+            QMessageBox::warning(parent, "Conflicting code patches", QString::fromUtf8(e.what()));
+            return;
+        }
         undo.push(new PatchSelection(project, std::move(patches)));
+    }
 }
 } // namespace lordly

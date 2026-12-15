@@ -1,4 +1,6 @@
 #pragma once
+#include "rebuild/shiftable_linker.h"
+#include <optional>
 #include <QByteArray>
 #include <QJsonArray>
 #include <QString>
@@ -23,10 +25,14 @@ using BuildProgressCallback = std::function<void(const BuildProgress &)>;
 struct BuildResult {
     QByteArray image;
     QStringList report;
+    std::optional<LinkedLayout> linkedLayout;
+    QJsonArray shiftedScopes;
+    QVector<ExportRange> invalidatedRetailSpans;
 };
 BuildResult rebuild(const Project &project, const QString &toolsRoot, const QString &workDirectory,
                     const BuildProgressCallback &progress = {}, QJsonArray *moduleInventory = nullptr,
-                    QJsonArray *stepInventory = nullptr);
+                    QJsonArray *stepInventory = nullptr,
+                    ShiftableFeatureConstraints *activeFeatures = nullptr);
 void exportRom(const Project &project, const BuildResult &build, const QString &path,
                const BuildProgressCallback &progress = {});
 } // namespace lordly

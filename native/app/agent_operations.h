@@ -20,6 +20,7 @@ void registerDialogueOperations(AgentRegistry &registry);
 void registerSceneOperations(AgentRegistry &registry);
 void registerStoryOperations(AgentRegistry &registry);
 void registerCodeOperations(AgentRegistry &registry);
+void registerScopeOperations(AgentRegistry &registry);
 void registerPatchOperations(AgentRegistry &registry);
 void registerSaveOperations(AgentRegistry &registry);
 void registerMissionOperations(AgentRegistry &registry);

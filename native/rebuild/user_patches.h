@@ -19,6 +19,13 @@ struct UserExtensionBuild {
     QVector<UserExtensionModuleInfo> modules;
 };
 qint64 parsePatchInteger(const QJsonValue &value, qint64 fallback = 0);
+struct ShiftableTarget {
+    QString unit, scope, symbol;
+};
+bool isShiftablePatch(const QJsonObject &patch);
+bool hasEnabledShiftablePatches(const QJsonArray &patches);
+ShiftableTarget shiftableTarget(const QJsonObject &patch);
+QVector<ShiftableOverride> shiftableOverrides(const QJsonArray &patches);
 bool isExpansionPakPatch(const QJsonObject &patch);
 bool isDataPatch(const QJsonObject &patch);
 bool isRomTailPatch(const QJsonObject &patch);
@@ -43,8 +50,11 @@ CompiledModule compileUserPatch(const QJsonObject &patch, const Compiler &compil
 QByteArray fitUserPatch(const QJsonObject &patch, const CompiledModule &module);
 QMap<QString, QByteArray> fitUserPatchDataParts(const QJsonObject &patch,
                                                 const CompiledModule &module);
+UserExtensionBuild addUserExpansionPak(ExportPlan &plan, const QJsonArray &patches,
+                                       const Compiler &compiler, const QString &directory,
+                                       QStringList &report);
 void addUserPatches(ExportPlan &plan, const QJsonArray &patches, const Compiler &compiler,
                     const QString &directory, QStringList &report,
-                    const QByteArray &baselineRom = {},
+                    const UserExtensionBuild &extension, const QByteArray &baselineRom = {},
                     QVector<QPair<qsizetype, QByteArray>> *prePatchSnapshots = nullptr);
 } // namespace lordly

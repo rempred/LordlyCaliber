@@ -141,7 +141,7 @@ void Build::converge() {
 }
 
 ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverride> &overrides,
-                               const ShiftableFeatureConstraints &features) {
+                               const ShiftableFeatureConstraints &features, bool finalizeChecksum) {
     if (image.size() < retailSize || image.size() > maxRom) throw Error("Invalid live image size or 64 MiB overflow");
     auto admit = [&](const QString &id) {
         if (!cat.metadata.value(id)["shiftable"].toBool()) throw Error("Fixed or unknown placement " + id);
@@ -206,6 +206,12 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             layout.relocationWords[s.romStart + (it.key() - s.start)] = *it;
         }
         for (auto sym : std::as_const(out.symbols)) {
+            // A projected caller owns only its rebound references. Its other functions can
+            // already belong to an active feature, such as the class runtime boot hook.
+            if (s.mode == "in-place" && !edits.contains(sym.producer)) {
+                const auto word = std::as_const(out.words).lowerBound(sym.vram);
+                if (word == out.words.cend() || word.key() >= quint64(sym.vram) + sym.size) continue;
+            }
             if (sym.section != ".bss") sym.romOffset = s.romStart + (sym.vram - s.start);
             layout.symbols.append(sym);
         }
@@ -223,7 +229,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             throw Error("Live ROM conflict at " + hex(write.offset));
         candidate.replace(write.offset, write.bytes.size(), write.bytes);
     }
-    Rom::updateChecksum(candidate);
+    if (finalizeChecksum) Rom::updateChecksum(candidate);
     if (candidate.mid(16,8) != image.mid(16,8)) result.writes.append({16,candidate.mid(16,8)});
     layout.candidateSha256 = sha256(candidate);
     validateShiftedRomImage(candidate,layout);
@@ -237,7 +243,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
 namespace lordly {
 ShiftableLinkResult ShiftableLinker::link(const QByteArray &normalizedRetail, QByteArray &image,
                                          const QVector<ShiftableOverride> &edits,
-                                         const ShiftableFeatureConstraints &constraints) const {
-    return shift::Build(toolsRoot_,normalizedRetail).run(image,edits,constraints);
+                                         const ShiftableFeatureConstraints &constraints, bool finalizeChecksum) const {
+    return shift::Build(toolsRoot_,normalizedRetail).run(image,edits,constraints,finalizeChecksum);
 }
 } // namespace lordly

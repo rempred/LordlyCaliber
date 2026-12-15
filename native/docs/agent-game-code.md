@@ -42,11 +42,23 @@ Choose the right patch mode for your change (see [agent-extension-selection.md](
 | Mode | Patch fields | Best for |
 | --- | --- | --- |
 | **Named KMC function** | `id`, `owner` or `target`, `language: "c"`, `source` | A verified function in a single-function or multi-function translation unit (TU), including supported switch tables in `.rodata` |
+| **Shiftable function body** | `owner`, `shiftable: true`, `expectedSourceSha256`, C body with braces | Grow a function while retaining its original declaration and translation unit |
+| **Shiftable translation unit** | `unit`, `expectedSourceSha256`, complete C source | Change helpers, declarations or several related definitions together |
 | **Explicit ROM/RAM slice** | `id`, `offset`, `address`, `size`, `autoExpectedSha256: true`, `language: "asm"` (optional `padWithNop: true`), `source` | Small in-place instruction edits, branch tweaks, or 2-word `jal`/`j` hooks into Expansion Pak C functions |
 | **Expansion Pak C/ASM module (`0x80500000+`)** | `id`, `allocation: "expansionPak"`, `language: "c"` or `"asm"`, `source` (optional `bindings`, `headers`) | Complex new C logic, helper libraries, `.rodata` lookup tables, `.data` globals, and `.bss` arrays (requires 8 MiB Expansion Pak) |
 | **Managed feature module** | `id`, `module`, `expectedSourceSha256`, `language: "c"`, `source` | Customizing an active editor-rebuilt runtime module discovered via `extension.options` |
 
-### Replacing one function in a shared C file
+### Linking shiftable scopes across the game
+
+The US Rev 0 catalog has 48 shiftable scopes and 595 movable KMC producers. Query `{"op":"scopes","shiftableOnly":true}` for the physical layout. Add `includeProducers: true` to list units or use `producer` with an exact `src/...` path. Inspect the source with `read` or extract the accepted library. Copy the original producer's `sourceSha256` into `expectedSourceSha256` for each edit.
+
+Supply a complete file with `unit`, or choose a name in `functionBodies` and set `owner` and `shiftable: true`. Include the opening and closing braces only around the new statements. The editor authenticates the byte span and preserves parameters, linkage, attributes and surrounding preprocessor context. Distinct bodies in one file compose. Give each its own patch ID. A whole-file edit owns all its bodies. Omit manual bindings, offsets and allocation fields.
+
+`patch.check` runs the export linker on a temporary build. It tries the original placements, relinks a scope when necessary and follows moved symbols to their callers. Inspect `scope`, `linkMode`, `movedSymbolCount`, `cascadedScopes` and `conflicts`. A growing overlay may move into the cartridge tail. In that case `relocatedToTail` is true and `overlayDescriptor` contains the 40-byte descriptor as hex. Fixed patches and `after` cannot use its abandoned slot.
+
+The 4 MiB layout must fit live reservations, co-resident DMA slabs and the heap ceiling of `0x80243DB0` (`0x801BA710` for `ovl_15`). Direct DMA slabs keep their original bounds. A fixed early boot caller or an active feature can prevent movement even when ROM space remains. Use `patch.put` after preflight passes, export with `--output`, then run `routine.check` with the ROM and its layout. Permanent code and state at `0x80500000+` require the separate 8 MiB Expansion Pak mode.
+
+### Replacing one function in a shared C file in place
 
 1. Resolve `{"op":"symbol","name":"func_000424bc"}`. The canonical member is `calendar_increment_day`. Its legacy `ownerSymbol` alias and its canonical name select the same function in `patch.owner` or `patch.target`.
 2. Inspect `owner.matchedTarget.ranges`. For `symbol`, use `romOffset`, `ramAddress` and `size`. The corresponding `owners` ranges use `start`, `address` and `size`. The first element of `owner.parts` can belong to a sibling. Check every range when a member spans several parts.

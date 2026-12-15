@@ -14,9 +14,11 @@ Run `{"op": "extension.options", "details": true}` at any time to inspect the ac
    - **Named KMC member.** A translation unit (TU) may define several functions. Resolve the member with `symbol`, then use its canonical name or legacy `ownerSymbol` alias in `patch.owner` or `patch.target`. For example, `calendar_increment_day` and `func_000424bc` select the same member. Check `owner.matchedTarget.ranges` and compile just that function with its declarations. `patch.check` tests the verified member extent and any supported switch table. Sibling functions keep their original bytes. Excluded IDO producers are available for inspection.
    - **Targeted ASM replacement:**
      `{"op": "patch.put", "patch": {"id": "...", "offset": "0x002152FC", "address": "0x801D202C", "size": 32, "autoExpectedSha256": true, "padWithNop": true, "language": "asm", "source": "..."}}`
-3. **Modifying an active editor-managed C feature module (`4 MiB` compatible)?**
+3. **Does a KMC edit need more room on 4 MiB RAM?**
+   Query `scopes` with `includeProducers: true`. Use `owner` plus `shiftable: true` for a listed body when the declaration stays the same. Use `unit` for the entire C file when changing helpers, declarations or data together. Both require the original file's `expectedSourceSha256`. Check `patch.check` for active conflicts, moved callers and overlay placement. Separate slab, successor and heap limits still apply. A larger cartridge payload alone cannot expand a DMA slab.
+4. **Modifying an active editor-managed C feature module (`4 MiB` compatible)?**
    Inspect `{"op": "extension.options", "residency": "permanent", "details": true}` and replace the module via `"module"` + `"expectedSourceSha256"`, preserving all `preserveEntries`.
-4. **Need large new C functions, new lookup tables, or persistent mutable structs/arrays (`8 MiB` Expansion Pak)?**
+5. **Need large new C functions, new lookup tables, or persistent mutable structs/arrays (`8 MiB` Expansion Pak)?**
    Use **`"allocation": "expansionPak"`** (`0x80500000..0x807DFFFF`) for your C/ASM module and state. A named replacement installs an entry jump. For a standalone helper, supply a separate call site or hook.
 
 ---

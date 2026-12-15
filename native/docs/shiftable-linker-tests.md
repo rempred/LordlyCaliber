@@ -20,3 +20,18 @@ Use the private US Rev 0 ROM and the pinned Lordly Caliber N64 tools. Set
 Run `node native/tools/verify-raw-object-parity.cjs --decomp <checkout>` for
 the independent compiler gate. These are binary, link and allocation checks.
 They do not exercise gameplay or the later project patch interface.
+
+## Project integration checks (Wave 7.3)
+
+Use the same ROM and tools for `native_agent_cli` and `native_agent_routine_check`. The routine tests exercise bounded calls on US Rev 0. Gameplay is outside their scope.
+
+| Input and path | Expected result | Observed |
+| --- | --- | --- |
+| Execute every operation example including scopes | Registry, published contracts and recursive response checks agree for 106 operations | 106 of 106 examples and all 37 paged responses passed without skips |
+| Supply a whole producer and a class stat edit | Preflight, export, sidecar and reopened stat agree | The shifted overlay and edited class 1 strength survived a shared export and reopen |
+| Grow one authenticated body, run a moved sibling in memory and from disk | Candidate PC follows linked symbol and returns expected result | Both runs hit func_00067570 at 80198480 instead of 801982D0 and returned 48 |
+| Stale digest, duplicate, mixed targets, abandoned slot and corrupt sidecar | Each fails closed, distinct bodies compose | Rejected all conflicts including a composed descriptor change. The two bodies linked in either order |
+| Select each shiftable mode in Code Patches | Target text distinguishes producer and owner | Both labels matched in the offscreen dialog |
+| Shorten the resident movement query and call the front attack query | The candidate uses the new address within the same DMA slab | The watchpoint moved from 8016DC2C to 8016DBE4 and the Knight attack ID matched |
+| Combine Expansion Pak, overlay growth and ROM tail data | Each allocation follows the previous payload | The overlay followed the extension at 02804630. The four tail bytes followed the overlay |
+| Stop one instruction into func_00067570, then stub its entry and write 42 to BSS | The stop and stub follow the symbol and both images have writable BSS | CLI probes stopped at 801982D4 and 80198484. Both observed 42 |

@@ -125,6 +125,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
                                      const QMap<QString, quint32> &symbols,
                                      bool inlineReadOnlyData, const QJsonObject &fixedLayout,
                                      const QString &tuIncludes) const {
+    if (bindingObserver_ && section == ".text") bindingObserver_(address, symbols);
     const auto step = [&](int completed) {
         if (activity_) activity_("Compiling " + name, completed, fixedLayout.isEmpty() ? 5 : 4);
     };

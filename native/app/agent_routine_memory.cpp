@@ -3,6 +3,7 @@
 #include "app/agent_targets.h"
 #include "engine/class_data.h"
 #include "engine/user_extension.h"
+#include "rebuild/shiftable_internal.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -58,7 +59,7 @@ void overlayMemoryRegion(QVector<Region> &regions, Region mem) {
         }
         // Reject overlaps against other explicit memory/stack regions,
         // but split read-only ROM placements so explicit memory overrides take precedence.
-        if (other.directBytes || other.writable || other.stack)
+        if (!other.zeroFill && (other.directBytes || other.writable || other.stack))
             throw Error("Overlapping fixture regions at " + hex(mem.address) + " and " +
                         hex(other.address));
         const quint32 eP = other.address & 0x1fffffff, eEnd = eP + other.size;
@@ -345,5 +346,138 @@ void mountPlacementForRom(const QString &placementName, const QString &library, 
         return;
     }
     throw Error("Unknown ROM placement: " + placementName);
+}
+
+namespace {
+QString scopeFor(const LinkedLayout &layout, const Region &region) {
+    for (const auto &r : shift::catalog().retail) {
+        if (region.offset >= r.romStart && region.offset < r.romEnd &&
+            region.address == r.start + region.offset - r.romStart && layout.scopes.value(r.id).mode != "retail")
+            return r.id;
+    }
+    return {};
+}
+
+quint32 retailSize(const LinkedSymbol &symbol) {
+    const auto p = shift::catalog().units.value(symbol.producer);
+    for (const auto &v : p["symbols"].toArray()) {
+        const auto row = v.toObject();
+        if (row["name"] == symbol.name && row["section"] == symbol.section)
+            return shift::number(row["size"]);
+    }
+    return symbol.size;
+}
+} // namespace
+
+quint32 ImageMappings::address(quint32 retail, const QString &scope) const {
+    if (!retail || !candidate || !layout) return retail;
+    const LinkedSymbol *best = nullptr;
+    int rank = 0;
+    bool ambiguous = false;
+    for (const auto &symbol : layout->symbols) {
+        if ((!scope.isEmpty() && symbol.scope != scope) || !symbol.retailVram ||
+            symbol.retailVram > retail) continue;
+        const auto delta = retail - symbol.retailVram;
+        if (delta && (delta >= symbol.size || delta >= retailSize(symbol))) continue;
+        const int priority = (mounted.contains(symbol.scope) ? 4 : 0) + (!delta ? 2 : 1);
+        if (priority > rank) {
+            best = &symbol;
+            ambiguous = false;
+            rank = priority;
+        } else if (priority == rank && symbol.vram + delta != best->vram + retail - best->retailVram) {
+            ambiguous = true;
+        }
+    }
+    if (ambiguous) throw Error("Ambiguous candidate fixture address " + hex(retail));
+    if (best) return best->vram + (retail - best->retailVram);
+    for (const auto &id : mounted) {
+        if (!scope.isEmpty() && id != scope) continue;
+        const auto r = shift::catalog().retail.value(id), linked = layout->scopes.value(id);
+        if (linked.mode != "full-relink" || retail < r.start || retail >= r.bssEnd) continue;
+        if (retail == r.start) return linked.start;
+        if (retail == r.bssStart) return linked.bssStart;
+        if (retail == r.dataStart) return linked.dataStart;
+        throw Error("No linked symbol for candidate address " + hex(retail) + " in " + id);
+    }
+    return retail;
+}
+
+void ImageMappings::mount(const QString &id) {
+    if (mounted.contains(id)) return;
+    const auto s = candidate ? layout->scopes.value(id) : shift::catalog().retail.value(id);
+    if (s.textEnd > s.start)
+        append(regions, {s.start, s.textEnd - s.start, s.romStart, false, true});
+    if (s.dataEnd > s.dataStart)
+        append(regions, {s.dataStart, s.dataEnd - s.dataStart, s.romStart + (s.dataStart - s.start)});
+    if (s.bssEnd > s.bssStart) {
+        Region bss{s.bssStart, s.bssEnd - s.bssStart};
+        bss.directBytes = bss.writable = bss.zeroFill = true;
+        bss.bytes = QByteArray(bss.size, 0);
+        append(regions, std::move(bss));
+    }
+    mounted.insert(id);
+}
+
+quint32 ImageMappings::add(const QJsonObject &o, const QString &library, bool entry) {
+    const auto name = o.contains("owner") ? o["owner"].toString() : o["symbol"].toString();
+    if (layout && !name.isEmpty() && (candidate || !entry)) {
+        const LinkedSymbol *match = nullptr;
+        for (const auto &symbol : layout->symbols) {
+            if (symbol.name.compare(name, Qt::CaseInsensitive)) continue;
+            if (match) throw Error("Ambiguous linked symbol " + name);
+            match = &symbol;
+        }
+        if (match && (candidate || match->retailVram)) {
+            if (entry && match->permissions != "rx") throw Error("Non-executable entry " + name);
+            mount(match->scope);
+            const auto pc = candidate ? match->vram : match->retailVram;
+            if (entry && (pc % 4 || !match->size)) throw Error("Invalid linked entry " + name);
+            return pc;
+        }
+    }
+    const auto parts = mapping(o, library, entry);
+    quint32 pc = 0;
+    for (const auto &r : parts) {
+        const auto id = layout ? scopeFor(*layout, r) : QString{};
+        if (!id.isEmpty()) {
+            mount(id);
+            if (!entry || !r.executable) continue;
+            if (candidate && !name.isEmpty()) {
+                // An edited unit can remove an unreferenced function. Never enter its old slot.
+                for (const auto &unit : shift::catalog().byScope.value(id)) {
+                    if (!layout->producerSha256.contains(unit)) continue;
+                    const auto producer = shift::catalog().units.value(unit);
+                    const auto slot = producer["slots"].toObject()[".text"].toObject();
+                    const auto start = slot["romStart"].toInteger();
+                    if (r.offset >= start && r.offset < start + slot["bytes"].toInteger() &&
+                        layout->producerSha256.value(unit) != producer["sourceSha256"].toString().toLower().toLatin1())
+                        throw Error("Missing linked entry for " + name);
+                }
+            }
+            const auto s = candidate ? layout->scopes.value(id) : shift::catalog().retail.value(id);
+            pc = address(r.address, id);
+            if (pc < s.textStart || pc >= s.textEnd)
+                throw Error("Entry is outside executable scope " + id);
+        } else {
+            if (entry) append(regions, r);
+            else coalesceReadOnlyRomRegion(regions, r);
+            if (!pc) pc = r.address;
+        }
+    }
+    if (entry && !pc) throw Error("Missing executable entry");
+    return pc;
+}
+
+void ImageMappings::place(const QString &name, const QString &library, const Rom &rom) {
+    if (layout) {
+        for (const auto &s : layout->scopes) {
+            const auto placement = s.overlayId < 0 ? s.id.sliced(5) : QString("descriptor %1").arg(s.overlayId);
+            if (s.mode != "retail" && (!name.compare(placement, Qt::CaseInsensitive) || name == s.id)) {
+                mount(s.id);
+                return;
+            }
+        }
+    }
+    mountPlacementForRom(name, library, rom, candidate ? "candidate" : "original", regions);
 }
 } // namespace lordly::agent_routine
