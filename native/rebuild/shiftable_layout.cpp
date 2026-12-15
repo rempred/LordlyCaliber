@@ -1,0 +1,291 @@
+#include "rebuild/shiftable_internal.h"
+#include "rebuild/elf_linker.h"
+#include <QJsonDocument>
+#include <algorithm>
+#include <utility>
+
+namespace lordly::shift {
+namespace {
+constexpr quint32 heap = 0x80243db0;
+QString overlay(int id) { return QString("ovl_%1").arg(id, 2, 10, QChar('0')); }
+bool overlap(ExportRange a, ExportRange b) { return a.begin < b.end && b.begin < a.end; }
+}
+
+Catalog::Catalog() {
+    const auto data = QJsonDocument::fromJson(readBuildFile(":/game/accepted/shiftable-scopes.json")).object();
+    fingerprint = data["fingerprint"].toString().toLatin1();
+    romSha256 = data["romSha256"].toString().toLower().toLatin1();
+    if (fingerprint != "C2FCF979927F2754CA78F4912B31BA1580194827E8E18CF65E289E9E434A201D" ||
+        data["revision"] != "4a7b150ac4fea2dc79174f8ffa47779d0cdb35b7" ||
+        romSha256 != "571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a")
+        throw Error("Unexpected shiftable catalog identity");
+    const auto addresses = data["fallbackVram"].toObject();
+    for (auto i = addresses.begin(); i != addresses.end(); ++i) fallback.insert(i.key(), number(*i));
+    fixed = names(data["fixedCallerRefs"]);
+    const auto reverse = data["reverseCallers"].toObject();
+    for (auto i = reverse.begin(); i != reverse.end(); ++i) reverseCallers[i.key()] = names(*i);
+    for (const auto &v : data["producers"].toArray()) {
+        const auto p = v.toObject();
+        const auto path = p["source"].toString();
+        units[path] = p;
+        byScope[p["scope"].toString()] << path;
+    }
+    for (const auto &v : data["scopes"].toArray()) {
+        const auto m = v.toObject();
+        const auto id = m["id"].toString();
+        metadata[id] = m;
+        for (const auto &sym : m["boundaries"].toObject().keys()) boundaries.insert(sym);
+        LinkedScope s{id, "retail", m["overlayId"].toInt(-1), number(m["vramStart"]), number(m["reservationEnd"]),
+                      number(m["romStart"]), number(m["romEnd"]), number(m["bssStart"]), number(m["bssEnd"])};
+        s.textStart = s.start;
+        s.textEnd = s.start;
+        if (s.overlayId >= 0) s.textEnd = number(m["descriptor"].toObject()["textEnd"]);
+        else for (const auto &unit : byScope.value(id)) {
+            const auto slot = units.value(unit)["slots"].toObject()[".text"].toObject();
+            s.textEnd = std::max(s.textEnd, aligned(number(slot["vramStart"]) + number(slot["bytes"])));
+        }
+        s.dataStart = s.textEnd;
+        s.dataEnd = s.bssStart;
+        retail[id] = s;
+    }
+    auto pair = [&](const QString &a, const QString &b, auto &pairs) {
+        if (!retail.contains(a) || !retail.contains(b)) throw Error("Unknown physical scope");
+        if (retail.value(a).bssEnd <= retail.value(b).start && !pairs.contains({a,b})) pairs.append({a,b});
+    };
+    for (const auto &v : data["overlayGroups"].toArray()) {
+        QStringList group;
+        for (const auto &m : v.toObject()["memberIds"].toArray()) group << overlay(m.toInt());
+        groups.append(group);
+        for (const auto &a : group) for (const auto &b : group) pair(a,b,overlayPairs);
+    }
+    for (const auto &a : metadata.keys()) {
+        for (const auto &b : names(metadata.value(a)["coResidentScopes"])) {
+            if (retail.value(a).overlayId >= 0 && retail.value(b).overlayId >= 0) continue;
+            pair(a,b,slabPairs);
+            pair(b,a,slabPairs);
+        }
+    }
+    if (retail.size() != 50 || units.size() != 595 || groups.size() != 11 ||
+        overlayPairs.size() != 73 || slabPairs.size() != 140) throw Error("Incomplete physical scope catalog");
+}
+
+const Catalog &catalog() {
+    static const Catalog data;
+    return data;
+}
+
+bool Catalog::coexist(const QString &a, const QString &b) const {
+    return a == b || metadata.value(a)["coResidentScopes"].toArray().contains(b) ||
+           retail.value(a).bssEnd <= retail.value(b).start || retail.value(b).bssEnd <= retail.value(a).start;
+}
+
+quint32 predecessorEnd(const LinkedScope &candidate, const QString &next) {
+    const auto &r = catalog().retail;
+    return r.value(candidate.id).reservationEnd <= r.value(next).start ? candidate.reservationEnd : candidate.bssEnd;
+}
+
+quint32 tailOffset(quint64 imageSize, quint64 bytes) {
+    const auto offset = aligned(std::max<quint64>(imageSize, retailSize));
+    if (offset > maxRom || bytes > maxRom - offset) throw Error("Shifted image exceeds 64 MiB");
+    return offset;
+}
+
+void checkArena(const QVector<LinkedScope> &selection, quint32 base, bool expanded) {
+    int count = 1; // resource_arena_init registered the permanent heap.
+    auto gap = [&](quint32 start, quint32 end) {
+        if (end < start) throw Error("Overlapping arena pools or reservations");
+        if (end == start) return;
+        if ((start | end) & 15 || end - start < 0x20) throw Error("Arena gap cannot hold a 32-byte header");
+        if (++count > (expanded ? 10 : 4)) throw Error("Resource arena directory overflow");
+    };
+    for (const auto &s : selection) {
+        gap(base, s.start);
+        if (s.reservationEnd < s.bssEnd || s.reservationEnd < s.start ||
+            s.reservationEnd > (s.overlayId == 15 ? 0x801ba710U : heap))
+            throw Error("Arena reservation exposes storage or enters active heap");
+        base = s.reservationEnd;
+    }
+    gap(base, heap);
+}
+
+void checkLayout(const QMap<QString, LinkedScope> &scopes, bool expanded) {
+    const auto &cat = catalog();
+    if (scopes.keys() != cat.retail.keys()) throw Error("Missing physical layout");
+    QVector<ExportRange> tails;
+    for (auto it = scopes.begin(); it != scopes.end(); ++it) {
+        const auto &s = it.value();
+        const auto r = cat.retail.value(s.id);
+        if (r.id.isEmpty() || it.key() != s.id ||
+            (s.mode != "retail" && s.mode != "in-place" && s.mode != "full-relink") ||
+            (s.mode != "retail" && !cat.metadata.value(s.id)["shiftable"].toBool()) ||
+            (s.overlayId >= 0 && (s.textStart == s.textEnd || s.reservationEnd < r.reservationEnd)) ||
+            r.overlayId != s.overlayId || s.start < r.start ||
+            s.romStart >= s.romEnd || s.romEnd > maxRom || s.start != s.textStart ||
+            s.textStart > s.textEnd || s.textEnd != s.dataStart || s.dataStart > s.dataEnd ||
+            s.dataEnd != s.bssStart || s.bssStart > s.bssEnd || s.bssEnd > s.reservationEnd ||
+            s.dataEnd - s.start != s.romEnd - s.romStart ||
+            ((s.start | s.romStart | s.romEnd | s.textEnd | s.bssStart | s.bssEnd | s.reservationEnd) & 15))
+            throw Error("Invalid DMA, cache or BSS bounds for " + s.id);
+        if (s.reservationEnd > number(cat.metadata.value(s.id)["vramCeiling"]))
+            throw Error("Active heap ceiling exceeded by " + s.id);
+        if (s.overlayId < 0 && (s.start != r.start || s.romStart != r.romStart ||
+                               s.romEnd > r.romEnd || s.bssEnd > r.bssEnd))
+            throw Error("Direct DMA slab ceiling exceeded by " + s.id);
+        if (s.mode != "full-relink" && s.descriptor() != r.descriptor())
+            throw Error("Unexpected in-place descriptor change for " + s.id);
+        if (s.romStart == r.romStart) {
+            if (s.romEnd > r.romEnd) throw Error("Retail ROM slot overflow");
+        } else {
+            if (s.romStart < retailSize) throw Error("Invalid relocated overlay ROM range");
+            for (const auto &range : std::as_const(tails))
+                if (overlap(range, {s.romStart,s.romEnd})) throw Error("Overlapping tail payloads");
+            tails.append({s.romStart,s.romEnd});
+        }
+    }
+    for (const auto &[a,b] : cat.overlayPairs)
+        if (predecessorEnd(scopes.value(a), b) > scopes.value(b).start)
+            throw Error("Overlay reservation overlap between " + a + " and " + b);
+    for (const auto &[a,b] : cat.slabPairs) {
+        const auto low = scopes.value(a), high = scopes.value(b);
+        if (low.bssEnd > high.start) throw Error("Co-resident slab overlap between " + a + " and " + b);
+        if (cat.retail.value(a).reservationEnd >= cat.retail.value(b).bssEnd &&
+            low.reservationEnd < high.bssEnd) throw Error("Arena exposes live slab storage in " + b);
+    }
+    // The loader selects a subset of the first containing group. Union groups
+    // include mutually exclusive slots. Replay every mask feasible in retail.
+    QSet<int> seen;
+    for (const auto &group : cat.groups) {
+        for (int bits = 1; bits < (1 << group.size()); ++bits) {
+            int mask = 0, count = 1;
+            auto cursor = cat.retail.value("ovl_00").start;
+            QVector<LinkedScope> selection;
+            bool possible = true;
+            for (int i = 0; i < group.size(); ++i) {
+                if (!(bits & (1 << i))) continue;
+                const auto r = cat.retail.value(group[i]);
+                mask |= 1 << r.overlayId;
+                if (cursor > r.start) possible = false;
+                if (cursor < r.start) ++count;
+                cursor = r.reservationEnd;
+                selection.append(scopes.value(r.id));
+            }
+            if (cursor < heap) ++count;
+            if (!possible || seen.contains(mask) || count > (expanded ? 10 : 4)) continue;
+            seen.insert(mask);
+            checkArena(selection, scopes.value("ovl_00").start, expanded);
+        }
+    }
+}
+
+void checkFeatures(const ShiftableFeatureConstraints &features, const ShiftableLinkResult &result) {
+    for (const auto &range : features.fixedRomWrites) {
+        if (range.begin < 0 || range.end <= range.begin || range.end > maxRom) throw Error("Invalid fixed ROM range");
+        for (const auto &span : result.invalidatedRetailSpans)
+            if (overlap(range, span)) throw Error("Fixed write in abandoned retail overlay slot");
+        for (const auto &write : result.writes)
+            if (overlap(range, {write.offset, write.offset + write.bytes.size()})) throw Error("Fixed ROM write conflict");
+    }
+    for (const auto &ref : features.fixedRamBindings) {
+        const auto r = catalog().retail.value(ref.scope);
+        if (r.id.isEmpty() || ref.vram < r.start || !ref.bytes || quint64(ref.vram) + ref.bytes > r.bssEnd)
+            throw Error("Invalid external RAM binding");
+        if (result.layout.scopes.value(ref.scope).mode == "full-relink" || result.movedSymbolCounts.value(ref.scope))
+            throw Error("Stale fixed RAM reference into " + ref.scope);
+    }
+}
+} // namespace lordly::shift
+
+namespace lordly {
+using shift::number;
+
+QByteArray LinkedScope::descriptor() const {
+    QByteArray bytes(40, 0);
+    int pos = 0;
+    for (auto word : {start,reservationEnd,romStart,romEnd,bssStart,bssEnd,textStart,textEnd,dataStart,dataEnd}) {
+        put32(bytes, pos, word);
+        pos += 4;
+    }
+    return bytes;
+}
+
+QJsonObject LinkedLayout::toJson() const {
+    QJsonArray rows, exports, words;
+    QJsonObject hashes;
+    for (const auto &s : scopes)
+        rows.append(QJsonArray{s.id, s.mode, s.overlayId, QString::fromLatin1(s.descriptor().toHex())});
+    for (auto i = producerSha256.begin(); i != producerSha256.end(); ++i) hashes[i.key()] = QString::fromLatin1(*i);
+    for (const auto &s : symbols)
+        exports.append(QJsonArray{s.scope,s.producer,s.name,s.binding,s.section,s.permissions,qint64(s.retailVram),
+                                  qint64(s.vram),qint64(s.romOffset),qint64(s.size),QString::fromLatin1(s.sha256)});
+    for (auto i = relocationWords.begin(); i != relocationWords.end(); ++i)
+        words.append(QJsonArray{qint64(i.key()),qint64(i.value())});
+    return {{"version",1},{"fingerprint",QString::fromLatin1(fingerprint)},{"candidateSha256",QString::fromLatin1(candidateSha256)},
+            {"expandedArenaDirectory",expandedArenaDirectory},{"scopes",rows},{"producers",hashes},{"symbols",exports},
+            {"relocations",words}};
+}
+
+LinkedLayout LinkedLayout::fromJson(const QJsonObject &json) {
+    LinkedLayout out;
+    out.fingerprint = json["fingerprint"].toString().toLatin1();
+    out.candidateSha256 = json["candidateSha256"].toString().toLatin1();
+    out.expandedArenaDirectory = json["expandedArenaDirectory"].toBool();
+    for (const auto &v : json["scopes"].toArray()) {
+        const auto row = v.toArray();
+        const auto b = QByteArray::fromHex(row.at(3).toString().toLatin1());
+        if (b.size() != 40) throw Error("Invalid serialized scope");
+        LinkedScope s{row.at(0).toString(),row.at(1).toString(),row.at(2).toInt(),u32(b,0),u32(b,4),u32(b,8),u32(b,12),
+                      u32(b,16),u32(b,20),u32(b,24),u32(b,28),u32(b,32),u32(b,36)};
+        out.scopes[s.id] = s;
+    }
+    const auto hashes = json["producers"].toObject();
+    for (auto i = hashes.begin(); i != hashes.end(); ++i) out.producerSha256[i.key()] = i->toString().toLatin1();
+    for (const auto &v : json["symbols"].toArray()) {
+        const auto r = v.toArray();
+        out.symbols.append({r.at(0).toString(),r.at(1).toString(),r.at(2).toString(),r.at(3).toString(),r.at(4).toString(),
+                            r.at(5).toString(),number(r.at(6)),number(r.at(7)),number(r.at(8)),number(r.at(9)),
+                            r.at(10).toString().toLatin1()});
+    }
+    for (const auto &v : json["relocations"].toArray()) {
+        const auto r = v.toArray();
+        out.relocationWords.insert(number(r.at(0)),number(r.at(1)));
+    }
+    if (out.toJson() != json || out.fingerprint != shift::catalog().fingerprint || out.candidateSha256.size() != 64)
+        throw Error("Invalid serialized linked layout");
+    return out;
+}
+
+void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout) {
+    if (image.size() < shift::retailSize || image.size() > shift::maxRom ||
+        layout.fingerprint != shift::catalog().fingerprint) throw Error("Invalid candidate identity or size");
+    shift::checkLayout(layout.scopes, layout.expandedArenaDirectory);
+    for (const auto &s : layout.scopes) {
+        if (s.romEnd > image.size() || (s.overlayId >= 0 && image.mid(0x387c0 + s.overlayId * 40, 40) != s.descriptor()))
+            throw Error("Overlay descriptor readback failed for " + s.id);
+    }
+    for (const auto &sym : layout.symbols) {
+        const auto s = layout.scopes.value(sym.scope);
+        const bool bss = sym.section == ".bss";
+        const bool text = sym.section == ".text";
+        const auto unit = shift::catalog().units.value(sym.producer);
+        const bool retained = sym.producer == "retained:" + sym.scope;
+        if (s.id.isEmpty() || sym.name.isEmpty() ||
+            (!retained && (unit["scope"] != sym.scope || layout.producerSha256.value(sym.producer).size() != 64)) ||
+            (!bss && !text && sym.section != ".rodata" && sym.section != ".data") ||
+            sym.permissions != (text ? "rx" : sym.section == ".rodata" ? "r" : "rw") ||
+            (text && quint64(sym.vram) + sym.size > s.textEnd) ||
+            sym.vram < (bss ? s.bssStart : text ? s.start : s.dataStart) ||
+            quint64(sym.vram) + sym.size > (bss ? s.bssEnd : s.dataEnd) ||
+            (bss ? sym.romOffset != 0 : sym.romOffset != s.romStart + sym.vram - s.start ||
+             sha256(image.mid(sym.romOffset, sym.size)) != sym.sha256))
+            throw Error("Symbol readback failed for " + sym.name);
+    }
+    for (auto i = layout.relocationWords.begin(); i != layout.relocationWords.end(); ++i) {
+        const auto owner = std::find_if(layout.scopes.begin(), layout.scopes.end(), [&](const auto &s) {
+            return s.mode != "retail" && s.romStart <= i.key() && quint64(i.key()) + 4 <= s.romEnd;
+        });
+        if (owner == layout.scopes.end() || i.key() % 4 || u32(image, i.key()) != i.value())
+            throw Error("Relocation readback failed");
+    }
+    if (sha256(image) != layout.candidateSha256) throw Error("Candidate ROM SHA-256 readback failed");
+}
+} // namespace lordly

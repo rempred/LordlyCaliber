@@ -15,6 +15,7 @@
 #include <functional>
 
 namespace lordly {
+namespace shift { class Build; }
 struct CompiledAddressReference {
     QString symbol;
     quint32 highOffset = 0, lowOffset = 0;
@@ -84,6 +85,8 @@ class Compiler {
     int compiledUnits() const { return cache_.misses(); }
 
   private:
+    friend class shift::Build;
+    QByteArray buildProducerObject(const QString &dir, const QJsonObject &plan, bool projected) const;
     CompiledOwner compileTuOwner(const QJsonObject &owner, const QString &directory,
                                  const QString &name) const;
     QByteArray compileAtLayout(const QByteArray &source, const QString &directory,

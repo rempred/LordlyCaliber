@@ -1,0 +1,243 @@
+#include "rebuild/shiftable_internal.h"
+#include <algorithm>
+#include <utility>
+
+namespace lordly::shift {
+Build::Build(const QString &tools, const QByteArray &source) : retail(source), compiler(tools), placements(cat.retail) {
+    if (retail.size() != retailSize || sha256(retail) != cat.romSha256)
+        throw Error("Shiftable linking requires the normalized US Rev 0 source ROM");
+}
+
+void Build::checkEdits() {
+    prepare(edits.keys(), false);
+    callers = cat.reverseCallers;
+    QMap<QString, QSet<QString>> removed;
+    QMap<QString, QString> providers;
+    for (auto i = cat.units.begin(); i != cat.units.end(); ++i) {
+        auto definitions = names((*i)["definedGlobals"]);
+        auto references = names((*i)["undefinedRefs"]);
+        if (edits.contains(i.key())) {
+            const Elf fresh(raw.value(i.key()));
+            removed[i.key()] = definitions - fresh.defined;
+            definitions = fresh.defined;
+            for (const auto &sym : std::as_const(references)) callers[sym].remove(i.key());
+            references = fresh.refs;
+            for (const auto &sym : std::as_const(references)) callers[sym].insert(i.key());
+            const auto bss = (*i)["bssContract"].toObject();
+            for (const auto &v : bss["commonSymbols"].toArray()) {
+                const auto spec = v.toObject();
+                for (const auto &sym : fresh.symbols) {
+                    if (sym.name != spec["symbol"].toString()) continue;
+                    if (sym.section != "COMMON" || sym.size != number(spec["bytes"]) ||
+                        sym.value != number(spec["align"]) || number(spec["vram"]) % sym.value)
+                        throw Error("Changed COMMON size or alignment for " + sym.name);
+                }
+            }
+        }
+        for (const auto &sym : std::as_const(definitions)) {
+            if (providers.contains(sym)) throw Error("Duplicate global " + sym);
+            providers[sym] = i.key();
+        }
+        refs[i.key()] = references;
+    }
+    for (auto it = removed.cbegin(); it != removed.cend(); ++it) {
+        const auto p = cat.units.value(it.key());
+        const auto scope = p["scope"].toString();
+        const auto aliases = p["aliases"].toObject();
+        auto missing = it.value();
+        for (auto a = aliases.begin(); a != aliases.end(); ++a)
+            if (missing.contains(a->toObject()["symbol"].toString())) missing.insert(a.key());
+        for (const auto &name : std::as_const(missing)) {
+            if (cat.fixed.contains(name)) throw Error("Removed global used by early boot " + name);
+            for (const auto &unit : callers.value(name)) {
+                if (cat.coexist(cat.units.value(unit)["scope"].toString(), scope))
+                    throw Error("Removed global " + name + " still has live caller " + unit);
+            }
+        }
+    }
+}
+
+void Build::checkMoved() const {
+    for (const auto &out : outputs) {
+        const auto &id = out.scope.id;
+        if (out.moved.isEmpty() && out.scope.mode != "full-relink") continue;
+        const auto r = cat.retail.value(id);
+        for (const auto &m : cat.metadata) {
+            for (const auto &v : m["unclaimed"].toArray()) {
+                const auto row = v.toObject();
+                const auto start = number(row["romStart"]), size = number(row["bytes"]);
+                for (auto i = aligned(number(row["vramStart"]), 4) - number(row["vramStart"]); i + 4 <= size; i += 4) {
+                    const auto address = u32(retail, start + i);
+                    if (address >= r.start && address < r.bssEnd)
+                        throw Error("Unrelocated ASM pointer at " + hex(start + i) + " into " + id);
+                }
+            }
+        }
+        if (out.scope.mode != "full-relink") continue;
+        Addresses defined;
+        for (const auto &sym : out.symbols) defined.insert(sym.name, sym.vram);
+        // Test actual linker assignments. Unlinked callers can also name
+        // entirely different overlays that occupy the same retail addresses.
+        for (const auto &other : outputs) {
+            if (!cat.coexist(other.scope.id, id)) continue;
+            for (auto it = other.imports.begin(); it != other.imports.end(); ++it) {
+                if (cat.boundaries.contains(it.key()) || defined.value(it.key()) == *it) continue;
+                if (*it >= out.scope.start && *it < out.scope.bssEnd)
+                    throw Error("Fixed storage collision for " + it.key() + " in " + id);
+            }
+        }
+    }
+}
+
+void Build::converge() {
+    QMap<QString, Addresses> previousInputs;
+    for (int pass = 0; pass < 8; ++pass) {
+        bool changed = false;
+        auto order = dirty.values();
+        std::sort(order.begin(), order.end(), [&](const QString &a, const QString &b) {
+            const auto x = cat.retail.value(a).start, y = cat.retail.value(b).start;
+            return x == y ? a < b : x < y;
+        });
+        for (const auto &id : std::as_const(order)) {
+            auto scope = cat.retail.value(id);
+            for (const auto &[a,b] : cat.overlayPairs)
+                if (id == b) scope.start = std::max(scope.start, predecessorEnd(placements.value(a), b));
+            Addresses external;
+            for (auto it = outputs.cbegin(); it != outputs.cend(); ++it) {
+                if (!cat.coexist(id, it.key())) continue;
+                for (auto sym = it->moved.begin(); sym != it->moved.end(); ++sym) {
+                    if (it.key() == id && it->scope.mode == "full-relink") continue;
+                    for (const auto &unit : callers.value(sym.key())) {
+                        if (cat.units.value(unit)["scope"] == id) external[sym.key()] = sym.value();
+                    }
+                }
+            }
+            if (outputs.contains(id) && placements.value(id).start == scope.start && previousInputs.value(id) == external)
+                continue;
+            Output next;
+            next.scope = scope;
+            if (!tryLinkScopeInPlace(next, external)) {
+                next = {};
+                next.scope = scope;
+                linkModScope(next, external);
+            }
+            for (auto it = next.moved.cbegin(); it != next.moved.cend(); ++it) {
+                if (cat.fixed.contains(it.key())) throw Error("Moved symbol referenced by early-boot-linear: " + it.key());
+                for (const auto &unit : callers.value(it.key())) {
+                    const auto caller = cat.units.value(unit)["scope"].toString();
+                    if (cat.coexist(caller, id)) dirty.insert(caller);
+                }
+            }
+            for (const auto &[a,b] : cat.overlayPairs)
+                if (a == id && predecessorEnd(next.scope,b) > placements.value(b).start) dirty.insert(b);
+            placements[id] = next.scope;
+            previousInputs[id] = external;
+            outputs[id] = std::move(next);
+            changed = true;
+        }
+        if (!changed) return;
+    }
+    throw Error("Shiftable link did not converge in eight passes");
+}
+
+ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverride> &overrides,
+                               const ShiftableFeatureConstraints &features) {
+    if (image.size() < retailSize || image.size() > maxRom) throw Error("Invalid live image size or 64 MiB overflow");
+    auto admit = [&](const QString &id) {
+        if (!cat.metadata.value(id)["shiftable"].toBool()) throw Error("Fixed or unknown placement " + id);
+        dirty.insert(id);
+    };
+    for (const auto &edit : overrides) {
+        if (!edit.forceScope.isEmpty()) {
+            admit(edit.forceScope);
+            forced.insert(edit.forceScope);
+        }
+        if (edit.unit.isEmpty() && !edit.forceScope.isEmpty()) continue;
+        const auto p = cat.units.value(edit.unit);
+        if (p.isEmpty() || edits.contains(edit.unit) || edit.source.isEmpty() || edit.source.contains('\0') ||
+            edit.expectedSourceSha256.toUpper() != p["sourceSha256"].toString().toLatin1())
+            throw Error("Invalid or stale shiftable source override " + edit.unit);
+        admit(p["scope"].toString());
+        edits[edit.unit] = edit.source;
+    }
+    const auto requested = dirty;
+    if (!dirty.isEmpty()) {
+        compiler.authenticate();
+        checkEdits();
+        converge();
+    }
+
+    ShiftableLinkResult result;
+    auto &layout = result.layout;
+    layout.fingerprint = cat.fingerprint;
+    layout.expandedArenaDirectory = features.expandedArenaDirectory;
+    layout.producerSha256 = producerHashes;
+    quint64 size = image.size();
+    for (auto &out : outputs) {
+        auto &s = out.scope;
+        const auto retailScope = cat.retail.value(s.id);
+        if (!requested.contains(s.id)) result.cascadedScopes << s.id;
+        result.movedSymbolCounts[s.id] = int(out.moved.size());
+        if (s.mode == "full-relink") {
+            const auto length = quint32(out.payload.size());
+            if (length > s.romEnd - s.romStart && s.overlayId >= 0) {
+                result.invalidatedRetailSpans.append({s.romStart,s.romEnd});
+                s.romStart = tailOffset(size, length);
+                if (s.romStart > size) result.writes.append({quint32(size), QByteArray(s.romStart - size, char(-1))});
+                size = quint64(s.romStart) + length;
+                result.relocatedToTail[s.id] = s.romStart;
+            }
+            s.romEnd = s.romStart + length;
+            result.writes.append({s.romStart,out.payload});
+            if (s.overlayId >= 0) {
+                result.updatedDescriptors.insert(s.overlayId, s.descriptor());
+                result.writes.append({quint32(0x387c0 + s.overlayId * 40), s.descriptor()});
+            }
+        } else {
+            for (const auto &w : std::as_const(out.writes)) {
+                if (w.offset < retailScope.romStart || w.offset + w.bytes.size() > retailScope.romEnd)
+                    throw Error("In-place write outside retail DMA slot");
+                result.writes.append(w);
+            }
+        }
+        placements[s.id] = s;
+        for (auto it = out.words.cbegin(); it != out.words.cend(); ++it) {
+            if (it.key() < s.start || quint64(it.key()) + 4 > s.dataEnd) throw Error("Relocation outside DMA range");
+            layout.relocationWords[s.romStart + (it.key() - s.start)] = *it;
+        }
+        for (auto sym : std::as_const(out.symbols)) {
+            if (sym.section != ".bss") sym.romOffset = s.romStart + (sym.vram - s.start);
+            layout.symbols.append(sym);
+        }
+    }
+    layout.scopes = placements;
+    checkLayout(placements, features.expandedArenaDirectory);
+    checkFeatures(features, result);
+    checkMoved();
+    QByteArray candidate = image;
+    candidate.resize(qsizetype(size), char(-1));
+    for (const auto &write : std::as_const(result.writes)) {
+        const auto end = write.offset + write.bytes.size();
+        if (end > candidate.size() || (write.offset < retailSize &&
+            image.mid(write.offset,write.bytes.size()) != retail.mid(write.offset,write.bytes.size())))
+            throw Error("Live ROM conflict at " + hex(write.offset));
+        candidate.replace(write.offset, write.bytes.size(), write.bytes);
+    }
+    Rom::updateChecksum(candidate);
+    if (candidate.mid(16,8) != image.mid(16,8)) result.writes.append({16,candidate.mid(16,8)});
+    layout.candidateSha256 = sha256(candidate);
+    validateShiftedRomImage(candidate,layout);
+    result.cacheHits = compiler.reusedUnits();
+    result.cacheMisses = compiler.compiledUnits();
+    image = std::move(candidate);
+    return result;
+}
+} // namespace lordly::shift
+
+namespace lordly {
+ShiftableLinkResult ShiftableLinker::link(const QByteArray &normalizedRetail, QByteArray &image,
+                                         const QVector<ShiftableOverride> &edits,
+                                         const ShiftableFeatureConstraints &constraints) const {
+    return shift::Build(toolsRoot_,normalizedRetail).run(image,edits,constraints);
+}
+} // namespace lordly

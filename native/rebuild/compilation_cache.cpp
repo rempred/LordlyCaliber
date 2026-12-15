@@ -6,10 +6,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QStandardPaths>
 
 namespace lordly {
 namespace {
+// Separate compiler instances can share the same on-disk cache.
+QMutex cacheMutex;
 constexpr qint64 entryLimit = 64 * 1024 * 1024;
 constexpr qint64 cacheLimit = 256 * 1024 * 1024;
 const QByteArray magic = "LCCACHE2";
@@ -17,7 +21,18 @@ QByteArray digest(const QByteArray &bytes) {
     return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
 }
 }
+CompilationCache::CompilationCache(const CompilationCache &other) { *this = other; }
+CompilationCache &CompilationCache::operator=(const CompilationCache &other) {
+    QMutexLocker lock(&cacheMutex);
+    directory_ = other.directory_;
+    toolchain_ = other.toolchain_;
+    hits_ = other.hits();
+    misses_ = other.misses();
+    written_ = other.written_;
+    return *this;
+}
 void CompilationCache::enable(const QByteArray &authenticatedToolchain) {
+    QMutexLocker lock(&cacheMutex);
     directory_.clear();
     toolchain_.clear();
     if (qEnvironmentVariableIntValue("LORDLY_DISABLE_COMPILER_CACHE") != 0) return;
@@ -33,11 +48,13 @@ void CompilationCache::enable(const QByteArray &authenticatedToolchain) {
     trim();
 }
 QByteArray CompilationCache::key(const QByteArray &input, const QByteArray &recipe) const {
+    QMutexLocker lock(&cacheMutex);
     if (directory_.isEmpty()) return {};
     return digest(magic + digest(toolchain_) + digest(input) + digest(recipe));
 }
 QMap<QString, QByteArray> CompilationCache::load(const QByteArray &key,
                                                const QStringList &files) const {
+    QMutexLocker lock(&cacheMutex);
     ++misses_;
     if (key.isEmpty()) return {};
     QFile file(QDir(directory_).filePath(QString::fromLatin1(key) + ".cache"));
@@ -67,6 +84,7 @@ QMap<QString, QByteArray> CompilationCache::load(const QByteArray &key,
     return result;
 }
 void CompilationCache::store(const QByteArray &key, const QMap<QString, QByteArray> &files) const {
+    QMutexLocker lock(&cacheMutex);
     if (key.isEmpty()) return;
     QJsonObject object;
     for (auto it = files.begin(); it != files.end(); ++it)

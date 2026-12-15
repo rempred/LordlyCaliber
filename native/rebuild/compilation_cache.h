@@ -2,11 +2,15 @@
 #include <QByteArray>
 #include <QMap>
 #include <QStringList>
+#include <atomic>
 
 namespace lordly {
 // Disposable compiler artifacts, never project state or a partially patched ROM.
 class CompilationCache {
   public:
+    CompilationCache() = default;
+    CompilationCache(const CompilationCache &other);
+    CompilationCache &operator=(const CompilationCache &other);
     void enable(const QByteArray &authenticatedToolchain);
     QByteArray key(const QByteArray &input, const QByteArray &recipe) const;
     QMap<QString, QByteArray> load(const QByteArray &key, const QStringList &files) const;
@@ -18,7 +22,7 @@ class CompilationCache {
     void trim() const;
     QString directory_;
     QByteArray toolchain_;
-    mutable int hits_ = 0, misses_ = 0;
+    mutable std::atomic<int> hits_{0}, misses_{0};
     mutable qint64 written_ = 0;
 };
 } // namespace lordly

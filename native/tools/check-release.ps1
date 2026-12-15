@@ -27,6 +27,11 @@ try {
 $checkRoot = Join-Path $env:TEMP ('lc-release-check-' + [guid]::NewGuid().ToString('N'))
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $checkRoot)
 $package = Join-Path $checkRoot $packageName
+$catalogs = @('library-imports.json','rom-owners.json','rom-index.json','owners.json','effect-owners.json','shiftable-scopes.json')
+$accepted = Join-Path $package 'game/accepted'
+$nodeExe = (Get-Command node -ErrorAction Stop).Source
+& $nodeExe (Join-Path $PSScriptRoot 'check-catalog-identity.cjs') $accepted @catalogs
+if ($LASTEXITCODE -ne 0) { throw 'All six accepted catalogs must share the same revision and fingerprint.' }
 $metadata = Get-Content -LiteralPath (Join-Path $package 'build-info.json') -Raw | ConvertFrom-Json
 if ($metadata.sourceCommit -cne $ExpectedCommit) { throw 'Release source commit mismatch.' }
 if ($metadata.schemaVersion -ne 1 -or $metadata.sourceHasChanges -isnot [bool] -or

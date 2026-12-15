@@ -7,26 +7,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $accepted = Join-Path $sourceRoot 'game/accepted'
-$catalogs = @('library-imports.json','rom-owners.json','rom-index.json','owners.json','effect-owners.json')
+$catalogs = @('library-imports.json','rom-owners.json','rom-index.json','owners.json','effect-owners.json','shiftable-scopes.json')
 $nodeExe = (Get-Command node -ErrorAction Stop).Source
-# C symbols in the binding maps can differ only by case. Windows PowerShell's
-# ConvertFrom-Json rejects those keys even when reading just the catalog header.
-$checkCatalogs = @'
-const fs = require('node:fs'), path = require('node:path');
-const [root, ...names] = process.argv.slice(1);
-const identities = names.map(name => {
-    const catalog = JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
-    const fingerprint = name === 'owners.json' ? catalog.acceptedFingerprint : catalog.fingerprint;
-    if (!/^[0-9a-f]{40}$/i.test(catalog.revision) || !/^[0-9a-f]{64}$/i.test(fingerprint))
-        throw Error('Missing or invalid accepted source identity in ' + name);
-    return catalog.revision + '/' + fingerprint;
-});
-if (new Set(identities).size !== 1) process.exitCode = 1;
-'@
-& $nodeExe -e $checkCatalogs $accepted @catalogs
-if ($LASTEXITCODE -ne 0) {
-    throw 'The matching C library, ROM maps, export and effect preview catalogs must use the same revision and fingerprint. Regenerate them with generate-accepted-owners.cjs before packaging.'
-}
+& $nodeExe (Join-Path $PSScriptRoot 'check-catalog-identity.cjs') $accepted @catalogs
+if ($LASTEXITCODE -ne 0) { throw 'All six accepted catalogs must share the same revision and fingerprint.' }
 $buildRoot = Join-Path $sourceRoot 'build\Release'
 $packageVersion = (Get-Item -LiteralPath (Join-Path $buildRoot 'LordlyCaliber.exe')).VersionInfo.ProductVersion
 if ($packageVersion -notmatch '^\d+\.\d+(\.\d+)?$') { throw 'Build an editor with valid Windows version information first.' }

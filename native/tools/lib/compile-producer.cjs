@@ -396,5 +396,5 @@ function createCompiler(native, tools) {
   return {pins, verify, compile};
 }
 
-module.exports = {sections, prepareObject, createCompiler, sourceVerifier, recipeVersion, projectionPolicy, compilerFlags, assemblerFlags,
+module.exports = {sections, symbolRecords, prepareObject, createCompiler, sourceVerifier, recipeVersion, projectionPolicy, compilerFlags, assemblerFlags,
   validateMembers, validateAllocated, projectBss, extractBlocks, recoverDataRelocations};

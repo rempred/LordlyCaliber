@@ -295,6 +295,31 @@ QByteArray Compiler::compileAcceptedOwner(quint32 romStart, const QString &direc
     return compileQualifiedOwner(acceptedOwner(romStart), directory, name).code;
 }
 
+QByteArray Compiler::buildProducerObject(const QString &dir, const QJsonObject &plan, bool projected) const {
+    run("cpp.exe", {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
+                    "-D__MIPSEB__", "-I", "include", "-I", ".", "source.c", "source.i"}, dir);
+    run("cc1.exe", plan["cc1"].toVariant().toStringList(), dir);
+    if (projected) {
+        // Only section directives can change. The authenticated object digest below
+        // covers the entire result before any ELF metadata projection.
+        const auto assembly = QDir(dir).filePath("source.s");
+        auto lines = readBuildFile(assembly).split('\n');
+        for (const auto &v : plan["directives"].toArray()) {
+            const auto row = v.toArray();
+            const int index = row.at(0).toInt(-1);
+            if (index < 0 || index >= lines.size()) throw Error("Invalid TU directive");
+            lines[index] = row.at(1).toString().toLatin1();
+        }
+        atomicWrite(assembly, lines.join('\n'));
+    }
+    run("mips-kmc-elf-as.exe", plan["assemble"].toVariant().toStringList(), dir);
+    const auto objectPath = QDir(dir).filePath("source.o");
+    auto object = readBuildFile(objectPath);
+    if (projected && sha256(object) != plan["objectSha256"].toString().toLower().toLatin1())
+        throw Error("Unexpected compiler object for " + dir);
+    return object;
+}
+
 CompiledOwner Compiler::compileTuOwner(const QJsonObject &owner, const QString &directory,
                                        const QString &name) const {
     if (producerPlans_.isEmpty())
@@ -349,25 +374,8 @@ CompiledOwner Compiler::compileTuOwner(const QJsonObject &owner, const QString &
             atomicWrite(file, it.value());
         }
         atomicWrite(work.filePath("source.c"), source);
-        run("cpp.exe", {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
-                        "-D__MIPSEB__", "-I", "include", "-I", ".", "source.c", "source.i"}, work.path());
-        run("cc1.exe", plan["cc1"].toVariant().toStringList(), work.path());
-        // Only section directives can change. The authenticated object digest below
-        // covers the entire result before any ELF metadata projection.
-        const auto assembly = work.filePath("source.s");
-        auto lines = readBuildFile(assembly).split('\n');
-        for (const auto &v : plan["directives"].toArray()) {
-            const auto row = v.toArray();
-            const int index = row.at(0).toInt(-1);
-            if (index < 0 || index >= lines.size()) throw Error("Invalid TU directive");
-            lines[index] = row.at(1).toString().toLatin1();
-        }
-        atomicWrite(assembly, lines.join('\n'));
-        run("mips-kmc-elf-as.exe", plan["assemble"].toVariant().toStringList(), work.path());
+        auto object = buildProducerObject(work.path(), plan, true);
         const auto objectPath = work.filePath("source.o");
-        auto object = readBuildFile(objectPath);
-        if (sha256(object) != plan["objectSha256"].toString().toLower().toLatin1())
-            throw Error("Unexpected compiler object for " + path);
         projectTuObject(object, plan);
         atomicWrite(objectPath, object);
         atomicWrite(work.filePath("source.ld"), plan["script"].toString().toLatin1());
