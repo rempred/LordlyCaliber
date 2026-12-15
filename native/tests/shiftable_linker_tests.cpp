@@ -303,6 +303,20 @@ class ShiftableLinkerTests final : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error,ShiftableLinker(tools).link(retail,image,{}));
         });
     }
+    void mutuallyExclusiveOverlays() {
+        checked([&] {
+            auto image = retail;
+            const auto ovl00 = grow("src/overlays/descriptor_00/battle_background_selection_and_loading.c");
+            auto ovl17 = grow("src/overlays/descriptor_17/campaign_menu_frame_update.c");
+            ovl17.source.replace("extra_", "ovl17_");
+            const auto built = ShiftableLinker(tools).link(retail, image, {ovl00, ovl17});
+            QVERIFY(built.relocatedToTail.contains("ovl_00"));
+            QVERIFY(built.relocatedToTail.contains("ovl_17"));
+            QVERIFY(built.updatedDescriptors.contains(0));
+            QVERIFY(built.updatedDescriptors.contains(17));
+            validateShiftedRomImage(image, built.layout);
+        });
+    }
     void cacheDeterminism() {
         checked([&] {
             QTemporaryDir isolated;

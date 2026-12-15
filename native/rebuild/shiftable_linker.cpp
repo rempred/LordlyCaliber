@@ -58,6 +58,19 @@ void Build::checkEdits() {
 }
 
 void Build::checkMoved() const {
+    QMap<QString, QString> symbolOwner;
+    for (auto i = cat.units.cbegin(); i != cat.units.cend(); ++i) {
+        const auto scope = (*i)["scope"].toString();
+        for (const auto &sym : names((*i)["definedGlobals"]))
+            symbolOwner.insert(sym, scope);
+        for (const auto &sym : (*i)["aliases"].toObject().keys())
+            symbolOwner.insert(sym, scope);
+    }
+    for (const auto &out : outputs) {
+        for (const auto &sym : out.symbols)
+            if (sym.binding != "LOCAL")
+                symbolOwner.insert(sym.name, out.scope.id);
+    }
     for (const auto &out : outputs) {
         const auto &id = out.scope.id;
         if (out.moved.isEmpty() && out.scope.mode != "full-relink") continue;
@@ -76,12 +89,17 @@ void Build::checkMoved() const {
         if (out.scope.mode != "full-relink") continue;
         Addresses defined;
         for (const auto &sym : out.symbols) defined.insert(sym.name, sym.vram);
-        // Test actual linker assignments. Unlinked callers can also name
-        // entirely different overlays that occupy the same retail addresses.
+        // Test actual linker assignments. A resident caller can legitimately import
+        // a moved symbol belonging to a mutually exclusive overlay that shares the
+        // same retail VRAM base as this scope.
         for (const auto &other : outputs) {
             if (!cat.coexist(other.scope.id, id)) continue;
             for (auto it = other.imports.begin(); it != other.imports.end(); ++it) {
                 if (cat.boundaries.contains(it.key()) || defined.value(it.key()) == *it) continue;
+                const auto ownerScope = symbolOwner.value(it.key());
+                if (other.scope.id != id && !ownerScope.isEmpty() && ownerScope != id &&
+                    !cat.coexist(ownerScope, id))
+                    continue;
                 if (*it >= out.scope.start && *it < out.scope.bssEnd)
                     throw Error("Fixed storage collision for " + it.key() + " in " + id);
             }

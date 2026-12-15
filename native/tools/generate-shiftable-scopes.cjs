@@ -202,6 +202,33 @@ async function generate() {
   const fixedCallerRefs = fixedReferences(data), overlayGroups = data.n64.loadOverlayGroups();
   await processAll(data, async (p, dir) => { p.record = await producer(data, p, dir); });
   const producers = data.producers.map(p => p.record).sort((a, b) => a.slots['.text'].romStart - b.slots['.text'].romStart);
+  // Bind intra-scope references targeting the interior of a defined global .data/.rodata object
+  // (for example, D_8019C2C8 at D_8019C2C4 + 4 in ovl_17) so they shift with their owner.
+  for (const sc of scopes) {
+    if (!sc.shiftable) continue;
+    const scProds = producers.filter(p => p.scope === sc.id);
+    const defs = new Set(scProds.flatMap(p => [...p.definedGlobals, ...Object.keys(p.aliases)]));
+    const dataSyms = [];
+    for (const p of scProds) {
+      for (const s of p.symbols) {
+        if (s.binding !== 1 || !s.size || !['.data', '.rodata'].includes(s.section)) continue;
+        const base = p.slots[s.section]?.vramStart;
+        if (Number.isInteger(base)) dataSyms.push({p, name: s.name, start: base + s.offset, end: base + s.offset + s.size});
+      }
+    }
+    for (const p of scProds) {
+      for (const ref of p.undefinedRefs) {
+        if (defs.has(ref) || sc.boundaries[ref]) continue;
+        const v = fallbackVram[ref];
+        if (!Number.isInteger(v)) continue;
+        const hit = dataSyms.find(d => v > d.start && v < d.end);
+        if (hit && !(ref in hit.p.aliases)) {
+          hit.p.aliases[ref] = {symbol: hit.name, offset: v - hit.start};
+          defs.add(ref);
+        }
+      }
+    }
+  }
   const reverseCallers = Object.create(null);
   for (const p of producers) for (const ref of p.undefinedRefs) (reverseCallers[ref] ??= []).push(p.source);
   const sum = (list, f) => list.reduce((n, p) => n + f(p), 0);
