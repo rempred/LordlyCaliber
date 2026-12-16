@@ -9,7 +9,7 @@ $sourceChanges = & git -C $repoRoot status --porcelain
 if ($LASTEXITCODE -ne 0) { throw 'Cannot determine source status.' }
 if ($env:GITHUB_ACTIONS -eq 'true' -and
     ($sourceChanges -or $commit -ne $env:GITHUB_SHA -or $env:GITHUB_REF -ne 'refs/heads/main')) {
-    throw 'GitHub release packages require an unchanged checkout of the triggering Main commit.'
+    throw "GitHub release packages require an unchanged checkout of the triggering Main commit. Dirty: $($sourceChanges -join '; ')"
 }
 $dependencies = Get-Content -LiteralPath (Join-Path $sourceRoot 'dependencies.json') -Raw | ConvertFrom-Json
 $packageVersion = (Get-Item -LiteralPath (Join-Path $Package 'LordlyCaliber.exe')).VersionInfo.ProductVersion
