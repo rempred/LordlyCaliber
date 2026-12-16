@@ -60,7 +60,7 @@ QString worldLocationName(int token,bool raw) {
 }
 
 bool describeWorldCondition(StoryCondition &c,const Expression &left,
-                            const Expression &right,int op) {
+                            const Expression &right,int op,const QString &scenarioScope={}) {
     const Expression *subject=&left,*literal=&right;
     int comparison=op;
     if(left.kind=="literal" && right.kind!="literal"){
@@ -121,11 +121,16 @@ bool describeWorldCondition(StoryCondition &c,const Expression &left,
     }
     if(subject->kind=="temporary-flag" && subject->children.size()==1 && numeric){
         const auto &index=subject->children.first();
-        worldLabelLiteral(c,index,"Temporary gameplay flag ID");
+        QMap<int,QString> transientChoices=names("transient-game-state");
+        if(!scenarioScope.isEmpty()){
+            const auto scoped=names("transient-game-state",scenarioScope);
+            for(auto it=scoped.cbegin();it!=scoped.cend();++it)transientChoices[it.key()]=it.value();
+        }
+        worldLabelLiteral(c,index,"Temporary gameplay flag",transientChoices.isEmpty()?QString{}:QString("named-state"),transientChoices);
         worldLabelLiteral(c,*literal,"Compared temporary flag value");
-        // Only bit17 has a reusable mode name; other IDs keep their identity.
-        const auto flag=index.kind=="literal" && index.value==17?QString("Area Investigation mode"):
-                        QString("Temporary gameplay flag %1").arg(index.text);
+        const auto flag=index.kind=="literal"
+            ? transientChoices.value(index.value,QString("Temporary gameplay flag %1").arg(index.value))
+            : QString("Temporary gameplay flag %1").arg(index.text);
         c.title=flag;
         if(equality && literal->value==0)c.title+=notEqual?" is ON":" is OFF";
         else c.title=compared(c.title+" value",number());

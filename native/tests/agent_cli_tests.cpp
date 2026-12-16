@@ -1923,8 +1923,12 @@ class AgentCliTests : public QObject {
                         {"table", "items"},
                         {"ids", QJsonArray{73}},
                         {"values", QJsonObject{{"statusOnHit", 32}}}},
-            // Structured attack edit.
-            QJsonObject{{"op", "attack.set"}, {"id", 5}, {"powerPercent", 125}},
+            // Structured attack edit (including executionFamily and scaling).
+            QJsonObject{{"op", "attack.set"},
+                        {"id", 5},
+                        {"executionFamily", 1},
+                        {"scaling", 2},
+                        {"powerPercent", 125}},
             // Structured promotion gate edit.
             QJsonObject{{"op", "promotion.set"},
                         {"classId", 6},
@@ -2078,6 +2082,8 @@ class AgentCliTests : public QObject {
         QCOMPARE(readbacks[1].toArray()[0].toObject()["values"].toObject()["statusOnHit"].toInt(),
                  32);
         QCOMPARE(readbacks[2].toArray()[0].toObject()["powerPercent"].toInt(), 125);
+        QCOMPARE(readbacks[2].toArray()[0].toObject()["executionFamily"].toInt(), 1);
+        QCOMPARE(readbacks[2].toArray()[0].toObject()["scaling"].toInt(), 2);
         QCOMPARE(readbacks[3]
                      .toObject()["classes"]
                      .toArray()[0]

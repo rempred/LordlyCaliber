@@ -11,6 +11,7 @@ class QCheckBox;
 class QListWidget;
 class QPushButton;
 class QFormLayout;
+class QTabBar;
 namespace lordly {
 class PromotionEditor : public QWidget {
     Q_OBJECT
@@ -36,7 +37,7 @@ class PromotionEditor : public QWidget {
     bool refreshing_ = false, ownEntry_ = false;
     QVector<QSpinBox *> gates_;
     QFormLayout *requirementsForm_;
-    QComboBox *requirementRoute_;
+    QTabBar *requirementTabs_;
     QLabel *requirementHint_;
     int selectedRoute_ = -2;
     QComboBox *mask_;

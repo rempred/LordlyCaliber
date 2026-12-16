@@ -31,6 +31,7 @@ struct Attack {
     int strikeCount = 6; // Repeated-strike pattern: 1–18 entries, with replacement.
     int playback = 0; // 0: native sequence per target; 1: shared physical strike/impact.
     int powerPercent = 100;
+    int scaling = 0; // 0: default for D0, 1: Physical STR vs PDef, 2: Magic INT vs MDef, 3: Special DEX+VIT vs PDef
     // -1 retains the retail secondary-effect rules. Chance is an explicit percentage.
     int status = -1, condition = 1, chance = 100;
     int afterEffect = -1, afterBasis = 0, afterPercent = 100;
@@ -71,6 +72,9 @@ class AttackData {
     QMap<int, int> resolvedTargets(int id) const;
     static QString displayName(const Attack &);
     static QMap<int, QString> elements();
+    static QMap<int, QString> executionFamilies();
+    static QMap<int, QString> scalings();
+    static void setExecutionFamily(Attack &, int family);
     static QMap<int, QString> effects();
     static QMap<int, QString> calculations();
     static QMap<int, QString> statuses();

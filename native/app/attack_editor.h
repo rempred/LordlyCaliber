@@ -61,7 +61,7 @@ class AttackEditor : public QWidget {
     QListWidget *list_;
     QLineEdit *search_;
     QComboBox *categoryFilter_ = nullptr;
-    QLabel *capacity_, *name_, *shared_, *relationship_, *elementHelp_, *targetHelp_,
+    QLabel *capacity_, *name_, *shared_, *relationship_, *typeHelp_, *elementHelp_, *targetHelp_,
         *nativeStatus_, *nativeAfter_, *advanced_, *notice_, *playback_;
     QLabel *bannerPreview_ = nullptr, *bannerStatus_ = nullptr, *effectSummary_ = nullptr;
     DescriptionPanel *descriptionPanel_ = nullptr;
@@ -71,8 +71,8 @@ class AttackEditor : public QWidget {
     QPushButton *resetCaption_ = nullptr, *resetEffect_ = nullptr, *composeEffect_ = nullptr;
     QPushButton *editEffectButton_ = nullptr;
     QWidget *details_, *effectPanel_, *amountPanel_, *conditionPanel_, *afterPanel_, *strikePanel_;
-    QComboBox *element_, *effect_, *calculation_, *side_, *pattern_, *status_, *condition_, *after_,
-        *basis_, *previewClass_, *playbackMode_;
+    QComboBox *type_, *scaling_, *element_, *effect_, *calculation_, *side_, *pattern_, *status_,
+        *condition_, *after_, *basis_, *previewClass_, *playbackMode_;
     QSpinBox *power_, *chance_, *afterPercent_, *strikeCount_;
     QVector<QCheckBox *> cells_;
 

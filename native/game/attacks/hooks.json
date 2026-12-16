@@ -591,6 +591,16 @@
         666763224,
         8394785
       ]
+    },
+    {
+      "rom": 2324304,
+      "address": 2149532800,
+      "entry": "lc_attack_single_amount",
+      "original": "lc_original_single_amount",
+      "words": [
+        666763216,
+        2947547160
+      ]
     }
   ],
   "symbols": {

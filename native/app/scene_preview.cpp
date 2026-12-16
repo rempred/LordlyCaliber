@@ -550,6 +550,9 @@ void ScenePreview::setSaveProvider(std::function<const SaveDocument *()> provide
     launch_.saveProvider = std::move(provider);
     settings_.enableSave();
 }
+void ScenePreview::setScenariosProvider(std::function<const Scenarios *()> provider) {
+    launch_.scenariosProvider = std::move(provider);
+}
 void ScenePreview::selectEventLaunch(int row, int requestOffset) {
     if (selectionController_ && !selectionController_->canChange())
         return;

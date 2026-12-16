@@ -14,8 +14,11 @@
 #include "engine/scene_report_art.h"
 #include "engine/field_resources.h"
 #include "engine/scene_story_cast.h"
-#include "engine/scene_party.h"
+#include "engine/scenarios.h"
 #include "engine/scene_events.h"
+#include "engine/scene_launch_plan.h"
+#include "engine/scene_party.h"
+#include "engine/squad_members.h"
 #include "engine/project.h"
 #include "engine/save_document.h"
 #include "game/classes/save_format.h"
@@ -4062,6 +4065,92 @@ class SceneRuntimeTests : public QObject {
         bg14.replaceChannel(rom, 2, 2, 14, false);
         bg14.replaceChannel(rom, 0, 0, 14, false);
         QVERIFY(!bg14.channel(0).records.isEmpty());
+    }
+    void enemySquadScenarioInference() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
+        const auto directors = Directors::load(rom);
+        const auto events = SceneEvents::load(rom);
+        auto scenarios = Scenarios::load(rom);
+        const auto classes = ClassData::load(rom);
+        const int classCount = classes.entries().size();
+
+        auto inferFor = [&](int selector, int expectedRow, const Scenarios *sc) {
+            const auto plans = SceneLaunchPlan::choices(directors, events, selector);
+            SceneLaunchPlan chosen;
+            for (const auto &p : plans) {
+                if (expectedRow < 0) {
+                    chosen = p;
+                    break;
+                }
+                if (!p.site.isEmpty() && SceneEvents::site(p.site).row == expectedRow) {
+                    chosen = p;
+                    break;
+                }
+            }
+            if (chosen.steps.isEmpty())
+                chosen = SceneLaunchPlan{"direct", "Direct", {{selector}}};
+            const auto hint = SceneParty::eventHint(events, directors, chosen, sc);
+            const auto &prog = directors.entries()[directors.selectors()[chosen.steps.first().selector]].program;
+            return SceneParty::infer(prog, classCount, hint);
+        };
+
+        // 1. Volmus Mine · Sparks (Row 5, selector 21 / 01F41406): Knight + 2 Fighters, cells 1/6/8.
+        const auto p21 = inferFor(21, 5, &scenarios);
+        QVERIFY(p21.has_value());
+        QCOMPARE(p21->encounter, (QVector<int>{5, 2, 2}));
+        QCOMPARE(p21->leaderOnly, false);
+        QCOMPARE(p21->encounterSquad.size(), 3);
+        QCOMPARE(p21->encounterSquad[0].cell, 1);
+        QCOMPARE(p21->encounterSquad[1].cell, 6);
+        QCOMPARE(p21->encounterSquad[2].cell, 8);
+        QVERIFY(p21->description().contains("deployment 35"));
+
+        // 2. Liberation of Alba (Row 12, selectors 118 & 94): Godeslas squad, no slot-0 Magnus leak.
+        const auto p118 = inferFor(118, 12, &scenarios);
+        QVERIFY(p118.has_value());
+        QVERIFY(!p118->encounter.isEmpty());
+        QVERIFY(!p118->encounter.contains(81));
+
+        // 3. Dardunnelles I (Row 11, selector 85): automatic -1 portrait still gets real enemy squad.
+        const auto p85 = inferFor(85, 11, &scenarios);
+        QVERIFY(p85.has_value());
+        QCOMPARE(p85->encounter, (QVector<int>{12, 53, 53, 55}));
+
+        // 4. Temple of Berthe II (Row 34, selector 339): player-only 0x45 [0, 91] keeps encounter empty.
+        const auto p339 = inferFor(339, 34, &scenarios);
+        QVERIFY(p339.has_value());
+        QVERIFY(p339->encounter.isEmpty());
+
+        // 5. Denizens of the Netherworld (Row 42, selector 344, direct without scenarios): Gorgon fallback.
+        const auto p344Direct = inferFor(344, -1, nullptr);
+        QVERIFY(p344Direct.has_value());
+        QVERIFY(!p344Direct->encounter.isEmpty());
+        QCOMPARE(p344Direct->encounter.first(), 157);
+
+        // 6. Direct launch of selector 21 without scenarios: silent enemy leader never borrows Gladiator (81).
+        const auto p21Direct = inferFor(21, -1, nullptr);
+        QVERIFY(p21Direct.has_value());
+        QVERIFY(!p21Direct->encounter.contains(81));
+
+        // 7. Live scenario edit: changing Scenario 2 deployment 35 leader to Paladin (6) updates SceneParty.
+        const auto &sc2 = scenarios.scenario(2);
+        int depRow = -1;
+        for (int i = 0; i < sc2.layout.deployments.size(); ++i)
+            if ((u8(sc2.layout.deployments[i], 0) & 127) == 35) {
+                depRow = i;
+                break;
+            }
+        QVERIFY(depRow >= 0);
+        auto members = squadMembers(sc2.squads[depRow]);
+        QVERIFY(!members.isEmpty());
+        members[0].classId = 6;
+        scenarios.setSquad(2, depRow, editSquadMembers(sc2.squads[depRow], members), classes);
+        const auto p21Edited = inferFor(21, 5, &scenarios);
+        QVERIFY(p21Edited.has_value());
+        QCOMPARE(p21Edited->encounter.first(), 6);
     }
 };
 QTEST_GUILESS_MAIN(SceneRuntimeTests)

@@ -1046,6 +1046,109 @@ class AttackDataTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void attackTypeAndStatScaling() {
+        try {
+            const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (tools.isEmpty())
+                QSKIP("Private compiler required");
+            auto project = Project::fromRom(source());
+            project.loadAttacks();
+            auto data = *project.attacks();
+
+            // 1. Slash (4): D0 = 0 (Melee), Magic scaling (2)
+            auto slash = data.entry(4);
+            slash.scaling = 2;
+            data.set(4, slash);
+
+            // 2. Shoot (14): D0 = 1 (Ranged), Special DEX+VIT scaling (3)
+            auto shoot = data.entry(14);
+            shoot.scaling = 3;
+            data.set(14, shoot);
+
+            // 3. Fireball (63): D0 = 3 (Spell), Physical STR scaling (1)
+            auto fireball = data.entry(63);
+            fireball.scaling = 1;
+            data.set(63, fireball);
+
+            // 4. Wind Shot (18): D0 = 4 (Special), Magic INT scaling (2)
+            auto windShot = data.entry(18);
+            windShot.scaling = 2;
+            data.set(18, windShot);
+
+            // 5. Cleave (5): Melee (0) -> Ranged physical (1), keep default scaling (0)
+            auto cleave = data.entry(5);
+            QCOMPARE(int(u8(cleave.data, 0)), 0);
+            AttackData::setExecutionFamily(cleave, 1);
+            QCOMPARE(int(u8(cleave.data, 0)), 1);
+            QCOMPARE(int(u8(cleave.data, 6)), 12);
+            data.set(5, cleave);
+
+            // 6. Duplicate Cleave -> 159 ("Spell Cleave"), Physical -> Magic spell (3)
+            const int spellCleaveId = data.duplicate(5, "Spell Cleave");
+            QCOMPARE(spellCleaveId, 159);
+            auto spellCleave = data.entry(spellCleaveId);
+            AttackData::setExecutionFamily(spellCleave, 3);
+            QCOMPARE(int(u8(spellCleave.data, 0)), 3);
+            QCOMPARE(int(u8(spellCleave.data, 6)), 255);
+            QCOMPARE(int(u8(spellCleave.data, 2)), 1);
+            QCOMPARE(spellCleave.visual.nativeEffect, EffectPlayer::retailEffect(63));
+            data.set(spellCleaveId, spellCleave);
+
+            // Validation rejects out-of-range scaling or unsupported execution family.
+            auto bad = slash;
+            bad.scaling = 4;
+            QVERIFY_THROWS_EXCEPTION(Error, data.set(4, bad));
+            QVERIFY_THROWS_EXCEPTION(Error, AttackData::setExecutionFamily(bad, 2));
+
+            // Legacy JSON without "scaling" defaults cleanly to 0.
+            auto legacy = data.json();
+            auto rows = legacy["entries"].toArray();
+            auto row4 = rows[3].toObject();
+            row4.remove("scaling");
+            rows[3] = row4;
+            legacy["entries"] = rows;
+            auto loadedLegacy = AttackData::loadRetail(source());
+            loadedLegacy.apply(legacy);
+            QCOMPARE(loadedLegacy.entry(4).scaling, 0);
+
+            // Export ROM, verify LCATDATA v8, reopen, deterministic rebuild, and run real compiled MIPS.
+            project.setAttacks(data.json());
+            QTemporaryDir output(QFileInfo(qEnvironmentVariable("LORDLY_TEST_ROM"))
+                                     .absoluteDir()
+                                     .filePath("Test ROMs/native-attack-scaling-XXXXXX"));
+            QVERIFY(output.isValid());
+            output.setAutoRemove(false);
+            const auto built = rebuild(project, tools, output.path());
+            auto checksum = built.image;
+            Rom::updateChecksum(checksum);
+            QCOMPARE(checksum, built.image);
+            const auto candidate = output.filePath(QFileInfo(qEnvironmentVariable("LORDLY_TEST_ROM")).fileName());
+            exportRom(project, built, candidate);
+
+            const auto rom = Rom::fromBytes(built.image);
+            const auto placement = AttackPlacement::read(rom);
+            QVERIFY(placement);
+            QCOMPARE(u32(built.image, placement->romOffset + 8), 8u);
+            auto reopened = Project::fromRom(rom);
+            reopened.loadAttacks();
+            QCOMPARE(reopened.attacks()->json(), data.json());
+            QCOMPARE(reopened.attacks()->entry(4).scaling, 2);
+            QCOMPARE(reopened.attacks()->entry(14).scaling, 3);
+            QCOMPARE(reopened.attacks()->entry(63).scaling, 1);
+            QCOMPARE(reopened.attacks()->entry(18).scaling, 2);
+            QCOMPARE(int(u8(reopened.attacks()->entry(5).data, 0)), 1);
+            QCOMPARE(int(u8(reopened.attacks()->entry(159).data, 0)), 3);
+            QCOMPARE(rebuild(reopened, tools, output.path()).image, built.image);
+
+            QProcess runner;
+            runner.start("node", {QFINDTESTDATA("attack-scaling-mips.cjs"), candidate});
+            QVERIFY(runner.waitForFinished(60000));
+            qInfo().noquote() << runner.readAllStandardOutput();
+            QVERIFY2(runner.exitCode() == 0, runner.readAllStandardError().constData());
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(AttackDataTests)
 #include "attack_data_tests.moc"

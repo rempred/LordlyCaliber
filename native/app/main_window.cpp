@@ -117,12 +117,12 @@ class WorkspaceTabs final : public QTabWidget {
         }
         QSize minimumTabSizeHint(int index) const override {
             auto size = QTabBar::tabSizeHint(index);
-            size.setWidth(fontMetrics().horizontalAdvance(shortTitle(index)) + 22);
+            size.setWidth(fontMetrics().horizontalAdvance(shortTitle(index)) + 26);
             return size;
         }
         void initStyleOption(QStyleOptionTab *option, int index) const override {
             QTabBar::initStyleOption(option, index);
-            if (option->rect.width() < fontMetrics().horizontalAdvance(tabText(index)) + 18)
+            if (option->rect.width() < fontMetrics().horizontalAdvance(tabText(index)) + 26)
                 option->text = shortTitle(index);
         }
     };
@@ -334,7 +334,6 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     toolbar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     toolbar->setFloatable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    toolbar->setStyleSheet("QToolBar { spacing: 1px; } QToolButton { padding: 2px 3px; }");
     open->setIconText("Open ROM");
     loadProject->setIconText("Load project");
     save->setIconText("Save");
@@ -350,6 +349,10 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     forwardAction_->setIconText("→");
     backAction_->setToolTip("Back (Alt+Left)");
     forwardAction_->setToolTip("Forward (Alt+Right)");
+    if (auto btn = toolbar->widgetForAction(backAction_))
+        btn->setObjectName("navigateBackButton");
+    if (auto btn = toolbar->widgetForAction(forwardAction_))
+        btn->setObjectName("navigateForwardButton");
     toolbar->addAction(open);
     toolbar->addAction(loadProject);
     toolbar->addAction(save);

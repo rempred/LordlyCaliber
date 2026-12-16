@@ -27,6 +27,7 @@ QJsonObject mapToJsonObject(const QMap<int, QString> &map) {
 
 QJsonObject serializeAttack(const Project &p, const AttackData &attacks, int id) {
     const auto &a = attacks.entry(id);
+    const int fam = a.data.isEmpty() ? 0 : int(u8(a.data, 0));
     const int elem = a.data.size() > 1 ? u8(a.data, 1) : 0;
     const int eff = a.data.size() > 3 ? u8(a.data, 3) : 0;
     const int calc = a.data.size() > 4 ? u8(a.data, 4) : 0;
@@ -38,7 +39,10 @@ QJsonObject serializeAttack(const Project &p, const AttackData &attacks, int id)
             {"custom", id >= AttackData::retailCount},
             {"deleted", p.contentDeleted("attacks", id)},
             {"isTemplate", AttackData::isTemplate(a.behavior)},
-            {"executionFamily", a.data.isEmpty() ? 0 : int(u8(a.data, 0))},
+            {"executionFamily", fam},
+            {"executionFamilyName", AttackData::executionFamilies().value(fam, QString("ID %1").arg(fam))},
+            {"scaling", a.scaling},
+            {"scalingName", AttackData::scalings().value(a.scaling, QString("ID %1").arg(a.scaling))},
             {"element", elem},
             {"elementName", AttackData::elements().value(elem, QString("ID %1").arg(elem))},
             {"effect", eff},
@@ -130,7 +134,9 @@ QJsonValue combat(AgentExecutionContext &ctx, const QJsonObject &o) {
             return QJsonObject{
                 {"items", rows},
                 {"choices",
-                 QJsonObject{{"elements", mapToJsonObject(AttackData::elements())},
+                 QJsonObject{{"executionFamilies", mapToJsonObject(AttackData::executionFamilies())},
+                             {"scalings", mapToJsonObject(AttackData::scalings())},
+                             {"elements", mapToJsonObject(AttackData::elements())},
                              {"effects", mapToJsonObject(AttackData::effects())},
                              {"calculations", mapToJsonObject(AttackData::calculations())},
                              {"statuses", mapToJsonObject(AttackData::statuses())}}}};
@@ -156,6 +162,10 @@ QJsonValue combat(AgentExecutionContext &ctx, const QJsonObject &o) {
             put8(entry.data, offset, quint8(agentBoundedInt(o[key], key, 0, maxVal)));
             entryChanged = true;
         };
+        if (o.contains("executionFamily")) {
+            AttackData::setExecutionFamily(entry, agentBoundedInt(o["executionFamily"], "executionFamily", 0, 5));
+            entryChanged = true;
+        }
         setDByte("element", 1);
         setDByte("effect", 3);
         setDByte("calculation", 4);
@@ -165,6 +175,7 @@ QJsonValue combat(AgentExecutionContext &ctx, const QJsonObject &o) {
             dest = agentBoundedInt(o[key], key, low, high);
             entryChanged = true;
         };
+        setField("scaling", entry.scaling, 0, 3);
         setField("powerPercent", entry.powerPercent, 0, 1000);
         setField("targetPattern", entry.targetPattern, 0, 12);
         setField("targetSide", entry.targetSide, 0, 3);
@@ -379,11 +390,13 @@ void registerCombatOperations(AgentRegistry &registry) {
         {}, either({list(object()), object()}), {{"query", "Slash"}},
         "1-based attack IDs with decoded element, effect, calculation, targeting and status.");
     registry.add("attack.set", combat, writesProject, noPage,
-                 "update decoded attack fields, targeting, status, strikes, spellLinks or caption",
+                 "update decoded attack type, stat scaling, fields, targeting, status, strikes, spellLinks or caption",
                  {{"id", intOrHex()},
                   {"name", text()},
                   {"sharedName", type("boolean")},
                   {"restoreCaption", type("boolean")},
+                  {"executionFamily", boundedIntOrHex(0, 5)},
+                  {"scaling", boundedIntOrHex(0, 3)},
                   {"element", intOrHex()},
                   {"effect", intOrHex()},
                   {"calculation", intOrHex()},

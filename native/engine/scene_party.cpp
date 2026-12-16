@@ -1,8 +1,11 @@
 #include "engine/event_authoring.h"
-#include "engine/scene_party.h"
+#include "engine/item_data.h"
 #include "engine/save_document.h"
+#include "engine/scenarios.h"
 #include "engine/scene_events.h"
 #include "engine/scene_launch_plan.h"
+#include "engine/scene_party.h"
+#include "engine/squad_members.h"
 #include "game/director/actor_body.h"
 #include "game/director/actor_roster.h"
 #include <QJsonArray>
@@ -49,7 +52,8 @@ bool SceneParty::EventHint::excludes(int cls) const {
 }
 
 SceneParty::EventHint SceneParty::eventHint(const SceneEvents &events, const Directors &directors,
-                                            const SceneLaunchPlan &plan) {
+                                            const SceneLaunchPlan &plan,
+                                            const Scenarios *scenarios) {
     EventHint hint;
     if (plan.steps.isEmpty())
         return hint;
@@ -74,12 +78,43 @@ SceneParty::EventHint SceneParty::eventHint(const SceneEvents &events, const Dir
     if (row < 0)
         return hint;
 
-    // Check authored JSON event trees on this row for leader/character branches.
+    int squadDeploymentId = -1;
+    auto populateEncounterSquad = [&](int deploymentId) {
+        if (!scenarios || deploymentId < 0 || !hint.encounterSquad.isEmpty())
+            return;
+        for (int skey : events.scenarioKeys(row)) {
+            if (!scenarios->entries().contains(skey))
+                continue;
+            const auto &sc = scenarios->scenario(skey);
+            const int count = qMin(sc.layout.deployments.size(), sc.squads.size());
+            for (int i = 0; i < count; ++i) {
+                if ((u8(sc.layout.deployments[i], 0) & 127) != deploymentId)
+                    continue;
+                const auto members = squadMembers(sc.squads[i]);
+                if (members.isEmpty())
+                    break;
+                for (const auto &m : members)
+                    hint.encounterSquad << EncounterMember{m.classId, m.cell, m.equipment};
+                hint.encounterSource =
+                    QString("%1 · deployment %2").arg(sc.name).arg(deploymentId);
+                return;
+            }
+        }
+    };
+
+    // Check authored JSON event trees on this row for leader/character branches and squad triggers.
     const auto trees = events.flagEdits()[QString::number(row)].toObject()["trees"].toArray();
     for (const auto &tv : trees) {
+        const auto tree = tv.toObject();
+        const auto treeNodes = tree["nodes"].toArray();
         auto containsScene = [targetSelector](const QJsonArray &nodes) {
             return EventAuthoring::sceneReferences(nodes).values().contains(targetSelector);
         };
+        const int group = tree["group"].toInt(-1);
+        const int target = tree["target"].toInt(-1);
+        if (squadDeploymentId < 0 && (group == 3 || group == 4) && target >= 30 &&
+            containsScene(treeNodes))
+            squadDeploymentId = target;
         std::function<void(const QJsonArray &)> walk = [&](const QJsonArray &nodes) {
             for (const auto &nv : nodes) {
                 const auto o = nv.toObject();
@@ -116,11 +151,13 @@ SceneParty::EventHint SceneParty::eventHint(const SceneEvents &events, const Dir
                 }
             }
         };
-        walk(tv.toObject()["nodes"].toArray());
+        walk(treeNodes);
     }
 
-    if (requestOffset < 0 || row == 0 || row == 66 || row == 67 || row == 70 || row >= 110)
+    if (requestOffset < 0 || row == 0 || row == 66 || row == 67 || row == 70 || row >= 110) {
+        populateEncounterSquad(squadDeploymentId);
         return hint;
+    }
     QByteArray bytes;
     try {
         bytes = events.program(row);
@@ -175,6 +212,9 @@ SceneParty::EventHint SceneParty::eventHint(const SceneEvents &events, const Dir
         if (e == curEntry)
             curGroups.insert(g);
     const auto curGuard = guardSig(curEntry);
+    if (squadDeploymentId < 0 && curGuard.first == 0xfd && curGuard.second >= 0)
+        squadDeploymentId = curGuard.second;
+    populateEncounterSquad(squadDeploymentId);
 
     // 1. Earlier handlers in the same trigger group guarding the same town/squad.
     for (const auto &[g, e] : handlers) {
@@ -280,7 +320,8 @@ std::optional<SceneParty> SceneParty::infer(const DirectorProgram &program, int 
     SceneParty party;
     const int resource = program.resourceClass();
     party.preserved = resource == 2 || resource == 7;
-    bool needed = party.preserved || resource == 8, hasRoster = false, special = false;
+    bool needed = party.preserved || resource == 8, hasRoster = false, usesSide1 = party.preserved,
+         special = false;
     int binding = -1, reset = -1;
     auto valid = [=](quint32 c) { return c > 0 && c < quint32(classCount); };
     auto add = [&](int c) {
@@ -299,16 +340,24 @@ std::optional<SceneParty> SceneParty::infer(const DirectorProgram &program, int 
             add(quint8(a[1]));
         if ((c.opcode == 0x45 || c.opcode == 0xab) && a.size() == 2) {
             hasRoster = needed = true;
+            if (qint32(a[0]) != 0)
+                usesSide1 = true;
             add(qint32(a[0]));
             add(qint32(a[1]));
         }
-        if (c.opcode == 0xa6 && binding < 0)
-            binding = i;
+        if (c.opcode == 0xa6) {
+            usesSide1 = true;
+            if (binding < 0)
+                binding = i;
+        }
+        if (c.opcode == 0x95)
+            usesSide1 = true;
         if (c.opcode == 0x96 && reset < 0)
             reset = i;
         needed |= c.opcode == 0xa6 || c.opcode == 0x3f || c.opcode == 0xa4;
         special |= c.opcode == 0xa9;
-        if ((c.opcode == 0x14 || c.opcode == 0x92 || c.opcode == 0x95 || c.opcode == 0xa6) &&
+        if ((c.opcode == 0x14 || c.opcode == 0xa6 ||
+             ((c.opcode == 0x92 || c.opcode == 0x95) && a.size() >= 2 && a[1] != 0)) &&
             !a.isEmpty())
             bound.insert(qint32(a[0]));
     }
@@ -338,28 +387,39 @@ std::optional<SceneParty> SceneParty::infer(const DirectorProgram &program, int 
         if (face >= 256 && face < 512) return face - 256;
         return quint32(0); // An explicit story face or automatic speaker cannot identify a class.
     };
-    if (hasRoster) {
+    if (usesSide1 && !hint.encounterSquad.isEmpty()) {
+        for (const auto &m : hint.encounterSquad) {
+            if (valid(m.classId) && party.encounter.size() < 5) {
+                party.encounter << m.classId;
+                party.encounterSquad << m;
+            }
+        }
+        if (!party.encounter.isEmpty()) {
+            party.encounterSource = hint.encounterSource;
+            party.leaderOnly = false;
+        }
+    }
+    if (hasRoster && usesSide1 && party.encounter.isEmpty()) {
         for (const auto &c : program.commands)
             if (c.opcode == 0xbf && c.operands.size() >= 11) {
                 const int slot = qint32(c.operands[3]);
-                if (slot >= 0 && slot < 28 && !bound.contains(slot) && valid(portrait(c)) &&
+                if (slot >= 1 && slot < 28 && !bound.contains(slot) && valid(portrait(c)) &&
                     !speakers.contains(slot))
                     speakers.insert(slot, portrait(c));
             }
         QSet<int> walked;
-        if (party.deployed)
-            for (const auto &c : program.commands)
-                if (c.opcode == 0xa6 && c.operands.size() == 2 && c.operands[1] < 5) {
-                    const int member = c.operands[1];
-                    walked.insert(member);
-                    for (const auto &box : program.commands)
-                        if (box.opcode == 0xbf && box.operands.size() >= 11 &&
-                            box.operands[3] == c.operands[0] && valid(portrait(box))) {
-                            if (!members.contains(member))
-                                members.insert(member, portrait(box));
-                            break;
-                        }
-                }
+        for (const auto &c : program.commands)
+            if (c.opcode == 0xa6 && c.operands.size() == 2 && c.operands[1] < 5) {
+                const int member = c.operands[1];
+                walked.insert(member);
+                for (const auto &box : program.commands)
+                    if (box.opcode == 0xbf && box.operands.size() >= 11 &&
+                        box.operands[3] == c.operands[0] && valid(portrait(box))) {
+                        if (!members.contains(member))
+                            members.insert(member, portrait(box));
+                        break;
+                    }
+            }
         auto values = speakers.values();
         for (int member = 0; member < 5 && !values.isEmpty(); ++member)
             if (!members.contains(member))
@@ -369,7 +429,7 @@ std::optional<SceneParty> SceneParty::infer(const DirectorProgram &program, int 
             for (int member : walked)
                 count = qMax(count, member + 1);
             for (int member = 0; member < count; ++member)
-                party.encounter << members.value(member, party.classes.value(member, 2));
+                party.encounter << members.value(member, 2);
             party.leaderOnly = walked.isEmpty() && count == 1;
         }
     }
@@ -389,8 +449,12 @@ QString SceneParty::description() const {
                "equipment, gender and alignment.";
     else
         text += " The sample visitor uses gender 0 and alignment 50.";
-    if (!encounter.isEmpty())
-        text += QString(" Encounter classes inferred from dialogue: %1.").arg(names(encounter));
+    if (!encounter.isEmpty()) {
+        if (!encounterSource.isEmpty())
+            text += QString(" Opposing squad from %1: %2.").arg(encounterSource, names(encounter));
+        else
+            text += QString(" Encounter classes inferred from dialogue: %1.").arg(names(encounter));
+    }
     return text;
 }
 void SceneParty::useSavedUnit(const SaveDocument &save, int selected) {
@@ -419,7 +483,8 @@ void SceneParty::useSavedUnit(const SaveDocument &save, int selected) {
         }
     throw Error("Selected visiting unit is unavailable in the open save");
 }
-void SceneParty::supply(SceneActors &actors, const BodyAnimationData &data, bool reset) const {
+void SceneParty::supply(SceneActors &actors, const BodyAnimationData &data, bool reset,
+                        const ItemData *items) const {
     ActorBindingInputs inputs;
     for (auto &row : inputs.rows)
         row = QByteArray(248, 0);
@@ -437,6 +502,10 @@ void SceneParty::supply(SceneActors &actors, const BodyAnimationData &data, bool
             const int primary = ids[member];
             const auto *saved =
                 (&ids == &classes && !savedMembers.isEmpty()) ? &savedMembers.at(member) : nullptr;
+            const auto *scenarioMember =
+                (side && &ids == &encounter && member < encounterSquad.size())
+                    ? &encounterSquad.at(member)
+                    : nullptr;
             const int index = saved ? saved->index : firstMember + member;
             const int secondaryDefault = u8(data.classes().entries().at(primary).record, 69);
             const int secondary =
@@ -445,8 +514,14 @@ void SceneParty::supply(SceneActors &actors, const BodyAnimationData &data, bool
             put32(row, 0x40, (side ? 0x500 : 0) | (member == 0 ? 0x200 : 0));
             put32(row, 0x48, primary);
             put32(row, 0x4c, secondary);
-            const int cell = saved ? saved->cell : formation[member],
-                      lane = side ? cell % 3 : 2 - cell % 3, depth = side ? cell / 3 : 8 - cell / 3;
+            const int cell = saved
+                                 ? saved->cell
+                                 : (scenarioMember && scenarioMember->cell >= 0 &&
+                                    scenarioMember->cell < 9)
+                                       ? scenarioMember->cell
+                                       : formation[member];
+            const int lane = side ? cell % 3 : 2 - cell % 3,
+                      depth = side ? cell / 3 : 8 - cell / 3;
             put32(row, 0x54, lane);
             put32(row, 0x58, depth);
             put8(row, 0xf6, index);
@@ -457,6 +532,22 @@ void SceneParty::supply(SceneActors &actors, const BodyAnimationData &data, bool
                                        data.classes().entries().size(), primary, secondary,
                                        equipment))
                 throw Error("Preview party has an invalid class appearance");
+            if (scenarioMember && items) {
+                const auto &itemEntries = items->entries();
+                for (int eq : scenarioMember->equipment) {
+                    if (eq <= 0 || eq >= itemEntries.size())
+                        continue;
+                    const int cat = u8(itemEntries[eq].record, ItemData::equipmentTypeOffset);
+                    for (int s = 0; s < 4; ++s) {
+                        const int def = equipment[s];
+                        if (def > 0 && def < itemEntries.size() &&
+                            u8(itemEntries[def].record, ItemData::equipmentTypeOffset) == cat) {
+                            equipment[s] = uint16_t(eq);
+                            break;
+                        }
+                    }
+                }
+            }
             for (int i = 0; i < 4; ++i)
                 put16(row, 0x36 + i * 2, saved ? u16(saved->record, 42 + 2 * i) : equipment[i]);
             const bool paired = secondary == 10 || secondary == 25 || secondary == 123 ||

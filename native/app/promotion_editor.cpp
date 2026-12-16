@@ -17,6 +17,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QVBoxLayout>
 namespace lordly {
 namespace {
@@ -150,17 +151,23 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
         }
     });
     watchContentChanges(undo_, this, [this] { refresh(); });
-    requirementsForm_ = form;
-    requirementRoute_ = new QComboBox;
-    requirementRoute_->setObjectName("promotionRequirementRoute");
-    form->addRow("Requirements for", requirementRoute_);
+    auto reqBox = new QGroupBox("Promotion requirements");
+    reqBox->setObjectName("promotionRequirementsBox");
+    auto reqLayout = new QVBoxLayout(reqBox);
+    requirementTabs_ = new QTabBar;
+    requirementTabs_->setObjectName("promotionRequirementTabs");
+    requirementTabs_->setExpanding(false);
+    requirementTabs_->setDrawBase(false);
+    reqLayout->addWidget(requirementTabs_);
     requirementHint_ = new QLabel;
     requirementHint_->setObjectName("promotionRequirementHint");
     requirementHint_->setWordWrap(true);
-    form->addRow(requirementHint_);
-    connect(requirementRoute_, &QComboBox::currentIndexChanged, this, [this] {
-        if (refreshing_ || requirementRoute_->currentIndex() < 0) return;
-        selectedRoute_ = requirementRoute_->currentData().toInt();
+    reqLayout->addWidget(requirementHint_);
+    requirementsForm_ = new QFormLayout;
+    reqLayout->addLayout(requirementsForm_);
+    connect(requirementTabs_, &QTabBar::currentChanged, this, [this](int index) {
+        if (refreshing_ || index < 0) return;
+        selectedRoute_ = requirementTabs_->tabData(index).toInt();
         refresh();
     });
     const QStringList labels = {"Strength", "Vitality",  "Intelligence",      "Mentality",
@@ -173,7 +180,7 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
         if (n < 6)
             spin->setSpecialValueText("No requirement");
         gates_ << spin;
-        form->addRow(labels[n], spin);
+        requirementsForm_->addRow(labels[n], spin);
         connect(spin, &QSpinBox::valueChanged, this, [this, n](int v) {
             edit("Edit class requirement", [=, this](Promotion &p) {
                 if (selectedRoute_ < 0) p.setGate(id_, n, v);
@@ -181,17 +188,20 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
             });
         });
     }
+    layout->addWidget(reqBox);
+    auto eligibilityForm = new QFormLayout;
+    layout->addLayout(eligibilityForm);
     mask_ = new QComboBox;
     mask_->setMinimumContentsLength(18);
     mask_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     mask_->setObjectName("compatibilityMask");
     mask_->setToolTip("A separate character-category filter for class-change eligibility and the original List Classes tabs. "
                       "It does not assign a class family or guarantee a class change.");
-    form->addRow("Character compatibility", mask_);
+    eligibilityForm->addRow("Character compatibility", mask_);
     auto categoryHelp = new QLabel("Filters which character categories can be compatible with this class; family rules, stats, equipment and other conditions still apply. "
         "This does not assign Class family. For example, Lich has family None and Male + Female compatibility for its special class-change routes. "
         "New classes start with family None and Male compatibility. This filter also supplies the original List Classes categories unless the family has its own tab icon.");
-    categoryHelp->setWordWrap(true);form->addRow(categoryHelp);
+    categoryHelp->setWordWrap(true);eligibilityForm->addRow(categoryHelp);
     connect(mask_, &QComboBox::currentIndexChanged, this, [this] {
         if (refreshing_ || !mask_->isEnabled() || mask_->currentIndex()<0) return;
         int value=mask_->currentData().toInt();
@@ -220,12 +230,14 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
     equipmentSets_->setObjectName("standardEquipmentList");
     equipmentSets_->setToolTip("Include this class's standard equipment set in the Army purchase "
                                "list. Normal Goth and inventory checks apply.");
-    form->addRow("Standard equipment set", equipmentSets_);
+    eligibilityForm->addRow("Standard equipment set", equipmentSets_);
     connect(equipmentSets_, &QCheckBox::toggled, this, [this](bool listed) {
         edit("Edit standard-equipment availability",
              [=, this](Promotion &p) { p.setEquipmentSetListed(id_, listed); });
     });
     connect(families_, &QComboBox::currentIndexChanged, this, [this] {
+        if (refreshing_) return;
+        selectedRoute_ = -2;
         edit("Assign class family",
              [this](Promotion &p) { p.assign(id_, families_->currentData().toInt()); });
     });
@@ -271,6 +283,7 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
     connect(deleteFamily,&QPushButton::clicked,this,[this]{showCustomContent(this,project_,undo_,"families");});
     adminLayout->addLayout(createActions);
     connect(add, &QPushButton::clicked, this, [this] {
+        selectedRoute_ = -2;
         edit("Create class family", [this](Promotion &p) {
             p.assign(id_, p.createFamily(name_->text(),
                                          Promotion::FamilyRules(rules_->currentData().toInt())));
@@ -361,7 +374,12 @@ void PromotionEditor::refresh() {
     mask_->clear();
     equipmentSets_->setChecked(false);
     links_->clear();
-    requirementRoute_->clear();
+    {
+        QSignalBlocker blockTabs(requirementTabs_);
+        while (requirementTabs_->count() > 0)
+            requirementTabs_->removeTab(0);
+    }
+    requirementTabs_->setVisible(false);
     requirementHint_->clear();
     for (auto spin : gates_)
         spin->setValue(0);
@@ -375,28 +393,60 @@ void PromotionEditor::refresh() {
         }
         families_->setCurrentIndex(-1);
         if (hasSource) {
-            for (const auto &route : p.automatic.routes(sourceId_)) {
+            const int assignedFamily = p.families["assignments"].toArray()[sourceId_].toInt();
+            bool manualAllowed = false;
+            for (const auto &v : p.families["families"].toArray()) {
+                const auto obj = v.toObject();
+                if (obj["id"].toInt() == assignedFamily) {
+                    const int behavior = obj["behavior"].toInt();
+                    manualAllowed = assignedFamily > 0 && (behavior == 1 || behavior == 2 || behavior == 5);
+                    break;
+                }
+            }
+            const auto routes = p.automatic.routes(sourceId_);
+            QVector<QPair<QString, int>> autoTabs;
+            for (const auto &route : routes) {
                 const QString from = route.source > 0 && route.source < project_->records(Table::Classes).size()
                     ? QString("From %1 · %2").arg(project_->record(Table::Classes, route.source).name.simplified(), route.label)
                     : route.label;
-                requirementRoute_->addItem(from, route.id);
+                autoTabs << qMakePair(from, route.id);
             }
             // The male/female Zombie rows have the same retail display name.
             // Distinguish any repeated labels without assigning new semantics.
-            for (int a = 0; a < requirementRoute_->count(); ++a)
-                for (int b = a + 1; b < requirementRoute_->count(); ++b)
-                    if (requirementRoute_->itemText(a) == requirementRoute_->itemText(b)) {
-                        const auto routes = p.automatic.routes(sourceId_);
-                        requirementRoute_->setItemText(a, requirementRoute_->itemText(a) + QString(" · class %1").arg(routes[a].source));
-                        requirementRoute_->setItemText(b, requirementRoute_->itemText(b) + QString(" · class %1").arg(routes[b].source));
+            for (int a = 0; a < autoTabs.size(); ++a)
+                for (int b = a + 1; b < autoTabs.size(); ++b)
+                    if (autoTabs[a].first == autoTabs[b].first) {
+                        autoTabs[a].first += QString(" · class %1").arg(routes[a].source);
+                        autoTabs[b].first += QString(" · class %1").arg(routes[b].source);
                     }
-            requirementRoute_->addItem("Manual class change", -1);
-            if (requirementRoute_->findData(selectedRoute_) < 0)
-                selectedRoute_ = requirementRoute_->itemData(0).toInt();
-            requirementRoute_->setCurrentIndex(requirementRoute_->findData(selectedRoute_));
-            requirementRoute_->setEnabled(requirementRoute_->count() > 1);
-            families_->setCurrentIndex(
-                families_->findData(p.families["assignments"].toArray()[sourceId_].toInt()));
+            {
+                QSignalBlocker blockTabs(requirementTabs_);
+                if (manualAllowed) {
+                    const int idx = requirementTabs_->addTab("Manual class change");
+                    requirementTabs_->setTabData(idx, -1);
+                }
+                for (const auto &tab : autoTabs) {
+                    const int idx = requirementTabs_->addTab(tab.first);
+                    requirementTabs_->setTabData(idx, tab.second);
+                }
+                if (!manualAllowed) {
+                    const int idx = requirementTabs_->addTab("Manual class change");
+                    requirementTabs_->setTabData(idx, -1);
+                }
+                int activeTab = -1;
+                for (int i = 0; i < requirementTabs_->count(); ++i)
+                    if (requirementTabs_->tabData(i).toInt() == selectedRoute_) {
+                        activeTab = i;
+                        break;
+                    }
+                if (activeTab < 0) {
+                    activeTab = 0;
+                    selectedRoute_ = requirementTabs_->tabData(0).toInt();
+                }
+                requirementTabs_->setCurrentIndex(activeTab);
+            }
+            requirementTabs_->setVisible(requirementTabs_->count() > 1);
+            families_->setCurrentIndex(families_->findData(assignedFamily));
             for (int n = 0; n < gates_.size(); ++n) {
                 const bool supported = selectedRoute_ < 0 || p.automatic.supports(selectedRoute_, n);
                 requirementsForm_->setRowVisible(gates_[n], supported);
@@ -405,15 +455,17 @@ void PromotionEditor::refresh() {
                     ? u8(p.gates, sourceId_ * 8 + n) : p.automatic.value(selectedRoute_, n));
             }
             requirementHint_->setText(selectedRoute_ < 0
-                ? "Used when changing class from the menu. Automatic transformations have separate requirements."
+                ? (autoTabs.isEmpty()
+                    ? "Manual Change Class menu requirements. Equipment, story, and character compatibility checks still apply."
+                    : "Manual Change Class menu requirements (separate from the automatic transformation tab beside this).")
                 : selectedRoute_ < 16
-                    ? "Uses battle stats after combat. Source class, element, equipment and other evolution conditions still apply."
+                    ? "Automatic battle evolution requirements (uses battle stats after combat). Source class, element, equipment, and other evolution conditions still apply."
                 : selectedRoute_ < AutomaticPromotion::angelRoute
-                    ? "Uses base Strength and Vitality. The triggering attack, equipment and normal-battle checks still apply."
+                    ? "Automatic in-battle transformation requirements (uses base Strength and Vitality). The triggering attack, equipment, and normal-battle checks still apply."
                 : selectedRoute_ == 22
-                    ? "No minimum stats are checked. Eligible fallen characters use the game's Zombie chance and Mastaba's Barrier protection."
+                    ? "Automatic after-mission Zombie transformation: no minimum stats are checked. Eligible fallen characters use the game's Zombie chance and Mastaba's Barrier protection."
                 : p.automatic.supports(selectedRoute_, 2)
-                    ? "Uses base stats of an eligible fallen woman after a mission. Spare equipment and the Luck roll still apply."
+                    ? "Automatic after-mission Angel Knight transformation (uses base stats of an eligible fallen woman). Spare equipment and the Luck roll still apply."
                     : "This ROM's Angel Knight requirement code is not recognized; it is preserved unchanged.");
             const int mask=u8(p.masks,sourceId_);
             mask_->clear();

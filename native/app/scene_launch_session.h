@@ -1,5 +1,6 @@
 #pragma once
 #include "app/scene_preview_session.h"
+#include "engine/scenarios.h"
 #include "engine/scene_story_cast.h"
 
 namespace lordly {
@@ -26,6 +27,7 @@ class SceneLaunchSession {
     std::optional<ItemData> items;
     std::optional<IconArtwork> itemIcons;
     std::function<const SaveDocument *()> saveProvider;
+    std::function<const Scenarios *()> scenariosProvider;
     int classCount = 0;
     bool storyCastEnabled = false;
     bool classDefaultsEnabled = false;
@@ -38,5 +40,6 @@ class SceneLaunchSession {
     ScenePreviewSession &session_;
     QByteArray originalReportScript;
     std::optional<SceneEvents> events;
+    mutable std::optional<Scenarios> fallbackScenarios_;
 };
 } // namespace lordly

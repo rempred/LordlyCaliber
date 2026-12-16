@@ -41,6 +41,7 @@ class ScenePreview : public QWidget {
     void setBodyAnimations(BodyAnimationData::Pointer);
     void setItems(ItemData, IconArtwork);
     void setSaveProvider(std::function<const SaveDocument *()> provider);
+    void setScenariosProvider(std::function<const Scenarios *()> provider);
     void selectEventLaunch(int row, int requestOffset);
     void setObjectNavigationEnabled(bool enabled) {
         interaction_.setObjectNavigationEnabled(enabled);

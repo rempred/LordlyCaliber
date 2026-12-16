@@ -5,8 +5,25 @@
 #include "battle-state.h"
 #include "game/battle_child_sprite.h"
 int lc_original_amount(void *, void *, float, int, int, int);
+int lc_original_single_amount(void *, void *, int, int, int);
+int battle_compute_physical_attack_power(BattleRosterRecord *, BattleRosterRecord *);
+int battle_compute_accuracy_power(BattleRosterRecord *);
+int battle_compute_attack_amount(BattleRosterRecord *, BattleRosterRecord *, float, int, int, int);
 int lc_effective_action(BattleRosterRecord *);
 int lc_amount_override(BattleRosterRecord *, int);
+static int lc_scaled_kind(BattleRosterRecord *source) {
+    int scaling;
+    if (!source)
+        return -1;
+    scaling = lc_attack_settings[lc_effective_action(source)].scaling;
+    if (scaling == 1)
+        return 0;
+    if (scaling == 2)
+        return 3;
+    if (scaling == 3)
+        return 4;
+    return -1;
+}
 
 int lc_attack_spell_index(int action) {
     int id;
@@ -28,8 +45,10 @@ int lc_attack_spell_index(int action) {
 
 int lc_attack_amount(BattleRosterRecord *source, BattleRosterRecord *target, float power,
                      int secondary, int supplied, int flags) {
-    int action, percent, prior, result;
+    int action, percent, prior, result, scaled;
+    u8 priorKind = 0;
     prior = source ? source->action_id : 0;
+    scaled = (secondary == 0 && source != 0) ? lc_scaled_kind(source) : -1;
     if (secondary == 0 && source != 0) {
         action = lc_effective_action(source);
         percent = lc_attack_settings[action].percent;
@@ -37,10 +56,32 @@ int lc_attack_amount(BattleRosterRecord *source, BattleRosterRecord *target, flo
             power = (power * (float)percent) / 100.0f;
         if (lc_amount_override(source, action))
             source->action_id = action;
+        if (scaled >= 0) {
+            priorKind = source->action_kind;
+            source->action_kind = (u8)scaled;
+        }
     }
     result = lc_original_amount(source, target, power, secondary, supplied, flags);
-    if (source)
+    if (source) {
         source->action_id = prior;
+        if (scaled >= 0)
+            source->action_kind = priorKind;
+    }
+    return result;
+}
+
+int lc_attack_single_amount(BattleRosterRecord *actor, BattleRosterRecord *target, int secondary,
+                            int fixed_amount, int flags) {
+    int scaled, result;
+    u8 priorKind = 0;
+    scaled = (secondary == 0 && actor != 0) ? lc_scaled_kind(actor) : -1;
+    if (scaled >= 0) {
+        priorKind = actor->action_kind;
+        actor->action_kind = (u8)scaled;
+    }
+    result = lc_original_single_amount(actor, target, secondary, fixed_amount, flags);
+    if (scaled >= 0)
+        actor->action_kind = priorKind;
     return result;
 }
 
@@ -395,11 +436,116 @@ void lc_attack_expand_packet(AttackPacket *packet) {
         packet->secondary[i] = saved.secondary[i];
     }
 }
+static void lc_evaluate_physical_combined_amounts(BattleDispatchDescriptor *descriptor,
+                                                  BattleRosterRecord *first,
+                                                  BattleRosterRecord *second,
+                                                  BattleRosterRecord *third) {
+    int average = 0, target_index, flags = 0;
+    u8 priorKind = 0;
+    if (first != 0) {
+        priorKind = first->action_kind;
+        first->action_kind = 0;
+        average = battle_compute_accuracy_power(first);
+        if (second != 0) {
+            average += battle_compute_accuracy_power(second);
+            if (third != 0) {
+                average += battle_compute_accuracy_power(third);
+                average /= 3;
+            } else {
+                average /= 2;
+            }
+        }
+    }
+    if (descriptor->header[1] == 2)
+        flags |= 1;
+    for (target_index = 0; target_index < descriptor->count; target_index++) {
+        BattleRosterRecord *target;
+        int highest, middle, lowest, swap, amount = 0, modifier = 0;
+        if (descriptor->ids[target_index] >= 20)
+            continue;
+        target = battle_roster_lookup_actor(descriptor->ids[target_index]);
+        highest = first != 0 ? battle_compute_physical_attack_power(first, target) : 0;
+        middle = second != 0 ? battle_compute_physical_attack_power(second, target) : 0;
+        lowest = third != 0 ? battle_compute_physical_attack_power(third, target) : 0;
+        if (highest < middle) {
+            swap = highest;
+            highest = middle;
+            middle = swap;
+            if (middle < lowest) {
+                swap = middle;
+                middle = lowest;
+                lowest = swap;
+                if (highest < middle)
+                    swap = highest;
+                highest = middle;
+                middle = swap;
+            }
+        } else if (middle < lowest) {
+            swap = middle;
+            middle = lowest;
+            lowest = swap;
+            if (highest < middle)
+                swap = highest;
+            highest = middle;
+            middle = swap;
+        }
+        switch (descriptor->bytes[target_index]) {
+        case 0:
+            amount = battle_compute_attack_amount(first, target, (float)highest, 0, 0, flags);
+            break;
+        case 1:
+            amount = battle_compute_attack_amount(first, target, (float)(highest / 2), 0, 0, flags);
+            break;
+        case 2:
+            amount = battle_compute_attack_amount(first, target, (float)(highest + middle / 2), 0, 0, flags);
+            break;
+        case 3:
+            amount = battle_compute_attack_amount(first, target, (float)((highest + middle + lowest) / 2), 0, 0, flags);
+            break;
+        case 4:
+            amount = battle_compute_attack_amount(first, target, (float)(highest + middle), 0, 0, flags);
+            break;
+        case 5:
+            amount = battle_compute_attack_amount(first, target, (float)(highest + middle + lowest / 2), 0, 0, flags);
+            break;
+        case 6:
+            amount = battle_compute_attack_amount(first, target, (float)(highest + middle + lowest), 0, 0, flags);
+            break;
+        case 7:
+            amount = battle_compute_attack_amount(first, target, (float)((highest + middle) / 2), 0, 0, flags);
+            break;
+        case 8:
+            amount = battle_compute_attack_amount(first, target, (float)((highest + middle) / 4), 0, 0, flags);
+            break;
+        case 9:
+            amount = battle_compute_attack_amount(first, target, (float)highest, 0, 0, flags) / 2;
+            break;
+        }
+        switch (descriptor->halfwords[target_index]) {
+        case 0:
+            modifier = average;
+            break;
+        case 1:
+            modifier = 0;
+            break;
+        case 2:
+            modifier = 100;
+            break;
+        }
+        descriptor->values[target_index] = amount;
+        descriptor->halfwords[target_index] = modifier;
+    }
+    if (first != 0)
+        first->action_kind = priorKind;
+}
+
 void lc_attack_calculate(AttackPacket *packet, BattleRosterRecord *source,
                          BattleRosterRecord *second, BattleRosterRecord *third) {
     BattleDispatchDescriptor native;
-    int start, i, j, n, count;
+    int start, i, j, n, count, scaled;
+    u8 priorKind = 0;
     count = packet->count;
+    scaled = lc_scaled_kind(source);
     for (start = 0; start < count; start += 9) {
         for (i = 0; i < sizeof(native); i++)
             ((u8 *)&native)[i] = 0;
@@ -420,7 +566,17 @@ void lc_attack_calculate(AttackPacket *packet, BattleRosterRecord *source,
             native.values[i] = packet->values[j];
             native.secondary[i] = packet->secondary[j];
         }
-        battle_evaluate_combined_attack_amounts(&native, source, second, third);
+        if (scaled == 0) {
+            lc_evaluate_physical_combined_amounts(&native, source, second, third);
+        } else {
+            if (scaled > 0 && source != 0) {
+                priorKind = source->action_kind;
+                source->action_kind = (u8)scaled;
+            }
+            battle_evaluate_combined_attack_amounts(&native, source, second, third);
+            if (scaled > 0 && source != 0)
+                source->action_kind = priorKind;
+        }
         for (i = 0; i < n; i++) {
             j = start + i;
             packet->halfwords[j] = native.halfwords[i];

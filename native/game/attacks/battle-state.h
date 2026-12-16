@@ -85,7 +85,7 @@ typedef struct {
     u16 mask, percent;
     u8 status, condition, chance, after, basis, shared;
     u16 after_percent;
-    u8 reserved[5], visual, strikes, unused;
+    u8 reserved[5], visual, strikes, scaling;
     EffectHeader *effect;
     const AttackMap *map;
 } AttackSettings;

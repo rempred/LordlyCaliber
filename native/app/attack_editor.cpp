@@ -500,7 +500,14 @@ void AttackEditor::create(bool copy) {
             source->clear();
 
             for (int id : AttackCatalogModel(*project_).ids(array ? AttackCatalogModel::SpellArrays
-                                                                  : AttackCatalogModel::Resolved))
+                                                                  : AttackCatalogModel::Resolved)) {
+                const auto &entry = attacks.entry(id);
+                const int d0 = u8(entry.data, 0);
+                const QString typeTag =
+                    d0 == 0 ? "Melee" : d0 == 1 ? "Ranged" : d0 == 3 ? "Spell" : (d0 == 4 || d0 == 5) ? "Special" : QString("Type %1").arg(d0);
+                const QString scaleTag =
+                    entry.scaling == 1 ? "STR" : entry.scaling == 2 ? "INT" : entry.scaling == 3 ? "DEX"
+                    : d0 == 3 ? "INT" : (d0 == 4 || d0 == 5) ? "DEX" : "STR";
                 source->addItem(QString("%1 · %2 · %3")
                                     .arg(id)
                                     .arg(attackName(attacks, id),
@@ -512,8 +519,11 @@ void AttackEditor::create(bool copy) {
                                                  if (examples.size() == 3) break;
                                              }
                                              return examples.join(", ");
-                                         }() : AttackData::effects().value(u8(attacks.entry(id).data, 3), "Existing effect")),
+                                         }() : QString("%1 · %2 · %3").arg(
+                                             typeTag, scaleTag,
+                                             AttackData::effects().value(u8(entry.data, 3), "Existing effect"))),
                                 id);
+            }
             source->setCurrentIndex(source->findData(array ? 45 : 5));
         };
         populate(false);

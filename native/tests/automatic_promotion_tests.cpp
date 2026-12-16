@@ -5,6 +5,7 @@
 #include "rebuild/compiler.h"
 #include <QComboBox>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTemporaryDir>
 #include <QtTest>
 using namespace lordly;
@@ -48,13 +49,25 @@ class AutomaticPromotionTests : public QObject {
         auto project = Project::fromRom(source()); project.loadPromotion();
         QUndoStack undo; PromotionEditor editor(&project, &undo, [] {});
         editor.selectClass(79); editor.show();
-        auto route = editor.findChild<QComboBox *>("promotionRequirementRoute");
+        auto tabs = editor.findChild<QTabBar *>("promotionRequirementTabs");
+        QVERIFY(tabs);
+        auto currentRoute = [&] { return tabs->currentIndex() >= 0 ? tabs->tabData(tabs->currentIndex()).toInt() : -2; };
+        auto selectRouteTab = [&](int routeId) {
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabData(i).toInt() == routeId) { tabs->setCurrentIndex(i); return true; }
+            return false;
+        };
         auto strength = editor.findChild<QSpinBox *>("promotionGate0");
         auto vitality = editor.findChild<QSpinBox *>("promotionGate1");
         auto intelligence = editor.findChild<QSpinBox *>("promotionGate2");
-        QCOMPARE(route->currentData().toInt(), 16);
+        QVERIFY(tabs->isVisible());
+        QCOMPARE(currentRoute(), 16);
         QCOMPARE(strength->value(), 104); QCOMPARE(vitality->value(), 129);
         QVERIFY(intelligence->isHidden());
+        if (const auto shotDir = qEnvironmentVariable("LORDLY_PROMOTION_SCREENSHOT_DIR"); !shotDir.isEmpty()) {
+            editor.resize(700, 760); QApplication::processEvents();
+            QVERIFY(editor.grab().save(shotDir + "/promotion_stone_golem_vanilla.png"));
+        }
         const auto manual = project.promotion()->gates;
         strength->setValue(10); vitality->setValue(10);
         QCOMPARE(project.promotion()->automatic.value(16, 0), 10);
@@ -65,16 +78,39 @@ class AutomaticPromotionTests : public QObject {
         undo.redo(); QCOMPARE(vitality->value(), 10);
         auto reopened = Project::fromRom(source()); reopened.applyManifest(project.manifest()); reopened.loadPromotion();
         QCOMPARE(reopened.promotion()->json(), project.promotion()->json());
-        route->setCurrentIndex(route->findData(-1));
+        QVERIFY(selectRouteTab(-1));
         QVERIFY(!intelligence->isHidden()); strength->setValue(11);
         QCOMPARE(u8(project.promotion()->gates, 79 * 8), 11);
         QCOMPARE(project.promotion()->automatic.value(16, 0), 10);
-        editor.selectClass(36); QCOMPARE(route->currentData().toInt(), 21);
+        // Assigning Stone Golem to a custom WithinFamily group puts Manual class change first and selects it by default.
+        {
+            auto p = *project.promotion();
+            const int customGolems = p.createFamily("Custom Golems", Promotion::FamilyRules::WithinFamily);
+            p.assign(79, customGolems);
+            project.setPromotion(p.json());
+            editor.selectClass(5);
+            editor.selectClass(79);
+            QVERIFY(tabs->isVisible());
+            QCOMPARE(tabs->tabData(0).toInt(), -1);
+            QCOMPARE(currentRoute(), -1);
+            QVERIFY(!intelligence->isHidden());
+            if (const auto shotDir = qEnvironmentVariable("LORDLY_PROMOTION_SCREENSHOT_DIR"); !shotDir.isEmpty()) {
+                QApplication::processEvents();
+                QVERIFY(editor.grab().save(shotDir + "/promotion_stone_golem_manual.png"));
+            }
+            QVERIFY(selectRouteTab(16));
+            QCOMPARE(currentRoute(), 16);
+            QVERIFY(intelligence->isHidden());
+            QCOMPARE(strength->value(), 10);
+        }
+        editor.selectClass(36); QCOMPARE(currentRoute(), 21);
+        QVERIFY(tabs->isVisible());
         QVERIFY(strength->isHidden()); QCOMPARE(intelligence->value(), 60);
         intelligence->setValue(17); QCOMPARE(project.promotion()->automatic.value(21, 2), 17);
-        editor.selectClass(45); QCOMPARE(route->currentData().toInt(), 22);
+        editor.selectClass(45); QCOMPARE(currentRoute(), 22);
         QVERIFY(strength->isHidden()); QVERIFY(intelligence->isHidden());
-        editor.selectClass(5); QCOMPARE(route->currentData().toInt(), -1);
+        editor.selectClass(5); QCOMPARE(currentRoute(), -1);
+        QVERIFY(!tabs->isVisible());
         QVERIFY(!strength->isHidden());
     }
     void exportedConsumers_data() {

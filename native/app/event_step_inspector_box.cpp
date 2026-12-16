@@ -125,14 +125,79 @@ QString describeRetailStep(const StoryAction &action, const StoryCondition &pred
         return "Queues a built-in World Map reveal sequence (location icons, active mission markers, and animated road dots) to play when returning to the World Map.";
     if (t.startsWith("Set Flag") || t.startsWith("Clear Flag"))
         return "Updates this story flag, then continues to the next step.";
+    if (t.startsWith("Set world return location"))
+        return "Sets which World Map location the game returns to next and whether that location's arrival script should re-run on return.";
     if (t.startsWith("Set map location"))
-        return "Updates this location's visibility/state on the World Map, then continues.";
+        return "Updates this location's visibility and mission availability on the World Map, then continues.";
+    if (t.startsWith("Open world road"))
+        return "Unlocks this connecting road on the World Map so the army can travel along it.";
+    if (t.startsWith("Close world road"))
+        return "Closes this connecting road on the World Map.";
     if (t.startsWith("Clear active scenario marker") || t.startsWith("Set active scenario marker"))
         return "Changes whether this World Map location displays its selectable mission marker.";
+    if (t.startsWith("Request world-map travel"))
+        return "Sets a forced World Map travel destination for the next time the World Map processes movement.";
+    if (t.startsWith("Remember the current world map location"))
+        return "Snapshots the player's current World Map location so later events or returns know where they came from.";
+    if (t.startsWith("Save world-map scroll"))
+        return "Stores the World Map camera scroll coordinates (X and Y) to use when returning to the World Map.";
+    if (t.startsWith("Clear world-location snapshot substitution"))
+        return "Clears any temporary World Map location-snapshot override so future snapshots record the true location.";
+    if (t.startsWith("Substitute world-location snapshots"))
+        return "Redirects World Map location snapshots from the original location to the replacement location until cleared.";
+    if (t.startsWith("Select scenario"))
+        return "Selects which playable mission scenario loads next.";
     if (t.startsWith("Store current event row"))
         return "Saves which event row runs next (such as returning to Row 0 Story Arrival Routing after a mission).";
     if (t.startsWith("Record history"))
         return "Records this chronicle entry in the campaign history log.";
+    if (t.startsWith("Advance the calendar") || t.startsWith("Rewind the calendar"))
+        return "Moves the in-game campaign calendar forward or backward by this number of days.";
+    if (t.startsWith("Give the army") || t.startsWith("Take from the army"))
+        return "Adds or subtracts Goth from the player's army treasury.";
+    if (t.startsWith("Raise Chaos Frame") || t.startsWith("Lower Chaos Frame") || t.startsWith("Set Chaos Frame"))
+        return "Adjusts the hidden Chaos Frame meter (0 to 100), which governs story routes and endings.";
+    if (t.startsWith("Recruit ") || t.startsWith("Queue recruitment") || t.startsWith("Queue opposing squad recruitment"))
+        return "Adds or queues these characters/squads for recruitment into the player's army.";
+    if (t.startsWith("Remove characters") || t.startsWith("Permanently remove character"))
+        return "Removes matching character records from the active roster.";
+    if (t.startsWith("Change story character classes"))
+        return "Replaces the matching story character's identity and current class in the roster.";
+    if (t.startsWith("Set reward-panel item") || t.startsWith("Select birthday reward-panel item"))
+        return "Sets the item icon and name displayed on the upcoming reward popup panel.";
+    if (t.startsWith("Select biography") || t.startsWith("Hide from the People board"))
+        return "Updates this character's biography entry or visibility on the People report screen.";
+    if (t.startsWith("Select People relationship board"))
+        return "Switches which relationship layout chart is displayed on the People report screen.";
+    if (t.startsWith("Initialize the first legion"))
+        return "Initializes the player's first Legion movement group with default game settings.";
+    if (t.startsWith("Enable the Legion-count menu") || t.startsWith("Disable the Legion-count menu"))
+        return "Toggles whether the Legion-count overview is enabled in the Army organization menu.";
+    if (t.startsWith("Add starting squad"))
+        return "Creates one of the player's opening campaign squads based on Warren's opening questions.";
+    if (t.startsWith("Set squad "))
+        return "Updates this squad's saved deployment presence and friendly/hostile allegiance flags.";
+    if (t.startsWith("Set scene actor "))
+        return "Assigns an identity or current class to a cutscene actor slot.";
+    if (t.startsWith("Set cutscene text substitution"))
+        return "Sets a text substitution slot used by upcoming cutscene dialogue lines.";
+    if (t.startsWith("Select scene dispatch") || t.startsWith("Set scene dispatch") || t.startsWith("Select contacted-town"))
+        return "Sets the scene/event target index passed into the next cutscene or event check.";
+    if (t.startsWith("Select scripted key-death") || t.startsWith("Disable the scripted key-death"))
+        return "Configures which character identity triggers a scripted key-death cutscene check.";
+    if (t.startsWith("Override the scripted opposing squad") || t.startsWith("Clear the scripted opposing-squad"))
+        return "Temporarily overrides or clears the opposing squad template shown in an upcoming cutscene.";
+    if (t.startsWith("Set owned copies") || t.startsWith("Set carried copies") || t.startsWith("Set equipped copies") || t.startsWith("Set item in "))
+        return "Modifies the player's consumable or equipment inventory table directly.";
+    if ((t.startsWith("Set ") || t.startsWith("Clear ")) &&
+        (t.contains("Area Investigation") || t.contains("Qad boss") || t.contains("Dardunnelles") ||
+         t.contains("Rhade") || t.contains("Ziggiveld") || t.contains("Gullsvinter") ||
+         t.contains("Paladin challenger") || t.contains("Europea") || t.contains("Amrius") ||
+         t.contains("Carth") || t.contains("Yumil squad") || t.contains("Danika") ||
+         t.contains("temporary gameplay flag", Qt::CaseInsensitive)))
+        return "Updates this mission's temporary stage state bit (separate from persistent story flags; resets when leaving the mission).";
+    if (t.startsWith("Build-stamp query"))
+        return "Checks the retail ROM build-stamp word (always zero on US retail ROMs).";
     if (t.startsWith("Start army character scan"))
         return "Starts scanning through the player's army character slots from this index (built-in game logic).";
     if (t.startsWith("Visited town is"))

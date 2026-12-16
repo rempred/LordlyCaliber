@@ -287,6 +287,14 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
     scenePreview_ = new ScenePreview(rom_);
     scenePreview_->setSelectionController(selection_);
     if (project_) {
+        scenePreview_->setScenariosProvider([project]() -> const Scenarios * {
+            try {
+                project->loadScenarios();
+                return project->scenarios() ? &*project->scenarios() : nullptr;
+            } catch (const Error &) {
+                return nullptr;
+            }
+        });
         scenePreview_->setPortraitProvider([project](int id, bool variant) {
             project->loadAvatarArtwork();
             return project->avatarArtwork()->dialogueWords(project->classData(), id, variant ? 1 : 0);

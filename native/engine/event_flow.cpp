@@ -289,7 +289,7 @@ QMap<int,Registers> registerInputs(const QByteArray &bytes,const QSet<int> &offs
 #include "event_roster_scan.inc"
 #include "event_scan_setup.inc"
 #include "event_quantity_setup.inc"
-StoryCondition comparisonCondition(const Expression &left,const Expression &right,int op){
+StoryCondition comparisonCondition(const Expression &left,const Expression &right,int op,const QString &scenarioScope={}){
     StoryCondition c;if(left.text.isEmpty()||right.text.isEmpty())return c;
     const auto label=[op](const Expression &e){
         if(e.kind=="literal"&&(op>>4)>=12)return QString::number(qint16(e.value));
@@ -352,7 +352,7 @@ StoryCondition comparisonCondition(const Expression &left,const Expression &righ
             c.fields=left.children[0].fields;
         }
     }
-    if(!describeQuantityCondition(c,left,right,op)&&!describeWorldCondition(c,left,right,op))
+    if(!describeQuantityCondition(c,left,right,op)&&!describeWorldCondition(c,left,right,op,scenarioScope))
         describeRosterScan(c,left,right,op);
     return c;
 }
@@ -487,7 +487,8 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
     QMap<int,EventStep> flagControls;try{flagControls=EventScript::flagSteps(SceneEvents::retailRow(rom,row));}catch(const Error &){}
     QMap<int,QString> towns;
     const auto keys=info["scenarioKeys"].toArray();
-    if(keys.size()==1)towns=names("scenario-site",QString("scenario:%1").arg(keys.first().toInt()));
+    const QString scenarioScope=keys.size()==1?QString("scenario:%1").arg(keys.first().toInt()):QString{};
+    if(!scenarioScope.isEmpty())towns=names("scenario-site",scenarioScope);
     auto field=[&](int at,QString key,QString label,QString kind=QString{}) {
         for(const auto &p:EventScript::parameters(bytes,row,at))if(p.key==key){
             StoryField f{label,key,at,p.value,p.minimum,p.maximum,p.choices,kind.isEmpty()?p.kind:kind};
@@ -591,6 +592,19 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 if(!f.choices.contains(answer))f.choices[answer]=QString("Answer ID %1").arg(answer);
                 action.title=QString("Dialogue answer %1 %2").arg(relation(u8(bytes,at+6)),f.choices[answer]);action.fields<<f;
                 action.target=at+8+qint8(u8(bytes,at+7))*2;action.otherwise=at+8;consume(4);
+            } else if(closed(at,7)&&word(at)==0x60ff&&u8(bytes,at+2)==0x69&&word(at+4)==0xd102&&
+                word(at+6)==0x9019&&word(at+8)==0x0101&&word(at+10)==0x6800&&word(at+12)==0x70ff){
+                const int delta=u8(bytes,at+3);action.kind="action";
+                action.title=QString("Lower Chaos Frame by %1 (down to 0)").arg(delta);
+                action.detail="Subtracts from Chaos Frame without dropping below 0.";
+                action.fields<<field(at+2,"value","Points to lower");consume(7);
+            } else if(closed(at,8)&&word(at)==0x60ff&&u8(bytes,at+2)==0x69&&word(at+4)==0x9011&&
+                u8(bytes,at+6)==0x69&&word(at+8)==0xc101&&word(at+10)==0x0101&&u8(bytes,at+12)==0x68&&
+                u8(bytes,at+13)==u8(bytes,at+7)&&word(at+14)==0x70ff){
+                const int delta=u8(bytes,at+3),cap=u8(bytes,at+7);action.kind="action";
+                action.title=QString("Raise Chaos Frame by %1 (up to %2)").arg(delta).arg(cap);
+                action.detail=QString("Adds to Chaos Frame without exceeding %1.").arg(cap);
+                action.fields<<field(at+2,"value","Points to raise");consume(8);
             } else if(op>=0x60&&op<=0x63&&arg>=0xe4&&owns(at,3)&&u8(bytes,at+2)>=0x68&&u8(bytes,at+2)<=0x6b&&
                 conditional(u8(bytes,at+4))&&(u8(bytes,at+4)&15)<12&&
                 ((u8(bytes,at+4)>>2)&3)==(op&3)&&(u8(bytes,at+4)&3)==(u8(bytes,at+2)&3)){
@@ -625,6 +639,21 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                         auto oath=field(after,"operand","Oath-based stat adjustments");oath.mask=64;oath.shift=6;oath.value=(mode>>6)&1;oath.maximum=1;oath.kind="named-state";oath.choices={{0,"OFF"},{1,"ON"}};action.fields<<oath;
                     }
                     consume(literalWords+1+(processed?1:0));
+                }else if(load&&literalWords==1&&owns(at,4)&&u8(bytes,at+2)>=0x68&&u8(bytes,at+2)<=0x6f&&
+                    u8(bytes,at+4)==(0x90+reg)&&u8(bytes,at+5)==(8|(u8(bytes,at+2)&7))&&
+                    u8(bytes,at+6)==(0x70+reg)&&u8(bytes,at+7)==0xf9&&
+                    (u8(bytes,at+3)==0x80||u8(bytes,at+3)==0x00)){
+                    const int loc=arg,flag=u8(bytes,at+3);action.kind="action";
+                    action.title="Set world return location · "+worldLocationName(loc|flag,true);
+                    auto locField=field(at,"value","Map location","world-location");
+                    locField.maximum=qMin(127,locField.maximum);
+                    for(auto it=locField.choices.begin();it!=locField.choices.end();)
+                        if(it.key()>127)it=locField.choices.erase(it);else ++it;
+                    if(!locField.choices.contains(loc))locField.choices[loc]=QString("Map location ID %1").arg(loc);
+                    auto reEntry=field(at+2,"value","World re-entry");
+                    reEntry.kind="named-state";
+                    reEntry.choices={{0,"No re-entry request"},{128,"Request world re-entry"}};
+                    action.fields<<locField<<reEntry;consume(4);
                 }else if(load&&owns(at,literalWords+1)&&u8(bytes,after)==0x70+reg&&u8(bytes,after+1)>=0xe4){
                     const int property=u8(bytes,after+1);action.kind="action";
                     const auto label=catalog()["properties"].toObject()[QString::number(property)].toObject()["name"].toString(QString("Property ID %1").arg(property));
@@ -698,7 +727,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 const auto r=inputs.value(branch);const bool single=(op&15)>=12;
                 Expression zero{"0","literal",0};
                 const auto &left=r[single?(op&3):((op>>2)&3)];const auto &right=single?zero:r[op&3];
-                auto condition=comparisonCondition(left,right,op);
+                auto condition=comparisonCondition(left,right,op,scenarioScope);
                 if(condition.operation.isEmpty())condition=unresolvedCondition(bytes,branch,r,row,scopedNames);
                 if(!condition.operation.isEmpty()&&(op>>4==10||op>>4==11)&&
                     (event.group==3||event.group==4)&&keys.size()==1){
@@ -759,7 +788,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                         action.title=value.kind=="literal"?QString("%1 %2").arg(value.value==1?"Set":"Clear",flagName):QString("Set %1 if %2 = 1; otherwise clear it").arg(flagName,value.text);
                         if(index.direct&&index.fields.size()==1)for(auto &f:action.fields)if(f.offset==index.fields.first().offset){f.label="Flag";f.choices.clear();for(int n=0;n<256&&n<=f.maximum;++n)f.choices[n]=EventScript::flagName(n,row);}
                     }
-                    describeSetter(action,value,index,alternate,bank);
+                    describeSetter(action,value,index,alternate,bank,scenarioScope);
                 }
             }
             if(action.advanced&&pure&&op==0x15&&inputs.contains(branch)){
@@ -803,6 +832,38 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 else if(op==0x20)action.title="Initialize the first legion";
                 else if(op==0x21){action.title=arg?"Enable the Legion-count menu":"Disable the Legion-count menu and clear movement groups";action.fields<<field(branch,"operand","Legion menu mode");}
                 else action.title="Remember the current world map location";
+            }
+            if(action.advanced&&pure&&op==0x19&&inputs.contains(branch)&&inputs[branch][0].kind=="literal"){
+                const auto &replacement=inputs[branch][0];const int to=replacement.value&255;
+                action.kind="action";action.advanced=false;
+                if(arg==0&&to==0){
+                    action.title="Clear world-location snapshot substitution";
+                    action.detail="Restores default world-location snapshots for subsequent events.";
+                }else{
+                    action.title=QString("Substitute world-location snapshots · %1 -> %2")
+                        .arg(reference("world-location",arg),reference("world-location",to));
+                    action.detail="Replaces one world location's snapshot with another for subsequent events.";
+                }
+                auto fromField=field(branch,"operand","Source location","world-location");
+                fromField.choices[0]="None (clear substitution)";
+                action.fields<<fromField;
+                if(replacement.direct&&replacement.fields.size()==1&&replacement.fields.first().key=="value"){
+                    auto toField=replacement.fields.first();
+                    toField.label="Replacement location";toField.kind="world-location";
+                    toField.choices=names("world-location");toField.choices[0]="None (clear substitution)";
+                    toField.mask=255;toField.value=to;toField.minimum=0;toField.maximum=qMin(255,toField.maximum);
+                    action.fields<<toField;
+                }
+            }
+            if(action.advanced&&pure&&op==0x1a&&inputs.contains(branch)&&inputs[branch][0].kind=="literal"){
+                const auto &scrollX=inputs[branch][0];const int x=scrollX.value;
+                action.kind="action";action.advanced=false;
+                action.title=QString("Save world-map scroll · X %1, Y %2").arg(x).arg(arg);
+                action.detail="Stores the saved world-map camera scroll coordinates for the next time the world map opens.";
+                if(scrollX.direct&&scrollX.fields.size()==1){
+                    auto xField=scrollX.fields.first();xField.label="Scroll X";action.fields<<xField;
+                }
+                action.fields<<field(branch,"operand","Scroll Y");
             }
             if(action.kind=="route"&&op==3){
                 const auto helper=EventHelperNames::match(bytes,offsets,localTarget(branch,arg,inputs.value(branch)[0]));

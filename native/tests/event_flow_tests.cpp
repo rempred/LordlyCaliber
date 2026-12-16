@@ -1,6 +1,7 @@
 #include "app/scenario_event_editor.h"
 #include "app/event_flow_editor.h"
 #include "app/event_rule_inspector.h"
+#include "app/event_step_inspector_box.h"
 #include "engine/event_simulator.h"
 #include "app/main_window.h"
 #include "app/pending_edits.h"
@@ -1509,6 +1510,101 @@ class EventFlowTests:public QObject {
             QVERIFY(sharedBar->isVisible());
             sharedBtn->click();QApplication::processEvents();
             QCOMPARE(editor.findChild<QComboBox *>("scenarioEventRow")->currentData().toInt(),4);
+        }catch(const std::exception &e){QFAIL(e.what());}
+    }
+    void semanticPolishAndPlainDescriptions(){
+        const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
+        try{
+            auto project=Project::fromRom(Rom::open(path));project.loadSceneEvents();
+            auto events=*project.sceneEvents();const auto &scenes=*project.scenePrograms();
+            auto findAction=[&](int row,int pc)->StoryAction{
+                const auto flow=EventFlow::read(project.rom(),events,scenes,row);
+                for(const auto &e:flow)for(const auto &a:e.actions)if(a.instructions.contains(pc))return a;
+                throw Error(QString("Missing expected action in row %1 @%2").arg(row).arg(pc));
+            };
+
+            // 1. 0xF9 return-location + re-entry lifting & editable fields (Row 111 & Row 5).
+            const auto ret111=findAction(111,18);
+            QVERIFY(!ret111.advanced);
+            QCOMPARE(ret111.instructions,(QVector<int>{12,14,16,18}));
+            QVERIFY(ret111.title.contains("Set world return location"));
+            QVERIFY(ret111.title.contains("Alba"));
+            QVERIFY(ret111.title.contains("re-entry requested"));
+            QCOMPARE(ret111.fields.size(),2);
+            QCOMPARE(ret111.fields[0].label,QString("Map location"));
+            QCOMPARE(ret111.fields[1].label,QString("World re-entry"));
+            const QString desc111=describeRetailStep(ret111,{},false,false,false,{});
+            QVERIFY(!desc111.isEmpty() && desc111!=ret111.title+"." && desc111.contains("World Map"));
+
+            const auto ret5=findAction(5,862);
+            QVERIFY(!ret5.advanced);
+            QVERIFY(ret5.title.contains("Set world return location") && ret5.title.contains("Alba"));
+
+            // Edit Map location + World re-entry on Row 111 and verify round-trip.
+            const auto orig111=events.program(111);
+            EventFlow::set(events,scenes,111,ret111.fields[0],6);
+            EventFlow::set(events,scenes,111,ret111.fields[1],0);
+            const auto edited111=findAction(111,18);
+            QVERIFY(edited111.title.contains("Tenne Plains") && edited111.title.contains("no re-entry request"));
+            events=*project.sceneEvents();
+
+            // 2. Scenario-scoped Bank 27 temporary gameplay flags across all 12 mission rows.
+            for(int row:{5,11,14,15,19,24,29,40,43,48,50,55}){
+                const auto flow=EventFlow::read(project.rom(),events,scenes,row);
+                for(const auto &e:flow)for(const auto &a:e.actions){
+                    QVERIFY2(!a.title.contains("temporary gameplay flag",Qt::CaseInsensitive),
+                             qPrintable(QString("Row %1 still has unnamed temporary flag: %2").arg(row).arg(a.title)));
+                }
+            }
+
+            // 3. 0x19 snapshot clear (Row 48) and substitution (Row 38).
+            const auto clearSnap=findAction(48,1660);
+            QVERIFY(!clearSnap.advanced);
+            QCOMPARE(clearSnap.title,QString("Clear world-location snapshot substitution"));
+            QCOMPARE(clearSnap.fields.size(),2);
+            const auto subSnap=findAction(38,532);
+            QVERIFY(!subSnap.advanced);
+            QVERIFY(subSnap.title.startsWith("Substitute world-location snapshots"));
+            QCOMPARE(subSnap.fields.size(),2);
+            QVERIFY(describeRetailStep(clearSnap,{},false,false,false,{})!=clearSnap.title+".");
+            QVERIFY(describeRetailStep(subSnap,{},false,false,false,{})!=subSnap.title+".");
+
+            // 4. 0x1A world-map scroll (Row 1).
+            const auto scroll1=findAction(1,2314);
+            QVERIFY(!scroll1.advanced);
+            QCOMPARE(scroll1.title,QString("Save world-map scroll · X 144, Y 108"));
+            QCOMPARE(scroll1.fields.size(),2);
+            QCOMPARE(scroll1.fields[0].label,QString("Scroll X"));
+            QCOMPARE(scroll1.fields[1].label,QString("Scroll Y"));
+            QVERIFY(describeRetailStep(scroll1,{},false,false,false,{})!=scroll1.title+".");
+
+            // 5. Clamped Chaos Frame folding: Lower (Row 9 @ 522) and Raise (Row 17 @ 94).
+            const auto cfLower=findAction(9,522);
+            QVERIFY(!cfLower.advanced);
+            QCOMPARE(cfLower.instructions.size(),7);
+            QCOMPARE(cfLower.title,QString("Lower Chaos Frame by 20 (down to 0)"));
+            QCOMPARE(cfLower.fields.size(),1);
+            QCOMPARE(cfLower.fields[0].label,QString("Points to lower"));
+            const auto cfRaise=findAction(17,94);
+            QVERIFY(!cfRaise.advanced);
+            QCOMPARE(cfRaise.instructions.size(),8);
+            QCOMPARE(cfRaise.title,QString("Raise Chaos Frame by 15 (up to 100)"));
+            QCOMPARE(cfRaise.fields.size(),1);
+            QCOMPARE(cfRaise.fields[0].label,QString("Points to raise"));
+            QVERIFY(describeRetailStep(cfLower,{},false,false,false,{}).contains("Chaos Frame"));
+            QVERIFY(describeRetailStep(cfRaise,{},false,false,false,{}).contains("Chaos Frame"));
+
+            if(const auto shot=qEnvironmentVariable("LORDLY_STEP3_SCREENSHOT");!shot.isEmpty()){
+                QUndoStack undo;ScenarioEventEditor editor(&project,&undo,[]{});
+                editor.resize(1360,860);editor.showAllRows();editor.show();
+                editor.selectEventRow(111,12);QApplication::processEvents();
+                auto *tree=editor.findChild<QTreeWidget *>("storyCompactTree");
+                if(tree){
+                    auto hits=tree->findItems("Set world return location",Qt::MatchContains|Qt::MatchRecursive);
+                    if(!hits.isEmpty()){tree->setCurrentItem(hits.first());QApplication::processEvents();}
+                }
+                QVERIFY(editor.grab().save(shot));
+            }
         }catch(const std::exception &e){QFAIL(e.what());}
     }
 };

@@ -47,6 +47,9 @@ class EventInstructionMeaning {
             for (const auto &v : info["handlers"].toArray()) {
                 const auto h=v.toObject();originalHandlers_[h["entry"].toInt()]=h["title"].toString();
             }
+        const auto keys = info["scenarioKeys"].toArray();
+        if (keys.size() == 1)
+            scenarioScope_ = QString("scenario:%1").arg(keys.first().toInt());
     }
 
     // offsets must be the caller's already-owned instruction block. The final
@@ -75,6 +78,7 @@ class EventInstructionMeaning {
     QMap<int, QString> originalHandlers_;
     QSet<int> instructionOffsets_;
     const QMap<QString, QMap<int, QString>> &names_;
+    QString scenarioScope_;
 
     static const QMap<QString, QMap<int, QString>> &sharedNames(const QJsonObject &catalog) {
         // The embedded semantic catalog is immutable for the application run.
@@ -446,6 +450,11 @@ class EventInstructionMeaning {
             if (write && definition["writeBehavior"].toString().contains("infinite loop"))
                 return {"Unsupported write to " + property(arg, group) + " (game stalls)", {}};
             if (!write && arg == 0xf7) return {"Keep the current working value", "This native property read leaves its destination unchanged."};
+            if (write && arg == 0xf9 && r[d].literal >= 0) {
+                const int tok = r[d].literal & 255;
+                const auto loc = reference("world-location", tok & 127, "Map location ID");
+                return {"Set world return location · " + loc + (tok & 128 ? " (re-entry requested)" : " (no re-entry request)"), {}};
+            }
             if (write && definition["storage"].toObject()["bytes"].toInt() == 1) value = low(r[d], d);
             return {write ? "Set " + property(arg, group) + " to " + value : "Read " + property(arg, group), {}};
         }
@@ -503,7 +512,15 @@ class EventInstructionMeaning {
         if (!alternate && bank == 26 && write && r[i].literal == 255)
             return {"Set reward-panel item to " + typed(r[d], d, "reward-display", "reward token"), {}};
         if (!alternate && bank == 27) {
-            const auto name = typed(r[i], i, "transient-game-state", "temporary gameplay flag");
+            QString name;
+            if (r[i].literal >= 0) {
+                if (!scenarioScope_.isEmpty())
+                    name = named("transient-game-state", quint16(r[i].literal), scenarioScope_);
+                if (name.isEmpty())
+                    name = reference("transient-game-state", quint16(r[i].literal), "temporary gameplay flag");
+            } else {
+                name = text(r[i], i);
+            }
             if (!write) return {"Read " + name, {}};
             return {r[d].literal >= 0 ? (r[d].literal ? "Set " : "Clear ") + name : "Set " + name + " when " + value + " is nonzero; otherwise clear it", {}};
         }
@@ -607,8 +624,12 @@ class EventInstructionMeaning {
                         .arg(op == 0x2e ? " Positive amounts are subtracted; negative amounts are added." : "")};
         }
         case 0x18: return {arg ? "Request world-map travel to · " + reference("world-location", arg, "location") : "Clear forced world-map destination", "The world map processes the request using available roads."};
-        case 0x19: return {"Substitute world-location snapshots of " + reference("world-location", arg, "location") + " with " + typed(r[0], 0, "world-location", "location", true),
-                          "Changes subsequent location snapshots; it does not load a mission."};
+        case 0x19:
+            if (arg == 0 && r[0].literal == 0)
+                return {"Clear world-location snapshot substitution",
+                        "Restores default world-location snapshots for subsequent events."};
+            return {"Substitute world-location snapshots · " + reference("world-location", arg, "location") + " -> " + typed(r[0], 0, "world-location", "location", true),
+                    "Changes subsequent location snapshots; it does not load a mission."};
         case 0x1a: return {QString("Save world-map scroll · X %1, Y %2").arg(r0).arg(arg), {}};
         case 0x1b: {
             // These contextual stream roles depend on all preceding location,

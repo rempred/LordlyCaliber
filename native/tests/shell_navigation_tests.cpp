@@ -216,6 +216,11 @@ class ShellNavigationTests : public QObject {
             workspace({"scene", scene}, "cutsceneScenes", "sceneCreate");
             for (auto name : {"navigateBack", "navigateForward", "whereUsed", "quickNavigateAction"})
                 check(toolbar->widgetForAction(window->findChild<QAction *>(name)));
+            for (auto btnName : {"navigateBackButton", "navigateForwardButton"}) {
+                auto *btn = toolbar->findChild<QWidget *>(btnName);
+                if (!btn || btn->width() < 26 || btn->height() < 22)
+                    failures << context + " undersized " + btnName;
+            }
             qInfo().noquote() << context << window->size();
         }
         QVERIFY2(failures.isEmpty(), qPrintable(failures.join('\n')));

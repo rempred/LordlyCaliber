@@ -310,6 +310,18 @@ block_32:
                     rules = g_attack_pose_rules;
                 } while (rules[rule_index].action != 0);
             }
+            if (sp1B7 == 0) {
+                sp1B7 = battle_art_get_action_pose_selector(
+                    (source->primary_class_id.word), (source->secondary_class_id.word),
+                    class_get_row_attack_id((source->primary_class_id.bytes.low),
+                                            (source->secondary_class_id.bytes.low),
+                                            battle_formation_row_to_rank((source->formation_row)) &
+                                                0xFF) &
+                        0xFF,
+                    0);
+                sp17C = battle_evaluate_playback_length(
+                    &((ChildView *)source->primary_children[0])->record, sp1B7, &prefix.buffer[0]);
+            }
         }
         if ((source->action_kind) == 5) {
             if (battle_actor_primary_class_is_135_136_or_161(source) == 0) {

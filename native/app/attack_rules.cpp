@@ -152,28 +152,35 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
     effectPanel_ = behavior;
     auto behaviorLayout = new QVBoxLayout(behavior);
     auto basic = new QFormLayout;
+    type_ = choices(AttackData::executionFamilies(), "attackType");
     auto elements = AttackData::elements();
     elements.remove(8);
     elements.remove(255);
     element_ = choices(elements, "attackElement");
     effect_ = choices(AttackData::effects(), "attackEffect");
+    basic->addRow("Attack type", type_);
     basic->addRow("Element", element_);
     basic->addRow("Main effect", effect_);
     behaviorLayout->addLayout(basic);
+    typeHelp_ = note({}, behaviorLayout);
+    typeHelp_->setObjectName("attackTypeHelp");
     elementHelp_ = note({}, behaviorLayout);
     amountPanel_ = new QWidget;
     auto amountLayout = new QFormLayout(amountPanel_);
     amountLayout->setContentsMargins(0, 0, 0, 0);
+    scaling_ = choices(AttackData::scalings(), "attackScaling");
     auto calculations = AttackData::calculations();
     calculations.remove(6); // Supplied amount belongs to native secondary rules.
     calculation_ = choices(calculations, "attackCalculation");
     power_ = number("attackPower", 0, 1000, 100);
     power_->setSuffix(" %");
+    amountLayout->addRow("Stat scaling", scaling_);
     amountLayout->addRow("Calculation", calculation_);
     amountLayout->addRow("Incoming power", power_);
-    amountLayout->addRow(note("100% keeps incoming power unchanged. 200% doubles power before "
-                              "defense and resistance. Half / 80% calculation rules reduce the "
-                              "calculated amount afterward. HP-based rules ignore power."));
+    amountLayout->addRow(note("Stat scaling sets which attacker stats and target defense (PDef vs. "
+                              "MDef) compute damage or healing, independently of attack type. "
+                              "100% keeps incoming power unchanged; 200% doubles power before "
+                              "defense and resistance. HP-based rules ignore power and scaling."));
     behaviorLayout->addWidget(amountPanel_);
     right->addWidget(behavior);
     auto targeting = new QGroupBox("Who it affects");
@@ -309,6 +316,10 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
             });
         });
     };
+    connect(type_, &QComboBox::activated, this, [this] {
+        const int family = type_->currentData().toInt();
+        edit("Change attack type", [family](Attack &a) { AttackData::setExecutionFamily(a, family); });
+    });
     field(element_, 1, "Change attack element");
     field(effect_, 3, "Change attack effect");
     field(calculation_, 4, "Change attack calculation");
@@ -364,6 +375,7 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
                 a.condition = 2;
         });
     });
+    choice(scaling_, &Attack::scaling, "Change stat scaling");
     choice(condition_, &Attack::condition, "Change effect condition");
     choice(after_, &Attack::afterEffect, "Change drain / recoil");
     choice(basis_, &Attack::afterBasis, "Change after-effect basis");
@@ -380,6 +392,33 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
 void AttackEditor::showRules(const Attack &a) {
     const bool templ = AttackData::isTemplate(a.behavior);
     effectPanel_->setEnabled(!templ);
+    const int d0 = u8(a.data, 0);
+    choose(type_, d0);
+    typeHelp_->setText(
+        templ ? "Resolved spells determine the attack type and delivery behavior."
+        : d0 == 0
+            ? "Melee physical: approaches the target, prioritizes front-row foes, gets +5% Front / "
+              "-5% Back row bonus, and can miss or land 2x critical hits."
+        : d0 == 1
+            ? "Ranged physical: fires a projectile at any row (ignoring front-row block), gets "
+              "+5% Back / -5% Front row bonus, and can miss or land 2x critical hits."
+        : d0 == 3
+            ? "Magic spell: ranged banner and spell effect, gets +5% Back / -5% Front row bonus. "
+              "Switching from Physical assigns a default visual effect that you can change under "
+              "Visual effect & sound."
+        : d0 == 4
+            ? "Special ability (ranged): plays its attack banner and effect without stepping "
+              "forward, gets +5% Back / -5% Front row bonus, and defaults to DEX + VIT vs. PDef."
+        : d0 == 5
+            ? "Special ability (front-step): steps forward before playing its effect, gets "
+              "+5% Front / -5% Back row bonus, and defaults to DEX + VIT vs. PDef."
+            : QString("Custom execution family ID %1 (preserved).").arg(d0));
+    const QString defaultScaling =
+        d0 == 3 ? "Default (Magic · INT vs. MDef)"
+        : (d0 == 4 || d0 == 5) ? "Default (Special · DEX + VIT vs. PDef)"
+                               : "Default (Physical · STR + weapon vs. PDef)";
+    scaling_->setItemText(scaling_->findData(0), defaultScaling);
+    choose(scaling_, a.scaling);
     if (u8(a.data, 1) != 8 && element_->findData(8) >= 0)
         element_->removeItem(element_->findData(8));
     if (u8(a.data, 1) == 8 && element_->findData(8) < 0)
@@ -389,7 +428,9 @@ void AttackEditor::showRules(const Attack &a) {
     choose(calculation_, u8(a.data, 4));
     power_->setValue(a.powerPercent);
     const int rule = u8(a.data, 4);
-    power_->setEnabled(rule != 3 && rule != 4 && rule != 6 && rule != 9);
+    const bool usesPower = rule != 3 && rule != 4 && rule != 6 && rule != 9;
+    power_->setEnabled(usesPower);
+    scaling_->setEnabled(usesPower);
     const int effect = u8(a.data, 3);
     amountPanel_->setVisible(effect == 1 || effect == 2);
     elementHelp_->setText(

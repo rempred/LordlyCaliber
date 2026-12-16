@@ -2285,6 +2285,14 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto power=editor.findChild<QSpinBox *>("attackPower");QVERIFY(power);power->setValue(175);emit power->editingFinished();
         QCOMPARE(project.attacks()->entry(4).powerPercent,175);undo.undo();QCOMPARE(project.attacks()->entry(4).powerPercent,100);undo.redo();QCOMPARE(project.attacks()->entry(4).powerPercent,175);QCoreApplication::processEvents();
         auto select=[&](const char *name,int value){auto box=editor.findChild<QComboBox *>(name);QVERIFY(box);const int index=box->findData(value);QVERIFY(index>=0);box->setCurrentIndex(index);emit box->activated(index);QCoreApplication::processEvents();};
+        select("attackType",1);QCOMPARE(int(u8(project.attacks()->entry(4).data,0)),1);
+        select("attackScaling",2);QCOMPARE(project.attacks()->entry(4).scaling,2);
+        if(const auto shot=qEnvironmentVariable("LORDLY_ATTACK_SCREENSHOT");!shot.isEmpty()){
+            QCoreApplication::processEvents();
+            QVERIFY(editor.grab().save(shot));
+        }
+        undo.undo();QCOMPARE(project.attacks()->entry(4).scaling,0);
+        undo.undo();QCOMPARE(int(u8(project.attacks()->entry(4).data,0)),0);
         select("attackPattern",12);select("attackSide",2);QCOMPARE(project.attacks()->entry(4).targetMask,16);
         select("attackPattern",9);select("attackPattern",12);
         QCOMPARE(project.attacks()->entry(4).targetSide,2);
@@ -15345,9 +15353,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 // This regression audits manual-menu aliases. Automatic
                 // requirement defaults are covered by automatic_promotion_tests.
                 if (present) {
-                    auto route = editor.findChild<QComboBox *>("promotionRequirementRoute");
-                    QVERIFY(route);
-                    route->setCurrentIndex(route->findData(-1));
+                    auto tabs = editor.findChild<QTabBar *>("promotionRequirementTabs");
+                    QVERIFY(tabs);
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabData(i).toInt() == -1) { tabs->setCurrentIndex(i); break; }
                 }
                 QCOMPARE(details->isHidden(), !present);
                 QCOMPARE(jump->isHidden(), !redirected);

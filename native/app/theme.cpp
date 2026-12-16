@@ -65,20 +65,43 @@ QToolBar {
 QToolBar QLabel { color: #ecd8a8; }
 QToolBar::separator { background: #a07b2a; width: 1px; margin: 4px; }
 QToolBar#projectActions {
-    background: transparent; border: none; spacing: 3px; padding: 0 4px;
+    background: transparent; border: none; spacing: 2px; padding: 0 4px;
 }
 QToolBar#projectActions QToolButton {
     background: transparent; color: #ecd8a8;
-    border: 1px solid transparent; padding: 4px 8px;
+    border: 1px solid transparent; padding: 2px 4px;
 }
-QToolBar#projectActions QToolButton:hover {
-    background: #5a3a1c; border-color: #9a7a3e; color: #f3cc78;
+QToolBar#projectActions QToolButton#navigateBackButton,
+QToolBar#projectActions QToolButton#navigateForwardButton {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5c3d1e, stop:1 #3e2813);
+    color: #f6dfa1;
+    border: 1px solid #9a7a3e;
+    border-radius: 4px;
+    font-size: 13pt;
+    font-weight: bold;
+    min-width: 26px;
+    min-height: 22px;
+    padding: 0px 5px 2px 5px;
+    margin: 1px 2px 1px 0px;
 }
-QToolBar#projectActions QToolButton:pressed {
-    background: #852c24; color: #fff5dc;
+QToolBar#projectActions QToolButton:hover,
+QToolBar#projectActions QToolButton#navigateBackButton:hover,
+QToolBar#projectActions QToolButton#navigateForwardButton:hover {
+    background: #6b451f; border-color: #f3cc78; color: #fff5dc;
+}
+QToolBar#projectActions QToolButton:pressed,
+QToolBar#projectActions QToolButton#navigateBackButton:pressed,
+QToolBar#projectActions QToolButton#navigateForwardButton:pressed {
+    background: #852c24; border-color: #f3cc78; color: #fff5dc;
 }
 QToolBar#projectActions QToolButton:focus { border-color: #e0b35a; }
 QToolBar#projectActions QToolButton:disabled { color: #b09a70; }
+QToolBar#projectActions QToolButton#navigateBackButton:disabled,
+QToolBar#projectActions QToolButton#navigateForwardButton:disabled {
+    background: #332211;
+    color: #7c6747;
+    border-color: #5b4528;
+}
 QStatusBar {
     background: #3d2914; color: #ecd8a8; border-top: 1px solid #a07b2a;
 }
@@ -118,8 +141,8 @@ QTabBar#workspaceNavigation::tab {
     background: #56391d;
     color: #f6dfa1;
     border-color: #846236;
-    padding: 6px 7px;
-    margin: 1px 1px 0 0;
+    padding: 7px 11px;
+    margin: 4px 4px 0 0;
 }
 QTabBar#workspaceNavigation::tab:selected {
     background: #852c24;

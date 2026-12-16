@@ -140,7 +140,7 @@ AttackData AttackData::load(const Rom &rom) {
         return result;
     const auto bytes = rom.bytes().mid(p->romOffset, p->size);
     if (!bytes.startsWith("LCATDATA") || bytes.size() < 64 ||
-        (u32(bytes, 8) < 2 || u32(bytes, 8) > 7) || u32(bytes, 12) != quint32(p->count))
+        (u32(bytes, 8) < 2 || u32(bytes, 8) > 8) || u32(bytes, 12) != quint32(p->count))
         throw Error("Unrecognized attack data");
     const auto size = u32(bytes, 16);
     if (size < namesOffset || size > quint32(bytes.size()))
@@ -156,6 +156,7 @@ AttackData AttackData::load(const Rom &rom) {
         a.targetSide = u8(bytes, at + 3);
         a.targetMask = u16(bytes, at + 4);
         a.strikeCount = u32(bytes, 8) >= 6 && u8(bytes, at + 22) ? u8(bytes, at + 22) : 6;
+        a.scaling = u32(bytes, 8) >= 8 ? u8(bytes, at + 23) : 0;
         a.powerPercent = u16(bytes, at + 6);
         a.status = u8(bytes, at + 8) == 255 ? -1 : u8(bytes, at + 8);
         a.condition = u8(bytes, at + 9);
@@ -200,18 +201,20 @@ AttackData AttackData::load(const Rom &rom) {
         }
         if (u32(bytes, 8) >= 7) {
             const auto table = u32(bytes, 20);
-            if (table < p->address + namesOffset || quint64(table-p->address)+1024 > size)
-                throw Error("Battle caption table lies outside its allocation");
-            const auto image = u32(bytes, table-p->address+id*4);
-            if (image) {
-                if (image < table+1024 || quint64(image-p->address)+728 > size ||
-                    bytes.mid(image-p->address,8) != QByteArray::fromHex("36340200005a000f"))
-                    throw Error("Invalid battle caption image");
-                a.caption = QByteArray(1350,0);
-                for(int y=0;y<15;++y) for(int x=0;x<90;++x) {
-                    const auto pixel=(u8(bytes,image-p->address+8+y*48+x/2)>>(x&1?0:4))&15;
-                    if(pixel>3) throw Error("Invalid battle caption color");
-                    a.caption[y*90+x]=char(pixel);
+            if (table || u32(bytes, 8) == 7) {
+                if (table < p->address + namesOffset || quint64(table-p->address)+1024 > size)
+                    throw Error("Battle caption table lies outside its allocation");
+                const auto image = u32(bytes, table-p->address+id*4);
+                if (image) {
+                    if (image < table+1024 || quint64(image-p->address)+728 > size ||
+                        bytes.mid(image-p->address,8) != QByteArray::fromHex("36340200005a000f"))
+                        throw Error("Invalid battle caption image");
+                    a.caption = QByteArray(1350,0);
+                    for(int y=0;y<15;++y) for(int x=0;x<90;++x) {
+                        const auto pixel=(u8(bytes,image-p->address+8+y*48+x/2)>>(x&1?0:4))&15;
+                        if(pixel>3) throw Error("Invalid battle caption color");
+                        a.caption[y*90+x]=char(pixel);
+                    }
                 }
             }
         }
@@ -284,6 +287,7 @@ QByteArray AttackData::build(quint32 address, quint32 romOffset) const {
             put8(bytes, at + 22, a.strikeCount);
             put32(bytes, 8, 6);
         }
+        put8(bytes, at + 23, a.scaling);
     }
     for (int id = int(entries_.size()); id < 256; ++id)
         put32(bytes, recordOffset + id * 16, u32(bytes, recordOffset));
@@ -334,6 +338,8 @@ QByteArray AttackData::build(quint32 address, quint32 romOffset) const {
         }
         put32(bytes,8,7);
     }
+    for (const auto &a : entries_)
+        if (a.scaling) { put32(bytes, 8, 8); break; }
     bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
     put32(bytes, 16, quint32(bytes.size()));
     if (address % 16 || address < 0x80243db0 || quint64(address) + bytes.size() > 0x80400000)
@@ -496,6 +502,8 @@ void AttackData::validate(const Attack &a) {
         throw Error(QString("Choose between 1 and %1 strikes").arg(maximumStrikes));
     if (a.powerPercent < 0 || a.powerPercent > 1000)
         throw Error("Attack powerPercent must be 0..1000");
+    if (a.scaling < 0 || a.scaling > 3)
+        throw Error("Choose a supported stat scaling formula");
     if (a.status != -1 && !statuses().contains(a.status))
         throw Error("Attack status is outside its supported values");
     if (a.condition < 0 || a.condition > 2)
@@ -608,6 +616,7 @@ QJsonObject AttackData::json() const {
                             {"strikeCount", a.strikeCount},
                             {"playback", a.playback},
                             {"powerPercent", a.powerPercent},
+                            {"scaling", a.scaling},
                             {"status", a.status},
                             {"condition", a.condition},
                             {"chance", a.chance},
@@ -653,6 +662,7 @@ void AttackData::apply(const QJsonObject &object) {
         a.strikeCount = integer(row, "strikeCount", 6);
         a.playback = integer(row, "playback", 0);
         a.powerPercent = integer(row, "powerPercent", 100);
+        a.scaling = integer(row, "scaling", 0);
         a.status = integer(row, "status", -1);
         a.condition = integer(row, "condition", 1);
         a.chance = integer(row, "chance", 100);
@@ -749,6 +759,41 @@ QMap<int, QString> AttackData::elements() {
             {14, "Flame + Bane"},
             {15, "From equipment"},
             {255, "From equipment (alternate ID)"}};
+}
+QMap<int, QString> AttackData::executionFamilies() {
+    return {{0, "Melee physical (front row first)"},
+            {1, "Ranged physical (projectile, any row)"},
+            {3, "Magic spell (ranged, banner & effect)"},
+            {4, "Special ability (ranged, rear-row bonus)"},
+            {5, "Special ability (front-step, front-row bonus)"}};
+}
+QMap<int, QString> AttackData::scalings() {
+    return {{0, "Default for attack type"},
+            {1, "Physical (STR + weapon vs. Physical Defense)"},
+            {2, "Magic (INT vs. Magic Defense)"},
+            {3, "Special (DEX + VIT vs. Physical Defense)"}};
+}
+void AttackData::setExecutionFamily(Attack &a, int family) {
+    if (!executionFamilies().contains(family))
+        throw Error("Choose a supported attack type (0, 1, 3, 4, or 5)");
+    const int previous = u8(a.data, 0);
+    put8(a.data, 0, quint8(family));
+    if (previous == family)
+        return;
+    const bool wasPhysical = previous < 2;
+    const bool nowPhysical = family < 2;
+    if (!u8(a.data, 2))
+        put8(a.data, 2, 1);
+    if (!wasPhysical && nowPhysical) {
+        const int d6 = u8(a.data, 6);
+        if (d6 == 0 || d6 == 255)
+            put8(a.data, 6, 12);
+    } else if (wasPhysical && !nowPhysical) {
+        if (u8(a.data, 6) == 12)
+            put8(a.data, 6, 255);
+        if (a.animation < 17 && !a.visual.modified())
+            a.visual.nativeEffect = EffectPlayer::retailEffect(63);
+    }
 }
 QMap<int, QString> AttackData::effects() {
     return {{0, "No main effect"},

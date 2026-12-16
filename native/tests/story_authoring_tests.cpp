@@ -1227,6 +1227,7 @@ class StoryAuthoringTests : public QObject {
         if (auto *rate = stage->findChild<QSpinBox *>("scenePlaybackRate"))
             rate->setValue(120);
 
+        const int confirmYBefore = confirmBtn->mapTo(&editor, QPoint(0, 0)).y();
         playBtn->click();
         QVERIFY(playBtn->isChecked());
         QTRY_VERIFY_WITH_TIMEOUT(stage->property("sceneWaitingForInput").toBool(), 10000);
@@ -1234,7 +1235,8 @@ class StoryAuthoringTests : public QObject {
         const int heldTick = stage->property("sceneTick").toInt();
         QVERIFY(heldTick > 30);
         auto *warning = stage->findChild<QLabel *>("scenePlaybackWarning");
-        QVERIFY(warning && warning->isVisible() && warning->text().contains("press A"));
+        QVERIFY(warning && warning->isHidden());
+        QCOMPARE(confirmBtn->mapTo(&editor, QPoint(0, 0)).y(), confirmYBefore);
         QVERIFY(!stage->findChild<QLabel *>("scenePlaybackStatus")->isVisible());
         // Wait 200ms while Play remains checked: tick MUST stay stationary without Confirm (A)!
         QTest::qWait(200);

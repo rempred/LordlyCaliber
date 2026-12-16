@@ -159,8 +159,23 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     const auto &startupProgram =
         session_.resources->entries()[session_.resources->selectors()[startupSelector]].program;
     if (session_.mode == 2) {
+        const Scenarios *scenarios = nullptr;
+        if (!inputs && events && session_.resources) {
+            if (scenariosProvider) {
+                scenarios = scenariosProvider();
+            } else {
+                if (!fallbackScenarios_) {
+                    try {
+                        fallbackScenarios_.emplace(Scenarios::load(session_.rom));
+                    } catch (const Error &) {
+                    }
+                }
+                if (fallbackScenarios_)
+                    scenarios = &*fallbackScenarios_;
+            }
+        }
         const auto hint = (!inputs && events && session_.resources)
-                              ? SceneParty::eventHint(*events, *session_.resources, plan)
+                              ? SceneParty::eventHint(*events, *session_.resources, plan, scenarios)
                               : SceneParty::EventHint{};
         session_.party = SceneParty::infer(startupProgram, classCount, hint);
     }
@@ -230,7 +245,8 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     if (session_.party && !inputs)
         session_.party->supply(playback.actors(),
                                *(session_.bodyAnimations ? session_.bodyAnimations
-                                                         : BodyAnimationData::load(session_.rom)));
+                                                         : BodyAnimationData::load(session_.rom)),
+                               false, items ? &*items : nullptr);
     std::array<QByteArray, 4> names;
     for (int i = 0; i < 4; ++i) {
         names[i] = options.names[i].toLatin1();

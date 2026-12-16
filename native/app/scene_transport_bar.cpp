@@ -246,12 +246,7 @@ QString SceneStatusPresenter::warning(const ScenePreviewSession &session,
     if (state && state->stopped && !state->finished)
         return state->reason.isEmpty() ? QString("Playback stopped at update %1.").arg(session.tick)
                                        : state->reason;
-    if (waiting) {
-        if (session.atDialoguePrompt() &&
-            state->dialogue->focusedState(state->playback.dialogue()->resources) != 7)
-            return "Waiting for dialogue input. Please press A to continue.";
-        return "Waiting for a choice. Use Up or Down, then press A to confirm.";
-    }
+    (void)waiting;
     return {};
 }
 

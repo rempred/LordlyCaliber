@@ -86,7 +86,7 @@ void squadFlags(StoryAction &action,const Expression &value) {
 } // namespace setter_fields
 
 void describeSetter(StoryAction &action,const Expression &value,const Expression &index,
-                    bool alternate,int bank) {
+                    bool alternate,int bank,const QString &scenarioScope={}) {
     using namespace setter_fields;
     const bool same=shared(value,index);
     const auto sharedLabel=[&](const QString &label){
@@ -159,10 +159,17 @@ void describeSetter(StoryAction &action,const Expression &value,const Expression
         return;
     }
     if(!alternate && bank==27){
-        const auto target=indexed(index,"transient-game-state","temporary gameplay flag");
+        QMap<int,QString> transientChoices=names("transient-game-state");
+        if(!scenarioScope.isEmpty()){
+            const auto scoped=names("transient-game-state",scenarioScope);
+            for(auto it=scoped.cbegin();it!=scoped.cend();++it)transientChoices[it.key()]=it.value();
+        }
+        const auto target=index.kind=="literal"
+            ? transientChoices.value(index.value,QString("temporary gameplay flag %1").arg(index.value))
+            : QString("temporary gameplay flag %1").arg(number(index));
         action.title=value.kind=="literal"?(value.value?"Set ":"Clear ")+target:
             "Set "+target+" when "+value.text+" is nonzero; otherwise clear it";
-        selectIndex("Temporary gameplay flag");
+        selectIndex("Temporary gameplay flag",transientChoices.isEmpty()?QString{}:QString("named-state"),transientChoices);
         selectValue("Flag state","named-state",booleanChoices(false));
         sharedLabel("Temporary flag number / state");
         return;
@@ -295,10 +302,13 @@ void describePropertyWrite(StoryAction &action,StoryField &field,int property,in
     case 0xee: field.label="Last birthday celebration year";action.title="Set last birthday celebration year · "+QString::number(value);break;
     case 0xef: field.label="Last birthday celebration month";action.title="Set last birthday celebration month · "+QString::number(value);break;
     case 0xf0: field.label="Last birthday celebration day";action.title="Set last birthday celebration day · "+QString::number(value);break;
-    case 0xf9:
-        field.label="Map location / re-entry value";
-        action.title="Set map location / re-entry state · "+QString::number(value);
+    case 0xf9: {
+        QMap<int,QString> encoded;
+        for(int v=0;v<256;++v)encoded[v]=worldLocationName(v,true);
+        choices("World return location / re-entry","named-state",encoded);
+        action.title="Set world return location · "+worldLocationName(value,true);
         break;
+    }
     case 0xfa: {
         const bool bypass=qint16(value)>0;
         QMap<int,QString> modes{{0,"Apply cached-location exclusions"},{1,"Bypass cached-location exclusions"},
