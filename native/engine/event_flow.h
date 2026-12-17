@@ -80,6 +80,7 @@ struct EventNameContext {
     QMap<int, QString> consumables;
     QMap<int, QString> equipment;
     QMap<int, QString> characters;
+    QByteArray enemyData;
 };
 class EventFlow {
   public:

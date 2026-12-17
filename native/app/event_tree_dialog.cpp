@@ -238,6 +238,7 @@ QJsonObject actionDefault(QString type){
     if(type=="squadState")return {{"type",type},{"squad",1},{"present",true},{"hostile",true}};
     if(type=="startingArmy")return {{"type",type},{"army",0}};
     if(type=="prepareBattlefield")return {{"type",type},{"battlefield",1}};
+    if(type=="recruit")return {{"type",type},{"solo",true},{"classId",119},{"levelOffset",0},{"gear1",0},{"gear2",0},{"mode",1}};
     if(type=="completeMission"||type=="battleResults"||type=="returnToMap")return {{"type",type},{"location",6}};
     return {{"type",type},{"flag",200},{"value",type=="chaos"?50:1},{"scene",0},{"template",527},{"mode",1},{"amount",1},{"program",4},{"clearFrom",200},{"clearTo",255}};
 }
@@ -471,7 +472,18 @@ class TreeDialog:public QDialog {
             auto draft=result();
             draft.remove("relativeTo");
             const auto base=flagState.authoredBase(row);
-            const auto compiled=EventAuthoring::compile(base,row,QJsonArray{draft},{});
+            QByteArray draftEnemies;
+            if (EventAuthoring::hasSoloRecruitNodes(QJsonObject{{QString::number(row), QJsonObject{{"trees", QJsonArray{draft}}}}})) {
+                project->loadScenarios();
+                if (project->scenarios() && project->hasClassData())
+                    draftEnemies = project->scenarios()->plan(project->classData()).enemies;
+                if (draftEnemies.isEmpty())
+                    draftEnemies = ScenarioResources::load(project->rom()).enemyData();
+                EventAuthoring::appendSoloRecruitTemplates(
+                    QJsonObject{{QString::number(row), QJsonObject{{"trees", QJsonArray{draft}}}}},
+                    draftEnemies);
+            }
+            const auto compiled=EventAuthoring::compile(base,row,QJsonArray{draft},{},draftEnemies.isEmpty()?nullptr:&draftEnemies);
             const auto entries=EventAuthoring::entries(base,row,QJsonArray{draft},{});
             const int entry=entries.value(draft["id"].toString(),-1);
             if(entry<0)throw Error("The draft has no executable entry.");
@@ -738,7 +750,7 @@ class TreeDialog:public QDialog {
         if(item->data(0,Qt::UserRole+1)=="branch"){form->addRow(new QLabel("Add actions or another IF / ELSE here."));return;}
         const auto n=item->data(0,Qt::UserRole).toJsonObject();const auto type=n["type"].toString();const bool condition=item->data(0,Qt::UserRole+1)=="condition";
         auto set=[this,item](const QString &key,int value){auto n=item->data(0,Qt::UserRole).toJsonObject();n[key]=value;item->setData(0,Qt::UserRole,n);title(item);};
-        auto number=[&](QString key,QString label,int lo,int hi,int initial=0){auto spin=new QSpinBox;spin->setKeyboardTracking(false);spin->setRange(lo,hi);spin->setValue(n[key].toInt(initial));form->addRow(label,spin);connect(spin,&QSpinBox::valueChanged,this,[set,key](int value){set(key,value);});};
+        auto number=[&](QString key,QString label,int lo,int hi,int initial=0){auto spin=new QSpinBox;spin->setKeyboardTracking(false);spin->setRange(lo,hi);spin->setValue(n[key].toInt(initial));form->addRow(label,spin);connect(spin,&QSpinBox::valueChanged,this,[set,key](int value){set(key,value);});return spin;};
         auto choice=[&](QString key,QString label,QMap<int,QString> options,int initial=0,bool ids=true){auto combo=new QComboBox;combo->setEditable(true);combo->setInsertPolicy(QComboBox::NoInsert);combo->setMinimumContentsLength(22);combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
             combo->completer()->setFilterMode(Qt::MatchContains);combo->completer()->setCaseSensitivity(Qt::CaseInsensitive);
             const int value=n[key].toInt(initial);if(!options.contains(value))options[value]=QString("ID %1").arg(value);for(auto [id,text]:options.asKeyValueRange())combo->addItem(text+(ids&&key!="flag"?QString(" [%1]").arg(id):QString{}),id);
@@ -1026,36 +1038,185 @@ class TreeDialog:public QDialog {
                 if(recruitmentTemplates.isEmpty())
                     recruitmentTemplates=ScenarioResources::load(project->rom()).enemyData();
             }
-            const int selected=n["template"].toInt(527);
-            const int selectedClass=selected>=0&&selected*35+35<=recruitmentTemplates.size()?u8(recruitmentTemplates,selected*35):-1;
-            QMap<int,QString> classes,variants;
-            QMap<int,int> firstTemplate;
-            for(int id=0;id*35+35<=recruitmentTemplates.size();++id) {
-                const int classId=u8(recruitmentTemplates,id*35);
-                if((classId<=0&&classId!=selectedClass)||classId>=project->records(Table::Classes).size()) continue;
-                classes[classId]=project->record(Table::Classes,classId).name;
-                if(!firstTemplate.contains(classId)) firstTemplate[classId]=id;
-                if(classId!=selectedClass) continue;
-                const auto record=recruitmentTemplates.mid(id*35,35);
-                const int level=qint8(u8(record,1));
-                auto gear=[&](int offset){const int itemId=u16(record,offset);return itemId==0?QString("Class default"):itemId<project->records(Table::Items).size()?project->record(Table::Items,itemId).name:QString("Item ID %1").arg(itemId);};
-                variants[id]=QString("Level offset %1%2 · %3 / %4").arg(level>=0?"+":"").arg(level).arg(gear(2),gear(4));
-            }
-            auto character=new QComboBox;
-            character->setObjectName("eventRecruitCharacter");
-            character->setEditable(true);character->setInsertPolicy(QComboBox::NoInsert);
-            character->completer()->setFilterMode(Qt::MatchContains);character->completer()->setCaseSensitivity(Qt::CaseInsensitive);
-            for(auto [id,label]:classes.asKeyValueRange()) character->addItem(label,id);
-            character->setCurrentIndex(character->findData(selectedClass));
-            form->addRow("Character / class",character);
-            connect(character,&QComboBox::activated,this,[this,item,character,firstTemplate,set](int at){
-                const int classId=character->itemData(at).toInt();if(!firstTemplate.contains(classId))return;
-                set("template",firstTemplate.value(classId));
-                QTimer::singleShot(0,this,[this,item]{if(tree->currentItem()==item)showFields();});
+            auto describeFollowers = [&](const QByteArray &record) -> QPair<int, QString> {
+                int total = 0;
+                QStringList parts;
+                for (int g = 0; g < 2; ++g) {
+                    const int base = 7 + g * 9;
+                    int count = 0;
+                    for (int m = 0; m < 3; ++m)
+                        if (u8(record, base + 6 + m) != 0) ++count;
+                    if (!count) continue;
+                    total += count;
+                    const int fcid = u8(record, base);
+                    const QString fname = (fcid > 0 && fcid < project->records(Table::Classes).size())
+                                              ? project->record(Table::Classes, fcid).name
+                                              : QString("Class %1").arg(fcid);
+                    parts << QString("+%1 %2").arg(count).arg(fname);
+                }
+                return {total, parts.join(", ")};
+            };
+            const bool isSolo = n["solo"].toBool();
+            auto kindCombo = new QComboBox;
+            kindCombo->setObjectName("eventRecruitKind");
+            kindCombo->addItem("Single character (solo)", true);
+            kindCombo->addItem("Existing squad template", false);
+            kindCombo->setCurrentIndex(isSolo ? 0 : 1);
+            form->addRow("Recruit", kindCombo);
+            connect(kindCombo, &QComboBox::activated, this, [this, item, kindCombo](int at) {
+                const bool wantSolo = kindCombo->itemData(at).toBool();
+                auto action = item->data(0, Qt::UserRole).toJsonObject();
+                if (action["solo"].toBool() == wantSolo) return;
+                if (wantSolo) {
+                    const int tpl = action["template"].toInt(527);
+                    int cid = action["classId"].toInt(119);
+                    int lv = action["levelOffset"].toInt(0);
+                    int g1 = action["gear1"].toInt(0);
+                    int g2 = action["gear2"].toInt(0);
+                    if (tpl >= 0 && tpl * 35 + 35 <= recruitmentTemplates.size()) {
+                        const auto rec = recruitmentTemplates.mid(tpl * 35, 35);
+                        if (u8(rec, 0) > 0) cid = u8(rec, 0);
+                        lv = qint8(u8(rec, 1));
+                        g1 = u16(rec, 2);
+                        g2 = u16(rec, 4);
+                    }
+                    action["solo"] = true;
+                    action["classId"] = cid;
+                    action["levelOffset"] = lv;
+                    action["gear1"] = g1;
+                    action["gear2"] = g2;
+                    action.remove("template");
+                } else {
+                    const int cid = action["classId"].toInt(119);
+                    int matchTpl = 527;
+                    for (int id = 0; id * 35 + 35 <= recruitmentTemplates.size(); ++id) {
+                        if (u8(recruitmentTemplates, id * 35) == cid) {
+                            matchTpl = id;
+                            break;
+                        }
+                    }
+                    action.remove("solo");
+                    action.remove("classId");
+                    action.remove("levelOffset");
+                    action.remove("gear1");
+                    action.remove("gear2");
+                    action["template"] = matchTpl;
+                }
+                item->setData(0, Qt::UserRole, action);
+                title(item);
+                QTimer::singleShot(0, this, [this, item] { if (tree->currentItem() == item) showFields(); });
             });
-            auto preset=choice("template","Preset",variants,527);
-            preset->setObjectName("eventRecruitPreset");
-            choice("mode","Create",{{0,"Squad and its characters"},{1,"Characters in reserve"}},1,false);
+            if (isSolo) {
+                const int selectedClass = n["classId"].toInt(119);
+                auto character = new QComboBox;
+                character->setObjectName("eventRecruitCharacter");
+                character->setEditable(true);
+                character->setInsertPolicy(QComboBox::NoInsert);
+                character->completer()->setFilterMode(Qt::MatchContains);
+                character->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+                for (const auto &r : project->records(Table::Classes))
+                    if (r.id > 0) character->addItem(r.name, r.id);
+                if (character->findData(selectedClass) < 0)
+                    character->addItem(QString("Class ID %1").arg(selectedClass), selectedClass);
+                character->setCurrentIndex(character->findData(selectedClass));
+                form->addRow("Character / class", character);
+                connect(character, &QComboBox::activated, this, [set, character](int at) {
+                    set("classId", character->itemData(at).toInt());
+                });
+                auto levelBox = number("levelOffset", "Level offset", -128, 127, 0);
+                levelBox->setObjectName("eventRecruitLevelOffset");
+                levelBox->setToolTip("Added to the scenario's base level (0 uses the scenario base level).");
+                QMap<int, QString> gearChoices;
+                gearChoices[0] = "Class default";
+                for (const auto &r : project->records(Table::Items))
+                    if (r.id > 0) gearChoices[r.id] = r.name;
+                auto g1 = choice("gear1", "Starting gear 1", gearChoices, 0);
+                g1->setObjectName("eventRecruitGear1");
+                auto g2 = choice("gear2", "Starting gear 2", gearChoices, 0);
+                g2->setObjectName("eventRecruitGear2");
+                choice("mode", "Placement", {{1, "In reserve"}, {0, "New 1-character squad"}}, 1, false);
+                auto note = new QLabel(
+                    "Recruits only this single character. A dedicated 1-character template is allocated automatically on export.");
+                note->setWordWrap(true);
+                form->addRow(note);
+            } else {
+                const int selected = n["template"].toInt(527);
+                const int selectedClass =
+                    selected >= 0 && selected * 35 + 35 <= recruitmentTemplates.size()
+                        ? u8(recruitmentTemplates, selected * 35)
+                        : -1;
+                QMap<int, QString> classes, variants;
+                QMap<int, int> firstTemplate;
+                int selectedFollowers = 0;
+                QString selectedFollowerText;
+                for (int id = 0; id * 35 + 35 <= recruitmentTemplates.size(); ++id) {
+                    const int classId = u8(recruitmentTemplates, id * 35);
+                    if ((classId <= 0 && classId != selectedClass) ||
+                        classId >= project->records(Table::Classes).size())
+                        continue;
+                    classes[classId] = project->record(Table::Classes, classId).name;
+                    if (!firstTemplate.contains(classId)) firstTemplate[classId] = id;
+                    if (classId != selectedClass) continue;
+                    const auto record = recruitmentTemplates.mid(id * 35, 35);
+                    const int level = qint8(u8(record, 1));
+                    auto gear = [&](int offset) {
+                        const int itemId = u16(record, offset);
+                        return itemId == 0
+                                   ? QString("Class default")
+                                   : itemId < project->records(Table::Items).size()
+                                         ? project->record(Table::Items, itemId).name
+                                         : QString("Item ID %1").arg(itemId);
+                    };
+                    const auto [fCount, fText] = describeFollowers(record);
+                    if (id == selected) {
+                        selectedFollowers = fCount;
+                        selectedFollowerText = fText;
+                    }
+                    variants[id] = QString("Template %1 · Lv %2%3 · %4 / %5 · %6")
+                                       .arg(id)
+                                       .arg(level >= 0 ? "+" : "")
+                                       .arg(level)
+                                       .arg(gear(2), gear(4), fCount > 0 ? fText : QString("Solo"));
+                }
+                auto character = new QComboBox;
+                character->setObjectName("eventRecruitCharacter");
+                character->setEditable(true);
+                character->setInsertPolicy(QComboBox::NoInsert);
+                character->completer()->setFilterMode(Qt::MatchContains);
+                character->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+                for (auto [id, label] : classes.asKeyValueRange()) character->addItem(label, id);
+                character->setCurrentIndex(character->findData(selectedClass));
+                form->addRow("Character / class", character);
+                connect(character, &QComboBox::activated, this,
+                        [this, item, character, firstTemplate, set](int at) {
+                            const int classId = character->itemData(at).toInt();
+                            if (!firstTemplate.contains(classId)) return;
+                            set("template", firstTemplate.value(classId));
+                            QTimer::singleShot(0, this, [this, item] {
+                                if (tree->currentItem() == item) showFields();
+                            });
+                        });
+                auto preset = choice("template", "Preset", variants, 527);
+                preset->setObjectName("eventRecruitPreset");
+                connect(preset, &QComboBox::activated, this, [this, item](int) {
+                    QTimer::singleShot(0, this, [this, item] {
+                        if (tree->currentItem() == item) showFields();
+                    });
+                });
+                choice("mode", "Placement",
+                       {{0, "Form new squad (all template members)"},
+                        {1, "Add all template members to reserve"}},
+                       1, false);
+                if (selectedFollowers > 0) {
+                    auto warn = new QLabel(
+                        QString("This template includes %1 follower%2 (%3). Both placement options recruit every member in the template. Switch Recruit to Single character (solo) above to recruit only the leader.")
+                            .arg(selectedFollowers)
+                            .arg(selectedFollowers == 1 ? "" : "s")
+                            .arg(selectedFollowerText));
+                    warn->setWordWrap(true);
+                    form->addRow(warn);
+                }
+            }
         }
         else if(type=="goth")number("amount","Goth (negative = take)",-32767,32767,1);
         else if(type=="days")number("amount","Days (negative = earlier)",-32767,32767,1);
@@ -1083,17 +1244,37 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
         return QString("Set %1: %2, %3").arg(sqName,p?"present":"absent",h?"hostile":"friendly");
     }
     if(type=="recruit"){
+        if (n["solo"].toBool()) {
+            const int cid = n["classId"].toInt();
+            QString cname;
+            if (project && cid > 0 && cid < project->records(Table::Classes).size())
+                cname = project->record(Table::Classes, cid).name;
+            if (cname.isEmpty())
+                cname = named("identity-class", row).value(cid, QString("Class %1").arg(cid));
+            const QString placement = n["mode"].toInt(1) == 0 ? " (new squad)" : "";
+            return QString("Recruit solo · %1%2").arg(cname, placement);
+        }
         const int tpl=n["template"].toInt();
         QString label=named("recruitment-template",row).value(tpl);
-        if(label.isEmpty()&&project&&project->scenarios()&&project->hasClassData()){
-            const auto ed=project->scenarios()->plan(project->classData()).enemies;
-            if(tpl>=0&&tpl*35+35<=ed.size()){
-                const int cid=u8(ed,tpl*35);
-                if(cid>0&&cid<project->records(Table::Classes).size())
-                    label=QString("%1 (Custom Template %2)").arg(project->record(Table::Classes,cid).name).arg(tpl);
-            }
+        QByteArray ed;
+        if (project) {
+            if (project->scenarios() && project->hasClassData())
+                ed = project->scenarios()->plan(project->classData()).enemies;
+            else
+                ed = ScenarioResources::load(project->rom()).enemyData();
         }
-        return "Add characters · "+(label.isEmpty()?QString("Template ID %1").arg(tpl):label);
+        int followers = 0;
+        if(tpl>=0&&tpl*35+35<=ed.size()){
+            const int cid=u8(ed,tpl*35);
+            if(label.isEmpty()&&project&&cid>0&&cid<project->records(Table::Classes).size())
+                label=QString("%1 (Custom Template %2)").arg(project->record(Table::Classes,cid).name).arg(tpl);
+            for (int off : {13, 14, 15, 22, 23, 24})
+                if (u8(ed, tpl * 35 + off) != 0) ++followers;
+        }
+        QString base = label.isEmpty()?QString("Template ID %1").arg(tpl):label;
+        if (followers > 0)
+            base += QString(" (+%1 follower%2)").arg(followers).arg(followers == 1 ? "" : "s");
+        return "Add characters · " + base;
     }
     if(type=="choice")return QString("Dialogue choice · Cutscene %1 (%2 branches)").arg(n["scene"].toInt()).arg(n["branches"].toArray().size());
     if(type=="giveItem")return QString("Give %1 #%2 x%3").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(n["count"].toInt(1));

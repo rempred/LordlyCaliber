@@ -10,6 +10,7 @@
 #include "engine/class_text.h"
 #include "engine/deleted_content.h"
 #include "engine/dialogue_resources.h"
+#include "engine/event_authoring.h"
 #include "engine/item_data.h"
 #include "engine/leader_affinity.h"
 #include "engine/location_text.h"
@@ -1072,13 +1073,23 @@ void RebuildPipeline::addClassRuntime() {
 void RebuildPipeline::addScenariosAndStory() {
     exportPlan.add("scenarios", {"custom-encounters", "body-height"}, [this](QByteArray &image) {
         reporter.stage(2, "Building scenarios and story");
-        if (!p.scenarioBattlefields().isEmpty() || (p.scenarios() && p.scenarios()->modified()) || (p.training() && p.training()->modified())) {
+        const bool hasSoloRecruits =
+            p.sceneEvents() && EventAuthoring::hasSoloRecruitNodes(p.sceneEvents()->flagEdits());
+        if (!p.scenarioBattlefields().isEmpty() || (p.scenarios() && p.scenarios()->modified()) ||
+            (p.training() && p.training()->modified()) || hasSoloRecruits) {
             p.loadScenarios();
             auto plan = p.scenarios()->plan(p.classData());
             QByteArray trainingTable;
             if(p.training() && p.training()->modified()) {
                 p.training()->validate(p.classData(),int(p.records(Table::Items).size()));
                 trainingTable=p.training()->plan(plan.enemies);
+            }
+            if (hasSoloRecruits) {
+                EventAuthoring::validateSoloRecruitReferences(
+                    p.sceneEvents()->flagEdits(),
+                    int(p.records(Table::Classes).size()),
+                    int(p.records(Table::Items).size()));
+                EventAuthoring::appendSoloRecruitTemplates(p.sceneEvents()->flagEdits(), plan.enemies);
             }
             const auto resources = ScenarioResources::load(Rom::fromBytes(image));
             // The user-authored library and each scenario compile during this export.
@@ -1176,7 +1187,11 @@ void RebuildPipeline::addScenariosAndStory() {
                 scene.program = compiler.compileData(scene.program, directory, "scene_" + scene.id);
             const auto events = p.sceneEvents() ? *p.sceneEvents() : SceneEvents::load(p.rom());
             events.validate(*p.scenePrograms());
-            auto eventPlan = events.plan();
+            QByteArray enemyData;
+            const bool hasSoloRecruits = EventAuthoring::hasSoloRecruitNodes(events.flagEdits());
+            if (hasSoloRecruits)
+                enemyData = ScenarioResources::load(Rom::fromBytes(image)).enemyData();
+            auto eventPlan = events.plan(hasSoloRecruits ? &enemyData : nullptr);
             for (auto it = eventPlan.rows.begin(); it != eventPlan.rows.end(); ++it)
                 it.value() =
                     compiler.compileData(it.value(), directory, QString("event_%1").arg(it.key()));

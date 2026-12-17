@@ -3,6 +3,7 @@
 #include "engine/scene_events.h"
 #include "engine/scenario_resources.h"
 #include <QSet>
+#include <algorithm>
 #include <functional>
 namespace lordly {
 namespace {
@@ -67,6 +68,7 @@ struct Compiler {
     int wanted=-1;QVector<int> selected;
     QMap<QVector<int>, int> *sceneRequests = nullptr;
     QMap<QVector<int>, int> *stepOffsets = nullptr;
+    const QByteArray *enemies = nullptr;
     void locate(int start,const QVector<int> &path) {
         if (stepOffsets) stepOffsets->insert(path, start);
         if (wanted >= start && wanted < bytes.size() && path.size() > selected.size()) selected = path;
@@ -266,7 +268,25 @@ struct Compiler {
                 if (sceneRequests) sceneRequests->insert(path, int(bytes.size()));
                 word(bytes,0x10);
             }
-            else if(type=="recruit") {load(bytes,0,number(n,"template",0,16383));word(bytes,0x16,number(n,"mode",0,1,1));word(bytes,0x13,22);}
+            else if(type=="recruit") {
+                const int mode = number(n, "mode", 0, 1, 1);
+                if (n.contains("solo") && !n["solo"].isBool())
+                    throw Error("Invalid solo recruit setting");
+                int tpl = 0;
+                if (n["solo"].toBool()) {
+                    EventAuthoring::soloRecruitRecord(n);
+                    if (enemies) {
+                        tpl = EventAuthoring::findSoloRecruitTemplate(*enemies, n);
+                        if (tpl < 0)
+                            throw Error("Solo recruitment template was not allocated in enemy data");
+                    }
+                } else {
+                    tpl = number(n, "template", 0, 16383);
+                }
+                load(bytes, 0, tpl);
+                word(bytes, 0x16, mode);
+                word(bytes, 0x13, 22);
+            }
             else if(type=="goth"||type=="days") {int amount=number(n,"amount",-32767,32767);if(type=="goth")amount=-amount;load(bytes,0,amount&255);word(bytes,type=="goth"?0x2e:0x17,(amount>>8)&255);}
             else if(type=="chaos") {load(bytes,0,number(n,"value",0,100,50));word(bytes,0x70,0xff);}
             else if(type=="chaosDelta") {
@@ -537,11 +557,11 @@ QVector<QVector<int>> tables(const QByteArray &source, int row = -1){
             seen.insert(entry);result[group]<<entry;}}
     return result;
 }
-QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,const QJsonObject &changes,QMap<QString,int> *entries){
+QByteArray compileAll(const QByteArray &source,int row,const QJsonArray &trees,const QJsonObject &changes,QMap<QString,int> *entries,const QByteArray *enemies = nullptr){
     if(trees.isEmpty()&&changes.isEmpty())return source;
     if(!EventAuthoring::supported(row))throw Error("This shared program does not use editable event triggers");
     const int groupCount=programGroupCount(source);
-    auto groups=tables(source,row);Compiler c;c.bytes=source;QSet<int> changed,disabledEntries;
+    auto groups=tables(source,row);Compiler c;c.bytes=source;c.enemies=enemies;QSet<int> changed,disabledEntries;
     for(auto it=changes.begin();it!=changes.end();++it){bool ok=false;const int entry=it.key().toInt(&ok);const auto change=it.value().toObject();
         if(!ok||QString::number(entry)!=it.key()||!it.value().isObject())throw Error("Invalid trigger edit");
         for(const auto &k:change.keys())if(k!="group"&&k!="guard"&&k!="target"&&k!="disabled")throw Error("Invalid trigger edit");
@@ -834,8 +854,126 @@ bool EventAuthoring::fallsThrough(const QJsonArray &nodes) {
     }
     return true;
 }
-QByteArray EventAuthoring::compile(const QByteArray &s,int row,const QJsonArray &t,const QJsonObject &r){return compileAll(s,row,t,r,nullptr);}
+QByteArray EventAuthoring::compile(const QByteArray &s,int row,const QJsonArray &t,const QJsonObject &r,const QByteArray *enemies){return compileAll(s,row,t,r,nullptr,enemies);}
 QMap<QString,int> EventAuthoring::entries(const QByteArray &s,int row,const QJsonArray &t,const QJsonObject &r){QMap<QString,int> out;compileAll(s,row,t,r,&out);return out;}
+bool EventAuthoring::isSoloRecruit(const QJsonObject &node) {
+    return node["type"].toString() == "recruit" && node["solo"].toBool();
+}
+QByteArray EventAuthoring::soloRecruitRecord(const QJsonObject &node) {
+    if (node.contains("solo") && !node["solo"].isBool())
+        throw Error("Invalid solo recruit setting");
+    const int classId = number(node, "classId", 1, 255);
+    const int levelOffset = number(node, "levelOffset", -128, 127, 0);
+    const int gear1 = number(node, "gear1", 0, 65535, 0);
+    const int gear2 = number(node, "gear2", 0, 65535, 0);
+    QByteArray record(35, 0);
+    record[0] = char(quint8(classId));
+    record[1] = char(qint8(levelOffset));
+    put16(record, 2, quint16(gear1));
+    put16(record, 4, quint16(gear2));
+    // Formation position 5 (center cell, 1-based) is valid for both 1-slot and
+    // 2-slot solo units when forming a squad (mode 0) and ignored in reserve (mode 1).
+    record[6] = char(5);
+    return record;
+}
+int EventAuthoring::findSoloRecruitTemplate(const QByteArray &enemies, const QJsonObject &node) {
+    const int classId = number(node, "classId", 1, 255);
+    const int levelOffset = number(node, "levelOffset", -128, 127, 0);
+    const int gear1 = number(node, "gear1", 0, 65535, 0);
+    const int gear2 = number(node, "gear2", 0, 65535, 0);
+    const int mode = number(node, "mode", 0, 1, 1);
+    const bool needPosition = (mode == 0);
+    const int count = enemies.size() / 35;
+    for (int id = 0; id < count; ++id) {
+        const int base = id * 35;
+        if (u8(enemies, base) != classId) continue;
+        if (qint8(u8(enemies, base + 1)) != levelOffset) continue;
+        if (u16(enemies, base + 2) != gear1) continue;
+        if (u16(enemies, base + 4) != gear2) continue;
+        if (needPosition) {
+            const int pos = u8(enemies, base + 6);
+            if (pos < 1 || pos > 9) continue;
+        }
+        bool hasFollowers = false;
+        for (int offset : {13, 14, 15, 22, 23, 24}) {
+            if (u8(enemies, base + offset) != 0) {
+                hasFollowers = true;
+                break;
+            }
+        }
+        if (!hasFollowers) return id;
+    }
+    return -1;
+}
+static void visitSoloRecruitNodes(const QJsonValue &value, int depth,
+                                  const std::function<void(const QJsonObject &)> &fn) {
+    if (depth > 64)
+        throw Error("Event nesting is too deep");
+    if (value.isArray()) {
+        for (const auto &item : value.toArray())
+            visitSoloRecruitNodes(item, depth + 1, fn);
+    } else if (value.isObject()) {
+        const auto obj = value.toObject();
+        if (EventAuthoring::isSoloRecruit(obj))
+            fn(obj);
+        for (auto it = obj.cbegin(); it != obj.cend(); ++it)
+            if (it.value().isArray() || it.value().isObject())
+                visitSoloRecruitNodes(it.value(), depth + 1, fn);
+    }
+}
+bool EventAuthoring::hasSoloRecruitNodes(const QJsonObject &flagEdits) {
+    bool found = false;
+    for (auto it = flagEdits.cbegin(); it != flagEdits.cend(); ++it) {
+        if (!it.value().isObject()) continue;
+        const auto trees = it.value().toObject()["trees"];
+        if (!trees.isArray()) continue;
+        visitSoloRecruitNodes(trees, 0, [&](const QJsonObject &) { found = true; });
+        if (found) return true;
+    }
+    return false;
+}
+bool EventAuthoring::appendSoloRecruitTemplates(const QJsonObject &flagEdits, QByteArray &enemies) {
+    bool appended = false;
+    QStringList rowKeys = flagEdits.keys();
+    std::sort(rowKeys.begin(), rowKeys.end(), [](const QString &a, const QString &b) {
+        return a.toInt() < b.toInt();
+    });
+    for (const auto &key : rowKeys) {
+        const auto rowObj = flagEdits.value(key).toObject();
+        const auto trees = rowObj["trees"];
+        if (!trees.isArray()) continue;
+        visitSoloRecruitNodes(trees, 0, [&](const QJsonObject &node) {
+            const auto record = soloRecruitRecord(node);
+            if (findSoloRecruitTemplate(enemies, node) >= 0) return;
+            const int nextId = int(enemies.size() / 35);
+            if (nextId > 16383)
+                throw Error("Solo recruitment templates exceed the event template ID limit");
+            enemies += record;
+            appended = true;
+        });
+    }
+    return appended;
+}
+void EventAuthoring::validateSoloRecruitReferences(const QJsonObject &flagEdits, int classCount,
+                                                   int itemCount) {
+    for (auto it = flagEdits.cbegin(); it != flagEdits.cend(); ++it) {
+        if (!it.value().isObject()) continue;
+        const auto trees = it.value().toObject()["trees"];
+        if (!trees.isArray()) continue;
+        visitSoloRecruitNodes(trees, 0, [&](const QJsonObject &node) {
+            soloRecruitRecord(node);
+            const int classId = number(node, "classId", 1, 255);
+            const int gear1 = number(node, "gear1", 0, 65535, 0);
+            const int gear2 = number(node, "gear2", 0, 65535, 0);
+            if (classId >= classCount)
+                throw Error(QString("Solo recruit refers to unavailable class ID %1").arg(classId));
+            if (gear1 >= itemCount)
+                throw Error(QString("Solo recruit refers to unavailable item ID %1").arg(gear1));
+            if (gear2 >= itemCount)
+                throw Error(QString("Solo recruit refers to unavailable item ID %1").arg(gear2));
+        });
+    }
+}
 QMap<QVector<int>, int> EventAuthoring::sceneReferences(const QJsonArray &nodes) {
     QMap<QVector<int>, int> result;
     auto visit = [&](auto &&self, const QJsonArray &items, const QVector<int> &parent) -> void {

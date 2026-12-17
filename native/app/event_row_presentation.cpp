@@ -198,12 +198,24 @@ QVector<StoryEvent> EventRowPresentationModel::readEvents(Project &project, int 
     } else {
         enemyBytes = ScenarioResources::load(project.rom()).enemyData();
     }
+    if (project.sceneEvents())
+        EventAuthoring::appendSoloRecruitTemplates(project.sceneEvents()->flagEdits(), enemyBytes);
+    nameCtx.enemyData = enemyBytes;
     const auto &classes = project.records(Table::Classes);
     for (int id = 0; id * 35 + 35 <= enemyBytes.size(); ++id) {
         const int cid = u8(enemyBytes, id * 35);
         const QString cname =
             (cid > 0 && cid < classes.size()) ? classes[cid].name : QString("Class %1").arg(cid);
-        nameCtx.templates.insert(id, QString("%1 (Template %2)").arg(cname).arg(id));
+        int followers = 0;
+        for (int off : {13, 14, 15, 22, 23, 24})
+            if (u8(enemyBytes, id * 35 + off) != 0) ++followers;
+        nameCtx.templates.insert(
+            id, followers == 0 ? QString("%1 (Solo · Template %2)").arg(cname).arg(id)
+                               : QString("%1 (+%2 follower%3 · Template %4)")
+                                     .arg(cname)
+                                     .arg(followers)
+                                     .arg(followers == 1 ? "" : "s")
+                                     .arg(id));
     }
     for (const auto &r : project.records(Table::Consumables))
         nameCtx.consumables.insert(r.id, r.name);

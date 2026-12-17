@@ -48,7 +48,7 @@ class SceneEvents {
     int target(const QString &) const;
     void bind(const QString &, int selector, const ScenePrograms &);
     void restore(const QString &);
-    QByteArray program(int row,bool structural=true) const;
+    QByteArray program(int row,bool structural=true,const QByteArray *enemies=nullptr) const;
     QByteArray authoredBase(int row) const;
     QVector<int> scenarioKeys(int row) const;
     QVector<int> scenarioRows(int key) const;
@@ -79,13 +79,14 @@ class SceneEvents {
     void resetProgram(int row);
     void restoreFlags(int row);
     const QJsonObject &flagEdits() const { return flags_; }
-    static QByteArray flagRow(const QByteArray &, int row, const QJsonObject &,bool structural=true);
+    static QByteArray flagRow(const QByteArray &, int row, const QJsonObject &,bool structural=true,
+                              const QByteArray *enemies=nullptr);
     static QSet<int> flagRows(const QJsonObject &);
     static bool hasCampaignEdits(const QJsonObject &);
     void validate(const ScenePrograms &) const;
     QJsonObject json() const;
     void apply(const QJsonObject &, const ScenePrograms &);
-    SceneEventBuild plan() const;
+    SceneEventBuild plan(const QByteArray *enemies=nullptr) const;
     const QMap<QString, int> &bindings() const {
         return bindings_;
     }

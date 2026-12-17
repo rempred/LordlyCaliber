@@ -49,8 +49,16 @@ QString actionPlainText(const QJsonObject &n, const QString &displayLabel) {
         return "Sets the army's Chaos Frame directly to this value, then continues.";
     if (type == "chaosDelta")
         return "Raises or lowers the army's Chaos Frame by this offset, then continues.";
-    if (type == "recruit")
-        return "Recruits the selected squad or characters into the player's army, then continues.";
+    if (type == "recruit") {
+        if (n["solo"].toBool()) {
+            return n["mode"].toInt(1) == 0
+                       ? "Recruits this single character as a new 1-character squad, then continues."
+                       : "Recruits this single character into your reserve roster, then continues.";
+        }
+        return n["mode"].toInt(1) == 0
+                   ? "Recruits every member in the selected squad template and forms them into a new squad, then continues."
+                   : "Recruits every member in the selected squad template individually into your reserve roster, then continues.";
+    }
     if (type == "removeCharacter")
         return "Removes the matching character from the selected roster, then continues.";
     if (type == "squadState")

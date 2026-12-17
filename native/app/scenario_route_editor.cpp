@@ -292,15 +292,15 @@ void select(QComboBox *box, int value) {
 QString kindName(int kind) {
     switch (kind) {
     case 1:
-        return "Object rectangle and state";
+        return "Player squad enters area (latches)";
     case 4:
-        return "Target index and state";
+        return "Player squad occupies town / stronghold (latches)";
     case 8:
-        return "Watched object rectangle and state";
+        return "Watched squad enters area (latches)";
     case 9:
-        return "Active source count";
+        return "Active scenario squads at most…";
     case 12:
-        return "Site state flag";
+        return "Town / stronghold is enemy-controlled";
     case 16:
         return "This squad is inside an area";
     default:
@@ -887,7 +887,8 @@ ScenarioRouteEditor::ScenarioRouteEditor(
             return;
         for (auto input : payload_)
             input->setValue(0);
-        if (conditionKind_->currentData().toInt() == 9)
+        const int newKind = conditionKind_->currentData().toInt();
+        if (newKind == 9 || newKind == 4 || newKind == 12)
             payload_[4]->setValue(1);
         conditionLabels();
     });
@@ -1621,16 +1622,12 @@ void ScenarioRouteEditor::conditionLabels() {
         payloadLabels_[4]->setText("Watched source ID");
         activeIndices.insert(4);
     }
-    if (kind == 4) {
-        payloadLabels_[4]->setText("Target index");
+    if (kind == 4 || kind == 12) {
+        payloadLabels_[4]->setText("Scenario site number (1-based)");
         activeIndices.insert(4);
     }
     if (kind == 9) {
         payloadLabels_[4]->setText("Active-source threshold");
-        activeIndices.insert(4);
-    }
-    if (kind == 12) {
-        payloadLabels_[4]->setText("Scenario site record");
         activeIndices.insert(4);
     }
     if (activeIndices.isEmpty())
@@ -1641,13 +1638,13 @@ void ScenarioRouteEditor::conditionLabels() {
         payload_[i]->setVisible(vis);
         payloadLabels_[i]->setVisible(vis);
     }
-    const bool namedPicker = (kind == 12 || kind == 8) && key_ > 0;
+    const bool namedPicker = (kind == 4 || kind == 12 || kind == 8) && key_ > 0;
     conditionTargetLabel_->setVisible(namedPicker);
     conditionTargetCombo_->setVisible(namedPicker);
     if (namedPicker) {
         const QSignalBlocker block(conditionTargetCombo_);
         conditionTargetCombo_->clear();
-        if (kind == 12 && project_->world()) {
+        if ((kind == 4 || kind == 12) && project_->world()) {
             conditionTargetLabel_->setText("Town / stronghold");
             const auto &w = *project_->world();
             const auto &sites = w.scenario(key_).sites;
@@ -1665,6 +1662,22 @@ void ScenarioRouteEditor::conditionLabels() {
         if (conditionTargetCombo_->findData(cur) < 0)
             conditionTargetCombo_->addItem(QString("ID %1").arg(cur), cur);
         conditionTargetCombo_->setCurrentIndex(conditionTargetCombo_->findData(cur));
+    }
+    if (conditionNote_) {
+        conditionNote_->setText(
+            kind == 1
+                ? "Triggers once any active player or allied squad enters the rectangle (0..255 coordinates). Latches ON permanently for the rest of the mission."
+            : kind == 4
+                ? "Triggers once any active player or allied squad occupies this liberated town or stronghold (or enters it on castle/assault stages). Byte 6 is the 1-based site number; other payload bytes are unused. Latches ON permanently."
+            : kind == 8
+                ? "Triggers once the watched scenario squad enters the rectangle. Latches ON permanently for the rest of the mission."
+            : kind == 9
+                ? "True while 1 to N normal scenario squads remain active (never true at 0). Each successful read consumes the bit until the next periodic scan."
+            : kind == 12
+                ? "True while this town or stronghold is currently enemy-controlled (site flag bit 0x04). Recomputed periodically; turns OFF once liberated."
+            : kind == 16
+                ? "True while the evaluating squad itself is inside the rectangle (inclusive). Evaluated live on each gate check."
+                : "Active fields for the selected predicate are shown above; preserved payload bytes stay intact unless edited.");
     }
 }
 void ScenarioRouteEditor::showGroup() {

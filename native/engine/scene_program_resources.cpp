@@ -1,6 +1,8 @@
 #include "engine/scene_program_resources.h"
+#include "engine/event_authoring.h"
 #include "engine/rom.h"
 #include "engine/promotion.h"
+#include "engine/scenario_resources.h"
 #include "engine/scene_events.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -210,6 +212,10 @@ std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom 
             result.eventBindings[it.key()] = target;
             result.eventRows.insert(site.row);
         }
+        QByteArray enemyData;
+        const bool hasSolo = EventAuthoring::hasSoloRecruitNodes(result.eventFlags);
+        if (hasSolo)
+            enemyData = ScenarioResources::load(rom).enemyData();
         for (const auto eventRow : result.eventRows) {
             const auto owner = eventWord(eventRow);
             if (!result.members.contains(owner) ||
@@ -218,8 +224,10 @@ std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom 
             const auto &member = result.members[owner];
             const auto decoded = decodeLzss(data.mid(member.offset + 8, member.size - 8),
                                             u32(data, member.offset + 4));
-            if (decoded != SceneEvents::bindRow(SceneEvents::flagRow(SceneEvents::retailRow(rom, eventRow), eventRow, result.eventFlags), eventRow,
-                                                result.eventBindings))
+            if (decoded != SceneEvents::bindRow(
+                    SceneEvents::flagRow(SceneEvents::retailRow(rom, eventRow), eventRow,
+                                         result.eventFlags, true, hasSolo ? &enemyData : nullptr),
+                    eventRow, result.eventBindings))
                 throw Error("Event bindings differ from the rebuilt program");
         }
         metadataEnd += size;
@@ -431,9 +439,16 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
                     restored[owner] = SceneEvents::retailKey(row);
             }
         }
+        QByteArray enemyData;
+        const bool hasSolo = EventAuthoring::hasSoloRecruitNodes(eventFlags);
+        if (hasSolo)
+            enemyData = ScenarioResources::load(rom).enemyData();
         for (auto it = events->rows.cbegin(); it != events->rows.cend(); ++it) {
             const auto original = SceneEvents::retailRow(rom, it.key());
-            if (it.value() != SceneEvents::bindRow(SceneEvents::flagRow(original, it.key(), eventFlags), it.key(), eventBindings))
+            if (it.value() != SceneEvents::bindRow(
+                    SceneEvents::flagRow(original, it.key(), eventFlags, true,
+                                         hasSolo ? &enemyData : nullptr),
+                    it.key(), eventBindings))
                 throw Error("Compiled event row differs from its binding plan");
             const auto owner = eventWord(it.key());
             const auto key = it.key() < SceneEvents::firstCustomRow || hadExpanded

@@ -305,7 +305,7 @@ QSet<int> SceneEvents::flagRows(const QJsonObject &flags) {
     }
     return rows;
 }
-QByteArray SceneEvents::flagRow(const QByteArray &retail, int row, const QJsonObject &flags,bool structural) {
+QByteArray SceneEvents::flagRow(const QByteArray &retail, int row, const QJsonObject &flags,bool structural,const QByteArray *enemies) {
     auto edits=flags[QString::number(row)].toObject();
     const auto replacement=edits.take("replace");
     if(!replacement.isUndefined()&&(!replacement.isBool()||!replacement.toBool()))throw Error("Invalid event replacement");
@@ -358,13 +358,13 @@ QByteArray SceneEvents::flagRow(const QByteArray &retail, int row, const QJsonOb
     auto source = EventScript::applyOperands(EventScript::apply(base, edits), row, operands.toObject());
     if (!completesMission)
         source = appendWorldUnlocks(source, unlocks.toObject());
-    auto compiled = EventAuthoring::compile(source, row, authoredTrees, triggers.toObject());
+    auto compiled = EventAuthoring::compile(source, row, authoredTrees, triggers.toObject(), enemies);
     if (completesMission)
         compiled = appendWorldUnlocks(compiled, unlocks.toObject());
     return structural?RetailEventGate::compile(compiled,base,row,gates.toObject()):compiled;
 }
-QByteArray SceneEvents::program(int row,bool structural) const {
-    return bindRow(flagRow(retailRow(rom_, row), row, flags_,structural), row, bindings_);
+QByteArray SceneEvents::program(int row,bool structural,const QByteArray *enemies) const {
+    return bindRow(flagRow(retailRow(rom_, row), row, flags_,structural,enemies), row, bindings_);
 }
 QByteArray SceneEvents::authoredBase(int row) const {
     const auto rowKey = QString::number(row);
@@ -849,15 +849,15 @@ void SceneEvents::apply(const QJsonObject &value, const ScenePrograms &scenes) {
     next.validate(scenes);
     *this = std::move(next);
 }
-SceneEventBuild SceneEvents::plan() const {
+SceneEventBuild SceneEvents::plan(const QByteArray *enemies) const {
     SceneEventBuild result;
     result.bindings = bindings_;
     result.flags = flags_;
-    for (int row : flagRows(flags_)) result.rows[row] = program(row);
+    for (int row : flagRows(flags_)) result.rows[row] = program(row, true, enemies);
     for (auto it = bindings_.cbegin(); it != bindings_.cend(); ++it) {
         const auto row = site(it.key()).row;
         if (!result.rows.contains(row))
-            result.rows[row] = program(row);
+            result.rows[row] = program(row, true, enemies);
     }
     return result;
 }

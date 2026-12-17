@@ -11,6 +11,7 @@
 #include "engine/capacity_placement.h"
 #include "engine/mission_runtime.h"
 #include "engine/mission_tables.h"
+#include "engine/scenario_resources.h"
 #include "engine/event_flow.h"
 #include "engine/event_script.h"
 #include "engine/entry_conditions.h"
@@ -32,6 +33,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QLabel>
 #include <QTreeWidget>
 #include <QFile>
@@ -531,6 +533,11 @@ class EventAuthoringTests:public QObject {
        });
        dialog->findChild<QPushButton *>("eventTreeAddAction")->click();
        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+       auto kind=dialog->findChild<QComboBox *>("eventRecruitKind");QVERIFY(kind);
+       QCOMPARE(kind->currentData().toBool(),true);
+       kind->setCurrentIndex(kind->findData(false));
+       QMetaObject::invokeMethod(kind,"activated",Q_ARG(int,kind->currentIndex()));
+       QTRY_VERIFY(dialog->findChild<QComboBox *>("eventRecruitPreset")!=nullptr);
        auto character=dialog->findChild<QComboBox *>("eventRecruitCharacter");QVERIFY(character);
        const int index=character->findData(6);QVERIFY(index>=0);character->setCurrentIndex(index);
        QMetaObject::invokeMethod(character,"activated",Q_ARG(int,index));
@@ -793,6 +800,125 @@ class EventAuthoringTests:public QObject {
       QVERIFY(!enteredDisabledRetail);
       QVERIFY(writtenFlags.value(200));
     }catch(const std::exception &e){QFAIL(e.what());}
+  }
+  void soloRecruitExportAndDedup() {
+    const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+    const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+    if (path.isEmpty() || tools.isEmpty()) QSKIP("ROM and tools required");
+    try {
+      const auto rom = Rom::open(path);
+      const auto vanillaEnemies = ScenarioResources::load(rom).enemyData();
+      const int vanillaCount = vanillaEnemies.size() / 35;
+
+      // 1. Solo record structure and deduplication rules.
+      const QJsonObject katredaReserve{{"type", "recruit"}, {"solo", true}, {"classId", 119},
+                                       {"levelOffset", 0}, {"gear1", 0}, {"gear2", 0}, {"mode", 1}};
+      QCOMPARE(EventAuthoring::findSoloRecruitTemplate(vanillaEnemies, katredaReserve), 527);
+      auto katredaSquad = katredaReserve;
+      katredaSquad["mode"] = 0;
+      // Template 527 has pos=0, so mode=0 (new squad) must NOT reuse it.
+      QCOMPARE(EventAuthoring::findSoloRecruitTemplate(vanillaEnemies, katredaSquad), -1);
+
+      const QJsonObject arioshSolo{{"type", "recruit"}, {"solo", true}, {"classId", 144},
+                                   {"levelOffset", 2}, {"gear1", 6}, {"gear2", 178}, {"mode", 1}};
+      QCOMPARE(EventAuthoring::findSoloRecruitTemplate(vanillaEnemies, arioshSolo), -1);
+      const auto rec = EventAuthoring::soloRecruitRecord(arioshSolo);
+      QCOMPARE(rec.size(), 35);
+      QCOMPARE(u8(rec, 0), 144);
+      QCOMPARE(qint8(u8(rec, 1)), 2);
+      QCOMPARE(u16(rec, 2), 6);
+      QCOMPARE(u16(rec, 4), 178);
+      QCOMPARE(u8(rec, 6), 5);
+      for (int off : {13, 14, 15, 22, 23, 24}) QCOMPARE(u8(rec, off), 0);
+
+      // 2. Switching a multi-member preset (Template 280: Ariosh + 2 Phalanx + 1 Ogre) to Solo pre-fills Ariosh.
+      auto uiProject = Project::fromRom(rom);
+      uiProject.loadSceneEvents();
+      auto presetTree = tree();
+      presetTree["group"] = 5;
+      presetTree["nodes"] = QJsonArray{QJsonObject{{"type", "recruit"}, {"template", 280}, {"mode", 1}}};
+      QTimer::singleShot(0, [] {
+        auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        QTimer::singleShot(15000, dialog, &QDialog::reject);
+        auto preset = dialog->findChild<QComboBox *>("eventRecruitPreset");
+        QVERIFY(preset);
+        QVERIFY(preset->currentText().contains("Phalanx"));
+        QVERIFY(preset->currentText().contains("Ogre"));
+        auto kind = dialog->findChild<QComboBox *>("eventRecruitKind");
+        QVERIFY(kind);
+        QCOMPARE(kind->currentData().toBool(), false);
+        kind->setCurrentIndex(kind->findData(true));
+        QMetaObject::invokeMethod(kind, "activated", Q_ARG(int, kind->currentIndex()));
+        QTRY_VERIFY(dialog->findChild<QSpinBox *>("eventRecruitLevelOffset") != nullptr);
+        QCOMPARE(dialog->findChild<QComboBox *>("eventRecruitCharacter")->currentData().toInt(), 144);
+        QCOMPARE(dialog->findChild<QSpinBox *>("eventRecruitLevelOffset")->value(), 2);
+        QCOMPARE(dialog->findChild<QComboBox *>("eventRecruitGear1")->currentData().toInt(), 6);
+        QCOMPARE(dialog->findChild<QComboBox *>("eventRecruitGear2")->currentData().toInt(), 178);
+        dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+      });
+      const auto switched = editEventTree(&uiProject, 13, presetTree, nullptr);
+      QVERIFY(switched);
+      const auto soloNode = (*switched)["nodes"].toArray().first().toObject();
+      QCOMPARE(soloNode["solo"].toBool(), true);
+      QCOMPARE(soloNode["classId"].toInt(), 144);
+      QCOMPARE(soloNode["levelOffset"].toInt(), 2);
+      QCOMPARE(soloNode["gear1"].toInt(), 6);
+      QCOMPARE(soloNode["gear2"].toInt(), 178);
+
+      // 3. Full ROM export with NO scenario edits still rebuilds enemydat.bin with +1 solo Ariosh template.
+      auto p = Project::fromRom(rom);
+      p.loadScenePrograms();
+      p.loadSceneEvents();
+      auto ev = *p.sceneEvents();
+      ev.setTrees(13, {*switched}, *p.scenePrograms());
+      p.setSceneEvents(ev.json());
+
+      QTemporaryDir work1;
+      const auto built1 = rebuild(p, tools, work1.path());
+      const auto outRom1 = Rom::fromBytes(built1.image);
+      const auto outEnemies1 = ScenarioResources::load(outRom1).enemyData();
+      QCOMPARE(outEnemies1.size() / 35, vanillaCount + 1);
+      const int arioshId1 = EventAuthoring::findSoloRecruitTemplate(outEnemies1, soloNode);
+      QCOMPARE(arioshId1, vanillaCount);
+      const auto exportedRow13_1 = SceneEvents::readRow(outRom1, 13);
+      QByteArray expectedPattern;
+      expectedPattern += char(0x68); expectedPattern += char(quint8(arioshId1 & 0xFF));
+      expectedPattern += char(quint8(0x88)); expectedPattern += char(quint8((arioshId1 >> 8) & 0xFF));
+      expectedPattern += char(0x16); expectedPattern += char(0x01);
+      expectedPattern += char(0x13); expectedPattern += char(22);
+      QVERIFY(exportedRow13_1.contains(expectedPattern));
+
+      // Reopening exported ROM verifies SceneProgramResources::placement with solo templates.
+      auto reopened1 = Project::fromRom(outRom1);
+      reopened1.loadSceneEvents();
+      QCOMPARE(reopened1.sceneEvents()->json(), p.sceneEvents()->json());
+
+      // 4. Editing a scenario squad shifts newly appended template IDs; solo recruit resolves automatically.
+      p.loadScenarios();
+      auto sc = *p.scenarios();
+      auto squadRec = sc.scenario(1).squads[0];
+      squadRec[1] = char(qint8(u8(squadRec, 1)) + 1);
+      sc.setSquad(1, 0, squadRec, p.classData());
+      p.setScenarios(sc.json());
+
+      QTemporaryDir work2;
+      const auto built2 = rebuild(p, tools, work2.path());
+      const auto outRom2 = Rom::fromBytes(built2.image);
+      const auto outEnemies2 = ScenarioResources::load(outRom2).enemyData();
+      QCOMPARE(outEnemies2.size() / 35, vanillaCount + 2);
+      const int arioshId2 = EventAuthoring::findSoloRecruitTemplate(outEnemies2, soloNode);
+      QCOMPARE(arioshId2, vanillaCount + 1);
+      const auto exportedRow13_2 = SceneEvents::readRow(outRom2, 13);
+      QByteArray expectedPattern2;
+      expectedPattern2 += char(0x68); expectedPattern2 += char(quint8(arioshId2 & 0xFF));
+      expectedPattern2 += char(quint8(0x88)); expectedPattern2 += char(quint8((arioshId2 >> 8) & 0xFF));
+      expectedPattern2 += char(0x16); expectedPattern2 += char(0x01);
+      expectedPattern2 += char(0x13); expectedPattern2 += char(22);
+      QVERIFY(exportedRow13_2.contains(expectedPattern2));
+    } catch (const std::exception &e) {
+      QFAIL(e.what());
+    }
   }
 };
 QTEST_MAIN(EventAuthoringTests)

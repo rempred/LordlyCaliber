@@ -30,9 +30,16 @@ class EventAuthoring {
     static QVector<EventActionType> actionTypes();
     static QVector<EventActionType> actionTypesFor(int row, int group);
     static QByteArray compile(const QByteArray &, int row, const QJsonArray &trees,
-                              const QJsonObject &triggers);
+                              const QJsonObject &triggers, const QByteArray *enemies = nullptr);
     static QMap<QString, int> entries(const QByteArray &, int row, const QJsonArray &trees,
                                      const QJsonObject &triggers);
+    static bool isSoloRecruit(const QJsonObject &node);
+    static QByteArray soloRecruitRecord(const QJsonObject &node);
+    static int findSoloRecruitTemplate(const QByteArray &enemies, const QJsonObject &node);
+    static bool hasSoloRecruitNodes(const QJsonObject &flagEdits);
+    static bool appendSoloRecruitTemplates(const QJsonObject &flagEdits, QByteArray &enemies);
+    static void validateSoloRecruitReferences(const QJsonObject &flagEdits, int classCount,
+                                              int itemCount);
     static QVector<int> stepPath(const QJsonObject &tree,int relativeOffset);
     // Keys follow the compiler's step paths, including the otherwise arm.
     static QMap<QVector<int>, int> sceneReferences(const QJsonArray &nodes);

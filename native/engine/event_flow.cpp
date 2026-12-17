@@ -415,7 +415,8 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
     const auto info=replaced?QJsonObject{}:catalog()["rows"].toObject()[QString::number(row)].toObject();
     if(info.isEmpty()&&!EventAuthoring::newMissionSlot(row)&&!replaced)return {};
     const auto retail=SceneEvents::retailRow(rom,row);
-    const auto bytes=SceneEvents::flagRow(retail,row,events.flagEdits(),false);
+    const QByteArray *enemyData=(customNames && !customNames->enemyData.isEmpty())?&customNames->enemyData:nullptr;
+    const auto bytes=SceneEvents::flagRow(retail,row,events.flagEdits(),false,enemyData);
     const auto offsets=replaced?QSet<int>{}:EventScript::instructionOffsets(row);
     auto nativeHandlers=info["handlers"].toArray();
     // The row 67 caller passes one index to func_00047ee0. Look up its

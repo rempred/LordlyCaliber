@@ -1072,12 +1072,22 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                     const auto n = v.toObject();
                     const auto type = n["type"].toString();
                     if (type == "recruit") {
-                        const int tpl = n["template"].toInt(-1);
-                        if (tpl < 0 || tpl >= templateLimit) {
-                            out << EventDiagnostic{
-                                "error", "dangling-template", row, g, -1, -1, id,
-                                QString("Rule \"%1\" recruits template %2, but only 0..%3 exist.").arg(tree["name"].toString()).arg(tpl).arg(templateLimit - 1),
-                                EditLocation{"story-event", row, -1, id}};
+                        if (n["solo"].toBool()) {
+                            const int cid = n["classId"].toInt(-1);
+                            if (cid < 1 || cid > 255) {
+                                out << EventDiagnostic{
+                                    "error", "invalid-solo-class", row, g, -1, -1, id,
+                                    QString("Rule \"%1\" recruits solo class %2, which is out of range (1..255).").arg(tree["name"].toString()).arg(cid),
+                                    EditLocation{"story-event", row, -1, id}};
+                            }
+                        } else {
+                            const int tpl = n["template"].toInt(-1);
+                            if (tpl < 0 || tpl >= templateLimit) {
+                                out << EventDiagnostic{
+                                    "error", "dangling-template", row, g, -1, -1, id,
+                                    QString("Rule \"%1\" recruits template %2, but only 0..%3 exist.").arg(tree["name"].toString()).arg(tpl).arg(templateLimit - 1),
+                                    EditLocation{"story-event", row, -1, id}};
+                            }
                         }
                     } else if (type == "scene" || type == "choice") {
                         const int sel = n["scene"].toInt(-1);

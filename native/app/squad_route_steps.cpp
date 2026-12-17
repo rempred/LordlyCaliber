@@ -704,6 +704,10 @@ QByteArray SquadRouteSteps::defaultTrigger(int kind) const {
         put8(c, 6, 5);
         return c;
     }
+    if (kind == 4 || kind == 12) {
+        put8(c, 6, 1);
+        return c;
+    }
     const auto &n = project_->scenarios()->scenario(key_).layout.nodes[selectedNode()];
     const int x = u8(n, 5) ? u8(n, 4) : 128, z = u8(n, 5) ? u8(n, 5) : 128;
     put8(c, 2, quint8(std::max(0, x - 8)));

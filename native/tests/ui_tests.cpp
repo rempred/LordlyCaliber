@@ -31,6 +31,7 @@
 #include "app/leader_affinity_editor.h"
 #include "app/main_window.h"
 #include "app/movement_types_editor.h"
+#include "app/squad_trigger_editor.h"
 #include "app/story_flags_editor.h"
 #include "app/rom_build_dialog.h"
 #include "app/custom_content.h"
@@ -12941,6 +12942,81 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(townCommand->z, 0);
         QTest::qWait(50);
         QVERIFY(editor.grab().save(QCoreApplication::applicationDirPath() + "/scenario-commands.png"));
+    }
+    void esetKind4TownPicker() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadScenarios();
+        project.loadWorld();
+        QUndoStack undo;
+        ScenarioEditor editor(&project, &undo, [] {});
+        editor.resize(1500, 950);
+        editor.show();
+        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
+        QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
+        auto missions = editor.findChild<QListWidget *>("scenarioList");
+        auto conditions = editor.findChild<QListWidget *>("scenarioConditions");
+        auto tabs = editor.findChild<QTabWidget *>("scenarioRouteTabs");
+        auto adv = editor.findChild<QCheckBox *>("scenarioRouteAdvanced");
+        QVERIFY(missions && conditions && tabs && adv);
+        adv->setChecked(true);
+        tabs->setCurrentIndex(1);
+
+        auto pickMission = [&](int key) {
+            for (int i = 0; i < missions->count(); ++i)
+                if (missions->item(i)->data(Qt::UserRole).toInt() == key) {
+                    missions->setCurrentRow(i);
+                    return;
+                }
+            QFAIL("Missing scenario mission row");
+        };
+
+        // Scenario 1 (Tenne Plains): Condition 1 is Kind 4, byte 6 = 2 (Mulsuk).
+        pickMission(1);
+        conditions->setCurrentRow(0);
+        auto kindCombo = editor.findChild<QComboBox *>("routeConditionKind");
+        auto picker = editor.findChild<QComboBox *>("routeConditionTargetPicker");
+        auto byte6 = editor.findChild<QSpinBox *>("routePayload_6");
+        QVERIFY(kindCombo && picker && byte6);
+        QCOMPARE(kindCombo->currentData().toInt(), 4);
+        QVERIFY(kindCombo->currentText().contains("occupies town / stronghold"));
+        QVERIFY(picker->isVisible());
+        QCOMPARE(picker->currentData().toInt(), 2);
+        QVERIFY(picker->currentText().contains("Mulsuk"));
+        QCOMPARE(byte6->value(), 2);
+
+        // Scenario 3 (Crenel Canyon I): Condition 1 = Site 1 (Carnot), Condition 2 = Site 2 (Boolem).
+        pickMission(3);
+        conditions->setCurrentRow(0);
+        QCOMPARE(kindCombo->currentData().toInt(), 4);
+        QVERIFY(picker->currentText().contains("Carnot"));
+        conditions->setCurrentRow(1);
+        QCOMPARE(kindCombo->currentData().toInt(), 4);
+        QVERIFY(picker->currentText().contains("Boolem"));
+
+        // Switching to Kind 4 from another kind defaults byte 6 to site 1 (not invalid 0).
+        kindCombo->setCurrentIndex(kindCombo->findData(16));
+        kindCombo->setCurrentIndex(kindCombo->findData(4));
+        QCOMPARE(byte6->value(), 1);
+
+        // SquadTriggerEditor must show Town / stronghold names (never squad names) for Kind 4.
+        SquadTriggerEditor trigger("Test");
+        QMap<int, QString> siteNames{{1, "Zemio"}, {2, "Mulsuk"}};
+        QMap<int, QString> squadNames{{1, "Squad 1 · Fighter"}, {2, "Squad 2 · Knight"}};
+        trigger.setLookupNames(siteNames, squadNames);
+        trigger.refresh(project.scenarios()->scenario(1).layout, 1, false);
+        auto existing = trigger.findChild<QComboBox *>("squadTriggerTestExisting");
+        auto type = trigger.findChild<QComboBox *>("squadTriggerTestType");
+        auto target = trigger.findChild<QComboBox *>("squadTriggerTestTarget");
+        QVERIFY(existing && type && target);
+        QCOMPARE(type->currentData().toInt(), 4);
+        QVERIFY(type->currentText().contains("occupies town / stronghold"));
+        QVERIFY(existing->currentText().contains("Mulsuk"));
+        QVERIFY(!existing->currentText().contains("Knight"));
+        QCOMPARE(target->currentData().toInt(), 2);
+        QVERIFY(target->currentText().contains("Mulsuk"));
+        QVERIFY(!target->currentText().contains("Knight"));
     }
     void trainingEditing() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
