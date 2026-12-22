@@ -318,9 +318,14 @@ bool ScenePreviewSession::referenceCommand(Snapshot &next, quint32 opcode,
         }
         return false;
     }
-    const int environment = args[0] == 0xffffffffU && mode == 2 ? 0 : qint32(args[0]);
-    if (environment < 0)
-        throw Error("This environment selector requires gameplay launch context");
+    int environment = args[0] == 0xffffffffU && mode == 2 ? 0 : qint32(args[0]);
+    if (environment < 0) {
+        if (activeInputs())
+            throw Error("This environment selector requires gameplay launch context");
+        environment = 0;
+        ++next.approximatedServiceCount;
+        next.lastApproximatedService = "Default environment 0 (dynamic launch selector)";
+    }
     if (mode == 0) {
         auto backgrounds = SceneBackgroundRenderer::group(rom, environment);
         if (next.playback.effects().sepia())
@@ -434,6 +439,11 @@ void ScenePreviewSession::advance(SceneFrameRenderer &renderer, bool autoAdvance
                                             (inputs ? inputs->direction(tick) : 0)));
         pendingPressed = 0;
         next.playback.advanceFade();
+        if (next.playback.audio() && liveAudioVoices && !inputs) {
+            auto audioIn = next.playback.audio()->inputs();
+            audioIn.voices[0] = quint32(qMax(0, liveAudioVoices()));
+            next.playback.audio()->supplyInputs(audioIn);
+        }
         next.playback.audio()->clearRequests();
         next.playback.audio()->advance();
         // This reference stage starts these job/object pools empty. Commands
@@ -515,6 +525,10 @@ void ScenePreviewSession::advance(SceneFrameRenderer &renderer, bool autoAdvance
         current = std::move(next);
         commandTimes = std::move(observedTimes);
         ++tick;
+        if (onAudioRequests && current->playback.audio() &&
+            !current->playback.audio()->requests().isEmpty()) {
+            onAudioRequests(current->playback.audio()->requests());
+        }
         if (inputs && inputs->updateLimit() >= 0 && tick >= inputs->updateLimit() &&
             !current->stopped) {
             current->stopped = true;

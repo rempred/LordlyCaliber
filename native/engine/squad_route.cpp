@@ -82,6 +82,7 @@ QString SquadRoute::conditionName(const Eset &e, int id) {
     const auto &c = e.conditions[id - 1];
     QString name;
     switch (u8(c, 1)) {
+    case 0: name = "Deleted slot (reusable)"; break;
     case 1:
         name = QString("Player squad enters area (%1, %2) to (%3, %4)")
             .arg(u8(c, 2)).arg(u8(c, 3)).arg(u8(c, 4)).arg(u8(c, 5)); break;

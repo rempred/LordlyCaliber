@@ -12,23 +12,41 @@ bool nodeReference(int value, const Eset &e) {
     return value == 0 || value == 1 || value == 255 || (value >= 4 && value < 4 + e.nodes.size());
 }
 bool conditionReference(int value, const Eset &e) {
-    return value == 0 || (value >= 1 && value <= e.conditions.size());
+    return value == 0 ||
+           (value >= 1 && value <= e.conditions.size() && u8(e.conditions[value - 1], 1) != 0);
 }
 bool knownCondition(int kind) {
     return kind == 1 || kind == 4 || kind == 8 || kind == 9 || kind == 12 || kind == 16;
 }
-QVector<int> nodeTargets(const QByteArray &n) {
+bool isKind14Node(const QByteArray &n, const Eset &e) {
+    const int id = u8(n, 10);
+    return id >= 1 && id <= e.conditions.size() && u8(e.conditions[id - 1], 1) == 14;
+}
+int activeConditionCount(const Eset &e) {
+    int count = 0;
+    for (const auto &c : e.conditions)
+        if (u8(c, 1) != 0)
+            ++count;
+    return count;
+}
+QVector<int> nodeTargets(const QByteArray &n, const Eset &e) {
     QVector<int> values{u8(n, 17)};
-    if (u8(n, 11) == 1 || u8(n, 13) == 1)
+    if (isKind14Node(n, e)) {
+        values << u8(n, 14) << u8(n, 15) << u8(n, 16);
+    } else if (u8(n, 11) == 1 && !u8(n, 13)) {
         values << u8(n, 16);
+    }
     return values;
 }
-QVector<int> conditionTargets(const QByteArray &n) {
+QVector<int> conditionTargets(const QByteArray &n, const Eset &e) {
     QVector<int> values{u8(n, 10)};
+    const bool k14 = isKind14Node(n, e);
     if (u8(n, 11))
         values << u8(n, 12);
-    if (u8(n, 13) || u8(n, 14))
+    if (!k14 && u8(n, 13))
         values << u8(n, 14);
+    if (!k14 && u8(n, 15))
+        values << u8(n, 16);
     return values;
 }
 } // namespace
@@ -72,7 +90,7 @@ void Scenarios::setSquadCommand(int key, int squadRow, const SquadCommand &comma
     for (int i = 0; i < layout.deployments.size(); ++i)
         if (i != squadRow && u8(layout.deployments[i], 6) == row + 4) reusable = false;
     for (const auto &node : layout.nodes)
-        if (nodeTargets(node).contains(row + 4)) reusable = false;
+        if (nodeTargets(node, layout).contains(row + 4)) reusable = false;
     if (!reusable) row = draft.addNode(key, moving ? 1 : 0, classes);
     QByteArray node(18, 0);
     put8(node, 0, quint8(row + 4));
@@ -108,26 +126,36 @@ void Scenarios::validateRoutes(const Scenario &s) const {
             for (const int at : {2, 3})
                 if (u8(n, at) > 2 && (added || n[at] != before[at]))
                     throw Error("Choose a known movement or wait order");
+        const bool k14 = isKind14Node(n, e);
+        const bool k14Before = !added && isKind14Node(before, old);
         if (u8(n, 11) > 3 && (added || n[11] != before[11]))
             throw Error("Choose a known gate operator");
-        if (u8(n, 11) && !u8(n, 12) && (added || n.mid(10, 3) != before.mid(10, 3)))
+        if (u8(n, 11) && !u8(n, 12) && (added || n.mid(10, 7) != before.mid(10, 7)))
             throw Error("A compound movement gate needs an existing secondary condition");
+        if (!k14 && u8(n, 13) && !u8(n, 14) && (added || n.mid(10, 7) != before.mid(10, 7)))
+            throw Error("An extended movement gate operator needs a nonzero third condition");
+        if (!k14 && u8(n, 15) && !u8(n, 16) && (added || n.mid(10, 7) != before.mid(10, 7)))
+            throw Error("An extended movement gate operator needs a nonzero fourth condition");
         // Preserve unresolved original references. Only new or changed references
         // must resolve; ordinary placement/equipment edits do not reinterpret them.
-        for (const int at : {10, 12, 14}) {
-            if ((at == 12 && !u8(n, 11)) || (at == 14 && !u8(n, 13) && !u8(n, 14)))
+        for (const int at : {10, 12, 14, 16}) {
+            if ((at == 12 && !u8(n, 11)) || (at == 14 && (k14 || !u8(n, 13))) ||
+                (at == 16 && (k14 || !u8(n, 15))))
                 continue;
             const bool activeBefore =
                 !added &&
-                (at == 10 || (at == 12 ? u8(before, 11) != 0 : u8(before, 13) || u8(before, 14)));
+                (at == 10 ||
+                 (at == 12 ? u8(before, 11) != 0
+                           : at == 14 ? (!k14Before && u8(before, 13) != 0)
+                                      : (!k14Before && u8(before, 15) != 0)));
             if ((!activeBefore || n[at] != before[at]) && !conditionReference(u8(n, at), e))
-                throw Error("Movement gate refers to a missing condition");
+                throw Error("Movement gate refers to a missing or deleted condition");
         }
         for (const int at : {16, 17}) {
-            if (at == 16 && u8(n, 11) != 1 && u8(n, 13) != 1)
+            if (at == 16 && (k14 || u8(n, 11) != 1 || u8(n, 13) != 0))
                 continue;
             const bool activeBefore =
-                !added && (at == 17 || u8(before, 11) == 1 || u8(before, 13) == 1);
+                !added && (at == 17 || (!k14Before && u8(before, 11) == 1 && !u8(before, 13)));
             if ((!activeBefore || n[at] != before[at]) && !nodeReference(u8(n, at), e))
                 throw Error("Movement route refers to a missing node");
         }
@@ -138,9 +166,11 @@ void Scenarios::validateRoutes(const Scenario &s) const {
         if (u8(c, 0) != i + 1)
             throw Error("Condition IDs must follow their row order from 1 through 16");
         const int kind = u8(c, 1);
-        if ((before.isEmpty() || before[1] != c[1]) && !knownCondition(kind))
+        if ((before.isEmpty() || before[1] != c[1]) && kind != 0 && !knownCondition(kind))
             throw Error("Only understood condition kinds can be created; other original records "
                         "are preserved");
+        if (kind == 0 && (before.isEmpty() || c != before) && c.mid(2) != QByteArray(8, 0))
+            throw Error("Deleted condition tombstones must clear payload bytes");
         if ((kind == 1 || kind == 8 || kind == 16) && (before.isEmpty() || c.mid(1, 5) != before.mid(1, 5)) &&
             (u8(c, 2) > u8(c, 4) || u8(c, 3) > u8(c, 5)))
             throw Error("Condition rectangle minimum must not exceed its maximum");
@@ -189,7 +219,7 @@ int Scenarios::addNode(int key, int kind, const ClassData &classes) {
         throw Error("Choose a known node kind in a scenario with fewer than 16 nodes");
     const int row = int(next.layout.nodes.size()), id = row + 4;
     for (const auto &n : next.layout.nodes)
-        if (nodeTargets(n).contains(id))
+        if (nodeTargets(n, next.layout).contains(id))
             throw Error("An unresolved original route already uses the next node ID; change that "
                         "reference before adding a node");
     for (const auto &d : next.layout.deployments)
@@ -218,7 +248,7 @@ void Scenarios::removeNode(int key, int row, const ClassData &classes) {
         if (i == row)
             continue;
         const auto &n = e.nodes[i];
-        if (nodeTargets(n).contains(id))
+        if (nodeTargets(n, e).contains(id))
             throw Error("Change incoming routes before removing this movement node");
         const int target = u8(n, 17);
         if (target > id && target <= oldEnd && target <= e.conditions.size())
@@ -240,7 +270,7 @@ void Scenarios::removeNode(int key, int row, const ClassData &classes) {
         auto &n = e.nodes[i];
         put8(n, 0, quint8(4 + i));
         remap(n, 17);
-        if (u8(n, 11) == 1)
+        if (!isKind14Node(n, e) && u8(n, 11) == 1 && !u8(n, 13))
             remap(n, 16);
     }
     replace(std::move(next), classes);
@@ -259,37 +289,75 @@ void Scenarios::setStepTrigger(int key, int node, int slot, const QByteArray &re
     index(node, e.nodes.size(), "route step");
     if ((slot != 0 && slot != 1) || SquadRoute::extended(e.nodes[node], &e))
         throw Error("This mission script needs its original trigger rules.");
-    if (record.size() != 10 ||
-        (u8(record, 1) != 4 && u8(record, 1) != 9 && u8(record, 1) != 12 && u8(record, 1) != 16))
+    if (record.size() != 10 || !knownCondition(u8(record, 1)))
         throw Error("Choose a supported step trigger.");
     const int offset = slot ? 12 : 10, id = u8(e.nodes[node], offset);
     int uses = 0;
     // Count even inactive slots: switching a gate back on must not change its predicate.
-    for (const auto &n : e.nodes)
-        for (int at : {10, 12, 14}) if (id && u8(n, at) == id) ++uses;
+    for (const auto &n : e.nodes) {
+        const bool k14 = isKind14Node(n, e);
+        for (int at : {10, 12})
+            if (id && u8(n, at) == id)
+                ++uses;
+        if (!k14) {
+            if (id && u8(n, 13) && u8(n, 14) == id)
+                ++uses;
+            if (id && u8(n, 15) && u8(n, 16) == id)
+                ++uses;
+        }
+    }
     auto next = *this;
     int row = id - 1;
-    if (create || row < 0 || row >= e.conditions.size() ||
-        row < original(key).layout.conditions.size() || uses > 1) {
-        if (e.conditions.size() >= 16)
+    // Key 13 condition ID 4 is read directly by Highland of Soathon's native camera script
+    // (D_801F0EBA bit 3), so keep it isolated unless edited explicitly in Advanced.
+    const bool protectedNative = (key == 13 && id == 4);
+    const bool tombstoned =
+        row >= 0 && row < e.conditions.size() && u8(e.conditions[row], 1) == 0;
+    if (create || row < 0 || row >= e.conditions.size() || tombstoned || uses > 1 ||
+        protectedNative) {
+        if (activeConditionCount(e) >= 16)
             throw Error("All 16 mission trigger slots are in use. This edit needs a separate trigger "
-                        "to protect other steps and mission events. Reuse an existing trigger or free an unused custom trigger in Advanced.");
+                        "to protect other steps and mission events. Reuse an existing trigger or free an unused trigger in Advanced.");
         row = next.addCondition(key, u8(record, 1), classes);
     }
-    auto c = record; put8(c, 0, quint8(row + 1));
+    auto c = record;
+    put8(c, 0, quint8(row + 1));
     next.setCondition(key, row, c, classes);
-    auto n = next.scenario(key).layout.nodes[node]; put8(n, offset, quint8(row + 1));
+    auto n = next.scenario(key).layout.nodes[node];
+    put8(n, offset, quint8(row + 1));
     next.setNode(key, node, n, classes);
     *this = std::move(next);
 }
 int Scenarios::addCondition(int key, int kind, const ClassData &classes) {
     auto next = scenario(key);
-    if (!knownCondition(kind) || next.layout.conditions.size() >= 16)
+    if (!knownCondition(kind) || activeConditionCount(next.layout) >= 16)
         throw Error(
-            "Choose an understood condition kind in a scenario with fewer than 16 conditions");
-    const int row = int(next.layout.conditions.size()), id = row + 1;
+            "Choose an understood condition kind in a scenario with fewer than 16 active conditions");
+    // Recycle any tombstoned (kind == 0) slot whose ID is unreferenced before appending.
+    int row = -1;
+    for (int i = 0; i < next.layout.conditions.size(); ++i) {
+        if (u8(next.layout.conditions[i], 1) != 0)
+            continue;
+        bool referenced = false;
+        for (const auto &n : next.layout.nodes)
+            if (conditionTargets(n, next.layout).contains(i + 1)) {
+                referenced = true;
+                break;
+            }
+        if (!referenced) {
+            row = i;
+            break;
+        }
+    }
+    if (row < 0) {
+        if (next.layout.conditions.size() >= 16)
+            throw Error(
+                "Choose an understood condition kind in a scenario with fewer than 16 conditions");
+        row = int(next.layout.conditions.size());
+    }
+    const int id = row + 1;
     for (const auto &n : next.layout.nodes)
-        if (conditionTargets(n).contains(id))
+        if (conditionTargets(n, next.layout).contains(id))
             throw Error("An unresolved gate already uses the next condition ID; change that "
                         "reference before adding a condition");
     QByteArray record(10, 0);
@@ -297,7 +365,10 @@ int Scenarios::addCondition(int key, int kind, const ClassData &classes) {
     put8(record, 1, quint8(kind));
     if (kind == 9)
         record[6] = 1;
-    next.layout.conditions << record;
+    if (row < next.layout.conditions.size())
+        next.layout.conditions[row] = record;
+    else
+        next.layout.conditions << record;
     next.layout.conditionsPresent = true;
     replace(std::move(next), classes);
     return row;
@@ -306,31 +377,73 @@ void Scenarios::removeCondition(int key, int row, const ClassData &classes) {
     auto next = scenario(key);
     auto &e = next.layout;
     index(row, e.conditions.size(), "condition");
-    // Original condition IDs can also be consumed by mission scripts outside ESET.
-    if (row < original(key).layout.conditions.size())
-        throw Error("Original conditions may drive mission events; edit their predicate instead of "
-                    "deleting their identity");
     const int id = row + 1, oldEnd = int(e.conditions.size());
+    QStringList users;
+    for (int i = 0; i < e.nodes.size(); ++i) {
+        if (!conditionTargets(e.nodes[i], e).contains(id))
+            continue;
+        const int nodeId = u8(e.nodes[i], 0);
+        QStringList squads;
+        for (const auto &d : e.deployments)
+            if (u8(d, 6) == nodeId)
+                squads << QString("Squad %1").arg(u8(d, 0) & 127);
+        users << (squads.isEmpty()
+                      ? QString("Node %1").arg(nodeId)
+                      : QString("Node %1 (%2)").arg(nodeId).arg(squads.join(", ")));
+    }
+    if (!users.isEmpty())
+        throw Error(QString("Condition %1 is still used by %2. Change those movement gates before "
+                            "removing it.")
+                        .arg(id)
+                        .arg(users.join(", ")));
+    const bool isOriginal = row < original(key).layout.conditions.size();
+    const bool trailing = (row + 1 == e.conditions.size());
+    if (trailing) {
+        e.conditions.removeLast();
+        while (!e.conditions.isEmpty() && u8(e.conditions.last(), 1) == 0)
+            e.conditions.removeLast();
+        if (e.conditions.isEmpty())
+            e.conditionsPresent = original(key).layout.conditionsPresent;
+        replace(std::move(next), classes);
+        return;
+    }
+    if (isOriginal) {
+        // Tombstone in place (kind = 0) so every surviving original condition keeps its bit index
+        // in D_801F0EBA and every surviving gate reference remains valid.
+        QByteArray tomb(10, 0);
+        put8(tomb, 0, quint8(id));
+        e.conditions[row] = tomb;
+        replace(std::move(next), classes);
+        return;
+    }
     for (const auto &n : e.nodes) {
-        if (conditionTargets(n).contains(id))
-            throw Error("Change movement gates before removing their condition");
         const int target = u8(n, 17);
         if (target > 1 && target >= id && target <= oldEnd)
             throw Error("A route value overlaps a removed or renumbered condition; change that "
                         "reference or remove the final condition first");
     }
+    QVector<bool> k14Nodes;
+    k14Nodes.reserve(e.nodes.size());
+    for (const auto &n : e.nodes)
+        k14Nodes << isKind14Node(n, e);
     e.conditions.removeAt(row);
+    while (!e.conditions.isEmpty() && u8(e.conditions.last(), 1) == 0)
+        e.conditions.removeLast();
     if (e.conditions.isEmpty())
         e.conditionsPresent = original(key).layout.conditionsPresent;
     for (int i = 0; i < e.conditions.size(); ++i)
         put8(e.conditions[i], 0, quint8(i + 1));
-    for (auto &n : e.nodes)
-        for (const int at : {10, 12, 14}) {
-            if ((at == 12 && !u8(n, 11)) || (at == 14 && !u8(n, 13) && !u8(n, 14)))
+    for (int ni = 0; ni < e.nodes.size(); ++ni) {
+        auto &n = e.nodes[ni];
+        const bool k14 = k14Nodes[ni];
+        for (const int at : {10, 12, 14, 16}) {
+            if ((at == 12 && !u8(n, 11)) || (at == 14 && (k14 || !u8(n, 13))) ||
+                (at == 16 && (k14 || !u8(n, 15))))
                 continue;
             if (u8(n, at) > id && u8(n, at) <= oldEnd)
                 n[at] = char(u8(n, at) - 1);
         }
+    }
     replace(std::move(next), classes);
 }
 void Scenarios::setRouteGroup(int key, int squadRow, int group, int pattern,

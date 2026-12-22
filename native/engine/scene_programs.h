@@ -3,7 +3,9 @@
 #include "engine/scene_program_resources.h"
 #include <QJsonObject>
 namespace lordly {
+class ClassData;
 class Dialogues;
+class SceneEvents;
 struct SceneId {
     quint32 nativeKey = 0;
     QString authoredId;
@@ -28,6 +30,11 @@ struct AuthoredScene {
     DirectorResource baseline;
     DirectorProgram current;
 };
+struct SceneValidationWarning {
+    SceneId scene;
+    int word = 0;
+    QString message;
+};
 // Edits are attached to physical resources: all existing selector aliases share
 // one program, as they do in the loaded ROM.
 class ScenePrograms {
@@ -46,7 +53,10 @@ class ScenePrograms {
     void removeCommand(SceneId id, int command);
     void replace(SceneId id, const QByteArray &);
     void restore(SceneId id);
-    void validateReferences(const Rom &, const Dialogues *dialogues = nullptr) const;
+    void validateReferences(const Rom &, const Dialogues *dialogues = nullptr,
+                            const ClassData *classes = nullptr,
+                            const SceneEvents *events = nullptr,
+                            QVector<SceneValidationWarning> *warnings = nullptr) const;
     QVector<SceneId> scenes() const;
     QVector<int> availableSelectors() const;
     bool canCreateBlank(SceneId source) const;

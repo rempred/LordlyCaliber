@@ -5,10 +5,14 @@
 #include "engine/field_brush.h"
 #include "engine/map_edits.h"
 #include "engine/field_model_storage.h"
+#include "engine/portal_spawner.h"
 #include "engine/project.h"
 #include "engine/scenario_map.h"
+#include "engine/scenario_resources.h"
+#include "engine/scenarios.h"
 #include "engine/scenario_world.h"
 #include "engine/scene_images.h"
+#include "rebuild/compiler.h"
 #include "game/scenarios/site-count.h"
 #include <QFile>
 #include <QJsonArray>
@@ -1953,7 +1957,7 @@ class MapTests : public QObject {
                 }
             }
             qInfo() << "Calibrated" << calibrated << "of" << images << "ROM image selections";
-            QCOMPARE(calibrated, 49);
+            QCOMPARE(calibrated, 57);
             QCOMPARE(images, 57);
             QVERIFY(!ScenarioMap::load(rom, 10).imageBounds);
             // A different but well-formed current-ROM image must still load, while
@@ -2102,6 +2106,160 @@ class MapTests : public QObject {
         bad = rom.bytes();
         put32(bad, 0x1e512a6 + 5 * 4, 0x10000000);
         QVERIFY_THROWS_EXCEPTION(Error, ScenarioMap::load(Rom::fromBytes(bad), 1));
+    }
+    void esetTombstoneAndFourOperandGate() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+            if (path.isEmpty())
+                QSKIP("Private ROM required");
+            const auto rom = Rom::open(path);
+            const auto classes = ClassData::load(rom);
+            auto model = Scenarios::load(rom);
+
+            // Pick a scenario with original conditions (e.g. Key 13 Highland of Soathon or first >= 2).
+            int targetKey = -1;
+            for (const auto &entry : model.entries()) {
+                if (entry.layout.conditions.size() >= 4 && entry.layout.nodes.size() <= 14) {
+                    targetKey = entry.key;
+                    break;
+                }
+            }
+            QVERIFY(targetKey > 0);
+            const int origCondCount = int(model.original(targetKey).layout.conditions.size());
+            QVERIFY(origCondCount >= 4);
+
+            // 1. Validate 4-operand gate ([10], [11]/[12], [13]/[14], [15]/[16]) and reject N64 zero-operand hang!
+            const int gateNodeRow = model.addNode(targetKey, 0, classes);
+            auto gateNode = model.scenario(targetKey).layout.nodes[gateNodeRow];
+            gateNode[1] = 1; // Non-Kind-14 node
+            gateNode[10] = 1;
+            gateNode[11] = 1; gateNode[12] = 2;
+            gateNode[13] = 1; gateNode[14] = 3;
+            gateNode[15] = 1; gateNode[16] = 4;
+            model.setNode(targetKey, gateNodeRow, gateNode, classes);
+
+            // Reject nonzero operator with zero operand (N64 for(;;) hang guard).
+            for (int opIdx : {11, 13, 15}) {
+                auto bad = gateNode;
+                bad[opIdx + 1] = 0;
+                QVERIFY_THROWS_EXCEPTION(Error, model.setNode(targetKey, gateNodeRow, bad, classes));
+            }
+            // Reject out-of-range 4th operand [16].
+            {
+                auto bad = gateNode;
+                bad[16] = 99;
+                QVERIFY_THROWS_EXCEPTION(Error, model.setNode(targetKey, gateNodeRow, bad, classes));
+            }
+            // Removing condition 4 (referenced ONLY by 4th operand [16]) must be refused with node info!
+            QVERIFY_THROWS_EXCEPTION(Error, model.removeCondition(targetKey, 3, classes));
+
+            // Clear references to condition 1..4 on our test node and clear any retail references to condition 1.
+            gateNode[10] = 0; gateNode[11] = 0; gateNode[12] = 0;
+            gateNode[13] = 0; gateNode[14] = 0; gateNode[15] = 0; gateNode[16] = 0;
+            model.setNode(targetKey, gateNodeRow, gateNode, classes);
+
+            // When op1 == 1 and op2 == 0, byte [16] is an alternate NODE jump, NOT a condition ID!
+            {
+                auto altNode = gateNode;
+                altNode[10] = 1;
+                altNode[11] = 1; altNode[12] = 2;
+                altNode[13] = 0; altNode[14] = 0;
+                altNode[15] = 0; altNode[16] = char(u8(model.scenario(targetKey).layout.nodes[0], 0));
+                model.setNode(targetKey, gateNodeRow, altNode, classes);
+                altNode[16] = 99; // Invalid node target must fail!
+                QVERIFY_THROWS_EXCEPTION(Error, model.setNode(targetKey, gateNodeRow, altNode, classes));
+                // Reset gateNode cleanly
+                model.setNode(targetKey, gateNodeRow, gateNode, classes);
+            }
+
+            // 2. Fill conditions to 16/16, unreference original condition 1 (index 0), tombstone it,
+            //    verify higher IDs remain intact, and recycle the tombstone via addCondition!
+            for (int n = 0; n < model.scenario(targetKey).layout.nodes.size(); ++n) {
+                auto nd = model.scenario(targetKey).layout.nodes[n];
+                bool changed = false;
+                const bool isK14 = u8(nd, 1) == 14;
+                if (u8(nd, 10) == 1) { nd[10] = 0; nd[11] = 0; nd[12] = 0; nd[13] = 0; nd[14] = isK14 ? nd[14] : char(0); nd[15] = isK14 ? nd[15] : char(0); nd[16] = isK14 ? nd[16] : char(0); changed = true; }
+                if (u8(nd, 11) && u8(nd, 12) == 1) { nd[11] = 0; nd[12] = 0; changed = true; }
+                if (!isK14 && u8(nd, 13) && u8(nd, 14) == 1) { nd[13] = 0; nd[14] = 0; changed = true; }
+                if (!isK14 && u8(nd, 15) && u8(nd, 16) == 1) { nd[15] = 0; nd[16] = 0; changed = true; }
+                if (changed) model.setNode(targetKey, n, nd, classes);
+            }
+            while (model.scenario(targetKey).layout.conditions.size() < 16)
+                model.addCondition(targetKey, 9, classes);
+            QCOMPARE(model.scenario(targetKey).layout.conditions.size(), 16);
+            QVERIFY_THROWS_EXCEPTION(Error, model.addCondition(targetKey, 9, classes));
+
+            const auto cond2Before = model.scenario(targetKey).layout.conditions[1];
+            model.removeCondition(targetKey, 0, classes);
+            // Slot 0 must now be tombstoned (kind == 0) while slot 1 stays at ID 2 untouched!
+            QCOMPARE(model.scenario(targetKey).layout.conditions.size(), 16);
+            QCOMPARE(u8(model.scenario(targetKey).layout.conditions[0], 0), quint8(1));
+            QCOMPARE(u8(model.scenario(targetKey).layout.conditions[0], 1), quint8(0));
+            QCOMPARE(model.scenario(targetKey).layout.conditions[1], cond2Before);
+
+            // Referencing a tombstoned condition must fail validation!
+            {
+                auto bad = gateNode;
+                bad[10] = 1;
+                QVERIFY_THROWS_EXCEPTION(Error, model.setNode(targetKey, gateNodeRow, bad, classes));
+            }
+
+            // Now addCondition at 16/16 must recycle slot 0!
+            const int recycled = model.addCondition(targetKey, 8, classes);
+            QCOMPARE(recycled, 0);
+            QCOMPARE(u8(model.scenario(targetKey).layout.conditions[0], 0), quint8(1));
+            QCOMPARE(u8(model.scenario(targetKey).layout.conditions[0], 1), quint8(8));
+            QCOMPARE(model.scenario(targetKey).layout.conditions.size(), 16);
+
+            // Round-trip through ScenarioResources rebuild + reopen.
+            const auto plan = model.plan(classes);
+            const auto built = Rom::fromBytes(ScenarioResources::load(rom).rebuild(rom, plan.enemies, plan.esets));
+            QCOMPARE(Scenarios::load(built).scenario(targetKey).layout.conditions[0],
+                     model.scenario(targetKey).layout.conditions[0]);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void key54PortalSpawnerShiftableRoundTrip() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+            const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (path.isEmpty() || tools.isEmpty())
+                QSKIP("Private ROM and N64 toolchain required");
+            auto project = Project::fromRom(Rom::open(path));
+            project.loadPortalSpawner();
+            QVERIFY(project.portalSpawner().has_value());
+            auto spawner = *project.portalSpawner();
+            QCOMPARE(spawner.hours(), (std::array<int, 4>{3, 9, 15, 21}));
+
+            // Edit Wave 1 placement and trigger hours, and ALSO enable Fatigue Tier HUD (also in ovl_07!)
+            // to prove ShiftableComposer composes both cleanly on ovl_07.
+            spawner.setHours({4, 10, 16, 22});
+            auto row0 = spawner.rows()[0];
+            row0.placement[4] = 180;
+            row0.placement[5] = 104;
+            spawner.setRow(0, row0, project.classData());
+            project.setPortalSpawner(spawner.json());
+
+            project.loadTools();
+            auto tj = project.tools()->json();
+            tj["fatigueTierHud"] = true;
+            project.setTools(tj);
+
+            QTemporaryDir work;
+            const auto built = rebuild(project, tools, work.path());
+            const auto outRom = Rom::fromBytes(built.image);
+            auto reopened = Project::fromRom(outRom);
+            reopened.loadPortalSpawner();
+            reopened.loadTools();
+            QVERIFY(reopened.portalSpawner().has_value());
+            QCOMPARE(reopened.portalSpawner()->hours(), (std::array<int, 4>{4, 10, 16, 22}));
+            QCOMPARE(reopened.portalSpawner()->rows()[0].placement[4], quint8(180));
+            QCOMPARE(reopened.portalSpawner()->rows()[0].placement[5], quint8(104));
+            QVERIFY(reopened.tools()->fatigueTierHud());
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
     }
 };
 QTEST_GUILESS_MAIN(MapTests)

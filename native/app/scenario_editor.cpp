@@ -13,6 +13,7 @@
 #include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
 #include "app/encounter_editor.h"
+#include "app/portal_spawner_editor.h"
 #include "app/sound_output.h"
 #include "engine/sound_preview.h"
 #include <QCheckBox>
@@ -205,6 +206,13 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     details_ = new QWidget;
     auto detail = new QVBoxLayout(details_);
     detail->setContentsMargins(0, 0, 0, 0);
+    scenarioBanner_ = new QLabel;
+    scenarioBanner_->setObjectName("scenarioSpecialNotice");
+    scenarioBanner_->setWordWrap(true);
+    scenarioBanner_->setStyleSheet(
+        "QLabel { color: #54370e; background: #fff3d6; border-bottom: 1px solid #d4b06a; padding: 5px 8px; }");
+    scenarioBanner_->hide();
+    detail->addWidget(scenarioBanner_);
     auto pages = pages_ = new QStackedWidget;
     pages->setProperty("navigationBar", QVariant::fromValue<QObject *>(navigation));
     pages->setObjectName("scenarioPages");
@@ -215,7 +223,7 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         pages->addWidget(page);
         navigation->addTab(title);
     };
-    auto squadPage = new QWidget;
+    auto squadPage = squadPage_ = new QWidget;
     auto squadLayout = new QVBoxLayout(squadPage);
     squadLayout->setContentsMargins(0, 0, 0, 0);
     auto top = new QHBoxLayout;
@@ -363,11 +371,19 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     settingsLayout->addWidget(townsHelp);
     settingsLayout->addStretch();
     auto settingsScroll = new QScrollArea;
+    settingsScroll_ = settingsScroll;
     settingsScroll->setWidgetResizable(true);
     settingsScroll->setFrameShape(QFrame::NoFrame);
     settingsLayout->setSizeConstraint(QLayout::SetMinimumSize);
     settingsScroll->setWidget(settingsPage);
     addPage(settingsScroll, "Settings");
+    if (project_->rom().revision() == 0) {
+        portalSpawner_ = new PortalSpawnerEditor(project_, undo_, changed_);
+        addPage(portalSpawner_, "Portal Spawner");
+        const int portalTab = pages_->indexOf(portalSpawner_);
+        if (portalTab >= 0)
+            navigation_->setTabVisible(portalTab, false);
+    }
     events_ = new ScenarioEventEditor(project_, undo_, changed_);
     events_->setSingleScenarioMode(true);
     addPage(events_, "Events");
@@ -754,6 +770,8 @@ void ScenarioEditor::refresh() {
     const auto names = catalog["labels"].toObject();
     const auto &entries = project_->scenarios()->entries();
     auto keys = entries.keys();
+    if (project_->rom().revision() == 0 && !keys.contains(54))
+        keys.append(54);
     QSet<int> devKeys;
     for (const auto value : catalog["devKeys"].toArray()) {
         const int id = value.toInt();
@@ -773,11 +791,15 @@ void ScenarioEditor::refresh() {
     scenarios_->clear();
     for (const int id : keys) {
         if(project_->sceneEvents()&&!NewCampaign::includesBattlefield(*project_->sceneEvents(),id))continue;
-        if(devKeys.contains(id)&&project_->sceneEvents()&&!NewCampaign::settings(*project_->sceneEvents())["keepScenarioMaps"].toBool(true))continue;
+        if((devKeys.contains(id)||id==54)&&project_->sceneEvents()&&!NewCampaign::settings(*project_->sceneEvents())["keepScenarioMaps"].toBool(true))continue;
         const auto entry = entries.constFind(id);
-        const bool editable = entry != entries.cend();
-        const auto name = editable ? project_->scenarioName(id) : names[QString::number(id)].toString();
-        const bool modified = editable && entry->json() != project_->scenarios()->original(id).json();
+        const bool isPortalKey54 = (id == 54 && project_->rom().revision() == 0);
+        const bool editable = entry != entries.cend() || isPortalKey54;
+        const auto name = entry != entries.cend() ? project_->scenarioName(id)
+                                                  : names[QString::number(id)].toString();
+        const bool modified =
+            (entry != entries.cend() && entry->json() != project_->scenarios()->original(id).json()) ||
+            (isPortalKey54 && project_->portalSpawner() && project_->portalSpawner()->modified());
         auto item = new QListWidgetItem(
             QString("%1 · %2%3%4").arg(id).arg(name)
                 .arg(editable ? "" : " — editing unavailable").arg(modified ? " *" : ""),
@@ -842,17 +864,69 @@ void ScenarioEditor::showScenario() {
     if (!valid) {
         editingKey_ = -1;
         editingRow_ = -1;
+        if (scenarioBanner_) scenarioBanner_->hide();
         map_->refresh(-1);
         events_->selectScenario(-1);
         if (worldBrowser_) worldBrowser_->refresh(-1);
         if (worldObjects_) worldObjects_->setRowCount(0);
         return;
     }
+    const int currentKey = key();
+    const bool keyChanged = (editingKey_ != currentKey);
+    const bool isPortalKey54 =
+        currentKey == 54 && !project_->scenarios()->entries().contains(54);
+    if (portalSpawner_) {
+        const int portalTab = pages_->indexOf(portalSpawner_);
+        if (portalTab >= 0)
+            navigation_->setTabVisible(portalTab, isPortalKey54);
+        if (isPortalKey54)
+            portalSpawner_->refresh();
+    }
+    if (squadPage_)
+        squadPage_->setEnabled(!isPortalKey54);
+    if (settingsScroll_)
+        settingsScroll_->setEnabled(!isPortalKey54);
+    if (scenarioBanner_) {
+        QStringList bannerNotes;
+        if (isPortalKey54) {
+            bannerNotes << "Key 54 (Danika Portals Phase 2) bypasses normal ESET squad deployment "
+                           "and spawns four cycling portal waves from ovl_07. Use the Portal "
+                           "Spawner tab to edit those waves, placements, and trigger hours.";
+        }
+        static const QSet<int> specialSiteMaps{39, 47, 48, 51, 60, 61};
+        if (specialSiteMaps.contains(currentKey)) {
+            bannerNotes << "This castle or stronghold scenario uses a special native site "
+                           "initializer for its interior points.";
+        }
+        static const QSet<int> dynamicPlacementKeys{10, 22, 51, 54, 64};
+        if (dynamicPlacementKeys.contains(currentKey)) {
+            bannerNotes << "Some initial placement points on this scenario are assigned "
+                           "dynamically or differ from older editor placement references.";
+        }
+        scenarioBanner_->setText(bannerNotes.join(" "));
+        scenarioBanner_->setVisible(!bannerNotes.isEmpty());
+    }
+    if (isPortalKey54) {
+        editingKey_ = 54;
+        editingRow_ = -1;
+        findChild<QLabel *>("scenarioCurrentTitle")
+            ->setText("Mount Keryoleth · The Sleeping Goddess (Phase 2: Danika Portals)");
+        {
+            const QSignalBlocker block(squads_);
+            squads_->clear();
+        }
+        map_->refresh(-1);
+        events_->selectScenario(54);
+        refreshWorldBrowser();
+        if (keyChanged && portalSpawner_)
+            pages_->setCurrentWidget(portalSpawner_);
+        return;
+    }
     QSignalBlocker block(squads_);
-    const auto &s = project_->scenarios()->scenario(key());
-    if (editingKey_ != key())
+    const auto &s = project_->scenarios()->scenario(currentKey);
+    if (keyChanged)
         editingRow_ = 0;
-    editingKey_ = key();
+    editingKey_ = currentKey;
     {
         const QSignalBlocker baseBlock(base_);
         base_->setValue(s.layout.baseLevel());

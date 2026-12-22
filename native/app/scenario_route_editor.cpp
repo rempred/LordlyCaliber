@@ -16,6 +16,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -291,6 +292,8 @@ void select(QComboBox *box, int value) {
 }
 QString kindName(int kind) {
     switch (kind) {
+    case 0:
+        return "Deleted slot (reusable)";
     case 1:
         return "Player squad enters area (latches)";
     case 4:
@@ -803,7 +806,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     auto conditionActions = new QHBoxLayout;
     auto addCondition = new QPushButton("Add count condition");
     addCondition->setObjectName("routeConditionAdd");
-    deleteCondition_ = new QPushButton("Remove added condition");
+    deleteCondition_ = new QPushButton("Remove condition");
     deleteCondition_->setObjectName("routeConditionRemove");
     conditionActions->addWidget(addCondition);
     conditionActions->addWidget(deleteCondition_);
@@ -908,6 +911,14 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         });
     });
     connect(deleteCondition_, &QPushButton::clicked, this, [this] {
+        if (key_ == 13 && conditionRow_ == 3) {
+            const auto reply = QMessageBox::question(
+                this, "Remove condition",
+                "Condition 4 is used by the Highland of Soathon native camera script. Delete anyway?",
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            if (reply != QMessageBox::Yes)
+                return;
+        }
         change("Remove scenario condition", [this](Scenarios &s) {
             s.removeCondition(key_, conditionRow_, project_->classData());
         });
@@ -1265,7 +1276,8 @@ void ScenarioRouteEditor::refresh(int key) {
         input->clear();
         input->addItem("None", 0);
         for (const auto &c : s.layout.conditions)
-            input->addItem(QString("%1 · %2").arg(u8(c, 0)).arg(kindName(u8(c, 1))), u8(c, 0));
+            if (u8(c, 1) != 0)
+                input->addItem(QString("%1 · %2").arg(u8(c, 0)).arg(kindName(u8(c, 1))), u8(c, 0));
     }
     for (auto input : {next_, fork_}) {
         input->clear();
@@ -1584,17 +1596,14 @@ void ScenarioRouteEditor::showCondition() {
     if (loading_)
         return;
     conditionRow_ = conditions_->currentRow();
-    const bool validCond =
-        key_ >= 0 && conditionRow_ >= 0 &&
-        conditionRow_ < project_->scenarios()->scenario(key_).layout.conditions.size();
+    const auto &e = project_->scenarios()->scenario(key_).layout;
+    const bool validCond = key_ >= 0 && conditionRow_ >= 0 && conditionRow_ < e.conditions.size();
     conditionDetails_->setEnabled(validCond);
-    deleteCondition_->setEnabled(validCond &&
-                                 conditionRow_ >=
-                                     project_->scenarios()->original(key_).layout.conditions.size());
+    deleteCondition_->setEnabled(validCond && u8(e.conditions[conditionRow_], 1) != 0);
     if (!validCond)
         return;
     loading_ = true;
-    const auto &c = project_->scenarios()->scenario(key_).layout.conditions[conditionRow_];
+    const auto &c = e.conditions[conditionRow_];
     conditionKind_->clear();
     for (const int kind : {1, 4, 8, 9, 12, 16})
         conditionKind_->addItem(kindName(kind), kind);
@@ -1664,8 +1673,10 @@ void ScenarioRouteEditor::conditionLabels() {
         conditionTargetCombo_->setCurrentIndex(conditionTargetCombo_->findData(cur));
     }
     if (conditionNote_) {
-        conditionNote_->setText(
-            kind == 1
+        QString base =
+            kind == 0
+                ? "This slot was tombstoned to keep higher condition IDs stable. Adding a new condition recycles this slot automatically, or pick a predicate above to reuse it now."
+            : kind == 1
                 ? "Triggers once any active player or allied squad enters the rectangle (0..255 coordinates). Latches ON permanently for the rest of the mission."
             : kind == 4
                 ? "Triggers once any active player or allied squad occupies this liberated town or stronghold (or enters it on castle/assault stages). Byte 6 is the 1-based site number; other payload bytes are unused. Latches ON permanently."
@@ -1677,7 +1688,26 @@ void ScenarioRouteEditor::conditionLabels() {
                 ? "True while this town or stronghold is currently enemy-controlled (site flag bit 0x04). Recomputed periodically; turns OFF once liberated."
             : kind == 16
                 ? "True while the evaluating squad itself is inside the rectangle (inclusive). Evaluated live on each gate check."
-                : "Active fields for the selected predicate are shown above; preserved payload bytes stay intact unless edited.");
+                : "Active fields for the selected predicate are shown above; preserved payload bytes stay intact unless edited.";
+        if (key_ >= 0 && conditionRow_ >= 0) {
+            const auto &e = project_->scenarios()->scenario(key_).layout;
+            const int cid = conditionRow_ + 1;
+            int refs = 0;
+            for (const auto &n : e.nodes) {
+                const int c0 = u8(n, 10);
+                const bool k14 = c0 >= 1 && c0 <= e.conditions.size() &&
+                                 u8(e.conditions[c0 - 1], 1) == 14;
+                if (c0 == cid || (u8(n, 11) && u8(n, 12) == cid) ||
+                    (!k14 && u8(n, 13) && u8(n, 14) == cid) ||
+                    (!k14 && u8(n, 15) && u8(n, 16) == cid))
+                    ++refs;
+            }
+            if (refs > 0)
+                base += QString(" Referenced by %1 movement %2.").arg(refs).arg(refs == 1 ? "node" : "nodes");
+            if (key_ == 13 && cid == 4)
+                base += " Used by Highland of Soathon's native camera script.";
+        }
+        conditionNote_->setText(base);
     }
 }
 void ScenarioRouteEditor::showGroup() {

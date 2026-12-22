@@ -281,8 +281,9 @@ void SceneActors::selectBodyInternal(const LordlyActorBodySelection &s) {
             ++identity;
         if (identity == 28)
             throw Error("No free body appearance identity");
-        // This identity belongs to a newly created body. The native selection
-        // below fills its equipment from the two classes in the command.
+        // This identity belongs to a newly created body. Populate the full 248-byte
+        // synthesized appearance row from ClassData so dialoguePortrait(), 0x90/0xA1,
+        // and 0x92/0x95 resolve cleanly without a gameplay capture file.
         if (newBodyAppearance_ && bodyRows_[identity].isEmpty())
             bodyRows_[identity] = QByteArray(248, 0);
         bodyRow(identity); // Validate before replacing appearance fields.
@@ -292,11 +293,19 @@ void SceneActors::selectBodyInternal(const LordlyActorBodySelection &s) {
         QByteArray records;
         for (const auto &entry : classes.entries())
             records += entry.record;
+        const qint32 srcClass = qint32(u32(record, 0xe8));
+        const qint32 ownClass = qint32(u32(record, 0xec));
         uint16_t appearance[4];
         if (lordly_body_appearance(reinterpret_cast<const uint8_t *>(records.constData()),
-                                   int(classes.entries().size()), qint32(u32(record, 0xe8)),
-                                   qint32(u32(record, 0xec)), appearance))
+                                   int(classes.entries().size()), srcClass, ownClass, appearance))
             throw Error("Body appearance class exceeds the current class table");
+        if (newBodyAppearance_ && u32(bodyRows_[identity], 0x48) == 0) {
+            put8(bodyRows_[identity], 0x34, 50); // Default neutral alignment.
+            put32(bodyRows_[identity], 0x40, 0x00000100U);
+            put32(bodyRows_[identity], 0x48, quint32(srcClass));
+            put32(bodyRows_[identity], 0x4c, quint32(ownClass));
+            put8(bodyRows_[identity], 0xf6, quint8(identity));
+        }
         for (int i = 0; i < 4; ++i)
             put16(bodyRows_[identity], 0x36 + i * 2, appearance[i]);
     }

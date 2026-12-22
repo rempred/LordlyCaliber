@@ -63,8 +63,12 @@ void SceneFrameRenderer::render(Snapshot &next, bool commitDraw) {
             const auto animation = u16(sprite->record(), 0x44);
             if ((animation == 800 || animation == 801) &&
                 (session_.mode != 0 || !drawing.imagePresentation() ||
-                 drawing.imagePresentation()->slot() < 0))
-                throw Error("Special sprites require their effect projection owner");
+                 drawing.imagePresentation()->slot() < 0)) {
+                ++next.approximatedServiceCount;
+                next.lastApproximatedService =
+                    QString("Special sprite %1 (no image projection owner)").arg(animation);
+                drawing.sprites().clearSlot(slot);
+            }
         }
     const auto objects = next.worldProps ? next.worldProps->records() : QVector<QByteArray>{};
     RenderColor environment{0, 0, 0, 0};

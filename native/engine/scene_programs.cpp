@@ -1,5 +1,7 @@
 #include "engine/scene_programs.h"
+#include "engine/class_data.h"
 #include "engine/dialogues.h"
+#include "engine/scene_events.h"
 #include "engine/scene_program_resources.h"
 #include "engine/scene_images.h"
 #include "engine/scene_import.h"
@@ -275,7 +277,9 @@ QVector<AuthoredSceneBuild> ScenePrograms::authoredPlan() const {
         result << AuthoredSceneBuild{scene.id, scene.name, scene.selector, scene.current.source};
     return result;
 }
-void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogues) const {
+void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogues,
+                                       const ClassData *classes, const SceneEvents *events,
+                                       QVector<SceneValidationWarning> *warnings) const {
     const auto dynamic = [](quint32 word) { return (word & 0xffffff00U) == 0x08880000U; };
     auto lookup = [](const QVector<quint32> &keys, quint32 index) {
         if (index >= quint32(keys.size()) || !keys[int(index)])
@@ -287,15 +291,78 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
             removed.insert(scene.selector);
     validateRemovedSelectors(removed);
     std::optional<Dialogues> fallback;
+    std::optional<ClassData> fallbackClasses;
+    auto classCount = [&]() -> int {
+        if (classes)
+            return int(classes->entries().size());
+        if (!fallbackClasses)
+            fallbackClasses = ClassData::load(rom);
+        return int(fallbackClasses->entries().size());
+    };
+    QSet<int> validFlags;
+    if (events) {
+        const auto choices = events->flagChoices(-1);
+        for (auto it = choices.cbegin(); it != choices.cend(); ++it)
+            validFlags.insert(it.key());
+    }
     QVector<SceneId> editedIds;
-    for (auto it = changes_.cbegin(); it != changes_.cend(); ++it)
+    QSet<quint32> editedNativeKeys;
+    for (auto it = changes_.cbegin(); it != changes_.cend(); ++it) {
         editedIds << SceneId(it.key());
+        editedNativeKeys.insert(it.key());
+    }
     for (const auto &scene : authored_)
         editedIds << SceneId::authored(scene.id);
+
+    // Check unedited retail scenes too whenever Dialogues was modified, catching silent
+    // truncation of dialogue archives below a retail 0xBF reference with zero false positives.
+    if (dialogues && dialogues->modified()) {
+        const auto baselineDialogues = Dialogues::load(rom);
+        auto checkUneditedTruncation = [&](const SceneId &id, const DirectorProgram &prog) {
+            for (const auto &command : prog.commands) {
+                if (command.opcode != 0xbf || command.operands.size() < 3)
+                    continue;
+                const auto &args = command.operands;
+                if (dynamic(args[1]) || dynamic(args[2]))
+                    continue;
+                const quint16 selector = quint16(args[1]), entry = quint16(args[2]);
+                const auto group = entry & 0xc000;
+                if (group != 0 && group != 0x8000)
+                    continue;
+                const auto table =
+                    group ? Dialogues::Table::Alternate : Dialogues::Table::Primary;
+                const int index = entry & 0x3fff;
+                int baseCount = 0;
+                try {
+                    baseCount = baselineDialogues.entryCount(table, selector);
+                } catch (const Error &) {
+                    continue;
+                }
+                if (index < baseCount && index >= dialogues->entryCount(table, selector)) {
+                    throw Error(QString("Scene resource %1, word %2: Dialogue archive %3 entry %4 "
+                                        "was truncated below this scene's reference")
+                                    .arg(id.label())
+                                    .arg(command.word)
+                                    .arg(selector)
+                                    .arg(index));
+                }
+            }
+        };
+        for (const auto &entry : original_.entries())
+            if (!editedNativeKeys.contains(entry.key) && canonical(entry.key).authoredId.isEmpty())
+                checkUneditedTruncation(SceneId(entry.key), entry.program);
+        for (const auto &entry : original_.continuations())
+            if (!editedNativeKeys.contains(entry.key))
+                checkUneditedTruncation(SceneId(entry.key), entry.program);
+    }
+
     for (const auto &id : editedIds) {
-        const auto original = !id.authoredId.isEmpty() && !originalAuthored_.contains(id.authoredId)
-                                  ? DirectorProgram{}
-                                  : resource(id).program;
+        const bool freshAuthored =
+            !id.authoredId.isEmpty() && !originalAuthored_.contains(id.authoredId);
+        const bool isContinuation =
+            id.authoredId.isEmpty() && original_.continuations().contains(id.nativeKey) &&
+            !original_.entries().contains(id.nativeKey);
+        const auto original = freshAuthored ? DirectorProgram{} : resource(id).program;
         const auto edited = program(id);
         auto words = [](const QByteArray &bytes) {
             QVector<quint32> result;
@@ -306,7 +373,9 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
         const auto originalWords = words(original.source), editedWords = words(edited.source);
         auto sameReference = [&](const DirectorCommand &command, int first, int count) {
             for (const auto &prior : original.commands) {
-                if (prior.opcode != command.opcode)
+                if (prior.opcode != command.opcode ||
+                    prior.operands.size() < first + count ||
+                    command.operands.size() < first + count)
                     continue;
                 bool same = true;
                 for (int i = first; i < first + count; ++i)
@@ -316,8 +385,20 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
             }
             return false;
         };
+        QSet<int> createdActors, openedWindows;
+        bool hasExit = false;
         for (const auto &command : edited.commands) {
             const auto &args = command.operands;
+            if (command.opcode == 0x7d || command.opcode == 0x39)
+                hasExit = true;
+            if ((command.opcode == 0x14 || command.opcode == 0x2a || command.opcode == 0xc2) &&
+                !args.isEmpty() && !dynamic(args[0])) {
+                const int slot = command.opcode == 0xc2 ? qint16(args[0]) : qint32(args[0]);
+                if (slot >= 0 && slot < 28)
+                    createdActors.insert(slot);
+            }
+            if (command.opcode == 0xbf && !args.isEmpty() && !dynamic(args[0]))
+                openedWindows.insert(int(args[0]));
             try {
                 if (command.opcode == 0x80000003 && !dynamic(args[0]) &&
                     !sameReference(command, 0, 1)) {
@@ -340,46 +421,179 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
                     if (now && (!before || !sameReference(command, 0, 1)))
                         throw Error("Jump label is missing from this scene");
                 }
-                if (command.opcode == 0xbf && !dynamic(args[1]) && !dynamic(args[2]) &&
-                    !sameReference(command, 1, 2)) {
-                    const quint16 selector = quint16(args[1]), entry = quint16(args[2]);
-                    const auto group = entry & 0xc000;
-                    if (group != 0 && group != 0x8000)
-                        throw Error("Dialogue reference uses an unresolved archive table");
-                    if (!dialogues) {
-                        if (!fallback)
-                            fallback = Dialogues::load(rom);
-                        dialogues = &*fallback;
+                if (command.opcode == 0xbf && args.size() >= 3) {
+                    const bool checkDialogue =
+                        !dynamic(args[1]) && !dynamic(args[2]) &&
+                        (!sameReference(command, 1, 2) || (dialogues && dialogues->modified()));
+                    if (checkDialogue) {
+                        const quint16 selector = quint16(args[1]), entry = quint16(args[2]);
+                        const auto group = entry & 0xc000;
+                        if (group != 0 && group != 0x8000)
+                            throw Error("Dialogue reference uses an unresolved archive table");
+                        if (!dialogues) {
+                            if (!fallback)
+                                fallback = Dialogues::load(rom);
+                            dialogues = &*fallback;
+                        }
+                        dialogues->entry(group ? Dialogues::Table::Alternate
+                                               : Dialogues::Table::Primary,
+                                         selector, entry & 0x3fff);
                     }
-                    dialogues->entry(group ? Dialogues::Table::Alternate
-                                           : Dialogues::Table::Primary,
-                                     selector, entry & 0x3fff);
+                    if (args.size() > 3 && !dynamic(args[3]) && !sameReference(command, 3, 1)) {
+                        const qint32 slot = qint32(args[3]);
+                        if (slot != -1 && (slot < 0 || slot >= 28))
+                            throw Error("Dialogue owner actor slot must be 0..27 or -1");
+                    }
+                    if (args.size() > 10 && !dynamic(args[10]) && !sameReference(command, 10, 1)) {
+                        const quint32 pid = args[10];
+                        const bool sentinel =
+                            pid == 0 || pid == 0xffffffffU || pid == 0xffU || pid == 0xffffU;
+                        if (!sentinel && int(pid) >= classCount())
+                            throw Error(QString("Dialogue portrait ID %1 exceeds the class table")
+                                            .arg(pid));
+                    }
+                    if (warnings && freshAuthored && args.size() > 3 && !dynamic(args[3])) {
+                        const qint32 slot = qint32(args[3]);
+                        const bool followsActor = args.size() <= 12 || args[12] == 0;
+                        if (followsActor && slot >= 0 && slot < 28 &&
+                            !createdActors.contains(slot))
+                            warnings->append(
+                                {id, command.word,
+                                 QString("Dialogue speaker targets actor slot %1 before it is "
+                                         "created in this scene.")
+                                     .arg(slot)});
+                    }
+                }
+                if (command.opcode == 0x2a && args.size() >= 6) {
+                    if (!dynamic(args[0]) && !sameReference(command, 0, 1)) {
+                        const qint32 slot = qint32(args[0]);
+                        if (slot != -1 && (slot < 0 || slot >= 28))
+                            throw Error("Actor slot must be 0..27 or -1");
+                    }
+                    for (int opIdx : {1, 5}) {
+                        if (!dynamic(args[opIdx]) && !sameReference(command, opIdx, 1)) {
+                            const qint32 cls = qint32(args[opIdx]);
+                            if (cls > 0 && cls >= classCount())
+                                throw Error(QString("Class ID %1 exceeds the class table").arg(cls));
+                        }
+                    }
+                }
+                if (command.opcode == 0x92 && args.size() >= 2) {
+                    if (!dynamic(args[0]) && !sameReference(command, 0, 1)) {
+                        const qint32 cls = qint32(args[0]);
+                        if (cls > 0 && cls >= classCount())
+                            throw Error(QString("Class ID %1 exceeds the class table").arg(cls));
+                    }
+                    if (!dynamic(args[1]) && !sameReference(command, 1, 1)) {
+                        const qint32 slot = qint32(args[1]);
+                        if (slot != -1 && (slot < 0 || slot >= 28))
+                            throw Error("Actor slot must be 0..27 or -1");
+                    }
+                }
+                if ((command.opcode == 0x45 || command.opcode == 0xab) && args.size() >= 2) {
+                    for (int opIdx : {0, 1}) {
+                        if (!dynamic(args[opIdx]) && !sameReference(command, opIdx, 1)) {
+                            const qint32 cls = qint32(args[opIdx]);
+                            if (cls > 0 && cls >= classCount())
+                                throw Error(QString("Roster filter class ID %1 exceeds the class table")
+                                                .arg(cls));
+                        }
+                    }
+                }
+                if ((command.opcode == 0x14 || command.opcode == 0x03) && args.size() >= 2) {
+                    if (!dynamic(args[0]) && !sameReference(command, 0, 1)) {
+                        const qint32 slot = qint32(args[0]);
+                        if ((command.opcode == 0x14 ? (slot < 0 || slot >= 28)
+                                                    : (slot != -1 && (slot < 0 || slot >= 28))))
+                            throw Error("Actor slot must be 0..27");
+                    }
+                    if (!dynamic(args[1]) && !sameReference(command, 1, 1)) {
+                        const qint32 bank = qint32(args[1]);
+                        if (bank != -1 && (bank < 0 || bank > 67))
+                            throw Error("Actor art bank must be 0..67");
+                    }
+                }
+                if (command.opcode == 0x46 && !args.isEmpty() && !dynamic(args[0]) &&
+                    !sameReference(command, 0, 1)) {
+                    const qint32 slot = qint32(args[0]);
+                    if (slot < 0 || slot >= 30)
+                        throw Error("Sprite slot must be 0..29");
+                }
+                if (command.opcode == 0x6e && args.size() >= 3 && !dynamic(args[0]) &&
+                    !dynamic(args[1]) && !dynamic(args[2]) && !sameReference(command, 0, 3)) {
+                    const quint32 ctx = args[0], mode = args[1], track = args[2];
+                    if (ctx > 7)
+                        throw Error("Audio context must be 0..7");
+                    if ((ctx == 0 || ctx == 1) && mode == 0 && (track < 1 || track > 66))
+                        throw Error("BGM song ID must be between 1 and 66");
+                    if (ctx >= 2 && ctx <= 6 && mode != 1 && (track < 1 || track > 740))
+                        throw Error("Sound effect ID must be between 1 and 740");
+                }
+                if (events && command.opcode == 0x8e && args.size() >= 2 && !dynamic(args[0]) &&
+                    !sameReference(command, 0, 1) &&
+                    (args[0] & 0xffff0000U) == SceneActions::storyFlagTag) {
+                    const int flag = int(args[0] & 0xffffU);
+                    if (flag >= 256 && !validFlags.contains(flag))
+                        throw Error(QString("Cutscene sets deleted custom story flag %1").arg(flag));
+                }
+                if (events && command.opcode == 0x8f && args.size() >= 3 && !dynamic(args[2]) &&
+                    !sameReference(command, 2, 1) &&
+                    (args[2] & 0xffff0000U) == SceneActions::storyFlagTag) {
+                    const int flag = int(args[2] & 0xffffU);
+                    if (flag >= 256 && !validFlags.contains(flag))
+                        throw Error(QString("Cutscene tests deleted custom story flag %1").arg(flag));
+                }
+                if (warnings && freshAuthored &&
+                    (command.opcode == 0x07 || command.opcode == 0x15) && !args.isEmpty() &&
+                    !dynamic(args[0])) {
+                    const qint32 slot = qint32(args[0]);
+                    if (slot >= 0 && slot < 28 && !createdActors.contains(slot))
+                        warnings->append(
+                            {id, command.word,
+                             QString("Motion command targets actor slot %1 before it is created.")
+                                 .arg(slot)});
+                }
+                if (warnings &&
+                    (command.opcode == 0x05 || command.opcode == 0x06 || command.opcode == 0x10) &&
+                    !args.isEmpty() && !dynamic(args[0]) && !sameReference(command, 0, 1)) {
+                    const int win = int(args[0]);
+                    if (win >= 0 && !openedWindows.contains(win))
+                        warnings->append(
+                            {id, command.word,
+                             QString("Dialogue control targets window %1 before any 0xBF opened it.")
+                                 .arg(win)});
                 }
                 if (command.opcode == 0x80000006 && !dynamic(args[0]) &&
-                    !sameReference(command, 0, 1) &&
-                    (edited.resourceClass() == 4 || edited.resourceClass() == 5)) {
-                    constexpr quint32 base = 0x594280, root = base + 0x16b3d18;
-                    const auto extent = u32(rom.bytes(), root);
-                    if (!extent || extent % 4 || args[0] >= extent / 4)
-                        throw Error("Background group selector is outside its table");
-                    const auto key = u32(rom.bytes(), root + 4 + args[0] * 4);
-                    if (key) {
-                        const quint64 at = quint64(key) + base;
-                        if (key >= 0x10000000 || at + 4 > quint64(rom.bytes().size()))
-                            throw Error("Background group key is outside the ROM");
-                        const auto size = u32(rom.bytes(), at);
-                        if (size % 4 || size > 4096 || at + 4 + size > quint64(rom.bytes().size()))
-                            throw Error("Background group exceeds its resource");
-                        for (quint32 i = 0; i < size; i += 4) {
-                            const auto member = u32(rom.bytes(), at + 4 + i);
-                            if (!member)
-                                continue;
-                            const quint64 memberAt = quint64(member) + base;
-                            if (member >= 0x10000000 ||
-                                memberAt + 4 > quint64(rom.bytes().size()) ||
-                                memberAt + 4 + u32(rom.bytes(), memberAt) >
-                                    quint64(rom.bytes().size()))
-                                throw Error("Background group member exceeds its ROM allocation");
+                    !sameReference(command, 0, 1)) {
+                    if (edited.resourceClass() == 1 || edited.resourceClass() == 8) {
+                        const qint32 env = qint32(args[0]);
+                        if (env != -1 && (env < 0 || env >= 80))
+                            throw Error("Environment selector must be between 0 and 79");
+                    } else if (edited.resourceClass() == 4 || edited.resourceClass() == 5) {
+                        constexpr quint32 base = 0x594280, root = base + 0x16b3d18;
+                        const auto extent = u32(rom.bytes(), root);
+                        if (!extent || extent % 4 || args[0] >= extent / 4)
+                            throw Error("Background group selector is outside its table");
+                        const auto key = u32(rom.bytes(), root + 4 + args[0] * 4);
+                        if (key) {
+                            const quint64 at = quint64(key) + base;
+                            if (key >= 0x10000000 || at + 4 > quint64(rom.bytes().size()))
+                                throw Error("Background group key is outside the ROM");
+                            const auto size = u32(rom.bytes(), at);
+                            if (size % 4 || size > 4096 ||
+                                at + 4 + size > quint64(rom.bytes().size()))
+                                throw Error("Background group exceeds its resource");
+                            for (quint32 i = 0; i < size; i += 4) {
+                                const auto member = u32(rom.bytes(), at + 4 + i);
+                                if (!member)
+                                    continue;
+                                const quint64 memberAt = quint64(member) + base;
+                                if (member >= 0x10000000 ||
+                                    memberAt + 4 > quint64(rom.bytes().size()) ||
+                                    memberAt + 4 + u32(rom.bytes(), memberAt) >
+                                        quint64(rom.bytes().size()))
+                                    throw Error("Background group member exceeds its ROM allocation");
+                            }
                         }
                     }
                 }
@@ -390,6 +604,9 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
                                 .arg(QString::fromUtf8(error.what())));
             }
         }
+        if (warnings && !isContinuation && !hasExit)
+            warnings->append(
+                {id, 0, "Scene has no explicit exit command (0x7D or 0x39)."});
     }
 }
 QJsonObject ScenePrograms::json() const {

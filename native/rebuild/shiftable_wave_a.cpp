@@ -1,6 +1,7 @@
 #include "rebuild/shiftable_wave_a.h"
 #include "engine/day_night_transforms.h"
 #include "engine/high_attack.h"
+#include "engine/portal_spawner.h"
 #include "engine/project.h"
 #include "engine/scenarios.h"
 #include "engine/weapon_status.h"
@@ -374,6 +375,80 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "                ? g_player_character_records[member_index].record.fatigue\n"
               "                : g_scenario_character_records[member_index].fatigue;\n"
               "            fatigue_tile_offset = (fatigue_percent >= 70) ? 0x10 : 0;"}});
+    }
+
+    // 4. Scenario Key 54 (Mount Keryoleth Phase 2: Danika Portals) inside shiftable ovl_07.
+    const auto portalSpawner =
+        project.portalSpawner() ? *project.portalSpawner() : PortalSpawner::load(project.rom());
+    if (!portalSpawner.isRetailDefault()) {
+        manifest.portalSpawner = portalSpawner.json();
+        QByteArray spawnInit = "StageMapSpawn D_801E8580[4] = {\n";
+        for (int i = 0; i < PortalSpawner::waveCount; ++i) {
+            const auto &pl = portalSpawner.rows()[i].placement;
+            spawnInit += QString("    { %1, %2, %3, %4, %5, %6, %7, %8 },\n")
+                             .arg(pl[0]).arg(pl[1]).arg(pl[2]).arg(pl[3])
+                             .arg(pl[4]).arg(pl[5]).arg(pl[6]).arg(pl[7])
+                             .toLatin1();
+        }
+        spawnInit += "};";
+
+        QByteArray tmplInit = "u8 D_801E85A0[4][sizeof(CharacterTemplate)] = {\n";
+        for (int i = 0; i < PortalSpawner::waveCount; ++i) {
+            const auto &sq = portalSpawner.rows()[i].squad;
+            tmplInit += "    {\n        ";
+            for (int b = 0; b < 35; ++b) {
+                tmplInit += QByteArray::number(int(u8(sq, b))) + ", ";
+                if (b == 6 || b == 15)
+                    tmplInit += "\n        ";
+            }
+            tmplInit += "\n    },\n";
+        }
+        tmplInit += "};";
+
+        addRuleTransform(
+            composer, "builtin:key54_portals:tables",
+            "src/overlays/descriptor_07/stage_map_commands_and_routes.c", {},
+            {{"StageMapSpawn D_801E8580[4] = {\n"
+              "    { 80, 3, 4, 4, 196, 98, 8, 11 },\n"
+              "    { 80, 2, 8, 4, 227, 113, 8, 13 },\n"
+              "    { 80, 2, 6, 4, 196, 98, 8, 12 },\n"
+              "    { 80, 3, 10, 4, 227, 113, 8, 14 },\n"
+              "};",
+              spawnInit},
+             {"u8 D_801E85A0[4][sizeof(CharacterTemplate)] = {\n"
+              "    {\n"
+              "        54, 1, 0, 0, 0, 0, 2,\n"
+              "        55, 0, 0, 64, 0, 0, 7, 0, 0,\n"
+              "        55, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n"
+              "    },\n"
+              "    {\n"
+              "        54, 1, 0, 0, 0, 0, 5,\n"
+              "        53, 0, 0, 2, 0, 0, 7, 8, 0,\n"
+              "        53, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n"
+              "    },\n"
+              "    {\n"
+              "        116, 2, 0, 0, 0, 0, 8,\n"
+              "        53, 0, 0, 0, 0, 0, 7, 9, 0,\n"
+              "        55, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n"
+              "    },\n"
+              "    {\n"
+              "        49, 2, 0, 0, 0, 0, 2,\n"
+              "        55, 0, 0, 0, 0, 0, 8, 0, 0,\n"
+              "        54, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n"
+              "    },\n"
+              "};",
+              tmplInit}});
+
+        const auto &h = portalSpawner.hours();
+        if (h != PortalSpawner::defaultHours) {
+            addRuleTransform(
+                composer, "builtin:key54_portals:hours",
+                "src/overlays/descriptor_07/stage_map_advance_clock.c", "func_00105A6C",
+                {{"if (hour == 3 || hour == 9 || hour == 15 || hour == 21) {",
+                  QString("if (hour == %1 || hour == %2 || hour == %3 || hour == %4) {")
+                      .arg(h[0]).arg(h[1]).arg(h[2]).arg(h[3])
+                      .toLatin1()}});
+        }
     }
 }
 

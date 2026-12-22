@@ -540,13 +540,23 @@ void SquadRouteSteps::showStep() {
     for (int slot = 0; slot < 2; ++slot) {
         const int id = u8(n, slot ? 12 : 10);
         int uses = 0;
-        for (const auto &other : s.layout.nodes)
-            for (int at : {10, 12, 14})
+        for (const auto &other : s.layout.nodes) {
+            const int c0 = u8(other, 10);
+            const bool k14 = c0 >= 1 && c0 <= s.layout.conditions.size() &&
+                             u8(s.layout.conditions[c0 - 1], 1) == 14;
+            for (int at : {10, 12})
                 if (id && u8(other, at) == id)
                     ++uses;
-        triggers_[slot]->refresh(
-            s.layout, id,
-            id > project_->scenarios()->original(key_).layout.conditions.size() && uses == 1);
+            if (!k14) {
+                if (id && u8(other, 13) && u8(other, 14) == id)
+                    ++uses;
+                if (id && u8(other, 15) && u8(other, 16) == id)
+                    ++uses;
+            }
+        }
+        const bool nativeProtected = (key_ == 13 && id == 4);
+        triggers_[slot]->refresh(s.layout, id, uses == 1 && !nativeProtected, uses,
+                                 nativeProtected);
     }
     choose(when_, extended ? -1 : u8(n, 11) == 1 ? 4 : u8(n, 11) ? u8(n, 11) : u8(n, 10) ? 1 : 0);
     const int mode = when_->currentData().toInt();
@@ -587,8 +597,12 @@ void SquadRouteSteps::showStep() {
         notes << "The selected conditions are inactive while Next step is Stay on this step.";
     if (s.layout.nodes.size() >= 16)
         notes << "All 16 order slots are in use. Existing steps can still be edited.";
+    int activeTriggers = 0;
+    for (const auto &c : s.layout.conditions)
+        if (u8(c, 1) != 0)
+            ++activeTriggers;
     notes << QString("Mission triggers: %1 / 16. Reuse a trigger from the list, or choose New to create one.")
-                 .arg(s.layout.conditions.size());
+                 .arg(activeTriggers);
     notice_->setText(notes.join('\n'));
     place_->updateGeometry();
     conditions_->updateGeometry();
@@ -639,7 +653,8 @@ void SquadRouteSteps::transition() {
             int id = 0;
             const auto &conditions = s.scenario(key_).layout.conditions;
             for (int i = 0; i < conditions.size(); ++i)
-                if (u8(conditions[i], 1) != 14 && u8(conditions[i], 1) != 20) {
+                if (u8(conditions[i], 1) != 0 && u8(conditions[i], 1) != 14 &&
+                    u8(conditions[i], 1) != 20) {
                     id = i + 1;
                     break;
                 }
@@ -708,12 +723,21 @@ QByteArray SquadRouteSteps::defaultTrigger(int kind) const {
         put8(c, 6, 1);
         return c;
     }
-    const auto &n = project_->scenarios()->scenario(key_).layout.nodes[selectedNode()];
+    const auto &s = project_->scenarios()->scenario(key_);
+    const auto &n = s.layout.nodes[selectedNode()];
     const int x = u8(n, 5) ? u8(n, 4) : 128, z = u8(n, 5) ? u8(n, 5) : 128;
     put8(c, 2, quint8(std::max(0, x - 8)));
     put8(c, 3, quint8(std::max(0, z - 8)));
     put8(c, 4, quint8(std::min(255, x + 8)));
     put8(c, 5, quint8(std::min(255, z + 8)));
+    if (kind == 8) {
+        const int src = route_.leader >= 0 && route_.leader < s.layout.deployments.size()
+                            ? (u8(s.layout.deployments[route_.leader], 0) & 127)
+                            : (!s.layout.deployments.isEmpty()
+                                   ? (u8(s.layout.deployments.first(), 0) & 127)
+                                   : 30);
+        put8(c, 6, quint8(src));
+    }
     return c;
 }
 
@@ -738,7 +762,8 @@ QVector<QPair<QString, QRectF>> SquadRouteSteps::triggerAreas() const {
         if (id < 1 || id > e.conditions.size())
             continue;
         const auto &c = e.conditions[id - 1];
-        if (u8(c, 1) != 16)
+        const int cKind = u8(c, 1);
+        if (cKind != 1 && cKind != 8 && cKind != 16)
             continue;
         areas.append({QString("Trigger %1").arg(slot ? "B" : "A"),
                       QRectF(u8(c, 2), u8(c, 3), u8(c, 4) - u8(c, 2) + 1, u8(c, 5) - u8(c, 3) + 1)});

@@ -4,6 +4,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
+class QSlider;
 class QSpinBox;
 class QVBoxLayout;
 
@@ -22,6 +23,8 @@ class SceneTransportBar : public QObject {
     QSpinBox *position, *rate;
     QPushButton *play, *step, *skip;
     QCheckBox *loop;
+    QCheckBox *sound = nullptr;
+    QSlider *volume = nullptr;
 
   signals:
     void restartRequested();

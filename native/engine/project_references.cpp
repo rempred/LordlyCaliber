@@ -411,7 +411,25 @@ QVector<ExportIssue> exportIssues(Project p) {
     check({"scenarios"}, [&] { if (p.scenarios()) p.scenarios()->validateForExport(p.classData()); });
     check({"Neutral encounters"}, [&] { if (p.encounters()) p.encounters()->customSquads().validateFormations(p.classData()); });
     check({"Animation assignments"}, [&] { p.validateAnimationAssignments(); });
-    check({"Cutscenes"}, [&] { if (p.scenePrograms()) p.scenePrograms()->validateReferences(p.rom(), p.dialogues() ? &*p.dialogues() : nullptr); });
+    check({"Cutscenes"}, [&] {
+        if (p.scenePrograms() || (p.dialogues() && p.dialogues()->modified())) {
+            const auto progs =
+                p.scenePrograms() ? *p.scenePrograms() : ScenePrograms::load(p.rom());
+            QVector<SceneValidationWarning> warnings;
+            const auto classes =
+                p.hasClassData() ? std::optional<ClassData>(p.classData()) : std::nullopt;
+            progs.validateReferences(p.rom(), p.dialogues() ? &*p.dialogues() : nullptr,
+                                     classes ? &*classes : nullptr,
+                                     p.sceneEvents() ? &*p.sceneEvents() : nullptr, &warnings);
+            for (const auto &w : warnings)
+                issues << ExportIssue{QString("Scene %1 (word %2): %3")
+                                          .arg(w.scene.label())
+                                          .arg(w.word)
+                                          .arg(w.message),
+                                      {"scene", int(w.scene.nativeKey), -1, w.scene.authoredId},
+                                      false};
+        }
+    });
     check({"Scenario events"}, [&] { if (p.sceneEvents() && p.scenePrograms()) p.sceneEvents()->validate(*p.scenePrograms()); });
     for (const auto &bank : p.textBanks()) {
         if (!bank.modified())

@@ -114,6 +114,25 @@ bool SoundOutput::isPlaying() const {
     return false;
 #endif
 }
+void SoundOutput::pause() {
+#ifdef Q_OS_WIN
+    if (impl_->device) {
+        impl_->timer->stop();
+        waveOutPause(impl_->device);
+    }
+#endif
+}
+void SoundOutput::resume() {
+#ifdef Q_OS_WIN
+    if (impl_->device) {
+        waveOutRestart(impl_->device);
+        impl_->timer->start();
+    }
+#endif
+}
+void SoundOutput::flush() {
+    stop();
+}
 
 void SoundOutput::stop() {
     impl_->timer->stop();

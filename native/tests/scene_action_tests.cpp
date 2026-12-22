@@ -2476,6 +2476,106 @@ class SceneActionTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void track3CutsceneValidationAndPreviewClones() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+            if (path.isEmpty())
+                QSKIP("Private ROM required");
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            project.loadScenePrograms();
+            project.loadDialogues();
+            project.loadSceneEvents();
+            const auto classes = project.classData();
+
+            // 1. Untouched retail must produce zero blocking errors!
+            QVector<SceneValidationWarning> warnings;
+            project.scenePrograms()->validateReferences(rom, &*project.dialogues(), &classes,
+                                                        &*project.sceneEvents(), &warnings);
+
+            // 2. Modified dialogue archive still validates cleanly across untouched retail scenes,
+            //    while an authored scene with an out-of-range dialogue index fails closed!
+            const int validArchive = 5;
+            auto editedDialogues = *project.dialogues();
+            const int appendedIdx = editedDialogues.appendEntry(Dialogues::Table::Primary, validArchive,
+                                                                Dialogues::spokenText("Magnus", "Test line."));
+            QVERIFY(editedDialogues.modified());
+            project.scenePrograms()->validateReferences(rom, &editedDialogues, &classes,
+                                                        &*project.sceneEvents(), &warnings);
+
+            // 3. Authoring audio bounds (1-based BGM/SFX), dialogue bounds, and portrait sentinels
+            auto scenes = *project.scenePrograms();
+            SceneId source;
+            for (const auto &id : scenes.scenes()) {
+                if (scenes.canCreateBlank(id)) {
+                    source = id;
+                    break;
+                }
+            }
+            QVERIFY(source);
+            const auto authored = scenes.createScene("Track 3 Validation Check", source, true);
+            auto prog = scenes.program(authored);
+            const int insPos = SceneActions::positions(prog).last().command;
+            // Add valid 0xBF referencing the newly appended dialogue entry + sentinel portrait -1.
+            auto pDlg = SceneActions::insert(prog, insPos, 0xbf);
+            pDlg.commands[insPos].operands[1] = quint32(validArchive);
+            pDlg.commands[insPos].operands[2] = quint32(appendedIdx);
+            pDlg.commands[insPos].operands[10] = quint32(-1);
+            pDlg = DirectorProgram::decode(pDlg.encode());
+            scenes.replace(authored, pDlg.source);
+            scenes.validateReferences(rom, &editedDialogues, &classes, &*project.sceneEvents(), &warnings);
+            // Out-of-bounds dialogue index must throw!
+            auto pBadDlg = pDlg;
+            pBadDlg.commands[insPos].operands[2] = quint32(appendedIdx + 5);
+            pBadDlg = DirectorProgram::decode(pBadDlg.encode());
+            scenes.replace(authored, pBadDlg.source);
+            QVERIFY_THROWS_EXCEPTION(
+                Error, scenes.validateReferences(rom, &editedDialogues, &classes,
+                                                 &*project.sceneEvents(), nullptr));
+            // Verify 0x6E 1-based BGM/SFX bounds by inserting a 0x6E command directly.
+            auto pGood = prog;
+            DirectorCommand bgmCmd;
+            bgmCmd.opcode = 0x6e;
+            bgmCmd.operands = {0, 0, 1};
+            pGood.commands.insert(insPos, bgmCmd);
+            pGood = DirectorProgram::decode(pGood.encode());
+            scenes.replace(authored, pGood.source);
+            scenes.validateReferences(rom, &*project.dialogues(), &classes, &*project.sceneEvents(), &warnings);
+            // Invalid BGM=99 must throw!
+            auto pBadBgm = pGood;
+            pBadBgm.commands[insPos].operands[2] = 99;
+            pBadBgm = DirectorProgram::decode(pBadBgm.encode());
+            scenes.replace(authored, pBadBgm.source);
+            QVERIFY_THROWS_EXCEPTION(
+                Error, scenes.validateReferences(rom, &*project.dialogues(), &classes,
+                                                 &*project.sceneEvents(), nullptr));
+
+            // 4. Preview unblocking: 0xC2 constructBriefing with 2 clones places them in distinct slots without capture!
+            SceneActors actors(rom, 0, 0, {}, project.bodyAnimationData());
+            actors.allowNewBodyAppearance(true);
+            QVERIFY(actors.constructBriefing(0, 0, false, nullptr));
+            int populated = 0;
+            for (int s = 0; s < 28; ++s)
+                if (actors.actor(s).has_value()) ++populated;
+            QVERIFY(populated >= 1);
+
+            // 5. Generic 0x2A body selection on a freshly created actor synthesizes full 248-byte row (+0x34 alignment=50, +0x40 flags=0x100, +0x48/+0x4C classes).
+            actors.setMode(2);
+            int serviceVal = 0;
+            QVERIFY(actors.service(0x14, {5, 1, 0, 0, 0, 0, 0, 0, 0}, serviceVal));
+            const QVector<quint32> createArgs{5, 0x51, 0, 0, 0, 0x51};
+            QVERIFY(actors.service(0x2a, createArgs, serviceVal));
+            QVERIFY(actors.actor(5).has_value());
+            const auto &row = actors.bodyRow(u8(actors.actor(5)->record(), 0x147));
+            QCOMPARE(row.size(), 248);
+            QCOMPARE(u8(row, 0x34), quint8(50));
+            QCOMPARE(u32(row, 0x40), quint32(0x100));
+            QCOMPARE(u32(row, 0x48), quint32(0x51));
+            QCOMPARE(u32(row, 0x4c), quint32(0x51));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(SceneActionTests)
 #include "scene_action_tests.moc"

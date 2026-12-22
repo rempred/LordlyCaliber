@@ -389,6 +389,15 @@ void Project::setScenarios(const QJsonObject &value) {
     loadScenarios();
     scenarios_->apply(value, classData());
 }
+void Project::loadPortalSpawner() {
+    if (!portalSpawner_ && rom_.revision() == 0)
+        portalSpawner_ = PortalSpawner::load(rom());
+}
+void Project::setPortalSpawner(const QJsonObject &value) {
+    loadPortalSpawner();
+    if (portalSpawner_)
+        portalSpawner_->apply(value, classData());
+}
 void Project::setConsumableEffects(const QJsonObject &value) {
     loadConsumableEffects();
     consumableEffects_->apply(value);

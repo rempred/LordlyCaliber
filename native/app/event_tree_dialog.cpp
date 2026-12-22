@@ -234,6 +234,10 @@ QJsonObject actionDefault(QString type){
     if(type=="removeCharacter")return {{"type",type},{"character",1},{"side",0}};
     if(type=="historyEntry")return {{"type",type},{"entry",0}};
     if(type=="reportSection")return {{"type",type},{"section",0},{"include",true}};
+    if(type=="reportVariant")return {{"type",type},{"subject",0},{"variant",1}};
+    if(type=="reportScene")return {{"type",type},{"scene",0}};
+    if(type=="promoteClass")return {{"type",type},{"matchClass",1},{"newPrimary",1},{"newSecondary",0}};
+    if(type=="transitionRequest")return {{"type",type},{"token",3}};
     if(type=="transientFlag")return {{"type",type},{"flag",0},{"value",1}};
     if(type=="squadState")return {{"type",type},{"squad",1},{"present",true},{"hostile",true}};
     if(type=="startingArmy")return {{"type",type},{"army",0}};
@@ -393,8 +397,87 @@ class TreeDialog:public QDialog {
             const auto n=serialize(item);const auto type=n["type"].toString();
             if(type=="all"||type=="any"){append(item,conditionDefault(),"condition");item->setExpanded(true);tree->setCurrentItem(item->child(item->childCount()-1));}
             else {auto parent=item->parent();const int index=parent->indexOfChild(item);append(parent,{{"type","all"},{"conditions",QJsonArray{n,conditionDefault()}}},"condition");auto replacement=parent->takeChild(parent->childCount()-1);parent->insertChild(index,replacement);delete item;replacement->setExpanded(true);tree->setCurrentItem(replacement);}});
-        connect(remove,&QPushButton::clicked,this,[this]{auto item=tree->currentItem();if(!item)return;auto parent=item->parent();const auto role=item->data(0,Qt::UserRole+1).toString();
-            if(role=="branch"||(role=="condition"&&parent&&(parent->data(0,Qt::UserRole+1)=="node"||parent->data(0,Qt::UserRole).toJsonObject()["type"]=="not"))){error->setText("Change this condition using its selector.");return;}delete item;});
+        connect(remove,&QPushButton::clicked,this,[this]{
+            auto *item=tree->currentItem();
+            if(!item)return;
+            auto *parent=item->parent();
+            const auto role=item->data(0,Qt::UserRole+1).toString();
+            const auto obj=item->data(0,Qt::UserRole).toJsonObject();
+            if(role=="branch"){
+                if(parent && parent->data(0,Qt::UserRole).toJsonObject()["type"]=="choice" &&
+                   !obj["isOtherwise"].toBool()){
+                    int nonOther=0;
+                    for(int i=0;i<parent->childCount();++i)
+                        if(!parent->child(i)->data(0,Qt::UserRole).toJsonObject()["isOtherwise"].toBool())++nonOther;
+                    if(nonOther<=1){
+                        error->setText("A dialogue choice needs at least one answer branch.");
+                        return;
+                    }
+                    delete item;
+                    title(parent);
+                    error->clear();
+                    return;
+                }
+                error->setText("Select a step or choice answer branch to remove.");
+                return;
+            }
+            if(role=="condition"){
+                if(obj["type"]=="not" && item->childCount()==1 && parent){
+                    const int idx=parent->indexOfChild(item);
+                    auto *inner=item->takeChild(0);
+                    parent->insertChild(idx,inner);
+                    delete item;
+                    tree->setCurrentItem(inner);
+                    error->clear();
+                    return;
+                }
+                if(parent && (parent->data(0,Qt::UserRole+1)=="node"||parent->data(0,Qt::UserRole).toJsonObject()["type"]=="not")){
+                    error->setText("Change this condition using its selector, or remove the enclosing IF / NOT.");
+                    return;
+                }
+                if(parent && (parent->data(0,Qt::UserRole).toJsonObject()["type"]=="all"||parent->data(0,Qt::UserRole).toJsonObject()["type"]=="any")){
+                    delete item;
+                    if(parent->childCount()==1){
+                        auto *grand=parent->parent();
+                        if(grand){
+                            const int idx=grand->indexOfChild(parent);
+                            auto *sole=parent->takeChild(0);
+                            grand->insertChild(idx,sole);
+                            delete parent;
+                            tree->setCurrentItem(sole);
+                        }
+                    }else if(parent->childCount()==0){
+                        append(parent,conditionDefault(),"condition");
+                        tree->setCurrentItem(parent->child(0));
+                    }
+                    error->clear();
+                    return;
+                }
+                delete item;
+                error->clear();
+                return;
+            }
+            if(role=="node" && obj["type"]=="if" && item->childCount()>=3){
+                auto *thenBranch=item->child(1);
+                auto *elseBranch=item->child(2);
+                if(thenBranch->childCount()>0 || elseBranch->childCount()>0){
+                    QMessageBox confirm(QMessageBox::Question,"Remove IF condition","Which branch should run in its place?",QMessageBox::Cancel,this);
+                    auto *yes=confirm.addButton("Keep THEN",QMessageBox::ActionRole);
+                    auto *no=confirm.addButton("Keep ELSE",QMessageBox::ActionRole);
+                    auto *both=confirm.addButton("Remove both branches",QMessageBox::DestructiveRole);
+                    confirm.exec();
+                    auto *answer=confirm.clickedButton();
+                    if(answer!=yes && answer!=no && answer!=both)return;
+                    if(answer!=both){
+                        auto *list=parent?parent:tree->invisibleRootItem();
+                        const int idx=list->indexOfChild(item);
+                        list->insertChildren(idx,(answer==yes?thenBranch:elseBranch)->takeChildren());
+                    }
+                }
+            }
+            delete item;
+            error->clear();
+        });
         auto move=[this](int d){auto item=tree->currentItem();if(!item||item->data(0,Qt::UserRole+1)!="node")return;auto parent=item->parent();if(!parent)parent=tree->invisibleRootItem();const int at=parent->indexOfChild(item),to=at+d;if(to<0||to>=parent->childCount())return;parent->takeChild(at);parent->insertChild(to,item);tree->setCurrentItem(item);};
         connect(up,&QPushButton::clicked,this,[move]{move(-1);});connect(down,&QPushButton::clicked,this,[move]{move(1);});
         outcomes=new QFormLayout;
@@ -747,7 +830,62 @@ class TreeDialog:public QDialog {
         }
         item->setExpanded(true);tree->setCurrentItem(n["type"]=="if"?item->child(0):item);}
     void showFields(){if(auto old=details->takeWidget())old->deleteLater();auto widget=new QWidget;auto form=new QFormLayout(widget);details->setWidget(widget);auto item=tree->currentItem();if(!item){form->addRow(new QLabel("Add a condition or action to start."));return;}
-        if(item->data(0,Qt::UserRole+1)=="branch"){form->addRow(new QLabel("Add actions or another IF / ELSE here."));return;}
+        if(item->data(0,Qt::UserRole+1)=="branch"){
+            auto *parent=item->parent();
+            const auto meta=item->data(0,Qt::UserRole).toJsonObject();
+            if(parent && parent->data(0,Qt::UserRole).toJsonObject()["type"]=="choice" &&
+               !meta["isOtherwise"].toBool()){
+                auto updateBranchLabel=[item]{
+                    const auto m=item->data(0,Qt::UserRole).toJsonObject();
+                    const int ans=m["answer"].toInt(1);
+                    const QString lbl=m["label"].toString().trimmed();
+                    item->setText(0,lbl.isEmpty()?QString("CHOICE (answer %1)").arg(ans):QString("%1 (answer %2)").arg(lbl).arg(ans));
+                };
+                auto *ansSpin=new QSpinBox;
+                ansSpin->setObjectName("eventChoiceBranchAnswer");
+                ansSpin->setRange(0,255);
+                ansSpin->setKeyboardTracking(false);
+                ansSpin->setValue(meta["answer"].toInt(1));
+                form->addRow("Answer value",ansSpin);
+                connect(ansSpin,&QSpinBox::valueChanged,this,[item,updateBranchLabel](int v){
+                    auto m=item->data(0,Qt::UserRole).toJsonObject();
+                    m["answer"]=v;
+                    item->setData(0,Qt::UserRole,m);
+                    updateBranchLabel();
+                });
+                auto *labelEdit=new QLineEdit(meta["label"].toString());
+                labelEdit->setObjectName("eventChoiceBranchLabel");
+                labelEdit->setPlaceholderText("Optional branch label");
+                form->addRow("Branch label",labelEdit);
+                connect(labelEdit,&QLineEdit::textChanged,this,[item,updateBranchLabel](const QString &t){
+                    auto m=item->data(0,Qt::UserRole).toJsonObject();
+                    if(t.trimmed().isEmpty())m.remove("label");
+                    else m["label"]=t;
+                    item->setData(0,Qt::UserRole,m);
+                    updateBranchLabel();
+                });
+                int nonOther=0;
+                for(int i=0;i<parent->childCount();++i)
+                    if(!parent->child(i)->data(0,Qt::UserRole).toJsonObject()["isOtherwise"].toBool())++nonOther;
+                auto *delBranch=new QPushButton("Remove this choice branch");
+                delBranch->setObjectName("eventChoiceBranchRemove");
+                delBranch->setEnabled(nonOther>1);
+                form->addRow(delBranch);
+                connect(delBranch,&QPushButton::clicked,this,[this,item,parent]{
+                    int count=0;
+                    for(int i=0;i<parent->childCount();++i)
+                        if(!parent->child(i)->data(0,Qt::UserRole).toJsonObject()["isOtherwise"].toBool())++count;
+                    if(count<=1)return;
+                    delete item;
+                    title(parent);
+                    tree->setCurrentItem(parent);
+                });
+                form->addRow(new QLabel("Add actions inside this choice arm using the buttons on the tree row."));
+                return;
+            }
+            form->addRow(new QLabel("Add actions or another IF / ELSE here."));
+            return;
+        }
         const auto n=item->data(0,Qt::UserRole).toJsonObject();const auto type=n["type"].toString();const bool condition=item->data(0,Qt::UserRole+1)=="condition";
         auto set=[this,item](const QString &key,int value){auto n=item->data(0,Qt::UserRole).toJsonObject();n[key]=value;item->setData(0,Qt::UserRole,n);title(item);};
         auto number=[&](QString key,QString label,int lo,int hi,int initial=0){auto spin=new QSpinBox;spin->setKeyboardTracking(false);spin->setRange(lo,hi);spin->setValue(n[key].toInt(initial));form->addRow(label,spin);connect(spin,&QSpinBox::valueChanged,this,[set,key](int value){set(key,value);});return spin;};
@@ -833,7 +971,22 @@ class TreeDialog:public QDialog {
             if(!hasCurrent)kinds->addItem(EventAuthoring::conditions().value(type,type),type);
             kinds->setCurrentIndex(kinds->findData(type));form->addRow("Condition",kinds);
             connect(kinds,&QComboBox::activated,this,[this,item,kinds](int at){auto parent=item->parent();const int index=parent->indexOfChild(item);const auto value=conditionDefault(kinds->itemData(at).toString());append(parent,value,"condition");auto replacement=parent->takeChild(parent->childCount()-1);parent->insertChild(index,replacement);delete item;tree->setCurrentItem(replacement);replacement->setExpanded(true);});
-            if(type=="all"||type=="any"||type=="not")return;
+            if(type=="not"){
+                auto *unwrapNot=new QPushButton("Unwrap NOT (keep inner condition)");
+                unwrapNot->setObjectName("eventTreeUnwrapNot");
+                form->addRow(unwrapNot);
+                connect(unwrapNot,&QPushButton::clicked,this,[this,item]{
+                    auto *parent=item->parent();
+                    if(!parent || item->childCount()!=1)return;
+                    const int idx=parent->indexOfChild(item);
+                    auto *inner=item->takeChild(0);
+                    parent->insertChild(idx,inner);
+                    delete item;
+                    tree->setCurrentItem(inner);
+                });
+                return;
+            }
+            if(type=="all"||type=="any")return;
         }else if(type!="if"&&type!="choice"){
             auto kinds=new QComboBox;
             kinds->setObjectName("eventTreeActionType");
@@ -984,9 +1137,62 @@ class TreeDialog:public QDialog {
             auto *inc=new QCheckBox("Include / unlock section");inc->setChecked(n["include"].toBool(true));form->addRow(inc);
             connect(inc,&QCheckBox::toggled,this,[setBool](bool v){setBool("include",v);});
         }
+        else if(type=="reportVariant"){
+            number("subject","Report subject ID",0,255,0);
+            number("variant","Text variant ID",0,255,1);
+        }
+        else if(type=="reportScene"){
+            number("scene","Report grid scene ID",0,255,0);
+        }
+        else if(type=="promoteClass"){
+            choice("matchClass","Matching class",classMap(),1);
+            choice("newPrimary","New primary class",classMap(),1);
+            QMap<int,QString> sec=classMap();sec[0]="None (0)";
+            choice("newSecondary","New secondary class",sec,0);
+        }
+        else if(type=="transitionRequest"){
+            auto *tokCombo=new QComboBox;
+            tokCombo->addItem("Return to world map (3)",3);
+            tokCombo->addItem("Open post-mission save menu (27)",27);
+            const int curTok=n["token"].toInt(3);
+            if(tokCombo->findData(curTok)<0)tokCombo->addItem(QString("Transition token %1").arg(curTok),curTok);
+            tokCombo->setCurrentIndex(tokCombo->findData(curTok));
+            form->addRow("Transition",tokCombo);
+            connect(tokCombo,&QComboBox::activated,this,[set,tokCombo](int at){set("token",tokCombo->itemData(at).toInt());});
+        }
+        else if(type=="rawStep"){
+            auto *lbl=new QLabel(QString("Preserved retail bytecode: %1").arg(n["hex"].toString()));
+            lbl->setWordWrap(true);
+            form->addRow(lbl);
+        }
         else if(type=="choice"){
             choice("scene","Question cutscene",scenes(project));
-            form->addRow(new QLabel("Add actions inside each CHOICE branch on the left."));
+            auto *addArm=new QPushButton("+ Add choice branch");
+            addArm->setObjectName("eventChoiceAddBranch");
+            form->addRow(addArm);
+            connect(addArm,&QPushButton::clicked,this,[this,item]{
+                QSet<int> used;
+                int insertAt=item->childCount();
+                for(int i=0;i<item->childCount();++i){
+                    const auto m=item->child(i)->data(0,Qt::UserRole).toJsonObject();
+                    if(m["isOtherwise"].toBool()){insertAt=i;break;}
+                    used.insert(m["answer"].toInt(-1));
+                }
+                int nextAns=1;
+                while(used.contains(nextAns) && nextAns<255)++nextAns;
+                const QString lbl=QString("Option %1").arg(insertAt+1);
+                auto *branch=new QTreeWidgetItem();
+                branch->setText(0,QString("%1 (answer %2)").arg(lbl).arg(nextAns));
+                branch->setData(0,Qt::UserRole,QJsonObject{{"answer",nextAns},{"label",lbl}});
+                branch->setData(0,Qt::UserRole+1,"branch");
+                branch->setFlags((branch->flags()&~Qt::ItemIsDragEnabled)|Qt::ItemIsDropEnabled);
+                item->insertChild(insertAt,branch);
+                attachBranchButtons(branch);
+                item->setExpanded(true);
+                title(item);
+                tree->setCurrentItem(branch);
+            });
+            form->addRow(new QLabel("Select any CHOICE arm on the left to edit its answer value, label, or actions."));
         }
         else if(type=="squad"||type=="town"){auto options=eventTargets(project,row,type=="town"?2:3);options.remove(-1);choice("value",type=="town"?"Town":"Squad",options,1);}
         else if(type=="squadState"&&condition)choice("value","Squad state",{{0,"Absent · friendly"},{1,"Present · friendly"},{128,"Absent · hostile"},{129,"Present · hostile"}},1,false);
@@ -1305,6 +1511,18 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
     if(type=="removeCharacter")return QString("Remove character #%1").arg(n["character"].toInt());
     if(type=="historyEntry")return QString("Record history entry #%1").arg(n["entry"].toInt());
     if(type=="reportSection")return QString("%1 report section #%2").arg(n["include"].toBool(true)?"Unlock":"Hide").arg(n["section"].toInt());
+    if(type=="reportVariant")return QString("Set report subject #%1 variant %2").arg(n["subject"].toInt()).arg(n["variant"].toInt());
+    if(type=="reportScene")return QString("Set report grid scene #%1").arg(n["scene"].toInt());
+    if(type=="promoteClass"){
+        const int m=n["matchClass"].toInt(),p=n["newPrimary"].toInt();
+        auto clsName=[&](int id){return project&&id>0&&id<project->records(Table::Classes).size()?project->record(Table::Classes,id).name.simplified():QString("Class %1").arg(id);};
+        return QString("Promote %1 -> %2").arg(clsName(m),clsName(p));
+    }
+    if(type=="transitionRequest"){
+        const int tok=n["token"].toInt(3);
+        return tok==3?QString("Return to world map (request 3)"):tok==27?QString("Open post-mission save menu (request 27)"):QString("Request transition %1").arg(tok);
+    }
+    if(type=="rawStep")return QString("Preserved retail step (%1)").arg(n["hex"].toString());
     if(type=="transientFlag")return QString("%1 transient flag %2").arg(n["value"].toInt(1)?"Set":"Clear").arg(n["flag"].toInt());
     if(type=="initializeCampaign")return "Initialize campaign settings";
     if(type=="startingArmy") {

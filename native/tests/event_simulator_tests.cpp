@@ -4,6 +4,7 @@
 #include "engine/event_script.h"
 #include "engine/event_simulator.h"
 #include "engine/project.h"
+#include "engine/retail_event_gate.h"
 #include "engine/scene_events.h"
 #include "rebuild/accepted_rom.h"
 #include <QFile>
@@ -448,6 +449,89 @@ class EventSimulatorTests : public QObject {
         }
         QVERIFY(sawLoc16Story);
         QVERIFY(sawLoc16Inv);
+    }
+
+    void track3EventGateGothAndLifterOpcodes() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        const auto rom = Rom::open(path);
+
+        // 1. Verify 0x2D Goth branch is now supported by RetailEventGate on retail ROM rows!
+        int gothRow = -1, gothCmpOffset = -1;
+        QByteArray gothRetail;
+        for (int r = 4; r <= 115 && gothRow < 0; ++r) {
+            if (!EventAuthoring::supported(r) || r == 68) continue;
+            const auto bytes = SceneEvents::retailRow(rom, r);
+            if (bytes.size() < 14 || u16(bytes, 0) == 2) continue;
+            for (const auto &h : EventScript::decode(bytes, r)) {
+                for (const auto &step : h.steps) {
+                    if (step.offset >= 12 && step.offset + 2 <= bytes.size() && u8(bytes, step.offset) == 0x2d) {
+                        gothRow = r;
+                        gothCmpOffset = step.offset;
+                        gothRetail = bytes;
+                        break;
+                    }
+                }
+                if (gothRow >= 0) break;
+            }
+        }
+        QVERIFY2(gothRow >= 0, "Expected at least one retail 0x2D Goth branch in ROM");
+        QVERIFY(RetailEventGate::supports(gothRetail, gothRow, gothCmpOffset));
+        const auto gated = RetailEventGate::compile(
+            gothRetail, gothRetail, gothRow,
+            QJsonObject{{QString::number(gothCmpOffset),
+                         QJsonObject{{"mode", "if"},
+                                     {"condition", QJsonObject{{"type", "flag"}, {"flag", 310}, {"value", 1}}},
+                                     {"yes", "original"},
+                                     {"no", "no"}}}});
+        QVERIFY(gated.size() > gothRetail.size());
+        const auto row4 = SceneEvents::retailRow(rom, 4);
+
+        // 2. Verify Track 3.2 authored step types (reportVariant, reportScene, promoteClass, transitionRequest, rawStep, multi-option choice)
+        //    compile cleanly and round-trip through EventLifter::lift!
+        try {
+            QJsonObject liftedTree{
+                {"id", "track3-opcodes"},
+                {"name", "Track 3 Opcodes"},
+                {"group", 2},
+                {"nodes", QJsonArray{
+                    QJsonObject{{"type", "reportVariant"}, {"subject", 2}, {"variant", 3}},
+                    QJsonObject{{"type", "reportScene"}, {"scene", 12}},
+                    QJsonObject{{"type", "promoteClass"}, {"matchClass", 5}, {"newPrimary", 6}, {"newSecondary", 0}},
+                    QJsonObject{{"type", "rawStep"}, {"hex", "1805"}},
+                    QJsonObject{
+                        {"type", "choice"},
+                        {"scene", 12},
+                        {"branches", QJsonArray{
+                            QJsonObject{{"answer", 1}, {"nodes", QJsonArray{QJsonObject{{"type", "flag"}, {"flag", 311}, {"value", 1}}}}},
+                            QJsonObject{{"answer", 2}, {"nodes", QJsonArray{QJsonObject{{"type", "flag"}, {"flag", 312}, {"value", 1}}}}},
+                            QJsonObject{{"answer", 3}, {"nodes", QJsonArray{QJsonObject{{"type", "flag"}, {"flag", 313}, {"value", 1}}}}}}},
+                        {"otherwise", QJsonArray{QJsonObject{{"type", "flag"}, {"flag", 314}, {"value", 1}}}}},
+                    QJsonObject{{"type", "transitionRequest"}, {"token", 27}}}}};
+            const auto compiled = EventAuthoring::compile(row4, 4, QJsonArray{liftedTree}, {});
+            const auto entries = EventAuthoring::entries(row4, 4, QJsonArray{liftedTree}, {});
+            const auto lifted = EventLifter::lift(compiled, 4, 2, entries.value("track3-opcodes"));
+            QVERIFY2(lifted.ok, qPrintable(lifted.reason));
+            const auto nodes = lifted.tree["nodes"].toArray();
+            QCOMPARE(nodes[0].toObject()["type"].toString(), QString("reportVariant"));
+            QCOMPARE(nodes[0].toObject()["subject"].toInt(), 2);
+            QCOMPARE(nodes[0].toObject()["variant"].toInt(), 3);
+            QCOMPARE(nodes[1].toObject()["type"].toString(), QString("reportScene"));
+            QCOMPARE(nodes[1].toObject()["scene"].toInt(), 12);
+            QCOMPARE(nodes[2].toObject()["type"].toString(), QString("promoteClass"));
+            QCOMPARE(nodes[2].toObject()["matchClass"].toInt(), 5);
+            QCOMPARE(nodes[2].toObject()["newPrimary"].toInt(), 6);
+            QCOMPARE(nodes[3].toObject()["type"].toString(), QString("rawStep"));
+            QCOMPARE(nodes[3].toObject()["hex"].toString(), QString("1805"));
+            QCOMPARE(nodes[4].toObject()["type"].toString(), QString("choice"));
+            QCOMPARE(nodes[4].toObject()["branches"].toArray().size(), 3);
+            QCOMPARE(nodes[4].toObject()["otherwise"].toArray().size(), 1);
+            QCOMPARE(nodes[5].toObject()["type"].toString(), QString("transitionRequest"));
+            QCOMPARE(nodes[5].toObject()["token"].toInt(), 27);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
     }
 };
 

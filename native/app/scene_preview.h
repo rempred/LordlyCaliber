@@ -5,8 +5,11 @@
 #include "app/scene_launch_settings.h"
 #include "app/scene_seek_controller.h"
 #include "app/scene_transport_bar.h"
+#include "app/sound_output.h"
+#include "engine/sound_preview.h"
 #include <QMap>
 #include <QWidget>
+#include <memory>
 class QLabel;
 class QPushButton;
 class QSpinBox;
@@ -124,6 +127,12 @@ class ScenePreview : public QWidget {
     const QImage &renderedFrame() const {
         return frame_;
     }
+    int activeAudioVoices() const {
+        return libmusAudio_ ? libmusAudio_->activeVoiceCount() : 0;
+    }
+    int activeAudioSong() const {
+        return libmusAudio_ ? libmusAudio_->currentSongId() : 0;
+    }
 
   protected:
     void hideEvent(QHideEvent *) override;
@@ -142,7 +151,16 @@ class ScenePreview : public QWidget {
     QImage frame_;
     QLabel *status_, *context_;
     QPushButton *answerPath_;
+    std::unique_ptr<LibmusAudioSession> libmusAudio_;
+    std::unique_ptr<SoundOutput> soundOutput_;
+    double audioSongGain_ = 1.0;
+    double audioSfxGain_ = 1.0;
     void buildLaunchSettings(QVBoxLayout *);
+    void ensureAudioEngine();
+    void handleAudioRequests(const QVector<SceneAudioRequest> &requests);
+    void startAudioStream();
+    void stopAudioStream();
+    void resetAudioEngine();
     void startPlayback();
     void stop();
     void step();

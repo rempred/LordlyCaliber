@@ -279,6 +279,8 @@ struct Lifter {
                 if (tok == 0) outNodes.append(QJsonObject{{"type", "return"}});
                 else if (tok == 1) outNodes.append(QJsonObject{{"type", "stop"}});
                 else if (tok == 2 && group == 0) outNodes.append(QJsonObject{{"type", "startBattlefield"}});
+                else if (tok == 3 || tok == 27)
+                    outNodes.append(QJsonObject{{"type", "transitionRequest"}, {"token", tok}});
                 else return fail(pc, QString("Specialized transition request %1 requires raw bytecode").arg(tok));
                 return true;
             }
@@ -404,6 +406,35 @@ struct Lifter {
                 pc += 2;
                 continue;
             }
+            if (op == 0x1e && regs[0].kind == Val::Const) {
+                outNodes.append(QJsonObject{{"type", "reportVariant"},
+                                            {"subject", regs[0].num & 255},
+                                            {"variant", arg}});
+                pc += 2;
+                continue;
+            }
+            if (op == 0x1f) {
+                outNodes.append(QJsonObject{{"type", "reportScene"}, {"scene", arg}});
+                pc += 2;
+                continue;
+            }
+            if (op == 0x22 && regs[0].kind == Val::Const && (regs[0].num & 255) >= 1 && arg >= 1) {
+                outNodes.append(QJsonObject{{"type", "promoteClass"},
+                                            {"matchClass", arg},
+                                            {"newPrimary", regs[0].num & 255},
+                                            {"newSecondary", (regs[0].num >> 8) & 255}});
+                pc += 2;
+                continue;
+            }
+            // Self-contained non-branching retail steps (modals, legion init, sound/UI triggers)
+            // can be preserved verbatim as opaque rawStep nodes so surrounding logic lifts cleanly.
+            if (op == 0x13 || op == 0x18 || op == 0x20 || op == 0x21 || op == 0x29) {
+                outNodes.append(QJsonObject{
+                    {"type", "rawStep"},
+                    {"hex", QString::fromLatin1(b.mid(pc, 2).toHex())}});
+                pc += 2;
+                continue;
+            }
             if (op == 0x2d && regs[0].kind == Val::Const) {
                 const int taken = branchTarget(b, pc);
                 const int fall = pc + 2;
@@ -451,8 +482,8 @@ struct Lifter {
     }
 };
 
-// Fold `scene(S); if (answer == A) { T } else { E }` into a cleaner `choice` node
-// when the top-level pattern is a clean binary dialogue question.
+// Fold `scene(S); if (answer == A1) { ... } else if (answer == A2) { ... }` chains
+// into structured multi-branch `choice` nodes for any answer values 0..255.
 void foldChoices(QJsonArray &nodes) {
     for (int i = 0; i < nodes.size(); ++i) {
         auto n = nodes[i].toObject();
@@ -463,20 +494,70 @@ void foldChoices(QJsonArray &nodes) {
             n["then"] = t;
             n["else"] = e;
             nodes[i] = n;
+        } else if (n["type"] == "choice") {
+            auto branches = n["branches"].toArray();
+            for (int b = 0; b < branches.size(); ++b) {
+                auto br = branches[b].toObject();
+                auto bn = br["nodes"].toArray();
+                foldChoices(bn);
+                br["nodes"] = bn;
+                branches[b] = br;
+            }
+            n["branches"] = branches;
+            if (n.contains("otherwise")) {
+                auto oth = n["otherwise"].toArray();
+                foldChoices(oth);
+                n["otherwise"] = oth;
+            }
+            nodes[i] = n;
         }
     }
     for (int i = 0; i + 1 < nodes.size(); ++i) {
         const auto cur = nodes[i].toObject();
         const auto next = nodes[i + 1].toObject();
         if (cur["type"] != "scene" || next["type"] != "if") continue;
-        const auto cond = next["condition"].toObject();
-        if (cond["type"] != "answer" || cond["comparison"].toInt(10) != 10) continue;
-        const int ans = cond["value"].toInt(-1);
-        if (ans != 1 && ans != 255) continue;
+        auto isAnswerEq = [](const QJsonObject &ifNode) {
+            const auto cond = ifNode["condition"].toObject();
+            return ifNode["type"] == "if" && cond["type"] == "answer" &&
+                   cond["comparison"].toInt(10) == 10 && cond.contains("value");
+        };
+        if (!isAnswerEq(next)) continue;
+
         QJsonArray branches;
-        branches.append(QJsonObject{{"answer", ans}, {"nodes", next["then"].toArray()}});
-        branches.append(QJsonObject{{"answer", ans == 1 ? 255 : 1}, {"nodes", next["else"].toArray()}});
-        nodes[i] = QJsonObject{{"type", "choice"}, {"scene", cur["scene"]}, {"branches", branches}};
+        QJsonArray tailElse;
+        QJsonObject cursor = next;
+        while (true) {
+            const int ans = cursor["condition"].toObject()["value"].toInt(-1);
+            if (ans < 0 || ans > 255) break;
+            branches.append(QJsonObject{{"answer", ans}, {"nodes", cursor["then"].toArray()}});
+            const auto elseArr = cursor["else"].toArray();
+            if (elseArr.size() == 1 && isAnswerEq(elseArr[0].toObject())) {
+                cursor = elseArr[0].toObject();
+                continue;
+            }
+            tailElse = elseArr;
+            break;
+        }
+        if (branches.isEmpty()) continue;
+
+        // Preserve canonical binary (1 / 255) 2-arm folding when there is a single answer check.
+        QJsonObject choiceNode{{"type", "choice"}, {"scene", cur["scene"]}};
+        if (branches.size() == 1) {
+            const int ans = branches[0].toObject()["answer"].toInt(-1);
+            if (ans == 1 || ans == 255) {
+                branches.append(QJsonObject{{"answer", ans == 1 ? 255 : 1}, {"nodes", tailElse}});
+                choiceNode["branches"] = branches;
+            } else {
+                choiceNode["branches"] = branches;
+                if (!tailElse.isEmpty())
+                    choiceNode["otherwise"] = tailElse;
+            }
+        } else {
+            choiceNode["branches"] = branches;
+            if (!tailElse.isEmpty())
+                choiceNode["otherwise"] = tailElse;
+        }
+        nodes[i] = choiceNode;
         nodes.removeAt(i + 1);
     }
 }

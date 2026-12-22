@@ -89,6 +89,8 @@ struct ScenePreviewSession {
     std::optional<QPair<quint32, bool>> inputResource;
 
     bool preparing = false;
+    std::function<void(const QVector<SceneAudioRequest> &)> onAudioRequests;
+    std::function<int()> liveAudioVoices;
 
   private:
     QMap<int, Snapshot> checkpoints_;

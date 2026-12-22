@@ -149,6 +149,10 @@ QString SquadTriggerEditor::formatConditionLabel(const Eset &e, int id) const {
         const int arg = u8(c, 6);
         if (kind == 12 && sites_.contains(arg))
             return QString("%1 · %2 (site %3) enemy-controlled").arg(id).arg(sites_.value(arg)).arg(arg);
+        if (kind == 8 && squads_.contains(arg))
+            return QString("%1 · %2 enters area (%3, %4) to (%5, %6)")
+                .arg(id).arg(squads_.value(arg))
+                .arg(u8(c, 2)).arg(u8(c, 3)).arg(u8(c, 4)).arg(u8(c, 5));
         if ((kind == 5 || kind == 10) && squads_.contains(arg))
             return QString("%1 · %2 state / position").arg(id).arg(squads_.value(arg));
         if (kind == 4) {
@@ -161,57 +165,76 @@ QString SquadTriggerEditor::formatConditionLabel(const Eset &e, int id) const {
     return SquadRoute::conditionName(e, id);
 }
 
-void SquadTriggerEditor::refresh(const Eset &e, int id, bool privateTrigger) {
+void SquadTriggerEditor::refresh(const Eset &e, int id, bool privateTrigger, int referenceCount,
+                                 bool nativeScriptProtected) {
     const QScopedValueRollback<bool> guard(loading_, true);
     record_ = id > 0 && id <= e.conditions.size() ? e.conditions[id - 1] : QByteArray();
     existing_->clear();
     for (int i = 0; i < e.conditions.size(); ++i) {
         const int kind = u8(e.conditions[i], 1);
-        if (kind != 14 && kind != 20)
+        if (kind != 0 && kind != 14 && kind != 20)
             existing_->addItem(formatConditionLabel(e, i + 1), i + 1);
     }
     if (existing_->findData(id) < 0)
         existing_->addItem(formatConditionLabel(e, id), id);
     existing_->insertSeparator(existing_->count());
-    existing_->addItem("New area trigger…", -16);
+    existing_->addItem("New squad-inside-area trigger…", -16);
+    existing_->addItem("New player-enters-area trigger…", -1);
+    existing_->addItem("New watched-squad-enters-area trigger…", -8);
     existing_->addItem("New squad-count trigger…", -9);
     existing_->addItem("New player-occupies-site trigger…", -4);
     existing_->addItem("New enemy-held-site trigger…", -12);
     existing_->setCurrentIndex(existing_->findData(id));
 
     const int kind = record_.size() == 10 ? u8(record_, 1) : -1;
+    const bool editableKind =
+        kind == 1 || kind == 4 || kind == 8 || kind == 9 || kind == 12 || kind == 16;
     type_->clear();
     type_->addItem("This squad is inside an area", 16);
+    type_->addItem("Player squad enters area (latches)", 1);
+    type_->addItem("Watched squad enters area (latches)", 8);
     type_->addItem("Scenario squad count is at most…", 9);
     type_->addItem("Player squad occupies town / stronghold", 4);
     type_->addItem("Town / stronghold is enemy-controlled", 12);
-    if (kind != 9 && kind != 16 && kind != 12 && kind != 4)
+    if (!editableKind)
         type_->addItem("Preserve mission trigger", -1);
-    type_->setCurrentIndex(
-        type_->findData((kind == 9 || kind == 16 || kind == 12 || kind == 4) ? kind : -1));
+    type_->setCurrentIndex(type_->findData(editableKind ? kind : -1));
 
-    area_->setVisible(kind == 16);
+    const bool areaKind = kind == 1 || kind == 8 || kind == 16;
+    area_->setVisible(areaKind);
     threshold_->setVisible(kind == 9);
-    targetRow_->setVisible(kind == 12 || kind == 4);
-    pick_->setVisible(bool(picking));
-    if (kind == 16)
+    targetRow_->setVisible(kind == 4 || kind == 8 || kind == 12);
+    pick_->setVisible(bool(picking) && areaKind);
+    if (areaKind)
         for (int i = 0; i < 4; ++i)
             bounds_[i]->setValue(u8(record_, i + 2));
     if (kind == 9)
         count_->setValue(std::clamp(int(u8(record_, 6)), 1, 30));
-    if (kind == 12 || kind == 4) {
+    if (kind == 4 || kind == 8 || kind == 12) {
         targetCombo_->clear();
         const int cur = u8(record_, 6);
-        targetLabel_->setText("Town / stronghold");
-        for (auto it = sites_.cbegin(); it != sites_.cend(); ++it)
-            targetCombo_->addItem(QString("%1 · %2").arg(it.key()).arg(it.value()), it.key());
-        if (targetCombo_->findData(cur) < 0)
-            targetCombo_->addItem(QString("Scenario site %1").arg(cur), cur);
+        if (kind == 8) {
+            targetLabel_->setText("Watched squad");
+            for (auto it = squads_.cbegin(); it != squads_.cend(); ++it)
+                targetCombo_->addItem(it.value(), it.key());
+            if (targetCombo_->findData(cur) < 0)
+                targetCombo_->addItem(QString("Squad %1").arg(cur), cur);
+        } else {
+            targetLabel_->setText("Town / stronghold");
+            for (auto it = sites_.cbegin(); it != sites_.cend(); ++it)
+                targetCombo_->addItem(QString("%1 · %2").arg(it.key()).arg(it.value()), it.key());
+            if (targetCombo_->findData(cur) < 0)
+                targetCombo_->addItem(QString("Scenario site %1").arg(cur), cur);
+        }
         targetCombo_->setCurrentIndex(targetCombo_->findData(cur));
     }
     help_->setText(
         kind == 16
             ? "Continues while this squad is inside the highlighted area, including its edges. Choose two corners on the map, or adjust the bounds here. This checks position, not a remembered arrival event."
+        : kind == 1
+            ? "Triggers once any active player or allied squad enters the highlighted area (0..255 coordinates). Once triggered, it latches ON permanently for the rest of the mission."
+        : kind == 8
+            ? "Triggers once the selected watched scenario squad enters the highlighted area. Once triggered, it latches ON permanently for the rest of the mission."
         : kind == 9
             ? "Counts active squads from the scenario's normal squad list, including allies; excludes your army. True from 1 up to the limit, never at zero. Checked periodically; each success is consumed, so shared count triggers may fire for only one step per check."
         : kind == 12
@@ -220,9 +243,12 @@ void SquadTriggerEditor::refresh(const Eset &e, int id, bool privateTrigger) {
             ? "Triggers once any active player or allied squad occupies this liberated town or stronghold (or enters it on castle/assault stages). Once triggered, it latches ON permanently for the rest of the mission."
             : "This existing mission event is preserved. Choose a trigger type above to replace it for this step.");
     scope_->setText(
-        privateTrigger
-            ? "Edits apply automatically to this trigger. Undo restores the previous setting."
-            : "Editing creates a separate trigger for this step, protecting other steps and original mission events. Squads sharing this step still share its trigger.");
+        nativeScriptProtected
+            ? "Used by Highland of Soathon's native camera script (D_801F0EBA bit 3). Editing creates a separate copy to protect that script."
+        : privateTrigger
+            ? "Used only by this step. Edits apply directly to this trigger; Undo restores the previous setting."
+            : QString("Shared by %1 route steps. Editing creates a separate trigger for this step to protect the other steps. Squads sharing this step still share its trigger.")
+                  .arg(std::max(2, referenceCount)));
     updateGeometry();
 }
 

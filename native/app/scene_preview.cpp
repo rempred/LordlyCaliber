@@ -16,6 +16,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -59,6 +60,27 @@ ScenePreview::ScenePreview(const Rom &rom, QWidget *parent)
 
     buildLaunchSettings(layout);
     transport_.build(layout);
+    soundOutput_ = std::make_unique<SoundOutput>(this);
+    soundOutput_->setVolume(transport_.volume->value() / 100.0);
+    session_.onAudioRequests = [this](const QVector<SceneAudioRequest> &reqs) {
+        handleAudioRequests(reqs);
+    };
+    session_.liveAudioVoices = [this]() -> int {
+        return (transport_.sound && transport_.sound->isChecked() && libmusAudio_)
+                   ? libmusAudio_->activeVoiceCount()
+                   : 0;
+    };
+    connect(transport_.sound, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (!enabled) {
+            stopAudioStream();
+        } else if (timer_->isActive() && !session_.preparing) {
+            startAudioStream();
+        }
+    });
+    connect(transport_.volume, &QSlider::valueChanged, this, [this](int pct) {
+        if (soundOutput_)
+            soundOutput_->setVolume(pct / 100.0);
+    });
     interaction_.build(layout);
     status_ = new QLabel;
     status_->setObjectName("scenePlaybackStatus");
@@ -313,13 +335,114 @@ void ScenePreview::startPlayback() {
     seek_.cancel();
     seek_.clearFailure();
     transport_.playing(true);
+    startAudioStream();
     timer_->start(qMax(1, qRound(1000. / transport_.rate->value())));
 }
 void ScenePreview::stop() {
     seek_.cancel();
     timer_->stop();
+    stopAudioStream();
     setWaitingForPrompt(false);
     transport_.playing(false);
+}
+void ScenePreview::ensureAudioEngine() {
+    if (!libmusAudio_ && session_.rom.revision() == 0) {
+        try {
+            libmusAudio_ = std::make_unique<LibmusAudioSession>(session_.rom);
+            libmusAudio_->setChannelGain(audioSongGain_, audioSfxGain_);
+        } catch (const std::exception &) {
+            libmusAudio_.reset();
+        }
+    }
+}
+void ScenePreview::handleAudioRequests(const QVector<SceneAudioRequest> &requests) {
+    if (session_.rom.revision() != 0)
+        return;
+    if (!transport_.sound || !transport_.sound->isChecked())
+        return;
+    ensureAudioEngine();
+    if (!libmusAudio_)
+        return;
+    for (const auto &req : requests) {
+        switch (req.kind) {
+        case LORDLY_AUDIO_REGISTER:
+        case LORDLY_AUDIO_PENDING:
+        case LORDLY_AUDIO_DIRECT:
+            if (req.context == 0 || req.context == 1) {
+                if (req.value >= 1 && req.value <= 66)
+                    libmusAudio_->playSong(int(req.value));
+            } else if (req.context >= 2 && req.context <= 6) {
+                if (req.value >= 1 && req.value <= 740)
+                    libmusAudio_->playSfx(int(req.value));
+            }
+            break;
+        case LORDLY_AUDIO_RELEASE:
+            if (req.context == 0 || req.context == 1)
+                libmusAudio_->stopSong(8);
+            break;
+        case LORDLY_AUDIO_RESET:
+            libmusAudio_->stopAll();
+            break;
+        case LORDLY_AUDIO_GAIN:
+        case LORDLY_AUDIO_BUS_GAIN_PENDING: {
+            const double g = std::clamp(double(req.value) / 32767.0, 0.0, 1.0);
+            if (req.context < 2)
+                audioSongGain_ = g;
+            else
+                audioSfxGain_ = g;
+            libmusAudio_->setChannelGain(audioSongGain_, audioSfxGain_);
+            break;
+        }
+        case LORDLY_AUDIO_BUS_GAIN: {
+            const double g = std::clamp(double(req.value) / 32767.0, 0.0, 1.0);
+            if (req.context & 2)
+                audioSongGain_ = g;
+            if (req.context & 1)
+                audioSfxGain_ = g;
+            libmusAudio_->setChannelGain(audioSongGain_, audioSfxGain_);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    if (timer_->isActive() && !session_.preparing && soundOutput_ && !soundOutput_->isPlaying())
+        startAudioStream();
+}
+void ScenePreview::startAudioStream() {
+    if (!soundOutput_ || !transport_.sound || !transport_.sound->isChecked() ||
+        session_.rom.revision() != 0)
+        return;
+    ensureAudioEngine();
+    if (!libmusAudio_)
+        return;
+    if (soundOutput_->isPlaying())
+        return;
+    soundOutput_->setVolume(transport_.volume ? transport_.volume->value() / 100.0 : 0.8);
+    try {
+        soundOutput_->startStream(
+            [this](int ticks) -> QByteArray {
+                if (!libmusAudio_)
+                    return {};
+                return libmusAudio_->stepTicks(ticks);
+            },
+            1);
+    } catch (const std::exception &) {
+        // Silent fallback in headless / device-less environments.
+    }
+}
+void ScenePreview::stopAudioStream() {
+    if (soundOutput_)
+        soundOutput_->stop();
+}
+void ScenePreview::resetAudioEngine() {
+    stopAudioStream();
+    audioSongGain_ = 1.0;
+    audioSfxGain_ = 1.0;
+    if (libmusAudio_) {
+        libmusAudio_->stopAll();
+        libmusAudio_->setChannelGain(1.0, 1.0);
+    }
 }
 void ScenePreview::hideEvent(QHideEvent *event) {
     stop();
@@ -514,8 +637,8 @@ void ScenePreview::selectScene(const ScenePrograms &programs, SceneId id, int mo
         context_->setText(
             "Preview launch: flat terrain. Missing scene context pauses playback.\n"
             "World scenes use the common fresh-launch camera and paired background selectors.\n"
-            "Scattered props use a fixed preview seed. Audio requests are displayed without "
-            "sound.");
+            "Scattered props use a fixed preview seed. Cutscene BGM and SFX play live via libmus "
+            "(toggle Sound in the transport bar).");
         if (launch_.storyCastEnabled)
             context_->setText(context_->text() +
                               "\nThis scene uses the selected preview class pairs. Its "
@@ -566,6 +689,7 @@ void ScenePreview::restart() {
     stop();
 
     seek_.clearFailure();
+    resetAudioEngine();
     session_.reset();
     updateInputControls();
     if (!session_.resources) {
@@ -613,8 +737,8 @@ void ScenePreview::restart() {
         else if (inputs)
             context_->setText("Imported launch inputs supply the scene's cast, cameras, tint and "
                               "controller state. "
-                              "Dialogue names use the editable preview fields. Audio is silent; "
-                              "rendering uses the desktop engine.");
+                              "Dialogue names use the editable preview fields. Toggle Sound to "
+                              "audition audio; rendering uses the desktop engine.");
         for (quint32 opcode : {0x8fU, 0xbdU, 0xbeU}) {
             const bool used =
                 std::any_of(plan.steps.cbegin(), plan.steps.cend(), [&](const auto &step) {

@@ -189,12 +189,15 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     // picker below. Retail continuations still require their recorded context.
     const bool authoredImage =
         !session_.sceneId.authoredId.isEmpty() && selectedProgram.resourceClass() == 4;
+    bool usingSampleContext = false;
     if (!inputs && !authoredImage && launchPlans.isEmpty() &&
         !SceneLaunchPlan::fresh(selectedProgram) &&
         (selectedProgram.resourceClass() == 1 || selectedProgram.resourceClass() == 8 ||
-         selectedProgram.resourceClass() == 4 || selectedProgram.resourceClass() == 5))
-        throw Error("No event predecessor supplies this scene's starting state. Assign it to "
-                    "an event launch with the required context.");
+         selectedProgram.resourceClass() == 4 || selectedProgram.resourceClass() == 5)) {
+        usingSampleContext = true;
+        runtimeNotes += "\nUsing default preview context (no event predecessor supplies this "
+                        "scene's runtime state).";
+    }
     auto camera = [](float fov, float x, float y, float z) {
         QByteArray data(56, 0);
         const float values[]{fov, 4.f / 3, 1, 20000, 1, x, y, z, 0, 0, 0, 0, 1, 0};
@@ -219,13 +222,33 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     if (storyCastEnabled && !inputs) {
         start.translations = SceneStoryCast::translations(options.cast);
     }
+    auto effectivePlan = plan;
+    if (!inputs) {
+        bool filledDefaults = false;
+        auto fillMissing = [&](DirectorLaunchTranslations &tr) {
+            for (int i = 0; i < 256; ++i) {
+                if (!tr.known[i]) {
+                    tr.values[i] = (i == 255) ? 0 : 1;
+                    tr.known[i] = 1;
+                    filledDefaults = true;
+                }
+            }
+        };
+        fillMissing(start.translations);
+        for (auto &step : effectivePlan.steps)
+            fillMissing(step.translations);
+        if (filledDefaults && !usingSampleContext) {
+            runtimeNotes += "\nDynamic launch tokens not supplied by an event default to sample "
+                            "preview values.";
+        }
+    }
     if (inputs)
         inputs->configure(start, cameras);
     const int physicalSelector =
         session_.selector == 1073 ? 1073 + options.chapter : session_.selector;
     ScenePlayback playback(session_.rom, *session_.resources, physicalSelector, start, cameras,
                            [](int, float, float) { return 0.f; });
-    playback.supplyLaunchPlan(*session_.resources, plan);
+    playback.supplyLaunchPlan(*session_.resources, effectivePlan);
     // Selector zero can also host a replacement title script. The report paper
     // belongs to the report panels and must not cover a standalone title reveal.
     const bool report =
@@ -303,10 +326,26 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     const auto launch = SceneImages::launch(startupProgram);
     if (launch.resource_class == 4) {
         const int overrideRow = options.imageRow;
-        const int row = overrideRow >= 0 ? overrideRow : launch.image_row;
-        if (row < 0)
-            throw Error("Choose the event's launch image to preview this scene. The scene does "
-                        "not select an image itself.");
+        int row = overrideRow >= 0 ? overrideRow : launch.image_row;
+        if (row < 0) {
+            if (!inputs) {
+                for (int candidate = 0; candidate < 69; ++candidate) {
+                    try {
+                        (void)SceneImages::presentationImage(session_.rom, candidate);
+                        row = candidate;
+                        break;
+                    } catch (const Error &) {
+                    }
+                }
+                if (row >= 0)
+                    runtimeNotes += QString("\nUsing default launch image row %1 (choose another "
+                                            "in Launch image above).")
+                                        .arg(row);
+            }
+            if (row < 0)
+                throw Error("Choose the event's launch image to preview this scene. The scene does "
+                            "not select an image itself.");
+        }
         playback.loadImagePresentation(row);
     }
     session_.current.emplace(ScenePreviewSession::Snapshot{std::move(playback), {}, {}, {}, false});

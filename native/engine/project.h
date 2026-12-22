@@ -22,6 +22,7 @@
 #include "engine/rom.h"
 #include "engine/scenario_world.h"
 #include "engine/campaign_map.h"
+#include "engine/portal_spawner.h"
 #include "engine/scenarios.h"
 #include "engine/scene_events.h"
 #include "engine/scene_programs.h"
@@ -182,6 +183,11 @@ class Project {
         return scenarios_;
     }
     void setScenarios(const QJsonObject &value);
+    void loadPortalSpawner();
+    const std::optional<PortalSpawner> &portalSpawner() const {
+        return portalSpawner_;
+    }
+    void setPortalSpawner(const QJsonObject &value);
     QVector<int> availableScenarioBattlefields() const;
     void createScenarioBattlefield(int targetKey, int sourceKey, const QString &mode,
                                    const QString &name);
@@ -324,6 +330,7 @@ class Project {
     std::optional<AnimationSequences> animationSequences_;
     std::optional<Encounters> encounters_;
     std::optional<Scenarios> scenarios_;
+    std::optional<PortalSpawner> portalSpawner_;
     std::optional<Training> training_;
     std::optional<ScenarioWorld> world_;
     mutable std::shared_ptr<const StoryRoutes> storyRoutes_;

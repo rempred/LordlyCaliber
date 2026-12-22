@@ -24,6 +24,10 @@ class SceneSprites {
     void supplyRecord(int slot, const QByteArray &record);
     void supplySprite(int slot, const SpritePosePlayer &);
     void setPass(int slot, quint8 pass);
+    void clearSlot(int slot) {
+        checkSlot(slot);
+        sprites_[slot].reset();
+    }
     quint64 identity(int slot) const {
         checkSlot(slot);
         return identities_[slot];

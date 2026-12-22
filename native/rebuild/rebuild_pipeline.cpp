@@ -1499,10 +1499,20 @@ void RebuildPipeline::addScenariosAndStory() {
         }
     }, exportOwners("maps"));
     exportPlan.add("events", {"class-runtime", "maps"}, [this](QByteArray &image) {
-        if ((p.scenePrograms() && p.scenePrograms()->modified()) ||
-            (p.sceneEvents() && p.sceneEvents()->modified())) {
-            p.scenePrograms()->validateReferences(Rom::fromBytes(image),
-                                                  p.dialogues() ? &*p.dialogues() : nullptr);
+        const bool scenesChanged = (p.scenePrograms() && p.scenePrograms()->modified()) ||
+                                   (p.sceneEvents() && p.sceneEvents()->modified());
+        const bool dialoguesOrClassesChanged =
+            (p.dialogues() && p.dialogues()->modified()) || relocateClasses ||
+            p.changedRecords() > 0;
+        if (p.rom().revision() == 0 && (scenesChanged || dialoguesOrClassesChanged)) {
+            const auto currentRom = Rom::fromBytes(image);
+            const auto scenes =
+                p.scenePrograms() ? *p.scenePrograms() : ScenePrograms::load(currentRom);
+            scenes.validateReferences(currentRom, p.dialogues() ? &*p.dialogues() : nullptr,
+                                      &runtimeClasses,
+                                      p.sceneEvents() ? &*p.sceneEvents() : nullptr);
+        }
+        if (scenesChanged) {
             auto plan = p.scenePrograms()->plan();
             for (auto it = plan.begin(); it != plan.end(); ++it)
                 it.value() =
@@ -1759,7 +1769,7 @@ void RebuildPipeline::addGameRules() {
                         const auto sites = QJsonDocument::fromJson(readBuildFile(":/game/tools/game-rules.json")).object();
                         const auto recipe = sites["clock"].toObject()["compiled"].toObject();
                         bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_clock").code;
-                        bytes.append(char(0xc2)).append(char(0)).append(char(night)).append(char(day));
+                        bytes.append(static_cast<char>(0xc2)).append(char(0)).append(static_cast<char>(night)).append(static_cast<char>(day));
                     }
                 } else if (owner.name == "bgmVolume") {
                     const int percent = p.tools()->gameRules().value("bgmVolume");

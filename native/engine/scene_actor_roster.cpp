@@ -1,12 +1,57 @@
 #include "engine/scene_actors.h"
+#include "engine/class_data.h"
 #include "game/director/actor_body.h"
 #include "game/director/actor_roster.h"
+#include <QSet>
 #include <bit>
 namespace lordly {
 bool SceneActors::constructBriefing(int anchor, quint16 pose, bool slotsKnown, const BriefingCall *call) {
     checkSlot(anchor);
     if (slotsKnown && !actors_[anchor])
         return false; // No row can pass the wrapper's occupied-anchor test.
+    if (!binding_ && newBodyAppearance_) {
+        const auto data = bodyData_ ? bodyData_ : BodyAnimationData::load(rom_);
+        const auto classes = data->classes();
+        QByteArray classRecords;
+        for (const auto &entry : classes.entries())
+            classRecords += entry.record;
+        int src = 81, own = 81;
+        if (actors_[anchor]) {
+            const int recSrc = qint32(u32(actors_[anchor]->record(), 0xe8));
+            const int recOwn = qint32(u32(actors_[anchor]->record(), 0xec));
+            if (recSrc > 0 && recSrc < classes.entries().size()) {
+                src = recSrc;
+                own = (recOwn > 0 && recOwn < classes.entries().size()) ? recOwn : recSrc;
+            }
+        } else {
+            QByteArray anchorRec(0x150, 0);
+            put32(anchorRec, 0xe4, quint32(anchor));
+            put32(anchorRec, 0xe8, quint32(src));
+            put32(anchorRec, 0xec, quint32(own));
+            put16(anchorRec, 0x134, pose);
+            put16(anchorRec, 0x138, pose);
+            put8(anchorRec, 0x13d, 1);
+            put8(anchorRec, 0x145, 1);
+            actors_[anchor].emplace(rom_, anchorRec, data);
+        }
+        ActorBindingInputs synth;
+        for (int i = 0; i < 20; ++i)
+            synth.rows[i] = QByteArray(248, 0);
+        put32(synth.rows[0], 0, 1);
+        put8(synth.rows[0], 0x34, 50);
+        uint16_t appearance[4]{};
+        if (lordly_body_appearance(reinterpret_cast<const uint8_t *>(classRecords.constData()),
+                                   int(classes.entries().size()), src, own, appearance) == 0) {
+            for (int i = 0; i < 4; ++i)
+                put16(synth.rows[0], 0x36 + i * 2, appearance[i]);
+        }
+        put32(synth.rows[0], 0x40, 0x200);
+        put32(synth.rows[0], 0x48, quint32(src));
+        put32(synth.rows[0], 0x4c, quint32(own));
+        put32(synth.rows[0], 0x58, 0);
+        put8(synth.rows[0], 0xf6, 0);
+        supplyBindingInputs(std::move(synth));
+    }
     // Blank class-appearance rows in the editor are not the caller's briefing roster.
     if (!binding_)
         throw Error("Briefing preview requires the 20 actor rows from this launch");
@@ -24,17 +69,10 @@ bool SceneActors::constructBriefing(int anchor, quint16 pose, bool slotsKnown, c
             return false;
         }
         const int owner = qint32(u32(row, 0x4c)), mode = qint32(u32(row, 0x58)) < 4;
-        int clone = 0;
-        if (hasClones && lordly_body_classification(reinterpret_cast<const uint8_t *>(row.constData()), 0) == 1) {
-            if (!slotsKnown)
-                throw Error("Briefing preview requires the launch's actor slots to place a clone");
-            while (clone < 28 && actors_[clone])
-                ++clone;
-            if (clone == 28)
-                throw Error("Briefing clone has no free actor slot");
-        }
-        if (!call)
-            throw Error("Briefing preview requires the preparation and allocation results for this command occurrence");
+        const bool isClassOne =
+            lordly_body_classification(reinterpret_cast<const uint8_t *>(row.constData()), 0) == 1;
+        if (hasClones && isClassOne && !slotsKnown && !newBodyAppearance_)
+            throw Error("Briefing preview requires the launch's actor slots to place a clone");
         const auto data = bodyData_ ? bodyData_ : BodyAnimationData::load(rom_);
         const auto items = data->items(rom_);
         const auto records = items.recordsWithPrefix();
@@ -45,16 +83,38 @@ bool SceneActors::constructBriefing(int anchor, quint16 pose, bool slotsKnown, c
                                   int(items.entries().size()), carried, &equipment))
             throw Error("Briefing equipment exceeds the current item table");
         const int art = data->routes().equipmentArt(source, equipment);
+        BriefingCall syntheticCall;
+        if (!call) {
+            if (!newBodyAppearance_)
+                throw Error("Briefing preview requires the preparation and allocation results for this command occurrence");
+            for (int ordinal = 0; ordinal < 3; ++ordinal) {
+                if (!u32(row, ordinal * 4))
+                    continue;
+                if (ordinal)
+                    syntheticCall.allocations.append(true);
+                syntheticCall.preparations.append({source, owner, mode, mode, art, "ready"});
+            }
+            call = &syntheticCall;
+        }
         // Stage completed poses. A failed native allocation or blocked cache can leave a
         // partially written actor that the renderer cannot draw as a completed construction.
         QVector<QPair<int, ActorInstance>> prepared;
         QVector<BodyRegistration> registrations;
+        QSet<int> claimedSlots{anchor};
         int allocation = 0;
         for (int ordinal = 0; ordinal < 3; ++ordinal) {
             if (!u32(row, ordinal * 4))
                 continue;
-            const int slot = ordinal ? clone : anchor;
+            int slot = anchor;
             if (ordinal) {
+                slot = 0;
+                if (isClassOne) {
+                    while (slot < 28 && (actors_[slot] || claimedSlots.contains(slot)))
+                        ++slot;
+                    if (slot == 28)
+                        throw Error("Briefing clone has no free actor slot");
+                }
+                claimedSlots.insert(slot);
                 if (allocation >= call->allocations.size())
                     throw Error("Briefing clone allocation result is missing");
                 if (!call->allocations[allocation++])

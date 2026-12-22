@@ -13,6 +13,9 @@ class SoundOutput : public QObject {
     void setVolume(double gain);
     double volume() const;
     bool isPlaying() const;
+    void pause();
+    void resume();
+    void flush();
     void stop();
     qint64 positionMs() const;
     qsizetype frameCount() const;

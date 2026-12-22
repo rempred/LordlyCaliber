@@ -12,7 +12,8 @@ class SquadTriggerEditor : public QWidget {
   public:
     explicit SquadTriggerEditor(const QString &suffix, QWidget *parent = nullptr);
     void setLookupNames(QMap<int, QString> sites, QMap<int, QString> squads);
-    void refresh(const Eset &, int id, bool privateTrigger);
+    void refresh(const Eset &, int id, bool privateTrigger, int referenceCount = 1,
+                 bool nativeScriptProtected = false);
     void setPicking(bool on, bool second = false);
     std::function<void(int)> selected;
     std::function<void(int, bool)> create;

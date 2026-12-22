@@ -487,6 +487,32 @@ struct Compiler {
                 load(bytes,1,section&255);
                 word(bytes,include?0x1c:0x1d,(section>>8)&255);
             }
+            else if(type=="reportVariant") {
+                load(bytes,0,number(n,"subject",0,255));
+                word(bytes,0x1e,number(n,"variant",0,255));
+            }
+            else if(type=="reportScene") {
+                word(bytes,0x1f,number(n,"scene",0,255));
+            }
+            else if(type=="promoteClass") {
+                const int matchClass=number(n,"matchClass",1,255);
+                const int newPrimary=number(n,"newPrimary",1,255);
+                const int newSecondary=number(n,"newSecondary",0,255,0);
+                load(bytes,0,((newSecondary&255)<<8)|(newPrimary&255));
+                word(bytes,0x22,matchClass);
+            }
+            else if(type=="transitionRequest") {
+                const int tok=number(n,"token",0,65535);
+                load(bytes,0,tok&255);
+                word(bytes,0x11,(tok>>8)&255);
+            }
+            else if(type=="rawStep") {
+                const auto hex=n["hex"].toString().toLatin1();
+                const auto raw=QByteArray::fromHex(hex);
+                if(raw.isEmpty()||raw.size()%2!=0||raw.size()>128||raw.toHex()!=hex.toLower())
+                    throw Error("Preserved retail step requires valid even-length hex bytes");
+                bytes+=raw;
+            }
             else if(type=="transientFlag") {
                 load(bytes,0,number(n,"flag",0,255));
                 load(bytes,1,boolOrInt(n,"value",1)?1:0);
@@ -801,8 +827,12 @@ QVector<EventActionType> EventAuthoring::actionTypes() {
             {"takeItem", "Take item from inventory", "Items and money"},
             {"goth", "Give / take Goth", "Items and money"},
             {"recruit", "Add characters", "Characters and squads"},
+            {"promoteClass", "Promote matching character class", "Characters and squads"},
             {"removeCharacter", "Remove character from army", "Characters and squads"},
             {"squadState", "Set squad presence / allegiance", "Characters and squads"},
+            {"reportVariant", "Set report subject variant", "Story and dialogue"},
+            {"reportScene", "Set report grid scene", "Story and dialogue"},
+            {"transitionRequest", "Request transition (map / save menu)", "Flags and event flow"},
             {"startingArmy","Use starting army","New campaign"},
             {"beginCampaign","Begin campaign on world map","New campaign"},
             {"prepareBattlefield","Select battlefield","Scenario opening and victory"},
@@ -835,7 +865,7 @@ QMap<QString,QString> EventAuthoring::actions() {
 }
 bool EventAuthoring::endsHandler(const QString &type) {
     static const QSet<QString> exits{"program","stop","continue","return","beginCampaign",
-        "startBattlefield","completeMission","returnToMap","battleResults"};
+        "startBattlefield","completeMission","returnToMap","battleResults","transitionRequest"};
     return exits.contains(type);
 }
 bool EventAuthoring::fallsThrough(const QJsonArray &nodes) {

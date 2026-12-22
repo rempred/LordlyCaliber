@@ -6,7 +6,8 @@
 namespace lordly {
 namespace {
 bool comparison(int opcode) {
-    return opcode>=0xa0 && QSet<int>{1,2,3,6,7,11,12,13,14,15}.contains(opcode&15);
+    return opcode == 0x2d ||
+           (opcode >= 0xa0 && QSet<int>{1,2,3,6,7,11,12,13,14,15}.contains(opcode&15));
 }
 int groupAt(const QByteArray &retail,int row,int offset) {
     static thread_local QMap<QByteArray,QMap<int,QSet<int>>> owners;

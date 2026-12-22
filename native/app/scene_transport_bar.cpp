@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QPushButton>
+#include <QSlider>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -41,6 +42,18 @@ void SceneTransportBar::build(QVBoxLayout *layout) {
     skip->setObjectName("sceneSkip");
     controls->addWidget(skip);
     controls->addWidget(loop);
+    sound = new QCheckBox("Sound");
+    sound->setObjectName("sceneSoundEnabled");
+    sound->setToolTip("Play cutscene BGM and sound effects live using the built-in libmus engine.");
+    sound->setChecked(qEnvironmentVariable("QT_QPA_PLATFORM") != "offscreen");
+    controls->addWidget(sound);
+    volume = new QSlider(Qt::Horizontal);
+    volume->setObjectName("sceneSoundVolume");
+    volume->setRange(0, 100);
+    volume->setValue(80);
+    volume->setFixedWidth(72);
+    volume->setToolTip("Cutscene preview audio volume");
+    controls->addWidget(volume);
     controls->addWidget(new QLabel("Update"));
     controls->addWidget(position);
     rate->setObjectName("scenePlaybackRate");
