@@ -64,11 +64,13 @@ class AnimationSequenceEditor : public QWidget {
     void refreshFrames();
     void selectVisibleFrames();
     void updateFrameTools();
-    void changeFrameDuration(int record, int ticks);
+    void changeFrameDuration(int state, int record, int ticks);
     void duplicateVisibleFrames();
     void removeVisibleFrames();
     void moveFrameArtwork(QPoint, int layer = -1);
     QSet<int> selectedFrameRecords() const;
+    QVector<QPair<int, int>> selectedFrameLocations() const;
+    QPair<int, int> currentFrameLocation() const;
     int selectedClass() const;
     int owner(int classId) const;
     AnimationDescriptor descriptor() const;
@@ -102,5 +104,6 @@ class AnimationSequenceEditor : public QWidget {
     QAction *earlier_ = nullptr, *later_ = nullptr, *layersButton_ = nullptr;
     QString frameContext_;
     int pendingRecord_ = -1;
+    int pendingState_ = -1;
 };
 } // namespace lordly

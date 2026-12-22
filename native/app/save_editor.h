@@ -58,6 +58,19 @@ class SaveEditor : public QWidget {
     bool moveToReserve(int fromUnit, int fromMember);
     bool addFromReserve(int member, int toUnit, int cell);
     bool addSoldierGroup(int toUnit, int cell);
+    bool setReserveSoldiers(int count, int groupMaxHp = 0);
+    bool setSoldierGroup(int member, int hp, int status);
+    bool setEventFlag(int index, bool value);
+    bool setClassUnlocked(int classId, bool value);
+    bool setBuriedTreasure(int index, bool value);
+    bool setWorldRoadUnlocked(int id, bool unlocked);
+    bool setWorldNodeKind(int id, int kind);
+    bool setWorldMarkerFlag(int id, bool set);
+    bool setWorldActiveNode(int node);
+    bool setOptionsHalf(int offset, quint16 value);
+    bool setOptionsByte(int offset, quint8 value);
+    bool setGlobalOptions(bool soundTest, int lastSavedSlot);
+    bool clearSuspendSlot();
     void apply(const SaveChange &, bool forward);
   signals:
     void changed();

@@ -176,16 +176,15 @@ QVector<QPair<int, int>> buildWeaponFrames(Project &p, AnimationDescriptor &d, i
         return token;
     };
     std::optional<Track> body;
-    QVector<PoseRecord> records;
+    QVector<PoseChainFrame> chain;
     int total = 0;
     if (input.body) {
         body.emplace(*input.body);
         total = body->ends.last();
     } else {
-        records = d.poses().effective(pose).records;
-        for (const auto &record : records)
-            if (record.opcode == 1 || record.opcode == 21)
-                total += u8(record.operands, record.operands.size() - 1);
+        chain = d.poses().chainFrames(pose);
+        for (const auto &cf : chain)
+            total += cf.ticks;
     }
     if (total < 1)
         throw Error("This pose has no timed body frames. Choose a body track.");
@@ -216,19 +215,20 @@ QVector<QPair<int, int>> buildWeaponFrames(Project &p, AnimationDescriptor &d, i
         }
     } else {
         auto bank = d.poses();
-        for (int i = 0; i < records.size(); ++i) {
-            const auto &r = records[i];
-            if (r.opcode != 1 && r.opcode != 21)
-                continue;
-            const int old = u8(r.operands, 0) + (r.opcode == 21 ? 256 * u8(r.operands, 1) : 0);
-            const int hold = u8(r.operands, r.operands.size() - 1),
-                      start = std::min(tick, total - 1);
+        QMap<int, int> detached;
+        for (const auto &cf : chain) {
+            const int start = std::min(tick, total - 1);
             for (const auto &track : tracks)
-                if (track.frames.size() > 1 && track.ends[track.index(start)] < tick + hold)
+                if (track.frames.size() > 1 && track.ends[track.index(start)] < tick + cf.ticks)
                     throw Error("A weapon changes between this pose's frame boundaries. Supply the "
                                 "matching body track to import both timelines.");
-            bank.setFrame(pose, i, appendFrame(d.frame(old), start), hold);
-            tick += hold;
+            int ownState = detached.value(cf.state, -1);
+            if (ownState < 0) {
+                ownState = bank.detachContinuation(pose, cf.state);
+                detached.insert(cf.state, ownState);
+            }
+            bank.setFrame(ownState, cf.record, appendFrame(d.frame(cf.token), start), cf.ticks);
+            tick += cf.ticks;
         }
         d.setPoses(bank);
     }

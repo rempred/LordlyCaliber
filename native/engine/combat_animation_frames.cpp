@@ -86,12 +86,19 @@ Project importCombatAnimationFrames(Project project, CombatAnimationFrameTarget 
     prepare(project);
     auto sequences = editable(project, target);
     auto descriptor = *sequences.find(target.classId, target.flags);
+    if (target.entryPose >= 0 && target.entryPose != target.pose) {
+        auto detached = descriptor.poses();
+        target.pose = detached.detachContinuation(target.entryPose, target.pose);
+        descriptor.setPoses(detached);
+    }
     int position = insertionPosition(descriptor, target);
     int holds = 0;
     for (const int frame : sourceFrames)
         holds += target.replace ? 1 : (std::max(1, asset.frames[frame].ticks) * 2 + 253) / 254;
     checkCapacity(descriptor, target, holds);
     auto bank = descriptor.poses();
+    if (target.entryPose >= 0 && target.entryPose != target.pose)
+        target.pose = bank.detachContinuation(target.entryPose, target.pose);
     const int retainedTicks =
         target.replace ? u8(bank.effective(target.pose).records[target.record].operands,
                             bank.effective(target.pose).records[target.record].operands.size() - 1)
@@ -147,6 +154,11 @@ Project copyCombatAnimationFrames(Project project, CombatAnimationFrameTarget ta
             throw Error("Choose source animation frames");
     auto sequences = editable(project, target);
     auto descriptor = *sequences.find(target.classId, target.flags);
+    if (target.entryPose >= 0 && target.entryPose != target.pose) {
+        auto detached = descriptor.poses();
+        target.pose = detached.detachContinuation(target.entryPose, target.pose);
+        descriptor.setPoses(detached);
+    }
     int position = insertionPosition(descriptor, target);
     checkCapacity(descriptor, target, int(sourceRecords.size()));
     for (const int sourceRecord : sourceRecords) {

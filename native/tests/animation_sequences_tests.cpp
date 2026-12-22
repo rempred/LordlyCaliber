@@ -3,7 +3,9 @@
 #include "engine/body_markers.h"
 #include "engine/body_visual_policy.h"
 #include "engine/body_selection.h"
+#include "engine/pose_bank.h"
 #include "engine/pose_runtime.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/capacity_placement.h"
 #include "engine/squad_members.h"
 #include "engine/scene_actors.h"
@@ -84,7 +86,8 @@ class AnimationSequencesTests : public QObject {
             QCOMPARE(player.advance(), int(LORDLY_POSE_OK));
             QCOMPARE(player.actor().frame, 17);
             QCOMPARE(reopened.changedRecords(), 0);
-            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            QCOMPARE(rebuilt, built.image);
             auto cloned = reopened;
             QCOMPARE(cloned.appendClass(2, "Private attack clone"), 165);
             QCOMPARE(cloned.bodyAnimationData()->selector(165, 165, 4, 0, 0), 100);
@@ -171,7 +174,8 @@ class AnimationSequencesTests : public QObject {
             QCOMPARE(reopened.bodyAnimationData()->routes().privatePose(10, 10, 0, 101), 257);
             QCOMPARE(reopened.animationSequences()->groups().value(40).pairedPoses, group.pairedPoses);
             QCOMPARE(reopened.changedRecords(), 0);
-            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            QCOMPARE(rebuilt, built.image);
             const auto run = [&](const QString &script, const QStringList &args) {
                 QProcess process;
                 process.setProcessChannelMode(QProcess::MergedChannels);
@@ -303,7 +307,8 @@ class AnimationSequencesTests : public QObject {
             exportRom(project, built, output);
             auto reopened = Project::fromRom(Rom::open(output));
             QCOMPARE(reopened.bodyAnimationData()->routes().privatePoses(), project.privatePoseMappings());
-            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            QCOMPARE(rebuilt, built.image);
             ActorPosePlayer wide(reopened.rom(), ActorArt::loadBody(reopened.rom(), 10, 10, 0, 0, reopened.bodyAnimationData()), 256);
             wide.setLinkedObjectKnownAbsent(true);
             for (int tick = 0; tick < 8; ++tick) { QCOMPARE(wide.advance(), int(LORDLY_POSE_OK)); QCOMPARE(wide.actor().state, qint16(256)); }
@@ -454,7 +459,8 @@ class AnimationSequencesTests : public QObject {
             }
             auto reopened = Project::fromRom(expanded);
             reopened.loadAnimationRoutes();
-            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            QCOMPARE(rebuilt, built.image);
             QCOMPARE(reopened.appendClass(2, "Wide marker clone"), 165);
             const auto clone = rebuild(reopened, tools, work.path());
             const auto cloneRom = Rom::fromBytes(clone.image);
@@ -682,7 +688,8 @@ class AnimationSequencesTests : public QObject {
             auto reopened = Project::fromRom(Rom::open(output));
             reopened.loadAnimationRoutes();
             QCOMPARE(reopened.changedRecords(), 0);
-            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            QCOMPARE(rebuilt, built.image);
             QCOMPARE(reopened.appendClass(2, "Private Fighter"), 165);
             QVERIFY(reopened.animationSequences()->find(165, 0));
             QCOMPARE(reopened.animationSequences()->find(165, 0)->controls(),
@@ -749,6 +756,123 @@ class AnimationSequencesTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error, sequences.apply(corrupt));
             QCOMPARE(sequences.json(), safe);
             qInfo().noquote() << "Private animation candidate:" << output;
+        } catch (const Error &e) {
+            QFAIL(e.what());
+        }
+    }
+    void poseChainsAndShiftedOvl10() {
+        // 1. Verify PoseBank chain inspection & shared-continuation detachment.
+        QVector<QByteArray> raw(257, QByteArray(1, char(0)));
+        // 40: frame(10, hold 4), op5 -> 91
+        raw[40] = QByteArray::fromHex("02010a04055b");
+        // 41: frame(11, hold 2), op5 -> 91 (shares continuation 91 with 40)
+        raw[41] = QByteArray::fromHex("02010b02055b");
+        // 91: frame(12, hold 6), op22 -> 256 (0x0100 LE)
+        raw[91] = QByteArray::fromHex("02010c06160001");
+        // 256: frame(13, hold 2), op5 -> 40 (back-edge cycle)
+        raw[256] = QByteArray::fromHex("02010d020528");
+        QByteArray blob(raw.size() * 4, char(0));
+        int off = blob.size();
+        for (int i = 0; i < raw.size(); ++i) {
+            put32(blob, i * 4, quint32(off));
+            blob += raw[i];
+            off += raw[i].size();
+        }
+        auto bank = PoseBank::parse(blob);
+        QCOMPARE(bank.reachableStates(40), (QVector<int>{40, 91, 256}));
+        const auto frames = bank.chainFrames(40);
+        QCOMPARE(frames.size(), 3);
+        QCOMPARE(frames[0].state, 40);
+        QCOMPARE(frames[1].state, 91);
+        QCOMPARE(frames[2].state, 256);
+        QCOMPARE(bank.chainTotalTicks(40), 12);
+        const int detached = bank.detachContinuation(40, 91);
+        QVERIFY(detached >= 257);
+        QVERIFY(bank.reachableStates(40).contains(detached));
+        QVERIFY(!bank.reachableStates(40).contains(91));
+        QVERIFY(bank.reachableStates(41).contains(91));
+        QCOMPARE(bank.chainTotalTicks(40), 12);
+
+        // 2. Deep-clone multi-program chain in assignPrivateAttack + coexist with
+        //    Zero-SMC High Attack on shifted ovl_10.
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),
+                   tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (path.isEmpty() || tools.isEmpty())
+            QSKIP("Private ROM and compiler required");
+        try {
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            project.loadAnimationRoutes();
+            project.loadTools();
+            auto copies = *project.animationSequences();
+            copies.create(10, 0, *project.animationRoutes());
+            auto desc = *copies.find(10, 0);
+            auto poses = desc.poses();
+            poses.setProgram(40, QByteArray::fromHex("02010a04055b"));
+            poses.setProgram(41, QByteArray::fromHex("02010b02055b"));
+            poses.setProgram(91, QByteArray::fromHex("02010c06055c"));
+            poses.setProgram(92, QByteArray::fromHex("02010d020528"));
+            desc.setPoses(poses);
+            copies.setDescriptor(10, 0, desc);
+            project.setAnimationSequences(copies.json());
+
+            const int selected = project.assignPrivateAttack(10, 0, 4, false, 40);
+            QCOMPARE(selected, 100);
+            const auto afterPoses = project.animationSequences()->find(10, 0)->poses();
+            const auto chain = afterPoses.reachableStates(selected);
+            QCOMPARE(chain.size(), 3);
+            QVERIFY(!chain.contains(91));
+            QVERIFY(!chain.contains(92));
+            QVERIFY(chain[1] >= 256);
+            QVERIFY(chain[2] >= 256);
+            QCOMPARE(afterPoses.chainTotalTicks(selected), 12);
+            QCOMPARE(afterPoses.reachableStates(41), (QVector<int>{41, 91, 92, 40}));
+            QVERIFY(project.animationSequences()->requiresWideStates());
+            QVERIFY(project.animationSequences()->requiresBattleDurationRuntime());
+
+            // Enable Zero-SMC High Attack so ovl_10 is shifted via ShiftableComposer.
+            auto toolJson = project.tools()->json();
+            toolJson["highAttackStreamSplit"] = true;
+            project.setTools(toolJson);
+
+            QTemporaryDir work;
+            const auto built = rebuild(project, tools, work.path());
+            QVERIFY(built.linkedLayout.has_value());
+            const auto builtRom = Rom::fromBytes(built.image);
+            const auto manifest = ShiftableManifest::read(builtRom);
+            QVERIFY(manifest.has_value());
+            QVERIFY(manifest->shiftedScopes.contains("ovl_10"));
+            QCOMPARE(manifest->highAttack.value_or(false), true);
+            QCOMPARE(manifest->poseBattleWide.value_or(false), true);
+            QCOMPARE(manifest->poseBattleDuration.value_or(false), true);
+            QCOMPARE(PoseRuntimeImage::battleTransferMode(builtRom), 2);
+            QCOMPARE(PoseRuntimeImage::battleDurationMode(builtRom), 2);
+
+            QTemporaryDir candidates(
+                QFileInfo(path).dir().filePath("Test ROMs/native-shifted-pose-runtime-XXXXXX"));
+            QVERIFY(candidates.isValid());
+            const auto candidate = candidates.filePath(QFileInfo(path).fileName());
+            exportRom(project, built, candidate);
+
+            auto reopened = Project::fromRom(Rom::open(candidate));
+            reopened.loadAnimationRoutes();
+            reopened.loadTools();
+            QCOMPARE(reopened.changedRecords(), 0);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            QCOMPARE(rebuilt, built.image);
+
+            const auto run = [&](const QString &script, const QStringList &args) {
+                QProcess proc;
+                proc.setProcessChannelMode(QProcess::MergedChannels);
+                proc.start("node", QStringList{script} + args);
+                if (!proc.waitForFinished(60000) || proc.exitCode())
+                    throw Error(QString::fromLocal8Bit(proc.readAll()));
+                qInfo().noquote() << proc.readAll();
+            };
+            run(QFINDTESTDATA("battle-wide-pose-mips.cjs"),
+                {candidate, "--layout", candidate + ".layout.json"});
+            run(QFINDTESTDATA("high-attack-zero-smc-mips.cjs"),
+                {path, candidate, candidate + ".layout.json"});
         } catch (const Error &e) {
             QFAIL(e.what());
         }

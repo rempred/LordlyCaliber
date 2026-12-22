@@ -61,6 +61,16 @@ struct Record {
     QByteArray original, bytes;
     qsizetype romOffset = 0;
 };
+struct ProjectCapabilities {
+    bool fullRebuild = false;
+    bool expandedTables = false;
+    bool scenariosAndCutscenes = false;
+    bool toolsAndBalance = false;
+    bool batterySaveEditing = false;
+    bool rawStateSaveEditing = false;
+    bool fullTextAndNames = false;
+    bool fixedCapacityDescriptions = false;
+};
 QString tableKey(Table table);
 const QVector<Field> &fields(Table table);
 class Project {
@@ -72,6 +82,7 @@ class Project {
         return battlefieldRom_ ? *battlefieldRom_ : rom_;
     }
     const Rom &runtimeRom() const { return runtimeRom_ ? *runtimeRom_ : rom_; }
+    ProjectCapabilities capabilities() const;
     bool expandedArmies() const;
     const QVector<Record> &records(Table table) const {
         return tables_.at(table);

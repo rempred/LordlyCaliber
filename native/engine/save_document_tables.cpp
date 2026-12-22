@@ -11,8 +11,8 @@ int SaveDocument::address(SaveTable table, int row) const {
     if (table == SaveTable::Characters && row >= 1 && row < 100 &&
         u8(ram_, save_detail::roster + row * save_detail::stride + 17))
         return save_detail::roster + row * save_detail::stride;
-    if (table == SaveTable::Equipment && row >= 0 && row < (battery() ? 278 : 128))
-        return (battery() ? 0x196b00 : 0x196ccc) + row * 4;
+    if (table == SaveTable::Equipment && row >= 0 && row < 278)
+        return 0x196b00 + row * 4;
     if (table == SaveTable::Consumables && row >= 0 && row < 40)
         return 0x193ac0 + row * 4;
     if (table == SaveTable::Game && row == 0)
@@ -28,7 +28,7 @@ QVector<int> SaveDocument::rows(SaveTable table) const {
     } else if (table == SaveTable::Game)
         result.append(0);
     else {
-        const int count = table == SaveTable::Consumables ? 40 : battery() ? 278 : 128;
+        const int count = table == SaveTable::Consumables ? 40 : 278;
         for (int i = 0; i < count; ++i) {
             result.append(i);
             if (!u32(ram_, address(table, i)))
@@ -41,8 +41,30 @@ QVector<SaveField> SaveDocument::fields(SaveTable table) const {
     if (table == SaveTable::Game) {
         const unsigned month = u8(ram_, 0x196a32), year = u16(ram_, 0x196a30);
         const auto days = month >= 1 && month <= 15 ? daysInMonth(year, month) : 31;
-        return {{"goth", "Goth", 0x196a6c, 4, 0, 0x7fffffff},
+        const unsigned bMonth = u8(ram_, 0x196a74), bYear = u16(ram_, 0x196a72);
+        const auto bDays = bMonth >= 1 && bMonth <= 15 ? daysInMonth(bYear, bMonth) : 30;
+        const unsigned cMonth = u8(ram_, 0x19367a), cYear = u16(ram_, 0x193678);
+        const auto cDays = cMonth >= 1 && cMonth <= 15 ? daysInMonth(cYear, cMonth) : 30;
+        return {{"armyName", "Army name", 0x196a58, 18, 0, 0},
+                {"goth", "Goth", 0x196a6c, 4, 0, 0x7fffffff},
                 {"chaosFrame", "Chaos Frame", 0x1936a9, 1, 0, 100},
+                {"playHours", "Play hours", 0x196a28, 2, 0, 9999},
+                {"playMinutes", "Play minutes", 0x196a2a, 1, 0, 59},
+                {"playSeconds", "Play seconds", 0x196a2b, 1, 0, 59},
+                {"stageHour", "Stage hour", 0x196a2c, 2, 0, 23},
+                {"stageMinute", "Stage minute", 0x196a2e, 1, 0, 59},
+                {"birthYear", "Protagonist birth year", 0x196a72, 2, 0, 998},
+                {"birthMonth", "Protagonist birth month", 0x196a74, 1, 0, 15},
+                {"birthDay", "Protagonist birth day", 0x196a75, 1, 0, quint32(bDays)},
+                {"battleDeaths", "Battle deaths", 0x196a70, 2, 0, 16383},
+                {"chronicleYear", "Chronicle year", 0x193678, 2, 0, 998},
+                {"chronicleMonth", "Chronicle month", 0x19367a, 1, 0, 15},
+                {"chronicleDay", "Chronicle day", 0x19367b, 1, 0, quint32(cDays)},
+                {"locationId", "Location ID", 0x1936aa, 1, 0, 63},
+                {"scenarioId", "Scenario ID", 0x1936a7, 1, 0, 255},
+                {"sceneCounter", "Scene counter", 0x1936ab, 1, 0, 127},
+                {"stageBaseLevel", "Stage base level", 0x1936ac, 1, 0, 99},
+                {"openingQuizOrder", "Opening quiz order", 0x1936a6, 1, 0, 255},
                 {"year", "Year", 0x196a30, 2, 0, 998},
                 {"month", "Month", 0x196a32, 1, 1, 15},
                 {"day", "Day", 0x196a33, 1, 1, quint32(days)}};
@@ -57,6 +79,7 @@ QVector<SaveField> SaveDocument::fields(SaveTable table) const {
             {"class", "Primary class", 17, 1, 1, quint32(classCount_ - 1)},
             {"secondaryClass", "Current class", 18, 1, 0, quint32(classCount_ - 1)},
             {"level", "Level", 19, 1, 1, 99},
+            {"gender", "Gender / voice", 20, 1, 0, 7},
             {"hpMax", "Maximum HP", 22, 2, 1, 999},
             {"hpCur", "Current HP", 24, 2, 0, 999},
             {"element", "Element", 26, 1, 0, 4},
@@ -72,14 +95,25 @@ QVector<SaveField> SaveDocument::fields(SaveTable table) const {
             {"body", "Body armor", 44, 2, 0, 510},
             {"offhand", "Off-hand", 46, 2, 0, 510},
             {"head", "Head slot", 48, 2, 0, 510},
+            {"fatigue", "Fatigue", 50, 1, 0, 100},
+            {"petrified", "Petrified", 51, 1, 0, 1},
+            {"squadLeader", "Squad leader", 51, 1, 0, 1},
             {"experience", "Experience", 53, 1, 0, 99}};
 }
 QVariant SaveDocument::value(SaveTable table, int row, const QString &key) const {
     const int base = address(table, row);
     for (const auto &field : fields(table))
-        if (field.key == key)
-            return key == "name" ? QVariant(save_detail::decodeSaveName(ram_, base, battery()))
-                                 : QVariant(save_detail::number(ram_, base + field.offset, field.bytes));
+        if (field.key == key) {
+            if (key == "name")
+                return QVariant(save_detail::decodeSaveName(ram_, base, battery()));
+            if (key == "armyName")
+                return QVariant(save_detail::decodeSaveName(ram_, base + field.offset, false));
+            if (table == SaveTable::Characters && key == "petrified")
+                return QVariant((u8(ram_, base + 51) & 4U) ? 1U : 0U);
+            if (table == SaveTable::Characters && key == "squadLeader")
+                return QVariant((u8(ram_, base + 51) & 2U) ? 1U : 0U);
+            return QVariant(save_detail::number(ram_, base + field.offset, field.bytes));
+        }
     throw Error("Unknown save field");
 }
 SaveChange SaveDocument::planEdit(SaveTable table, int row, const QString &key,
@@ -107,26 +141,39 @@ SaveChange SaveDocument::planEdit(SaveTable table, int row, const QString &key,
                 if (existing != row && u16(ram_, address(table, existing)) == value.toUInt())
                     throw Error("This item already has an inventory entry");
     }
+    if (table == SaveTable::Characters && key == "squadLeader")
+        throw Error("Squad leader status is managed through Army Management");
     QByteArray replacement(field.bytes, 0);
-    if (key == "name") {
+    if (key == "name" || key == "armyName") {
         const auto text = value.toString();
-        if (text.isEmpty() || text.size() >= field.bytes)
-            throw Error(QString("Name needs 1–%1 printable ASCII characters").arg(field.bytes - 1));
+        const bool packedName = key == "name" && battery();
+        if ((key == "name" && text.isEmpty()) || text.size() >= field.bytes)
+            throw Error(QString("%1 needs %2..%3 printable ASCII characters")
+                            .arg(field.label)
+                            .arg(key == "name" ? 1 : 0)
+                            .arg(field.bytes - 1));
         for (int i = 0; i < text.size(); ++i) {
             const auto ch = text[i].unicode();
             if (ch < 32 || ch > 126)
                 throw Error("Name contains an unsupported character");
-            replacement[i] = char(ch + (battery() ? 16 : 0));
+            replacement[i] = char(ch + (packedName ? 16 : 0));
         }
-        if (battery())
+        if (packedName)
             replacement[text.size()] = char(-1);
+    } else if (table == SaveTable::Characters && key == "petrified") {
+        bool ok = false;
+        const double number = value.toDouble(&ok);
+        if (!ok || (number != 0.0 && number != 1.0))
+            throw Error("Petrified must be 0 or 1");
+        const quint8 oldByte = u8(ram_, base + 51);
+        put8(replacement, 0, number != 0.0 ? quint8(oldByte | 4U) : quint8(oldByte & ~4U));
     } else {
         bool ok = false;
         const double number = value.toDouble(&ok);
         if (!ok || !std::isfinite(number) || number != std::floor(number) ||
             number < field.minimum || number > field.maximum)
             throw Error(
-                QString("%1 must be %2–%3").arg(field.label).arg(field.minimum).arg(field.maximum));
+                QString("%1 must be %2..%3").arg(field.label).arg(field.minimum).arg(field.maximum));
         if (table == SaveTable::Characters && ((key == "hpCur" && number > u16(ram_, base + 22)) ||
                                                (key == "hpMax" && number < u16(ram_, base + 24))))
             throw Error("Current HP cannot exceed maximum HP");
@@ -138,6 +185,18 @@ SaveChange SaveDocument::planEdit(SaveTable table, int row, const QString &key,
         if (u8(date, 3) < 1 || u8(date, 3) > daysInMonth(u16(date, 0), u8(date, 2)))
             throw Error(
                 "That date has no such day; choose a valid day before changing month or year");
+    }
+    if (table == SaveTable::Game && (key == "birthYear" || key == "birthMonth" || key == "birthDay")) {
+        auto date = ram_.mid(0x196a72, 4);
+        date.replace(at - 0x196a72, field.bytes, replacement);
+        if (u8(date, 2) >= 1 && u8(date, 2) <= 15 && u8(date, 3) > daysInMonth(u16(date, 0), u8(date, 2)))
+            throw Error("Birth day exceeds the length of that month");
+    }
+    if (table == SaveTable::Game && (key == "chronicleYear" || key == "chronicleMonth" || key == "chronicleDay")) {
+        auto date = ram_.mid(0x193678, 4);
+        date.replace(at - 0x193678, field.bytes, replacement);
+        if (u8(date, 2) >= 1 && u8(date, 2) <= 15 && u8(date, 3) > daysInMonth(u16(date, 0), u8(date, 2)))
+            throw Error("Chronicle day exceeds the length of that month");
     }
     if (table == SaveTable::Consumables && key == "count") {
         const int assigned = battery() ? consumableAssigned(u16(ram_, base)) : u8(ram_, base + 2);
@@ -175,8 +234,7 @@ SaveChange SaveDocument::planCharacterClassEdit(int row, const QString &key, con
         throw Error("This character has conflicting squad membership");
     if (!affected.isEmpty())
         candidate.apply(candidate.planMembershipChange(affected, classes, false), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 void SaveDocument::setClassCount(int count) {
     if (count < 165 || count > 256)
@@ -200,7 +258,7 @@ void SaveDocument::validateClassEdits(int count) const {
             }
     };
     if (battery()) {
-        for (int slot : {0, 1, 15})
+        for (int slot : allSlotIds())
             if (validSlot(slot))
                 check(original.decode(slot), decode(slot));
     } else
@@ -219,11 +277,11 @@ void SaveDocument::validateEquipmentEdits(int count) const {
         for (int id = 1; id < 100; ++id)
             for (int at : {42, 44, 46, 48})
                 field(save_detail::roster + save_detail::stride * id + at);
-        for (int id = 0; id < (battery() ? 278 : 128); ++id)
-            field((battery() ? 0x196b00 : 0x196ccc) + id * 4);
+        for (int id = 0; id < 278; ++id)
+            field(0x196b00 + id * 4);
     };
     if (battery()) {
-        for (int slot : {0, 1, 15})
+        for (int slot : allSlotIds())
             if (validSlot(slot))
                 check(original.decode(slot), decode(slot));
     } else
@@ -236,7 +294,7 @@ void SaveDocument::validateUnitSupplyEdits(const Project &project) const {
     original.data_ = originalData_;
     const auto allowed = carryableItems(project);
     const auto classes = project.classData();
-    for (int slot : {0, 1}) {
+    for (int slot : normalSlotIds()) {
         if (!validSlot(slot))
             continue;
         const auto before = original.decode(slot);
@@ -280,7 +338,7 @@ void SaveDocument::validateUnitSupplyEdits(const Project &project) const {
     }
 }
 SaveChange SaveDocument::planArmyRefresh(const Project &project) const {
-    if (!battery())
+    if (!battery() || project.rom().revision() != 0)
         return difference(data_, 0, int(data_.size()));
     const auto classes = project.classData(), priorClasses = ClassData::load(project.rom());
     auto candidate = *this, original = *this;
@@ -303,7 +361,7 @@ SaveChange SaveDocument::planArmyRefresh(const Project &project) const {
                                  priorClasses.movementType(pair.first, pair.second) !=
                                      classes.movementType(pair.first, pair.second)));
     };
-    for (int slot : {0, 1}) {
+    for (int slot : normalSlotIds()) {
         if (!candidate.validSlot(slot))
             continue;
         candidate.selectSlot(slot);

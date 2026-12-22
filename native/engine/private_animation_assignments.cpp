@@ -117,29 +117,75 @@ int Project::assignPrivateAttack(int id, int flags, int action, bool blocked, in
                 throw Error("Choose a primary pose with a linked secondary program");
             bank.validateEntry(companion);
         }
-        if (group.reservedAttackStart) {
-            selected = group.reservedAttackStart;
-            while (selected < 256 && (group.pairedPoses.contains(selected) ||
-                                      bank.programs()[selected].source != QByteArray(1, 0)))
-                ++selected;
-            if (selected == 256)
+        auto allocatePrimary = [&](const QByteArray &src) -> int {
+            if (group.reservedAttackStart) {
+                int slot = group.reservedAttackStart;
+                while (slot < 256 && (group.pairedPoses.contains(slot) ||
+                                      bank.programs()[slot].source != QByteArray(1, 0)))
+                    ++slot;
+                if (slot == 256)
+                    throw Error("The attack selector's one-byte range is full");
+                bank.setProgram(slot, src);
+                return slot;
+            }
+            if (bank.programs().size() >= 256) {
+                for (int slot = 100; slot < 256; ++slot) {
+                    if (!group.pairedPoses.contains(slot) &&
+                        bank.programs()[slot].source == QByteArray(1, 0)) {
+                        bank.setProgram(slot, src);
+                        return slot;
+                    }
+                }
                 throw Error("The attack selector's one-byte range is full");
-            bank.setProgram(selected, source);
-        } else {
-            if (bank.programs().size() >= 256)
-                throw Error("The attack selector's one-byte range is full");
+            }
             while (bank.programs().size() < 100)
                 bank.appendProgram(QByteArray(1, 0));
-            selected = bank.appendProgram(source);
-        }
-        auto records = bank.effective(selected).records;
-        for (auto &record : records)
-            if ((record.opcode == 5 || record.opcode == 22) &&
-                u8(record.operands, 0) + (record.opcode == 22 ? 256 * u8(record.operands, 1) : 0) == pose) {
-                record.operands[0] = char(selected);
-                if (record.opcode == 22) record.operands[1] = 0;
+            return bank.appendProgram(src);
+        };
+        auto cloneChain = [&](int donorRoot, int destRoot) {
+            const auto reachable = bank.reachableStates(donorRoot);
+            QMap<int, int> stateMap;
+            stateMap.insert(donorRoot, destRoot);
+            if (reachable.size() > 1) {
+                if (!group.reservedAttackStart && destRoot < 256)
+                    group.reservedAttackStart = destRoot + 1;
+                while (bank.programs().size() < 256)
+                    bank.appendProgram(QByteArray(1, 0));
+                for (const int cont : reachable) {
+                    if (cont == donorRoot)
+                        continue;
+                    stateMap.insert(cont, bank.appendProgram(bank.effective(cont).source));
+                }
             }
-        bank.setProgram(selected, PoseBank::encodeProgram(records));
+            for (auto it = stateMap.cbegin(); it != stateMap.cend(); ++it) {
+                auto recs = bank.effective(it.value()).records;
+                bool changed = false;
+                for (auto &record : recs) {
+                    if (record.opcode != 5 && record.opcode != 22)
+                        continue;
+                    const int dst =
+                        u8(record.operands, 0) + (record.opcode == 22 ? 256 * u8(record.operands, 1) : 0);
+                    if (!stateMap.contains(dst))
+                        continue;
+                    const int mapped = stateMap.value(dst);
+                    if (mapped >= 256) {
+                        record.opcode = 22;
+                        record.operands =
+                            QByteArray(1, char(mapped & 0xff)) + QByteArray(1, char(mapped >> 8));
+                    } else if (record.opcode == 22) {
+                        record.operands =
+                            QByteArray(1, char(mapped & 0xff)) + QByteArray(1, char(0));
+                    } else {
+                        record.operands[0] = char(mapped & 0xff);
+                    }
+                    changed = true;
+                }
+                if (changed)
+                    bank.setProgram(it.value(), PoseBank::encodeProgram(recs));
+            }
+        };
+        selected = allocatePrimary(source);
+        cloneChain(pose, selected);
         if (linked) {
             const auto secondary = bank.effective(companion).source;
             if (!group.reservedAttackStart)
@@ -147,14 +193,7 @@ int Project::assignPrivateAttack(int id, int flags, int action, bool blocked, in
             while (bank.programs().size() < 256)
                 bank.appendProgram(QByteArray(1, 0));
             const int copied = bank.appendProgram(secondary);
-            auto controls = bank.effective(copied).records;
-            for (auto &record : controls)
-                if ((record.opcode == 5 || record.opcode == 22) &&
-                    u8(record.operands, 0) + (record.opcode == 22 ? 256 * u8(record.operands, 1) : 0) == companion) {
-                    record.opcode = 22;
-                    record.operands = QByteArray(1, char(copied)) + QByteArray(1, char(copied >> 8));
-                }
-            bank.setProgram(copied, PoseBank::encodeProgram(controls));
+            cloneChain(companion, copied);
             group.pairedPoses[selected] = copied;
         }
     }

@@ -35,7 +35,8 @@ QVector<SaveUnit> SaveDocument::units() const {
     return result;
 }
 bool SaveDocument::canEditUnits() const {
-    return battery() && (slot_ == 0 || slot_ == 1);
+    return (format_ == Format::Battery && (slot_ == 0 || slot_ == 1)) ||
+           (format_ == Format::Pak && slot_ >= 0 && slot_ < pakNotes_.size());
 }
 QVector<int> SaveDocument::carryableItems(const Project &project) {
     QVector<int> result;
@@ -236,8 +237,7 @@ SaveChange SaveDocument::planCreateCharacter(int classId, const QString &name,
     candidate.apply(
         candidate.planBytes(save_detail::roster + id * save_detail::stride, record), true);
     candidate.apply(candidate.planEdit(SaveTable::Characters, id, "name", name), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 SaveChange SaveDocument::planRemoveCharacter(int id) const {
     if (!canEditUnits())
@@ -330,8 +330,7 @@ SaveChange SaveDocument::planCreateUnit(int leader, int cell, const ClassData &c
     // Persistent order is rank indexed by saved record, not a list of record IDs.
     candidate.apply(
         candidate.planBytes(activeSourceBase_ + index, QByteArray(1, char(list.size()))), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 SaveChange SaveDocument::planRecruitUnit(int classId, const QString &name, int cell,
                                          const ClassData &classes, quint32 seed, int level,
@@ -342,8 +341,7 @@ SaveChange SaveDocument::planRecruitUnit(int classId, const QString &name, int c
     candidate.apply(candidate.planCreateUnit(leader, cell, classes), true);
     // Validate both operations before changing the loaded save; one Undo restores
     // the character, assignment, squad number and Army ordering together.
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 SaveChange SaveDocument::planDisbandUnit(int index) const {
     if (!canEditUnits())
@@ -414,8 +412,7 @@ SaveChange SaveDocument::planDisbandUnit(int index) const {
     candidate.apply(candidate.planBytes(activeSourceBase_, order), true);
     // Owned consumables already include carried copies. Clearing membership
     // releases their assignment on the next native inventory rebuild.
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 int SaveDocument::reserveSoldiers() const {
     return u8(ram_, 0x190f81);
@@ -424,6 +421,32 @@ int SaveDocument::soldiersInGroup(int member) const {
     if (member < 100 || member >= 220)
         throw Error("Choose a known Soldier group");
     return lordly_soldier_count(u16(ram_, 0x190f84 + (member - 100) * 2), u16(ram_, 0x190f82));
+}
+int SaveDocument::soldierGroupMaxHp() const {
+    return u16(ram_, 0x190f82);
+}
+int SaveDocument::soldierGroupHp(int member) const {
+    if (member < 100 || member >= 220)
+        throw Error("Choose a known Soldier group");
+    return u16(ram_, 0x190f84 + (member - 100) * 2);
+}
+int SaveDocument::soldierGroupStatus(int member) const {
+    if (member < 100 || member >= 220)
+        throw Error("Choose a known Soldier group");
+    return u8(ram_, 0x191074 + (member - 100));
+}
+SaveChange SaveDocument::planSetSoldierGroup(int member, int hp, int status) const {
+    if (member < 100 || member >= 220)
+        throw Error("Choose a known Soldier group");
+    if (hp < 0 || hp > 999 || status < 0 || status > 7)
+        throw Error("Soldier group HP must be 0..999 and status must be 0..7");
+    auto candidate = *this;
+    QByteArray hpBytes(2, 0);
+    put16(hpBytes, 0, quint16(hp));
+    candidate.apply(candidate.planBytes(0x190f84 + (member - 100) * 2, hpBytes), true);
+    candidate.apply(candidate.planBytes(0x191074 + (member - 100), QByteArray(1, char(status))), true);
+    return difference(candidate.data_, battery() ? slotOffset(slot_) : 0,
+                      battery() ? slotSize(slot_) : int(data_.size()));
 }
 SaveChange SaveDocument::planSetReserveSoldiers(int count, int groupMaxHp) const {
     if (!canEditUnits())
@@ -442,8 +465,7 @@ SaveChange SaveDocument::planSetReserveSoldiers(int count, int groupMaxHp) const
     put16(maxHpBytes, 0, quint16(nextMaxHp));
     candidate.apply(candidate.planBytes(0x190f82, maxHpBytes), true);
     candidate.apply(candidate.planBytes(0x190f81, QByteArray(1, char(count))), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 SaveChange SaveDocument::planSoldierGroup(int toUnit, int cell, const ClassData &classes) const {
     if (!canEditUnits())
@@ -489,7 +511,6 @@ SaveChange SaveDocument::planSoldierGroup(int toUnit, int cell, const ClassData 
     candidate.apply(candidate.planBytes(0x190f81, QByteArray(1, char(reserveSoldiers() - count))),
                     true);
     candidate.apply(candidate.planMembershipChange({to}, classes, false), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 } // namespace lordly

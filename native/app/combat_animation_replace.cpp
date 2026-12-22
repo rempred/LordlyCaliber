@@ -380,11 +380,11 @@ std::optional<Project> chooseCombatAnimationReplacement(Project base, CombatAnim
 }
 std::optional<Project> chooseCombatAnimationFrames(Project base, int classId, int flags, int pose,
                                                    int destinationRecord, bool replace,
-                                                   QWidget *parent) {
+                                                   QWidget *parent, int entryPose) {
     base.loadAnimationRoutes();
     base.loadAnimationOverrides();
     base.loadCombatArtwork();
-    const CombatAnimationFrameTarget target{classId, flags, pose, destinationRecord, replace};
+    const CombatAnimationFrameTarget target{classId, flags, pose, destinationRecord, replace, entryPose};
     const auto destinationDescriptor = sourceDescriptor(base, classId, flags);
     const auto destinationRecords = destinationDescriptor.poses().effective(pose).records;
     int destinationFrame = 0, resultRecord = 0;

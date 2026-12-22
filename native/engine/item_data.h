@@ -13,6 +13,7 @@ class ItemData {
     static constexpr int retailCount = 278, maximumCount = 511;
     static constexpr quint32 retailBase = 0x8018c400;
     static ItemData load(const Rom &);
+    static ItemData fromRecords(const QVector<QByteArray> &records);
     const QVector<ItemAsset> &entries() const {
         return entries_;
     }

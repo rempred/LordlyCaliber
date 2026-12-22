@@ -39,6 +39,15 @@ class Rom {
     }
     QString title() const;
     int revision() const;
+    bool isUsRev0() const {
+        return revision() == 0;
+    }
+    bool supportsFullRebuild() const {
+        return revision() == 0;
+    }
+    bool supportsBatterySaveEditing() const {
+        return revision() == 0 || revision() == 1;
+    }
     bool isVanillaRetail() const;
     void requireSupported() const;
     QByteArray serialize(const QByteArray &normalized) const;

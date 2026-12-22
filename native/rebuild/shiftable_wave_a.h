@@ -20,6 +20,14 @@ struct WaveACompositionPlan {
     bool shiftedWeaponStatus = false;
     bool shiftedDayNight = false;
     bool shiftedScenarioBgm = false;
+    bool shiftedPoseRuntime = false;
+};
+
+struct WaveAPoseOptions {
+    bool wide = false;
+    bool duration = false;
+    bool bodyPolicies = false;
+    QByteArray mappings;
 };
 
 // Adds built-in shiftable features that originate shiftable compilation themselves
@@ -41,7 +49,8 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
 // reserve-xp caller hook) into Layer::BuiltinFeature ShiftableComposer contributions, recording
 // their authoritative state into manifest.
 WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableComposer &composer,
-                                          ShiftableManifest &manifest, bool expandedArmies);
+                                          ShiftableManifest &manifest, bool expandedArmies,
+                                          const WaveAPoseOptions &pose = {});
 
 // Returns the retail shiftable scope ID owning a given Wave A GameRules build name (or empty).
 QString waveARuleScope(const QString &ruleBuildName);

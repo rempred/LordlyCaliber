@@ -16,7 +16,10 @@ constexpr quint32 kFlagCompressed = 1U;
 bool ShiftableManifest::empty() const {
     return bugfixes.isEmpty() && gameRules.isEmpty() && !experiencePercent.has_value() &&
            !displayLuck.has_value() && !displayAlignment.has_value() && !highAttack.has_value() &&
-           !fatigueTierHud.has_value() && !bgmVolumePercent.has_value() && battleBgm.isEmpty() &&
+           !fatigueTierHud.has_value() && !bgmVolumePercent.has_value() &&
+           !poseBattleWide.has_value() && !poseBattleDuration.has_value() &&
+           !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
+           poseMappingsSha256.isEmpty() && battleBgm.isEmpty() &&
            portalSpawner.isEmpty() && scenarioBgmTracks.isEmpty() && shiftedScopes.isEmpty();
 }
 
@@ -42,6 +45,16 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["fatigueTierHud"] = *fatigueTierHud;
     if (bgmVolumePercent.has_value())
         obj["bgmVolumePercent"] = *bgmVolumePercent;
+    if (poseBattleWide.has_value())
+        obj["poseBattleWide"] = *poseBattleWide;
+    if (poseBattleDuration.has_value())
+        obj["poseBattleDuration"] = *poseBattleDuration;
+    if (posePrivateCount.has_value())
+        obj["posePrivateCount"] = *posePrivateCount;
+    if (poseBodyPolicies.has_value())
+        obj["poseBodyPolicies"] = *poseBodyPolicies;
+    if (!poseMappingsSha256.isEmpty())
+        obj["poseMappingsSha256"] = QString::fromLatin1(poseMappingsSha256.toHex());
     if (!battleBgm.isEmpty())
         obj["battleBgm"] = battleBgm;
     if (!portalSpawner.isEmpty())
@@ -97,6 +110,16 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.fatigueTierHud = json["fatigueTierHud"].toBool();
     if (json.contains("bgmVolumePercent"))
         out.bgmVolumePercent = json["bgmVolumePercent"].toInt();
+    if (json.contains("poseBattleWide"))
+        out.poseBattleWide = json["poseBattleWide"].toBool();
+    if (json.contains("poseBattleDuration"))
+        out.poseBattleDuration = json["poseBattleDuration"].toBool();
+    if (json.contains("posePrivateCount"))
+        out.posePrivateCount = json["posePrivateCount"].toInt();
+    if (json.contains("poseBodyPolicies"))
+        out.poseBodyPolicies = json["poseBodyPolicies"].toBool();
+    if (json.contains("poseMappingsSha256"))
+        out.poseMappingsSha256 = QByteArray::fromHex(json["poseMappingsSha256"].toString().toLatin1());
     if (json["battleBgm"].isObject())
         out.battleBgm = json["battleBgm"].toObject();
     if (json["portalSpawner"].isObject())

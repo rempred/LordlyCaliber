@@ -526,6 +526,22 @@ ClassData ClassData::load(const Rom &rom) {
     }
     return result;
 }
+ClassData ClassData::fromRecords(const QVector<QByteArray> &records,
+                                 const QByteArray &movementPriority) {
+    ClassData result;
+    result.movementPriority_ = movementPriority;
+    result.entries_.reserve(records.size());
+    for (int id = 0; id < records.size(); ++id) {
+        if (records[id].size() != recordSize)
+            throw Error("Class record size mismatch");
+        ClassAsset entry;
+        entry.record = records[id];
+        entry.appearance = QByteArray(appearanceSize, 0);
+        entry.name = QByteArray("Class ") + QByteArray::number(id);
+        result.entries_.push_back(std::move(entry));
+    }
+    return result;
+}
 int ClassData::append(int templateId, const QByteArray &encodedName) {
     if (templateId < 0 || templateId >= entries_.size())
         throw Error("Class template is outside the current table");

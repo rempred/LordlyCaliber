@@ -401,7 +401,6 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     auto &layout = result.layout;
     layout.fingerprint = cat.fingerprint;
     layout.expandedArenaDirectory = features.expandedArenaDirectory;
-    layout.producerSha256 = producerHashes;
     quint64 size = image.size();
     for (auto &out : outputs) {
         auto &s = out.scope;
@@ -457,6 +456,8 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
                 }
             }
             if (sym.section != ".bss") sym.romOffset = s.romStart + (sym.vram - s.start);
+            if (!sym.producer.isEmpty() && producerHashes.contains(sym.producer))
+                layout.producerSha256[sym.producer] = producerHashes.value(sym.producer);
             layout.symbols.append(sym);
         }
     }
@@ -525,6 +526,8 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         for (const auto &out : std::as_const(outputs)) {
             for (auto sym : std::as_const(out.overflowSymbols)) {
                 sym.romOffset = ovfRomStart + (sym.vram - overflowRamBase);
+                if (!sym.producer.isEmpty() && producerHashes.contains(sym.producer))
+                    layout.producerSha256[sym.producer] = producerHashes.value(sym.producer);
                 layout.symbols.append(sym);
             }
         }

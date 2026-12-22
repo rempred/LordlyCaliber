@@ -28,7 +28,7 @@ QByteArray compileBattleCommand(const Compiler &compiler, const QString &directo
 
 QByteArray rebuildAnimationOverrides(const Rom &rom, const AnimationOverrides &model,
                                      const ClassData &classes, const Compiler &compiler,
-                                     const QString &directory) {
+                                     const QString &directory, bool shiftedBattle) {
     if (!model.available()) throw Error(model.unavailableReason());
     const auto previous = AnimationOverrideImage::inspect(rom);
     if (!previous.recognized() || previous.rows() != model.image().rows())
@@ -38,22 +38,24 @@ QByteArray rebuildAnimationOverrides(const Rom &rom, const AnimationOverrides &m
     const bool installed = !model.entries().isEmpty();
     auto result = rom.bytes();
     const auto placement = ClassPlacement::read(rom);
-    for (const auto &value : definition["sites"].toArray()) {
-        const auto site = value.toObject();
-        const auto at = site["offset"].toInt();
-        QByteArray code;
-        if (at == 0x21cbc4) {
-            code = compileBattleCommand(compiler, directory, false, installed);
-        } else {
-            TuPatch patch{quint32(at)};
-            if (at == 0x201798) patch.data["lc_related_class"] = 0x80187c59;
-            code = installed ? compiler.compileTuPatch(battlePatch(at), directory,
-                    "animation_" + QString::number(at, 16), patch).bytes :
-                AnimationOverrideImage::retailOwner(at, site["size"].toInt());
-            if (placement && at == 0x201798) code = placement->placedReferences(code, at);
+    if (!shiftedBattle) {
+        for (const auto &value : definition["sites"].toArray()) {
+            const auto site = value.toObject();
+            const auto at = site["offset"].toInt();
+            QByteArray code;
+            if (at == 0x21cbc4) {
+                code = compileBattleCommand(compiler, directory, false, installed);
+            } else {
+                TuPatch patch{quint32(at)};
+                if (at == 0x201798) patch.data["lc_related_class"] = 0x80187c59;
+                code = installed ? compiler.compileTuPatch(battlePatch(at), directory,
+                        "animation_" + QString::number(at, 16), patch).bytes :
+                    AnimationOverrideImage::retailOwner(at, site["size"].toInt());
+                if (placement && at == 0x201798) code = placement->placedReferences(code, at);
+            }
+            if (code.size() != site["size"].toInt()) throw Error("Animation owner size mismatch");
+            result.replace(at, code.size(), code);
         }
-        if (code.size() != site["size"].toInt()) throw Error("Animation owner size mismatch");
-        result.replace(at, code.size(), code);
     }
     QByteArray module(layout["moduleSize"].toInt(), char(-1));
     QByteArray bootstrap(layout["bootstrapSize"].toInt(), 0);
@@ -74,9 +76,11 @@ QByteArray rebuildAnimationOverrides(const Rom &rom, const AnimationOverrides &m
     }
     result.replace(layout["bootstrapZ64"].toInt(), bootstrap.size(), bootstrap);
     result.replace(layout["moduleZ64"].toInt(), module.size(), module);
-    const auto readback = AnimationOverrideImage::inspect(Rom::fromBytes(result));
-    if (!readback.recognized() || readback.version() != (installed ? 3 : 0))
-        throw Error("Animation override export failed readback: " + readback.reason());
+    if (!shiftedBattle) {
+        const auto readback = AnimationOverrideImage::inspect(Rom::fromBytes(result));
+        if (!readback.recognized() || readback.version() != (installed ? 3 : 0))
+            throw Error("Animation override export failed readback: " + readback.reason());
+    }
     return result;
 }
 } // namespace lordly

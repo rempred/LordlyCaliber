@@ -16,12 +16,14 @@
 namespace lordly {
 void AnimationSequenceEditor::editSprite() {
     const int id = selectedClass(), flags = routes_->currentIndex(),
-              state = poses_->currentData().toInt(), row = records_->currentRow();
+              entryState = poses_->currentData().toInt();
+    const auto [targetState, row] = currentFrameLocation();
     auto next = editableSequences();
     const auto original = next.find(id, flags);
     if (!original) throw Error("Enable frame and sprite editing first");
     auto snapshot = *original;
     auto bank = snapshot.poses();
+    const int state = bank.detachContinuation(entryState, targetState);
     const auto records = bank.effective(state).records;
     if (row < 0 || row >= records.size() || (records[row].opcode != 1 && records[row].opcode != 21))
         throw Error("Choose a frame instruction to paint");

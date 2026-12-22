@@ -20,6 +20,19 @@
 #include <utility>
 
 namespace lordly {
+ProjectCapabilities Project::capabilities() const {
+    const bool rev0 = rom_.isUsRev0();
+    return {
+        rev0,
+        rev0,
+        rev0,
+        rev0,
+        rom_.supportsBatterySaveEditing(),
+        rev0,
+        rev0,
+        true,
+    };
+}
 bool Project::expandedArmies() const {
     if(runtimeRom_ && CapacityPlacement::read(*runtimeRom_))return true;
     if(scenarios_)for(const auto &scenario:scenarios_->entries()) {

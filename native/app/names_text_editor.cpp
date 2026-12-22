@@ -37,13 +37,18 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     auto outer=new QVBoxLayout(this);auto pages=new QTabWidget;outer->addWidget(pages);
     auto names=new QWidget;auto layout=new QVBoxLayout(names);pages->addTab(names,"Names");
     auto toolbar=new QHBoxLayout;kind_=new QComboBox;kind_->setObjectName("nameTableKind");
-    for(const auto &[label,key]:QVector<QPair<QString,QString>>{
-        {"Classes","classes"},{"Equipment","items"},{"Consumables and treasures","consumables"},
-        {"Attacks and spells","attacks"},{"Movement types","movementTypes"},
-        {"Saved visual effects & sprites","sprites"},{"Character personal names","personal"},
-        {"Random names · Male","random0"},{"Random names · Female","random1"},{"Random names · Creatures","random2"},
-        {"World map locations","locations"},{"Towns and other sites","towns"},
-        {"Class families","families"},{"Custom weapon types","weaponTypes"}})kind_->addItem(label,key);
+    const bool fullNames = project_->capabilities().fullTextAndNames;
+    if (fullNames) {
+        for(const auto &[label,key]:QVector<QPair<QString,QString>>{
+            {"Classes","classes"},{"Equipment","items"},{"Consumables and treasures","consumables"},
+            {"Attacks and spells","attacks"},{"Movement types","movementTypes"},
+            {"Saved visual effects & sprites","sprites"},{"Character personal names","personal"},
+            {"Random names · Male","random0"},{"Random names · Female","random1"},{"Random names · Creatures","random2"},
+            {"World map locations","locations"},{"Towns and other sites","towns"},
+            {"Class families","families"},{"Custom weapon types","weaponTypes"}})kind_->addItem(label,key);
+    } else {
+        kind_->addItem("Saved visual effects & sprites", "sprites");
+    }
     toolbar->addWidget(kind_);search_=new QLineEdit;search_->setObjectName("nameTableSearch");
     search_->setPlaceholderText("Find a name or ID…");search_->setClearButtonEnabled(true);toolbar->addWidget(search_,1);
     add_=new QPushButton("Add name…");add_->setObjectName("nameTableAdd");toolbar->addWidget(add_);
@@ -63,6 +68,8 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     shared_=new QCheckBox("Rename all attacks sharing this name");shared_->setObjectName("nameTableShared");shared_->setChecked(true);layout->addWidget(shared_);
     error_=new QLabel;error_->setWordWrap(true);error_->setObjectName("nameTableError");layout->addWidget(error_);
     pages->addTab(descriptions_ = createTextWorkspace(project_,undo_,changed_,navigate_),"Descriptions and help text");
+    if (!fullNames)
+        pages->setCurrentWidget(descriptions_);
     connect(kind_,&QComboBox::currentIndexChanged,this,[this]{refresh();});
     connect(table_,&QTableWidget::currentCellChanged,this,[this]{selection();});
     connect(search_,&QLineEdit::textChanged,this,[this]{filter();});

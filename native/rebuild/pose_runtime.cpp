@@ -4,6 +4,7 @@
 #include "rebuild/body_selection.h"
 #include "engine/body_visual_policy.h"
 #include "engine/pose_runtime.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 namespace lordly {
 namespace {
@@ -82,35 +83,64 @@ void installPoseHeightRuntime(QByteArray &image, const Rom &original, quint32 ad
         throw Error("The body-height entry does not reach its linked class allocation");
 }
 QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByteArray &mappings,
-                              bool wide, bool bodyPolicies, const Compiler &compiler,
-                              const QString &directory) {
+                              bool wide, bool bodyPolicies, bool duration, bool shiftedPoseRuntime,
+                              const Compiler &compiler, const QString &directory) {
     const auto header =
         original.bytes().mid(PoseRuntimeImage::descriptorOffset, PoseRuntimeImage::descriptorSize);
+    const auto originalManifest = ShiftableManifest::read(original);
+    const bool originalShiftedOvl10 =
+        originalManifest && originalManifest->shiftedScopes.contains("ovl_10");
     bool fixed = false;
     for (int at = 0; at < mappings.size(); at += 8) {
         const auto source = u8(mappings, at);
         fixed |=
             source == 135 || source == 136 || source == 161 || qint16(u16(mappings, at + 4)) == -1;
     }
-    if (!fixed && !wide && !bodyPolicies && !header.startsWith("LC05POSE"))
+    if (shiftedPoseRuntime) {
+        // ovl_10 (and cutscene pose playback if needed) is compiled cleanly by ShiftableComposer;
+        // only clear any legacy LC05POSE descriptor header at 0x27c5000 without touching ovl_10.
+        if (!header.startsWith("LC05POSE"))
+            return target.bytes();
+        auto image = target.bytes();
+        image.replace(PoseRuntimeImage::descriptorOffset, PoseRuntimeImage::descriptorSize,
+                      QByteArray(PoseRuntimeImage::descriptorSize, char(-1)));
+        return image;
+    }
+    if (!fixed && !wide && !bodyPolicies && !duration && !header.startsWith("LC05POSE"))
         return target.bytes();
     const int before = PoseRuntimeImage::count(original);
     if (before < 0)
         throw Error("The pose interpreter, reader or width table has an unknown owner");
     for (const auto &[offset, size] :
          {QPair<int, int>{PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize},
-          {PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize},
-          {PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize},
-          {PoseRuntimeImage::battleDispatchOffset, PoseRuntimeImage::battleDispatchSize},
-          {PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize},
           {PoseRuntimeImage::descriptorOffset, PoseRuntimeImage::descriptorSize}})
         if (target.bytes().mid(offset, size) != original.bytes().mid(offset, size))
             throw Error("Another export owner changed pose execution code or data");
-    const int battleMode = PoseRuntimeImage::battleTransferMode(original);
+    for (const auto &[offset, size] :
+         {QPair<int, int>{PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize},
+          {PoseRuntimeImage::battleTransferOffset, PoseRuntimeImage::battleTransferSize},
+          {PoseRuntimeImage::battleDispatchOffset, PoseRuntimeImage::battleDispatchSize},
+          {PoseRuntimeImage::battleDurationOffset, PoseRuntimeImage::battleDurationSize},
+          {PoseRuntimeImage::battleDurationDispatchOffset, PoseRuntimeImage::battleDurationDispatchSize},
+          {PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize}}) {
+        const QByteArray expected =
+            originalShiftedOvl10 ? acceptedRomBytes(offset, size) : original.bytes().mid(offset, size);
+        if (target.bytes().mid(offset, size) != expected)
+            throw Error("Another export owner changed pose execution code or data");
+    }
+    const int battleMode = PoseRuntimeImage::battleTransferMode(target);
     if (battleMode < 0)
         throw Error("The battle pose player has an unknown transfer handler");
-    if (header.startsWith("LC05POSE") && (!wide || u32(header, 8) == 4) && (!bodyPolicies || u32(header, 8) >= 3) && before * 8 == mappings.size() &&
-        u32(header, 16) == quint32(wide) && u32(header, 24) == quint32(bodyPolicies) &&
+    const int durationMode = PoseRuntimeImage::battleDurationMode(target);
+    if (durationMode < 0)
+        throw Error("The battle pose duration handler has an unknown owner");
+    const bool wantV5 = duration || wide;
+    if (header.startsWith("LC05POSE") && !originalShiftedOvl10 &&
+        (wantV5 ? u32(header, 8) == 5 : u32(header, 8) < 5) &&
+        (!wide || u32(header, 8) >= 4) && (!bodyPolicies || u32(header, 8) >= 3) &&
+        before * 8 == mappings.size() && u32(header, 16) == quint32(wide) &&
+        u32(header, 24) == quint32(bodyPolicies) && battleMode == int(wide) &&
+        durationMode == int(wantV5) &&
         header.mid(32, 32) == QByteArray::fromHex(sha256(mappings)))
         return target.bytes();
     if (mappings.size() % 8 || mappings.size() > 2048)
@@ -152,8 +182,7 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
                                 {"lc_sound", 0x801c5938},
                                 {"lc_linked_sound", 0x8022e72c}});
     const auto poseBytes = fit(pose, "lc_advance_pose", PoseRuntimeImage::poseSize);
-    auto widths =
-        original.bytes().mid(PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize);
+    auto widths = target.bytes().mid(PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize);
     put8(widths, 22, wide ? 3 : 0);
     const auto compiledWidths = compiler.compileData(widths, directory, "pose_widths");
     if (compiledWidths != widths)
@@ -162,8 +191,8 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
     image.replace(PoseRuntimeImage::poseOffset, poseBytes.size(), poseBytes);
     image.replace(PoseRuntimeImage::readerOffset, readerBytes.size(), readerBytes);
     image.replace(PoseRuntimeImage::widthsOffset, widths.size(), compiledWidths);
+    using Pose = PoseRuntimeImage;
     if (battleMode != int(wide)) {
-        using Pose = PoseRuntimeImage;
         TuPatch patch{quint32(Pose::battleTransferOffset)};
         patch.rebuildTables = true;
         QByteArray code = acceptedRomBytes(Pose::battleTransferOffset, Pose::battleTransferSize);
@@ -178,11 +207,31 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
         image.replace(Pose::battleTransferOffset, code.size(), code);
         image.replace(Pose::battleDispatchOffset, table.size(), table);
     }
-    if ((wide || battleMode == 1) && PoseRuntimeImage::battleTransferMode(Rom::fromBytes(image)) != int(wide))
+    if ((wide || battleMode == 1) && Pose::battleTransferMode(Rom::fromBytes(image)) != int(wide))
         throw Error("Battle pose transfer installation differs from its checked instructions");
-    QByteArray next(PoseRuntimeImage::descriptorSize, 0);
+    if (durationMode != int(wantV5)) {
+        TuPatch patch{quint32(Pose::battleDurationOffset)};
+        patch.rebuildTables = true;
+        QByteArray code = acceptedRomBytes(Pose::battleDurationOffset, Pose::battleDurationSize);
+        QByteArray table = acceptedRomBytes(Pose::battleDurationDispatchOffset, Pose::battleDurationDispatchSize);
+        if (wantV5) {
+            const auto dur = compiler.compileTuPatch(battlePatch(Pose::battleDurationOffset),
+                                                     directory, "battle_pose_duration", patch);
+            code = dur.bytes;
+            table = dur.tables.value(Pose::battleDurationDispatchOffset);
+        }
+        if (table.size() != Pose::battleDurationDispatchSize)
+            throw Error("Invalid battle pose duration dispatch table");
+        image.replace(Pose::battleDurationOffset, code.size(), code);
+        image.replace(Pose::battleDurationDispatchOffset, table.size(), table);
+    }
+    if ((wantV5 || durationMode == 1) && Pose::battleDurationMode(Rom::fromBytes(image)) != int(wantV5))
+        throw Error(QString("Battle pose duration installation differs from its checked instructions (code=%1 table=%2)")
+                        .arg(sha256(image.mid(Pose::battleDurationOffset, Pose::battleDurationSize)),
+                             sha256(image.mid(Pose::battleDurationDispatchOffset, Pose::battleDurationDispatchSize))));
+    QByteArray next(Pose::descriptorSize, 0);
     next.replace(0, 8, "LC05POSE");
-    put32(next, 8, wide ? 4 : bodyPolicies ? 3 : 1);
+    put32(next, 8, wantV5 ? 5 : bodyPolicies ? 3 : 1);
     put32(next, 12, quint32(mappings.size() / 8));
     put32(next, 16, quint32(wide));
     put32(next, 20, query);
@@ -191,8 +240,8 @@ QByteArray rebuildPoseRuntime(const Rom &target, const Rom &original, const QByt
     next.replace(64, 32, QByteArray::fromHex(sha256(poseBytes)));
     next.replace(96, 32, QByteArray::fromHex(sha256(readerBytes)));
     next.replace(128, 32, QByteArray::fromHex(sha256(widths)));
-    image.replace(PoseRuntimeImage::descriptorOffset, next.size(), next);
-    PoseRuntimeImage::validate(Rom::fromBytes(image), mappings, wide, bodyPolicies);
+    image.replace(Pose::descriptorOffset, next.size(), next);
+    Pose::validate(Rom::fromBytes(image), mappings, wide, bodyPolicies, wantV5);
     return image;
 }
 } // namespace lordly

@@ -1,7 +1,11 @@
 #include "rebuild/accepted_rom.h"
 #include "engine/pose_runtime.h"
+#include "engine/shiftable_manifest.h"
 namespace lordly {
 int PoseRuntimeImage::battleTransferMode(const Rom &rom) {
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && manifest->shiftedScopes.contains("ovl_10"))
+        return manifest->poseBattleWide.value_or(false) ? 2 : 0;
     const auto code = rom.bytes().mid(battleTransferOffset, battleTransferSize);
     const auto table = rom.bytes().mid(battleDispatchOffset, battleDispatchSize);
     if (code == acceptedRomBytes(battleTransferOffset, battleTransferSize) &&
@@ -15,8 +19,27 @@ int PoseRuntimeImage::battleTransferMode(const Rom &rom) {
         tableHash == "37f06fc7a194575ab17234e7e76385d5115552dba86c2d6b261282bdbb0cb524") return 1;
     return -1;
 }
+int PoseRuntimeImage::battleDurationMode(const Rom &rom) {
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && manifest->shiftedScopes.contains("ovl_10"))
+        return manifest->poseBattleDuration.value_or(false) ? 2 : 0;
+    const auto code = rom.bytes().mid(battleDurationOffset, battleDurationSize);
+    const auto table = rom.bytes().mid(battleDurationDispatchOffset, battleDurationDispatchSize);
+    if (code == acceptedRomBytes(battleDurationOffset, battleDurationSize) &&
+        table == acceptedRomBytes(battleDurationDispatchOffset, battleDurationDispatchSize)) return 0;
+    const auto codeHash = sha256(code), tableHash = sha256(table);
+    // Locked to the compiled C owner in tools/lib/battle-patches.cjs (0x1f197c).
+    if (codeHash == "cc311f93477ede4d04c3ceff801e48e69ede3ae4413b8e4d133022b6752fc962" &&
+        tableHash == "f00b7c8a534cea027da71b55f5ec3e0bcb1a5c29faf283659bc920ae043e4274") return 1;
+    return -1;
+}
 int PoseRuntimeImage::count(const Rom &rom) {
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (header == QByteArray(descriptorSize, char(-1))) {
+        if (const auto manifest = ShiftableManifest::read(rom);
+            manifest && manifest->shiftedScopes.contains("ovl_10"))
+            return manifest->posePrivateCount.value_or(0);
+    }
     const auto pose = rom.bytes().mid(poseOffset, poseSize),
                reader = rom.bytes().mid(readerOffset, readerSize),
                widths = rom.bytes().mid(widthsOffset, widthsSize);
@@ -31,10 +54,13 @@ int PoseRuntimeImage::count(const Rom &rom) {
                    ? 0
                    : -1;
     if (header.size() != descriptorSize || !header.startsWith("LC05POSE") || u32(header, 8) < 1 ||
-        u32(header, 8) > 4 || u32(header, 12) > 256 || u32(header, 16) > 1 ||
+        u32(header, 8) > 5 || u32(header, 12) > 256 || u32(header, 16) > 1 ||
         u32(header, 20) < readerAddress || u32(header, 20) >= readerAddress + readerSize ||
         u32(header, 20) % 4 || u32(header, 24) > (u32(header, 8) >= 2 ? 1U : 0U) ||
-        (u32(header, 8) == 4 && (battleTransferMode(rom) != 1 || !u32(header, 16))) ||
+        (u32(header, 8) == 4 && (battleTransferMode(rom) < 1 || !u32(header, 16))) ||
+        (u32(header, 8) == 5 &&
+         ((u32(header, 16) ? battleTransferMode(rom) < 1 : battleTransferMode(rom) != 0) ||
+          battleDurationMode(rom) < 1)) ||
         u32(header, 28) || u8(widths, 22) != (u32(header, 16) ? 3 : 0) ||
         header.mid(64, 32) != QByteArray::fromHex(sha256(pose)) ||
         header.mid(96, 32) != QByteArray::fromHex(sha256(reader)) ||
@@ -43,8 +69,22 @@ int PoseRuntimeImage::count(const Rom &rom) {
     return int(u32(header, 12));
 }
 void PoseRuntimeImage::validate(const Rom &rom, const QByteArray &mappings, bool wideRequired,
-                                bool bodyPolicies) {
+                                bool bodyPolicies, bool durationRequired) {
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && manifest->shiftedScopes.contains("ovl_10") &&
+        header == QByteArray(descriptorSize, char(-1))) {
+        const bool anyNeeded = wideRequired || bodyPolicies || durationRequired || !mappings.isEmpty();
+        if (!anyNeeded) return;
+        const int shiftedCount = manifest->posePrivateCount.value_or(0);
+        if (shiftedCount * 8 != mappings.size() ||
+            manifest->poseBodyPolicies.value_or(false) != bodyPolicies ||
+            (wideRequired && !manifest->poseBattleWide.value_or(false)) ||
+            (durationRequired && !manifest->poseBattleDuration.value_or(false)) ||
+            (!mappings.isEmpty() && manifest->poseMappingsSha256 != QByteArray::fromHex(sha256(mappings))))
+            throw Error("Shifted private pose runtime manifest differs from project requirements");
+        return;
+    }
     // Paired mappings alone remain compatible with earlier LC05BSEL exports.
     bool fixed = false;
     for (int at = 0; at < mappings.size(); at += 8) {
@@ -52,12 +92,13 @@ void PoseRuntimeImage::validate(const Rom &rom, const QByteArray &mappings, bool
         fixed |=
             source == 135 || source == 136 || source == 161 || qint16(u16(mappings, at + 4)) == -1;
     }
-    if (!fixed && !wideRequired && !bodyPolicies && !header.startsWith("LC05POSE"))
+    if (!fixed && !wideRequired && !bodyPolicies && !durationRequired && !header.startsWith("LC05POSE"))
         return;
     if (count(rom) < 0 || u32(header, 12) * 8 != mappings.size() ||
         u32(header, 24) != quint32(bodyPolicies) ||
         header.mid(32, 32) != QByteArray::fromHex(sha256(mappings)) ||
-        (wideRequired && !u32(header, 16)))
+        (wideRequired && !u32(header, 16)) ||
+        (durationRequired && u32(header, 8) < 5))
         throw Error("Private pose programs need matching source-built execution and width data");
 }
 } // namespace lordly

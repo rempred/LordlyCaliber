@@ -573,7 +573,8 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
             return true;
         });
     add("saves", "Save & Army Editor", {"Save and Army Editor"}, e.save,
-        "navSaveEditor", "Playtest and Saves → Save and Army Editor", "battery sra eep roster");
+        "navSaveEditor", rev0 ? "Playtest and Saves → Save and Army Editor" : "Save and Army Editor",
+        "battery sra mpk pak roster");
 
     target("family", records_.value("classes").promotion, [this, record](const EditLocation &where) {
         project_->loadPromotion();
@@ -592,11 +593,12 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         WorkspaceRegistry::reveal(field);
         return field != nullptr;
     });
-    if (auto training = e.tools->training())
-        target("training", training, [training](const EditLocation &where) {
-            WorkspaceRegistry::reveal(training->selectOpponent(where.id, where.child, where.key));
-            return true;
-        });
+    if (e.tools)
+        if (auto training = e.tools->training())
+            target("training", training, [training](const EditLocation &where) {
+                WorkspaceRegistry::reveal(training->selectOpponent(where.id, where.child, where.key));
+                return true;
+            });
     if (scenarios) {
         auto eventsPage = scenarios->eventEditor();
         auto &scenarioEvents = add("Scenario events", "Scenario events", {}, eventsPage, {}, {}, {});
@@ -641,8 +643,8 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         if (!registry_.find(title))
             registry_.add({title, title, {}, "Project", title, workspaces_->widget(i)});
     }
-    if (auto agents = e.tools->agentsPage())
-        target("agents", agents, {});
+    if (e.tools && e.tools->agentsPage())
+        target("agents", e.tools->agentsPage(), {});
     else
         target("agents", workspaces_, [this](const EditLocation &) {
             QTimer::singleShot(0, agentAction_, &QAction::trigger);

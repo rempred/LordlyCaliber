@@ -1,5 +1,6 @@
 #include "app/view_position.h"
 #include "app/save_editor.h"
+#include "app/save_extended_tabs.h"
 #include "app/save_unit_editor.h"
 #include "app/item_picker.h"
 #include <QAbstractTableModel>
@@ -70,6 +71,15 @@ class SaveModel final : public QAbstractTableModel {
                 result.append(QString::fromLatin1(label));
             return result;
         }
+        if (field.key == "petrified" || field.key == "squadLeader") {
+            result << "No" << "Yes";
+            return result;
+        }
+        if (field.key == "gender") {
+            for (int g = 0; g <= 7; ++g)
+                result.append(g == 0 ? "Male" : g == 1 ? "Female" : g == 2 ? "Creature" : QString("Code %1").arg(g));
+            return result;
+        }
         std::optional<Table> catalog;
         if (field.key == "class" || field.key == "secondaryClass")
             catalog = Table::Classes;
@@ -104,7 +114,7 @@ class SaveModel final : public QAbstractTableModel {
         if (role == ChoicesRole)
             return choices(field);
         if (role == NameLengthRole)
-            return field.key == "name" ? field.bytes - 1 : 0;
+            return (field.key == "name" || field.key == "armyName") ? field.bytes - 1 : 0;
         if (role == Qt::DisplayRole) {
             const auto labels = choices(field);
             if (!labels.isEmpty())
@@ -121,8 +131,13 @@ class SaveModel final : public QAbstractTableModel {
         return !section ? "Record" : editor_->document()->fields(table_)[section - 1].label;
     }
     Qt::ItemFlags flags(const QModelIndex &index) const override {
-        return QAbstractTableModel::flags(index) |
-               (index.column() ? Qt::ItemIsEditable : Qt::NoItemFlags);
+        if (!index.column() || !editor_->document())
+            return QAbstractTableModel::flags(index);
+        const auto &fields = editor_->document()->fields(table_);
+        if (table_ == SaveTable::Characters && index.column() - 1 < fields.size() &&
+            fields[index.column() - 1].key == "squadLeader")
+            return QAbstractTableModel::flags(index);
+        return QAbstractTableModel::flags(index) | Qt::ItemIsEditable;
     }
     bool setData(const QModelIndex &index, const QVariant &value, int role) override {
         if (role != Qt::EditRole || !index.isValid() || !index.column() || !editor_->document())
@@ -353,10 +368,15 @@ SaveEditor::SaveEditor(Project *project, QWidget *parent)
     }
     auto army = new SaveUnitEditor(this);
     tables_->insertTab(0, army, "Army Management");
+    tables_->addTab(createSaveSoldiersTab(this), "Soldiers");
+    tables_->addTab(createSaveFlagsTab(this), "Flags and Unlocks");
+    tables_->addTab(createSaveWorldMapTab(this), "World Map State");
+    tables_->addTab(createSaveOptionsTab(this), "Options and Global");
+    tables_->addTab(createSaveSuspendTab(this), "Active State / Suspend");
     tables_->setCurrentWidget(army);
     auto note = new QLabel(
         "Save files have their own undo history and are exported separately from ROM projects. "
-        "Character IDs, body codes, fatigue and unknown fields are preserved.");
+        "Character IDs, body codes, and unknown fields are preserved.");
     note->setWordWrap(true);
     layout->addWidget(note);
     connect(open, &QPushButton::clicked, this, [this] {
@@ -364,7 +384,7 @@ SaveEditor::SaveEditor(Project *project, QWidget *parent)
             return;
         const auto path = QFileDialog::getOpenFileName(
             this, "Open save", {},
-            "Save files (*.sra *.SaveRAM *.saveram *.state* *.bin);;All files (*)");
+            "Save files (*.sra *.SaveRAM *.saveram *.mpk *.pak *.state* *.bin);;All files (*)");
         if (path.isEmpty())
             return;
         try {
@@ -472,7 +492,12 @@ bool SaveEditor::editStartingArmy(const QByteArray &bytes, std::function<void(co
     testerBannerLabel_->setText("<b>Editing Starting Army</b> — Configure initial squads and click Use starting army.");
     slots_->hide();export_->hide();
     for(auto widget:findChildren<QPushButton *>())if(widget->objectName()=="openSave")widget->hide();
-    for(int tab=0;tab<tables_->count();++tab)if(tables_->tabText(tab)=="Game state")tables_->setTabVisible(tab,false);
+    for(int tab=0;tab<tables_->count();++tab) {
+        const auto title = tables_->tabText(tab);
+        if (title == "Game state" || title == "Soldiers" || title == "Flags and Unlocks" ||
+            title == "World Map State" || title == "Options and Global" || title == "Active State / Suspend")
+            tables_->setTabVisible(tab, false);
+    }
     defaultArmy_->setToolTip({});
     error_->clear();
     return true;
@@ -871,6 +896,188 @@ bool SaveEditor::addSoldierGroup(int toUnit, int cell) {
         return false;
     }
 }
+bool SaveEditor::setReserveSoldiers(int count, int groupMaxHp) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planSetReserveSoldiers(count, groupMaxHp);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "Soldier reserve"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setSoldierGroup(int member, int hp, int status) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planSetSoldierGroup(member, hp, status);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "Soldier group"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setEventFlag(int index, bool value) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planEventFlag(index, value);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "story flag"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setClassUnlocked(int classId, bool value) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planClassUnlocked(classId, value);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "class unlock"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setBuriedTreasure(int index, bool value) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planBuriedTreasure(index, value);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "buried treasure"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setWorldRoadUnlocked(int id, bool unlocked) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planWorldRoadUnlocked(id, unlocked);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "world road"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setWorldNodeKind(int id, int kind) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planWorldNodeKind(id, kind);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "world node kind"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setWorldMarkerFlag(int id, bool set) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planWorldMarkerFlag(id, set);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "world marker"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setWorldActiveNode(int node) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planWorldActiveNode(node);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "world active node"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setOptionsHalf(int offset, quint16 value) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planOptionsHalf(offset, value);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "options"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setOptionsByte(int offset, quint8 value) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planOptionsByte(offset, value);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "options"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::setGlobalOptions(bool soundTest, int lastSavedSlot) {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planGlobalOptions(soundTest, lastSavedSlot);
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "global options"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool SaveEditor::clearSuspendSlot() {
+    if (!document_ || !allowImmediateEdit())
+        return false;
+    try {
+        auto change = document_->planClearSuspend();
+        if (!change.spans.isEmpty())
+            undo_->push(new SaveCommand(this, std::move(change), "clear Suspend slot"));
+        error_->clear();
+        return true;
+    } catch (const Error &e) {
+        error_->setText(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
 bool SaveEditor::allowImmediateEdit() {
     if(document_)document_->setMovementRules(*project_);
     if (!pendingUnitEdits_)
@@ -916,7 +1123,7 @@ void SaveEditor::refresh() {
             ? QString("%1 · %2%3")
                   .arg(QFileInfo(sourcePath_).fileName(), document_->formatName(),
                        modified() ? " · Unsaved edits" : "")
-            : "Open a Project64 SRAM, BizHawk SaveRAM, RetroArch state or native RDRAM file.");
+            : "Open a Project64 SRAM, BizHawk SaveRAM, Controller Pak (.mpk), RetroArch state, or native RDRAM file.");
     emit refreshed();
 }
 } // namespace lordly

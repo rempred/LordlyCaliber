@@ -79,8 +79,7 @@ SaveChange SaveDocument::planDisbandLegion(int index) const {
     for (int i = 0; i < order.size(); ++i)
         bytes[i] = char(order[i]);
     candidate.apply(candidate.planBytes(0x193ab0, bytes), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 SaveChange SaveDocument::planDetachLegionUnit(int index, int unit) const {
     auto legion = editableLegion(index);
@@ -178,8 +177,7 @@ SaveChange SaveDocument::planCreateLegion(int unit, const ClassData &classes) co
     // when the new active index reuses a hole; its subsequent list repair changes order.
     order[count] = char(index);
     candidate.apply(candidate.planBytes(0x193ab0, order), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 int SaveDocument::legionCapacity(int index) const {
     const auto legion = editableLegion(index);

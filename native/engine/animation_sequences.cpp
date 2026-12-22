@@ -337,6 +337,22 @@ bool wideStates(const QMap<int, AnimationSequences::Group> &groups) {
 }
 }
 bool AnimationSequences::requiresWideStates() const { return wideStates(groups_); }
+bool AnimationSequences::requiresBattleDurationRuntime() const {
+    if (wideStates(groups_))
+        return true;
+    for (const auto &group : groups_) {
+        if (!group.attackBaselines.isEmpty() || group.reservedAttackStart)
+            return true;
+        for (auto it = group.pairedPoses.cbegin(); it != group.pairedPoses.cend(); ++it)
+            if (it.key() >= 100 || it.value() >= 100)
+                return true;
+        const auto bank = group.descriptor.poses();
+        for (int state = 100; state < bank.programs().size(); ++state)
+            if (!bank.programs()[state].records.isEmpty())
+                return true;
+    }
+    return false;
+}
 bool AnimationSequences::sourceRequiresWideStates() const { return wideStates(loaded_); }
 bool AnimationSequences::requiresBodyHeightRuntime() const {
     for (const auto &group : groups_) {

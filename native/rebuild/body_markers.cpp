@@ -5,13 +5,15 @@
 #include <QJsonArray>
 namespace lordly {
 QByteArray rebuildBodyMarkers(const Rom &target, const Rom &source, bool wide,
-                              const Compiler &compiler, const QString &directory) {
+                              const Compiler &compiler, const QString &directory,
+                              bool skipUnchanged) {
     using Policy = BodyVisualPolicyImage;
     const int before = BodyMarkerImage::mode(source);
     if (before < 0) {
         if (!wide) return target.bytes();
         throw Error("The equipment marker code is not a recognized source-built owner");
     }
+    if (skipUnchanged && before == int(wide)) return target.bytes();
     const auto original = Policy::owner("00205C88");
     const int start = original["start"].toInt(), size = original["size"].toInt();
     if (target.bytes().mid(start, size) != source.bytes().mid(start, size))

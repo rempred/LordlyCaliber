@@ -135,6 +135,10 @@ function main(args) {
       check(name, owner.offset, owner.size, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/clock.c');
       continue;
     }
+    if (name === 'bgmVolume') {
+      check(name, owner.offset, owner.size, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/bgm-volume.c');
+      continue;
+    }
     if (name === 'trainingXp') {
       check(name, 0x2190ac, 964, 'adapted-c', 'rebuild/rebuild_pipeline.cpp', 'game/tools/experience.c');
       continue;
@@ -173,6 +177,7 @@ function main(args) {
   const poseValue = key => Number(poseHeader.match(new RegExp('\\b' + key + ' = (0x[0-9a-f]+|[0-9]+)', 'i'))?.[1]);
   for (const [label, start, size] of [
     ['16-bit battle pose reader', poseValue('battleTransferOffset'), poseValue('battleTransferSize')],
+    ['16-bit battle pose duration', poseValue('battleDurationOffset'), poseValue('battleDurationSize')],
     ['animation copy', 0x6e810, 152], ['scenario animation copy', 0x1b902c, 244]
   ]) check(label, start, size, 'adapted-c', 'rebuild/pose_runtime.cpp; rebuild/rebuild_pipeline.cpp',
            'tools/lib/battle-patches.cjs');

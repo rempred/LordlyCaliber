@@ -1,5 +1,7 @@
 #include "rebuild/body_selection.h"
+#include "rebuild/accepted_rom.h"
 #include "engine/body_selection.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/elf_linker.h"
 #include <QFile>
 namespace lordly {
@@ -10,27 +12,47 @@ QMap<QString, QByteArray> poseHeaders() {
     return headers;
 }
 QByteArray rebuildBodySelection(const Rom &target, const Rom &source, const QByteArray &mappings,
-                                const Compiler &compiler, const QString &directory) {
+                                const Compiler &compiler, const QString &directory,
+                                bool shiftedPoseRuntime) {
     const int before = BodySelectionImage::count(source);
     const auto header = source.bytes().mid(BodySelectionImage::descriptorOffset,
                                            BodySelectionImage::descriptorSize);
     const auto leaderHeader = source.bytes().mid(LeaderSelectionImage::descriptorOffset,
                                                  LeaderSelectionImage::descriptorSize);
+    const auto originalManifest = ShiftableManifest::read(source);
+    const bool originalShiftedOvl10 =
+        originalManifest && originalManifest->shiftedScopes.contains("ovl_10");
+    if (shiftedPoseRuntime) {
+        if (!header.startsWith("LC05BSEL") && !leaderHeader.startsWith("LC05LEAD"))
+            return target.bytes();
+        auto image = target.bytes();
+        if (header.startsWith("LC05BSEL"))
+            image.replace(BodySelectionImage::descriptorOffset, BodySelectionImage::descriptorSize,
+                          QByteArray(BodySelectionImage::descriptorSize, char(-1)));
+        if (leaderHeader.startsWith("LC05LEAD"))
+            image.replace(LeaderSelectionImage::descriptorOffset, LeaderSelectionImage::descriptorSize,
+                          QByteArray(LeaderSelectionImage::descriptorSize, char(-1)));
+        return image;
+    }
     if (mappings.isEmpty() && !header.startsWith("LC05BSEL"))
         return target.bytes();
     if (before < 0 || LeaderSelectionImage::count(source) < 0)
         throw Error("The body selection code has an unrecognized owner");
-    if (target.bytes().mid(BodySelectionImage::offset, BodySelectionImage::size) !=
-            source.bytes().mid(BodySelectionImage::offset, BodySelectionImage::size) ||
+    const auto expectedBody = originalShiftedOvl10
+        ? acceptedRomBytes(BodySelectionImage::offset, BodySelectionImage::size)
+        : source.bytes().mid(BodySelectionImage::offset, BodySelectionImage::size);
+    const auto expectedLeader = originalShiftedOvl10
+        ? acceptedRomBytes(LeaderSelectionImage::offset, LeaderSelectionImage::size)
+        : source.bytes().mid(LeaderSelectionImage::offset, LeaderSelectionImage::size);
+    if (target.bytes().mid(BodySelectionImage::offset, BodySelectionImage::size) != expectedBody ||
         target.bytes().mid(BodySelectionImage::descriptorOffset,
                            BodySelectionImage::descriptorSize) != header)
         throw Error("Another export owner changed body selection code");
-    if (target.bytes().mid(LeaderSelectionImage::offset, LeaderSelectionImage::size) !=
-            source.bytes().mid(LeaderSelectionImage::offset, LeaderSelectionImage::size) ||
+    if (target.bytes().mid(LeaderSelectionImage::offset, LeaderSelectionImage::size) != expectedLeader ||
         target.bytes().mid(LeaderSelectionImage::descriptorOffset,
                            LeaderSelectionImage::descriptorSize) != leaderHeader)
         throw Error("Another export owner changed leader selection code");
-    if (before * 8 == mappings.size() && header.startsWith("LC05BSEL") &&
+    if (!originalShiftedOvl10 && before * 8 == mappings.size() && header.startsWith("LC05BSEL") &&
         header.mid(16, 32) == QByteArray::fromHex(sha256(mappings)) &&
         LeaderSelectionImage::count(source) * 8 == mappings.size() &&
         leaderHeader.startsWith("LC05LEAD") &&

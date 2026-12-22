@@ -105,6 +105,8 @@ class MainWindow : public QMainWindow {
     QLabel *recoveryStatus_ = nullptr;
     QToolBar *modifiedRomBanner_ = nullptr;
     QLabel *modifiedRomLabel_ = nullptr;
+    QToolBar *rev1Banner_ = nullptr;
+    QLabel *rev1Label_ = nullptr;
     QToolBar *recoveryNotice_ = nullptr;
     QMenu *navigateMenu_ = nullptr;
     QAction *quickNavigateAction_ = nullptr;

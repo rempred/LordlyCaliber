@@ -322,7 +322,7 @@ void checkFeatures(const ShiftableFeatureConstraints &features, const ShiftableL
         if (r.id.isEmpty() || ref.vram < r.start || !ref.bytes || quint64(ref.vram) + ref.bytes > r.bssEnd)
             throw Error("Invalid external RAM binding");
         if (result.layout.scopes.value(ref.scope).mode == "full-relink" || result.movedSymbolCounts.value(ref.scope))
-            throw Error("Stale fixed RAM reference into " + ref.scope);
+            throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
     }
 }
 } // namespace lordly::shift

@@ -156,8 +156,7 @@ SaveChange SaveDocument::planUnitLeader(int index, int member, const ClassData &
     candidate.apply(candidate.planBytes(oldAt, QByteArray(1, char(u8(ram_, oldAt) & ~2))), true);
     candidate.apply(candidate.planBytes(newAt, QByteArray(1, char(u8(ram_, newAt) | 2))), true);
     candidate.updateLegionsForUnits({index}, classes);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 void SaveDocument::validateTransferMember(int id, const QVector<SaveUnit> &list) const {
     if (id < 1 || id >= 220)
@@ -261,8 +260,7 @@ SaveChange SaveDocument::planToReserve(int fromUnit, int fromMember,
     candidate.apply(candidate.planBytes(0x190f84 + (id - 100) * 2, QByteArray(2, 0)), true);
     candidate.apply(candidate.planBytes(0x191074 + id - 100, QByteArray(1, 0)), true);
     candidate.apply(candidate.planBytes(0x190f81, QByteArray(1, char(pool + count))), true);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 SaveChange SaveDocument::planFromReserve(int member, int toUnit, int cell,
                                          const ClassData &classes) const {
@@ -330,7 +328,6 @@ SaveChange SaveDocument::planMembershipChange(const QVector<SaveUnit> &changed,
     for (const auto &unit : changed)
         affected << unit.index;
     candidate.updateLegionsForUnits(affected, classes);
-    return difference(candidate.data_, save_detail::recordOffset(slot_, batteryFormat_),
-                      slotSize(slot_));
+    return difference(candidate.data_, slotOffset(slot_), slotSize(slot_));
 }
 } // namespace lordly

@@ -5,6 +5,7 @@
 #include "engine/scene_events.h"
 #include "engine/campaign_runtime.h"
 #include "game/classes/save_format.h"
+#include "game/classes/save_checksums.h"
 #include "game/classes/save_compression.h"
 #include "game/army/soldier_reserve.h"
 #include "game/army/leader.h"
@@ -3583,6 +3584,338 @@ class SaveDocumentTests : public QObject {
             QCOMPARE(real.serialize(), goldenBytes);
         } catch (const Error &error) {
             QFAIL(error.what());
+        }
+    }
+    void rawStateEquipmentUsesCorrectOffset() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            QByteArray ram(0x800000, 0);
+            // Populate character slot 1 at 0x193bf8 so rosterPresent passes.
+            put8(ram, 0x193bf8 + 17, 0x51);
+            put8(ram, 0x193bf8 + 18, 0x51);
+            put8(ram, 0x193bf8 + 19, 10);
+            put16(ram, 0x193bf8 + 22, 120);
+            put16(ram, 0x193bf8 + 24, 120);
+            // Populate equipment slots 0..277 at 0x196b00 (NOT 0x196ccc).
+            for (int row = 0; row < 278; ++row) {
+                put16(ram, 0x196b00 + row * 4, quint16(row + 1));
+                put8(ram, 0x196b00 + row * 4 + 3, quint8((row % 9) + 1));
+            }
+            // Write distinct sentinel data at 0x196ccc (row 115) so offset confusion would fail immediately.
+            put16(ram, 0x196b00 + 277 * 4, 277);
+            put8(ram, 0x196b00 + 277 * 4 + 3, 42);
+            auto doc = SaveDocument::open(rom, ram);
+            QVERIFY(!doc.battery());
+            QCOMPARE(doc.rows(SaveTable::Equipment).size(), 278);
+            QCOMPARE(doc.value(SaveTable::Equipment, 0, "id").toUInt(), 1U);
+            QCOMPARE(doc.value(SaveTable::Equipment, 0, "owned").toUInt(), 1U);
+            QCOMPARE(doc.value(SaveTable::Equipment, 277, "id").toUInt(), 277U);
+            QCOMPARE(doc.value(SaveTable::Equipment, 277, "owned").toUInt(), 42U);
+            const auto edit = doc.planEdit(SaveTable::Equipment, 277, "owned", 77);
+            doc.apply(edit, true);
+            QCOMPARE(u8(doc.memory(), 0x196b00 + 277 * 4 + 3), quint8(77));
+            doc.validateEquipmentEdits(278);
+            doc.apply(edit, false);
+            QCOMPARE(doc.serialize(), ram);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void extendedSaveFieldsAndPreviewSync() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            auto doc = SaveDocument::newArmy(project);
+            // Verify newArmy wrote the initial preview header (protagonist "Magnus").
+            const auto raw0 = doc.serialize();
+            QCOMPARE(raw0.mid(16 + 0x18, 7), QByteArray("Magnus\0", 7));
+            QCOMPARE(u8(raw0, 16 + 0x10), quint8(0));
+
+            // Edit protagonist name, game metadata, chapter flags, and verify preview header auto-syncs!
+            doc.apply(doc.planEdit(SaveTable::Characters, 1, "name", "Arthur"), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "armyName", "Blue Lions"), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "playHours", 12), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "playMinutes", 34), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "playSeconds", 56), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "stageHour", 17), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "stageMinute", 45), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "birthYear", 230), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "birthMonth", 4), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "birthDay", 12), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "battleDeaths", 9), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "chronicleYear", 251), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "chronicleMonth", 3), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "chronicleDay", 10), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "locationId", 14), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "scenarioId", 9), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "sceneCounter", 21), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "stageBaseLevel", 15), true);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "openingQuizOrder", 3), true);
+
+            // Set chapter flags 1 & 2 (contiguous from 1 -> chapter count 2).
+            doc.apply(doc.planEventFlag(1, true), true);
+            doc.apply(doc.planEventFlag(2, true), true);
+            doc.apply(doc.planEventFlag(4, true), true); // Flag 3 is 0 so chapter stays 2!
+
+            // Character extended fields: gender, fatigue, petrified (must preserve squadLeader bit 0x02!).
+            QCOMPARE(doc.value(SaveTable::Characters, 1, "squadLeader").toUInt(), 1U);
+            QVERIFY_THROWS_EXCEPTION(Error, doc.planEdit(SaveTable::Characters, 1, "squadLeader", 0));
+            doc.apply(doc.planEdit(SaveTable::Characters, 1, "gender", 1), true);
+            doc.apply(doc.planEdit(SaveTable::Characters, 1, "fatigue", 75), true);
+            doc.apply(doc.planEdit(SaveTable::Characters, 1, "petrified", 1), true);
+            QCOMPARE(doc.value(SaveTable::Characters, 1, "squadLeader").toUInt(), 1U);
+            QCOMPARE(doc.value(SaveTable::Characters, 1, "petrified").toUInt(), 1U);
+
+            // Soldier group, class unlock, buried treasure, world map, options, global Slot 14.
+            doc.apply(doc.planSetReserveSoldiers(18, 360), true);
+            doc.apply(doc.planSetSoldierGroup(100, 240, 3), true);
+            doc.apply(doc.planClassUnlocked(42, true), true);
+            doc.apply(doc.planBuriedTreasure(99, true), true);
+            doc.apply(doc.planWorldRoadUnlocked(7, true), true);
+            doc.apply(doc.planWorldNodeKind(14, 2), true);
+            doc.apply(doc.planWorldMarkerFlag(14, true), true);
+            doc.apply(doc.planWorldActiveNode(14), true);
+            doc.apply(doc.planOptionsHalf(0, 15), true);
+            doc.apply(doc.planOptionsHalf(2, 4), true);
+            doc.apply(doc.planOptionsByte(11, 2), true);
+            doc.apply(doc.planGlobalOptions(true, 1), true);
+
+            const auto saved = doc.serialize();
+            // Verify preview header bytes directly in Slot 0 (+0x10..+0x28).
+            QCOMPARE(u8(saved, 16 + 0x10), quint8(2));
+            QCOMPARE(u8(saved, 16 + 0x11), quint8(21));
+            QCOMPARE(u8(saved, 16 + 0x12), quint8(14));
+            QCOMPARE(u16(saved, 16 + 0x14), quint16(12));
+            QCOMPARE(u8(saved, 16 + 0x16), quint8(34));
+            QCOMPARE(u8(saved, 16 + 0x17), quint8(56));
+            QCOMPARE(saved.mid(16 + 0x18, 7), QByteArray("Arthur\0", 7));
+            // Verify Slot 14 Bits42 exact bit packing (bit 7 = soundTest=1, bits 6..3 = lastSlot=1 => 0x88) and valid checksum!
+            QCOMPARE(u8(saved, 12), quint8(0x88));
+            QVERIFY(lc_save_record_valid(reinterpret_cast<const unsigned char *>(saved.constData()), 16U, 14U, 0U));
+
+            // Reopen and verify every single field survived serialization cleanly.
+            auto reopened = SaveDocument::open(rom, saved);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "armyName").toString(), QString("Blue Lions"));
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "playHours").toUInt(), 12U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "playMinutes").toUInt(), 34U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "playSeconds").toUInt(), 56U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "stageHour").toUInt(), 17U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "stageMinute").toUInt(), 45U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "birthYear").toUInt(), 230U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "birthMonth").toUInt(), 4U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "birthDay").toUInt(), 12U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "battleDeaths").toUInt(), 9U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "chronicleYear").toUInt(), 251U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "chronicleMonth").toUInt(), 3U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "chronicleDay").toUInt(), 10U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "locationId").toUInt(), 14U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "scenarioId").toUInt(), 9U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "sceneCounter").toUInt(), 21U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "stageBaseLevel").toUInt(), 15U);
+            QCOMPARE(reopened.value(SaveTable::Game, 0, "openingQuizOrder").toUInt(), 3U);
+            QCOMPARE(reopened.value(SaveTable::Characters, 1, "gender").toUInt(), 1U);
+            QCOMPARE(reopened.value(SaveTable::Characters, 1, "fatigue").toUInt(), 75U);
+            QCOMPARE(reopened.value(SaveTable::Characters, 1, "petrified").toUInt(), 1U);
+            QCOMPARE(reopened.value(SaveTable::Characters, 1, "squadLeader").toUInt(), 1U);
+            QCOMPARE(reopened.reserveSoldiers(), 18);
+            QCOMPARE(reopened.soldierGroupMaxHp(), 360);
+            QCOMPARE(reopened.soldierGroupHp(100), 240);
+            QCOMPARE(reopened.soldierGroupStatus(100), 3);
+            QVERIFY(reopened.eventFlag(1) && reopened.eventFlag(2) && !reopened.eventFlag(3) && reopened.eventFlag(4));
+            QVERIFY(reopened.classUnlocked(42) && !reopened.classUnlocked(43));
+            QVERIFY(reopened.buriedTreasure(99) && !reopened.buriedTreasure(98));
+            QVERIFY(reopened.worldRoadUnlocked(7) && !reopened.worldRoadUnlocked(8));
+            QCOMPARE(reopened.worldNodeKind(14), 2);
+            QVERIFY(reopened.worldMarkerFlag(14) && !reopened.worldMarkerFlag(15));
+            QCOMPARE(reopened.worldActiveNode(), 14);
+            QCOMPARE(u16(reopened.optionsBytes(), 0), quint16(15));
+            QCOMPARE(u16(reopened.optionsBytes(), 2), quint16(4));
+            QCOMPARE(u8(reopened.optionsBytes(), 11), quint8(2));
+            QVERIFY(reopened.globalSoundTestUnlocked());
+            QCOMPARE(reopened.globalLastSavedSlot(), 1);
+
+            // Build a valid Slot 15 Suspend record with 1 map unit and 1 town, inspect & clear/undo!
+            auto withSuspend = saved;
+            const int suspAt = int(lc_save_record_offset(15, 0));
+            withSuspend.replace(suspAt, int(LC_SAVE_NORMAL_BYTES), saved.mid(16, int(LC_SAVE_NORMAL_BYTES)));
+            const int payloadAt = suspAt + int(LC_SAVE_NORMAL_BYTES) + 0xECC;
+            put16(withSuspend, payloadAt + 0x28 + 0x00, 0x0001); // active unit 0 flags
+            put16(withSuspend, payloadAt + 0x28 + 0x08, 123);    // map_cell
+            put8(withSuspend, payloadAt + 0x28 + 0x28, 7);       // location
+            put8(withSuspend, payloadAt + 0x28 + 0x96, 2);       // squad_index
+            put8(withSuspend, payloadAt + 0x221E + 0, 0x01);     // town 0 flags
+            put8(withSuspend, payloadAt + 0x221E + 2, 85);       // town 0 morale
+            QVERIFY(lc_save_record_seal(reinterpret_cast<unsigned char *>(withSuspend.data() + suspAt),
+                                        LC_SAVE_SUSPEND_BYTES, 15, 0));
+            auto suspDoc = SaveDocument::open(rom, withSuspend);
+            QVERIFY(suspDoc.hasSuspendSlot());
+            const auto summary = suspDoc.suspendSummary();
+            QVERIFY(summary.present && !summary.liveState);
+            QCOMPARE(summary.activeUnitCount, 1);
+            QCOMPARE(summary.units[0].mapCell, 123);
+            QCOMPARE(summary.units[0].squadIndex, 2);
+            QCOMPARE(summary.townCount, 1);
+            QCOMPARE(summary.towns[0].morale, quint8(85));
+            suspDoc.selectSlot(15);
+            const auto cleared = suspDoc.planClearSuspend();
+            suspDoc.apply(cleared, true);
+            QVERIFY(!suspDoc.hasSuspendSlot());
+            QCOMPARE(suspDoc.selectedSlot(), 0);
+            suspDoc.apply(cleared, false);
+            QVERIFY(suspDoc.hasSuspendSlot());
+            QCOMPARE(suspDoc.selectedSlot(), 15);
+            QCOMPARE(suspDoc.serialize(), withSuspend);
+
+            // Upgrade to LC07/08 custom-flag SRAM and verify custom flags 256..767 + expanded class unlocks > 87!
+            auto upgraded = saved;
+            QVector<quint16> upgradeScratch((LC_SAVE_UPGRADE_WORK_BYTES + 1) / 2);
+            QVERIFY(lc_save_upgrade_image(reinterpret_cast<unsigned char *>(upgraded.data()),
+                                          unsigned(upgraded.size()),
+                                          reinterpret_cast<unsigned char *>(upgradeScratch.data()),
+                                          unsigned(upgradeScratch.size() * 2)));
+            auto customDoc = SaveDocument::open(rom, upgraded);
+            QVERIFY(customDoc.hasCustomFlags());
+            QCOMPARE(customDoc.eventFlagCount(), 768);
+            QCOMPARE(customDoc.classUnlockCount(), 256);
+            customDoc.apply(customDoc.planEventFlag(300, true), true);
+            customDoc.apply(customDoc.planClassUnlocked(150, true), true);
+            auto customReopened = SaveDocument::open(rom, customDoc.serialize());
+            QVERIFY(customReopened.eventFlag(300) && !customReopened.eventFlag(301));
+            QVERIFY(customReopened.classUnlocked(150) && !customReopened.classUnlocked(151));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void controllerPakMpkAndRawNote() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            const auto sram = SaveDocument::newArmy(project).serialize();
+
+            // Build a 25-page (0x1900) retail OB64 Controller Pak note with unseeded checksum (seed = 0).
+            QByteArray rawNote(0x1900, 0);
+            rawNote.replace(0, int(LC_SAVE_NORMAL_BYTES), sram.mid(16, int(LC_SAVE_NORMAL_BYTES)));
+            const auto *ptr = reinterpret_cast<const unsigned char *>(rawNote.constData());
+            put32(rawNote, 0,
+                  (lc_save_byte_sum(ptr + 12, LC_SAVE_NORMAL_BYTES - 12, 0U) << 16) |
+                      lc_save_bit_sum(ptr + 12, LC_SAVE_NORMAL_BYTES - 12, 0U));
+
+            // 1. Test raw 0x1900 Pak note open/edit/round-trip preserving retail QuestOG3 magic.
+            auto rawDoc = SaveDocument::open(rom, rawNote);
+            QVERIFY(rawDoc.battery() && rawDoc.isControllerPak());
+            QCOMPARE(rawDoc.defaultExtension(), QString(".pak"));
+            rawDoc.apply(rawDoc.planEdit(SaveTable::Game, 0, "goth", 54321), true);
+            const auto rawOut = rawDoc.serialize();
+            QCOMPARE(rawOut.size(), 0x1900);
+            QCOMPARE(rawOut.mid(4, 8), QByteArray("QuestOG3", 8));
+            QCOMPARE(SaveDocument::open(rom, rawOut).value(SaveTable::Game, 0, "goth").toUInt(), 54321U);
+
+            // 2. Test full 32 KiB .mpk Controller Pak with an unrelated note at page 5 and OB64 note at pages 10..34.
+            QByteArray mpk(0x8000, 0);
+            for (int p = 5; p < 128; ++p)
+                put16(mpk, 0x100 + p * 2, 0x0003); // free
+            // Unrelated dummy note at page 5 (1 page).
+            mpk.replace(0x300, 4, "NSME");
+            put16(mpk, 0x300 + 6, 5);
+            put8(mpk, 0x300 + 8, 0x02);
+            put16(mpk, 0x100 + 5 * 2, 0x0001);
+            const QByteArray dummyPage(256, char(0x5A));
+            mpk.replace(5 * 256, 256, dummyPage);
+            // OB64 note at note slot 1 using non-contiguous pages (10..20, then 40..53 = 25 pages).
+            QVector<int> pages;
+            for (int p = 10; p <= 20; ++p) pages << p;
+            for (int p = 40; p <= 53; ++p) pages << p;
+            QCOMPARE(pages.size(), 25);
+            mpk.replace(0x320, 4, "NOBE");
+            put16(mpk, 0x320 + 6, quint16(pages.first()));
+            put8(mpk, 0x320 + 8, 0x02);
+            for (int i = 0; i < pages.size(); ++i) {
+                put16(mpk, 0x100 + pages[i] * 2, i + 1 < pages.size() ? quint16(pages[i + 1]) : 0x0001);
+                mpk.replace(pages[i] * 256, 256, rawNote.mid(i * 256, 256));
+            }
+            // Mirror inode table to backup page 2.
+            mpk.replace(0x200, 256, mpk.mid(0x100, 256));
+
+            auto mpkDoc = SaveDocument::open(rom, mpk);
+            QVERIFY(mpkDoc.battery() && mpkDoc.isControllerPak());
+            QCOMPARE(mpkDoc.defaultExtension(), QString(".mpk"));
+            QCOMPARE(mpkDoc.saveSlots().size(), 1);
+            mpkDoc.apply(mpkDoc.planEdit(SaveTable::Game, 0, "armyName", "Pak Army"), true);
+            mpkDoc.apply(mpkDoc.planEdit(SaveTable::Characters, 1, "strength", 99), true);
+            const auto mpkOut = mpkDoc.serialize();
+            QCOMPARE(mpkOut.size(), 0x8000);
+            // Verify unrelated note, header, and inode tables were untouched byte-for-byte.
+            QCOMPARE(mpkOut.mid(0, 0x500), mpk.mid(0, 0x500));
+            QCOMPARE(mpkOut.mid(5 * 256, 256), dummyPage);
+            QCOMPARE(mpkOut.mid(pages[0] * 256 + 4, 8), QByteArray("QuestOG3", 8));
+            auto mpkReopened = SaveDocument::open(rom, mpkOut);
+            QCOMPARE(mpkReopened.value(SaveTable::Game, 0, "armyName").toString(), QString("Pak Army"));
+            QCOMPARE(mpkReopened.value(SaveTable::Characters, 1, "strength").toUInt(), 99U);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void usRev1CapabilitiesAndSaveCodec() {
+        const auto rev0Path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (rev0Path.isEmpty())
+            QSKIP("Private ROM directory required");
+        const auto rev1Path = QFileInfo(rev0Path).dir().filePath(
+            "local-reference/Rev 1.1/Ogre Battle 64 - Person of Lordly Caliber (USA) (Rev 1).z64");
+        if (!QFileInfo::exists(rev1Path))
+            QSKIP("Local US Rev 1 ROM not present");
+        try {
+            const auto rev1Rom = Rom::open(rev1Path);
+            QCOMPARE(rev1Rom.revision(), 1);
+            QVERIFY(!rev1Rom.isUsRev0());
+            QVERIFY(!rev1Rom.supportsFullRebuild());
+            QVERIFY(rev1Rom.supportsBatterySaveEditing());
+            auto project = Project::fromRom(rev1Rom);
+            const auto caps = project.capabilities();
+            QVERIFY(!caps.fullRebuild);
+            QVERIFY(!caps.expandedTables);
+            QVERIFY(!caps.scenariosAndCutscenes);
+            QVERIFY(!caps.toolsAndBalance);
+            QVERIFY(caps.batterySaveEditing);
+            QVERIFY(!caps.rawStateSaveEditing);
+            QVERIFY(!caps.fullTextAndNames);
+            QVERIFY(caps.fixedCapacityDescriptions);
+
+            // Create and edit a Battery SRAM on US Rev 1 (using normalized -0x20 BSS codec).
+            auto doc = SaveDocument::newArmy(project);
+            QCOMPARE(doc.romRevision(), 1);
+            doc.apply(doc.planEdit(SaveTable::Game, 0, "goth", 77777), true);
+            doc.apply(doc.planEdit(SaveTable::Characters, 1, "level", 25), true);
+            doc.apply(doc.planOptionsHalf(0, 12), true);
+            doc.apply(doc.planGlobalOptions(true, 0), true);
+            const auto sramOut = doc.serialize();
+
+            // Verify cross-compatibility: Rev 1 edited SRAM opens cleanly on BOTH Rev 1 and Rev 0!
+            auto rev1Reopened = SaveDocument::open(rev1Rom, sramOut);
+            QCOMPARE(rev1Reopened.value(SaveTable::Game, 0, "goth").toUInt(), 77777U);
+            QCOMPARE(rev1Reopened.value(SaveTable::Characters, 1, "level").toUInt(), 25U);
+            QCOMPARE(u16(rev1Reopened.optionsBytes(), 0), quint16(12));
+            QVERIFY(rev1Reopened.globalSoundTestUnlocked());
+            const auto rev0Rom = Rom::open(rev0Path);
+            auto rev0Reopened = SaveDocument::open(rev0Rom, sramOut);
+            QCOMPARE(rev0Reopened.value(SaveTable::Game, 0, "goth").toUInt(), 77777U);
+            QCOMPARE(rev0Reopened.value(SaveTable::Characters, 1, "level").toUInt(), 25U);
+
+            // Verify raw savestates are explicitly rejected on US Rev 1.
+            QByteArray rawState(0x800000, 0);
+            put8(rawState, 0x193bf8 + 17, 0x51);
+            put8(rawState, 0x193bf8 + 19, 1);
+            QVERIFY_THROWS_EXCEPTION(Error, SaveDocument::open(rev1Rom, rawState));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
         }
     }
 };

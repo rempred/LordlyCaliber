@@ -86,6 +86,8 @@ class ClassData {
                          itemCapacityOffset = 71;
     static ClassData load(const Rom &rom);
     static ClassData loadRetail(const Rom &rom);
+    static ClassData fromRecords(const QVector<QByteArray> &records,
+                                 const QByteArray &movementPriority = {});
     const QVector<ClassAsset> &entries() const {
         return entries_;
     }

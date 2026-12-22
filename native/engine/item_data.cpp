@@ -41,6 +41,16 @@ ItemData ItemData::load(const Rom &rom) {
     if (!result.weaponTypes_.empty()) result.loadedTypesOffset_ = metadata;
     return result;
 }
+ItemData ItemData::fromRecords(const QVector<QByteArray> &records) {
+    ItemData result;
+    result.entries_.reserve(records.size());
+    for (int id = 0; id < records.size(); ++id) {
+        if (records[id].size() != 32)
+            throw Error("Item record size mismatch");
+        result.entries_.push_back({records[id], QByteArray("Item ") + QByteArray::number(id)});
+    }
+    return result;
+}
 void ItemData::set(int id, const ItemAsset &a) {
     if (id < 0 || id >= entries_.size())
         throw Error("Item ID is outside its table");

@@ -4,6 +4,7 @@ namespace lordly {
 struct CombatAnimationFrameTarget {
     int classId = 2, flags = 0, pose = 0, record = -1;
     bool replace = false;
+    int entryPose = -1;
 };
 // Insert after record, or after the final frame when record is -1. Replacement
 // accepts exactly one source frame and retains the destination frame's duration.

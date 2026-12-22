@@ -94,7 +94,10 @@ void MainWindow::installProject(Project project) {
     }
     if (agentSession_)
         agentBaseline_ = std::make_unique<Project>(*project_);
-    const bool rev0 = project_->rom().revision() == 0;
+    const auto caps = project_->capabilities();
+    const bool rev0 = caps.fullRebuild;
+    if (rev1Banner_)
+        rev1Banner_->setVisible(!caps.fullRebuild);
 
     // 1. Classes (+ Movement Types + Day / Night Transforms)
     if (rev0) {
@@ -214,27 +217,23 @@ void MainWindow::installProject(Project project) {
     mark("storyline");
 
     // 8. Names and Descriptions (top-level naming & descriptions hub)
-    if (rev0) {
-        workspaces_->addTab(
-            editors.names = new NamesTextEditor(
-                project_.get(), undo_, [this] { updateStatus(); }, nullptr,
-                [this](const EditLocation &loc) { navigateTo(loc); }),
-            "Names and Descriptions");
-    }
+    workspaces_->addTab(
+        editors.names = new NamesTextEditor(
+            project_.get(), undo_, [this] { updateStatus(); }, nullptr,
+            [this](const EditLocation &loc) { navigateTo(loc); }),
+        "Names and Descriptions");
     mark("namesText");
 
     // 9. Rules and Balance
-    workspaces_->addTab(
-        editors.tools = new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, !rev0),
-        "Rules and Balance");
-    if (!rev0) {
-        editors.names = editors.tools->names();
-        editors.movement = editors.tools->movementTypes();
+    if (caps.toolsAndBalance) {
+        workspaces_->addTab(
+            editors.tools = new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, false),
+            "Rules and Balance");
     }
     mark("tools");
 
     // 10. Playtest and Saves
-    if (rev0) {
+    if (caps.fullRebuild) {
         auto playtestWorkspace = new QTabWidget;
         playtestWorkspace->setObjectName("playtestWorkspace");
         auto testing = editors.testing = new TestingEditor(project_->rom().sourcePath(), nullptr, true);
@@ -297,6 +296,11 @@ void MainWindow::installProject(Project project) {
                         playtestWorkspace->setCurrentWidget(save);
                     }
                 });
+    } else if (caps.batterySaveEditing) {
+        auto save = editors.save = new SaveEditor(project_.get());
+        undoGroup_->addStack(save->undoStack());
+        connect(save, &SaveEditor::changed, this, &MainWindow::updateStatus);
+        workspaces_->addTab(save, "Save and Army Editor");
     }
     mark("playtest");
     for (auto drafts : workspaces_->findChildren<PendingEdits *>())

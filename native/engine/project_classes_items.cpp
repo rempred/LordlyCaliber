@@ -114,8 +114,17 @@ QByteArray Project::itemNameBytes(int row) const {
                                              : addedItems_[row - count].name);
 }
 ItemData Project::itemData() const {
-    if (!originalItems_)
+    if (!originalItems_) {
+        if (rom_.revision() == 1) {
+            QVector<QByteArray> recs;
+            const auto &rows = tables_.at(Table::Items);
+            recs.reserve(rows.size());
+            for (const auto &r : rows)
+                recs.push_back(r.bytes);
+            return ItemData::fromRecords(recs);
+        }
         throw Error("Expandable items require a supported source layout");
+    }
     auto result = *originalItems_;
     for (const auto &a : addedItems_) {
         const int id = result.append(1, a.name);
@@ -292,8 +301,17 @@ void Project::setPersonalNames(const QJsonObject &value) {
     else personalNames_ = std::move(next);
 }
 ClassData Project::classData() const {
-    if (!originalClasses_)
+    if (!originalClasses_) {
+        if (rom_.revision() == 1) {
+            QVector<QByteArray> recs;
+            const auto &rows = tables_.at(Table::Classes);
+            recs.reserve(rows.size());
+            for (const auto &r : rows)
+                recs.push_back(r.bytes);
+            return ClassData::fromRecords(recs, rom_.bytes().mid(0x5cedc, 7));
+        }
         throw Error("Class data requires a supported source layout");
+    }
     auto result = *originalClasses_;
     result.setPersonalNames(personalNames());
     for (const auto &asset : addedClasses_) {

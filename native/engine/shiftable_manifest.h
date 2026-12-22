@@ -29,6 +29,11 @@ struct ShiftableManifest {
     std::optional<bool> highAttack;
     std::optional<bool> fatigueTierHud;
     std::optional<int> bgmVolumePercent;
+    std::optional<bool> poseBattleWide;
+    std::optional<bool> poseBattleDuration;
+    std::optional<int> posePrivateCount;
+    std::optional<bool> poseBodyPolicies;
+    QByteArray poseMappingsSha256;
     QJsonObject battleBgm;
     QJsonObject portalSpawner;
     QMap<int, int> scenarioBgmTracks;

@@ -1,6 +1,7 @@
 #include "engine/pose_bank.h"
 #include "game/art/animation_readers.h"
 #include <QMap>
+#include <QSet>
 #include <algorithm>
 #include <array>
 namespace lordly {
@@ -128,6 +129,100 @@ const PoseProgram &PoseBank::effective(int state) const {
     if (state == programs_.size())
         throw Error("Actor pose pointer is past its resource");
     return programs_[state];
+}
+QVector<int> PoseBank::reachableStates(int entryState) const {
+    QVector<int> order;
+    if (entryState < 0 || entryState >= programs_.size())
+        return order;
+    QSet<int> visited;
+    order.append(entryState);
+    visited.insert(entryState);
+    for (int i = 0; i < order.size(); ++i) {
+        const auto &records = effective(order[i]).records;
+        for (const auto &r : records) {
+            if (r.opcode != 5 && r.opcode != 22)
+                continue;
+            const int target = u8(r.operands, 0) + (r.opcode == 22 ? 256 * u8(r.operands, 1) : 0);
+            // Transfers to 0 or 50 return to idle rather than extending this motion chain.
+            if (target == 0 || target == 50 || target < 0 || target >= programs_.size())
+                continue;
+            if (!visited.contains(target)) {
+                visited.insert(target);
+                order.append(target);
+            }
+        }
+    }
+    return order;
+}
+QVector<PoseChainFrame> PoseBank::chainFrames(int entryState) const {
+    QVector<PoseChainFrame> result;
+    for (const int state : reachableStates(entryState)) {
+        const auto &records = effective(state).records;
+        for (int r = 0; r < records.size(); ++r) {
+            if (!frame(records[r]))
+                continue;
+            const int token = u8(records[r].operands, 0) +
+                              (records[r].opcode == 21 ? 256 * u8(records[r].operands, 1) : 0);
+            const int ticks = u8(records[r].operands, records[r].operands.size() - 1);
+            result.append({state, r, token, ticks});
+        }
+    }
+    return result;
+}
+int PoseBank::chainTotalTicks(int entryState) const {
+    int total = 0;
+    for (const auto &f : chainFrames(entryState))
+        total += f.ticks;
+    return total;
+}
+int PoseBank::detachContinuation(int entryState, int targetState) {
+    if (targetState == entryState || targetState < 0 || targetState >= programs_.size())
+        return targetState;
+    const auto chain = reachableStates(entryState);
+    const QSet<int> chainSet(chain.cbegin(), chain.cend());
+    bool sharedExternally = false;
+    for (int s = 0; s < programs_.size() && !sharedExternally; ++s) {
+        if (chainSet.contains(s) || programs_[s].source.isEmpty())
+            continue;
+        for (const auto &r : programs_[s].records) {
+            if (r.opcode != 5 && r.opcode != 22)
+                continue;
+            const int dst = u8(r.operands, 0) + (r.opcode == 22 ? 256 * u8(r.operands, 1) : 0);
+            if (dst == targetState) {
+                sharedExternally = true;
+                break;
+            }
+        }
+    }
+    if (!sharedExternally)
+        return targetState;
+    auto candidate = *this;
+    while (candidate.programs_.size() < 256)
+        candidate.appendProgram(QByteArray(1, 0));
+    const int cloned = candidate.appendProgram(candidate.effective(targetState).source);
+    auto remapState = [&](int st) {
+        auto recs = candidate.effective(st).records;
+        bool changed = false;
+        for (auto &r : recs) {
+            if (r.opcode != 5 && r.opcode != 22)
+                continue;
+            const int dst = u8(r.operands, 0) + (r.opcode == 22 ? 256 * u8(r.operands, 1) : 0);
+            if (dst == targetState) {
+                r.opcode = 22;
+                r.operands = QByteArray(1, char(cloned & 0xff)) + QByteArray(1, char(cloned >> 8));
+                changed = true;
+            }
+        }
+        if (changed)
+            candidate.setProgram(st, encodeProgram(recs));
+    };
+    for (const int st : chain)
+        if (st != targetState)
+            remapState(st);
+    remapState(cloned);
+    candidate.validateProgress(entryState);
+    *this = std::move(candidate);
+    return cloned;
 }
 QByteArray PoseBank::encoded() const {
     QByteArray result(programs_.size() * 4, 0);

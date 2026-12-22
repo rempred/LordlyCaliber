@@ -16835,6 +16835,92 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         resetBtn->click();
         QCOMPARE(project.tools()->bugfixes().enabled().size(), 0);
     }
+    void saveEditorExtendedControls() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        try {
+            auto project = Project::fromRom(Rom::open(path));
+            SaveEditor editor(&project);
+            editor.resize(1400, 900);
+            editor.show();
+            const auto bytes = SaveDocument::newArmy(project).serialize();
+            editor.loadBytes(bytes);
+
+            auto tabs = editor.findChild<QTabWidget *>();
+            QVERIFY(tabs);
+            QCOMPARE(tabs->widget(0)->objectName(), QString("saveSquads"));
+            QVERIFY(editor.findChild<QWidget *>("saveSoldiersTab"));
+            QVERIFY(editor.findChild<QWidget *>("saveFlagsTab"));
+            QVERIFY(editor.findChild<QWidget *>("saveWorldMapTab"));
+            QVERIFY(editor.findChild<QWidget *>("saveOptionsTab"));
+            QVERIFY(editor.findChild<QWidget *>("saveSuspendTab"));
+
+            // Select Magnus (ID 1) and test upgraded SaveCharacterCard controls.
+            editor.selectCharacter(1);
+            auto fatigue = editor.findChild<QSpinBox *>("saveCard_fatigue");
+            auto petrified = editor.findChild<QCheckBox *>("saveCard_petrified");
+            auto gender = editor.findChild<QComboBox *>("saveCard_gender");
+            auto primaryClass = editor.findChild<QComboBox *>("saveCard_class");
+            auto secondaryClass = editor.findChild<QComboBox *>("saveCard_secondaryClass");
+            auto leaderLabel = editor.findChild<QLabel *>("saveCard_squadLeader");
+            QVERIFY(fatigue && petrified && gender && primaryClass && secondaryClass && leaderLabel);
+            QCOMPARE(leaderLabel->text(), QString("Squad leader"));
+
+            fatigue->setValue(60);
+            QCOMPARE(editor.document()->value(SaveTable::Characters, 1, "fatigue").toInt(), 60);
+            petrified->setChecked(true);
+            QCOMPARE(editor.document()->value(SaveTable::Characters, 1, "petrified").toInt(), 1);
+            QCOMPARE(editor.document()->value(SaveTable::Characters, 1, "squadLeader").toInt(), 1);
+
+            // Test Options & Global Slot 14 UI controls + Undo/Redo.
+            auto soundTest = editor.findChild<QCheckBox *>("saveGlobalSoundTest");
+            QVERIFY(soundTest && soundTest->isEnabled());
+            soundTest->setChecked(true);
+            QVERIFY(editor.document()->globalSoundTestUnlocked());
+            editor.undoStack()->undo();
+            QVERIFY(!editor.document()->globalSoundTestUnlocked());
+            editor.undoStack()->undo();
+            QCOMPARE(editor.document()->value(SaveTable::Characters, 1, "petrified").toInt(), 0);
+            editor.undoStack()->undo();
+            QCOMPARE(editor.document()->serialize(), bytes);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void usRev1CompatibilityMode() {
+        const auto rev0Path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (rev0Path.isEmpty())
+            QSKIP("Private ROM directory not supplied");
+        const auto rev1Path = QFileInfo(rev0Path).dir().filePath(
+            "local-reference/Rev 1.1/Ogre Battle 64 - Person of Lordly Caliber (USA) (Rev 1).z64");
+        if (!QFileInfo::exists(rev1Path))
+            QSKIP("Local US Rev 1 ROM not present");
+        try {
+            MainWindow window;
+            window.show();
+            window.loadRom(rev1Path);
+
+            auto rev1Banner = window.findChild<QToolBar *>("rev1CompatibilityBanner");
+            QTRY_VERIFY_WITH_TIMEOUT(rev1Banner && !rev1Banner->isHidden(), 15000);
+            QVERIFY(!window.findChild<ToolsEditor *>());
+            auto names = window.findChild<QWidget *>("namesTextEditor");
+            QVERIFY(names);
+            auto kind = names->findChild<QComboBox *>("nameTableKind");
+            QVERIFY(kind && kind->count() == 1 && kind->itemData(0).toString() == "sprites");
+            auto save = window.findChild<SaveEditor *>("saveEditor");
+            QVERIFY(save);
+            const auto sram = SaveDocument::newArmy(window.activitySnapshot()).serialize();
+            save->loadBytes(sram);
+            QVERIFY(save->document().has_value());
+            QVERIFY(save->edit(SaveTable::Game, 0, "goth", 42000));
+            QCOMPARE(save->document()->value(SaveTable::Game, 0, "goth").toUInt(), 42000U);
+            save->undoStack()->undo();
+            QCOMPARE(save->document()->serialize(), sram);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"

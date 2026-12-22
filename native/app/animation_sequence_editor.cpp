@@ -586,8 +586,10 @@ void AnimationSequenceEditor::edit(const QString &label,
 }
 void AnimationSequenceEditor::selectRecord() {
     const auto bank = descriptor().poses();
-    const auto &records = bank.effective(poses_->currentData().toInt()).records;
-    const int row = records_->currentRow();
+    const auto [state, row] = currentFrameLocation();
+    if (state < 0 || state >= bank.programs().size())
+        return;
+    const auto &records = bank.effective(state).records;
     if (row < 0 || row >= records.size() || !isFrame(records[row]))
         return;
     frame_->setValue(token(records[row]));
@@ -607,13 +609,15 @@ AnimationSequences AnimationSequenceEditor::editableSequences() {
 }
 void AnimationSequenceEditor::editLayers() {
     const int id = selectedClass(), flags = routes_->currentIndex(),
-              state = poses_->currentData().toInt(), index = records_->currentRow();
+              entryState = poses_->currentData().toInt();
+    const auto [targetState, index] = currentFrameLocation();
     auto next = editableSequences();
     const auto *original = next.find(id, flags);
     if (!original)
         throw Error("Make a private copy before editing frame layers");
     auto snapshot = *original;
     auto bank = snapshot.poses();
+    const int state = bank.detachContinuation(entryState, targetState);
     const auto &program = bank.effective(state);
     if (index < 0 || index >= program.records.size() || !isFrame(program.records[index]))
         throw Error("Choose a frame instruction");

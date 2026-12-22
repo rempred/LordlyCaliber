@@ -74,6 +74,46 @@ function patch(start) {
             }
             /* Dispatch`);
     break;
+  case 0x1f197c:
+    // Allow private attack selectors >= 100 (including multiples of 50), follow opcode 22
+    // wide transfers, and guard against cyclic continuation chains while keeping the
+    // original 22-entry (0..21) switch table at 0x2131d8 intact.
+    change('    u8 *cursor;\n',
+           '    u8 *cursor;\n    u16 visited[16];\n    int visited_count;\n    int code;\n');
+    change('    if ((s16)((s16)state->field04 % 50) != 0) {\n        do {',
+           '    visited_count = 0;\n' +
+           '    if (state->field04 != 0 && state->field04 != 50) {\n' +
+           '        visited[visited_count++] = state->field04;\n' +
+           '        do {');
+    change(/            switch \(func_00204F34\(\(\(BattleRosterRecord \*\)object\)->primary_class_id\.word,[^]*?&byte0, &byte1, &byte2\) & 255\) \{/,
+`            code = func_00204F34(((BattleRosterRecord *)object)->primary_class_id.word,
+                                 ((BattleRosterRecord *)object)->secondary_class_id.word, mode,
+                                 battle_actor_is_side_one(object), (s16)state->field04,
+                                 state->field06, &byte0, &byte1, &byte2) & 255;
+            if (code == 5 || code == 22) {
+                u16 target = (code == 22) ? (u16)(byte0 | (byte1 << 8)) : (u16)byte0;
+                u16 *vp = visited;
+                u16 *ve = visited + visited_count;
+                while (vp < ve && *vp != target) ++vp;
+                state->field06 = -1;
+                state->field46 = 0;
+                state->field47 = 0;
+                if (vp < ve || visited_count >= 16) {
+                    state->field04 = 0;
+                } else {
+                    *ve = target;
+                    ++visited_count;
+                    state->field04 = target;
+                }
+                continue;
+            }
+            switch (code) {`);
+    change(/            case 5: \{[^]*?                break;\n            \}\n/, '');
+    change('state->field04 = (s16)((s16)state->field04 / 50) * 50;',
+           'state->field04 = (state->field04 >= 50 && state->field04 < 100) ? 50 : 0;');
+    change('} while ((s16)((s16)state->field04 % 50) != 0);',
+           '} while (state->field04 != 0 && state->field04 != 50);');
+    break;
   case 0x201798:
     change('g_class_records[sourceArt].related_class_id', 'lc_related_class[sourceArt * sizeof(*g_class_records)]');
     text = 'extern unsigned char lc_related_class[];\n' + text;
@@ -100,7 +140,7 @@ function patch(start) {
   }
   return text;
 }
-const starts = [0x1f3540, 0x2159d0, 0x21ebbc, 0x6e810, 0x1b902c, 0x1f1218, 0x201798, 0x22b1f4, 0x22c78c, 0x230a9c];
+const starts = [0x1f3540, 0x2159d0, 0x21ebbc, 0x6e810, 0x1b902c, 0x1f1218, 0x1f197c, 0x201798, 0x22b1f4, 0x22c78c, 0x230a9c];
 module.exports = {patch, starts};
 if (require.main === module)
   require('node:fs').writeFileSync(process.argv[2], JSON.stringify(Object.fromEntries(starts.map(at => [at, patch(at)]))));

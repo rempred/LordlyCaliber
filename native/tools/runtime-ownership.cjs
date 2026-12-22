@@ -21,6 +21,8 @@ function claims(){
  add('animation-routes','scenario animation copy',0x1b902c,244);
  add('pose-runtime','battle pose interpreter',0x1f1218,1892);
  add('pose-runtime','battle pose dispatch',0x213180,88);
+ add('pose-runtime','battle pose duration',0x1f197c,992);
+ add('pose-runtime','battle pose duration dispatch',0x2131d8,88);
  for(const at of [0x1f1608,0x1f1610])add('capacity-references','wide pose member reference',at,4);
  add('tools/experience.json','battle XP owner',0x2190ac,964);
  for(const feature of read('tools/displays.json').features)

@@ -25,6 +25,7 @@ struct SaveSpan {
 };
 struct SaveChange {
     int slot = -1;
+    int beforeSlot = -1;
     QVector<SaveSpan> spans;
 };
 struct SaveUnit {
@@ -34,6 +35,33 @@ struct SaveUnit {
 struct SaveLegion {
     int index = 0, label = 0;
     QVector<int> units;
+};
+struct SaveSuspendUnit {
+    int index = 0;
+    int squadIndex = 0;
+    int unitKind = 0;
+    int location = 0;
+    int mapCell = 0;
+    int homeTile = 0;
+    int esetNodeId = 0;
+    quint16 flags = 0;
+    float posX = 0.0f, posY = 0.0f, posZ = 0.0f;
+};
+struct SaveSuspendTown {
+    int index = 0;
+    quint8 flags = 0;
+    quint8 faction = 0;
+    quint8 morale = 0;
+    quint16 state = 0;
+};
+struct SaveSuspendSummary {
+    bool present = false;
+    bool liveState = false;
+    quint32 armyHeapPointer = 0;
+    int activeUnitCount = 0;
+    int townCount = 0;
+    QVector<SaveSuspendUnit> units;
+    QVector<SaveSuspendTown> towns;
 };
 class SaveDocument {
   public:
@@ -45,7 +73,13 @@ class SaveDocument {
         return slot_;
     }
     bool battery() const {
-        return format_ == Format::Battery;
+        return format_ == Format::Battery || format_ == Format::Pak;
+    }
+    bool isControllerPak() const {
+        return format_ == Format::Pak;
+    }
+    int romRevision() const {
+        return romRevision_;
     }
     bool expanded() const {
         return expanded_;
@@ -81,8 +115,43 @@ class SaveDocument {
     SaveChange planDisbandUnit(int index) const;
     int reserveSoldiers() const;
     int soldiersInGroup(int member) const;
+    int soldierGroupMaxHp() const;
+    int soldierGroupHp(int member) const;
+    int soldierGroupStatus(int member) const;
     SaveChange planSetReserveSoldiers(int count, int groupMaxHp = 0) const;
+    SaveChange planSetSoldierGroup(int member, int hp, int status) const;
     SaveChange planSoldierGroup(int toUnit, int cell, const ClassData &) const;
+    bool hasCustomFlags() const;
+    int eventFlagCount() const {
+        return hasCustomFlags() ? 768 : 256;
+    }
+    bool eventFlag(int index) const;
+    SaveChange planEventFlag(int index, bool value) const;
+    int classUnlockCount() const;
+    bool classUnlocked(int classId) const;
+    SaveChange planClassUnlocked(int classId, bool value) const;
+    bool buriedTreasure(int index) const;
+    SaveChange planBuriedTreasure(int index, bool value) const;
+    bool worldRoadUnlocked(int id) const;
+    SaveChange planWorldRoadUnlocked(int id, bool unlocked) const;
+    int worldNodeKind(int id) const;
+    SaveChange planWorldNodeKind(int id, int kind) const;
+    bool worldMarkerFlag(int id) const;
+    SaveChange planWorldMarkerFlag(int id, bool set) const;
+    int worldActiveNode() const;
+    SaveChange planWorldActiveNode(int node) const;
+    QByteArray optionsBytes() const;
+    SaveChange planOptionsHalf(int offset, quint16 value) const;
+    SaveChange planOptionsByte(int offset, quint8 value) const;
+    bool hasGlobalSlot() const {
+        return format_ == Format::Battery;
+    }
+    bool globalSoundTestUnlocked() const;
+    int globalLastSavedSlot() const;
+    SaveChange planGlobalOptions(bool soundTest, int lastSavedSlot) const;
+    bool hasSuspendSlot() const;
+    SaveSuspendSummary suspendSummary() const;
+    SaveChange planClearSuspend() const;
     bool canEditUnits() const;
     static QVector<int> carryableItems(const Project &);
     int maximumUnitSupply(int index, int slot) const;
@@ -114,7 +183,14 @@ class SaveDocument {
 
   private:
     friend class ScenarioSeeder;
-    enum class Format { Battery, Ram, State, Rzip };
+    enum class Format { Battery, Pak, Ram, State, Rzip };
+    struct PakNote {
+        int noteIndex = -1;
+        int format = 0;
+        int offset = 0;
+        int size = 0;
+        QVector<int> pages;
+    };
     struct Cell {
         int address, bytes, bits, bit;
         bool sign;
@@ -122,18 +198,27 @@ class SaveDocument {
     void readCodec(const Rom &);
     QByteArray decode(int slot) const;
     bool validSlot(int slot) const;
+    int slotOffset(int slot) const;
     int slotSize(int slot) const;
     int slotFormat(int slot) const;
+    bool sealSlot(QByteArray &buffer, int slot) const;
+    bool validSlotRecord(const QByteArray &buffer, int slot) const;
+    QVector<int> allSlotIds() const;
+    QVector<int> normalSlotIds() const;
+    void syncPreviewHeader(QByteArray &buffer, int recordOffset, const QByteArray &ram,
+                           const QByteArray &previousRam, bool forceAll) const;
     void clearSuspend();
     int address(SaveTable, int row) const;
     Format format_ = Format::Ram;
     QByteArray original_, data_, originalData_, ram_, blob_;
+    QVector<PakNote> pakNotes_;
     QByteArray movementRecords_;
     bool derivedMovement_ = false;
     void restoreMovementCache(QByteArray &) const;
     bool movementCacheAddress(int address) const;
     QByteArray monthLengths_, movementOrder_;
     QVector<Cell> codec_;
+    int romRevision_ = 0;
     int classCount_ = 165, slot_ = -1, chunkSize_ = 0x20000;
     bool swapped_ = false, expanded_ = false;
     bool compressed_ = false;

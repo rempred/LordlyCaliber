@@ -116,6 +116,8 @@ ExportPlan::Ranges exportOwners(const QString &step) {
     if(step=="pose-runtime") {
         owner(PoseRuntimeImage::poseOffset,PoseRuntimeImage::poseSize);
         owner(PoseRuntimeImage::readerOffset,PoseRuntimeImage::readerSize);
+        owner(PoseRuntimeImage::battleDurationOffset,PoseRuntimeImage::battleDurationSize);
+        owner(PoseRuntimeImage::battleDurationDispatchOffset,PoseRuntimeImage::battleDurationDispatchSize);
         owner(PoseRuntimeImage::widthsOffset,PoseRuntimeImage::widthsSize);
         owner(PoseRuntimeImage::descriptorOffset,PoseRuntimeImage::descriptorSize);
     }

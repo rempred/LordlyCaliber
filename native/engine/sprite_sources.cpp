@@ -1,5 +1,6 @@
 #include "engine/sprite_sources.h"
 #include <QRectF>
+#include <QSet>
 namespace lordly {
 SpriteAsset spriteAssetFromFrames(const QString &name, const QVector<SpriteSourceFrame> &frames) {
     if (frames.isEmpty() || frames.size() > 1024)
@@ -65,21 +66,47 @@ SpriteAsset spriteAssetFromPose(const Rom &rom, const ActorArt &art, int state, 
         throw Error("Pose has no frame program");
     if (art.isBody() && !appearance)
         appearance = art.defaultAppearance(rom);
+    QVector<int> chain{state};
+    QSet<int> visited{state};
+    for (int ci = 0; ci < chain.size(); ++ci) {
+        int st = chain[ci];
+        while (st < art.poses().size() && art.poses()[st].source.isEmpty())
+            ++st;
+        if (st >= art.poses().size())
+            continue;
+        for (const auto &record : art.poses()[st].records) {
+            if (record.opcode != 5 && record.opcode != 22)
+                continue;
+            const int target = u8(record.operands, 0) +
+                               (record.opcode == 22 ? 256 * u8(record.operands, 1) : 0);
+            if (target == 0 || target == 50 || target < 0 || target >= art.poses().size() ||
+                visited.contains(target))
+                continue;
+            visited.insert(target);
+            chain.append(target);
+        }
+    }
     QVector<SpriteSourceFrame> frames;
     quint64 decodedBytes = 0;
-    for (const auto &record : art.poses()[state].records) {
-        if (record.opcode != 1 && record.opcode != 21)
+    for (int st : chain) {
+        while (st < art.poses().size() && art.poses()[st].source.isEmpty())
+            ++st;
+        if (st >= art.poses().size())
             continue;
-        const int token =
-            u8(record.operands, 0) + (record.opcode == 21 ? 256 * u8(record.operands, 1) : 0);
-        auto layers = art.isBody() ? art.bodyFrame(rom, token, *appearance, 0, artwork)
-                                   : art.frame(rom, token, variant, 0, {}, artwork);
-        for (const auto &layer : layers)
-            decodedBytes += layer.pixels.image.rgba.size();
-        if (decodedBytes > SpriteLibrary::pixelLimit * 4 || frames.size() >= 1024)
-            throw Error("Pose exceeds the sprite library pixel budget");
-        frames << SpriteSourceFrame{u8(record.operands, record.operands.size() - 1),
-                                    std::move(layers)};
+        for (const auto &record : art.poses()[st].records) {
+            if (record.opcode != 1 && record.opcode != 21)
+                continue;
+            const int token =
+                u8(record.operands, 0) + (record.opcode == 21 ? 256 * u8(record.operands, 1) : 0);
+            auto layers = art.isBody() ? art.bodyFrame(rom, token, *appearance, 0, artwork)
+                                       : art.frame(rom, token, variant, 0, {}, artwork);
+            for (const auto &layer : layers)
+                decodedBytes += layer.pixels.image.rgba.size();
+            if (decodedBytes > SpriteLibrary::pixelLimit * 4 || frames.size() >= 1024)
+                throw Error("Pose exceeds the sprite library pixel budget");
+            frames << SpriteSourceFrame{u8(record.operands, record.operands.size() - 1),
+                                        std::move(layers)};
+        }
     }
     auto result = spriteAssetFromFrames(name, frames);
     result.provenance = {{"source", "native-game-pose"},

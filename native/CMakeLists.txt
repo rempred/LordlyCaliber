@@ -423,7 +423,7 @@ target_sources(lordly_ui PRIVATE app/cutscene_editor.cpp app/scene_command_edito
 target_sources(lordly_ui PRIVATE app/dialogue_preview.cpp)
 target_sources(lordly_ui PRIVATE app/tools_editor.cpp app/bugfix_editor.cpp app/bugfix_editor.h app/training_editor.cpp app/game_rules_editor.cpp app/leader_affinity_editor.cpp app/movement_types_editor.cpp app/day_night_editor.cpp)
 target_sources(lordly_ui PRIVATE app/audio_cue_view.cpp app/attack_audio_editor.cpp)
-target_sources(lordly_ui PRIVATE app/save_editor.cpp app/save_unit_editor.cpp)
+target_sources(lordly_ui PRIVATE app/save_editor.cpp app/save_unit_editor.cpp app/save_extended_tabs.cpp app/save_extended_tabs.h)
 target_sources(lordly_ui PRIVATE app/save_character_card.cpp app/save_character_card.h)
 target_sources(lordly_ui PRIVATE app/names_text_editor.cpp app/names_text_editor.h)
 target_sources(lordly_ui PRIVATE app/testing_editor.cpp app/rom_art_import.cpp)

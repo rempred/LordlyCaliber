@@ -40,7 +40,7 @@ bool visibleFrame(const PoseRecord &r) {
 class FrameDelegate final : public QStyledItemDelegate {
   public:
     using QStyledItemDelegate::QStyledItemDelegate;
-    std::function<void(int, int)> durationChanged;
+    std::function<void(int, int, int)> durationChanged;
     bool eventFilter(QObject *object, QEvent *event) override {
         auto spin = qobject_cast<QSpinBox *>(object);
         if (spin && event->type() == QEvent::KeyPress) {
@@ -109,7 +109,8 @@ class FrameDelegate final : public QStyledItemDelegate {
     }
     void setModelData(QWidget *editor, QAbstractItemModel *, const QModelIndex &index) const override {
         if (durationChanged)
-            durationChanged(index.data(Qt::UserRole).toInt(), qobject_cast<QSpinBox *>(editor)->value());
+            durationChanged(index.data(Qt::UserRole + 4).toInt(), index.data(Qt::UserRole).toInt(),
+                            qobject_cast<QSpinBox *>(editor)->value());
     }
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option,
                               const QModelIndex &) const override {
@@ -403,8 +404,8 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
     frames_->setDefaultDropAction(Qt::MoveAction);
     frames_->setDropIndicatorShown(true);
     auto delegate = new FrameDelegate(frames_);
-    delegate->durationChanged = [this](int record, int ticks) {
-        if (!refreshing_) guarded([&] { changeFrameDuration(record, ticks); });
+    delegate->durationChanged = [this](int state, int record, int ticks) {
+        if (!refreshing_) guarded([&] { changeFrameDuration(state, record, ticks); });
     };
     frames_->setItemDelegate(delegate);
     frames_->setMinimumHeight(176);
@@ -470,7 +471,7 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
                     return;
                 for (int i = 0; i < frames_->count(); ++i) {
                     auto item = frames_->item(i);
-                    const bool active = playback && state == poses_->currentData().toInt() &&
+                    const bool active = playback && item->data(Qt::UserRole + 4).toInt() == state &&
                                         item->data(Qt::UserRole).toInt() == record &&
                                         item->data(Qt::UserRole + 2).toInt() == token;
                     if (item->data(Qt::UserRole + 1).toBool() != active)
@@ -480,40 +481,75 @@ void AnimationSequenceEditor::buildFrameWorkspace() {
 }
 QSet<int> AnimationSequenceEditor::selectedFrameRecords() const {
     QSet<int> result;
+    const int entryState = poses_ ? poses_->currentData().toInt() : -1;
     if (frames_)
         for (auto item : frames_->selectedItems())
-            result.insert(item->data(Qt::UserRole).toInt());
+            if (item->data(Qt::UserRole + 4).toInt() == entryState)
+                result.insert(item->data(Qt::UserRole).toInt());
     return result;
+}
+QVector<QPair<int, int>> AnimationSequenceEditor::selectedFrameLocations() const {
+    QVector<QPair<int, int>> result;
+    if (frames_)
+        for (auto item : frames_->selectedItems())
+            result.append({item->data(Qt::UserRole + 4).toInt(), item->data(Qt::UserRole).toInt()});
+    return result;
+}
+QPair<int, int> AnimationSequenceEditor::currentFrameLocation() const {
+    if (guided_ && frames_ && frames_->currentItem())
+        return {frames_->currentItem()->data(Qt::UserRole + 4).toInt(),
+                frames_->currentItem()->data(Qt::UserRole).toInt()};
+    return {poses_ ? poses_->currentData().toInt() : -1, records_ ? records_->currentRow() : -1};
 }
 void AnimationSequenceEditor::refreshFrames() {
     if (!frames_)
         return;
+    const int entryState = poses_->currentData().toInt();
     const QString context = QString("%1:%2:%3")
                                 .arg(selectedClass())
                                 .arg(routes_->currentIndex())
-                                .arg(poses_->currentData().toInt());
-    auto selection =
-        context == frameContext_ && pendingRecord_ < 0 ? selectedFrameRecords() : QSet<int>{};
+                                .arg(entryState);
+    QSet<QPair<int, int>> selection;
+    if (context == frameContext_ && pendingRecord_ < 0)
+        for (const auto &loc : selectedFrameLocations())
+            selection.insert(loc);
+    const int desiredState =
+        pendingState_ >= 0
+            ? pendingState_
+            : (context == frameContext_ && frames_->currentItem()
+                   ? frames_->currentItem()->data(Qt::UserRole + 4).toInt()
+                   : entryState);
     const int desired =
-        context == frameContext_ || pendingRecord_ >= 0 ? records_->currentRow() : -1;
+        pendingRecord_ >= 0
+            ? pendingRecord_
+            : (context == frameContext_ && frames_->currentItem()
+                   ? frames_->currentItem()->data(Qt::UserRole).toInt()
+                   : (context == frameContext_ ? records_->currentRow() : -1));
     const bool timingOnly = durationEdit_ && frameContext_ == context;
     frameContext_ = context;
     pendingRecord_ = -1;
+    pendingState_ = -1;
     const QSignalBlocker blocker(frames_);
     const auto snapshot = descriptor();
     const auto bank = snapshot.poses();
-    const auto records = bank.effective(poses_->currentData().toInt()).records;
+    const auto reachable = bank.reachableStates(entryState);
+    const auto chain = bank.chainFrames(entryState);
     int total = 0, controls = 0;
+    for (const int st : reachable)
+        for (const auto &rec : bank.effective(st).records)
+            if (!visibleFrame(rec))
+                ++controls;
     if (timingOnly) {
         // Keep the spinbox receiving input alive. Timing edits do not change
         // artwork, so there is no reason to decode every thumbnail again.
-        for (int i = 0; i < frames_->count(); ++i) {
+        for (int i = 0; i < frames_->count() && i < chain.size(); ++i) {
             auto item = frames_->item(i);
-            const auto &record = records[item->data(Qt::UserRole).toInt()];
-            const int ticks = u8(record.operands, record.operands.size() - 1);
-            item->setData(Qt::UserRole + 3, ticks);
-            item->setToolTip(QString("Frame %1 · %2 ticks\nDouble-click artwork to paint.").arg(i + 1).arg(ticks));
-            total += ticks;
+            const auto &cf = chain[i];
+            item->setData(Qt::UserRole, cf.record);
+            item->setData(Qt::UserRole + 4, cf.state);
+            item->setData(Qt::UserRole + 3, cf.ticks);
+            item->setToolTip(QString("Frame %1 · %2 ticks\nDouble-click artwork to paint.").arg(i + 1).arg(cf.ticks));
+            total += cf.ticks;
         }
         frameHeading_->setText(QString("%1 frames · %2 ticks").arg(frames_->count()).arg(total));
         updateFrameTools();
@@ -529,13 +565,9 @@ void AnimationSequenceEditor::refreshFrames() {
         thumbnailError = QString::fromUtf8(e.what());
     }
     int current = -1;
-    for (int r = 0; r < records.size(); ++r) {
-        if (!visibleFrame(records[r])) {
-            ++controls;
-            continue;
-        }
-        const int ticks = u8(records[r].operands, records[r].operands.size() - 1),
-                  index = frames_->count();
+    for (int idx = 0; idx < chain.size(); ++idx) {
+        const auto &cf = chain[idx];
+        const int ticks = cf.ticks, index = frames_->count();
         total += ticks;
         QPixmap thumb(96, 88);
         thumb.fill(QColor("#292e36"));
@@ -551,18 +583,19 @@ void AnimationSequenceEditor::refreshFrames() {
             icon, QString("Frame %1").arg(index + 1), frames_);
         item->setSizeHint({114, 144});
         item->setTextAlignment(Qt::AlignHCenter);
-        item->setData(Qt::UserRole, r);
-        item->setData(Qt::UserRole + 2, frameToken(records[r]));
+        item->setData(Qt::UserRole, cf.record);
+        item->setData(Qt::UserRole + 2, cf.token);
         item->setData(Qt::UserRole + 3, ticks);
+        item->setData(Qt::UserRole + 4, cf.state);
         item->setToolTip(QString("Frame %1 · %2 ticks\nDouble-click to paint.%3")
                              .arg(index + 1)
                              .arg(ticks)
                              .arg(thumbnailError.isEmpty()
                                       ? QString{}
                                       : "\nPreview unavailable: " + thumbnailError));
-        if (r == desired)
+        if (cf.state == desiredState && cf.record == desired)
             current = index;
-        item->setSelected(selection.contains(r));
+        item->setSelected(selection.contains({cf.state, cf.record}));
         frames_->openPersistentEditor(item);
         if (auto spin = qobject_cast<QSpinBox *>(frames_->itemWidget(item)))
             spin->findChild<QLineEdit *>()->deselect();
@@ -574,7 +607,8 @@ void AnimationSequenceEditor::refreshFrames() {
         if (frames_->selectedItems().isEmpty())
             frames_->item(current)->setSelected(true);
         const QSignalBlocker tableBlock(records_);
-        records_->setCurrentCell(frames_->item(current)->data(Qt::UserRole).toInt(), 0);
+        if (frames_->item(current)->data(Qt::UserRole + 4).toInt() == entryState)
+            records_->setCurrentCell(frames_->item(current)->data(Qt::UserRole).toInt(), 0);
     }
     frameHeading_->setText(QString("%1 frames · %2 ticks").arg(frames_->count()).arg(total));
     frameStatus_->setText(
@@ -600,10 +634,12 @@ void AnimationSequenceEditor::selectVisibleFrames() {
             const QSignalBlocker block(frames_);
             frames_->setCurrentItem(frames_->selectedItems().first(), QItemSelectionModel::NoUpdate);
         }
+        const int entryState = poses_->currentData().toInt();
         const QSignalBlocker block(records_);
         records_->clearSelection();
-        records_->setCurrentCell(frames_->currentItem()->data(Qt::UserRole).toInt(), 0,
-                                 QItemSelectionModel::NoUpdate);
+        if (frames_->currentItem()->data(Qt::UserRole + 4).toInt() == entryState)
+            records_->setCurrentCell(frames_->currentItem()->data(Qt::UserRole).toInt(), 0,
+                                     QItemSelectionModel::NoUpdate);
         for (int row : selectedFrameRecords())
             records_->selectionModel()->select(records_->model()->index(row, 0),
                                                QItemSelectionModel::Select |
@@ -614,7 +650,7 @@ void AnimationSequenceEditor::selectVisibleFrames() {
 void AnimationSequenceEditor::updateFrameTools() {
     if (!frames_ || !guided_)
         return;
-    const auto selected = selectedFrameRecords();
+    const auto selected = selectedFrameLocations();
     const int index = frames_->currentRow();
     exportButton_->findChild<QAction *>("sequenceExportPng")->setEnabled(selected.size() == 1);
     exportButton_->findChild<QAction *>("sequenceLibrarySelected")
@@ -640,77 +676,107 @@ void AnimationSequenceEditor::updateFrameTools() {
     emit frameStateChanged(frames_->count(), int(selected.size()), currentTicks);
 }
 void AnimationSequenceEditor::setSelectedFrameTicks(int ticks) {
-    if (!frames_ || selectedFrameRecords().size() != 1 || !frames_->currentItem())
+    if (!frames_ || selectedFrameLocations().size() != 1 || !frames_->currentItem())
         return;
+    const int state = frames_->currentItem()->data(Qt::UserRole + 4).toInt();
     const int record = frames_->currentItem()->data(Qt::UserRole).toInt();
-    guarded([&] { changeFrameDuration(record, ticks); });
+    guarded([&] { changeFrameDuration(state, record, ticks); });
 }
 void AnimationSequenceEditor::chooseFrameSource(bool replace) {
     const auto before = project_->animationSequences()->json();
     const auto overrides = project_->animationOverrides()->json();
-    const int row = frames_->currentItem() && !selectedFrameRecords().isEmpty()
+    const auto selected = selectedFrameLocations();
+    const int entryState = poses_->currentData().toInt();
+    const int targetState = frames_->currentItem() && !selected.isEmpty()
+                                ? frames_->currentItem()->data(Qt::UserRole + 4).toInt()
+                                : entryState;
+    const int row = frames_->currentItem() && !selected.isEmpty()
                         ? frames_->currentItem()->data(Qt::UserRole).toInt()
                         : -1;
-    if (replace && selectedFrameRecords().size() != 1)
+    if (replace && selected.size() != 1)
         throw Error("Select one frame to replace");
-    const auto next =
-        chooseCombatAnimationFrames(*project_, selectedClass(), routes_->currentIndex(),
-                                    poses_->currentData().toInt(), row, replace, this);
+    const auto next = chooseCombatAnimationFrames(*project_, selectedClass(), routes_->currentIndex(),
+                                                  targetState, row, replace, this, entryState);
     if (!next)
         return;
     if (project_->animationSequences()->json() != before ||
         project_->animationOverrides()->json() != overrides)
         throw Error("Animations changed while the import dialog was open. Reopen it to use the "
                     "latest version.");
-    if (!replace)
+    if (!replace) {
+        pendingState_ = targetState;
         pendingRecord_ = row >= 0 ? row + 1 : 0;
+    }
     publish(*next, replace ? "Replace animation frame" : "Add animation frames");
 }
-void AnimationSequenceEditor::changeFrameDuration(int row, int ticks) {
+void AnimationSequenceEditor::changeFrameDuration(int targetState, int row, int ticks) {
     // Avoid detaching untouched artwork when a spinbox commits an unchanged value.
-    const auto records = descriptor().poses().effective(poses_->currentData().toInt()).records;
+    const auto records = descriptor().poses().effective(targetState).records;
     if (row < 0 || row >= records.size() || !visibleFrame(records[row]) ||
         u8(records[row].operands, records[row].operands.size() - 1) == ticks)
         return;
     const QScopedValueRollback timing(durationEdit_, true);
-    edit("Change frame duration", [&](PoseBank &bank, int state, int) {
-        bank.setFrame(state, row, frameToken(records[row]), ticks);
+    edit("Change frame duration", [&](PoseBank &bank, int entryState, int) {
+        const int ownState = bank.detachContinuation(entryState, targetState);
+        bank.setFrame(ownState, row, frameToken(records[row]), ticks);
     });
 }
 void AnimationSequenceEditor::duplicateVisibleFrames() {
-    auto selected = selectedFrameRecords().values();
-    std::sort(selected.begin(), selected.end());
+    auto selected = selectedFrameLocations();
     if (selected.isEmpty())
         return;
-    pendingRecord_ = selected.first() + 1;
+    QMap<int, QVector<int>> byState;
+    for (const auto &[st, rec] : selected)
+        byState[st].append(rec);
+    for (auto &rows : byState)
+        std::sort(rows.begin(), rows.end());
+    pendingState_ = selected.first().first;
+    pendingRecord_ = byState.value(pendingState_).first() + 1;
     try {
-        edit("Duplicate animation frames", [&](PoseBank &bank, int state, int) {
-            const auto before = bank.effective(state).records;
-            int added = 0;
-            for (int row : selected) {
-                bank.insertFrame(state, row + 1 + added++, frameToken(before[row]),
-                                 u8(before[row].operands, before[row].operands.size() - 1));
+        edit("Duplicate animation frames", [&](PoseBank &bank, int entryState, int) {
+            for (auto it = byState.cbegin(); it != byState.cend(); ++it) {
+                const int ownState = bank.detachContinuation(entryState, it.key());
+                if (it.key() == pendingState_)
+                    pendingState_ = ownState;
+                const auto before = bank.effective(ownState).records;
+                int added = 0;
+                for (int row : it.value()) {
+                    bank.insertFrame(ownState, row + 1 + added++, frameToken(before[row]),
+                                     u8(before[row].operands, before[row].operands.size() - 1));
+                }
             }
         });
     } catch (...) {
+        pendingState_ = -1;
         pendingRecord_ = -1;
         throw;
     }
 }
 void AnimationSequenceEditor::removeVisibleFrames() {
-    auto selected = selectedFrameRecords().values();
-    std::sort(selected.begin(), selected.end(), std::greater<int>());
+    auto selected = selectedFrameLocations();
     if (selected.isEmpty())
         return;
     if (selected.size() == frames_->count())
         throw Error("Keep at least one frame in the animation.");
-    pendingRecord_ = std::max(0, selected.last() - 1);
+    QMap<int, QVector<int>> byState;
+    for (const auto &[st, rec] : selected)
+        byState[st].append(rec);
+    for (auto &rows : byState)
+        std::sort(rows.begin(), rows.end(), std::greater<int>());
+    pendingState_ = selected.first().first;
+    pendingRecord_ = std::max(0, byState.value(pendingState_).last() - 1);
     try {
-        edit("Delete animation frames", [&](PoseBank &bank, int state, int) {
-            for (int row : selected)
-                bank.removeFrame(state, row);
+        edit("Delete animation frames", [&](PoseBank &bank, int entryState, int) {
+            for (auto it = byState.cbegin(); it != byState.cend(); ++it) {
+                const int ownState = bank.detachContinuation(entryState, it.key());
+                if (it.key() == pendingState_)
+                    pendingState_ = ownState;
+                for (int row : it.value())
+                    bank.removeFrame(ownState, row);
+            }
         });
     } catch (...) {
+        pendingState_ = -1;
         pendingRecord_ = -1;
         throw;
     }
@@ -719,21 +785,45 @@ void AnimationSequenceEditor::moveVisibleFrame(int from, int to) {
     if (!frames_ || from < 0 || to < 0 || from >= frames_->count() || to >= frames_->count() ||
         from == to)
         return;
-    const int source = frames_->item(from)->data(Qt::UserRole).toInt(),
+    const int fromState = frames_->item(from)->data(Qt::UserRole + 4).toInt(),
+              source = frames_->item(from)->data(Qt::UserRole).toInt(),
+              toState = frames_->item(to)->data(Qt::UserRole + 4).toInt(),
               target = frames_->item(to)->data(Qt::UserRole).toInt();
+    pendingState_ = toState;
     pendingRecord_ = target;
     try {
-        edit("Reorder animation frame",
-             [=](PoseBank &bank, int state, int) { bank.moveFrame(state, source, target); });
+        edit("Reorder animation frame", [&](PoseBank &bank, int entryState, int) {
+            if (fromState == toState) {
+                const int ownState = bank.detachContinuation(entryState, fromState);
+                pendingState_ = ownState;
+                bank.moveFrame(ownState, source, target);
+            } else {
+                const int ownFrom = bank.detachContinuation(entryState, fromState);
+                const int ownTo = bank.detachContinuation(entryState, toState);
+                const auto rec = bank.effective(ownFrom).records[source];
+                const int tok = frameToken(rec);
+                const int ticks = u8(rec.operands, rec.operands.size() - 1);
+                const int insertAt = std::clamp(target + int(from < to), 0,
+                                                int(bank.effective(ownTo).records.size()));
+                bank.insertFrame(ownTo, insertAt, tok, ticks);
+                bank.removeFrame(ownFrom, source);
+                pendingState_ = ownTo;
+                pendingRecord_ = insertAt;
+            }
+        });
     } catch (...) {
+        pendingState_ = -1;
         pendingRecord_ = -1;
         throw;
     }
 }
 void AnimationSequenceEditor::moveFrameArtwork(QPoint offset, int layer) {
-    const auto selected = selectedFrameRecords();
+    const auto selected = selectedFrameLocations();
     if (selected.isEmpty())
         return;
-    translateFrames({{poses_->currentData().toInt(), selected}}, offset, layer, true);
+    QMap<int, QSet<int>> byState;
+    for (const auto &[st, rec] : selected)
+        byState[st].insert(rec);
+    translateFrames(byState, offset, layer, true);
 }
 } // namespace lordly

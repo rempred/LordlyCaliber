@@ -59,8 +59,10 @@ AnimationOverrideImage AnimationOverrideImage::inspect(const Rom &rom) {
             const int at = site["offset"].toInt();
             auto bytes = retain(at, site["size"].toInt());
             if (manifest &&
-                ((at == 0x21cbc4 && manifest->shiftedScopes.contains("slab:resource-loader-00213b10")) ||
-                 (at == 0x22b1f4 && manifest->shiftedScopes.contains("slab:resource-loader-0022a280")))) {
+                ((at == 0x201798 && manifest->shiftedScopes.contains("ovl_10")) ||
+                 (at == 0x21cbc4 && manifest->shiftedScopes.contains("slab:resource-loader-00213b10")) ||
+                 ((at == 0x22b1f4 || at == 0x22c78c || at == 0x230a9c) &&
+                  manifest->shiftedScopes.contains("slab:resource-loader-0022a280")))) {
                 if (at == 0x21cbc4 && manifest->highAttack.value_or(false) &&
                     digestMatches(bytes, site, "activeSha256"))
                     throw Error("Animation override owner at 0x21cbc4 does not match Zero-SMC High Attack");

@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QMap>
 #include <QWidget>
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QSpinBox;
@@ -23,9 +24,10 @@ class SaveCharacterCard final : public QWidget {
     bool loading_ = false;
     QImage floor_;
     QWidget *content_;
-    QLabel *portrait_, *class_, *empty_;
+    QLabel *portrait_, *class_, *leader_, *empty_;
     QLineEdit *name_;
-    QComboBox *element_;
+    QComboBox *primaryClass_, *secondaryClass_, *gender_, *element_;
+    QCheckBox *petrified_;
     QMap<QString, QSpinBox *> numbers_;
     QMap<QString, SaveItemPicker *> gear_;
 };

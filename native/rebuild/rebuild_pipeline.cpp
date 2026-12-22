@@ -15,6 +15,7 @@
 #include "engine/leader_affinity.h"
 #include "engine/location_text.h"
 #include "engine/mission_tables.h"
+#include "engine/pose_runtime.h"
 #include "engine/project.h"
 #include "engine/retail_event_gate.h"
 #include "engine/rom.h"
@@ -189,6 +190,7 @@ class RebuildPipeline {
     QVector<ExportRange> composerOwnedRanges;
     bool zeroSmcHighAttack = false;
     bool hasAnimationOverrides = false;
+    bool needsBattleDuration = false;
 
     bool relocateAttacks = false, relocateClasses = false, relocateItems = false;
     bool hasUserExt = false, expandedArmies = false, expandedClasses = false;
@@ -223,6 +225,17 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     prepareRuntime();
 
     if (p.rom().revision() == 0) {
+        if (!p.animationOverrides()) {
+            const auto inspected = AnimationOverrideImage::inspect(p.rom());
+            if (inspected.recognized() && !inspected.rows().isEmpty())
+                p.loadAnimationOverrides();
+        }
+        if (!p.animationSequences() && priorShiftableManifest &&
+            (priorShiftableManifest->poseBattleWide.value_or(false) ||
+             priorShiftableManifest->poseBattleDuration.value_or(false) ||
+             priorShiftableManifest->posePrivateCount.value_or(0) > 0)) {
+            p.loadAnimationRoutes();
+        }
         const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
         zeroSmcHighAttack = currentTools.highAttack().enabled();
         hasAnimationOverrides = p.animationOverrides() && !p.animationOverrides()->entries().isEmpty();
@@ -232,8 +245,38 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
             {hasAnimationOverrides, relocateAttacks, customSquads});
         if (!shiftableComposer.empty()) {
-            waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies);
+            WaveAPoseOptions poseOpts;
+            if (p.animationSequences()) {
+                poseOpts.wide = p.animationSequences()->requiresWideStates();
+                poseOpts.duration = p.animationSequences()->requiresBattleDurationRuntime();
+                poseOpts.mappings = p.privatePoseMappings();
+            }
+            if (p.animationRoutes())
+                poseOpts.bodyPolicies = p.animationRoutes()->hasBodyPolicies();
+            if (p.animationOverrides()) {
+                for (const auto &v : p.animationOverrides()->entries()) {
+                    const auto o = v.toObject();
+                    if (o["normalSelector"].toInt() >= 100 || o["blockedSelector"].toInt() >= 100) {
+                        poseOpts.duration = true;
+                        break;
+                    }
+                }
+            }
+            needsBattleDuration = poseOpts.duration || poseOpts.wide;
+            waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies, poseOpts);
             composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
+        } else {
+            if (p.animationSequences())
+                needsBattleDuration = p.animationSequences()->requiresBattleDurationRuntime();
+            if (!needsBattleDuration && p.animationOverrides()) {
+                for (const auto &v : p.animationOverrides()->entries()) {
+                    const auto o = v.toObject();
+                    if (o["normalSelector"].toInt() >= 100 || o["blockedSelector"].toInt() >= 100) {
+                        needsBattleDuration = true;
+                        break;
+                    }
+                }
+            }
         }
     }
     const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
@@ -384,6 +427,12 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         ingestStep(it.key());
     }
     const auto liveRom = Rom::fromBytes(image);
+    if (AnimationRoutes::resourceKey(liveRom) != AnimationRoutes::retailKey) {
+        for (const auto &[hi, lo] : AnimationRoutes::sites()) {
+            features.fixedRomWrites.append({hi, hi + 4});
+            features.fixedRomWrites.append({lo, lo + 4});
+        }
+    }
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.expandedArenaDirectory = classPlacement.has_value();
     features.allowOverflowArena = !shiftableManifest.empty();
@@ -492,11 +541,11 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         record("slab:loader-dma-00087200", 0x801cf2f0);
         record("slab:loader-dma-00087200", 0x801d2358);
     }
-    if (owners.contains("pose-runtime")) {
+    if (owners.contains("pose-runtime") && !waveAPlan.shiftedPoseRuntime) {
         record("slab:loader-dma-0029a4c0", 0x80230fd4);
         record("slab:loader-dma-0029a4c0", 0x80233968);
     }
-    if (owners.contains("body-selection")) {
+    if (owners.contains("body-selection") && !waveAPlan.shiftedPoseRuntime) {
         record("slab:resource-dispatcher-002a8d20", 0x80239c04);
         record("slab:resource-dispatcher-002a8d20", 0x8023be14);
     }
@@ -647,7 +696,8 @@ void RebuildPipeline::prepareProject() {
                 restoredRanges.append({qsizetype(it.key()), qsizetype(it.key() + quint32(it.value().size()))});
         if (!restoredRanges.isEmpty()) {
             for (const auto *later : {"remove-weapon-types", "remove-item-trees", "remove-attack-references",
-                                      "remove-high-attack", "remove-user-extension", "remove-custom-encounters"})
+                                      "remove-high-attack", "remove-user-extension", "remove-custom-encounters",
+                                      "animation-overrides", "body-selection", "pose-runtime"})
                 exportPlan.compose(later, "remove-shiftable-manifest", restoredRanges);
         }
     }
@@ -1579,7 +1629,7 @@ void RebuildPipeline::addArtworkAndAnimations() {
             result.report << "Compiled all six Army/formation atlases and retained shared front/back resource operands";
         }
     }, exportOwners("army-artwork"));
-    exportPlan.add("animation-overrides", {"custom-encounters", "body-height"}, [this](QByteArray &image) {
+    exportPlan.add("animation-overrides", {"remove-shiftable-manifest", "custom-encounters", "body-height"}, [this](QByteArray &image) {
         if (p.animationOverrides() && p.animationOverrides()->available() &&
             (p.animationOverrides()->modified() || !p.animationOverrides()->entries().isEmpty())) {
             const auto classes = p.classData();
@@ -1590,7 +1640,8 @@ void RebuildPipeline::addArtworkAndAnimations() {
             }
             if (overrides.needsRebuild(classes)) {
                 image = rebuildAnimationOverrides(Rom::fromBytes(image), overrides,
-                                                         classes, compiler, directory);
+                                                         classes, compiler, directory,
+                                                         zeroSmcHighAttack || waveAPlan.shiftedPoseRuntime);
                 result.report << (overrides.entries().isEmpty()
                                       ? "Removed animation overrides and restored source-built "
                                         "original instructions"
@@ -1605,7 +1656,7 @@ void RebuildPipeline::addArtworkAndAnimations() {
         if(p.animationSequences()&&(p.animationSequences()->modified()||!p.animationSequences()->groups().isEmpty())) {
             const auto &sequences=*p.animationSequences();
             const auto beforeMarkers=image;
-            image=rebuildBodyMarkers(Rom::fromBytes(image),p.rom(),sequences.requiresMarkerRuntime(),compiler,directory);
+            image=rebuildBodyMarkers(Rom::fromBytes(image),p.rom(),sequences.requiresMarkerRuntime(),compiler,directory,waveAPlan.shiftedPoseRuntime);
             if(image!=beforeMarkers)result.report<<(sequences.requiresMarkerRuntime()?"Compiled wide-frame equipment marker scans within the original code allocation":"Restored source-built original equipment marker scans");
         }
     }, exportOwners("body-markers"));
@@ -1657,17 +1708,21 @@ void RebuildPipeline::addArtworkAndAnimations() {
         if (exportAnimationRoutes) {
             const auto beforeSelection = image;
             image = rebuildBodySelection(Rom::fromBytes(image), p.rom(),
-                                                exportAnimationRoutes->privatePoses(), compiler, directory);
+                                                exportAnimationRoutes->privatePoses(), compiler, directory,
+                                                waveAPlan.shiftedPoseRuntime);
             if (image != beforeSelection)
                 result.report << "Compiled linked-body and leader selection from C within their original code allocations";
         }
     }, exportOwners("body-selection"));
     exportPlan.add("pose-runtime", {"body-selection"}, [this](QByteArray &image) {
-        if (exportAnimationRoutes) {
+        if (exportAnimationRoutes || needsBattleDuration) {
             const auto beforePose = image;
+            const bool wide = p.animationSequences() && p.animationSequences()->requiresWideStates();
+            const QByteArray mappings = exportAnimationRoutes ? exportAnimationRoutes->privatePoses() : QByteArray{};
+            const bool bodyPolicies = exportAnimationRoutes ? exportAnimationRoutes->hasBodyPolicies() : false;
             image = rebuildPoseRuntime(Rom::fromBytes(image), p.rom(),
-                exportAnimationRoutes->privatePoses(), p.animationSequences() && p.animationSequences()->requiresWideStates(),
-                exportAnimationRoutes->hasBodyPolicies(), compiler, directory);
+                mappings, wide, bodyPolicies, needsBattleDuration || wide,
+                waveAPlan.shiftedPoseRuntime, compiler, directory);
             if (image != beforePose)
                 result.report << "Compiled private-pose execution and class record lookup within their original allocations";
         }
@@ -2002,7 +2057,12 @@ void RebuildPipeline::verifyReopenedImage(const QByteArray &candidateBytes) {
         throw Error("Exported User Expansion Pak descriptor failed readback");
     if (!hasUserExt && priorUserExt && UserExtensionPlacement::read(reopened.rom()))
         throw Error("Removed User Expansion Pak descriptor remained active");
-    if (!p.rom().revision() && reopened.movementTypes().json() != p.movementTypes().json())
+    if (exportAnimationRoutes) {
+        reopened.loadAnimationRoutes();
+        if (needsBattleDuration && PoseRuntimeImage::battleDurationMode(reopened.rom()) < 1)
+            throw Error("Exported battle pose duration handler failed authentication");
+    }
+    if (p.rom().revision() == 0 && reopened.movementTypes().json() != p.movementTypes().json())
         throw Error("Exported movement types differ from the project");
     if (reopened.scenarioBattlefields() != p.scenarioBattlefields())
         throw Error("Exported custom battlefield snapshots differ from the project");

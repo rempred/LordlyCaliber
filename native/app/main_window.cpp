@@ -349,6 +349,29 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     modifiedRomBanner_->addWidget(bannerHost);
     addToolBar(Qt::TopToolBarArea, modifiedRomBanner_);
     modifiedRomBanner_->hide();
+    addToolBarBreak(Qt::TopToolBarArea);
+    rev1Banner_ = new QToolBar("US Rev 1 Compatibility Mode", this);
+    rev1Banner_->setObjectName("rev1CompatibilityBanner");
+    rev1Banner_->setMovable(false);
+    rev1Banner_->setFloatable(false);
+    rev1Banner_->setContextMenuPolicy(Qt::PreventContextMenu);
+    auto rev1Host = new QWidget(rev1Banner_);
+    rev1Host->setStyleSheet("background-color: #f5dfb0; border-bottom: 1px solid #b5883b;");
+    auto rev1Layout = new QHBoxLayout(rev1Host);
+    rev1Layout->setContentsMargins(10, 4, 10, 4);
+    rev1Layout->setSpacing(8);
+    rev1Label_ = new QLabel(
+        "<b>US Rev 1 Compatibility Mode:</b> numeric Classes, Items, Consumables, fixed-capacity "
+        "Descriptions, and Battery/Pak Save Editing are available. Full editing (expanded tables, "
+        "Scenarios, Cutscenes, Bugfix Pack, C Patches) requires a US Rev 0 ROM.",
+        rev1Host);
+    rev1Label_->setObjectName("rev1CompatibilityBannerText");
+    rev1Label_->setWordWrap(true);
+    rev1Label_->setStyleSheet("color: #55391a; background: transparent; border: none;");
+    rev1Layout->addWidget(rev1Label_, 1);
+    rev1Banner_->addWidget(rev1Host);
+    addToolBar(Qt::TopToolBarArea, rev1Banner_);
+    rev1Banner_->hide();
     statusBar()->addPermanentWidget(summary_);
     auto releasesLink = new QLabel(
         QString("<a href=\"https://github.com/rempred/LordlyCaliber/releases\" "
