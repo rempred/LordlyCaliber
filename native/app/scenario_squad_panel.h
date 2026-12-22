@@ -28,5 +28,6 @@ class ScenarioSquadPanel : public QWidget {
     QPushButton *edit_, *restore_;
     int key_ = -1, row_ = -1;
     bool loading_ = false;
+    QVector<QPair<int, QString>> dropChoices_;
 };
 }

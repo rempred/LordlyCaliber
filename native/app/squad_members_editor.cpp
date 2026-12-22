@@ -1,4 +1,5 @@
 #include "app/squad_members_editor.h"
+#include "app/notice_banner.h"
 #include "app/formation_board.h"
 #include <QComboBox>
 #include <QCompleter>
@@ -310,31 +311,44 @@ void SquadMembersEditor::equipmentChoices(int member, const std::array<int, 2> &
             if (item.id && types.contains(u8(item.bytes, 4)))
                 compatible.append(
                     {item.id, QString("%1 · %2").arg(item.id).arg(item.name.simplified())});
+    const bool baseChanged = equipChoices_[member] != compatible;
+    if (baseChanged)
+        equipChoices_[member] = compatible;
     for (int e = 0; e < 2; ++e) {
-        auto box = equipment_[member * 2 + e];
-        QSignalBlocker block(box);
-        auto *model = new QStandardItemModel(int(compatible.size()), 1, box);
+        const int slot = member * 2 + e;
+        auto box = equipment_[slot];
         int selectedIdx = -1;
-        for (int row = 0; row < compatible.size(); ++row) {
-            auto *item = new QStandardItem(compatible[row].second);
-            item->setData(compatible[row].first, Qt::UserRole);
-            model->setItem(row, 0, item);
-            if (compatible[row].first == values[e])
+        for (int row = 0; row < compatible.size(); ++row)
+            if (compatible[row].first == values[e]) {
                 selectedIdx = row;
+                break;
+            }
+        const int extraId = selectedIdx < 0 ? values[e] : -1;
+        QSignalBlocker block(box);
+        if (baseChanged || equipExtra_[slot] != extraId || box->count() == 0) {
+            equipExtra_[slot] = extraId;
+            auto *model = new QStandardItemModel(int(compatible.size()), 1, box);
+            for (int row = 0; row < compatible.size(); ++row) {
+                auto *item = new QStandardItem(compatible[row].second);
+                item->setData(compatible[row].first, Qt::UserRole);
+                model->setItem(row, 0, item);
+            }
+            if (selectedIdx < 0) {
+                const auto label =
+                    values[e] > 0 && values[e] < project_->records(Table::Items).size()
+                        ? project_->record(Table::Items, values[e]).name.simplified()
+                        : QString("Unknown item");
+                auto *extra = new QStandardItem(
+                    QString("%1 · %2 — incompatible assignment").arg(values[e]).arg(label));
+                extra->setData(values[e], Qt::UserRole);
+                extra->setEnabled(false);
+                model->appendRow(extra);
+                selectedIdx = model->rowCount() - 1;
+            }
+            box->setModel(model);
+        } else if (selectedIdx < 0) {
+            selectedIdx = box->count() - 1;
         }
-        if (selectedIdx < 0) {
-            const auto label =
-                values[e] > 0 && values[e] < project_->records(Table::Items).size()
-                    ? project_->record(Table::Items, values[e]).name.simplified()
-                    : QString("Unknown item");
-            auto *extra = new QStandardItem(
-                QString("%1 · %2 — incompatible assignment").arg(values[e]).arg(label));
-            extra->setData(values[e], Qt::UserRole);
-            extra->setEnabled(false);
-            model->appendRow(extra);
-            selectedIdx = model->rowCount() - 1;
-        }
-        box->setModel(model);
         box->setCurrentIndex(selectedIdx);
     }
 }
@@ -356,7 +370,7 @@ void SquadMembersEditor::moveMember(int member, int cell) {
         positions_ = before;
         preview();
         const auto msg = QString::fromUtf8(e.what());
-        notice_->setText(msg);
+        setNotice(notice_, NoticeSeverity::Error, msg);
         emit validationError(msg);
     }
 }
@@ -392,7 +406,7 @@ void SquadMembersEditor::changeCount() {
         count_->setValue(shownCount_);
         preview();
         const auto msg = QString::fromUtf8(e.what());
-        notice_->setText(msg);
+        setNotice(notice_, NoticeSeverity::Error, msg);
         emit validationError(msg);
     }
 }
@@ -430,13 +444,13 @@ void SquadMembersEditor::preview() {
                         activeBoard->setCellHint(cell, "Keep clear for the adjacent large member");
         }
         validateSquadFormation(value, project_->classData());
-        notice_->setText(
-            QString("%1 of 5 formation slots used. Front row is nearest you on the board.")
-                .arg(cost));
+        setNotice(notice_, NoticeSeverity::Info,
+                  QString("%1 of 5 formation slots used. Front row is nearest you on the board.")
+                      .arg(cost));
         emit validationError({});
     } catch (const std::exception &e) {
         const auto msg = QString::fromUtf8(e.what());
-        notice_->setText(msg);
+        setNotice(notice_, NoticeSeverity::Error, msg);
         emit validationError(msg);
     }
     activeBoard->finishUpdate();

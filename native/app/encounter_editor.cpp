@@ -1,6 +1,7 @@
 #include "app/shared_impact.h"
 #include "app/content_refresh.h"
 #include "app/custom_content.h"
+#include "app/notice_banner.h"
 #include "app/view_position.h"
 #include "app/encounter_editor.h"
 #include "app/persuasion_editor.h"
@@ -29,11 +30,20 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 namespace lordly {
-class EncounterCommand final : public QUndoCommand {
+class ValidatingDialog final : public QDialog {
+  public:
+    explicit ValidatingDialog(QWidget *parent = nullptr) : QDialog(parent) {}
+    std::function<bool()> validateAndCommit;
+    void accept() override {
+        if (!validateAndCommit || validateAndCommit())
+            QDialog::accept();
+    }
+};
+class EncounterCommand final : public DomainUndoCommand {
   public:
     EncounterCommand(Project *project, QString label, QJsonObject before, QJsonObject after)
-        : QUndoCommand(label), project_(project), before_(std::move(before)),
-          after_(std::move(after)) {}
+        : DomainUndoCommand(label, Domain::Encounters), project_(project),
+          before_(std::move(before)), after_(std::move(after)) {}
     void undo() override {
         project_->setEncounters(before_);
     }
@@ -49,6 +59,7 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
                                  QWidget *parent)
     : QWidget(parent), project_(project), undo_(undo), changed_(std::move(changed)) {
     setObjectName("encounterEditor");
+    project_->loadEncounters();
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     auto tabs = new QTabWidget;
@@ -140,6 +151,7 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
     actions->addWidget(restore);
     detail->addLayout(actions);
     notice_ = new QLabel;
+    notice_->setObjectName("encounterNotice");
     notice_->setWordWrap(true);
     detail->addWidget(notice_);
     split->addWidget(details);
@@ -199,7 +211,10 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
             next.setTerrain(to, next.rate(to), pool);
             commit(next, "Move encounter pool assignment");
             terrainTable_->setCurrentCell(to, 2);
-        } catch (const Error &e) { notice_->setText(QString::fromUtf8(e.what())); }
+            clearNotice(terrainNotice_);
+        } catch (const Error &e) {
+            setNotice(terrainNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+        }
     };
     rateSplit->addWidget(rateTable);
     auto palette = new QWidget;
@@ -235,6 +250,10 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
     });
     rateSplit->addWidget(palette); rateSplit->setSizes({900, 320});
     rateLayout->addWidget(rateSplit, 1);
+    terrainNotice_ = new QLabel;
+    terrainNotice_->setObjectName("encounterTerrainNotice");
+    terrainNotice_->setWordWrap(true);
+    rateLayout->addWidget(terrainNotice_);
     connect(advanced, &QPushButton::clicked, this, [this] { editTerrainRules(selectedSlot()); });
     connect(pairTable_, &QTableWidget::currentCellChanged, this, [this] { showTerrain(); });
     connect(mapKey_, &QComboBox::currentIndexChanged, this, [this] { refreshPoolRows(); });
@@ -420,11 +439,14 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
                          int(project_->records(Table::Classes).size()));
         commit(next, "Restore encounter pool");
     });
-    watchContentChanges(undo_, this, [this] {
-        refresh();
-        filter();
-        changed_();
-    });
+    watchProjectChanges(
+        undo_, this,
+        Domain::Encounters | Domain::Classes | Domain::Items | Domain::Consumables | Domain::Names,
+        [this](const ProjectChangeSet &) {
+            refresh();
+            filter();
+            changed_();
+        });
     {
         const QSignalBlocker pairBlock(pairTable_), poolBlock(pools_);
         pairTable_->setCurrentCell(1, 0);
@@ -435,9 +457,43 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
 int EncounterEditor::selected() const {
     return pools_->currentItem() ? pools_->currentItem()->data(Qt::UserRole).toInt() : -1;
 }
+QWidget *EncounterEditor::selectPool(int pool, int key) {
+    search_->clear();
+    if (scenario_ >= 0 && key >= 0) {
+        scenario_ = key;
+        applyScope();
+    }
+    int matchedRow = -1;
+    if (pool >= 1) {
+        for (int row = 0; row < pools_->count(); ++row)
+            if (pools_->item(row)->data(Qt::UserRole).toInt() == pool) {
+                matchedRow = row;
+                break;
+            }
+    }
+    if (matchedRow < 0 && key >= 0) {
+        for (int row = 0; row < pools_->count(); ++row)
+            if (project_->encounters()
+                    ->scenarioKeys(pools_->item(row)->data(Qt::UserRole).toInt())
+                    .contains(key)) {
+                matchedRow = row;
+                break;
+            }
+    }
+    if (matchedRow >= 0) {
+        pools_->setCurrentRow(matchedRow);
+        refresh();
+    }
+    if (key >= 0) {
+        const int idx = mapKey_->findData(key);
+        if (idx >= 0)
+            mapKey_->setCurrentIndex(idx);
+    }
+    return mapKey_->count() > 0 ? static_cast<QWidget *>(mapKey_) : static_cast<QWidget *>(pairTable_);
+}
+
 QWidget *EncounterEditor::selectMap(int key) {
-    mapKey_->setCurrentIndex(mapKey_->findData(key));
-    return mapKey_;
+    return selectPool(-1, key);
 }
 
 QWidget *EncounterEditor::selectReward(int id) {
@@ -455,6 +511,16 @@ void EncounterEditor::setScenario(int key) {
     findChild<QPushButton *>("encounterOverview")->show();
     findChild<QLabel *>("encounterMapHelp")->hide();
     applyScope();
+}
+void EncounterEditor::clearScenario() {
+    scenario_ = -1;
+    if (auto *btn = findChild<QPushButton *>("encounterOverview"))
+        btn->hide();
+    if (auto *help = findChild<QLabel *>("encounterMapHelp"))
+        help->show();
+    search_->clear();
+    applyScope();
+    refresh();
 }
 void EncounterEditor::showAllEncounters() {
     QDialog dialog(this);dialog.setObjectName("allEncountersDialog");dialog.setWindowTitle("All neutral encounters");dialog.resize(1200,800);
@@ -519,7 +585,8 @@ void EncounterEditor::refresh() {
     }
     terrainContext_->setText(pool >= 1 ? "Creature preview: " + encounters.label(pool)
                                       : "Select a map in Map encounters to preview creatures.");
-    notice_->clear();
+    clearNotice(notice_);
+    clearNotice(terrainNotice_);
     const auto &global = encounters.globalRate();
     QSignalBlocker divisorBlock(divisor_), normalBlock(normalPass_), alternateBlock(alternatePass_),
         linkedBlock(linkedRates_);
@@ -530,7 +597,7 @@ void EncounterEditor::refresh() {
         linkedRates_->setChecked(false);
     alternatePass_->setEnabled(!linkedRates_->isChecked());
     showGlobalRatio();
-    globalNotice_->clear();
+    clearNotice(globalNotice_);
     refreshRewardClasses();
     refreshScenarios();
 }
@@ -651,7 +718,7 @@ void EncounterEditor::showTerrain() {
 void EncounterEditor::chooseCreatures() {
     const int slot = selectedSlot(), group = selected(), map = selectedKey();
     if (slot < 0 || group < 1) return;
-    QDialog dialog(this);
+    ValidatingDialog dialog(this);
     dialog.setObjectName("encounterCreatureDialog");
     dialog.setWindowTitle("Choose creatures");
     dialog.resize(560, 220);
@@ -678,32 +745,51 @@ void EncounterEditor::chooseCreatures() {
     const bool hasSquad = map >= 0 && project_->encounters()->customSquads().profiles().contains(CustomSquads::key(map, slot));
     useCreatures->setVisible(hasSquad); useCreatures->setChecked(hasSquad);
     layout->addWidget(useCreatures);
+    auto dialogNotice = new QLabel;
+    dialogNotice->setObjectName("encounterCreatureNotice");
+    dialogNotice->setWordWrap(true);
+    layout->addWidget(dialogNotice);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout->addWidget(buttons);
+    dialog.validateAndCommit = [&]() -> bool {
+        try {
+            auto next = *project_->encounters();
+            for (int side = 0; side < 2; ++side) {
+                const int idx = choices[side]->currentIndex();
+                if (idx < 0 || choices[side]->currentText() != choices[side]->itemText(idx)) {
+                    setNotice(dialogNotice, NoticeSeverity::Error,
+                              "Choose a matching creature from the list.", choices[side]);
+                    return false;
+                }
+            }
+            next.setPair(group, slot, choices[0]->currentData().toInt(), choices[1]->currentData().toInt(),
+                         int(project_->records(Table::Classes).size()));
+            if (hasSquad && useCreatures->isChecked()) {
+                auto squad = next.customSquads().profiles().value(CustomSquads::key(map, slot));
+                squad.enabled = false;
+                next.setCustomSquad(squad, int(project_->records(Table::Classes).size()));
+            }
+            commit(next, "Choose map encounter creatures");
+            return true;
+        } catch (const std::exception &e) {
+            setNotice(dialogNotice, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+            return false;
+        }
+    };
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-    try {
-        auto next = *project_->encounters();
-        next.setPair(group, slot, choices[0]->currentData().toInt(), choices[1]->currentData().toInt(), int(project_->records(Table::Classes).size()));
-        if (hasSquad && useCreatures->isChecked()) {
-            auto squad = next.customSquads().profiles().value(CustomSquads::key(map, slot));
-            squad.enabled = false;
-            next.setCustomSquad(squad, int(project_->records(Table::Classes).size()));
-        }
-        commit(next, "Choose map encounter creatures");
-    } catch (const std::exception &e) { notice_->setText(QString::fromUtf8(e.what())); }
+    dialog.exec();
 }
 void EncounterEditor::editSquad() {
     if (selectedSlot() < 0 || selectedKey() < 0) return;
     auto editor = static_cast<CustomSquadEditor *>(findChild<QWidget *>("customSquadsPage"));
-    editor->editAssignment(selectedKey(), selectedSlot());
     findChild<QTabWidget *>("encounterTabs")->setCurrentWidget(editor);
+    editor->editAssignment(selectedKey(), selectedSlot());
 }
 void EncounterEditor::assignSquad() {
     const int slot = selectedSlot(), map = selectedKey();
     if (slot < 0 || map < 0) return;
-    QDialog dialog(this);
+    ValidatingDialog dialog(this);
     dialog.setObjectName("encounterSquadDialog");
     dialog.setWindowTitle("Assign a squad to this map");
     dialog.resize(600, 220);
@@ -719,25 +805,42 @@ void EncounterEditor::assignSquad() {
             .arg(encounterSquadName(*project_, it.key())).arg(it->members.size()).arg(it->scenarioKey)
             .arg(project_->encounters()->poolSlotLabel(it->terrainSlot), it->enabled ? "" : " · disabled at source"), it.key());
     layout->addWidget(choice);
+    auto dialogNotice = new QLabel;
+    dialogNotice->setObjectName("encounterSquadNotice");
+    dialogNotice->setWordWrap(true);
+    layout->addWidget(dialogNotice);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout->addWidget(buttons);
+    bool openEditor = false;
+    dialog.validateAndCommit = [&]() -> bool {
+        if (choice->currentData().toInt() < 0) {
+            openEditor = true;
+            return true;
+        }
+        try {
+            auto next = *project_->encounters();
+            auto squad = next.customSquads().profiles().value(choice->currentData().toInt());
+            squad.scenarioKey = map;
+            squad.terrainSlot = slot;
+            squad.enabled = true;
+            next.setCustomSquad(squad, int(project_->records(Table::Classes).size()));
+            next.customSquads().validateFormations(project_->classData());
+            commit(next, "Assign encounter squad to map");
+            return true;
+        } catch (const std::exception &e) {
+            setNotice(dialogNotice, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+            return false;
+        }
+    };
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-    if (choice->currentData().toInt() < 0) { editSquad(); return; }
-    try {
-        auto next = *project_->encounters();
-        auto squad = next.customSquads().profiles().value(choice->currentData().toInt());
-        squad.scenarioKey = map; squad.terrainSlot = slot; squad.enabled = true;
-        next.setCustomSquad(squad, int(project_->records(Table::Classes).size()));
-        next.customSquads().validateFormations(project_->classData());
-        commit(next, "Assign encounter squad to map");
-    } catch (const std::exception &e) { notice_->setText(QString::fromUtf8(e.what())); }
+    if (dialog.exec() == QDialog::Accepted && openEditor)
+        editSquad();
 }
 void EncounterEditor::copyEncounters() {
     const int destination = selected(), targetKey = selectedKey();
     if (destination < 1) return;
-    QDialog dialog(this);
+    ValidatingDialog dialog(this);
     dialog.setObjectName("encounterCopyDialog");
     dialog.setWindowTitle("Copy encounters from map");
     dialog.resize(600, 230);
@@ -762,30 +865,44 @@ void EncounterEditor::copyEncounters() {
     layout->addWidget(sourceKey);
     auto help = new QLabel("Unchecked: copy creatures and keep existing squads.\nChecked: copy squads from the selected source version; terrains without a source squad lose their destination squad. Formation, equipment, enabled state and rewards are copied.\nCreature choices update every map version in the destination group. Global terrain rules and rates stay unchanged.");
     help->setWordWrap(true); layout->addWidget(help);
+    auto dialogNotice = new QLabel;
+    dialogNotice->setObjectName("encounterCopyNotice");
+    dialogNotice->setWordWrap(true);
+    layout->addWidget(dialogNotice);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout->addWidget(buttons);
     auto valid = [=] { buttons->button(QDialogButtonBox::Ok)->setEnabled(!include->isChecked() || sourceKey->currentIndex() >= 0); };
     connect(sourceKey, &QComboBox::currentIndexChanged, &dialog, valid);
     connect(include, &QCheckBox::toggled, &dialog, valid);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) return;
-    try {
-        const auto before = *project_->encounters();
-        auto next = before;
-        for (int slot = 0; slot < next.slotsPerPool(); ++slot) {
-            next.setPair(destination, slot, before.classAt(source->currentData().toInt(), slot, 0), before.classAt(source->currentData().toInt(), slot, 1), int(project_->records(Table::Classes).size()));
-            if (include->isChecked()) {
-                const auto it = before.customSquads().profiles().constFind(CustomSquads::key(sourceKey->currentData().toInt(), slot));
-                next.removeCustomSquad(targetKey, slot);
-                if (it != before.customSquads().profiles().cend()) {
-                    auto squad = it.value(); squad.scenarioKey = targetKey;
-                    next.setCustomSquad(squad, int(project_->records(Table::Classes).size()));
+    dialog.validateAndCommit = [&]() -> bool {
+        try {
+            const auto before = *project_->encounters();
+            auto next = before;
+            for (int slot = 0; slot < next.slotsPerPool(); ++slot) {
+                next.setPair(destination, slot, before.classAt(source->currentData().toInt(), slot, 0),
+                             before.classAt(source->currentData().toInt(), slot, 1),
+                             int(project_->records(Table::Classes).size()));
+                if (include->isChecked()) {
+                    const auto it = before.customSquads().profiles().constFind(
+                        CustomSquads::key(sourceKey->currentData().toInt(), slot));
+                    next.removeCustomSquad(targetKey, slot);
+                    if (it != before.customSquads().profiles().cend()) {
+                        auto squad = it.value();
+                        squad.scenarioKey = targetKey;
+                        next.setCustomSquad(squad, int(project_->records(Table::Classes).size()));
+                    }
                 }
             }
+            commit(next, include->isChecked() ? "Copy map creatures and squads" : "Copy map creatures");
+            return true;
+        } catch (const std::exception &e) {
+            setNotice(dialogNotice, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+            return false;
         }
-        commit(next, include->isChecked() ? "Copy map creatures and squads" : "Copy map creatures");
-    } catch (const std::exception &e) { notice_->setText(QString::fromUtf8(e.what())); }
+    };
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
 }
 void EncounterEditor::showGlobalRatio() {
     // Construction sets ranges before the remaining controls exist.
@@ -836,9 +953,12 @@ void EncounterEditor::applyGlobalRate(bool restore) {
                                                  {"normalPassCount", normalPass_->value()},
                                                  {"alternatePassCount", alternatePass_->value()}});
         commit(next, restore ? "Restore global encounter rates" : "Edit global encounter rates");
-        refresh();
+        if (!isVisible())
+            flushPendingProjectRefresh(this);
+        setNotice(globalNotice_, NoticeSeverity::Success,
+                  restore ? "Global encounter rates restored." : "Global encounter rates applied.");
     } catch (const std::exception &e) {
-        globalNotice_->setText(QString::fromUtf8(e.what()));
+        setNotice(globalNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 void EncounterEditor::filter() {
@@ -860,8 +980,11 @@ void EncounterEditor::filter() {
 }
 void EncounterEditor::commit(const Encounters &next, const QString &label) {
     const auto before = project_->encounters()->json(), after = next.json();
-    if (before != after)
+    if (before != after) {
         undo_->push(new EncounterCommand(project_, label, before, after));
+        if (!isVisible())
+            flushPendingProjectRefresh(this);
+    }
 }
 void EncounterEditor::changeTerrain(int terrain) {
     try {
@@ -869,8 +992,9 @@ void EncounterEditor::changeTerrain(int terrain) {
         const int slot = next.lookup(terrain);
         next.setTerrain(terrain, slot ? rates_[terrain]->value() : 0, slot);
         commit(next, "Edit encounter terrain rate");
+        clearNotice(terrainNotice_);
     } catch (const std::exception &e) {
-        notice_->setText(QString::fromUtf8(e.what()));
+        setNotice(terrainNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 } // namespace lordly

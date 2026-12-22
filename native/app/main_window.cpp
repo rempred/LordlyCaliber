@@ -207,7 +207,10 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
         if (auto testing = workspaces_->findChild<TestingEditor *>())
             testing->setProjectRevision(projectRevision_, !EditStatusRegistry(workspaces_).entries.isEmpty());
     });
-    setWindowTitle("Lordly Caliber · Native Editor");
+    const QString appVersion = QCoreApplication::applicationVersion().isEmpty()
+                                   ? QStringLiteral(LORDLY_VERSION)
+                                   : QCoreApplication::applicationVersion();
+    setWindowTitle(QString("Lordly Caliber v%1 · Native Editor").arg(appVersion));
     resize(1440, 900);
     setMinimumSize(760, 400);
     workspaces_->setUsesScrollButtons(true);
@@ -392,14 +395,24 @@ MainWindow::MainWindow(QWidget *parent, bool agentSession)
     addToolBar(Qt::TopToolBarArea, modifiedRomBanner_);
     modifiedRomBanner_->hide();
     statusBar()->addPermanentWidget(summary_);
-    const QString appVersion = QCoreApplication::applicationVersion().isEmpty()
-                                   ? QStringLiteral(LORDLY_VERSION)
-                                   : QCoreApplication::applicationVersion();
+    auto releasesLink = new QLabel(
+        QString("<a href=\"https://github.com/rempred/LordlyCaliber/releases\" "
+                "style=\"color:#f3cc78;text-decoration:none;\">v%1 · Check for updates</a>")
+            .arg(appVersion.toHtmlEscaped()),
+        this);
+    releasesLink->setObjectName("updateReleasesLink");
+    releasesLink->setToolTip("Open the Lordly Caliber GitHub Releases page in your browser to check for new versions.");
+    releasesLink->setOpenExternalLinks(true);
+    releasesLink->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    statusBar()->addPermanentWidget(releasesLink);
     auto welcome = new QLabel(
         QString("<h1>Lordly Caliber</h1><p>Version %1</p><p>Open your Ogre Battle 64 ROM to begin.</p>"
-                "<p>Your source ROM stays unchanged. Save your work as a project.</p>")
+                "<p>Your source ROM stays unchanged. Save your work as a project.</p>"
+                "<p><a href=\"https://github.com/rempred/LordlyCaliber/releases\">Check for new releases on GitHub</a></p>")
             .arg(appVersion.toHtmlEscaped()));
     welcome->setObjectName("welcomeVersionBanner");
+    welcome->setOpenExternalLinks(true);
+    welcome->setTextInteractionFlags(Qt::TextBrowserInteraction);
     welcome->setAlignment(Qt::AlignCenter);
     workspaces_->addTab(welcome, "Workspace");
     connect(undo_, &QUndoStack::cleanChanged, this, [this] { updateStatus(); });
@@ -2009,14 +2022,18 @@ void MainWindow::updateStatus() {
     updateNavigation();
     if (quickNavigateAction_)
         quickNavigateAction_->setEnabled(bool(project_) && !loading_);
-    summary_->setText(project_ ? QString("  US Rev %1  ·  %2 changed records")
+    const QString ver = QCoreApplication::applicationVersion().isEmpty()
+                            ? QStringLiteral(LORDLY_VERSION)
+                            : QCoreApplication::applicationVersion();
+    summary_->setText(project_ ? QString("  v%1  ·  US Rev %2  ·  %3 changed records")
+                                     .arg(ver)
                                      .arg(project_->rom().revision())
                                      .arg(project_->changedRecords())
-                               : "  No ROM loaded");
+                               : QString("  v%1  ·  No ROM loaded").arg(ver));
     updateActiveUndoStack();
     const auto save = workspaces_->findChild<SaveEditor *>();
     setWindowModified(draftCount || !undo_->isClean() || (save && save->modified()));
-    setWindowTitle(QString("Lordly Caliber[*] · %1")
-                       .arg(project_ ? project_->rom().title() : "Native Editor"));
+    setWindowTitle(QString("Lordly Caliber v%1[*] · %2")
+                       .arg(ver, project_ ? project_->rom().title() : "Native Editor"));
 }
 } // namespace lordly

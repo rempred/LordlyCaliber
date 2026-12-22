@@ -1,4 +1,5 @@
 #include "app/leader_affinity_editor.h"
+#include "app/notice_banner.h"
 #include "app/content_refresh.h"
 #include <QGridLayout>
 #include <QDialog>
@@ -177,7 +178,8 @@ void LeaderAffinityEditor::refresh() {
     scope_->setText(!valid?"Select a class to see its leader bonuses.":leader_!=selected_
         ?QString("This class starts with %1 as its current class. These bonuses are shared by leaders using %1.").arg(name(leader_))
         :QString("Bonuses for %1 as the leader's current class.").arg(name(leader_)));
-    notice_->setText(affinity.unavailable());manage_->setEnabled(affinity.unavailable().isEmpty());
+    setNotice(notice_, affinity.unavailable().isEmpty() ? NoticeSeverity::None : NoticeSeverity::Warning, affinity.unavailable());
+    manage_->setEnabled(affinity.unavailable().isEmpty());
     if(table_->rowCount()!=affinity.groups().size()) {
         table_->setRowCount(0);strength_.clear();effects_.clear();table_->setRowCount(int(affinity.groups().size()));
         for(int row=0;row<table_->rowCount();++row) {
@@ -188,7 +190,7 @@ void LeaderAffinityEditor::refresh() {
             connect(strength,&QSpinBox::valueChanged,this,[this,row](int value) {
                 if(leader_<1)return;
                 try {auto next=project_->tools()->leaderAffinity();next.set(leader_,row,value);write(next);}
-                catch(const Error &e){refresh();notice_->setText(QString::fromUtf8(e.what()));}
+                catch(const Error &e){refresh();setNotice(notice_,NoticeSeverity::Error,QString::fromUtf8(e.what()));}
             });
         }
     }

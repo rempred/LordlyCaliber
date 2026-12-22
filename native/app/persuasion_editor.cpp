@@ -1,5 +1,6 @@
 #include "app/persuasion_editor.h"
 #include "app/content_refresh.h"
+#include "app/notice_banner.h"
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -116,9 +117,11 @@ PersuasionEditor::PersuasionEditor(Project *project, QUndoStack *undo,
         if (!ok) { refresh(); return; }
         const int leader = table_->verticalHeaderItem(row)->data(Qt::UserRole).toInt();
         try { auto next = project_->encounters()->persuasion(); next.setGroupScore(leader, column, value); commit(next, "Change persuasion affinity"); }
-        catch (const Error &e) { refresh(); notice_->setText(QString::fromUtf8(e.what())); notice_->show(); }
+        catch (const Error &e) { refresh(); setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what())); }
     });
-    watchContentChanges(undo, this, [this] { refresh(); }); refresh();
+    watchProjectChanges(undo, this, Domain::Encounters | Domain::Classes | Domain::Names,
+                        [this](const ProjectChangeSet &) { refresh(); });
+    refresh();
 }
 int PersuasionEditor::selectedLeader() const {
     const auto item = table_->verticalHeaderItem(table_->currentRow());
@@ -165,7 +168,13 @@ void PersuasionEditor::refresh() {
     table_->horizontalScrollBar()->setValue(scroll);
     table_->verticalScrollBar()->setValue(verticalScroll);
     addLeader_->setEnabled(enabled); addTarget_->setEnabled(enabled && affinity.groups().size() < 32);
-    notice_->setText(affinity.unavailable()); notice_->setVisible(!affinity.unavailable().isEmpty()); showSelection();
+    if (affinity.unavailable().isEmpty()) {
+        clearNotice(notice_);
+        notice_->hide();
+    } else {
+        setNotice(notice_, NoticeSeverity::Warning, affinity.unavailable());
+    }
+    showSelection();
 }
 void PersuasionEditor::showSelection() {
     const auto &affinity = project_->encounters()->persuasion(); const auto leaders = affinity.leaderGroups();
@@ -185,8 +194,13 @@ void PersuasionEditor::showSelection() {
 }
 void PersuasionEditor::commit(const Persuasion &value, const QString &label) {
     auto next = *project_->encounters(); next.setPersuasion(value.json(), project_->records(Table::Classes).size());
-    if (next.json() != project_->encounters()->json()) commit_(next, label);
-    refresh();
+    if (next.json() != project_->encounters()->json()) {
+        commit_(next, label);
+        if (!isVisible())
+            flushPendingProjectRefresh(this);
+    } else {
+        refresh();
+    }
 }
 void PersuasionEditor::editGroup(bool leader, bool create) {
     const auto current = project_->encounters()->persuasion();
@@ -245,6 +259,6 @@ void PersuasionEditor::editGroup(bool leader, bool create) {
                 table_->setCurrentCell(col, std::max(0, table_->currentColumn())); break;
             }
         } else table_->setCurrentCell(std::max(0, table_->currentRow()), create ? next.groups().size()-1 : selected);
-    } catch (const Error &e) { notice_->setText(QString::fromUtf8(e.what())); notice_->show(); }
+    } catch (const Error &e) { setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what())); }
 }
 }

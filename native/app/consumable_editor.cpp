@@ -1,4 +1,5 @@
 #include "app/consumable_editor.h"
+#include "app/notice_banner.h"
 #include "app/consumable_amount_editor.h"
 #include "app/consumable_animation_panel.h"
 #include "app/consumable_step_inspector.h"
@@ -165,7 +166,7 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
             selection_ = model_.initialSelection();
             refresh();
         } catch (const std::exception &error) {
-            notice_->setText(QString::fromUtf8(error.what()));
+            setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(error.what()));
         }
     });
     watchProjectChanges(undo, this, Domain::Consumables | Domain::Items | Domain::Names,
@@ -206,7 +207,7 @@ bool ConsumableEditor::editTree(const std::function<int(ConsumableTreeEditServic
         // Publish the selection before the synchronous undo notification renders the view.
         model_ = std::move(candidate);
         selection_ = destination;
-        notice_->clear();
+        clearNotice(notice_);
         if (effects.json() == project_->consumableEffects()->json())
             refresh();
         else
@@ -214,7 +215,7 @@ bool ConsumableEditor::editTree(const std::function<int(ConsumableTreeEditServic
         return true;
     } catch (const std::exception &error) {
         refresh();
-        notice_->setText(QString::fromUtf8(error.what()));
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(error.what()));
         return false;
     }
 }

@@ -1,6 +1,7 @@
 #include "app/content_refresh.h"
 #include "app/view_position.h"
 #include "app/scenario_editor.h"
+#include "app/notice_banner.h"
 #include "app/workspace_registry.h"
 #include "app/scenario_route_editor.h"
 #include "app/squad_order_editor.h"
@@ -593,6 +594,7 @@ void ScenarioEditor::removePageWidget(QWidget *page) {
 }
 ShopEditor *ScenarioEditor::takeShops() {
     if (!shops_) return nullptr;
+    shopsDetached_ = true;
     removePageWidget(shops_);
     if (auto scope = shops_->findChild<QComboBox *>("shopScope"))
         scope->setCurrentIndex(1);
@@ -601,8 +603,11 @@ ShopEditor *ScenarioEditor::takeShops() {
 }
 EncounterEditor *ScenarioEditor::takeEncounters() {
     if (!encounters_) return nullptr;
-    removePageWidget(encounters_);
-    return encounters_;
+    auto *taken = encounters_;
+    encounters_ = nullptr;
+    removePageWidget(taken);
+    taken->clearScenario();
+    return taken;
 }
 void ScenarioEditor::detachGlobalClockRule() {
     if (!clockRule_) return;
@@ -747,7 +752,7 @@ void ScenarioEditor::showScenario() {
     if (loading_)
         return;
     const bool valid = key() >= 0;
-    if (shops_) shops_->setScenario(key());
+    if (shops_ && !shopsDetached_) shops_->setScenario(key());
     if (encounters_) encounters_->setScenario(key());
     if (scenarioChanged) scenarioChanged(key());
     details_->setEnabled(valid);
@@ -991,9 +996,9 @@ void ScenarioEditor::change(const QString &label, const std::function<void(Scena
         auto next = *project_->scenarios();
         edit(next);
         commit(next, label);
-        notice_->setText("Changes applied.");
+        setNotice(notice_, NoticeSeverity::Success, "Changes applied.");
     } catch (const Error &error) {
-        notice_->setText(QString::fromUtf8(error.what()));
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(error.what()));
     }
 }
 } // namespace lordly

@@ -106,7 +106,40 @@ QStatusBar {
     background: #3d2914; color: #ecd8a8; border-top: 1px solid #a07b2a;
 }
 QStatusBar QLabel { color: #ecd8a8; }
+QStatusBar QLabel#updateReleasesLink { padding: 0 8px; }
+QStatusBar QLabel#updateReleasesLink a { color: #f3cc78; }
 QStatusBar::item { border: none; }
+QLabel[noticeSeverity="error"] {
+    border: 1px solid #982018;
+    border-left: 4px solid #982018;
+    background: #f9e2dc;
+    color: #7a1510;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 4px;
+}
+QLabel[noticeSeverity="warning"] {
+    border: 1px solid #b5883b;
+    border-left: 4px solid #b5883b;
+    background: #f5dfb0;
+    color: #55391a;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 4px;
+}
+QLabel[noticeSeverity="success"] {
+    border: 1px solid #6b8e5a;
+    border-left: 4px solid #4c733d;
+    background: #eef3e8;
+    color: #2d5428;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 4px;
+}
+QLabel[noticeSeverity="info"] {
+    color: #55391a;
+    padding: 2px 4px;
+}
 QLabel#terrainMapContext {
     font-family: "Palatino Linotype", Georgia, serif;
     font-size: 17pt; font-weight: bold;

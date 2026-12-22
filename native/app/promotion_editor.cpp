@@ -1,5 +1,6 @@
 #include "app/content_refresh.h"
 #include "app/promotion_editor.h"
+#include "app/notice_banner.h"
 #include "app/custom_content.h"
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -147,7 +148,7 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
             changed_();
         } catch (const std::exception &e) {
             refresh();
-            notice_->setText(QString::fromUtf8(e.what()));
+            setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
         }
     });
     watchContentChanges(undo_, this, [this] { refresh(); });
@@ -568,7 +569,7 @@ void PromotionEditor::edit(const QString &label,
             }));
         }
     } catch (const std::exception &e) {
-        notice_->setText(QString::fromUtf8(e.what()));
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 } // namespace lordly

@@ -1,4 +1,5 @@
 #include "app/encounter_editor.h"
+#include "app/notice_banner.h"
 #include "app/view_position.h"
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -164,7 +165,7 @@ void EncounterEditor::showScenario() {
         scenarioDivisors_[normal]->setValue(effective.divisor);
         scenarioPasses_[normal]->setValue(effective.passCount);
     }
-    scenarioNotice_->clear();
+    clearNotice(scenarioNotice_);
     showScenarioOdds();
 }
 void EncounterEditor::showScenarioOdds() {
@@ -210,8 +211,10 @@ void EncounterEditor::applyScenario(bool restore) {
         commit(next,
                restore ? "Restore scenario encounter rates" : "Edit scenario encounter rates");
         showScenario();
+        setNotice(scenarioNotice_, NoticeSeverity::Success,
+                  restore ? "Loaded scenario rates restored." : "Scenario rates applied.");
     } catch (const std::exception &e) {
-        scenarioNotice_->setText(QString::fromUtf8(e.what()));
+        setNotice(scenarioNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 } // namespace lordly

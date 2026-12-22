@@ -12,7 +12,7 @@ struct ProjectChangeSet {
         Classes = 1 << 0, Attacks = 1 << 1, Items = 1 << 2, Consumables = 1 << 3,
         Shops = 1 << 4, Scenarios = 1 << 5, Events = 1 << 6, Scenes = 1 << 7,
         Dialogue = 1 << 8, Artwork = 1 << 9, WorldMap = 1 << 10, GameRules = 1 << 11,
-        Names = 1 << 12, Saves = 1 << 13, All = (1 << 14) - 1
+        Names = 1 << 12, Saves = 1 << 13, Encounters = 1 << 14, All = (1 << 15) - 1
     };
     Q_DECLARE_FLAGS(Domains, Domain)
     Domains domains;

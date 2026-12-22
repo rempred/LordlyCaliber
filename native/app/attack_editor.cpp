@@ -1,4 +1,5 @@
 #include "app/attack_editor.h"
+#include "app/notice_banner.h"
 #include "app/actor_pose_editor.h"
 #include "app/attack_caption_codec.h"
 #include "app/attack_catalog_model.h"
@@ -371,7 +372,7 @@ void AttackEditor::showAttack() {
     showRules(a);
     showUsers();
     showPresentation(id);
-    notice_->clear();
+    clearNotice(notice_);
 }
 void AttackEditor::publish(const AttackData &next, const QString &title) {
     if (next.json() != project_->attacks()->json())
@@ -387,7 +388,7 @@ void AttackEditor::edit(const QString &title, const std::function<void(Attack &)
         next.set(selected(), a);
         publish(next, title);
     } catch (const std::exception &e) {
-        notice_->setText(e.what());
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 
@@ -441,12 +442,12 @@ void AttackEditor::openPresentation(bool compose) {
                     publish(next, "Edit attack presentation");
                 }
             } catch (const std::exception &e) {
-                notice_->setText(e.what());
+                setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
             }
             updateEffectStage();
         });
     } catch (const std::exception &e) {
-        notice_->setText(e.what());
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 void AttackEditor::rename() {
@@ -474,7 +475,7 @@ void AttackEditor::rename() {
             return;
         publish(next, "Rename attack");
     } catch (const std::exception &e) {
-        notice_->setText(e.what());
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 void AttackEditor::create(bool copy) {
@@ -550,10 +551,11 @@ void AttackEditor::create(bool copy) {
         const int id = next.createAttack(name, starting);
         pushContentProject(project_, undo_, std::move(next),
                            copy ? "Duplicate attack" : "Create attack");
-        refresh();
+        if (!isVisible())
+            flushPendingProjectRefresh(this);
         selectAttack(id);
     } catch (const std::exception &e) {
-        notice_->setText(e.what());
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 void AttackEditor::showUsers() {
@@ -611,7 +613,7 @@ void AttackEditor::preview() {
         dialog->resize(760, 620);
         dialog->show();
     } catch (const std::exception &e) {
-        notice_->setText(e.what());
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 

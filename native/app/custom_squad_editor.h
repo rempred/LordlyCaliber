@@ -11,6 +11,7 @@ class QListWidget;
 class QLabel;
 class QPushButton;
 class QTableWidget;
+class QTabWidget;
 namespace lordly {
 class SquadMembersEditor;
 class CustomSquadEditor : public QWidget {
@@ -20,6 +21,7 @@ class CustomSquadEditor : public QWidget {
                       QWidget *parent = nullptr);
     SquadMembersEditor *members() const { return memberEditor_; }
     void editAssignment(int scenarioKey, int slot);
+    int refreshCount() const { return refreshCount_; }
 
   private:
     void refresh();
@@ -41,11 +43,14 @@ class CustomSquadEditor : public QWidget {
     QCheckBox *enabled_;
     QSpinBox *chance_, *retreat_;
     QVector<QComboBox *> bonusClasses_, rewards_;
+    QVector<QPair<int, QString>> bonusClassChoices_, rewardChoices_;
     QVector<QSpinBox *> bonuses_, weights_;
     QVector<QLabel *> odds_;
     QLabel *notice_;
+    QTabWidget *detailsTabs_ = nullptr;
     QPushButton *copy_, *remove_, *restore_;
     int editing_ = -1;
+    int refreshCount_ = 0;
     bool loading_ = true;
 };
 } // namespace lordly

@@ -72,6 +72,6 @@ class ScenarioEditor : public QWidget {
     ShopEditor *shops_ = nullptr;
     EncounterEditor *encounters_ = nullptr;
     int editingKey_ = -1, editingRow_ = -1;
-    bool loading_ = true, syncingSelection_ = false;
+    bool loading_ = true, syncingSelection_ = false, shopsDetached_ = false;
 };
 } // namespace lordly

@@ -18,8 +18,10 @@ class EncounterEditor : public QWidget {
     EncounterEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
                     QWidget *parent = nullptr);
     void setScenario(int key);
+    void clearScenario();
     void showAllEncounters();
     QWidget *selectReward(int id);
+    QWidget *selectPool(int pool, int key = -1);
     QWidget *selectMap(int key);
     class CustomSquadEditor *customSquads() const { return custom_; }
 
@@ -60,7 +62,7 @@ class EncounterEditor : public QWidget {
     class CustomSquadEditor *custom_;
     QListWidget *pools_;
     QLineEdit *search_;
-    QLabel *heading_, *notice_, *terrainContext_;
+    QLabel *heading_, *notice_, *terrainContext_, *terrainNotice_ = nullptr;
     QComboBox *mapKey_;
     QLabel *viewScopeNotice_;
     QWidget *mapDetails_;
@@ -81,6 +83,7 @@ class EncounterEditor : public QWidget {
     QLineEdit *rewardSearch_ = nullptr;
     QComboBox *rewardCopyFrom_ = nullptr;
     QVector<QComboBox *> rewardItems_;
+    QVector<QPair<int, QString>> rewardChoices_;
     QVector<QSpinBox *> rewardWeights_;
     QVector<QLabel *> rewardOdds_;
     QLabel *rewardNotice_ = nullptr;

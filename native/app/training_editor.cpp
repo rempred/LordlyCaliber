@@ -1,5 +1,6 @@
 #include "app/content_refresh.h"
 #include "app/training_editor.h"
+#include "app/notice_banner.h"
 #include "app/game_rules_editor.h"
 #include "app/squad_members_editor.h"
 #include <QComboBox>
@@ -78,7 +79,7 @@ void TrainingEditor::previewFee(){fee_->setText(QString("%1 Goth").arg(Training:
 void TrainingEditor::refresh(){
     loading_=true;const int i=row();members_->setEnabled(i>=0);price_->setEnabled(i>=0);
     if(i>=0){const auto &value=project_->training()->entries()[i];price_->setValue(value.price);members_->setMembers(squadMembers(value.squad));}
-    notice_->clear();previewFee();loading_=false;
+    clearNotice(notice_);previewFee();loading_=false;
 }
 void TrainingEditor::save(){
     if(loading_||row()<0)return;
@@ -88,7 +89,7 @@ void TrainingEditor::save(){
         auto value=project_->training()->json();auto rows=value["opponents"].toArray();rows[row()]=next.json();value["opponents"]=rows;
         auto check=*project_->training();check.apply(value,project_->classData(),int(project_->records(Table::Items).size()));
         if(value!=project_->training()->json())undo_->push(new TrainingCommand(project_,value));
-        notice_->clear();previewFee();
-    }catch(const Error &e){notice_->setText("Not applied: "+QString::fromUtf8(e.what()));}
+        clearNotice(notice_);previewFee();
+    }catch(const Error &e){setNotice(notice_,NoticeSeverity::Error,"Not applied: "+QString::fromUtf8(e.what()));}
 }
 }

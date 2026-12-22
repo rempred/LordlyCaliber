@@ -1,5 +1,6 @@
 #include "app/workspace_registry.h"
 #include "app/campaign_editor.h"
+#include "app/notice_banner.h"
 #include "app/story_edit_command.h"
 #include "app/world_arrival_board.h"
 #include "engine/scene_events.h"
@@ -416,10 +417,10 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             if (auto next = editCampaignSetup(*project_, preferredNode_, create, this)) {
                 const QString label = create ? "Create new campaign" : "Edit campaign setup";
                 StoryEditCommand::commit(project_, undo_, *next->sceneEvents(), label, &*next);
-                notice_->setText(label + " · Applied");
+                setNotice(notice_, NoticeSeverity::Success, label + " · Applied");
             }
         } catch (const std::exception &e) {
-            notice_->setText(QString::fromUtf8(e.what()));
+            setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
         }
     };
     connect(newCampaign,&QPushButton::clicked,this,[configure]{configure(true);});
@@ -443,11 +444,11 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             QImageWriter writer(&file,"png");
             if(!writer.write(image))throw Error("Could not export map artwork: "+writer.errorString());
             if(!file.commit())throw Error("Could not finish the map PNG: "+file.errorString());
-            notice_->setText("Map artwork exported.");
-        }catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
+            setNotice(notice_, NoticeSeverity::Success, "Map artwork exported.");
+        }catch(const std::exception &e){setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));}
     });
     connect(artwork,&QPushButton::clicked,this,[this]{
-        try{replaceCampaignBackground(this,project_,undo_);}catch(const std::exception &e){notice_->setText(QString::fromUtf8(e.what()));}
+        try{replaceCampaignBackground(this,project_,undo_);}catch(const std::exception &e){setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));}
     });
 
     actions->addStretch();
@@ -698,7 +699,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             map.setNode(id,position,label);map.setName(id,"New map location");
             canvas_->cancelPlacement();commitMap(map,"Create map location");selectNode(id);
             label_->setFocus();label_->selectAll();
-        }catch(const Error &e){notice_->setText(QString::fromUtf8(e.what()));}
+        }catch(const Error &e){setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));}
     };
     auto applyNodeChanges = [this] {
         if (loading_ || !nodes_->currentItem())
@@ -744,7 +745,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             auto map=*project_->campaignMap();const int id=map.addRoad(from,to);
             canvas_->cancelConnection();commitMap(map,"Add world-map connection");
             for(int row=0;row<roads_->count();++row)if(roads_->item(row)->data(Qt::UserRole).toInt()==id)roads_->setCurrentRow(row);
-        } catch(const Error &e){notice_->setText(QString::fromUtf8(e.what()));}
+        } catch(const Error &e){setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));}
     };
     connect(removeRoad,&QPushButton::clicked,this,[this] {
         if(!roads_->currentItem())return;
@@ -752,7 +753,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
             auto map=*project_->campaignMap();
             map.removeRoad(roads_->currentItem()->data(Qt::UserRole).toInt());
             commitMap(map,"Remove world-map connection");
-        } catch(const Error &e){notice_->setText(QString::fromUtf8(e.what()));}
+        } catch(const Error &e){setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));}
     });
     connect(branch, &QPushButton::clicked, this, [this] {
         if (!nodes_->currentItem())
@@ -804,7 +805,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         try {
             auto map=*project_->campaignMap();map.setRoadDots(road,points);
             commitMap(map,"Reshape world-map road");
-        } catch(const Error &e){notice_->setText(QString::fromUtf8(e.what()));}
+        } catch(const Error &e){setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));}
     };
     canvas_->picked = [this](int node) { selectNode(node); };
     canvas_->moved = [this](int node, QPoint point) {

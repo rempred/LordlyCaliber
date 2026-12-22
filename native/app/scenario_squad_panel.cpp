@@ -1,4 +1,6 @@
 #include "app/scenario_squad_panel.h"
+#include "app/notice_banner.h"
+#include <QStandardItemModel>
 #include "app/formation_board.h"
 #include "app/squad_members_editor.h"
 #include "engine/name_tables.h"
@@ -203,10 +205,10 @@ void ScenarioSquadPanel::applyInlineMembers() {
         const auto &current = next.scenario(key_);
         next.editSquad(key_, row_, editSquadMembers(current.squads[row_], inlineMembers_->members()),
                        current.layout.deployments[row_], project_->classData());
-        notice_->clear();
+        clearNotice(notice_);
         commit_(next, "Edit scenario squad members");
     } catch (const Error &e) {
-        notice_->setText(QString::fromUtf8(e.what()));
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 
@@ -221,17 +223,28 @@ void ScenarioSquadPanel::refresh(int key, int row) {
     setEnabled(key >= 0 && row >= 0);
     board_->clearUnits();
     summary_->clear();
-    notice_->clear();
+    clearNotice(notice_);
     if (key >= 0 && row >= 0) {
         const auto &s = project_->scenarios()->scenario(key);
         const auto &d = s.layout.deployments[row];
-        drop_->clear();
+        QVector<QPair<int, QString>> choices;
+        choices.reserve(350);
         for (const auto table : {Table::Consumables, Table::Items})
             for (const auto &r : project_->records(table))
-                drop_->addItem(
-                    QString("%1 · %2").arg(table == Table::Items ? "Equipment" : "Consumable",
-                                           r.name.simplified()),
-                    r.id | (table == Table::Items ? 0x8000 : 0));
+                choices.append({r.id | (table == Table::Items ? 0x8000 : 0),
+                                QString("%1 · %2").arg(table == Table::Items ? "Equipment" : "Consumable",
+                                                       r.name.simplified())});
+        if (choices != dropChoices_) {
+            dropChoices_ = std::move(choices);
+            const QSignalBlocker dropBlock(drop_);
+            auto *model = new QStandardItemModel(int(dropChoices_.size()), 1, drop_);
+            for (int i = 0; i < dropChoices_.size(); ++i) {
+                auto *item = new QStandardItem(dropChoices_[i].second);
+                item->setData(dropChoices_[i].first, Qt::UserRole);
+                model->setItem(i, 0, item);
+            }
+            drop_->setModel(model);
+        }
         const auto members = squadMembers(s.squads[row]);
         QStringList names;
         for (int i = 0; i < members.size(); ++i) {

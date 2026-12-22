@@ -26,6 +26,7 @@
 #include "app/dialogue_preview.h"
 #include "app/effect_composer.h"
 #include "app/effect_library_editor.h"
+#include "app/custom_squad_editor.h"
 #include "app/encounter_editor.h"
 #include "app/formation_board.h"
 #include "app/leader_affinity_editor.h"
@@ -15173,6 +15174,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(itemDescription->findChild<QLabel *>("recordDescriptionPreview")->text(),
                  QString("New item description"));
         recordUndo->undo(); // Undo only the description, keeping the newly added item selected.
+        flushPendingProjectRefresh(window.findChild<QWidget *>("encounterEditor"));
         for (const auto name : {"scenarioDrop", "rewardItem_0"}) {
             const auto box = window.findChild<QComboBox *>(name);
             QVERIFY(box);
@@ -16691,6 +16693,92 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(lycanBtn->isEnabled());
         QVERIFY(!restoreBtn->isEnabled());
         QThreadPool::globalInstance()->waitForDone();
+    }
+    void detachedNeutralEncountersNavigationAndVersion() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        applyEditorTheme(*qApp);
+        MainWindow window;
+        window.resize(1360, 880);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("encounterEditor"), 30000);
+        const QString ver = QStringLiteral(LORDLY_VERSION);
+        QVERIFY(window.windowTitle().contains("v" + ver));
+        auto *releasesLink = window.findChild<QLabel *>("updateReleasesLink");
+        QVERIFY(releasesLink && releasesLink->text().contains("v" + ver));
+        QVERIFY(window.findChild<QAction *>("checkForUpdatesReleases"));
+
+        QFile cat(":/catalog.json");
+        QVERIFY(cat.open(QIODevice::ReadOnly));
+        const auto names = QJsonDocument::fromJson(cat.readAll()).object()["CLASS_NAMES"].toObject();
+        QCOMPARE(names["157"].toString(), QString("Gorgon (Mylmurre)"));
+
+        auto *scenarios = static_cast<ScenarioEditor *>(window.findChild<QWidget *>("scenarioEditor"));
+        auto *encounters = static_cast<EncounterEditor *>(window.findChild<QWidget *>("encounterEditor"));
+        QVERIFY(scenarios && encounters);
+        // Select a mission without neutral encounters in Scenarios; Neutral encounters must stay unlocked.
+        scenarios->selectScenario(51);
+        QCoreApplication::processEvents();
+        QCOMPARE(scenarios->selectedScenario(), 51);
+        window.navigateTo({"encounters", 2});
+        QCoreApplication::processEvents();
+        auto *pools = encounters->findChild<QListWidget *>("encounterPools");
+        auto *search = encounters->findChild<QLineEdit *>("encounterSearch");
+        auto *mapKey = encounters->findChild<QComboBox *>("encounterMapKey");
+        auto *overview = encounters->findChild<QPushButton *>("encounterOverview");
+        QVERIFY(pools && search && mapKey && overview);
+        QVERIFY(pools->isVisible());
+        QVERIFY(search->isVisible());
+        QVERIFY(mapKey->isVisible());
+        QVERIFY(!overview->isVisible());
+        QVERIFY(pools->currentItem());
+        QCOMPARE(pools->currentItem()->data(Qt::UserRole).toInt(), 2);
+        // Direct encounter pool navigation must not mutate Scenarios selection.
+        QCOMPARE(scenarios->selectedScenario(), 51);
+        QThreadPool::globalInstance()->waitForDone();
+    }
+    void customSquadValidationAndRefreshPerformance() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        applyEditorTheme(*qApp);
+        auto project = Project::fromRom(Rom::open(path));
+        QUndoStack undo;
+        EncounterEditor encounters(&project, &undo, [] {});
+        encounters.resize(1100, 720);
+        encounters.show();
+        auto *tabs = encounters.findChild<QTabWidget *>("encounterTabs");
+        auto *custom = encounters.customSquads();
+        QVERIFY(tabs && custom);
+        tabs->setCurrentWidget(custom);
+        QCoreApplication::processEvents();
+
+        auto *newBtn = custom->findChild<QPushButton *>("customNew");
+        auto *applyBtn = custom->findChild<QPushButton *>("customApply");
+        auto *notice = custom->findChild<QLabel *>("customNotice");
+        auto *scenario = custom->findChild<QComboBox *>("customScenario");
+        auto *terrain = custom->findChild<QComboBox *>("customTerrain");
+        QVERIFY(newBtn && applyBtn && notice && scenario && terrain);
+
+        const int beforeRefreshes = custom->refreshCount();
+        for (int i = 0; i < 25; ++i) {
+            newBtn->click();
+            applyBtn->click();
+        }
+        QCOMPARE(project.encounters()->customSquads().profiles().size(), 25);
+        // Single refresh per applied squad (no double-refresh storm).
+        QCOMPARE(custom->refreshCount() - beforeRefreshes, 25);
+
+        // Collision while on tab 0 sets unmistakable error banner without modal hang.
+        const int firstKey = project.encounters()->customSquads().profiles().firstKey();
+        newBtn->click();
+        scenario->setCurrentIndex(scenario->findData(firstKey / 32));
+        terrain->setCurrentIndex(terrain->findData(firstKey % 32));
+        applyBtn->click();
+        QCOMPARE(notice->property("noticeSeverity").toString(), QString("error"));
+        QVERIFY(notice->text().contains("already has a squad"));
     }
 };
 QTEST_MAIN(UiTests)

@@ -2,6 +2,7 @@
 #include "app/custom_content.h"
 #include "app/view_position.h"
 #include "app/shop_editor.h"
+#include "app/notice_banner.h"
 #include "engine/game_calendar.h"
 #include <QSpinBox>
 #include "app/item_picker.h"
@@ -156,7 +157,7 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
             search_->clear();
             shops_->setCurrentRow(id - 1);
         } catch (const Error &e) {
-            notice_->setText(QString::fromUtf8(e.what()));
+            setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
         }
     });
     auto split = new QSplitter;
@@ -201,7 +202,7 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
                 assignShop(project_, undo_, town_->currentData().toInt(),
                            button == attach ? selected() : 0);
             } catch (const Error &e) {
-                notice_->setText(QString::fromUtf8(e.what()));
+                setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
             }
         });
     auto inventories = new QHBoxLayout;
@@ -514,7 +515,7 @@ void ShopEditor::refresh() {
         }
     }
     updatePurchase();
-    notice_->clear();
+    clearNotice(notice_);
 }
 void ShopEditor::edit(const QString &label, const ShopStock &stock) {
     const auto id = selected();
@@ -526,7 +527,7 @@ void ShopEditor::edit(const QString &label, const ShopStock &stock) {
         if (next.json() != project_->shops()->json())
             undo_->push(new ShopCommand(project_, label, project_->shops()->json(), next.json()));
     } catch (const std::exception &error) {
-        notice_->setText(QString::fromUtf8(error.what()));
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(error.what()));
     }
 }
 QStringList ShopEditor::locations(int id) const {

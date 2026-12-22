@@ -13,6 +13,8 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
 #include <QLockFile>
@@ -63,6 +65,10 @@ void MainWindow::initializeRecovery() {
             "Power loss or forcibly ending the process may leave recovery snapshots without a crash report.");
     });
     help->addSeparator();
+    auto checkUpdates = help->addAction("Check for &updates (GitHub Releases)…", this, [] {
+        QDesktopServices::openUrl(QUrl("https://github.com/rempred/LordlyCaliber/releases"));
+    });
+    checkUpdates->setObjectName("checkForUpdatesReleases");
     auto about = help->addAction("&About Lordly Caliber…", this, [this] {
         const QString ver = QCoreApplication::applicationVersion().isEmpty()
                                 ? QStringLiteral(LORDLY_VERSION)
@@ -70,20 +76,30 @@ void MainWindow::initializeRecovery() {
         const QString romInfo =
             project_ ? QString("Loaded ROM: US Rev %1").arg(project_->rom().revision())
                      : QString("No ROM loaded");
+        QString commitInfo;
+        QFile buildInfo(QCoreApplication::applicationDirPath() + "/build-info.json");
+        if (buildInfo.open(QIODevice::ReadOnly)) {
+            const auto obj = QJsonDocument::fromJson(buildInfo.readAll()).object();
+            const QString commit = obj["sourceCommit"].toString().trimmed();
+            if (!commit.isEmpty())
+                commitInfo = commit.left(8);
+        }
+        const QString buildSuffix = commitInfo.isEmpty() ? QString() : QString(" · Build %1").arg(commitInfo);
         QDialog dialog(this);
         dialog.setObjectName("aboutLordlyCaliberDialog");
         dialog.setWindowTitle("About Lordly Caliber");
         dialog.setMinimumWidth(440);
         auto layout = new QVBoxLayout(&dialog);
         auto header = new QLabel(
-            QString("<h2>Lordly Caliber</h2><p><b>Version %1</b></p>").arg(ver.toHtmlEscaped()));
+            QString("<h2>Lordly Caliber</h2><p><b>Version %1%2</b></p>")
+                .arg(ver.toHtmlEscaped(), buildSuffix.toHtmlEscaped()));
         header->setObjectName("aboutVersionLabel");
         header->setTextInteractionFlags(Qt::TextSelectableByMouse);
         layout->addWidget(header);
         auto details = new QLabel(
             QString("<p>Native ROM and project editor for <i>Ogre Battle 64: Person of Lordly Caliber</i>.</p>"
                     "<p>Qt %1 · %2</p>"
-                    "<p><a href=\"https://github.com/rempred/LordlyCaliber/releases\">GitHub Releases</a></p>")
+                    "<p><a href=\"https://github.com/rempred/LordlyCaliber/releases\">Check for new releases on GitHub</a></p>")
                 .arg(QString::fromLatin1(qVersion()).toHtmlEscaped(), romInfo.toHtmlEscaped()));
         details->setObjectName("aboutDetailsLabel");
         details->setWordWrap(true);
@@ -93,10 +109,14 @@ void MainWindow::initializeRecovery() {
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
         auto copyBtn = buttons->addButton("Copy version info", QDialogButtonBox::ActionRole);
         copyBtn->setObjectName("copyVersionInfo");
-        connect(copyBtn, &QPushButton::clicked, &dialog, [copyBtn, ver, romInfo] {
-            QApplication::clipboard()->setText(
-                QString("Lordly Caliber v%1 (Qt %2, %3)")
-                    .arg(ver, QString::fromLatin1(qVersion()), romInfo));
+        connect(copyBtn, &QPushButton::clicked, &dialog, [copyBtn, ver, romInfo, commitInfo] {
+            const QString copyText =
+                commitInfo.isEmpty()
+                    ? QString("Lordly Caliber v%1 (Qt %2, %3)")
+                          .arg(ver, QString::fromLatin1(qVersion()), romInfo)
+                    : QString("Lordly Caliber v%1 [%2] (Qt %3, %4)")
+                          .arg(ver, commitInfo, QString::fromLatin1(qVersion()), romInfo);
+            QApplication::clipboard()->setText(copyText);
             copyBtn->setText("Copied!");
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

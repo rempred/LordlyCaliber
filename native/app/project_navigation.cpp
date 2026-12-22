@@ -359,15 +359,11 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         "World and Scenarios → Scenarios", "missions squads deployment routes", scenario);
     for (auto id : {"map", "scenarioSettings", "town", "battlefield", "route-draft", "squad-order-draft"})
         target(id, scenarios, scenario);
-    auto encounter = [this, scenarios, editor = e.encounters](const EditLocation &where) {
-        if (where.id < 0)
+    auto encounter = [editor = e.encounters](const EditLocation &where) {
+        if (where.id < 0 || !editor)
             return true;
-        const auto keys = project_->encounters()->scenarioKeys(where.id);
-        const int key = where.editor == "encounterMap" ? where.child : keys.value(0, -1);
-        if (key >= 0) {
-            scenarios->selectScenario(key);
-            WorkspaceRegistry::reveal(editor->selectMap(key));
-        }
+        const int key = where.editor == "encounterMap" ? where.child : -1;
+        WorkspaceRegistry::reveal(editor->selectPool(where.id, key));
         return true;
     };
     add("encounters", "Neutral Encounters", {"Neutral encounters"}, e.encounters,

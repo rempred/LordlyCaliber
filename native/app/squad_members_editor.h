@@ -48,5 +48,7 @@ class SquadMembersEditor : public QWidget {
     QVector<QSpinBox *> levels_;
     QVector<int> positions_;
     QVector<QPair<int, QString>> classChoices_;
+    std::array<QVector<QPair<int, QString>>, 5> equipChoices_;
+    std::array<int, 10> equipExtra_{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 };
 }

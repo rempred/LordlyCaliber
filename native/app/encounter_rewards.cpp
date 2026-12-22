@@ -1,6 +1,7 @@
 #include "app/encounter_editor.h"
 #include "app/item_picker.h"
 #include "app/encounter_labels.h"
+#include "app/notice_banner.h"
 #include "app/view_position.h"
 #include <QComboBox>
 #include <QCompleter>
@@ -68,25 +69,25 @@ QWidget *EncounterEditor::createRewardsPage() {
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setMaximumHeight(160);
     detail->addWidget(table);
-    QVector<QPair<int, QString>> rewardChoices;
-    rewardChoices.reserve(350);
-    rewardChoices.append({0, QStringLiteral("None")});
+    rewardChoices_.clear();
+    rewardChoices_.reserve(350);
+    rewardChoices_.append({0, QStringLiteral("None")});
     for (const auto kind : {Table::Items, Table::Consumables})
         for (int id = 1; id < project_->records(kind).size(); ++id)
-            rewardChoices.append(
+            rewardChoices_.append(
                 {(kind == Table::Items ? 0x8000 : 0) | id,
                  QString("%1 %2 · %3")
                      .arg(kind == Table::Items ? "Equipment" : "Consumable")
                      .arg(id)
-                     .arg(QString(project_->record(kind, id).name).replace('\n', ' '))});
+                     .arg(project_->record(kind, id).name.simplified())});
     for (int slot = 0; slot < 3; ++slot) {
         table->setRowHeight(slot, 36);
         auto item = new RewardItemPicker(project_);
         item->setObjectName(QString("rewardItem_%1").arg(slot));
-        auto *model = new QStandardItemModel(int(rewardChoices.size()), 1, item);
-        for (int row = 0; row < rewardChoices.size(); ++row) {
-            auto *entry = new QStandardItem(rewardChoices[row].second);
-            entry->setData(rewardChoices[row].first, Qt::UserRole);
+        auto *model = new QStandardItemModel(int(rewardChoices_.size()), 1, item);
+        for (int row = 0; row < rewardChoices_.size(); ++row) {
+            auto *entry = new QStandardItem(rewardChoices_[row].second);
+            entry->setData(rewardChoices_[row].first, Qt::UserRole);
             model->setItem(row, 0, entry);
         }
         item->setModel(model);
@@ -136,21 +137,29 @@ QWidget *EncounterEditor::createRewardsPage() {
     connect(clear, &QPushButton::clicked, this, [this] {
         if (!rewardClasses_->currentItem())
             return;
-        auto next = *project_->encounters();
-        setRewardAt(next, rewardClasses_->currentItem()->data(Qt::UserRole).toInt(),
-                    CreatureReward{}, project_->records(Table::Classes).size());
-        commit(next, "Remove class rewards");
-        showReward();
+        try {
+            auto next = *project_->encounters();
+            setRewardAt(next, rewardClasses_->currentItem()->data(Qt::UserRole).toInt(),
+                        CreatureReward{}, project_->records(Table::Classes).size());
+            commit(next, "Remove class rewards");
+            showReward();
+        } catch (const std::exception &e) {
+            setNotice(rewardNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+        }
     });
     connect(copy, &QPushButton::clicked, this, [this] {
         if (!rewardClasses_->currentItem())
             return;
-        auto next = *project_->encounters();
-        setRewardAt(next, rewardClasses_->currentItem()->data(Qt::UserRole).toInt(),
-                    rewardAt(next, rewardCopyFrom_->currentData().toInt()),
-                    project_->records(Table::Classes).size());
-        commit(next, "Copy class rewards");
-        showReward();
+        try {
+            auto next = *project_->encounters();
+            setRewardAt(next, rewardClasses_->currentItem()->data(Qt::UserRole).toInt(),
+                        rewardAt(next, rewardCopyFrom_->currentData().toInt()),
+                        project_->records(Table::Classes).size());
+            commit(next, "Copy class rewards");
+            showReward();
+        } catch (const std::exception &e) {
+            setNotice(rewardNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+        }
     });
     return page;
 }
@@ -158,17 +167,28 @@ void EncounterEditor::refreshRewardClasses() {
     const ViewPosition keepView(this);
     if (!rewardClasses_)
         return;
-    for (auto box : rewardItems_) {
-        const QSignalBlocker blocker(box);
-        box->clear();
-        box->addItem("None", 0);
-        for (const auto kind : {Table::Items, Table::Consumables})
-            for (int id = 1; id < project_->records(kind).size(); ++id)
-                box->addItem(QString("%1 %2 · %3")
-                                 .arg(kind == Table::Items ? "Equipment" : "Consumable")
-                                 .arg(id)
-                                 .arg(project_->record(kind, id).name.simplified()),
-                             (kind == Table::Items ? 0x8000 : 0) | id);
+    QVector<QPair<int, QString>> choices;
+    choices.reserve(350);
+    choices.append({0, QStringLiteral("None")});
+    for (const auto kind : {Table::Items, Table::Consumables})
+        for (int id = 1; id < project_->records(kind).size(); ++id)
+            choices.append({(kind == Table::Items ? 0x8000 : 0) | id,
+                            QString("%1 %2 · %3")
+                                .arg(kind == Table::Items ? "Equipment" : "Consumable")
+                                .arg(id)
+                                .arg(project_->record(kind, id).name.simplified())});
+    if (choices != rewardChoices_) {
+        rewardChoices_ = std::move(choices);
+        for (auto box : rewardItems_) {
+            const QSignalBlocker blocker(box);
+            auto *model = new QStandardItemModel(int(rewardChoices_.size()), 1, box);
+            for (int row = 0; row < rewardChoices_.size(); ++row) {
+                auto *entry = new QStandardItem(rewardChoices_[row].second);
+                entry->setData(rewardChoices_[row].first, Qt::UserRole);
+                model->setItem(row, 0, entry);
+            }
+            box->setModel(model);
+        }
     }
     const auto selected = rewardClasses_->currentItem()
                               ? rewardClasses_->currentItem()->data(Qt::UserRole).toInt()
@@ -251,7 +271,7 @@ void EncounterEditor::showReward() {
         rewardItems_[i]->setCurrentIndex(rewardItems_[i]->findData(row.outcomes[i]));
         rewardWeights_[i]->setValue(row.weights[i]);
     }
-    rewardNotice_->clear();
+    clearNotice(rewardNotice_);
     showRewardOdds();
 }
 void EncounterEditor::showRewardOdds() {
@@ -293,8 +313,10 @@ void EncounterEditor::applyReward(bool restore) {
         setRewardAt(next, id, value, project_->records(Table::Classes).size());
         commit(next, restore ? "Restore class rewards" : "Edit class rewards");
         showReward();
+        setNotice(rewardNotice_, NoticeSeverity::Success,
+                  restore ? "Loaded rewards restored." : "Rewards applied to the project.");
     } catch (const std::exception &e) {
-        rewardNotice_->setText(QString::fromUtf8(e.what()));
+        setNotice(rewardNotice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
     }
 }
 } // namespace lordly

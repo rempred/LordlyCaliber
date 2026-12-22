@@ -89,6 +89,7 @@ void watchContentChanges(QUndoStack *undo, QObject *receiver, std::function<void
                          bool includeWorldMap) {
     ProjectChangeSet::Domains interested = Domain::All;
     interested.setFlag(Domain::GameRules, false);
+    interested.setFlag(Domain::Encounters, false);
     interested.setFlag(Domain::WorldMap, includeWorldMap);
     observe(undo, receiver, interested, [refresh = std::move(refresh)](const auto &) { refresh(); });
 }
