@@ -3,9 +3,28 @@
 #include <utility>
 
 namespace lordly::shift {
+namespace {
+bool byteInRanges(qsizetype offset, const QVector<ExportRange> &ranges) {
+    for (const auto &r : ranges)
+        if (offset >= r.begin && offset < r.end)
+            return true;
+    return false;
+}
+} // namespace
+
 Build::Build(const QString &tools, const QByteArray &source) : retail(source), compiler(tools), placements(cat.retail) {
     if (retail.size() != retailSize || sha256(retail) != cat.romSha256)
         throw Error("Shiftable linking requires the normalized US Rev 0 source ROM");
+}
+
+Addresses Build::waveCExternalForScope(const QString &scope) const {
+    Addresses result;
+    for (const auto &sym : externalSymbolOverrides) {
+        if (!sym.coexistWithScope.isEmpty() && !cat.coexist(scope, sym.coexistWithScope))
+            continue;
+        result[sym.name] = sym.vram;
+    }
+    return result;
 }
 
 void Build::checkEdits() {
@@ -130,7 +149,10 @@ void Build::converge() {
             if (!tryLinkScopeInPlace(next, external)) {
                 next = {};
                 next.scope = scope;
-                linkModScope(next, external);
+                auto combined = waveCExternalForScope(id);
+                for (auto it = external.cbegin(); it != external.cend(); ++it)
+                    combined[it.key()] = it.value();
+                linkModScope(next, combined);
             }
             for (auto it = next.moved.cbegin(); it != next.moved.cend(); ++it) {
                 if (cat.fixed.contains(it.key())) throw Error("Moved symbol referenced by early-boot-linear: " + it.key());
@@ -152,8 +174,13 @@ void Build::converge() {
 }
 
 ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverride> &overrides,
-                               const ShiftableFeatureConstraints &features, bool finalizeChecksum) {
+                               const ShiftableFeatureConstraints &features, bool finalizeChecksum,
+                               const ShiftableProgressCallback &progressCallback) {
     if (image.size() < retailSize || image.size() > maxRom) throw Error("Invalid live image size or 64 MiB overflow");
+    liveImage = &image;
+    progress = progressCallback;
+    externalSymbolOverrides = features.externalSymbols;
+    supersedableRanges = features.supersedableFixedWrites;
     auto admit = [&](const QString &id) {
         if (!cat.metadata.value(id)["shiftable"].toBool()) throw Error("Fixed or unknown placement " + id);
         dirty.insert(id);
@@ -212,16 +239,30 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             }
         }
         placements[s.id] = s;
+        auto overlapsOutWrites = [&](quint32 romStart, quint32 bytes) {
+            if (!bytes) return false;
+            const quint64 end = quint64(romStart) + bytes;
+            for (const auto &w : std::as_const(out.writes)) {
+                const quint64 wEnd = quint64(w.offset) + quint64(w.bytes.size());
+                if (romStart < wEnd && w.offset < end) return true;
+            }
+            return false;
+        };
         for (auto it = out.words.cbegin(); it != out.words.cend(); ++it) {
             if (it.key() < s.start || quint64(it.key()) + 4 > s.dataEnd) throw Error("Relocation outside DMA range");
-            layout.relocationWords[s.romStart + (it.key() - s.start)] = *it;
+            const quint32 romAt = s.romStart + (it.key() - s.start);
+            if (s.mode == "in-place" && !overlapsOutWrites(romAt, 4)) continue;
+            layout.relocationWords[romAt] = *it;
         }
         for (auto sym : std::as_const(out.symbols)) {
-            // A projected caller owns only its rebound references. Its other functions can
-            // already belong to an active feature, such as the class runtime boot hook.
-            if (s.mode == "in-place" && !edits.contains(sym.producer)) {
-                const auto word = std::as_const(out.words).lowerBound(sym.vram);
-                if (word == out.words.cend() || word.key() >= quint64(sym.vram) + sym.size) continue;
+            // In-place scopes emit minimal changed-span writes; only register symbols
+            // that actually moved or overlap emitted writes so untouched sibling functions
+            // owned by other features remain uncontested during ROM readback validation.
+            if (s.mode == "in-place") {
+                if (sym.section != ".bss") {
+                    const quint32 symRom = s.romStart + (sym.vram - s.start);
+                    if (sym.vram == sym.retailVram && !overlapsOutWrites(symRom, sym.size)) continue;
+                }
             }
             if (sym.section != ".bss") sym.romOffset = s.romStart + (sym.vram - s.start);
             layout.symbols.append(sym);
@@ -235,9 +276,15 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     candidate.resize(qsizetype(size), char(-1));
     for (const auto &write : std::as_const(result.writes)) {
         const auto end = write.offset + write.bytes.size();
-        if (end > candidate.size() || (write.offset < retailSize &&
-            image.mid(write.offset,write.bytes.size()) != retail.mid(write.offset,write.bytes.size())))
+        if (end > candidate.size())
             throw Error("Live ROM conflict at " + hex(write.offset));
+        if (write.offset < retailSize) {
+            const auto checkEnd = std::min<qsizetype>(end, retailSize);
+            for (qsizetype pos = write.offset; pos < checkEnd; ++pos) {
+                if (image.at(pos) != retail.at(pos) && !byteInRanges(pos, supersedableRanges))
+                    throw Error("Live ROM conflict at " + hex(quint32(pos)));
+            }
+        }
         candidate.replace(write.offset, write.bytes.size(), write.bytes);
     }
     if (finalizeChecksum) Rom::updateChecksum(candidate);
@@ -254,7 +301,8 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
 namespace lordly {
 ShiftableLinkResult ShiftableLinker::link(const QByteArray &normalizedRetail, QByteArray &image,
                                          const QVector<ShiftableOverride> &edits,
-                                         const ShiftableFeatureConstraints &constraints, bool finalizeChecksum) const {
-    return shift::Build(toolsRoot_,normalizedRetail).run(image,edits,constraints,finalizeChecksum);
+                                         const ShiftableFeatureConstraints &constraints, bool finalizeChecksum,
+                                         const ShiftableProgressCallback &progress) const {
+    return shift::Build(toolsRoot_,normalizedRetail).run(image,edits,constraints,finalizeChecksum,progress);
 }
 } // namespace lordly

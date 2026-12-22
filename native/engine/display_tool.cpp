@@ -1,5 +1,6 @@
 #include "engine/capacity_placement.h"
 #include "engine/display_tool.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -29,6 +30,32 @@ DisplayTool DisplayTool::load(const Rom &rom, ToolLabel kind) {
         rom.requireSupported();
         if (rom.revision())
             throw Error("Additional value displays require US revision zero");
+        if (const auto manifest = ShiftableManifest::read(rom)) {
+            const auto &flag = kind == ToolLabel::Alignment ? manifest->displayAlignment : manifest->displayLuck;
+            if (flag.has_value()) {
+                result.enabled_ = result.original_ = *flag;
+                result.installation_ = *flag ? Installation::Native : Installation::Retail;
+                return result;
+            }
+            const QString hookScope = kind == ToolLabel::Alignment ? QStringLiteral("ovl_09")
+                                                                   : QStringLiteral("slab:loader-dma-00087200");
+            if (manifest->shiftedScopes.contains(hookScope)) {
+                const auto description = definition(kind);
+                const auto sites = description["sites"].toArray();
+                bool loaderRetail = true;
+                for (const auto &value : sites) {
+                    const auto site = value.toObject();
+                    if (site["name"].toString() == "native-hook") continue;
+                    const auto bytes = rom.bytes().mid(site["rom"].toInt(), site["size"].toInt());
+                    loaderRetail &= matches(bytes, site, "retailSha256");
+                }
+                if (loaderRetail) {
+                    result.enabled_ = result.original_ = false;
+                    result.installation_ = Installation::Retail;
+                    return result;
+                }
+            }
+        }
         // Expanded armies redirect the selection caller after display installation.
         // Verify that redirection and inspect the authenticated pre-capacity image.
         if (kind == ToolLabel::Alignment)

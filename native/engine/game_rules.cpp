@@ -1,8 +1,10 @@
 #include "engine/game_rules.h"
 #include "engine/goth_runtime.h"
 #include "engine/mission_runtime.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/status_rules.h"
 #include "engine/tool_settings.h"
+#include "rebuild/shiftable_wave_a.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <cmath>
@@ -246,6 +248,37 @@ GameRules GameRules::load(const Rom &input) {
        (knownGothC ? gothCallsReserve : rom.bytes().mid(0x139afc,4)!=QByteArray::fromHex("0c0771c8")))
         result.unavailable_["goth"]=result.unavailable("reserve");
     loadStatusRules(rom,result.values_,result.unavailable_,result.owners_);
+    if (const auto manifest = ShiftableManifest::read(rom)) {
+        const QSet<QString> shifted(manifest->shiftedScopes.begin(), manifest->shiftedScopes.end());
+        for (const auto &rule : definitions()) {
+            if (manifest->gameRules.contains(rule.key)) {
+                result.values_[rule.key] = manifest->gameRules[rule.key].toInt(rule.retail);
+                result.unavailable_.remove(rule.group);
+                if (rule.group == "deployment") {
+                    result.unavailable_.remove("deploymentMenu");
+                    result.unavailable_.remove("deploymentMessage");
+                }
+            } else if (!result.unavailable_.value(rule.group).isEmpty()) {
+                const QString scope = waveARuleScope(rule.group);
+                if (!scope.isEmpty() && shifted.contains(scope)) {
+                    result.values_[rule.key] = rule.retail;
+                    result.unavailable_.remove(rule.group);
+                }
+            }
+        }
+        if (shifted.contains("ovl_07")) {
+            if (manifest->gameRules.contains("reserveXp"))
+                result.unavailable_.remove("reserve");
+            else if (!result.unavailable_.value("reserve").isEmpty() &&
+                     rom.bytes().mid(0x27c6000, 4096) == QByteArray(4096, char(-1)))
+                result.unavailable_.remove("reserve");
+            if (!result.unavailable_.value("goth").isEmpty() &&
+                result.unavailable_.value("reserve").isEmpty())
+                result.unavailable_.remove("goth");
+        }
+        if (shifted.contains("slab:resource-loader-00213b10"))
+            result.unavailable_.remove("statusAttributes");
+    }
     result.originals_=result.values_;
     return result;
 }

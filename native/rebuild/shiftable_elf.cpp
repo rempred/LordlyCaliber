@@ -139,8 +139,8 @@ QByteArray Elf::payload(const QString &name) const {
 
 // The old assembler pads native sections to 16 bytes. Lower only the ELF
 // placement alignment, never the alignment requirements of a new object.
-bool Elf::fit(const QJsonObject &producer) {
-    if (producer["hasAuxiliaries"].toBool() || !(defined - names(producer["definedGlobals"])).isEmpty()) return false;
+bool Elf::fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots) {
+    if (!(defined - names(producer["definedGlobals"])).isEmpty()) return false;
     const auto contract = producer["bssContract"].toObject();
     QMap<QString, QJsonObject> common, original;
     for (const auto &v : producer["symbols"].toArray())
@@ -153,7 +153,8 @@ bool Elf::fit(const QJsonObject &producer) {
             const auto before = original.value(sym.name);
             if (before.isEmpty() || before["section"] != sym.section ||
                 (sym.type == 1 && sym.size > number(before["size"])) ||
-                (sym.section == ".bss" && sym.value != number(before["offset"]))) return false;
+                (sym.section == ".bss" && sym.value != number(before["offset"])) ||
+                (sym.binding != 0 && sym.section == ".rodata" && sym.value != number(before["offset"]))) return false;
             continue;
         }
         const auto spec = common.take(sym.name);
@@ -168,10 +169,10 @@ bool Elf::fit(const QJsonObject &producer) {
     for (const auto &name : {QString(".text"), QString(".rodata"), QString(".data")}) {
         auto s = sections.value(name);
         if (!s.size) continue;
-        const auto slot = producer["slots"].toObject()[name].toObject();
-        if (slot.isEmpty()) return false;
-        const auto start = number(slot["vramStart"]), available = number(slot["bytes"]);
-        if (s.align > number(slot["align"]) && start % s.align) return false;
+        const auto slot = unitSlots.value(name);
+        if (!slot.bytes) return false;
+        const auto start = slot.vramStart, available = slot.bytes;
+        if (s.align > slot.align && start % s.align) return false;
         if (s.size > available) {
             if (s.size > aligned(available) || payload(name).mid(available) != QByteArray(s.size - available, 0))
                 return false;
@@ -214,28 +215,45 @@ QByteArray Build::retained(const QString &scope, const QSet<QString> &defined) c
     for (bool bss : {false, true}) {
         const auto ranges = meta[bss ? "unownedBss" : "unclaimed"].toArray();
         if (ranges.isEmpty()) continue;
-        lines << (bss ? ".section .bss,\"aw\",@nobits" : ".data");
+        QStringList sectionLines;
         for (const auto &v : ranges) {
             const auto r = v.toObject();
             const auto begin = number(r["vramStart"]), size = number(r["bytes"]);
-            const auto label = ".Lret" + QString::number(serial++);
-            lines << ".balign " + QString::number(std::min(16U, begin & (0U - begin))) << label + ":";
+            QVector<QPair<QString, quint32>> rangeExports;
             for (auto it = exports.cbegin(); it != exports.cend(); ++it) {
-                if (it.value() < begin || it.value() >= begin + size) continue;
-                require(validName(it.key()), "retained label");
-                lines << ".globl " + it.key() << ".type " + it.key() + ",@object"
-                      << ".set " + it.key() + ", " + label + " + " + QString::number(it.value() - begin);
+                if (it.value() >= begin && it.value() < begin + size)
+                    rangeExports.append({it.key(), it.value() - begin});
+            }
+            // Skip pure inter-section zero alignment padding that has no live symbol references.
+            if (!bss && rangeExports.isEmpty()) {
+                const auto pos = number(r["romStart"]);
+                if (pos + size <= quint32(retail.size()) &&
+                    retail.mid(pos, size) == QByteArray(size, 0))
+                    continue;
+            }
+            const auto label = ".Lret" + QString::number(serial++);
+            const quint32 maxAlign = size < 2 ? 1U : size < 4 ? 2U : size < 8 ? 4U : (bss && size >= 16 ? 16U : 8U);
+            const quint32 align = std::max(1U, std::min(maxAlign, begin & (0U - begin)));
+            sectionLines << ".balign " + QString::number(align) << label + ":";
+            for (const auto &[name, offset] : std::as_const(rangeExports)) {
+                require(validName(name), "retained label");
+                sectionLines << ".globl " + name << ".type " + name + ",@object"
+                             << ".set " + name + ", " + label + " + " + QString::number(offset);
             }
             if (bss) {
-                lines << ".space " + QString::number(size);
+                sectionLines << ".space " + QString::number(size);
             } else {
                 const auto pos = number(r["romStart"]);
                 for (quint32 i = 0; i < size; i += 16) {
                     QStringList bytes;
                     for (auto j = i; j < std::min(size, i + 16); ++j) bytes << hex(u8(retail, pos + j));
-                    lines << ".byte " + bytes.join(',');
+                    sectionLines << ".byte " + bytes.join(',');
                 }
             }
+        }
+        if (!sectionLines.isEmpty()) {
+            lines << (bss ? ".section .bss,\"aw\",@nobits" : ".data");
+            lines << sectionLines;
         }
     }
     if (lines.isEmpty()) return {};

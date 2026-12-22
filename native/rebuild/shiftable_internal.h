@@ -44,6 +44,9 @@ struct Relocation {
     QString section, target, symbol;
     quint32 offset = 0, type = 0;
 };
+struct InPlaceSlot {
+    quint32 romStart = 0, vramStart = 0, bytes = 0, align = 1;
+};
 struct Elf {
     QByteArray bytes;
     QMap<QString, Section> sections;
@@ -52,10 +55,11 @@ struct Elf {
     QSet<QString> defined, refs;
     explicit Elf(QByteArray data, bool linked = false, bool projected = false);
     QByteArray payload(const QString &name) const;
-    bool fit(const QJsonObject &producer);
+    bool fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots);
 };
 struct Catalog {
     QMap<QString, QJsonObject> units, metadata;
+    QMap<QString, QMap<QString, InPlaceSlot>> inPlaceSlots;
     QMap<QString, QStringList> byScope;
     QMap<QString, LinkedScope> retail;
     QVector<QStringList> groups;
@@ -88,11 +92,16 @@ class Build {
   public:
     Build(const QString &tools, const QByteArray &source);
     ShiftableLinkResult run(QByteArray &image, const QVector<ShiftableOverride> &edits,
-                            const ShiftableFeatureConstraints &features, bool finalizeChecksum);
+                            const ShiftableFeatureConstraints &features, bool finalizeChecksum,
+                            const ShiftableProgressCallback &progress = {});
   private:
     const Catalog &cat = catalog();
     const QByteArray &retail;
+    const QByteArray *liveImage = nullptr;
     Compiler compiler;
+    ShiftableProgressCallback progress;
+    QVector<ShiftableFeatureConstraints::ExternalSymbol> externalSymbolOverrides;
+    QVector<ExportRange> supersedableRanges;
     QMap<QString, QByteArray> edits, raw, projected;
     QSet<QString> forced, dirty;
     QMap<QString, QSet<QString>> callers, refs;
@@ -100,6 +109,7 @@ class Build {
     QMap<QString, LinkedScope> placements;
     QMap<QString, QByteArray> producerHashes;
 
+    Addresses waveCExternalForScope(const QString &scope) const;
     QByteArray compile(const QString &unit, bool caller) const;
     void prepare(const QStringList &units, bool caller);
     QByteArray retained(const QString &scope, const QSet<QString> &defined) const;
@@ -108,9 +118,10 @@ class Build {
     void checkEdits();
     void checkMoved() const;
     void converge();
-    bool tryLinkScopeInPlace(Output &out, const Addresses &external);
+    bool tryLinkScopeInPlace(Output &out, const Addresses &movedExternal);
     void linkModScope(Output &out, const Addresses &external);
-    void rebind(Output &out, const QString &unit, const Addresses &external);
+    void rebind(Output &out, const QString &unit, const Addresses &movedExternal,
+                const Addresses &waveCExternal);
     void collect(Output &out, const Elf &input, const Elf &linked, const QString &unit,
                  const Addresses &base);
     QString assignments(Output &out, const QSet<QString> &undefined, const Addresses &external,

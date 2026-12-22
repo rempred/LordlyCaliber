@@ -1,4 +1,5 @@
 #include "engine/tool_settings.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <bit>
@@ -74,6 +75,16 @@ ToolSettings ToolSettings::load(const Rom &rom) {
         rom.requireSupported();
         if (rom.revision())
             throw Error("Experience editing currently requires US revision zero");
+        if (const auto manifest = ShiftableManifest::read(rom)) {
+            if (manifest->experiencePercent.has_value()) {
+                result.percent_ = result.original_ = *manifest->experiencePercent;
+                return result;
+            }
+            if (manifest->shiftedScopes.contains("slab:resource-loader-00213b10")) {
+                result.percent_ = result.original_ = 100;
+                return result;
+            }
+        }
         if (const auto modern = readCompiledExperience(rom)) {
             result.percent_ = result.original_ = modern->first;
         } else {

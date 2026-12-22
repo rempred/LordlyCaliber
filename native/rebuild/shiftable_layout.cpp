@@ -1,6 +1,7 @@
 #include "rebuild/shiftable_internal.h"
 #include "rebuild/elf_linker.h"
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <algorithm>
 #include <utility>
 
@@ -9,6 +10,27 @@ namespace {
 constexpr quint32 heap = 0x80243db0;
 QString overlay(int id) { return QString("ovl_%1").arg(id, 2, 10, QChar('0')); }
 bool overlap(ExportRange a, ExportRange b) { return a.begin < b.end && b.begin < a.end; }
+bool isRodataPartName(const QString &sec) {
+    static const QRegularExpression auxRo(QStringLiteral("\\.ro\\d+$"));
+    return sec == ".rodata" || sec.endsWith(".rodata") || auxRo.match(sec).hasMatch();
+}
+bool coveredBy(ExportRange target, const QVector<ExportRange> &cover) {
+    if (target.begin >= target.end) return true;
+    QVector<ExportRange> relevant;
+    for (const auto &r : cover)
+        if (overlap(r, target))
+            relevant.append({std::max(r.begin, target.begin), std::min(r.end, target.end)});
+    if (relevant.isEmpty()) return false;
+    std::sort(relevant.begin(), relevant.end(),
+              [](ExportRange a, ExportRange b) { return a.begin == b.begin ? a.end < b.end : a.begin < b.begin; });
+    qsizetype cursor = target.begin;
+    for (const auto &r : relevant) {
+        if (r.begin > cursor) return false;
+        cursor = std::max(cursor, r.end);
+        if (cursor >= target.end) return true;
+    }
+    return cursor >= target.end;
+}
 }
 
 Catalog::Catalog() {
@@ -79,6 +101,85 @@ Catalog::Catalog() {
     }
     if (retail.size() != 50 || units.size() != 595 || groups.size() != 11 ||
         overlayPairs.size() != 73 || slabPairs.size() != 140) throw Error("Incomplete physical scope catalog");
+
+    // Precompute verified contiguous in-place slots, including auxiliary .ro* sections
+    // whose combined retail span is contiguous and uncontested by any other section or TU.
+    struct OwnedSpan {
+        QString owner;
+        bool isRodata;
+        quint32 start, end;
+    };
+    QVector<OwnedSpan> allSpans;
+    for (auto it = units.cbegin(); it != units.cend(); ++it) {
+        for (const auto &pv : it.value()["projectedCaller"].toObject()["parts"].toArray()) {
+            const auto pt = pv.toObject();
+            const auto s = number(pt["start"]), sz = number(pt["size"]);
+            if (sz) allSpans.append({it.key(), isRodataPartName(pt["section"].toString()), s, s + sz});
+        }
+    }
+    for (auto it = metadata.cbegin(); it != metadata.cend(); ++it) {
+        for (const auto &uv : it.value()["unclaimed"].toArray()) {
+            const auto u = uv.toObject();
+            const auto s = number(u["romStart"]), sz = number(u["bytes"]);
+            if (sz) allSpans.append({"unclaimed:" + it.key(), false, s, s + sz});
+        }
+    }
+    for (auto it = units.cbegin(); it != units.cend(); ++it) {
+        const auto &p = it.value();
+        QMap<QString, InPlaceSlot> map;
+        const auto slotsObj = p["slots"].toObject();
+        for (const auto *sec : {".text", ".data"}) {
+            const auto sl = slotsObj[sec].toObject();
+            if (!sl.isEmpty())
+                map.insert(QString::fromLatin1(sec),
+                           {number(sl["romStart"]), number(sl["vramStart"]), number(sl["bytes"]), number(sl["align"])});
+        }
+        if (!p["hasAuxiliaries"].toBool()) {
+            const auto sl = slotsObj[".rodata"].toObject();
+            if (!sl.isEmpty())
+                map.insert(".rodata",
+                           {number(sl["romStart"]), number(sl["vramStart"]), number(sl["bytes"]), number(sl["align"])});
+        } else {
+            quint32 roMin = 0xffffffffU, roMax = 0, vramMin = 0xffffffffU, vramMax = 0;
+            for (const auto &pv : p["projectedCaller"].toObject()["parts"].toArray()) {
+                const auto pt = pv.toObject();
+                if (!isRodataPartName(pt["section"].toString())) continue;
+                const auto s = number(pt["start"]), sz = number(pt["size"]), va = number(pt["address"]);
+                if (!sz) continue;
+                if (s < roMin) { roMin = s; vramMin = va; }
+                if (s + sz > roMax) { roMax = s + sz; vramMax = va + sz; }
+            }
+            if (roMin < roMax && (roMax - roMin) == (vramMax - vramMin)) {
+                bool clean = true;
+                for (const auto &other : std::as_const(allSpans)) {
+                    if (other.owner == it.key() && other.isRodata) continue;
+                    if (other.start < roMax && roMin < other.end) {
+                        clean = false;
+                        break;
+                    }
+                }
+                if (clean) {
+                    for (const auto &sv : p["symbols"].toArray()) {
+                        const auto sym = sv.toObject();
+                        if (sym["section"].toString() == ".rodata" && sym["binding"].toInt() != 0) {
+                            const auto exp = fallback.value(sym["name"].toString());
+                            if (!exp || vramMin + number(sym["offset"]) != exp) {
+                                clean = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (clean) {
+                    const auto origRo = slotsObj[".rodata"].toObject();
+                    const quint32 naturalAlign = std::min(16U, vramMin & (0U - vramMin));
+                    const quint32 align = origRo.isEmpty() ? naturalAlign : std::min(naturalAlign, number(origRo["align"]));
+                    map.insert(".rodata", {roMin, vramMin, roMax - roMin, std::max(1U, align)});
+                }
+            }
+        }
+        inPlaceSlots.insert(it.key(), std::move(map));
+    }
 }
 
 const Catalog &catalog() {
@@ -165,7 +266,9 @@ void checkLayout(const QMap<QString, LinkedScope> &scopes, bool expanded) {
             throw Error("Overlay reservation overlap between " + a + " and " + b);
     for (const auto &[a,b] : cat.slabPairs) {
         const auto low = scopes.value(a), high = scopes.value(b);
-        if (low.bssEnd > high.start) throw Error("Co-resident slab overlap between " + a + " and " + b);
+        if (low.bssEnd > high.start)
+            throw Error("Co-resident slab overlap between " + a + " (" + hex(low.start) + ".." + hex(low.bssEnd) +
+                        ") and " + b + " (" + hex(high.start) + ")");
         if (cat.retail.value(a).reservationEnd >= cat.retail.value(b).bssEnd &&
             low.reservationEnd < high.bssEnd) throw Error("Arena exposes live slab storage in " + b);
     }
@@ -198,10 +301,21 @@ void checkLayout(const QMap<QString, LinkedScope> &scopes, bool expanded) {
 void checkFeatures(const ShiftableFeatureConstraints &features, const ShiftableLinkResult &result) {
     for (const auto &range : features.fixedRomWrites) {
         if (range.begin < 0 || range.end <= range.begin || range.end > maxRom) throw Error("Invalid fixed ROM range");
-        for (const auto &span : result.invalidatedRetailSpans)
-            if (overlap(range, span)) throw Error("Fixed write in abandoned retail overlay slot");
-        for (const auto &write : result.writes)
-            if (overlap(range, {write.offset, write.offset + write.bytes.size()})) throw Error("Fixed ROM write conflict");
+        for (const auto &span : result.invalidatedRetailSpans) {
+            if (overlap(range, span)) {
+                const ExportRange inter{std::max(range.begin, span.begin), std::min(range.end, span.end)};
+                if (!coveredBy(inter, features.supersedableFixedWrites))
+                    throw Error("Fixed write in abandoned retail overlay slot");
+            }
+        }
+        for (const auto &write : result.writes) {
+            const ExportRange wr{qsizetype(write.offset), qsizetype(write.offset + write.bytes.size())};
+            if (overlap(range, wr)) {
+                const ExportRange inter{std::max(range.begin, wr.begin), std::min(range.end, wr.end)};
+                if (!coveredBy(inter, features.supersedableFixedWrites))
+                    throw Error("Fixed ROM write conflict at " + hex(quint32(inter.begin)) + ".." + hex(quint32(inter.end)));
+            }
+        }
     }
     for (const auto &ref : features.fixedRamBindings) {
         const auto r = catalog().retail.value(ref.scope);

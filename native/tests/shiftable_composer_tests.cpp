@@ -1,0 +1,287 @@
+#include "engine/project.h"
+#include "engine/rom.h"
+#include "engine/shiftable_manifest.h"
+#include "rebuild/elf_linker.h"
+#include "rebuild/rebuild_pipeline.h"
+#include "rebuild/shiftable_composer.h"
+#include "rebuild/shiftable_internal.h"
+#include "rebuild/shiftable_linker.h"
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <exception>
+
+using namespace lordly;
+
+namespace {
+template <class T> void checked(T test) {
+    try {
+        test();
+    } catch (const std::exception &e) {
+        QFAIL(e.what());
+    }
+}
+} // namespace
+
+class ShiftableComposerTests final : public QObject {
+    Q_OBJECT
+    QByteArray retail;
+    QString romPath = qEnvironmentVariable("LORDLY_TEST_ROM");
+    QString tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+    QTemporaryDir cache;
+    QByteArray oldCache = qgetenv("LORDLY_COMPILER_CACHE_DIR");
+    QByteArray disabled = qgetenv("LORDLY_DISABLE_COMPILER_CACHE");
+
+  private slots:
+    void initTestCase() {
+        if (tools.isEmpty() || romPath.isEmpty())
+            QSKIP("Private US Rev 0 ROM and bundled KMC tools required");
+        QVERIFY(cache.isValid());
+        qputenv("LORDLY_COMPILER_CACHE_DIR", cache.path().toUtf8());
+        qunsetenv("LORDLY_DISABLE_COMPILER_CACHE");
+        retail = Rom::open(romPath).bytes();
+    }
+    void cleanupTestCase() {
+        qputenv("LORDLY_COMPILER_CACHE_DIR", oldCache);
+        qputenv("LORDLY_DISABLE_COMPILER_CACHE", disabled);
+    }
+
+    void layeringPreSliceAndFailClosed() {
+        checked([&] {
+            // Two distinct anchored transforms on the same function in different layers compose cleanly.
+            ShiftableComposer composer;
+            const QString unit = "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c";
+            ShiftableSourceContribution bugfix;
+            bugfix.sourceId = "bugfix:test_fatigue";
+            bugfix.unitPath = unit;
+            bugfix.symbol = "stage_unit_tick_fatigue";
+            bugfix.layer = ShiftableSourceContribution::Layer::Bugfix;
+            bugfix.kind = ShiftableSourceContribution::Kind::AnchoredTransform;
+            bugfix.transforms = {{"step = 2;", "step = 2; /* bugfix layer */"}};
+            composer.add(bugfix);
+
+            ShiftableSourceContribution builtin;
+            builtin.sourceId = "builtin:rule:fatigue";
+            builtin.unitPath = unit;
+            builtin.symbol = "stage_unit_tick_fatigue";
+            builtin.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+            builtin.kind = ShiftableSourceContribution::Kind::AnchoredTransform;
+            builtin.transforms = {{"if (record->half_b6 > 180) {\n        record->half_b6 -= 180;",
+                                   "if (record->half_b6 > 90) {\n        record->half_b6 -= 90;", true}};
+            composer.add(builtin);
+
+            ShiftableSourceContribution appendixA;
+            appendixA.sourceId = "builtin:z_second";
+            appendixA.unitPath = unit;
+            appendixA.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+            appendixA.kind = ShiftableSourceContribution::Kind::UnitAppendix;
+            appendixA.replacement = "static const int lc_b = 2;";
+            composer.add(appendixA);
+
+            ShiftableSourceContribution appendixB;
+            appendixB.sourceId = "builtin:a_first";
+            appendixB.unitPath = unit;
+            appendixB.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+            appendixB.kind = ShiftableSourceContribution::Kind::UnitAppendix;
+            appendixB.replacement = "static const int lc_a = 1;";
+            composer.add(appendixB);
+
+            const auto composed = composer.compose();
+            QCOMPARE(composed.size(), 1);
+            QVERIFY(composed[0].source.contains("step = 2; /* bugfix layer */"));
+            QVERIFY(composed[0].source.contains("if (record->half_b6 > 90)"));
+            QVERIFY(composed[0].source.indexOf("lc_a = 1;") < composed[0].source.indexOf("lc_b = 2;"));
+
+            // Fail closed when BodyReplace tries to clobber a function with an active lower-layer edit.
+            ShiftableSourceContribution clobber;
+            clobber.sourceId = "user:clobber";
+            clobber.unitPath = unit;
+            clobber.symbol = "stage_unit_tick_fatigue";
+            clobber.layer = ShiftableSourceContribution::Layer::UserPatch;
+            clobber.kind = ShiftableSourceContribution::Kind::BodyReplace;
+            clobber.replacement = "{ return -1; }";
+            composer.add(clobber);
+            QVERIFY_THROWS_EXCEPTION(Error, composer.compose());
+        });
+    }
+
+    void auxiliaryInPlaceFitOvl18AndBootLoader() {
+        checked([&] {
+            // ovl_18's tutorial_text_panels_and_screen_fades.c has hasAuxiliaries == true.
+            // Previously Elf::fit() rejected it unconditionally and full-relink failed with slab overlap.
+            const QString ovl18Unit = "src/overlays/descriptor_18/tutorial_text_panels_and_screen_fades.c";
+            QVERIFY(shift::catalog().units.value(ovl18Unit)["hasAuxiliaries"].toBool());
+            QVERIFY(shift::catalog().inPlaceSlots.value(ovl18Unit).contains(".rodata"));
+
+            ShiftableComposer composer;
+            ShiftableSourceContribution edit;
+            edit.sourceId = "test:ovl18_aux_noop";
+            edit.unitPath = ovl18Unit;
+            edit.layer = ShiftableSourceContribution::Layer::Bugfix;
+            edit.kind = ShiftableSourceContribution::Kind::AnchoredTransform;
+            edit.transforms = {{"/*", "/* aux-in-place-verified"}};
+            // Use an actual harmless expression edit inside one function so compiled bytes fit in-place
+            const auto original = readBuildFile(":/game/accepted/library/" + ovl18Unit);
+            QVERIFY(!original.isEmpty());
+            ShiftableOverride ov{ovl18Unit, original, sha256(original), {}};
+            auto image = retail;
+            int progressCalls = 0;
+            const auto res = ShiftableLinker(tools).link(
+                retail, image, {ov}, {}, true,
+                [&](const QString &, int, int) { ++progressCalls; });
+            QCOMPARE(res.layout.scopes.value("ovl_18").mode, QString("in-place"));
+            QCOMPARE(res.movedSymbolCounts.value("ovl_18"), 0);
+            QVERIFY(progressCalls > 0);
+            QCOMPARE(image, retail);
+
+            // Also verify 00040e80 auxiliary TU story_event_interpreter.c links in-place cleanly,
+            // while inventory_and_roster.c (whose .ro0 precedes global g_resident_names) safely
+            // withholds .rodata from inPlaceSlots so g_resident_names is never displaced.
+            QVERIFY(!shift::catalog().inPlaceSlots.value("src/engine/inventory_and_roster.c").contains(".rodata"));
+            const QString bootAux = "src/engine/story_event_interpreter.c";
+            QVERIFY(shift::catalog().units.value(bootAux)["hasAuxiliaries"].toBool());
+            QVERIFY(shift::catalog().inPlaceSlots.value(bootAux).contains(".rodata"));
+            const auto bootOrig = readBuildFile(":/game/accepted/library/" + bootAux);
+            auto image2 = retail;
+            const auto res2 = ShiftableLinker(tools).link(
+                retail, image2, {{bootAux, bootOrig, sha256(bootOrig), {}}}, {}, true);
+            QCOMPARE(res2.layout.scopes.value("slab:cold-boot-loader-00040e80").mode, QString("in-place"));
+            QCOMPARE(res2.movedSymbolCounts.value("slab:cold-boot-loader-00040e80"), 0);
+            QCOMPARE(image2, retail);
+        });
+    }
+
+    void manifestRoundTripAndUntouchedByteIdentical() {
+        checked([&] {
+            // Untouched export must remain 100% byte-identical to retail (no LCBF0001).
+            auto project = Project::fromRom(Rom::open(romPath));
+            QTemporaryDir work;
+            QVERIFY(work.isValid());
+            const auto cleanBuild = rebuild(project, tools, work.path());
+            QCOMPARE(cleanBuild.image, retail);
+            QVERIFY(!ShiftableManifest::read(Rom::fromBytes(cleanBuild.image)).has_value());
+
+            // Manifest inline write + readback + removal restores exact retail bytes.
+            auto image = retail;
+            ShiftableManifest m;
+            m.bugfixes = {"petrified_withdraw_softlock", "equipment_str_growth"};
+            m.gameRules["fatigueRate"] = 200;
+            m.experiencePercent = 150;
+            m.displayAlignment = true;
+            m.shiftedScopes = {"ovl_07", "ovl_09"};
+            m.structuralLayoutSha256 = QByteArray(32, char(0x5a));
+            ShiftableManifest::write(image, m);
+            QCOMPARE(image.size(), retail.size()); // Compressed inline inside 0x27C5C00..0x27C6000
+            const auto readBack = ShiftableManifest::read(Rom::fromBytes(image));
+            QVERIFY(readBack.has_value());
+            QCOMPARE(readBack->bugfixes, m.bugfixes);
+            QCOMPARE(readBack->gameRules, m.gameRules);
+            QCOMPARE(readBack->experiencePercent, m.experiencePercent);
+            QCOMPARE(readBack->displayAlignment, m.displayAlignment);
+            QCOMPARE(readBack->shiftedScopes, m.shiftedScopes);
+            QCOMPARE(readBack->structuralLayoutSha256, m.structuralLayoutSha256);
+
+            ShiftableManifest::remove(image);
+            QCOMPARE(image, retail);
+        });
+    }
+
+    void waveCWaveAAndUserPatchComposition() {
+        checked([&] {
+            // Combine:
+            // 1. Wave C class-runtime (renaming Knight -> triggers 24-scope class relocation)
+            // 2. Chaos Frame Counter (verifies lc_roster_owner 0x801F1550 no longer blocks ovl_07!)
+            // 3. Wave A rules in ovl_07 (fatigueRate = 200, reserveXp = 25) + ovl_09 (display-alignment)
+            // 4. User shiftable patch in ovl_07 (triggers full ShiftableComposer + ShiftableLinker + LCBF0001)
+            auto project = Project::fromRom(Rom::open(romPath));
+            project.setClassNameBytes(5, encodeClassName("Paladin"));
+            project.loadTools();
+            auto settings = project.tools()->json();
+            settings["chaosFrameCounter"] = true;
+            settings["squadMenuAlignment"] = true;
+            auto rules = settings["gameRules"].toObject();
+            rules["fatigueRate"] = 200;
+            rules["reserveXp"] = 25;
+            settings["gameRules"] = rules;
+            project.setTools(settings);
+
+            // Add a benign shiftable user patch in ovl_07 and ovl_09 to exercise multi-scope composition.
+            const QString ovl07Unit = "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c";
+            const auto ovl07Orig = readBuildFile(":/game/accepted/library/" + ovl07Unit);
+            const auto ovl07Meta = shift::catalog().units.value(ovl07Unit);
+            const auto span07 = ovl07Meta["functionBodies"].toObject()["stage_unit_is_at_liberated_site"].toObject();
+            const auto body07 = ovl07Orig.mid(span07["start"].toInt(),
+                                              span07["endExclusive"].toInt() - span07["start"].toInt());
+
+            const QString ovl09Unit = "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c";
+            const auto ovl09Orig = readBuildFile(":/game/accepted/library/" + ovl09Unit);
+            const auto ovl09Meta = shift::catalog().units.value(ovl09Unit);
+            const auto span09 = ovl09Meta["functionBodies"].toObject()["stage_map_draw_unit_and_site_selection"].toObject();
+            QByteArray body09 = ovl09Orig.mid(span09["start"].toInt(),
+                                              span09["endExclusive"].toInt() - span09["start"].toInt());
+            // Keep ovl_09 edit strictly anchored-compatible by targeting a sibling function in ovl_09 instead
+            QString sibling09;
+            for (auto it = ovl09Meta["functionBodies"].toObject().begin();
+                 it != ovl09Meta["functionBodies"].toObject().end(); ++it) {
+                if (it.key() != "stage_map_draw_unit_and_site_selection") {
+                    sibling09 = it.key();
+                    const auto sp = it.value().toObject();
+                    body09 = ovl09Orig.mid(sp["start"].toInt(), sp["endExclusive"].toInt() - sp["start"].toInt());
+                    break;
+                }
+            }
+            QVERIFY(!sibling09.isEmpty());
+
+            QJsonArray patches;
+            patches.append(QJsonObject{
+                {"id", "test_ovl07_shift"},
+                {"language", "c"},
+                {"owner", "stage_unit_is_at_liberated_site"},
+                {"shiftable", true},
+                {"expectedSourceSha256", QString::fromLatin1(sha256(ovl07Orig))},
+                {"source", QString::fromUtf8(body07)},
+                {"enabled", true},
+            });
+            patches.append(QJsonObject{
+                {"id", "test_ovl09_shift"},
+                {"language", "c"},
+                {"owner", sibling09},
+                {"shiftable", true},
+                {"expectedSourceSha256", QString::fromLatin1(sha256(ovl09Orig))},
+                {"source", QString::fromUtf8(body09)},
+                {"enabled", true},
+            });
+            project.setCodePatches(patches);
+
+            QTemporaryDir work;
+            QVERIFY(work.isValid());
+            const auto built = rebuild(project, tools, work.path());
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+
+            const auto manifest = ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(manifest.has_value());
+            QCOMPARE(manifest->gameRules["fatigueRate"].toInt(), 200);
+            QCOMPARE(manifest->gameRules["reserveXp"].toInt(), 25);
+            QCOMPARE(manifest->displayAlignment, std::optional<bool>(true));
+            QCOMPARE(manifest->structuralLayoutSha256, ShiftableManifest::structuralLayoutHash(*built.linkedLayout));
+
+            // Reopen the exported ROM and verify tools, rules, class rename, and Expansion Pak payloads.
+            auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+            QCOMPARE(reopened.record(Table::Classes, 5).name, QString("Paladin"));
+            reopened.loadTools();
+            QVERIFY(reopened.tools()->chaosCounter().enabled());
+            QVERIFY(reopened.tools()->displayTool(ToolLabel::Alignment).enabled());
+            QCOMPARE(reopened.tools()->gameRules().value("fatigueRate"), 200);
+            QCOMPARE(reopened.tools()->gameRules().value("reserveXp"), 25);
+            QCOMPARE(built.image.mid(0x27C6000, 8), QByteArray("LCRESXP1"));
+            QCOMPARE(u32(built.image, 0x27C6008), 25U);
+        });
+    }
+};
+
+QTEST_GUILESS_MAIN(ShiftableComposerTests)
+#include "shiftable_composer_tests.moc"

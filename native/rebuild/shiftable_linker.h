@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QVector>
 #include <QtTypes>
+#include <functional>
 
 namespace lordly {
 struct ShiftableOverride {
@@ -23,7 +24,18 @@ struct ShiftableFeatureConstraints {
     };
     QVector<Binding> fixedRamBindings;
     bool expandedArenaDirectory = false;
+    // Pure data-reference ROM writes from Wave C (class-runtime, attack-references)
+    // whose relocated addresses are injected via externalSymbols and may be superseded
+    // by freshly compiled shiftable C code.
+    QVector<ExportRange> supersedableFixedWrites;
+    struct ExternalSymbol {
+        QString name;
+        quint32 vram = 0;
+        QString coexistWithScope; // Empty applies to all scopes; non-empty restricts to scopes coexisting with it.
+    };
+    QVector<ExternalSymbol> externalSymbols;
 };
+using ShiftableProgressCallback = std::function<void(const QString &activity, int completed, int total)>;
 struct LinkedScope {
     QString id, mode;
     int overlayId = -1;
@@ -68,7 +80,8 @@ class ShiftableLinker {
     ShiftableLinkResult link(const QByteArray &normalizedRetail, QByteArray &image,
                              const QVector<ShiftableOverride> &edits,
                              const ShiftableFeatureConstraints &constraints = {},
-                             bool finalizeChecksum = true) const;
+                             bool finalizeChecksum = true,
+                             const ShiftableProgressCallback &progress = {}) const;
   private:
     QString toolsRoot_;
 };

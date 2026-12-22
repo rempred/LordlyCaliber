@@ -17,6 +17,9 @@ target_link_libraries(lordly_catalog_resource PRIVATE Qt6::Core)
 qt_add_resources(lordly_catalog_resource catalog PREFIX "/" BASE assets FILES assets/catalog.json)
 add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_fields.cpp engine/project_classes_items.cpp engine/project_preload.cpp engine/project_manifest.cpp engine/project_legacy_import.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/promotion_runtime.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
 target_sources(lordly_engine PRIVATE
+  engine/shiftable_manifest.cpp engine/shiftable_manifest.h
+  rebuild/shiftable_composer.cpp rebuild/shiftable_composer.h
+  rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a.h
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
   rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
   rebuild/elf_linker.cpp rebuild/elf_linker.h
@@ -553,6 +556,7 @@ if(BUILD_TESTING)
     tests/combat_artwork_tests.cpp
     tests/compilation_cache_tests.cpp
     tests/shiftable_linker_tests.cpp
+    tests/shiftable_composer_tests.cpp
     tests/dialogue_runtime_tests.cpp
     tests/direct_descriptors_tests.cpp
     tests/director_tests.cpp
@@ -690,6 +694,7 @@ if(BUILD_TESTING)
   add_test(NAME native_images COMMAND engine_suite_tests image_tests -o image-test-report.txt,txt)
   add_test(NAME native_export_plan COMMAND engine_suite_tests export_plan_tests)
   add_test(NAME native_shiftable_linker COMMAND engine_suite_tests shiftable_linker_tests -o -,txt -o shiftable-test-report.txt,txt)
+  add_test(NAME native_shiftable_composer COMMAND engine_suite_tests shiftable_composer_tests -o -,txt -o shiftable-composer-test-report.txt,txt)
   add_test(NAME native_compilation_cache COMMAND engine_suite_tests compilation_cache_tests)
   add_test(NAME engine_contracts COMMAND engine_suite_tests engine_tests -o engine-test-report.txt,txt)
   add_test(NAME native_table_transfer COMMAND ui_suite_tests table_transfer_tests)

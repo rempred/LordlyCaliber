@@ -1,0 +1,49 @@
+#pragma once
+#include "engine/rom.h"
+#include <QByteArray>
+#include <QJsonObject>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <optional>
+
+namespace lordly {
+
+struct LinkedLayout;
+
+// Authoritative ROM manifest for shiftable-compiled bugfixes and Wave A/B rules.
+// Stored at reserved z64 0x27C5C00 (after LC06UEXT at 0x27C5B00, before Reserve XP at 0x27C6000).
+// Never written on untouched US Rev 0 exports.
+struct ShiftableManifest {
+    static constexpr quint32 descriptorOffset = 0x27C5C00U;
+    static constexpr quint32 headerSize = 96U;
+    static constexpr quint32 reservedEnd = 0x27C6000U;
+    static constexpr quint32 inlinePayloadCapacity = reservedEnd - descriptorOffset - headerSize; // 928 bytes
+    static constexpr quint32 formatVersion = 1U;
+
+    QSet<QString> bugfixes;
+    QJsonObject gameRules;          // Key -> int for shiftable-compiled game rules
+    std::optional<int> experiencePercent;
+    std::optional<bool> displayLuck;
+    std::optional<bool> displayAlignment;
+    std::optional<bool> fatigueTierHud;
+    std::optional<int> bgmVolumePercent;
+    QJsonObject battleBgm;
+    QJsonObject portalSpawner;
+    QStringList shiftedScopes;
+    QByteArray structuralLayoutSha256; // 32 raw bytes (or empty if no shifted layout hash)
+
+    quint32 payloadRomOffset = 0; // Populated by read() if spilled to tail (>= 0x2800000)
+    quint32 payloadRomSize = 0;
+
+    bool empty() const;
+    QJsonObject toJson() const;
+    static ShiftableManifest fromJson(const QJsonObject &json);
+
+    static QByteArray structuralLayoutHash(const LinkedLayout &layout);
+    static std::optional<ShiftableManifest> read(const Rom &rom);
+    static void write(QByteArray &image, const ShiftableManifest &manifest);
+    static void remove(QByteArray &image);
+};
+
+} // namespace lordly

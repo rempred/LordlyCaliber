@@ -18,6 +18,7 @@
 #include "engine/project.h"
 #include "engine/retail_event_gate.h"
 #include "engine/rom.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/scenario_battlefields.h"
 #include "engine/scene_program_resources.h"
 #include "engine/shop_runtime.h"
@@ -58,7 +59,9 @@
 #include "rebuild/scene_logic.h"
 #include "rebuild/shop_runtime.h"
 #include "rebuild/user_patches.h"
+#include "rebuild/shiftable_composer.h"
 #include "rebuild/shiftable_internal.h"
+#include "rebuild/shiftable_wave_a.h"
 #include "rebuild/weapon_status.h"
 #include "rebuild/weapon_types.h"
 #include <QByteArray>
@@ -172,10 +175,16 @@ class RebuildPipeline {
     QVector<QPair<qsizetype, QByteArray>> preUserPatchSnapshots;
 
     std::optional<UserExtensionPlacement> priorUserExt;
+    std::optional<ShiftableManifest> priorShiftableManifest;
     std::optional<ClassPlacement> priorClassPlacement;
     std::optional<ShopPlacement> priorShopPlacement;
     std::optional<CustomPlacement> priorCustom;
     bool priorEventGates = false, priorCampaign = false, priorSceneLogic = false;
+
+    ShiftableComposer shiftableComposer;
+    ShiftableManifest shiftableManifest;
+    WaveACompositionPlan waveAPlan;
+    QVector<ExportRange> composerOwnedRanges;
 
     bool relocateAttacks = false, relocateClasses = false, relocateItems = false;
     bool hasUserExt = false, expandedArmies = false, expandedClasses = false;
@@ -203,16 +212,22 @@ class RebuildPipeline {
 };
 
 void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints *activeFeatures) {
-    const auto overrides = shiftableOverrides(p.codePatches());
+    shiftableComposer.addUserPatches(p.codePatches());
+    prepareProject();
+    validateRecords();
+    prepareClasses();
+    prepareRuntime();
+
+    if (!shiftableComposer.empty() && p.rom().revision() == 0) {
+        waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies);
+        composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
+    }
+    const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
     if (!overrides.isEmpty() || activeFeatures) {
         compiler.observeBindings([this](quint32 address, quint32 retailRomStart, const QMap<QString, quint32> &symbols) {
             bindings[exportPlan.currentStep()].append({address, retailRomStart, symbols});
         });
     }
-    prepareProject();
-    validateRecords();
-    prepareClasses();
-    prepareRuntime();
 
     addRecordsAndDescriptions();
     addEncountersAndExperience();
@@ -228,10 +243,49 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     if (!overrides.isEmpty()) {
         QStringList dependencies{"scene-logic"};
         if (extension.moduleCount) dependencies << "user-extension";
-        exportPlan.add("shiftable-scopes", dependencies, [this, &overrides, activeFeatures](QByteArray &image) {
+        exportPlan.add("shiftable-scopes", dependencies, [this, overrides, activeFeatures](QByteArray &image) {
             const auto features = featureConstraints(image);
             if (activeFeatures) *activeFeatures = features;
             linkPatches(image, overrides, features);
+        });
+        // Allow freshly shiftable-linked C units to supersede pure Wave C data-reference patch
+        // words that ShiftableLinker natively binds via externalSymbols.
+        exportPlan.compose("shiftable-scopes", "class-runtime", [](const QByteArray &image) {
+            ExportPlan::Ranges ranges;
+            if (!ClassPlacement::read(Rom::fromBytes(image))) return ranges;
+            const auto relocCatalog = classRelocationCatalog();
+            for (const auto &ov : relocCatalog["owners"].toArray()) {
+                const auto o = ov.toObject();
+                const qsizetype start = o["start"].toInt();
+                if (start == 0x45bec) continue;
+                if (!o["calls"].toArray().isEmpty() || !o["constants"].toArray().isEmpty() ||
+                    !o["portraitWords"].toArray().isEmpty())
+                    continue;
+                for (const auto &rv : o["references"].toArray()) {
+                    const auto ref = rv.toObject();
+                    const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
+                    ranges.append({hi, hi + 4});
+                    ranges.append({lo, lo + 4});
+                }
+            }
+            return ranges;
+        });
+        exportPlan.compose("shiftable-scopes", "attack-references", [](const QByteArray &image) {
+            ExportPlan::Ranges ranges;
+            if (!AttackPlacement::read(Rom::fromBytes(image))) return ranges;
+            const auto attackRelocs =
+                QJsonDocument::fromJson(readBuildFile(":/game/attacks/relocations.json")).object();
+            for (const auto &ov : attackRelocs["owners"].toArray()) {
+                const auto o = ov.toObject();
+                const qsizetype start = qsizetype(o["start"].toInteger());
+                for (const auto &rv : o["references"].toArray()) {
+                    const auto ref = rv.toObject();
+                    const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
+                    ranges.append({hi, hi + 4});
+                    ranges.append({lo, lo + 4});
+                }
+            }
+            return ranges;
         });
     }
     addUserPatches(exportPlan, p.codePatches(), compiler, directory, result.report, extension, p.rom().bytes(),
@@ -275,6 +329,10 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
                 recordByAddress(obs.address, callerScope);
             }
             for (auto it = obs.symbols.cbegin(); it != obs.symbols.cend(); ++it) {
+                // chaos.json's lc_roster_owner (0x801F1550) is Army Org (00087200) runtime
+                // arena memory, never ovl_07 unowned BSS.
+                if (step == "chaos-counter" && it.key() == "lc_roster_owner" && it.value() == 0x801F1550U)
+                    continue;
                 const auto owner = cat.symbolOwners.value(it.key());
                 if (!owner.isEmpty() && (!cat.fallback.contains(it.key()) || cat.fallback.value(it.key()) == it.value()))
                     record(owner, it.value());
@@ -289,9 +347,97 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         features.fixedRomWrites += it.value();
         ingestStep(it.key());
     }
-    features.expandedArenaDirectory = ClassPlacement::read(Rom::fromBytes(image)).has_value();
+    const auto liveRom = Rom::fromBytes(image);
+    const auto classPlacement = ClassPlacement::read(liveRom);
+    features.expandedArenaDirectory = classPlacement.has_value();
     if (features.expandedArenaDirectory)
         features.fixedRamBindings.append({"slab:cold-boot-loader-00040e80", 0x80187c14, 0x8018fec0 - 0x80187c14});
+    // Inject Wave C relocated data symbols into ShiftableLinker and mark pure data-reference
+    // patch words as supersedable when freshly compiled shiftable C binds them natively.
+    auto injectRangeSymbols = [&](quint32 lo, quint32 hi, quint32 newBase, const QString &coexistScope = {}) {
+        for (auto it = cat.fallback.cbegin(); it != cat.fallback.cend(); ++it) {
+            const auto &name = it.key();
+            if (name.startsWith("__ob64_")) continue;
+            const auto addr = it.value();
+            if (addr < lo || addr >= hi) continue;
+            const auto symOwner = cat.symbolOwners.value(name);
+            if (!symOwner.isEmpty() && symOwner != "slab:cold-boot-loader-00040e80" && symOwner != "ovl_07")
+                continue;
+            features.externalSymbols.append({name, newBase + (addr - lo), coexistScope});
+        }
+    };
+    if (classPlacement) {
+        const auto &l = classPlacement->layout;
+        injectRangeSymbols(0x80187bccU, 0x8018aa70U, l.indexBase);
+        injectRangeSymbols(0x8018ece0U, 0x8018f0beU, l.appearances);
+        if (l.items)
+            injectRangeSymbols(0x8018c400U, 0x8018e6ccU, l.items);
+        if (l.fieldSprites() != ClassDataLayout::retailFieldSprites) {
+            for (auto it = cat.fallback.cbegin(); it != cat.fallback.cend(); ++it)
+                if (it.value() == ClassDataLayout::retailFieldSprites)
+                    features.externalSymbols.append({it.key(), l.fieldSprites(), "ovl_07"});
+        }
+        // Pure data-reference patch words in classRelocationCatalog (never calls/constants/portraits or 0x45bec).
+        const auto relocCatalog = classRelocationCatalog();
+        for (const auto &ov : relocCatalog["owners"].toArray()) {
+            const auto o = ov.toObject();
+            const qsizetype start = o["start"].toInt();
+            if (start == 0x45bec) continue;
+            if (!o["calls"].toArray().isEmpty() || !o["constants"].toArray().isEmpty() ||
+                !o["portraitWords"].toArray().isEmpty())
+                continue;
+            for (const auto &rv : o["references"].toArray()) {
+                const auto ref = rv.toObject();
+                const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
+                features.supersedableFixedWrites.append({hi, hi + 4});
+                features.supersedableFixedWrites.append({lo, lo + 4});
+            }
+        }
+    }
+    if (const auto attackPlacement = AttackPlacement::read(liveRom)) {
+        injectRangeSymbols(AttackData::retailBase, AttackData::retailBase + AttackData::retailCount * 16U,
+                           attackPlacement->records);
+        const auto attackRelocs =
+            QJsonDocument::fromJson(readBuildFile(":/game/attacks/relocations.json")).object();
+        for (const auto &ov : attackRelocs["owners"].toArray()) {
+            const auto o = ov.toObject();
+            const qsizetype start = qsizetype(o["start"].toInteger());
+            for (const auto &rv : o["references"].toArray()) {
+                const auto ref = rv.toObject();
+                const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
+                features.supersedableFixedWrites.append({hi, hi + 4});
+                features.supersedableFixedWrites.append({lo, lo + 4});
+            }
+        }
+    }
+    if (capacityRuntime) {
+        const auto b = capacityRuntime->base;
+        injectRangeSymbols(0x80195560U, 0x80195560U + 0x1450U, b + 0x0000U);
+        injectRangeSymbols(0x8019532cU, 0x8019532dU, b + 0x3500U);
+        injectRangeSymbols(0x80195480U, 0x80195481U, b + 0x3700U);
+        injectRangeSymbols(0x801971f0U, 0x801971f0U + 1250U, b + 0x3800U);
+        injectRangeSymbols(0x801977d8U, 0x801977d8U + 50U, b + 0x3e00U);
+        injectRangeSymbols(0x801936b8U, 0x801936b8U + 40U, b + 0x6e80U);
+        injectRangeSymbols(0x801910f0U, 0x801910f0U + 50U * 192U, b + 0x6f00U);
+        // Stage-map BSS arrays in 0x801Fxxxx share address space with mutually exclusive battle overlays;
+        // bind only their exact named stage-map symbols and restrict to scopes coexisting with ovl_07.
+        const QVector<QPair<QString, quint32>> ovl07CapSymbols{
+            {"g_map_unit_pool", b + 0x3e40U},
+            {"D_801F2700", b + 0x3e40U + (0x801f2700U - 0x801f1080U)},
+            {"g_map_unit_ptrs", b + 0x6c00U},
+            {"D_801F0D28", b + 0x6c00U + (0x801f0d28U - 0x801f0cb0U)},
+            {"D_801F0D2C", b + 0x6c00U + (0x801f0d2cU - 0x801f0cb0U)},
+            {"D_801F0D30", b + 0x6c00U + (0x801f0d30U - 0x801f0cb0U)},
+            {"D_801F0D54", b + 0x6c00U + (0x801f0d54U - 0x801f0cb0U)},
+            {"D_801F0BD8", b + 0x6d00U},
+            {"D_801F0C3C", b + 0x6d00U + (0x801f0c3cU - 0x801f0bd8U)},
+        };
+        for (const auto &[symName, symAddr] : ovl07CapSymbols)
+            features.externalSymbols.append({symName, symAddr, "ovl_07"});
+    }
+    if (missionTableAddress) {
+        features.externalSymbols.append({"g_map_resources", missionTableAddress, {}});
+    }
     if (owners.contains("promotion") || expandedClasses) {
         record("slab:loader-dma-00087200", 0x801cf2f0);
         record("slab:loader-dma-00087200", 0x801d2358);
@@ -311,7 +457,11 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                                   const ShiftableFeatureConstraints &features) {
     const auto before = image;
     // The final checksum belongs to verifyExport, after any compatible fixed and tail patches.
-    auto linked = ShiftableLinker(compiler.toolsRoot()).link(p.rom().bytes(), image, overrides, features, false);
+    auto linked = ShiftableLinker(compiler.toolsRoot()).link(
+        p.rom().bytes(), image, overrides, features, false,
+        [this](const QString &activity, int completed, int total) {
+            reporter.activity(activity, completed, total);
+        });
     result.invalidatedRetailSpans = linked.invalidatedRetailSpans;
     for (const auto &range : enabledUserPatchRanges(p.codePatches()))
         for (const auto &span : std::as_const(result.invalidatedRetailSpans))
@@ -329,8 +479,10 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         if (!target.symbol.isEmpty()) edit["owner"] = target.symbol;
         targets[target.scope].append(edit);
     }
+    QStringList shiftedScopeNames;
     for (const auto &s : std::as_const(linked.layout.scopes)) {
         if (s.mode == "retail") continue;
+        shiftedScopeNames << s.id;
         result.shiftedScopes.append(QJsonObject{
             {"scope", s.id}, {"patches", targets.value(s.id)}, {"linkMode", s.mode}, {"relocatedToTail", linked.relocatedToTail.contains(s.id)},
             {"overlayDescriptor", s.overlayId < 0 ? QJsonValue() : QJsonValue(QString::fromLatin1(s.descriptor().toHex()))},
@@ -339,6 +491,57 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
             {"cascadedScopes", QJsonArray::fromStringList(linked.cascadedScopes)}});
         result.report << QString("Linked %1 (%2), %3 moved symbols").arg(s.id, s.mode)
                              .arg(linked.movedSymbolCounts.value(s.id));
+    }
+
+    // Post-shift Expansion Pak payloads: bind directly against linked.layout.symbols.
+    if (waveAPlan.shiftedReserveXpHook) {
+        auto resolveSym = [&](const QString &scope, const QString &name, quint32 fallback) {
+            for (const auto &sym : std::as_const(linked.layout.symbols))
+                if (sym.scope == scope && sym.name == name)
+                    return sym.vram;
+            return fallback;
+        };
+        const quint32 awardAddr = resolveSym("ovl_07", "func_00130E60", 0x801dc720U);
+        const quint32 levelUpAddr = resolveSym("slab:cold-boot-loader-00040e80", "character_apply_level_up", 0x8016eba4U);
+        const quint32 squadBase = capacityRuntime ? capacityRuntime->symbols.value("lc_capacity_sources", 0x801971f0U) : 0x801971f0U;
+        const int amount = p.tools() ? p.tools()->gameRules().value("reserveXp") : 0;
+        const auto module = compiler.compileModule(
+            readBuildFile(":/game/tools/reserve-xp.c"), directory, "reserve_xp_post_shift",
+            0x804C0010U, gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h"}),
+            {{"lc_reserve_settings", 0x804C0000U}, {"award_mission_item", awardAddr},
+             {"character_apply_level_up", levelUpAddr}, {"g_squad_records", squadBase},
+             {"g_player_character_records", 0x80193bc0U}});
+        if (module.entries.value("lc_reserve_entry") != 0x804C0010U)
+            throw Error("Post-shift Reserve XP entry moved outside its configuration header");
+        QByteArray bytes(16, 0);
+        bytes.replace(0, 8, "LCRESXP1");
+        put32(bytes, 8, quint32(amount));
+        bytes += module.fitOwner(4096 - 16);
+        image.replace(0x27C6000, 4096, bytes);
+        result.report << QString("Compiled post-shift Reserve XP Expansion Pak payload (func_00130E60 = 0x%1)")
+                             .arg(awardAddr, 8, 16, QChar('0'));
+    }
+    if (waveAPlan.shiftedDisplayLuck) {
+        BuildResult staged{image, {}};
+        rebuildDisplayToolPayloadPostShift(p, ToolLabel::Luck, linked.layout, compiler, directory, staged);
+        image = std::move(staged.image);
+        result.report += staged.report;
+    }
+    if (waveAPlan.shiftedDisplayAlignment) {
+        BuildResult staged{image, {}};
+        rebuildDisplayToolPayloadPostShift(p, ToolLabel::Alignment, linked.layout, compiler, directory, staged);
+        image = std::move(staged.image);
+        result.report += staged.report;
+    }
+
+    // Write authoritative LCBF0001 manifest (structural layout hash excludes candidateSha256).
+    const bool hasBuiltinShift = !shiftableManifest.empty();
+    if (hasBuiltinShift) {
+        shiftableManifest.shiftedScopes = shiftedScopeNames;
+        shiftableManifest.structuralLayoutSha256 = ShiftableManifest::structuralLayoutHash(linked.layout);
+        ShiftableManifest::write(image, shiftableManifest);
+        result.report << QString("Wrote LCBF0001 shiftable manifest covering %1 scope(s)")
+                             .arg(shiftedScopeNames.size());
     }
     result.linkedLayout = std::move(linked.layout);
 }
@@ -362,6 +565,11 @@ void RebuildPipeline::prepareProject() {
         image = removeAttackReferences(Rom::fromBytes(image));
     });
     priorUserExt = UserExtensionPlacement::read(p.rom());
+    priorShiftableManifest = ShiftableManifest::read(p.rom());
+    exportPlan.restore("remove-shiftable-manifest", [this](QByteArray &image) {
+        if (priorShiftableManifest)
+            ShiftableManifest::remove(image);
+    });
     exportPlan.restore("remove-high-attack", [this](QByteArray &image) {
         BuildResult staged{image, {}};
         rebuildHighAttack(p, compiler, directory, staged, 0, true);
@@ -737,6 +945,8 @@ void RebuildPipeline::addEncountersAndExperience() {
         }
     }, exportOwners("custom-rewards"));
     exportPlan.add("experience", {}, [this](QByteArray &image) {
+        if (waveAPlan.shiftedExperience)
+            return;
         const bool expChanged = p.tools() && p.tools()->experienceModified();
         const bool trainChanged = p.tools() && p.tools()->gameRules().value("trainingBonus") !=
                                                    p.tools()->gameRules().loaded("trainingBonus");
@@ -1368,7 +1578,8 @@ void RebuildPipeline::addGameRules() {
     }, exportOwners("chaos-counter"));
     exportPlan.add("display-tools", {"chaos-counter"}, [this](QByteArray &image) {
         BuildResult staged{image, {}};
-        rebuildDisplayTools(p, compiler, directory, staged);
+        rebuildDisplayTools(p, compiler, directory, staged,
+                            waveAPlan.shiftedDisplayLuck, waveAPlan.shiftedDisplayAlignment);
         image = std::move(staged.image);
         result.report += staged.report;
     }, exportOwners("display-tools"));
@@ -1390,7 +1601,15 @@ void RebuildPipeline::addGameRules() {
         }
     }, exportOwners("persuasion"));
     exportPlan.add("game-rules", {"class-runtime"}, [this](QByteArray &image) {
-        const auto ruleBuilds = p.tools() ? p.tools()->gameRules().builds() : QVector<RuleBuild>{};
+        const auto allRuleBuilds = p.tools() ? p.tools()->gameRules().builds() : QVector<RuleBuild>{};
+        QVector<RuleBuild> ruleBuilds;
+        for (const auto &rb : allRuleBuilds) {
+            if (waveAPlan.shiftedRuleNames.contains(rb.name))
+                continue;
+            if (rb.name == "reserve" && waveAPlan.shiftedReserveXpHook)
+                continue;
+            ruleBuilds.append(rb);
+        }
         if (!ruleBuilds.isEmpty()) {
             for (const auto &owner : ruleBuilds) {
                 if (owner.name == "goth") {
@@ -1459,12 +1678,16 @@ void RebuildPipeline::addGameRules() {
                 result.report << "Compiled " + owner.name + " rule within its original allocation";
             }
             const auto reopenedRules = GameRules::load(Rom::fromBytes(image));
-            if (reopenedRules.json() != p.tools()->gameRules().json())
-                throw Error("Rebuilt game rules differ from the project");
-            for (const auto &rule : GameRules::definitions())
+            for (const auto &rule : GameRules::definitions()) {
+                if (waveAPlan.shiftedRuleNames.contains(rule.group) ||
+                    (rule.group == "reserve" && waveAPlan.shiftedReserveXpHook))
+                    continue;
+                if (reopenedRules.value(rule.key) != p.tools()->gameRules().value(rule.key))
+                    throw Error("Rebuilt game rules differ from the project: " + rule.label);
                 if (p.tools()->gameRules().value(rule.key) != p.tools()->gameRules().loaded(rule.key) &&
                     !reopenedRules.unavailable(rule.group).isEmpty())
                     throw Error("Rebuilt game rule failed authentication: " + rule.label);
+            }
         }
     }, exportOwners("game-rules"));
 }
@@ -1480,18 +1703,27 @@ void RebuildPipeline::addCapacityAndAttacks() {
     exportPlan.add("army-capacity", {"high-attack", "mission-tables", "body-visual-policy", "scenarios", "shops", "display-tools"}, [this](QByteArray &image) {
         if(capacityRuntime) {
             auto runtime = *capacityRuntime;
-            if (p.dayNightTransforms().modified()) {
-                // day-night-transforms replaces stage_update_day_night_class_forms and func_0007e2e4 directly
-                // against the expanded CapacityPlacement symbols; omit overlapping capacity
-                // instruction patches so CapacityPlacement::read stays authentic.
+            if (p.dayNightTransforms().modified() || !composerOwnedRanges.isEmpty()) {
+                // Omit overlapping capacity instruction patches inside functions replaced
+                // by day-night-transforms or ShiftableComposer so LC07CAPA stays authentic.
                 auto dropOwner = [&](quint32 base, quint32 size) {
                     for (auto at = base; at < base + size; at += 4) {
                         runtime.expected.remove(at);
                         runtime.words.remove(at);
                     }
                 };
-                dropOwner(DayNightTransforms::ownerOffset, DayNightTransforms::ownerSize);
-                dropOwner(DayNightTransforms::worldCleanupOffset, DayNightTransforms::worldCleanupSize);
+                if (p.dayNightTransforms().modified()) {
+                    dropOwner(DayNightTransforms::ownerOffset, DayNightTransforms::ownerSize);
+                    dropOwner(DayNightTransforms::worldCleanupOffset, DayNightTransforms::worldCleanupSize);
+                }
+                for (const auto &r : std::as_const(composerOwnedRanges)) {
+                    for (auto at = quint32(r.begin); at < quint32(r.end); at += 4) {
+                        if (runtime.entryGuards.contains(at))
+                            continue;
+                        runtime.expected.remove(at);
+                        runtime.words.remove(at);
+                    }
+                }
             }
             image=installCapacityRuntime(Rom::fromBytes(image),runtime,
                                                CapacityPlacement::read(p.runtimeRom()));
@@ -1499,6 +1731,8 @@ void RebuildPipeline::addCapacityAndAttacks() {
         }
     }, exportOwners("army-capacity"));
     exportPlan.add("weapon-status", {"army-capacity", "game-rules"}, [this](QByteArray &image) {
+        if (waveAPlan.shiftedWeaponStatus)
+            return;
         BuildResult staged{image, {}};
         rebuildWeaponStatus(p, compiler, directory, staged);
         image = std::move(staged.image);

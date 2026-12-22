@@ -71,11 +71,25 @@ void Build::prepare(const QStringList &units, bool caller) {
     for (const auto &unit : units) if (!objects.contains(unit)) jobs.push_back({unit,{},{}});
     if (jobs.empty()) return;
     QThreadPool pool;
-    pool.setMaxThreadCount(std::clamp(pool.maxThreadCount(), 1, 12));
-    QtConcurrent::blockingMap(&pool, jobs, [&](Job &job) {
-        try { job.bytes = compile(job.unit, caller); }
-        catch (...) { job.error = std::current_exception(); }
-    });
+    const int threads = std::clamp(pool.maxThreadCount(), 1, 12);
+    pool.setMaxThreadCount(threads);
+    const int total = int(jobs.size());
+    int completed = 0;
+    if (progress)
+        progress(QString("Compiling %1 shiftable C unit(s)").arg(total), 0, total);
+    for (int start = 0; start < total; start += threads) {
+        const int end = std::min(total, start + threads);
+        std::vector<Job *> batch;
+        batch.reserve(size_t(end - start));
+        for (int i = start; i < end; ++i) batch.push_back(&jobs[size_t(i)]);
+        QtConcurrent::blockingMap(&pool, batch, [&](Job *job) {
+            try { job->bytes = compile(job->unit, caller); }
+            catch (...) { job->error = std::current_exception(); }
+        });
+        completed = end;
+        if (progress)
+            progress(QString("Compiled %1 of %2 shiftable C unit(s)").arg(completed).arg(total), completed, total);
+    }
     for (const auto &job : jobs) {
         if (job.error) std::rethrow_exception(job.error);
         objects.insert(job.unit, job.bytes);
@@ -140,12 +154,15 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
             if (match == linked.symbols.end()) throw Error("Unexpected local symbol offset for " + s.name);
             quint32 original = 0;
             const auto slot = producer["slots"].toObject()[s.section].toObject();
-            const auto start = s.section == ".bss" ? producer["bssContract"].toObject()["staticBaseNumber"] :
-                                                     slot["vramStart"];
+            const auto startVal = s.section == ".bss" ? producer["bssContract"].toObject()["staticBaseNumber"] :
+                                                        slot["vramStart"];
+            const auto fallbackSlot = cat.inPlaceSlots.value(unit).value(s.section);
+            const bool hasStart = startVal.isDouble() || (s.section != ".bss" && fallbackSlot.bytes != 0);
+            const quint32 baseStart = startVal.isDouble() ? number(startVal) : fallbackSlot.vramStart;
             for (const auto &v : producer["symbols"].toArray()) {
                 const auto sym = v.toObject();
-                if (start.isDouble() && sym["name"] == s.name && sym["section"] == s.section)
-                    original = number(start) + number(sym["offset"]);
+                if (hasStart && sym["name"] == s.name && sym["section"] == s.section)
+                    original = baseStart + number(sym["offset"]);
             }
             publish(s.name, s.section, address, s.size, "LOCAL", original);
             continue;
@@ -176,7 +193,8 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
 // Reuse only the authenticated caller's section placements and metadata.
 // GNU ld applies REL arithmetic. Each changed word must have a matching
 // undefined-symbol relocation to an address that actually changed.
-void Build::rebind(Output &out, const QString &unit, const Addresses &external) {
+void Build::rebind(Output &out, const QString &unit, const Addresses &movedExternal,
+                   const Addresses &waveCExternal) {
     const auto p = cat.units.value(unit), plan = p["projectedCaller"].toObject();
     auto bytes = projected.value(unit);
     const Elf input(bytes, false, true);
@@ -184,7 +202,10 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &external) 
     const auto script = plan["script"].toString();
     const auto split = script.indexOf("SECTIONS {");
     if (split < 0) throw Error("Missing projected placement script");
-    const auto linked = linkObjects({bytes}, assignments(out, input.refs, external, p["bindings"].toObject()) + script.mid(split));
+    Addresses combined = waveCExternal;
+    for (auto it = movedExternal.cbegin(); it != movedExternal.cend(); ++it)
+        combined[it.key()] = it.value();
+    const auto linked = linkObjects({bytes}, assignments(out, input.refs, combined, p["bindings"].toObject()) + script.mid(split));
     const auto addresses = plan["sections"].toObject();
     for (const auto &sym : linked.symbols) {
         if (!sym.binding || !sym.size || !input.defined.contains(sym.name) || sym.section == "ABS") continue;
@@ -196,14 +217,15 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &external) 
         out.symbols.append({out.scope.id, unit, sym.name, "GLOBAL", sym.section, permission(sym.section),
                             sym.value, sym.value, 0, sym.size, digest});
     }
-    QMap<QString, QSet<quint32>> permitted;
+    QMap<QString, QMap<quint32, bool>> permitted; // offset -> true if movedExternal, false if waveC-only
     for (const auto &r : input.relocations) {
-        if (!r.target.isEmpty() || !external.contains(r.symbol)) continue;
+        if (!r.target.isEmpty() || !combined.contains(r.symbol)) continue;
         QString name = r.section;
         if (name == plan["text"].toString()) name = ".text";
         else if (name.endsWith(".data")) name = ".data";
         else if (name.endsWith(".rodata")) name = ".rodata";
-        permitted[name].insert(r.offset);
+        const bool isMoved = movedExternal.contains(r.symbol);
+        permitted[name][r.offset] = permitted[name].value(r.offset, false) || isMoved;
     }
     for (const auto &v : plan["parts"].toArray()) {
         const auto part = v.toObject();
@@ -214,10 +236,16 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &external) 
             throw Error("Invalid projected caller section in " + unit);
         const auto block = linked.bytes.mid(section.offset + offset, size);
         for (quint32 i = 0; i < size;) {
-            if (i % 4 == 0 && i + 4 <= size && permitted[name].remove(offset + i)) {
+            if (i % 4 == 0 && i + 4 <= size && permitted[name].contains(offset + i)) {
+                const bool isMoved = permitted[name].take(offset + i);
                 const auto word = u32(block, i);
-                out.words[number(part["address"]) + i] = word;
-                if (word != u32(retail, pos + i)) out.writes.append({pos + i, block.mid(i, 4)});
+                if (isMoved) {
+                    out.words[number(part["address"]) + i] = word;
+                    if (word != u32(retail, pos + i)) out.writes.append({pos + i, block.mid(i, 4)});
+                } else if (liveImage && word != u32(*liveImage, pos + i)) {
+                    out.words[number(part["address"]) + i] = word;
+                    out.writes.append({pos + i, block.mid(i, 4)});
+                }
                 i += 4;
             } else {
                 if (block.at(i) != retail.at(pos + i)) throw Error("Unexpected projected caller difference in " + unit);
@@ -229,28 +257,33 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &external) 
         if (!remaining.isEmpty()) throw Error("Unmapped projected caller relocation in " + unit);
 }
 
-bool Build::tryLinkScopeInPlace(Output &out, const Addresses &external) {
+bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal) {
     const auto id = out.scope.id;
     if (forced.contains(id) || out.scope.start != cat.retail.value(id).start) return false;
+    const auto waveC = waveCExternalForScope(id);
+    Addresses combined = waveC;
+    for (auto it = movedExternal.cbegin(); it != movedExternal.cend(); ++it)
+        combined[it.key()] = it.value();
     QStringList callersToBuild;
     for (const auto &unit : cat.byScope.value(id)) {
         if (!edits.contains(unit)) {
-            for (const auto &ref : refs.value(unit)) if (external.contains(ref)) {
+            for (const auto &ref : refs.value(unit)) if (movedExternal.contains(ref)) {
                 callersToBuild << unit;
                 break;
             }
             continue;
         }
         const auto p = cat.units.value(unit);
+        const auto unitSlots = cat.inPlaceSlots.value(unit);
         Elf input(raw.value(unit));
-        if (!input.fit(p)) return false;
+        if (!input.fit(p, unitSlots)) return false;
         Addresses base;
-        QString script = assignments(out, input.refs, external, p["bindings"].toObject()) + "SECTIONS {\n";
+        QString script = assignments(out, input.refs, combined, p["bindings"].toObject()) + "SECTIONS {\n";
         for (const auto &s : std::as_const(input.sections)) {
             if (!(s.flags & 2) || !s.size) continue;
             const bool bss = s.name == ".bss";
-            const auto address = number(bss ? p["bssContract"].toObject()["staticBaseNumber"] :
-                                        p["slots"].toObject()[s.name].toObject()["vramStart"]);
+            const auto address = bss ? number(p["bssContract"].toObject()["staticBaseNumber"])
+                                     : unitSlots.value(s.name).vramStart;
             base[s.name] = address;
             script += s.name + " " + hex(address) + (bss ? " (NOLOAD)" : "") + " : { *(" + s.name + ") }\n";
         }
@@ -260,15 +293,49 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &external) {
             if (s.address != *i || s.size != input.sections.value(i.key()).size)
                 throw Error("In-place section offset drift in " + unit + i.key());
             if (i.key() == ".bss") continue;
-            const auto slot = p["slots"].toObject()[i.key()].toObject();
+            const auto slot = unitSlots.value(i.key());
             auto block = linked.payload(i.key());
-            block.resize(number(slot["bytes"]), 0);
-            out.writes.append({number(slot["romStart"]), block});
+            block.resize(slot.bytes, 0);
+            const auto retailSlice = retail.mid(slot.romStart, slot.bytes);
+            const auto liveSlice = liveImage ? liveImage->mid(slot.romStart, slot.bytes) : retailSlice;
+            // Emit minimal changed spans (word-granular in .text, byte-granular in data/rodata)
+            // so untouched sibling functions never collide with unrelated fixed hooks, and bytes
+            // already matching liveImage via Wave C overrides are not redundantly rewritten.
+            if (i.key() == ".text" && !(slot.romStart % 4) && !(slot.bytes % 4)) {
+                quint32 off = 0;
+                while (off < slot.bytes) {
+                    const auto w = u32(block, off);
+                    if (w == u32(retailSlice, off) || w == u32(liveSlice, off)) {
+                        off += 4;
+                        continue;
+                    }
+                    const quint32 runStart = off;
+                    while (off < slot.bytes) {
+                        const auto rw = u32(block, off);
+                        if (rw == u32(retailSlice, off) || rw == u32(liveSlice, off)) break;
+                        off += 4;
+                    }
+                    out.writes.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
+                }
+            } else {
+                quint32 off = 0;
+                while (off < slot.bytes) {
+                    if (block.at(off) == retailSlice.at(off) || block.at(off) == liveSlice.at(off)) {
+                        ++off;
+                        continue;
+                    }
+                    const quint32 runStart = off;
+                    while (off < slot.bytes &&
+                           block.at(off) != retailSlice.at(off) && block.at(off) != liveSlice.at(off))
+                        ++off;
+                    out.writes.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
+                }
+            }
         }
         collect(out, input, linked, unit, base);
     }
     prepare(callersToBuild, true);
-    for (const auto &unit : callersToBuild) rebind(out, unit, external);
+    for (const auto &unit : callersToBuild) rebind(out, unit, movedExternal, waveC);
     out.scope.mode = "in-place";
     return true;
 }
@@ -280,6 +347,95 @@ void Build::linkModScope(Output &out, const Addresses &external) {
     QSet<QString> defined, undefined;
     QVector<Elf> inputs;
     QVector<QByteArray> objects;
+    auto compactForFullLink = [&](QByteArray bytes, const QString &unit) {
+        Elf e(bytes);
+        const bool edited = edits.contains(unit);
+        const auto slotsObj = cat.units.value(unit)["slots"].toObject();
+        // KMC pads every object's .text to 16 bytes with trailing zeros even though MIPS
+        // instructions only need 4-byte alignment. Trim only provably unused trailing zero
+        // padding past all symbols and relocations so full-relink preserves retail headroom.
+        if (const auto s = e.sections.value(".text"); s.size) {
+            quint32 used = 0;
+            for (const auto &sym : std::as_const(e.symbols)) {
+                if (sym.section != ".text") continue;
+                used = std::max(used, sym.value + (sym.size ? sym.size : 4U));
+            }
+            for (const auto &rel : std::as_const(e.relocations))
+                if (rel.section == ".text") used = std::max(used, rel.offset + 4U);
+            used = aligned(used, 4);
+            if (used > 0 && used < s.size && e.payload(".text").mid(used) == QByteArray(s.size - used, 0))
+                put32(bytes, s.header + 20, used);
+            if (s.align > 4)
+                put32(bytes, s.header + 32, 4);
+        }
+        const bool hasAux = cat.units.value(unit)["hasAuxiliaries"].toBool();
+        for (const auto *secName : {".rodata", ".data"}) {
+            const QString name = QString::fromLatin1(secName);
+            const auto s = e.sections.value(name);
+            if (!s.size) continue;
+            const auto sl = slotsObj[name].toObject();
+            if (!edited && (!hasAux || name == ".data") && !sl.isEmpty()) {
+                const quint32 retailBytes = number(sl["bytes"]);
+                const quint32 retailAlign = std::max(1U, number(sl["align"]));
+                if (retailBytes > 0 && retailBytes < s.size &&
+                    e.payload(name).mid(retailBytes) == QByteArray(s.size - retailBytes, 0)) {
+                    bool safe = true;
+                    for (const auto &sym : std::as_const(e.symbols))
+                        if (sym.section == name && (sym.value >= retailBytes || sym.value + sym.size > retailBytes))
+                            safe = false;
+                    for (const auto &rel : std::as_const(e.relocations))
+                        if (rel.section == name && rel.offset + 4 > retailBytes)
+                            safe = false;
+                    if (safe) put32(bytes, s.header + 20, retailBytes);
+                }
+                if (s.align > retailAlign)
+                    put32(bytes, s.header + 32, retailAlign);
+            } else if (hasAux && name == ".rodata") {
+                const quint32 targetAlign = std::min(s.align, 8U);
+                if (s.align > targetAlign)
+                    put32(bytes, s.header + 32, targetAlign);
+                if (!edited) {
+                    quint32 partSum = 0;
+                    for (const auto &pv : cat.units.value(unit)["projectedCaller"].toObject()["parts"].toArray()) {
+                        const auto pt = pv.toObject();
+                        const auto ps = pt["section"].toString();
+                        if (ps == ".rodata" || ps.endsWith(".rodata") || ps.contains(".ro"))
+                            partSum += number(pt["size"]);
+                    }
+                    quint32 used = partSum;
+                    for (const auto &sym : std::as_const(e.symbols))
+                        if (sym.section == name) used = std::max(used, sym.value + (sym.size ? sym.size : 4U));
+                    for (const auto &rel : std::as_const(e.relocations))
+                        if (rel.section == name) used = std::max(used, rel.offset + 4U);
+                    used = aligned(used, targetAlign);
+                    if (used > 0 && used < s.size && e.payload(name).mid(used) == QByteArray(s.size - used, 0))
+                        put32(bytes, s.header + 20, used);
+                }
+            } else {
+                const quint32 retailAlign = sl.isEmpty() ? 8U : std::max(1U, number(sl["align"]));
+                const quint32 targetAlign = std::min(s.align, std::max(8U, retailAlign));
+                if (s.align > targetAlign)
+                    put32(bytes, s.header + 32, targetAlign);
+            }
+        }
+        if (const auto bss = e.sections.value(".bss"); bss.size && !edited) {
+            const auto contract = cat.units.value(unit)["bssContract"].toObject();
+            const quint32 staticBytes = number(contract["staticBytes"]);
+            const quint32 staticBase = number(contract["staticBaseNumber"]);
+            const quint32 maxAlign = staticBytes < 2 ? 1U : staticBytes < 4 ? 2U : staticBytes < 8 ? 4U : 8U;
+            const quint32 targetAlign = staticBase ? std::max(1U, std::min(maxAlign, staticBase & (0U - staticBase))) : maxAlign;
+            if (staticBytes > 0 && staticBytes < bss.size) {
+                bool safe = true;
+                for (const auto &sym : std::as_const(e.symbols))
+                    if (sym.section == ".bss" && (sym.value >= staticBytes || sym.value + sym.size > staticBytes))
+                        safe = false;
+                if (safe) put32(bytes, bss.header + 20, staticBytes);
+            }
+            if (bss.align > targetAlign)
+                put32(bytes, bss.header + 32, targetAlign);
+        }
+        return bytes;
+    };
     auto append = [&](const QByteArray &bytes) {
         const Elf input(bytes);
         if (defined.intersects(input.defined)) throw Error("Duplicate global definition in " + s.id);
@@ -288,7 +444,7 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         inputs.append(input);
         objects.append(input.bytes);
     };
-    for (const auto &unit : std::as_const(units)) append(raw.value(unit));
+    for (const auto &unit : std::as_const(units)) append(compactForFullLink(raw.value(unit), unit));
     const auto storage = retained(s.id, defined);
     if (!storage.isEmpty()) {
         append(storage);
