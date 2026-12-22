@@ -31,6 +31,7 @@
 #include "rebuild/body_markers.h"
 #include "rebuild/body_selection.h"
 #include "rebuild/body_visual_policy.h"
+#include "rebuild/bugfix_transforms.h"
 #include "rebuild/campaign.h"
 #include "rebuild/capacity_runtime.h"
 #include "rebuild/chaos_counter.h"
@@ -218,9 +219,13 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     prepareClasses();
     prepareRuntime();
 
-    if (!shiftableComposer.empty() && p.rom().revision() == 0) {
-        waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies);
-        composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
+    if (p.rom().revision() == 0) {
+        const bool relocateShops = p.shops() && (p.shops()->modified() || priorShopPlacement.has_value());
+        addBugfixContributions(p, shiftableComposer, shiftableManifest, relocateAffinity, relocateShops);
+        if (!shiftableComposer.empty()) {
+            waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies);
+            composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
+        }
     }
     const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
     if (!overrides.isEmpty() || activeFeatures) {
@@ -253,6 +258,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         exportPlan.compose("shiftable-scopes", "class-runtime", [](const QByteArray &image) {
             ExportPlan::Ranges ranges;
             if (!ClassPlacement::read(Rom::fromBytes(image))) return ranges;
+            // Allow shiftable overflow boot loader to chain the cold-boot heap-init call.
+            ranges.append({0x25A8, 0x25AC});
             const auto relocCatalog = classRelocationCatalog();
             for (const auto &ov : relocCatalog["owners"].toArray()) {
                 const auto o = ov.toObject();
@@ -286,6 +293,13 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                 }
             }
             return ranges;
+        });
+    } else if (!shiftableManifest.empty()) {
+        QStringList dependencies{"scene-logic"};
+        if (extension.moduleCount) dependencies << "user-extension";
+        exportPlan.add("shiftable-manifest", dependencies, [this](QByteArray &image) {
+            ShiftableManifest::write(image, shiftableManifest);
+            result.report << "Wrote LCBF0001 shiftable manifest";
         });
     }
     addUserPatches(exportPlan, p.codePatches(), compiler, directory, result.report, extension, p.rom().bytes(),
@@ -350,6 +364,9 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto liveRom = Rom::fromBytes(image);
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.expandedArenaDirectory = classPlacement.has_value();
+    features.allowOverflowArena = !shiftableManifest.empty();
+    if (classPlacement)
+        features.supersedableFixedWrites.append({0x25A8, 0x25AC});
     if (features.expandedArenaDirectory)
         features.fixedRamBindings.append({"slab:cold-boot-loader-00040e80", 0x80187c14, 0x8018fec0 - 0x80187c14});
     // Inject Wave C relocated data symbols into ShiftableLinker and mark pure data-reference
@@ -1180,11 +1197,13 @@ void RebuildPipeline::addClassRuntime() {
                     return bytes;
                 };
             }
+            const bool fixPetrifiedLeader =
+                p.tools() && p.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
             auto classes = buildClassRuntime(
                 data, compiler, directory, offset,
                 customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                 residentBuilder, itemData ? &*itemData : nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt);
+                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader);
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
             // a whole and relink its ROM loader and optional encounter library.
@@ -1197,7 +1216,7 @@ void RebuildPipeline::addClassRuntime() {
                 classes=buildClassRuntime(data,compiler,directory,offset,
                     customStoryFlags || expandedClasses || priorClassPlacement->saves.installed(),residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -1210,7 +1229,7 @@ void RebuildPipeline::addClassRuntime() {
                 classes = buildClassRuntime(data, compiler, directory, offset,
                     customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader);
             }
             if(custom && custom->indexRomOffset >= offset && quint64(offset)+classes.data.bytes.size()>custom->indexRomOffset)
                 throw Error("Expanded army data overlaps the custom encounter library");

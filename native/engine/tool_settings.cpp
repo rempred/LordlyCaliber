@@ -71,6 +71,7 @@ ToolSettings ToolSettings::load(const Rom &rom) {
     result.highAttack_ = HighAttack::load(rom);
     result.rules_ = GameRules::load(rom);
     result.affinity_ = LeaderAffinity::load(rom);
+    result.bugfixes_ = BugfixPack::load(rom);
     try {
         rom.requireSupported();
         if (rom.revision())
@@ -146,9 +147,18 @@ void ToolSettings::validateExport(const ToolSettings &actual) const {
     if (affinity_.unavailable().isEmpty())
         require(actual.affinity_.unavailable().isEmpty() && actual.affinity_.json() == affinity_.json(),
                 "leader affinity");
+    if (bugfixes_.available())
+        require(actual.bugfixes_.available() && actual.bugfixes_.enabled() == bugfixes_.enabled(),
+                "vanilla bugfixes");
 }
 void ToolSettings::apply(const QJsonObject &input) {
     auto object = input;
+    const bool hasBugfixes = object.contains("bugfixes");
+    if ((object["version"] == 7 && !hasBugfixes) ||
+        (hasBugfixes && !object["bugfixes"].isArray()))
+        throw Error("Invalid bugfix settings");
+    const auto bugfixes = object.take("bugfixes").toArray();
+    if (object["version"] == 7) object["version"] = 6;
     const bool hasAffinity = object.contains("leaderAffinity");
     if ((object["version"] == 6 && !hasAffinity) ||
         (hasAffinity && !object["leaderAffinity"].isObject()))
@@ -176,6 +186,7 @@ void ToolSettings::apply(const QJsonObject &input) {
         number != std::floor(number) || number < 0 || number > 300)
         throw Error("Invalid Tools project settings");
     auto candidate = *this;
+    if (hasBugfixes) candidate.bugfixes_.apply(bugfixes);
     if (hasAffinity) candidate.affinity_.apply(affinity);
     if (hasRules) candidate.rules_.apply(rules);
     if (candidate.percent_ != int(number))

@@ -32,7 +32,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const LeaderAffinity *affinity, bool customStoryFlags, const ConsumableTreeInput *consumableTrees,
                   const QByteArray &missionTables, const NewCampaignInput *campaign,
                   bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic,
-                  bool userExtension) {
+                  bool userExtension, bool fixPetrifiedLeader) {
     ClassRuntimeBuild result;
     result.data = classes.build(0x80243db0);
     if (items) {
@@ -126,7 +126,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         while (result.data.bytes.size()%16) result.data.bytes.append(char(0));
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         const auto payload = buildLeaderAffinity(*affinity, result.data.layout.end,
-            dataRomOffset + quint32(result.data.bytes.size()), compiler, directory);
+            dataRomOffset + quint32(result.data.bytes.size()), compiler, directory, fixPetrifiedLeader);
         result.data.bytes += payload.data;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         if (result.data.layout.end > 0x80400000U)

@@ -351,9 +351,22 @@ QJsonObject LinkedLayout::toJson() const {
                                   qint64(s.vram),qint64(s.romOffset),qint64(s.size),QString::fromLatin1(s.sha256)});
     for (auto i = relocationWords.begin(); i != relocationWords.end(); ++i)
         words.append(QJsonArray{qint64(i.key()),qint64(i.value())});
-    return {{"version",1},{"fingerprint",QString::fromLatin1(fingerprint)},{"candidateSha256",QString::fromLatin1(candidateSha256)},
+    QJsonObject out{{"version",1},{"fingerprint",QString::fromLatin1(fingerprint)},{"candidateSha256",QString::fromLatin1(candidateSha256)},
             {"expandedArenaDirectory",expandedArenaDirectory},{"scopes",rows},{"producers",hashes},{"symbols",exports},
             {"relocations",words}};
+    if (overflow.romStart) {
+        out["overflow"] = QJsonObject{
+            {"ramBase", qint64(overflow.ramBase)},
+            {"romStart", qint64(overflow.romStart)},
+            {"romEnd", qint64(overflow.romEnd)},
+            {"bssBase", qint64(overflow.bssBase)},
+            {"bssBytes", qint64(overflow.bssBytes)},
+            {"bootCaveRom", qint64(overflow.bootCaveRom)},
+            {"bootHookRom", qint64(overflow.bootHookRom)},
+            {"chainedTarget", qint64(overflow.chainedTarget)},
+            {"payloadSha256", QString::fromLatin1(overflow.payloadSha256)}};
+    }
+    return out;
 }
 
 LinkedLayout LinkedLayout::fromJson(const QJsonObject &json) {
@@ -381,6 +394,13 @@ LinkedLayout LinkedLayout::fromJson(const QJsonObject &json) {
         const auto r = v.toArray();
         out.relocationWords.insert(number(r.at(0)),number(r.at(1)));
     }
+    if (json.contains("overflow")) {
+        const auto ov = json["overflow"].toObject();
+        out.overflow = {number(ov["ramBase"]), number(ov["romStart"]), number(ov["romEnd"]),
+                        number(ov["bssBase"]), number(ov["bssBytes"]), number(ov["bootCaveRom"]),
+                        number(ov["bootHookRom"]), number(ov["chainedTarget"]),
+                        ov["payloadSha256"].toString().toLatin1()};
+    }
     if (out.toJson() != json || out.fingerprint != shift::catalog().fingerprint || out.candidateSha256.size() != 64)
         throw Error("Invalid serialized linked layout");
     return out;
@@ -394,7 +414,26 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
         if (s.romEnd > image.size() || (s.overlayId >= 0 && image.mid(0x387c0 + s.overlayId * 40, 40) != s.descriptor()))
             throw Error("Overlay descriptor readback failed for " + s.id);
     }
+    if (layout.overflow.romStart) {
+        const auto &ov = layout.overflow;
+        if (ov.ramBase != shift::overflowRamBase || ov.romStart < shift::retailSize ||
+            ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
+            ov.romEnd - ov.romStart > shift::overflowCodeLimit - shift::overflowRamBase ||
+            ov.bssBytes > shift::overflowBssLimit - shift::overflowBssBase ||
+            sha256(image.mid(ov.romStart, ov.romEnd - ov.romStart)) != ov.payloadSha256 ||
+            u32(image, ov.bootHookRom) != (0x0C000000U | ((shift::overflowBootCaveRam >> 2) & 0x03FFFFFFU)))
+            throw Error("Overflow arena readback failed");
+    }
     for (const auto &sym : layout.symbols) {
+        if (sym.scope == "overflow:arena") {
+            const auto &ov = layout.overflow;
+            if (!ov.romStart || sym.name.isEmpty() || sym.vram < ov.ramBase ||
+                quint64(sym.vram) + sym.size > quint64(ov.ramBase) + (ov.romEnd - ov.romStart) ||
+                sym.romOffset != ov.romStart + (sym.vram - ov.ramBase) ||
+                sha256(image.mid(sym.romOffset, sym.size)) != sym.sha256)
+                throw Error("Overflow symbol readback failed for " + sym.name);
+            continue;
+        }
         const auto s = layout.scopes.value(sym.scope);
         const bool bss = sym.section == ".bss";
         const bool text = sym.section == ".text";

@@ -120,57 +120,211 @@ void Build::checkMoved() const {
 }
 
 void Build::converge() {
-    QMap<QString, Addresses> previousInputs;
-    for (int pass = 0; pass < 8; ++pass) {
-        bool changed = false;
-        auto order = dirty.values();
-        std::sort(order.begin(), order.end(), [&](const QString &a, const QString &b) {
-            const auto x = cat.retail.value(a).start, y = cat.retail.value(b).start;
-            return x == y ? a < b : x < y;
-        });
-        for (const auto &id : std::as_const(order)) {
-            auto scope = cat.retail.value(id);
-            for (const auto &[a,b] : cat.overlayPairs)
-                if (id == b) scope.start = std::max(scope.start, predecessorEnd(placements.value(a), b));
-            Addresses external;
-            for (auto it = outputs.cbegin(); it != outputs.cend(); ++it) {
-                if (!cat.coexist(id, it.key())) continue;
-                for (auto sym = it->moved.begin(); sym != it->moved.end(); ++sym) {
-                    if (it.key() == id && it->scope.mode == "full-relink") continue;
-                    for (const auto &unit : callers.value(sym.key())) {
-                        if (cat.units.value(unit)["scope"] == id) external[sym.key()] = sym.value();
+    QSet<QString> noFullRelink;
+    const QSet<QString> initialDirty = dirty;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        if (attempt > 0) {
+            dirty = initialDirty;
+            outputs.clear();
+            placements = cat.retail;
+            overflowCodeCursor = overflowRamBase;
+            overflowBssCursor = overflowBssBase;
+            overflowCodePayload.clear();
+        }
+        bool restart = false;
+        QMap<QString, Addresses> previousInputs;
+        for (int pass = 0; pass < 8; ++pass) {
+            bool changed = false;
+            auto order = dirty.values();
+            std::sort(order.begin(), order.end(), [&](const QString &a, const QString &b) {
+                const auto x = cat.retail.value(a).start, y = cat.retail.value(b).start;
+                return x == y ? a < b : x < y;
+            });
+            for (const auto &id : std::as_const(order)) {
+                auto scope = cat.retail.value(id);
+                for (const auto &[a,b] : cat.overlayPairs)
+                    if (id == b) scope.start = std::max(scope.start, predecessorEnd(placements.value(a), b));
+                Addresses external;
+                for (auto it = outputs.cbegin(); it != outputs.cend(); ++it) {
+                    if (!cat.coexist(id, it.key())) continue;
+                    for (auto sym = it->moved.begin(); sym != it->moved.end(); ++sym) {
+                        if (it.key() == id && it->scope.mode == "full-relink") continue;
+                        for (const auto &unit : callers.value(sym.key())) {
+                            if (cat.units.value(unit)["scope"] == id) external[sym.key()] = sym.value();
+                        }
                     }
                 }
-            }
-            if (outputs.contains(id) && placements.value(id).start == scope.start && previousInputs.value(id) == external)
-                continue;
-            Output next;
-            next.scope = scope;
-            if (!tryLinkScopeInPlace(next, external)) {
-                next = {};
+                if (outputs.contains(id) && placements.value(id).start == scope.start && previousInputs.value(id) == external)
+                    continue;
+                Output next;
                 next.scope = scope;
-                auto combined = waveCExternalForScope(id);
-                for (auto it = external.cbegin(); it != external.cend(); ++it)
-                    combined[it.key()] = it.value();
-                linkModScope(next, combined);
-            }
-            for (auto it = next.moved.cbegin(); it != next.moved.cend(); ++it) {
-                if (cat.fixed.contains(it.key())) throw Error("Moved symbol referenced by early-boot-linear: " + it.key());
-                for (const auto &unit : callers.value(it.key())) {
-                    const auto caller = cat.units.value(unit)["scope"].toString();
-                    if (cat.coexist(caller, id)) dirty.insert(caller);
+                if (!tryLinkScopeInPlace(next, external, false)) {
+                    const bool preferFullRelink =
+                        !allowOverflowArena ||
+                        (!noFullRelink.contains(id) && scope.overlayId >= 0 &&
+                         !fixedRamPinnedScopes.contains(id) && !fixedRomPinnedScopes.contains(id));
+                    bool linkedFull = false;
+                    if (preferFullRelink) {
+                        try {
+                            next = {};
+                            next.scope = scope;
+                            auto combined = waveCExternalForScope(id);
+                            for (auto it = external.cbegin(); it != external.cend(); ++it)
+                                combined[it.key()] = it.value();
+                            linkModScope(next, combined);
+                            bool fits = true;
+                            if (allowOverflowArena) {
+                                if (next.scope.reservationEnd > number(cat.metadata.value(id)["vramCeiling"]))
+                                    fits = false;
+                                for (auto it = next.moved.cbegin(); fits && it != next.moved.cend(); ++it)
+                                    if (cat.fixed.contains(it.key())) fits = false;
+                                for (const auto &[a, b] : cat.slabPairs) {
+                                    if (!fits) break;
+                                    const auto low = (a == id) ? next.scope : placements.value(a);
+                                    const auto high = (b == id) ? next.scope : placements.value(b);
+                                    if (low.bssEnd > high.start) fits = false;
+                                    if (cat.retail.value(a).reservationEnd >= cat.retail.value(b).bssEnd &&
+                                        low.reservationEnd < high.bssEnd) fits = false;
+                                }
+                                for (const auto &[a, b] : cat.overlayPairs) {
+                                    if (!fits) break;
+                                    const quint32 pushedStart = predecessorEnd(next.scope, b);
+                                    if (a == id && pushedStart > placements.value(b).start) {
+                                        const auto rb = cat.retail.value(b);
+                                        const quint32 bSpan = std::max(rb.reservationEnd, placements.value(b).reservationEnd) - rb.start;
+                                        if (!cat.metadata.value(b)["shiftable"].toBool() ||
+                                            fixedRamPinnedScopes.contains(b) || fixedRomPinnedScopes.contains(b) ||
+                                            quint64(pushedStart) + bSpan > number(cat.metadata.value(b)["vramCeiling"]))
+                                            fits = false;
+                                    }
+                                }
+                                if (fits) {
+                                    const auto r = cat.retail.value(id);
+                                    for (const auto &m : cat.metadata) {
+                                        if (!fits) break;
+                                        for (const auto &v : m["unclaimed"].toArray()) {
+                                            const auto row = v.toObject();
+                                            const auto start = number(row["romStart"]), size = number(row["bytes"]);
+                                            for (auto i = aligned(number(row["vramStart"]), 4) - number(row["vramStart"]); i + 4 <= size; i += 4) {
+                                                const auto address = u32(retail, start + i);
+                                                if (address >= r.start && address < r.bssEnd) {
+                                                    fits = false;
+                                                    break;
+                                                }
+                                            }
+                                            if (!fits) break;
+                                        }
+                                    }
+                                }
+                            }
+                            linkedFull = fits;
+                        } catch (const Error &) {
+                            if (!allowOverflowArena) throw;
+                            linkedFull = false;
+                        }
+                    }
+                    if (!linkedFull) {
+                        if (allowOverflowArena && scope.start != cat.retail.value(id).start) {
+                            bool bannedAny = false;
+                            for (const auto &[a, b] : cat.overlayPairs) {
+                                if (b == id && predecessorEnd(placements.value(a), b) > cat.retail.value(id).start &&
+                                    outputs.value(a).scope.mode == "full-relink" && !noFullRelink.contains(a)) {
+                                    noFullRelink.insert(a);
+                                    bannedAny = true;
+                                }
+                            }
+                            if (bannedAny) {
+                                restart = true;
+                                break;
+                            }
+                        }
+                        next = {};
+                        next.scope = scope;
+                        if (!tryLinkScopeInPlace(next, external, true))
+                            throw Error("Overflow arena linking failed for " + id);
+                    }
                 }
+                for (auto it = next.moved.cbegin(); it != next.moved.cend(); ++it) {
+                    if (cat.fixed.contains(it.key())) throw Error("Moved symbol referenced by early-boot-linear: " + it.key());
+                    for (const auto &unit : callers.value(it.key())) {
+                        const auto caller = cat.units.value(unit)["scope"].toString();
+                        if (cat.coexist(caller, id)) dirty.insert(caller);
+                    }
+                }
+                for (const auto &[a,b] : cat.overlayPairs)
+                    if (a == id && predecessorEnd(next.scope,b) > placements.value(b).start) dirty.insert(b);
+                placements[id] = next.scope;
+                previousInputs[id] = external;
+                outputs[id] = std::move(next);
+                changed = true;
             }
-            for (const auto &[a,b] : cat.overlayPairs)
-                if (a == id && predecessorEnd(next.scope,b) > placements.value(b).start) dirty.insert(b);
-            placements[id] = next.scope;
-            previousInputs[id] = external;
-            outputs[id] = std::move(next);
-            changed = true;
+            if (restart) break;
+            if (!changed) {
+                if (allowOverflowArena) {
+                    QStringList bad;
+                    auto symbolOwner = cat.symbolOwners;
+                    for (const auto &out : std::as_const(outputs))
+                        for (const auto &sym : out.symbols)
+                            if (sym.binding != "LOCAL")
+                                symbolOwner.insert(sym.name, out.scope.id);
+                    for (const auto &out : std::as_const(outputs)) {
+                        if (out.scope.mode != "full-relink") continue;
+                        const auto &id = out.scope.id;
+                        Addresses defined;
+                        for (const auto &sym : out.symbols) defined.insert(sym.name, sym.vram);
+                        bool ok = true;
+                        for (const auto &other : std::as_const(outputs)) {
+                            if (!ok || !cat.coexist(other.scope.id, id)) continue;
+                            for (auto it = other.imports.begin(); it != other.imports.end(); ++it) {
+                                if (cat.boundaries.contains(it.key()) || defined.value(it.key()) == *it) continue;
+                                const auto ownerScope = symbolOwner.value(it.key());
+                                if (other.scope.id != id && !ownerScope.isEmpty() && ownerScope != id &&
+                                    !cat.coexist(ownerScope, id))
+                                    continue;
+                                if (*it >= out.scope.start && *it < out.scope.bssEnd) {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!ok) bad << id;
+                    }
+                    if (bad.isEmpty()) {
+                        auto trial = placements;
+                        quint64 simSize = std::max<quint64>(liveImage ? liveImage->size() : retailSize, retailSize);
+                        for (const auto &out : std::as_const(outputs)) {
+                            if (out.scope.mode != "full-relink") continue;
+                            auto s = out.scope;
+                            const quint32 len = quint32(out.payload.size());
+                            if (len > s.romEnd - s.romStart && s.overlayId >= 0) {
+                                s.romStart = tailOffset(simSize, len);
+                                simSize = quint64(s.romStart) + len;
+                            }
+                            s.romEnd = s.romStart + len;
+                            trial[s.id] = s;
+                        }
+                        try {
+                            checkLayout(trial, expandedArenaDir);
+                        } catch (const Error &) {
+                            for (const auto &out : std::as_const(outputs))
+                                if (out.scope.mode == "full-relink")
+                                    bad << out.scope.id;
+                        }
+                    }
+                    if (!bad.isEmpty()) {
+                        for (const auto &id : std::as_const(bad))
+                            noFullRelink.insert(id);
+                        restart = true;
+                        break;
+                    }
+                }
+                return;
+            }
         }
-        if (!changed) return;
+        if (!restart)
+            throw Error("Shiftable link did not converge in eight passes");
     }
-    throw Error("Shiftable link did not converge in eight passes");
+    throw Error("Shiftable link did not converge after overflow fallback retries");
 }
 
 ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverride> &overrides,
@@ -181,6 +335,28 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     progress = progressCallback;
     externalSymbolOverrides = features.externalSymbols;
     supersedableRanges = features.supersedableFixedWrites;
+    allowOverflowArena = features.allowOverflowArena;
+    expandedArenaDir = features.expandedArenaDirectory;
+    fixedRamPinnedScopes.clear();
+    fixedRomPinnedScopes.clear();
+    for (const auto &b : features.fixedRamBindings) fixedRamPinnedScopes.insert(b.scope);
+    for (const auto &r : features.fixedRomWrites) {
+        bool allSuperseded = true;
+        for (qsizetype pos = r.begin; pos < r.end; ++pos) {
+            if (!byteInRanges(pos, supersedableRanges)) {
+                allSuperseded = false;
+                break;
+            }
+        }
+        if (allSuperseded) continue;
+        for (auto it = cat.retail.cbegin(); it != cat.retail.cend(); ++it) {
+            if (r.begin < qsizetype(it->romEnd) && qsizetype(it->romStart) < r.end)
+                fixedRomPinnedScopes.insert(it.key());
+        }
+    }
+    overflowCodeCursor = overflowRamBase;
+    overflowBssCursor = overflowBssBase;
+    overflowCodePayload.clear();
     auto admit = [&](const QString &id) {
         if (!cat.metadata.value(id)["shiftable"].toBool()) throw Error("Fixed or unknown placement " + id);
         dirty.insert(id);
@@ -266,6 +442,75 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             }
             if (sym.section != ".bss") sym.romOffset = s.romStart + (sym.vram - s.start);
             layout.symbols.append(sym);
+        }
+    }
+    if (!overflowCodePayload.isEmpty()) {
+        const quint32 ovfBytes = quint32(aligned(overflowCodePayload.size(), 16));
+        overflowCodePayload.resize(qsizetype(ovfBytes), 0);
+        const quint32 ovfBssBytes = overflowBssCursor - overflowBssBase;
+        const quint32 ovfRomStart = tailOffset(size, ovfBytes);
+        if (ovfRomStart > size)
+            result.writes.append({quint32(size), QByteArray(ovfRomStart - size, char(-1))});
+        result.writes.append({ovfRomStart, overflowCodePayload});
+        size = quint64(ovfRomStart) + ovfBytes;
+
+        // Verify the early-boot cave is empty in retail and chain the cold-boot heap init call.
+        if (retail.mid(overflowBootCaveRom, overflowBootCaveSize) != QByteArray(overflowBootCaveSize, 0))
+            throw Error("Early-boot overflow loader cave is not empty in retail ROM");
+        const quint32 prevJal = u32(image, overflowBootHookRom);
+        if ((prevJal >> 26) != 3U)
+            throw Error("Unexpected cold-boot hook instruction at z64 0x25A8");
+        const quint32 chainedTarget = 0x80000000U | ((prevJal & 0x03FFFFFFU) << 2);
+
+        const QByteArray loaderSource = QString(
+            "typedef unsigned int u32;\n"
+            "void lc_raw_dma_read(u32, void *, u32);\n"
+            "void lc_bzero(void *, u32);\n"
+            "void lc_inval_icache(void *, u32);\n"
+            "void lc_orig_boot(u32, u32);\n"
+            "void lc_boot_overflow(u32 start, u32 size) {\n"
+            "    if (*(volatile u32 *)0x80000318U >= 0x800000U) {\n"
+            "        lc_raw_dma_read(%1U, (void *)%2U, %3U);\n"
+            "        %4\n"
+            "        lc_inval_icache((void *)%2U, %3U);\n"
+            "    }\n"
+            "    lc_orig_boot(start, size);\n"
+            "}\n")
+            .arg(ovfRomStart)
+            .arg(overflowRamBase)
+            .arg(ovfBytes)
+            .arg(ovfBssBytes ? QString("lc_bzero((void *)%1U, %2U);").arg(overflowBssBase).arg(ovfBssBytes) : QString())
+            .toLatin1();
+        QTemporaryDir loaderDir;
+        if (!loaderDir.isValid()) throw Error("Cannot stage overflow boot loader");
+        const auto loaderMod = compiler.compileModule(
+            loaderSource, loaderDir.path(), "shiftable_overflow_boot", overflowBootCaveRam, {},
+            {{"lc_raw_dma_read", 0x8009da50U},
+             {"lc_bzero", 0x80093380U},
+             {"lc_inval_icache", 0x800900c0U},
+             {"lc_orig_boot", chainedTarget}});
+        if (loaderMod.entries.value("lc_boot_overflow") != overflowBootCaveRam ||
+            quint32(loaderMod.bytes.size()) > overflowBootCaveSize)
+            throw Error("Overflow boot loader exceeded its early-boot cave (" +
+                        QString::number(loaderMod.bytes.size()) + " > " +
+                        QString::number(overflowBootCaveSize) + " bytes)");
+        QByteArray caveBytes = loaderMod.bytes;
+        caveBytes.append(QByteArray(overflowBootCaveSize - caveBytes.size(), 0));
+        result.writes.append({overflowBootCaveRom, caveBytes});
+
+        QByteArray hookWord(4, 0);
+        const quint32 newJal = 0x0C000000U | ((overflowBootCaveRam >> 2) & 0x03FFFFFFU);
+        put32(hookWord, 0, newJal);
+        result.writes.append({overflowBootHookRom, hookWord});
+
+        layout.overflow = {overflowRamBase, ovfRomStart, ovfRomStart + ovfBytes,
+                           overflowBssBase, ovfBssBytes, overflowBootCaveRom,
+                           overflowBootHookRom, chainedTarget, sha256(overflowCodePayload)};
+        for (const auto &out : std::as_const(outputs)) {
+            for (auto sym : std::as_const(out.overflowSymbols)) {
+                sym.romOffset = ovfRomStart + (sym.vram - overflowRamBase);
+                layout.symbols.append(sym);
+            }
         }
     }
     layout.scopes = placements;

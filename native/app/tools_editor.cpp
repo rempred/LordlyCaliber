@@ -1,6 +1,7 @@
 #include "app/view_position.h"
 #include "app/tools_editor.h"
 #include "app/agents_page.h"
+#include "app/bugfix_editor.h"
 #include "app/movement_types_editor.h"
 #include "app/game_rules_editor.h"
 #include "app/training_editor.h"
@@ -147,6 +148,8 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     rewards->addWidget(rules({"goth","soldierPopulation","soldierMinimum","reserve"}));
     rewards->addStretch();
     auto extras=page("Display and options");
+    bugfixes_ = new BugfixEditor(project_, undo_, changed_);
+    pages->addTab(bugfixes_, "Bug Fixes");
     if (standalone) {
         pages->addTab(movement_ = new MovementTypesEditor(project_,undo_,changed_),"Movement Types");
         pages->addTab(agents_ = new AgentsPage(project_, undo_), "Agents");
@@ -265,6 +268,7 @@ QWidget *ToolsEditor::ruleField(const QString &key) const {
 
 void ToolsEditor::refresh() {
     const ViewPosition keepView(this);
+    if (bugfixes_) bugfixes_->refresh();
     const auto &settings = *project_->tools();
     const auto &high = settings.highAttack();
     const QSignalBlocker highBlock(highAttack_);

@@ -28,7 +28,11 @@ s32 battle_compute_leader_class_bonus(BattleRosterRecord *member)
 {
     BattleRosterRecord *leader = battle_actor_is_side_zero(member)
         ? battle_side_zero_leader() : battle_side_one_leader();
+#ifdef LC_FIX_PETRIFIED_LEADER
+    if (battle_actor_is_absent_or_has_flag_0(leader) || battle_actor_has_flag_1(leader))
+#else
     if (battle_actor_is_absent_or_has_flag_0(leader) || battle_actor_has_flag_1(member))
+#endif
         return 0;
     return class_bonus(lc_affinity_directory.data, leader->secondary_class_id.word,
                        member->secondary_class_id.word);

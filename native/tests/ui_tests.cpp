@@ -16780,6 +16780,61 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(notice->property("noticeSeverity").toString(), QString("error"));
         QVERIFY(notice->text().contains("already has a squad"));
     }
+    void bugfixPackPresetsAndUndo() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        applyEditorTheme(*qApp);
+        auto project = Project::fromRom(Rom::open(path));
+        QUndoStack undo;
+        int changeCount = 0;
+        ToolsEditor tools(&project, &undo, [&] { ++changeCount; });
+        tools.resize(1100, 820);
+        tools.show();
+
+        auto *pages = tools.findChild<QTabWidget *>("toolsPages");
+        auto *bugfixes = tools.findChild<QWidget *>("bugfixEditor");
+        QVERIFY(pages && bugfixes);
+        pages->setCurrentWidget(bugfixes);
+        QCoreApplication::processEvents();
+
+        auto *coreBtn = bugfixes->findChild<QPushButton *>("bugfixPresetCore");
+        auto *recBtn = bugfixes->findChild<QPushButton *>("bugfixPresetRecommended");
+        auto *resetBtn = bugfixes->findChild<QPushButton *>("bugfixPresetReset");
+        auto *search = bugfixes->findChild<QLineEdit *>("bugfixSearch");
+        auto *summary = bugfixes->findChild<QLabel *>("bugfixSummary");
+        auto *tier1Master = bugfixes->findChild<QCheckBox *>("bugfixTier1Master");
+        auto *tier3Fix = bugfixes->findChild<QCheckBox *>("bugfix_fix_leader_affinity_fallthrough_and_petrify");
+        QVERIFY(coreBtn && recBtn && resetBtn && search && summary && tier1Master && tier3Fix);
+
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 0);
+        QCOMPARE(summary->text(), QString("0 of 88 fixes enabled"));
+        QVERIFY(tier3Fix->isVisible());
+
+        coreBtn->click();
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 24);
+        QCOMPARE(tier1Master->checkState(), Qt::Checked);
+        QVERIFY(changeCount >= 1);
+
+        recBtn->click();
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 81);
+        QVERIFY(!project.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify"));
+
+        tier3Fix->setChecked(true);
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 82);
+
+        search->setText("petrify");
+        QCoreApplication::processEvents();
+        QVERIFY(tier3Fix->isVisible());
+        search->clear();
+
+        undo.undo();
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 81);
+        undo.undo();
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 24);
+        resetBtn->click();
+        QCOMPARE(project.tools()->bugfixes().enabled().size(), 0);
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"

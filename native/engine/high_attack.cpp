@@ -2,6 +2,7 @@
 #include "engine/attack_data.h"
 #include "engine/custom_runtime.h"
 #include "engine/capacity_placement.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/accepted_rom.h"
 #include "rebuild/elf_linker.h"
 #include <QJsonArray>
@@ -36,6 +37,26 @@ HighAttack HighAttack::load(const Rom &rom) {
         const auto capacity = CapacityPlacement::read(rom);
         const auto canonical = capacity ? capacity->canonical(rom) : rom;
         const bool enabled = rom.bytes().mid(0x27a0000, 4) == "OBHS";
+        const auto manifest = ShiftableManifest::read(rom);
+        const bool shiftedBattle =
+            manifest && (manifest->shiftedScopes.contains("slab:resource-loader-00213b10") ||
+                         manifest->shiftedScopes.contains("ovl_10"));
+        if (!enabled && shiftedBattle) {
+            const auto tailSite = definition()["sites"].toArray().first().toObject();
+            bool retailTail = true;
+            for (const auto &v : definition()["sites"].toArray()) {
+                const auto s = v.toObject();
+                if (s["rom"].toInt() >= 0x2700000) {
+                    const auto b = rom.bytes().mid(s["rom"].toInt(), s["size"].toInt());
+                    retailTail &= sha256(b) == s["retailSha256"].toString().toLatin1();
+                }
+            }
+            if (retailTail) {
+                result.installation_ = Installation::Retail;
+                result.enabled_ = result.original_ = false;
+                return result;
+            }
+        }
         for (const auto &value : definition()["sites"].toArray()) {
             const auto site = value.toObject();
             const int at = site["rom"].toInt(), size = site["size"].toInt();

@@ -15,6 +15,14 @@ namespace lordly::shift {
 using Addresses = QMap<QString, quint32>;
 constexpr quint32 maxRom = 0x04000000;
 constexpr quint32 retailSize = 0x02800000;
+constexpr quint32 overflowRamBase = 0x80600000U;
+constexpr quint32 overflowCodeLimit = 0x80770000U;
+constexpr quint32 overflowBssBase = 0x80770000U;
+constexpr quint32 overflowBssLimit = 0x80780000U;
+constexpr quint32 overflowBootCaveRom = 0x00034F70U;
+constexpr quint32 overflowBootCaveRam = 0x800A4B70U;
+constexpr quint32 overflowBootCaveSize = 144U;
+constexpr quint32 overflowBootHookRom = 0x000025A8U;
 inline quint32 number(const QJsonValue &v) {
     const auto n = v.toInteger(-1);
     if (n < 0 || n > 0xffffffffLL) throw Error("Invalid unsigned catalog or layout field");
@@ -83,6 +91,7 @@ struct Output {
     LinkedScope scope;
     Addresses moved, imports;
     QVector<LinkedSymbol> symbols;
+    QVector<LinkedSymbol> overflowSymbols;
     QMap<quint32, quint32> words; // Candidate VRAM, converted to ROM after allocation.
     QVector<ShiftableLinkResult::Write> writes;
     QByteArray payload;
@@ -102,6 +111,13 @@ class Build {
     ShiftableProgressCallback progress;
     QVector<ShiftableFeatureConstraints::ExternalSymbol> externalSymbolOverrides;
     QVector<ExportRange> supersedableRanges;
+    bool allowOverflowArena = false;
+    bool expandedArenaDir = false;
+    QSet<QString> fixedRamPinnedScopes;
+    QSet<QString> fixedRomPinnedScopes;
+    quint32 overflowCodeCursor = overflowRamBase;
+    quint32 overflowBssCursor = overflowBssBase;
+    QByteArray overflowCodePayload;
     QMap<QString, QByteArray> edits, raw, projected;
     QSet<QString> forced, dirty;
     QMap<QString, QSet<QString>> callers, refs;
@@ -118,7 +134,8 @@ class Build {
     void checkEdits();
     void checkMoved() const;
     void converge();
-    bool tryLinkScopeInPlace(Output &out, const Addresses &movedExternal);
+    bool tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, bool useOverflow = false);
+    void linkUnitOverflow(Output &out, const QString &unit, const Addresses &combined);
     void linkModScope(Output &out, const Addresses &external);
     void rebind(Output &out, const QString &unit, const Addresses &movedExternal,
                 const Addresses &waveCExternal);

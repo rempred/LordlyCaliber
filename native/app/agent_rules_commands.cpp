@@ -110,6 +110,21 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
         }
         auto raw = tools.json();
         raw["definitions"] = ruleDefs;
+        QJsonArray bfDefs;
+        for (const auto &d : BugfixPack::catalog()) {
+            QJsonObject entry{{"id", d.id},
+                              {"catalogNumber", d.catalogNumber},
+                              {"tier", d.tier},
+                              {"subgroup", d.subgroup},
+                              {"title", d.title},
+                              {"summary", d.summary},
+                              {"subBugCount", d.subBugCount},
+                              {"enabled", tools.bugfixes().isEnabled(d.id)}};
+            if (!d.balanceWarning.isEmpty())
+                entry["balanceWarning"] = d.balanceWarning;
+            bfDefs.append(entry);
+        }
+        raw["bugfixDefinitions"] = bfDefs;
         raw["available"] = tools.available();
         if (!tools.unavailableReason().isEmpty())
             raw["unavailableReason"] = tools.unavailableReason();
@@ -181,6 +196,52 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
                 current["leaderAffinity"] = la;
             }
         }
+        if (o.contains("bugfixes")) {
+            QSet<QString> next = p.tools()->bugfixes().enabled();
+            if (o["bugfixes"].isString()) {
+                const QString preset = o["bugfixes"].toString();
+                if (preset == "core")
+                    next = BugfixPack::corePresetIds();
+                else if (preset == "recommended")
+                    next = BugfixPack::recommendedPresetIds();
+                else if (preset == "none" || preset == "retail")
+                    next.clear();
+                else
+                    throw Error("Unknown bugfixes preset (expected core, recommended, or none): " + preset);
+            } else if (o["bugfixes"].isArray()) {
+                next.clear();
+                for (const auto &v : o["bugfixes"].toArray()) {
+                    if (!v.isString())
+                        throw Error("bugfixes array must contain string IDs");
+                    next.insert(v.toString());
+                }
+            } else if (o["bugfixes"].isObject()) {
+                const auto obj = o["bugfixes"].toObject();
+                if (obj.contains("preset")) {
+                    const QString preset = obj["preset"].toString();
+                    if (preset == "core")
+                        next = BugfixPack::corePresetIds();
+                    else if (preset == "recommended")
+                        next = BugfixPack::recommendedPresetIds();
+                    else if (preset == "none" || preset == "retail")
+                        next.clear();
+                    else
+                        throw Error("Unknown bugfixes preset: " + preset);
+                }
+                for (const auto &v : obj["enable"].toArray())
+                    next.insert(v.toString());
+                for (const auto &v : obj["disable"].toArray())
+                    next.remove(v.toString());
+            } else {
+                throw Error("bugfixes must be a preset string, array of IDs, or {preset, enable, disable} object");
+            }
+            QStringList sorted = next.values();
+            std::sort(sorted.begin(), sorted.end());
+            QJsonArray arr;
+            for (const auto &id : sorted)
+                arr.append(id);
+            current["bugfixes"] = arr;
+        }
         p.setTools(current);
         edited = true;
         return p.tools()->json();
@@ -225,6 +286,8 @@ void registerRulesOperations(AgentRegistry &registry) {
     const auto settings = shape({{"experienceScalePercent", number()},
                                  {"gameRules", object()},
                                  {"leaderAffinity", object()},
+                                 {"bugfixes", list(text())},
+                                 {"bugfixDefinitions", list(object())},
                                  {"available", type("boolean")},
                                  {"definitions", list(object())}},
                                 {"experienceScalePercent", "gameRules", "leaderAffinity"});
@@ -248,6 +311,11 @@ void registerRulesOperations(AgentRegistry &registry) {
          {"squadMenuAlignment", type("boolean")},
          {"highAttackStreamSplit", type("boolean")},
          {"gameRules", QJsonObject{{"type", "object"}, {"additionalProperties", intOrHex()}}},
+         {"bugfixes", either({text(), list(text()),
+                              strictShape({{"preset", text()},
+                                           {"enable", list(text())},
+                                           {"disable", list(text())}},
+                                          {})})},
          {"leaderAffinity", either({strictShape({{"leader", intOrHex()},
                                                  {"group", intOrHex()},
                                                  {"strength", boundedIntOrHex(-100, 100)}},

@@ -4,5 +4,6 @@
 namespace lordly {
 struct LeaderAffinityBuild { QByteArray data, owner; };
 LeaderAffinityBuild buildLeaderAffinity(const LeaderAffinity &, quint32 address,
-    quint32 romOffset, const Compiler &, const QString &directory);
+    quint32 romOffset, const Compiler &, const QString &directory,
+    bool fixPetrifiedLeader = false);
 }

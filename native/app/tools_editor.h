@@ -8,6 +8,7 @@ class QLabel;
 class QPushButton;
 class QCheckBox;
 namespace lordly {
+class BugfixEditor;
 class GameRulesEditor;
 class TrainingEditor;
 class MovementTypesEditor;
@@ -22,11 +23,13 @@ class ToolsEditor : public QWidget {
     TrainingEditor *training() const { return training_; }
     MovementTypesEditor *movementTypes() const { return movement_; }
     NamesTextEditor *names() const { return names_; }
+    BugfixEditor *bugfixes() const { return bugfixes_; }
     QWidget *agentsPage() const { return agents_; }
 
   private:
     MovementTypesEditor *movement_ = nullptr;
     NamesTextEditor *names_ = nullptr;
+    BugfixEditor *bugfixes_ = nullptr;
     QWidget *agents_ = nullptr;
     QList<GameRulesEditor *> rules_;
     TrainingEditor *training_ = nullptr;

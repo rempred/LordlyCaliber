@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/bugfix_pack.h"
 #include "engine/chaos_counter.h"
 #include "engine/display_tool.h"
 #include "engine/high_attack.h"
@@ -32,7 +33,8 @@ class ToolSettings {
     }
     bool modified() const {
         return experienceModified() || chaos_.modified() || luck_.modified() ||
-               alignment_.modified() || highAttack_.modified() || rules_.modified() || affinity_.modified();
+               alignment_.modified() || highAttack_.modified() || rules_.modified() ||
+               affinity_.modified() || bugfixes_.modified();
     }
     bool experienceModified() const {
         return percent_ != original_;
@@ -48,10 +50,12 @@ class ToolSettings {
     }
     const GameRules &gameRules() const { return rules_; }
     const LeaderAffinity &leaderAffinity() const { return affinity_; }
+    const BugfixPack &bugfixes() const { return bugfixes_; }
     void copyClassAffinity(int source, int target) { affinity_.copyClass(source, target); }
     void setExperiencePercent(int);
     QJsonObject json() const {
-        return {{"version", 6},
+        return {{"version", 7},
+                {"bugfixes", bugfixes_.json()},
                 {"leaderAffinity", affinity_.json()},
                 {"gameRules", rules_.json()},
                 {"experienceScalePercent", percent_},
@@ -75,5 +79,6 @@ class ToolSettings {
     HighAttack highAttack_;
     GameRules rules_;
     LeaderAffinity affinity_;
+    BugfixPack bugfixes_;
 };
 } // namespace lordly

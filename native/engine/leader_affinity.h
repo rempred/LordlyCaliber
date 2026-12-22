@@ -17,6 +17,8 @@ class LeaderAffinity {
     static constexpr int offset = 0x2347b8, size = 0x218, directoryOffset = 256;
     static constexpr const char *codeHash =
         "5b99049e31f9be9a28afacf9544d89772ce07f0cd7c4a25985f7d50427cbd8ea";
+    static constexpr const char *petrifiedFixCodeHash =
+        "b69f5c2cd8760b6c348c99eb8e914b63a272af3f3f03b400fd987eaa86836b9f";
     static constexpr quint32 address = 0x801f14e8;
     using Bonuses = std::array<int, 4>;
     static LeaderAffinity load(const Rom &);

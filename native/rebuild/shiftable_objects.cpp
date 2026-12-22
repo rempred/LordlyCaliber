@@ -257,7 +257,7 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
         if (!remaining.isEmpty()) throw Error("Unmapped projected caller relocation in " + unit);
 }
 
-bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal) {
+bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, bool useOverflow) {
     const auto id = out.scope.id;
     if (forced.contains(id) || out.scope.start != cat.retail.value(id).start) return false;
     const auto waveC = waveCExternalForScope(id);
@@ -276,7 +276,11 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal) {
         const auto p = cat.units.value(unit);
         const auto unitSlots = cat.inPlaceSlots.value(unit);
         Elf input(raw.value(unit));
-        if (!input.fit(p, unitSlots)) return false;
+        if (!input.fit(p, unitSlots)) {
+            if (!useOverflow) return false;
+            linkUnitOverflow(out, unit, combined);
+            continue;
+        }
         Addresses base;
         QString script = assignments(out, input.refs, combined, p["bindings"].toObject()) + "SECTIONS {\n";
         for (const auto &s : std::as_const(input.sections)) {
@@ -338,6 +342,290 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal) {
     for (const auto &unit : callersToBuild) rebind(out, unit, movedExternal, waveC);
     out.scope.mode = "in-place";
     return true;
+}
+
+void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &combined) {
+    const auto p = cat.units.value(unit);
+    const auto unitSlots = cat.inPlaceSlots.value(unit);
+    const auto retailScope = cat.retail.value(out.scope.id);
+    const auto slotsObj = p["slots"].toObject();
+
+    // Trim KMC 16-byte section padding from .data and .bss so unmodified sizes stay at retail,
+    // and pin COMMON symbols to their retail (or Wave C relocated) VRAM addresses via SHN_ABS.
+    QByteArray bytes = raw.value(unit);
+    {
+        Elf e(bytes);
+        QMap<QString, QJsonObject> commonSpecs;
+        for (const auto &v : p["bssContract"].toObject()["commonSymbols"].toArray()) {
+            const auto o = v.toObject();
+            commonSpecs.insert(o["symbol"].toString(), o);
+        }
+        for (const auto &sym : std::as_const(e.symbols)) {
+            if (sym.section != "COMMON") continue;
+            quint32 addr = 0;
+            if (commonSpecs.contains(sym.name)) {
+                const auto spec = commonSpecs.value(sym.name);
+                if (sym.size > number(spec["bytes"]))
+                    throw Error("Overflow COMMON symbol grew beyond retail slot: " + sym.name + " in " + unit);
+                addr = combined.value(sym.name, number(spec["vram"]));
+            } else {
+                addr = aligned(overflowBssCursor, std::max(16U, sym.value ? sym.value : 1U));
+                if (quint64(addr) + sym.size > overflowBssLimit)
+                    throw Error("Overflow BSS arena exhausted (> 64 KiB) for COMMON " + sym.name + " in " + unit);
+                overflowBssCursor = aligned(addr + sym.size, 16);
+            }
+            put32(bytes, sym.at + 4, addr);
+            put16(bytes, sym.at + 14, 0xfff1);
+        }
+        for (const auto *secName : {".rodata", ".data"}) {
+            const QString name = QString::fromLatin1(secName);
+            auto s = e.sections.value(name);
+            if (!s.size) continue;
+            const auto sl = slotsObj[name].toObject();
+            const quint32 retailBytes = sl.isEmpty() ? 0U : number(sl["bytes"]);
+            if (retailBytes > 0 && retailBytes < s.size &&
+                e.payload(name).mid(retailBytes) == QByteArray(s.size - retailBytes, 0)) {
+                bool safe = true;
+                for (const auto &sym : std::as_const(e.symbols))
+                    if (sym.section == name && (sym.value >= retailBytes || sym.value + sym.size > retailBytes))
+                        safe = false;
+                for (const auto &rel : std::as_const(e.relocations))
+                    if (rel.section == name && rel.offset + 4 > retailBytes)
+                        safe = false;
+                if (safe) {
+                    s.size = retailBytes;
+                    put32(bytes, s.header + 20, retailBytes);
+                }
+            }
+            const auto slot = unitSlots.value(name);
+            if (slot.bytes && s.size <= slot.bytes && s.align > 1) {
+                quint32 a = s.align;
+                while (a > 1 && (slot.vramStart % a)) a >>= 1;
+                if (a != s.align) put32(bytes, s.header + 32, a);
+            }
+        }
+        if (auto bss = e.sections.value(".bss"); bss.size) {
+            const auto contract = p["bssContract"].toObject();
+            const quint32 staticBase = number(contract["staticBaseNumber"]);
+            const quint32 staticBytes = number(contract["staticBytes"]);
+            if (staticBytes > 0 && staticBytes < bss.size) {
+                bool safe = true;
+                for (const auto &sym : std::as_const(e.symbols))
+                    if (sym.section == ".bss" && (sym.value >= staticBytes || sym.value + sym.size > staticBytes))
+                        safe = false;
+                if (safe) {
+                    bss.size = staticBytes;
+                    put32(bytes, bss.header + 20, staticBytes);
+                }
+            }
+            if (staticBase && bss.size <= staticBytes && bss.align > 1) {
+                quint32 a = bss.align;
+                while (a > 1 && (staticBase % a)) a >>= 1;
+                if (a != bss.align) put32(bytes, bss.header + 32, a);
+            }
+        }
+    }
+
+    const Elf input(bytes);
+    Addresses base;
+    QString script = "OUTPUT_ARCH(mips)\n" + assignments(out, input.refs, combined, p["bindings"].toObject());
+    const auto aliases = p["aliases"].toObject();
+    script += "SECTIONS {\n";
+
+    auto reserveCode = [&](quint32 size, quint32 align) {
+        const quint32 addr = aligned(overflowCodeCursor, std::max(16U, align));
+        if (quint64(addr) + size > overflowCodeLimit)
+            throw Error("Overflow code arena exhausted (> 1.47 MiB) while linking " + unit);
+        overflowCodeCursor = aligned(addr + size, 16);
+        return addr;
+    };
+
+    const bool hasText = input.sections.value(".text").size != 0;
+    const bool hasRodata = input.sections.value(".rodata").size != 0;
+    const bool hasData = input.sections.value(".data").size != 0;
+    const bool hasBss = input.sections.value(".bss").size != 0;
+
+    if (hasText) {
+        const auto s = input.sections.value(".text");
+        const quint32 addr = reserveCode(s.size, s.align);
+        base[".text"] = addr;
+        script += ".text " + hex(addr) + " : { *(.text) }\n";
+    }
+    bool rodataInOverflow = false;
+    if (hasRodata) {
+        const auto s = input.sections.value(".rodata");
+        const auto slot = unitSlots.value(".rodata");
+        if (slot.bytes && s.size <= slot.bytes) {
+            base[".rodata"] = slot.vramStart;
+            script += ".rodata " + hex(slot.vramStart) + " : { *(.rodata) }\n";
+        } else {
+            const quint32 addr = reserveCode(s.size, s.align);
+            base[".rodata"] = addr;
+            rodataInOverflow = true;
+            script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
+        }
+    }
+    bool dataInOverflow = false;
+    if (hasData) {
+        const auto s = input.sections.value(".data");
+        const auto slot = unitSlots.value(".data");
+        if (slot.bytes && s.size <= slot.bytes) {
+            base[".data"] = slot.vramStart;
+            script += ".data " + hex(slot.vramStart) + " : { *(.data) }\n";
+        } else {
+            // Ensure no externally referenced global .data symbol would move.
+            for (const auto &sym : std::as_const(input.symbols)) {
+                if (!sym.binding || sym.section != ".data") continue;
+                if (cat.fixed.contains(sym.name))
+                    throw Error("Overflow .data cannot move early-boot symbol " + sym.name + " in " + unit);
+                for (const auto &c : callers.value(sym.name))
+                    if (c != unit)
+                        throw Error("Overflow .data cannot move externally referenced symbol " + sym.name + " in " + unit);
+            }
+            const quint32 addr = reserveCode(s.size, s.align);
+            base[".data"] = addr;
+            dataInOverflow = true;
+            script += ".data " + hex(addr) + " : { *(.data) }\n";
+        }
+    }
+    if (hasBss) {
+        const auto s = input.sections.value(".bss");
+        const auto contract = p["bssContract"].toObject();
+        const quint32 staticBase = number(contract["staticBaseNumber"]);
+        const quint32 staticBytes = number(contract["staticBytes"]);
+        if (staticBase && s.size <= staticBytes) {
+            base[".bss"] = staticBase;
+            script += ".bss " + hex(staticBase) + " (NOLOAD) : { *(.bss) }\n";
+        } else {
+            for (const auto &sym : std::as_const(input.symbols)) {
+                if (!sym.binding || (sym.section != ".bss" && sym.section != "COMMON")) continue;
+                if (cat.fixed.contains(sym.name))
+                    throw Error("Overflow .bss cannot move early-boot symbol " + sym.name + " in " + unit);
+                for (const auto &c : callers.value(sym.name))
+                    if (c != unit)
+                        throw Error("Overflow .bss cannot move externally referenced symbol " + sym.name + " in " + unit);
+            }
+            const quint32 addr = aligned(overflowBssCursor, std::max(16U, s.align));
+            if (quint64(addr) + s.size > overflowBssLimit)
+                throw Error("Overflow BSS arena exhausted (> 64 KiB) while linking " + unit);
+            overflowBssCursor = aligned(addr + s.size, 16);
+            base[".bss"] = addr;
+            script += ".bss " + hex(addr) + " (NOLOAD) : { *(.bss) }\n";
+        }
+    }
+    script += "}\n";
+    for (auto i = aliases.begin(); i != aliases.end(); ++i) {
+        const auto a = i->toObject();
+        const auto target = a["symbol"].toString();
+        if (input.defined.contains(target) && input.refs.contains(i.key()))
+            script += i.key() + " = " + target + " + " + hex(number(a["offset"])) + ";\n";
+    }
+
+    const auto linked = linkObjects({input.bytes}, script);
+    for (auto i = base.cbegin(); i != base.cend(); ++i) {
+        const auto s = linked.sections.value(i.key());
+        if (s.address != *i || s.size != input.sections.value(i.key()).size)
+            throw Error("Overflow section offset drift in " + unit + " " + i.key());
+    }
+
+    auto writeOverflowPayload = [&](const QString &secName) {
+        const auto s = linked.sections.value(secName);
+        if (!s.size) return;
+        const quint32 off = s.address - overflowRamBase;
+        if (quint32(overflowCodePayload.size()) < off + s.size)
+            overflowCodePayload.resize(qsizetype(aligned(off + s.size, 16)), 0);
+        overflowCodePayload.replace(qsizetype(off), s.size, linked.payload(secName));
+    };
+
+    if (hasText) writeOverflowPayload(".text");
+    if (hasRodata && rodataInOverflow) writeOverflowPayload(".rodata");
+    if (hasData && dataInOverflow) writeOverflowPayload(".data");
+
+    auto emitRetailDiff = [&](const QString &secName) {
+        const auto slot = unitSlots.value(secName);
+        auto block = linked.payload(secName);
+        block.resize(slot.bytes, 0);
+        const auto retailSlice = retail.mid(slot.romStart, slot.bytes);
+        const auto liveSlice = liveImage ? liveImage->mid(slot.romStart, slot.bytes) : retailSlice;
+        quint32 off = 0;
+        while (off < slot.bytes) {
+            if (block.at(off) == retailSlice.at(off) || block.at(off) == liveSlice.at(off)) {
+                ++off;
+                continue;
+            }
+            const quint32 runStart = off;
+            while (off < slot.bytes &&
+                   block.at(off) != retailSlice.at(off) && block.at(off) != liveSlice.at(off))
+                ++off;
+            out.writes.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
+        }
+    };
+
+    // Emit minimal changed-span writes for retail-placed .rodata and .data.
+    if (hasRodata && !rodataInOverflow) emitRetailDiff(".rodata");
+    if (hasData && !dataInOverflow) emitRetailDiff(".data");
+
+    // Mirror any changed global .rodata symbol bytes back into retail ROM when .rodata spilled to overflow.
+    if (hasRodata && rodataInOverflow) {
+        const auto roSec = linked.sections.value(".rodata");
+        const auto roPay = linked.payload(".rodata");
+        for (const auto &sym : std::as_const(input.symbols)) {
+            if (!sym.binding || sym.section != ".rodata" || !sym.size) continue;
+            const quint32 rv = cat.fallback.value(sym.name);
+            if (!rv || rv < retailScope.dataStart || quint64(rv) + sym.size > retailScope.dataEnd) continue;
+            const quint32 retailRom = retailScope.romStart + (rv - retailScope.start);
+            const auto symBytes = roPay.mid(sym.value, sym.size);
+            if (symBytes != retail.mid(retailRom, sym.size) &&
+                (!liveImage || symBytes != liveImage->mid(retailRom, sym.size)))
+                out.writes.append({retailRom, symBytes});
+        }
+    }
+
+    // Emit 8-byte MIPS trampolines (j overflowVram; nop) at every global function entry in retail ROM,
+    // skipping any untouched sibling function already patched by a non-supersedable Wave C feature.
+    auto inSupersedable = [&](qsizetype pos) {
+        for (const auto &r : std::as_const(supersedableRanges))
+            if (pos >= r.begin && pos < r.end) return true;
+        return false;
+    };
+    const auto textPay = hasText ? linked.payload(".text") : QByteArray{};
+    for (const auto &sym : std::as_const(input.symbols)) {
+        if (!sym.binding || sym.section != ".text" || !sym.size) continue;
+        const quint32 ovfVram = base.value(".text") + sym.value;
+        const quint32 retailVram = cat.fallback.value(sym.name);
+        if (!retailVram) {
+            // New global helper function added by a patch/fix: lives purely in overflow arena.
+            out.overflowSymbols.append({"overflow:arena", unit, sym.name, "GLOBAL", ".text", "rx",
+                                        0U, ovfVram, 0, sym.size,
+                                        sha256(textPay.mid(sym.value, sym.size))});
+            continue;
+        }
+        if (retailVram < retailScope.textStart || quint64(retailVram) + 8 > retailScope.textEnd)
+            throw Error("Missing retail .text entry for overflowed function " + sym.name + " in " + unit);
+        const quint32 retailRom = retailScope.romStart + (retailVram - retailScope.start);
+        bool waveCOwned = false;
+        if (liveImage) {
+            for (quint32 b = 0; b < 8; ++b) {
+                if (liveImage->at(retailRom + b) != retail.at(retailRom + b) && !inSupersedable(retailRom + b)) {
+                    waveCOwned = true;
+                    break;
+                }
+            }
+        }
+        if (waveCOwned) continue;
+
+        const quint32 jumpWord = 0x08000000U | ((ovfVram >> 2) & 0x03FFFFFFU);
+        QByteArray tramp(8, 0);
+        put32(tramp, 0, jumpWord);
+        put32(tramp, 4, 0U);
+        out.writes.append({retailRom, tramp});
+        out.words[retailVram] = jumpWord;
+        out.words[retailVram + 4] = 0U;
+
+        out.overflowSymbols.append({"overflow:arena", unit, sym.name, "GLOBAL", ".text", "rx",
+                                    retailVram, ovfVram, 0, sym.size,
+                                    sha256(textPay.mid(sym.value, sym.size))});
+    }
 }
 
 void Build::linkModScope(Output &out, const Addresses &external) {

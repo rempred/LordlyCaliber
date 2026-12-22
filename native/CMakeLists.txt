@@ -17,7 +17,9 @@ target_link_libraries(lordly_catalog_resource PRIVATE Qt6::Core)
 qt_add_resources(lordly_catalog_resource catalog PREFIX "/" BASE assets FILES assets/catalog.json)
 add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_fields.cpp engine/project_classes_items.cpp engine/project_preload.cpp engine/project_manifest.cpp engine/project_legacy_import.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/promotion_runtime.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
 target_sources(lordly_engine PRIVATE
+  engine/bugfix_pack.cpp engine/bugfix_pack.h
   engine/shiftable_manifest.cpp engine/shiftable_manifest.h
+  rebuild/bugfix_transforms.cpp rebuild/bugfix_transforms.h
   rebuild/shiftable_composer.cpp rebuild/shiftable_composer.h
   rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a.h
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
@@ -197,7 +199,7 @@ target_sources(lordly_engine PRIVATE engine/sprite_video.cpp engine/sprite_apng.
 if(WIN32)
   target_link_libraries(lordly_engine PRIVATE mfuuid ole32)
 endif()
-lordly_embed_engine_files(game/tools/high-attack.json game/tools/high-attack-references.json
+lordly_embed_engine_files(game/tools/bugfixes.json game/tools/high-attack.json game/tools/high-attack-references.json
   game/tools/high-attack.h game/tools/high-attack-entry.c game/tools/high-attack-layout.c
   game/tools/high-attack-stream.c game/tools/battle-loader.c)
 lordly_embed_engine_files(game/tools/displays.json game/tools/display-loader.c
@@ -419,7 +421,7 @@ target_sources(lordly_ui PRIVATE app/event_flag_links.cpp app/story_flags_editor
 target_sources(lordly_ui PRIVATE app/scenario_world_editor.cpp app/scenario_map_editor.cpp app/scenario_map_canvas.cpp app/scenario_map_refresh.cpp app/scenario_map_tools.cpp)
 target_sources(lordly_ui PRIVATE app/cutscene_editor.cpp app/scene_command_editor.cpp app/scene_event_editor.cpp app/dialogue_inspector.cpp)
 target_sources(lordly_ui PRIVATE app/dialogue_preview.cpp)
-target_sources(lordly_ui PRIVATE app/tools_editor.cpp app/training_editor.cpp app/game_rules_editor.cpp app/leader_affinity_editor.cpp app/movement_types_editor.cpp app/day_night_editor.cpp)
+target_sources(lordly_ui PRIVATE app/tools_editor.cpp app/bugfix_editor.cpp app/bugfix_editor.h app/training_editor.cpp app/game_rules_editor.cpp app/leader_affinity_editor.cpp app/movement_types_editor.cpp app/day_night_editor.cpp)
 target_sources(lordly_ui PRIVATE app/audio_cue_view.cpp app/attack_audio_editor.cpp)
 target_sources(lordly_ui PRIVATE app/save_editor.cpp app/save_unit_editor.cpp)
 target_sources(lordly_ui PRIVATE app/save_character_card.cpp app/save_character_card.h)

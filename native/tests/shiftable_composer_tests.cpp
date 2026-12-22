@@ -1,3 +1,4 @@
+#include "engine/bugfix_pack.h"
 #include "engine/project.h"
 #include "engine/rom.h"
 #include "engine/shiftable_manifest.h"
@@ -6,9 +7,12 @@
 #include "rebuild/shiftable_composer.h"
 #include "rebuild/shiftable_internal.h"
 #include "rebuild/shiftable_linker.h"
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -279,6 +283,98 @@ class ShiftableComposerTests final : public QObject {
             QCOMPARE(reopened.tools()->gameRules().value("reserveXp"), 25);
             QCOMPARE(built.image.mid(0x27C6000, 8), QByteArray("LCRESXP1"));
             QCOMPARE(u32(built.image, 0x27C6008), 25U);
+        });
+    }
+
+    void bugfixPackAll88CompileLinkAndReopen() {
+        checked([&] {
+            auto project = Project::fromRom(Rom::open(romPath));
+            project.loadTools();
+            QCOMPARE(BugfixPack::catalog().size(), 88);
+            QCOMPARE(BugfixPack::corePresetIds().size(), 24);
+            QCOMPARE(BugfixPack::recommendedPresetIds().size(), 81);
+
+            QJsonArray allIds;
+            for (const auto &d : BugfixPack::catalog())
+                allIds.append(d.id);
+            auto settings = project.tools()->json();
+            settings["bugfixes"] = allIds;
+            project.setTools(settings);
+            QCOMPARE(project.tools()->bugfixes().enabled().size(), 88);
+
+            QTemporaryDir work;
+            QVERIFY(work.isValid());
+            const auto built = rebuild(project, tools, work.path());
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+
+            const auto manifest = ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(manifest.has_value());
+            QCOMPARE(manifest->bugfixes.size(), 88);
+
+            auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+            reopened.loadTools();
+            QCOMPARE(reopened.tools()->bugfixes().enabled(), project.tools()->bugfixes().enabled());
+
+            // Execute MIPS behavioral verification across boot loader + all tiers.
+            const QString outRom = work.filePath("bugfix_all88.z64");
+            const QString outLayout = work.filePath("bugfix_all88.layout.json");
+            QFile rf(outRom);
+            QVERIFY(rf.open(QIODevice::WriteOnly));
+            QCOMPARE(rf.write(built.image), built.image.size());
+            rf.close();
+            QFile lf(outLayout);
+            QVERIFY(lf.open(QIODevice::WriteOnly));
+            lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            lf.close();
+            QProcess node;
+            node.setProgram("node");
+            node.setArguments({QFINDTESTDATA("bugfix-pack-mips.cjs"),
+                               romPath, outRom, outLayout});
+            node.start();
+            QVERIFY(node.waitForFinished(30000));
+            const QByteArray stdOut = node.readAllStandardOutput();
+            const QByteArray stdErr = node.readAllStandardError();
+            if (node.exitCode() != 0)
+                QFAIL(qPrintable(QString::fromUtf8(stdOut + stdErr)));
+            QVERIFY(stdOut.contains("PASS bugfix-pack-mips"));
+        });
+    }
+
+    void bugfixSingleInPlaceAndAffinityCoexistence() {
+        checked([&] {
+            // 1. Single small in-place fix (2.1) stays in-place with 0 overflow arena bytes (4 MiB RAM).
+            auto pSingle = Project::fromRom(Rom::open(romPath));
+            pSingle.loadTools();
+            auto s1 = pSingle.tools()->json();
+            s1["bugfixes"] = QJsonArray{"equipment_str_growth_bonus"};
+            pSingle.setTools(s1);
+            QTemporaryDir w1;
+            QVERIFY(w1.isValid());
+            const auto b1 = rebuild(pSingle, tools, w1.path());
+            QVERIFY(b1.linkedLayout.has_value());
+            QCOMPARE(b1.linkedLayout->overflow.romStart, 0U);
+            QCOMPARE(b1.image.size(), retail.size());
+
+            // 2. Custom LeaderAffinity + Tier 3.3 petrified-leader fix coexist and reopen cleanly.
+            auto pAff = Project::fromRom(Rom::open(romPath));
+            pAff.loadTools();
+            auto s2 = pAff.tools()->json();
+            auto affJson = s2["leaderAffinity"].toObject();
+            auto rows = affJson["rows"].toObject();
+            rows["9"] = QJsonArray{12, 0, 0, 0};
+            affJson["rows"] = rows;
+            s2["leaderAffinity"] = affJson;
+            s2["bugfixes"] = QJsonArray{"fix_leader_affinity_fallthrough_and_petrify"};
+            pAff.setTools(s2);
+            QTemporaryDir w2;
+            QVERIFY(w2.isValid());
+            const auto b2 = rebuild(pAff, tools, w2.path());
+            auto reopened = Project::fromRom(Rom::fromBytes(b2.image));
+            reopened.loadTools();
+            QVERIFY(reopened.tools()->leaderAffinity().unavailable().isEmpty());
+            QCOMPARE(reopened.tools()->leaderAffinity().strength(9, 0), 12);
+            QVERIFY(reopened.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify"));
         });
     }
 };

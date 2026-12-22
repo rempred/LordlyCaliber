@@ -1,4 +1,5 @@
 #include "engine/leader_affinity.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -64,9 +65,18 @@ LeaderAffinity LeaderAffinity::load(const Rom &rom) {
                 const auto values=retail(id);
                 if(values!=Bonuses{})out.rows_[id]=QVector<int>(values.begin(),values.end());
             }
+        } else if (!out.extended_) {
+            const auto manifest = ShiftableManifest::read(rom);
+            if (!manifest || !manifest->shiftedScopes.contains("slab:resource-loader-0022a280"))
+                throw Error("Unrecognized combat-affinity owner");
+            for (int id = 1; id <= 255; ++id) {
+                const auto values=retail(id);
+                if(values!=Bonuses{})out.rows_[id]=QVector<int>(values.begin(),values.end());
+            }
         } else {
+            const auto ownerHash = sha256(out.owner_.first(directoryOffset));
             if (out.owner_.size() != size || !out.extended_ ||
-                sha256(out.owner_.first(directoryOffset)) != codeHash ||
+                (ownerHash != codeHash && ownerHash != petrifiedFixCodeHash) ||
                 u32(descriptor, 20) || out.owner_.sliced(directoryOffset + 56) !=
                     QByteArray(size - directoryOffset - 56, 0))
                 throw Error("Unrecognized combat-affinity owner");

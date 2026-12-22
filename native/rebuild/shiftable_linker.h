@@ -24,6 +24,7 @@ struct ShiftableFeatureConstraints {
     };
     QVector<Binding> fixedRamBindings;
     bool expandedArenaDirectory = false;
+    bool allowOverflowArena = false;
     // Pure data-reference ROM writes from Wave C (class-runtime, attack-references)
     // whose relocated addresses are injected via externalSymbols and may be superseded
     // by freshly compiled shiftable C code.
@@ -48,12 +49,19 @@ struct LinkedSymbol {
     quint32 retailVram = 0, vram = 0, romOffset = 0, size = 0;
     QByteArray sha256;
 };
+struct LinkedOverflow {
+    quint32 ramBase = 0, romStart = 0, romEnd = 0;
+    quint32 bssBase = 0, bssBytes = 0;
+    quint32 bootCaveRom = 0, bootHookRom = 0, chainedTarget = 0;
+    QByteArray payloadSha256;
+};
 struct LinkedLayout {
     QByteArray fingerprint, candidateSha256;
     QMap<QString, LinkedScope> scopes;
     QMap<QString, QByteArray> producerSha256;
     QVector<LinkedSymbol> symbols;
     QMap<quint32, quint32> relocationWords;
+    LinkedOverflow overflow;
     bool expandedArenaDirectory = false;
     QJsonObject toJson() const;
     static LinkedLayout fromJson(const QJsonObject &json);

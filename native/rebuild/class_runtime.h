@@ -45,7 +45,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const QByteArray &missionTables = {}, const NewCampaignInput *campaign = nullptr,
                   bool wideIdleHeight = false, const MovementInput *movement = nullptr,
                   const QSet<int> &cursorBoundaryKeys = {}, bool sceneLogic = false,
-                  bool userExtension = false);
+                  bool userExtension = false, bool fixPetrifiedLeader = false);
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const PromotionRuntimeBuild *menus = nullptr);
 } // namespace lordly
