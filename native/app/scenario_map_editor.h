@@ -15,6 +15,7 @@ class QUndoStack;
 class QLineEdit;
 class QTabWidget;
 class QHideEvent;
+class QVBoxLayout;
 namespace lordly {
 enum class MapObject { Squad, Waypoint, Site, Treasure, City, Peak };
 class MapCanvas;
@@ -41,6 +42,10 @@ class ScenarioMapEditor : public QWidget {
     std::function<void(int, int)> editShop;
 
   private:
+    void buildToolbars(QVBoxLayout *layout);
+    void buildSquadInspector(QVBoxLayout *fields, QPushButton *addTreasure);
+    void buildSceneryInspectors(QVBoxLayout *fields);
+    void connectPlacementActions(QPushButton *addTreasure);
     void hideEvent(QHideEvent *event) override;
     void select(int row);
     void filterObjects();

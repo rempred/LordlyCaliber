@@ -15,7 +15,7 @@ add_library(lordly_catalog_resource STATIC)
 set_target_properties(lordly_catalog_resource PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_catalog_resource PRIVATE Qt6::Core)
 qt_add_resources(lordly_catalog_resource catalog PREFIX "/" BASE assets FILES assets/catalog.json)
-add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/promotion_runtime.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
+add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_fields.cpp engine/project_classes_items.cpp engine/project_preload.cpp engine/project_manifest.cpp engine/project_legacy_import.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/promotion_runtime.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
 target_sources(lordly_engine PRIVATE
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
   rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
@@ -182,7 +182,7 @@ target_sources(lordly_engine PRIVATE engine/tool_settings.cpp engine/training.cp
 target_sources(lordly_engine PRIVATE engine/goth_runtime.cpp rebuild/goth_runtime.cpp)
 target_sources(lordly_engine PRIVATE engine/display_tool.cpp rebuild/display_tools.cpp)
 target_sources(lordly_engine PRIVATE engine/high_attack.cpp rebuild/high_attack.cpp)
-target_sources(lordly_engine PRIVATE engine/save_document.cpp game/army/soldier_reserve.c game/army/leader.c game/army/character.c)
+target_sources(lordly_engine PRIVATE engine/save_document.cpp engine/save_document_tables.cpp engine/save_document_roster.cpp engine/save_document_formation.cpp engine/save_document_legions.cpp game/army/soldier_reserve.c game/army/leader.c game/army/character.c)
 target_sources(lordly_engine PRIVATE engine/change_report.cpp engine/project_references.cpp)
 target_sources(lordly_engine PRIVATE engine/sprite_library.cpp engine/sprite_sources.cpp engine/sprite_colors.cpp)
 target_sources(lordly_engine PRIVATE engine/image_colors.cpp)
@@ -358,7 +358,7 @@ if(MSVC AND NOT CMAKE_C_COMPILER_LAUNCHER MATCHES "sccache" AND NOT CMAKE_CXX_CO
   target_precompile_headers(lordly_engine PRIVATE engine/pch.h)
 endif()
 # Compile the UI once for the desktop application and its test programs.
-add_library(lordly_ui STATIC app/main_window.cpp app/record_model.cpp app/text_workspace.cpp app/promotion_editor.cpp)
+add_library(lordly_ui STATIC app/main_window.cpp app/main_window_workspaces.cpp app/main_window_io.cpp app/record_dialogs.cpp app/record_workspace.cpp app/record_model.cpp app/text_workspace.cpp app/promotion_editor.cpp)
 target_sources(lordly_ui PRIVATE app/rom_build_dialog.cpp app/rom_build_dialog.h)
 target_sources(lordly_ui PRIVATE app/project_recovery.cpp app/diagnostics.cpp app/recovery_draft.cpp)
 target_sources(lordly_ui PRIVATE app/pending_edits.cpp app/content_refresh.cpp app/workspace_registry.cpp app/pending_edits.h app/class_setup.cpp app/class_setup.h app/shared_impact.h)
@@ -413,7 +413,7 @@ target_sources(lordly_ui PRIVATE
   app/event_rule_card.cpp app/event_rule_card.h app/event_trigger_board.cpp app/event_trigger_board.h app/world_arrival_board.cpp app/world_arrival_board.h app/scenario_flowchart_model.cpp app/scenario_flowchart.cpp app/mission_end_flow.cpp)
 target_sources(lordly_ui PRIVATE app/event_tree_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/event_flag_links.cpp app/story_flags_editor.cpp app/story_flags_editor.h)
-target_sources(lordly_ui PRIVATE app/scenario_world_editor.cpp app/scenario_map_editor.cpp)
+target_sources(lordly_ui PRIVATE app/scenario_world_editor.cpp app/scenario_map_editor.cpp app/scenario_map_canvas.cpp app/scenario_map_refresh.cpp app/scenario_map_tools.cpp)
 target_sources(lordly_ui PRIVATE app/cutscene_editor.cpp app/scene_command_editor.cpp app/scene_event_editor.cpp app/dialogue_inspector.cpp)
 target_sources(lordly_ui PRIVATE app/dialogue_preview.cpp)
 target_sources(lordly_ui PRIVATE app/tools_editor.cpp app/training_editor.cpp app/game_rules_editor.cpp app/leader_affinity_editor.cpp app/movement_types_editor.cpp app/day_night_editor.cpp)

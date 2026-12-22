@@ -1,0 +1,841 @@
+#include "app/main_window.h"
+#include "app/class_setup.h"
+#include "app/consumable_editor.h"
+#include "app/content_refresh.h"
+#include "app/custom_content.h"
+#include "app/leader_affinity_editor.h"
+#include "app/movement_types_editor.h"
+#include "app/personal_name_picker.h"
+#include "app/promotion_editor.h"
+#include "app/record_dialogs.h"
+#include "app/record_model.h"
+#include "app/table_transfer.h"
+#include "app/text_workspace.h"
+#include "app/value_editor.h"
+#include "engine/project.h"
+#include "engine/rom.h"
+#include "engine/weapon_status.h"
+#include <QAbstractItemView>
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QItemSelectionModel>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
+#include <QMap>
+#include <QModelIndex>
+#include <QPoint>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QSortFilterProxyModel>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QStatusBar>
+#include <QStringList>
+#include <QTabWidget>
+#include <QTableView>
+#include <QVBoxLayout>
+#include <QVector>
+#include <QWidget>
+#include <algorithm>
+#include <memory>
+
+namespace lordly {
+namespace {
+class ActiveRecords final : public QSortFilterProxyModel {
+  public:
+    Project *project;
+    Table table;
+    ActiveRecords(Project *p, Table t, QObject *parent)
+        : QSortFilterProxyModel(parent), project(p), table(t) {}
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override {
+        return !project->contentDeleted(tableKey(table), row) &&
+               QSortFilterProxyModel::filterAcceptsRow(row, parent);
+    }
+};
+} // namespace
+
+void MainWindow::addRecordWorkspace(Table table, const QString &title) {
+    workspaces_->addTab(createRecordWorkspace(table), title);
+}
+
+QWidget *MainWindow::createRecordWorkspace(Table table) {
+    auto page = new QWidget;
+    auto layout = new QVBoxLayout(page);
+    auto search = new QLineEdit;
+    search->setPlaceholderText("Search names, IDs, and values…");
+    search->setObjectName(tableKey(table) + "Search");
+    search->setClearButtonEnabled(true);
+    auto searchRow = new QHBoxLayout;
+    searchRow->addWidget(search, 1);
+    auto exportCsv = new QPushButton("Export CSV…");
+    exportCsv->setObjectName(tableKey(table) + "ExportCsv");
+    exportCsv->setToolTip("Export the filtered rows and visible columns in this table.");
+    searchRow->addWidget(exportCsv);
+    layout->addLayout(searchRow);
+    auto split = new QSplitter;
+    layout->addWidget(split);
+    auto grid = new QTableView;
+    grid->setObjectName(tableKey(table) + "Table");
+    grid->setAlternatingRowColors(true);
+    grid->setSelectionBehavior(QAbstractItemView::SelectItems);
+    grid->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    grid->setSortingEnabled(true);
+    grid->verticalHeader()->hide();
+    auto model = new RecordModel(project_.get(), table, undo_, page);
+    connect(model, &RecordModel::editRejected, this, &MainWindow::report);
+    if (table == Table::Classes || table == Table::Items)
+        grid->setItemDelegateForColumn(1, new ClassNameDelegate(grid));
+    auto proxy = new ActiveRecords(project_.get(), table, page);
+    proxy->setSourceModel(model);
+    proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
+    proxy->setFilterKeyColumn(-1);
+    proxy->setSortRole(Qt::EditRole);
+    grid->setModel(proxy);
+    installTableTransfer(*grid);
+    connect(exportCsv, &QPushButton::clicked, grid, [grid] { chooseTableCsv(*grid); });
+    grid->setColumnWidth(0, 55);
+    grid->setColumnWidth(1, 200);
+    for (int i = 2; i < model->columnCount(); ++i)
+        grid->setColumnWidth(i, 130);
+    if (table == Table::Items) {
+        const int statusColumn = model->weaponStatusColumn();
+        grid->setItemDelegateForColumn(statusColumn, new WeaponStatusDelegate(grid));
+        grid->setColumnWidth(statusColumn, 180);
+        grid->horizontalHeader()->moveSection(statusColumn, 2);
+    }
+    QCheckBox *advancedConsumables = nullptr;
+    if (table == Table::Consumables) {
+        advancedConsumables = new QCheckBox("Advanced");
+        advancedConsumables->setObjectName("consumablesAdvanced");
+        searchRow->insertWidget(1, advancedConsumables);
+        grid->resizeColumnsToContents();
+        auto showAdvanced = [grid, table](bool advanced) {
+            const auto &columns = fields(table);
+            for (int i = 0; i < columns.size(); ++i)
+                if (columns[i].group == "Advanced")
+                    grid->setColumnHidden(i + 2, !advanced);
+            grid->horizontalHeader()->setSectionResizeMode(
+                1, advanced ? QHeaderView::Interactive : QHeaderView::Stretch);
+            if (advanced)
+                grid->resizeColumnToContents(1);
+        };
+        connect(advancedConsumables, &QCheckBox::toggled, grid, showAdvanced);
+        showAdvanced(false);
+    }
+    split->addWidget(grid);
+    auto inspector = new QWidget;
+    inspector->setMinimumWidth(340);
+    auto inspectorLayout = new QVBoxLayout(inspector);
+    inspectorLayout->setContentsMargins(0, 0, 0, 0);
+    auto inspectorHeader = new QHBoxLayout;
+    inspectorLayout->addLayout(inspectorHeader);
+    QComboBox *sections = nullptr;
+    auto inspectorPages = new QStackedWidget;
+    if (table == Table::Consumables) {
+        inspectorHeader->addWidget(new QLabel("Effects"), 1);
+    } else {
+        sections = new QComboBox;
+        sections->setObjectName(tableKey(table) + "InspectorSection");
+        inspectorHeader->addWidget(sections, 1);
+        connect(sections, &QComboBox::currentIndexChanged, inspectorPages,
+                &QStackedWidget::setCurrentIndex);
+    }
+    inspectorLayout->addWidget(inspectorPages, 1);
+    auto addInspectorPage = [sections, inspectorPages](QWidget *content, const QString &name) {
+        inspectorPages->addWidget(content);
+        if (sections)
+            sections->addItem(name);
+    };
+    split->addWidget(inspector);
+    split->setSizes({900, 390});
+    if (table == Table::Consumables)
+        split->setSizes({540, 700});
+    auto selected = std::make_shared<int>(-1);
+    QPushButton *editIcon = nullptr;
+    QPushButton *renameConsumable = nullptr;
+    if (table == Table::Consumables && project_->rom().revision() == 0) {
+        renameConsumable = new QPushButton("Rename…");
+        renameConsumable->setObjectName("consumablesRename");
+        inspectorHeader->addWidget(renameConsumable);
+        connect(renameConsumable, &QPushButton::clicked, page, [this, selected, model] {
+            showRenameConsumableDialog(this, *project_, *model, *selected);
+        });
+    }
+    if ((table == Table::Items || table == Table::Consumables) && project_->rom().revision() == 0) {
+        editIcon = new QPushButton("Edit icon…");
+        editIcon->setObjectName(tableKey(table) + "EditIcon");
+        inspectorHeader->addWidget(editIcon);
+        connect(editIcon, &QPushButton::clicked, page, [this, table, selected] {
+            if (*selected > 0)
+                navigateTo({"icon", *selected | (table == Table::Consumables ? 0x200 : 0)});
+        });
+    }
+    ClassSetup *setup = nullptr;
+    if (table == Table::Classes && project_->hasClassData()) {
+        setup = new ClassSetup(project_.get(), [this](const EditLocation &location) {
+            auto back = findChild<QAction *>("returnToClassSetup");
+            if (!back) {
+                back = new QAction("Back to class setup", this);
+                back->setObjectName("returnToClassSetup");
+                auto button = new QPushButton;
+                button->setObjectName("returnToClassSetupButton");
+                statusBar()->addWidget(button);
+                connect(button, &QPushButton::clicked, back, &QAction::trigger);
+                connect(back, &QAction::triggered, this, [this, back] {
+                    navigateTo({"classes", back->data().toInt(), -1, "section:Overview"});
+                });
+            }
+            back->setData(location.id);
+            back->setText("Back to " + project_->record(Table::Classes, location.id).name.simplified());
+            back->setVisible(true);
+            auto button = findChild<QPushButton *>("returnToClassSetupButton");
+            button->setText(back->text() + " setup");
+            button->show();
+            navigateTo(location);
+        });
+        auto scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setWidget(setup);
+        addInspectorPage(scroll, "Overview");
+        watchProjectChanges(undo_, setup,
+                            Domain::Classes | Domain::Attacks | Domain::Items | Domain::Artwork |
+                                Domain::Names,
+                            [setup, selected](const ProjectChangeSet &) { setup->selectClass(*selected); });
+    }
+    auto description = new DescriptionPanel(project_.get(), undo_, [this] { updateStatus(); });
+    description->setObjectName(tableKey(table) + "DescriptionPanel");
+    inspectorLayout->addWidget(description);
+    auto actionDescriptions = std::make_shared<QMap<int, QPushButton *>>();
+    auto actionId = [this, table, selected](int field) {
+        if (*selected < 0 || *selected >= project_->records(table).size())
+            return -1;
+        int id = project_->value(table, *selected, field);
+        if (table == Table::Classes && id == 255) {
+            const int owner = u8(project_->record(table, *selected).bytes, 69);
+            if (owner > 0 && owner < project_->records(table).size())
+                id = project_->value(table, owner, field);
+        }
+        return id;
+    };
+    QPushButton *deleteRecord = nullptr;
+    QPushButton *addClass = nullptr, *newClass = nullptr, *renameClass = nullptr,
+                *addItem = nullptr, *newItem = nullptr, *renameItem = nullptr;
+    if (table == Table::Classes && project_->hasClassData()) {
+        addClass = new QPushButton("Copy class…");
+        addClass->setObjectName("addClass");
+        newClass = new QPushButton("New class…");
+        newClass->setObjectName("newClass");
+        auto actions = new QHBoxLayout;
+        actions->addWidget(newClass);
+        actions->addWidget(addClass);
+        renameClass = new QPushButton("Rename class…");
+        renameClass->setObjectName("renameClass");
+        renameClass->setToolTip("Change the selected class's in-game name.");
+        actions->addWidget(renameClass);
+        deleteRecord = new QPushButton("Delete class");
+        deleteRecord->setObjectName("deleteClass");
+        actions->addWidget(deleteRecord);
+        connect(deleteRecord, &QPushButton::clicked, page, [this, selected] {
+            if (*selected >= 165)
+                deleteCustomEntry(this, project_.get(), undo_, "classes", *selected);
+        });
+        actions->addStretch();
+        layout->insertLayout(1, actions);
+        connect(renameClass, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
+            const int id = *selected;
+            if (!showRenameClassDialog(this, *project_, *model, id))
+                return;
+            auto index = proxy->mapFromSource(model->index(id, 1));
+            if (!index.isValid()) {
+                search->clear();
+                index = proxy->mapFromSource(model->index(id, 1));
+            }
+            grid->setCurrentIndex(index);
+            grid->scrollTo(index);
+        });
+        connect(newClass, &QPushButton::clicked, page, [this, model, proxy, grid, search] {
+            const int id = showNewClassDialog(this, *model);
+            if (id >= 0) {
+                search->clear();
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
+            }
+        });
+        connect(addClass, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
+            const int id = showCopyClassDialog(this, *project_, *model, *selected);
+            if (id >= 0) {
+                search->clear();
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
+            }
+        });
+    }
+    if (table == Table::Items && project_->hasItemData()) {
+        addItem = new QPushButton("Copy item…");
+        addItem->setObjectName("addItem");
+        addItem->setToolTip("Create a new item ID using the selected item's stats, description and "
+                            "ROM artwork as a starting point.");
+        auto actions = new QHBoxLayout;
+        newItem = new QPushButton("New item…");
+        newItem->setObjectName("newItem");
+        newItem->setToolTip("Create a blank accessory with zero stats and no artwork or effects. "
+                            "Set its equipment type and other fields after creation.");
+        actions->addWidget(newItem);
+        actions->addWidget(addItem);
+        renameItem = new QPushButton("Rename item…");
+        renameItem->setObjectName("renameItem");
+        renameItem->setToolTip("Change the selected item's in-game name and font.");
+        actions->addWidget(renameItem);
+        deleteRecord = new QPushButton("Delete item");
+        deleteRecord->setObjectName("deleteItem");
+        actions->addWidget(deleteRecord);
+        connect(deleteRecord, &QPushButton::clicked, page, [this, selected] {
+            if (*selected >= 278)
+                deleteCustomEntry(this, project_.get(), undo_, "items", *selected);
+        });
+        connect(renameItem, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
+            const int id = *selected;
+            if (!showRenameItemDialog(this, *project_, *model, id))
+                return;
+            auto index = proxy->mapFromSource(model->index(id, 1));
+            if (!index.isValid()) {
+                search->clear();
+                index = proxy->mapFromSource(model->index(id, 1));
+            }
+            grid->setCurrentIndex(index);
+            grid->scrollTo(index);
+        });
+        auto createType = new QPushButton("Create weapon type…");
+        createType->setObjectName("createWeaponType");
+        createType->setToolTip("Create a named weapon category. Classes can equip it when their default weapon uses this type.");
+        actions->addWidget(createType);
+        auto deleteType = new QPushButton("Delete weapon type…");
+        deleteType->setObjectName("deleteWeaponType");
+        actions->addWidget(deleteType);
+        connect(deleteType, &QPushButton::clicked, page, [this] {
+            showCustomContent(this, project_.get(), undo_, "weaponTypes");
+        });
+        connect(createType, &QPushButton::clicked, page, [this, model, selected, grid, proxy] {
+            const int item = *selected;
+            if (showCreateWeaponTypeDialog(this, *model, item) >= 0 && item >= 1)
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(item, 1)));
+        });
+        connect(newItem, &QPushButton::clicked, page, [this, model, proxy, grid, search] {
+            const int id = showNewItemDialog(this, *model);
+            if (id >= 0) {
+                search->clear();
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
+            }
+        });
+        actions->addStretch();
+        layout->insertLayout(1, actions);
+        connect(addItem, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
+            const int id = showCopyItemDialog(this, *project_, *model, *selected);
+            if (id >= 0) {
+                search->clear();
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
+            }
+        });
+    }
+    auto editors = std::make_shared<QVector<ValueEditor *>>();
+    QLabel *datedPriceNote = nullptr;
+    QLabel *zeroPriceNote = nullptr;
+    QLabel *equipTypeImpactNote = nullptr;
+    QLabel *multiWeaponNote = nullptr;
+    QComboBox *equipmentLocks = nullptr;
+    int equipmentLocksField = -1;
+    QMap<QString, QFormLayout *> groups;
+    for (int n = 0; n < fields(table).size(); ++n) {
+        if (table == Table::Consumables) {
+            editors->push_back(nullptr);
+            continue;
+        }
+        const auto &f = fields(table)[n];
+        if (!groups.contains(f.group)) {
+            auto body = new QWidget;
+            auto form = new QFormLayout(body);
+            form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+            auto scroll = new QScrollArea;
+            scroll->setWidgetResizable(true);
+            scroll->setWidget(body);
+            addInspectorPage(scroll, f.group);
+            groups[f.group] = form;
+        }
+        if (f.offset < 4 && ((table == Table::Classes && project_->hasClassData()) ||
+                             (table == Table::Items && project_->hasItemData()))) {
+            if (!f.offset)
+                groups[f.group]->addRow("Name address", new QLabel("Automatic — allocated during ROM export"));
+            grid->setColumnHidden(n + 2, true);
+            editors->push_back(nullptr);
+            continue;
+        }
+        if (f.key == "fixedEquipment") {
+            equipmentLocksField = n;
+            equipmentLocks = new QComboBox;
+            equipmentLocks->setObjectName("fixedEquipmentLocks");
+            equipmentLocks->setMinimumContentsLength(18);
+            equipmentLocks->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            const QStringList slotNames{"Weapon", "Body armor", "Off-hand", "Head / accessory"};
+            for (int mask = 0; mask < 16; ++mask) {
+                QStringList locked;
+                for (int slot = 0; slot < slotNames.size(); ++slot)
+                    if (mask & (1 << slot))
+                        locked << slotNames[slot];
+                equipmentLocks->addItem(
+                    mask == 0 ? "No slots locked" : mask == 15 ? "All slots locked" : locked.join(" + "),
+                    mask);
+            }
+            groups[f.group]->addRow("Locked equipment slots", equipmentLocks);
+            auto help = new QLabel("The player cannot replace the standard equipment in these slots. "
+                                   "For example, Soldier locks Weapon + Body armor, keeping its Short Spear "
+                                   "and Half Armor. Equipment type restrictions still apply to unlocked slots.");
+            help->setWordWrap(true);
+            groups[f.group]->addRow(help);
+            connect(equipmentLocks, &QComboBox::activated, page, [selected, model, n, equipmentLocks] {
+                if (*selected < 0)
+                    return;
+                const int before = model->index(*selected, n + 2).data(Qt::EditRole).toInt();
+                // The control changes only the four known slot bits.
+                model->setData(model->index(*selected, n + 2),
+                               (before & ~15) | equipmentLocks->currentData().toInt(), Qt::EditRole);
+            });
+            editors->push_back(nullptr);
+            continue;
+        }
+        auto editor = new ValueEditor(f, project_->catalog(), [model, selected, n](int value) {
+            if (*selected >= 0)
+                model->setData(model->index(*selected, n + 2), value, Qt::EditRole);
+        });
+        if (table == Table::Classes && f.key == "moveType" && !project_->rom().revision()) {
+            editor->setObjectName("classMovementType");
+            editor->setCreateChoice("New movement type…", [this, model, selected, page] {
+                if (*selected < 0)
+                    return;
+                const int copyFrom = u8(project_->record(Table::Classes, *selected).bytes, 44);
+                if (auto request = requestMovementType(page, *project_, copyFrom))
+                    model->createMovementType(request->name, request->copyFrom, request->baseSpeed, *selected);
+            });
+        }
+        editor->setEnabled(false);
+        editors->push_back(editor);
+        groups[f.group]->addRow(f.label, editor);
+        if (table == Table::Items && f.key == "equipType") {
+            auto info = new QLabel;
+            equipTypeImpactNote = info;
+            info->setObjectName("itemEquipTypeImpactNote");
+            info->setWordWrap(true);
+            info->hide();
+            groups[f.group]->addRow(info);
+        }
+        if (table == Table::Items && f.key == "price") {
+            auto info = new QLabel("Annihilation’s shop price depends on the campaign date. Check it in Shops → Purchase preview.");
+            datedPriceNote = info;
+            info->setObjectName("datedShopPriceNote");
+            info->setWordWrap(true);
+            groups[f.group]->addRow(info);
+            auto zero = new QLabel("Warning: 0 Goth items crash the game if stocked in a shop (divide by zero).");
+            zeroPriceNote = zero;
+            zero->setObjectName("zeroShopPriceWarning");
+            zero->setWordWrap(true);
+            zero->setStyleSheet("color: #c62828; font-weight: 600;");
+            zero->hide();
+            groups[f.group]->addRow(zero);
+        }
+        if (table == Table::Classes && f.key == "equipment3") {
+            auto info = new QLabel;
+            multiWeaponNote = info;
+            info->setObjectName("classMultiWeaponNote");
+            info->setWordWrap(true);
+            info->setStyleSheet("color: #b45309; font-weight: 600;");
+            info->hide();
+            groups[f.group]->addRow(info);
+        }
+        if (table == Table::Items && f.key == "grade") {
+            auto help = new QLabel(
+                "0 blocks selection in the Equip menu (used by special default gear). "
+                "Retail examples: Sonic Blade 0, Short Sword 1, Ji'ylga's Bow 10. "
+                "Positive values appear to behave alike; new items default to 1.");
+            help->setWordWrap(true);
+            groups[f.group]->addRow(help);
+        }
+        if (f.key == "classCopyMatch") {
+            auto help = new QLabel(
+                "<p><b>Default class and identity anchor</b><br>"
+                "Sets the current class used when a character is created.</p>"
+                "<p>A nonzero value also keeps the character's original class identity during manual class "
+                "changes. Only their current class changes. With <b>0 - Same as this class</b>, new characters "
+                "start in this class, but a later manual class change replaces both class IDs.</p>"
+                "<p><b>Asnabel example (IDs in hex)</b><br>"
+                "<b>76</b> is Asnabel's special Berserker class record. The standard Berserker class "
+                "is <b>06</b>. His identity stays tied to his special record.<br>"
+                "Starts as Berserker: identity <b>76</b>, current class <b>76</b>.<br>"
+                "Changes to Knight: identity <b>76</b>, current class <b>05</b>.<br>"
+                "Returns to Berserker: his existing class-menu mapping restores current class <b>76</b>.</p>"
+                "<p>When current class matches this setting, supported class and appearance lookups use "
+                "this class's own record; otherwise they use the current class. Ordinary level-up growth "
+                "comes directly from the current class.</p>"
+                "<p>Changing this default does not rewrite existing characters' stored class IDs.</p>");
+            help->setObjectName("defaultCurrentClassHelp");
+            help->setTextFormat(Qt::RichText);
+            help->setWordWrap(true);
+            help->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            groups[f.group]->addRow(help);
+        }
+        if (f.choices == "ACTION_NAMES") {
+            auto edit = new QPushButton("Description…");
+            edit->setObjectName(f.key + "Description");
+            editor->layout()->addWidget(edit);
+            actionDescriptions->insert(n, edit);
+            connect(edit, &QPushButton::clicked, page, [this, page, actionId, n] {
+                editDescription(page, project_.get(), undo_, "actions", actionId(n),
+                                [this] { updateStatus(); });
+            });
+        }
+    }
+    QComboBox *weaponStatus = nullptr;
+    QLabel *weaponStatusHelp = nullptr;
+    if (table == Table::Items) {
+        weaponStatus = new QComboBox;
+        weaponStatus->setObjectName("weaponStatusOnHit");
+        for (int value : {0, WeaponStatus::poison, 2, 4, 8, WeaponStatus::powerUp, WeaponStatus::powerDown})
+            weaponStatus->addItem(WeaponStatus::name(value), value);
+        weaponStatusHelp = new QLabel;
+        weaponStatusHelp->setObjectName("weaponStatusHelp");
+        weaponStatusHelp->setWordWrap(true);
+        groups["Stats"]->insertRow(0, "Status effect on hit", weaponStatus);
+        groups["Stats"]->insertRow(1, weaponStatusHelp);
+        connect(weaponStatus, &QComboBox::activated, page, [model, selected, weaponStatus] {
+            if (*selected < 1)
+                return;
+            model->setData(model->index(*selected, model->weaponStatusColumn()),
+                           weaponStatus->currentData(), Qt::EditRole);
+        });
+    }
+    LeaderAffinityEditor *leaderAffinity = nullptr;
+    if (table == Table::Classes && groups.contains("Combat")) {
+        leaderAffinity = new LeaderAffinityEditor(project_.get(), undo_, [this] { updateStatus(); });
+        groups["Combat"]->addRow(leaderAffinity);
+    }
+    QLabel *uniqueName = nullptr;
+    QPushButton *choosePersonalName = nullptr;
+    if (table == Table::Classes && project_->hasClassData()) {
+        uniqueName = new QLabel;
+        uniqueName->setObjectName("classUniqueName");
+        auto row = new QWidget;
+        auto line = new QHBoxLayout(row);
+        line->setContentsMargins(0, 0, 0, 0);
+        line->addWidget(uniqueName, 1);
+        choosePersonalName = new QPushButton("Choose…");
+        choosePersonalName->setObjectName("choosePersonalName");
+        line->addWidget(choosePersonalName);
+        groups["Identity"]->insertRow(0, "Unique Name", row);
+        auto help = new QLabel("Sets the personal name given to newly created characters using this identity class.");
+        help->setWordWrap(true);
+        groups["Identity"]->insertRow(1, help);
+        connect(choosePersonalName, &QPushButton::clicked, page, [this, page, selected, model] {
+            if (*selected < 0)
+                return;
+            if (const auto choice = pickPersonalName(page, *project_, *selected))
+                model->setPersonalName(*selected, choice->id, choice->newName);
+        });
+    }
+    PromotionEditor *promotion = nullptr;
+    ConsumableEditor *effects = nullptr;
+    if (table == Table::Consumables) {
+        if (project_->consumableEffects()) {
+            effects = new ConsumableEditor(project_.get(), undo_, [this] { updateStatus(); });
+            connect(advancedConsumables, &QCheckBox::toggled, effects, &ConsumableEditor::setAdvancedVisible);
+            auto scroll = new QScrollArea;
+            scroll->setWidgetResizable(true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidget(effects);
+            addInspectorPage(scroll, "Effects");
+        } else {
+            auto unavailable = new QLabel("Effect editing is unavailable for this ROM.");
+            unavailable->setWordWrap(true);
+            unavailable->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+            addInspectorPage(unavailable, "Effects");
+        }
+    }
+    if (table == Table::Classes) {
+        promotion = new PromotionEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, true);
+        connect(promotion, &PromotionEditor::promotionClassRequested, this, [this, promotion](int id) {
+            navigateTo({"classes", id, -1, "section:Promotion"});
+            promotion->showOwnEntry();
+        });
+        connect(promotion, &PromotionEditor::editFamilyIconRequested, this,
+                [this](int family, int icon, bool create) {
+                    navigateTo({"categoryIcon", icon, family, create ? "create" : "family"});
+                });
+        auto scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setWidget(promotion);
+        addInspectorPage(scroll, "Promotion");
+    }
+    auto refresh = [this, table, selected, editors, datedPriceNote, zeroPriceNote, equipTypeImpactNote,
+                    multiWeaponNote, promotion, effects, model, addClass, newClass, addItem, newItem,
+                    renameClass, renameItem, renameConsumable, description, actionDescriptions, actionId,
+                    setup, weaponStatus, weaponStatusHelp, equipmentLocks, equipmentLocksField,
+                    leaderAffinity, uniqueName, choosePersonalName, deleteRecord, editIcon] {
+        if (datedPriceNote)
+            datedPriceNote->setVisible(*selected == 250);
+        if (zeroPriceNote) {
+            const bool showZero = *selected >= 1 && *selected != 250 &&
+                                  *selected < project_->records(Table::Items).size() &&
+                                  u16(project_->record(Table::Items, *selected).bytes, 8) == 0;
+            zeroPriceNote->setVisible(showZero);
+        }
+        if (equipTypeImpactNote) {
+            if (*selected >= 1 && *selected < project_->records(Table::Items).size()) {
+                QStringList users;
+                for (const auto &cls : project_->records(Table::Classes)) {
+                    if (cls.id <= 0 || project_->contentDeleted("classes", cls.id))
+                        continue;
+                    bool matched = false;
+                    for (int slot = 0; slot < 4; ++slot)
+                        if (u16(cls.bytes, 46 + slot * 2) == quint16(*selected))
+                            matched = true;
+                    if (matched)
+                        users << cls.name.simplified();
+                }
+                if (users.isEmpty()) {
+                    equipTypeImpactNote->clear();
+                    equipTypeImpactNote->hide();
+                } else {
+                    const int total = int(users.size());
+                    const QString summary = total > 6
+                        ? users.mid(0, 6).join(", ") + QString(", and %1 more").arg(total - 6)
+                        : users.join(", ");
+                    const auto &rec = project_->record(Table::Items, *selected);
+                    const int origType = u8(rec.original, ItemData::equipmentTypeOffset);
+                    const int curType = u8(rec.bytes, ItemData::equipmentTypeOffset);
+                    const auto typeNames = project_->catalog()["EQUIP_TYPES"].toObject();
+                    auto typeName = [&](int t) {
+                        const auto n = typeNames[QString::number(t)].toString();
+                        return n.isEmpty() ? QString("Type %1").arg(t) : n;
+                    };
+                    if (curType != origType) {
+                        equipTypeImpactNote->setStyleSheet("color: #c62828; font-weight: 600;");
+                        equipTypeImpactNote->setText(
+                            QString("Warning: Equipment type changed from %1 to %2. This changes "
+                                    "the allowed gear category for %3 class(es) that equip this "
+                                    "item by default: %4.")
+                                .arg(typeName(origType), typeName(curType))
+                                .arg(total)
+                                .arg(summary));
+                    } else {
+                        equipTypeImpactNote->setStyleSheet("");
+                        equipTypeImpactNote->setText(
+                            QString("Default gear for %1 class(es) (%2). Changing Equipment type "
+                                    "changes what those classes can equip in that slot.")
+                                .arg(total)
+                                .arg(summary));
+                    }
+                    equipTypeImpactNote->show();
+                }
+            } else {
+                equipTypeImpactNote->clear();
+                equipTypeImpactNote->hide();
+            }
+        }
+        if (multiWeaponNote) {
+            if (*selected >= 1 && *selected < project_->records(Table::Classes).size()) {
+                static const char *const slotLabels[] = {"Weapon", "Body", "Off-hand", "Head"};
+                const auto &cls = project_->record(Table::Classes, *selected).bytes;
+                const auto &items = project_->records(Table::Items);
+                QStringList weaponSlots;
+                for (int slot = 0; slot < 4; ++slot) {
+                    const int itemId = u16(cls, 46 + slot * 2);
+                    if (itemId >= 1 && itemId < items.size() &&
+                        WeaponStatus::isWeapon(items[itemId].bytes)) {
+                        weaponSlots << QString("%1 (%2)")
+                                           .arg(slotLabels[slot], items[itemId].name.simplified());
+                    }
+                }
+                if (weaponSlots.size() >= 2) {
+                    multiWeaponNote->setText(
+                        QString("Note: Multiple weapon slots equipped (%1). In battle, OB64 uses "
+                                "only the first weapon slot (%2) for attack element and "
+                                "status-on-hit effects; later weapon slots still grant stats and "
+                                "resistances, but their element and status-on-hit will not apply.")
+                            .arg(weaponSlots.join(", "), weaponSlots.first()));
+                    multiWeaponNote->show();
+                } else {
+                    multiWeaponNote->clear();
+                    multiWeaponNote->hide();
+                }
+            } else {
+                multiWeaponNote->clear();
+                multiWeaponNote->hide();
+            }
+        }
+        if (deleteRecord)
+            deleteRecord->setEnabled(*selected >= (table == Table::Classes ? 165 : 278) &&
+                                     !project_->contentDeleted(tableKey(table), *selected));
+        if (newItem)
+            newItem->setEnabled(project_->nextContentId("items", model->rowCount()) < ItemData::maximumCount);
+        if (*selected >= model->rowCount())
+            *selected = -1;
+        if (editIcon)
+            editIcon->setEnabled(*selected > 0 && !project_->contentDeleted(tableKey(table), *selected));
+        if (renameConsumable)
+            renameConsumable->setEnabled(*selected >= 1 && *selected < 45);
+        if (uniqueName) {
+            const auto names = project_->personalNames();
+            const int id = *selected >= 0 ? names.assignment(*selected) : -1;
+            uniqueName->setText(*selected < 0 ? QString() : id < 0 ? "Random name" : decodeText(names.names()[id]));
+            choosePersonalName->setEnabled(*selected >= 0);
+        }
+        if (setup)
+            setup->selectClass(*selected);
+        if (leaderAffinity)
+            leaderAffinity->selectClass(*selected);
+        description->selectDescription(
+            tableKey(table),
+            *selected < 0 ? -1 : table == Table::Classes ? Project::classDescriptionIndex(*selected) : *selected);
+        if (addItem)
+            addItem->setEnabled(*selected >= 1 &&
+                                project_->nextContentId("items", model->rowCount()) < ItemData::maximumCount);
+        if (renameClass)
+            renameClass->setEnabled(*selected >= 0 &&
+                                    (model->flags(model->index(*selected, 1)) & Qt::ItemIsEditable));
+        if (renameItem)
+            renameItem->setEnabled(*selected >= 0 &&
+                                   (model->flags(model->index(*selected, 1)) & Qt::ItemIsEditable));
+        if (newClass)
+            newClass->setEnabled(project_->nextContentId("classes", model->rowCount()) < 256);
+        if (addClass)
+            addClass->setEnabled(*selected >= 1 && project_->nextContentId("classes", model->rowCount()) < 256);
+        if (promotion)
+            promotion->selectClass(*selected);
+        if (effects)
+            effects->selectConsumable(*selected);
+        if (equipmentLocks) {
+            const QSignalBlocker blocked(equipmentLocks);
+            equipmentLocks->setEnabled(
+                *selected >= 0 &&
+                (model->flags(model->index(*selected, equipmentLocksField + 2)) & Qt::ItemIsEditable));
+            equipmentLocks->setCurrentIndex(
+                *selected >= 0
+                    ? equipmentLocks->findData(
+                          model->index(*selected, equipmentLocksField + 2).data(Qt::EditRole).toInt() & 15)
+                    : -1);
+        }
+        if (weaponStatus) {
+            const QSignalBlocker blocked(weaponStatus);
+            while (weaponStatus->count() > 7)
+                weaponStatus->removeItem(7);
+            const auto record = *selected >= 0 ? project_->record(Table::Items, *selected).bytes : QByteArray();
+            const bool weapon = *selected >= 1 && WeaponStatus::isWeapon(record);
+            const int status = record.isEmpty() ? 0 : u8(record, WeaponStatus::offset) & WeaponStatus::mask;
+            if (weaponStatus->findData(status) < 0)
+                weaponStatus->addItem("Existing combination: " + WeaponStatus::name(status), status);
+            weaponStatus->setCurrentIndex(weaponStatus->findData(status));
+            weaponStatus->setEnabled(weapon);
+            weaponStatusHelp->setText(
+                weapon
+                    ? "Applies after a physical hit if the target survives and is not immune. No extra chance roll. "
+                      "Uses the first equipped weapon; casting a spell does not apply this effect. "
+                      "Poison cannot replace another ailment. Choose None to remove the on-hit status."
+                    : "Select a weapon to give its physical hits a status effect. Armor and accessories do not apply on-hit effects.");
+            if (weapon && (status & (WeaponStatus::powerUp | WeaponStatus::powerDown)))
+                weaponStatusHelp->setText(
+                    weaponStatusHelp->text() +
+                    "\n\nPower Up strengthens the target you hit; Power Down weakens that target. "
+                    "Repeated hits stack changes to their baseline STR, VIT, INT, MEN, AGI, DEX and Luck. "
+                    "Set the strength and see examples in Rules and Balance → Status effects. "
+                    "HP is unchanged; the effect lasts for this battle.");
+        }
+        for (int n = 0; n < editors->size(); ++n) {
+            auto editor = (*editors)[n];
+            if (!editor)
+                continue;
+            editor->setEnabled(*selected >= 0 &&
+                               (model->flags(model->index(*selected, n + 2)) & Qt::ItemIsEditable));
+            editor->setChoices(project_->catalog());
+            if (*selected >= 0)
+                editor->setValue(project_->value(table, *selected, n));
+        }
+        for (auto it = actionDescriptions->cbegin(); it != actionDescriptions->cend(); ++it) {
+            const int id = actionId(it.key());
+            const bool valid = project_->textBanks().contains("actions") && id >= 0 &&
+                               id < project_->textBanks()["actions"].entries.size();
+            it.value()->setEnabled(valid);
+            it.value()->setToolTip(
+                valid
+                    ? QString("Edit action %1 · %2. Shared by every class using this action.")
+                          .arg(id)
+                          .arg(project_->catalog()["ACTION_NAMES"].toObject()[QString::number(id)].toString())
+                    : "This action has no description record.");
+        }
+    };
+    connect(grid->selectionModel(), &QItemSelectionModel::currentRowChanged, page,
+            [proxy, selected, refresh](const QModelIndex &current) {
+                *selected = current.isValid() ? proxy->mapToSource(current).row() : -1;
+                refresh();
+            });
+    connect(search, &QLineEdit::textChanged, proxy, &QSortFilterProxyModel::setFilterFixedString);
+    auto position = std::make_shared<QPoint>();
+    auto selectedBeforeReset = std::make_shared<int>(-1);
+    connect(model, &RecordModel::aboutToReplace, page, [selectedBeforeReset, selected, position, grid] {
+        *selectedBeforeReset = *selected;
+        *position = {grid->horizontalScrollBar()->value(), grid->verticalScrollBar()->value()};
+    });
+    connect(model, &RecordModel::replaced, page, [selectedBeforeReset, model, grid, proxy, position] {
+        if (*selectedBeforeReset >= 0 && model->rowCount())
+            grid->setCurrentIndex(proxy->mapFromSource(
+                model->index(std::min(*selectedBeforeReset, model->rowCount() - 1), 1)));
+        grid->doItemsLayout();
+        grid->horizontalScrollBar()->setValue(position->x());
+        grid->verticalScrollBar()->setValue(position->y());
+    });
+    connect(model, &RecordModel::edited, page, [this, refresh] {
+        refresh();
+        updateStatus();
+    });
+    const auto recordDomains = table == Table::Classes ? Domain::Classes | Domain::Items | Domain::Attacks
+                             : table == Table::Items   ? Domain::Items | Domain::Classes
+                                                       : Domain::Consumables | Domain::Items;
+    watchProjectChanges(undo_, page, recordDomains | Domain::Names | Domain::Artwork,
+                        [model, proxy, refresh](const ProjectChangeSet &) {
+                            proxy->invalidate();
+                            emit model->dataChanged(
+                                model->index(0, 0),
+                                model->index(model->rowCount() - 1, model->columnCount() - 1));
+                            refresh();
+                        });
+    if (table != Table::Consumables) {
+        const auto showColumns = [table, grid, model, sections](const QString &group) {
+            for (int i = 0; i < fields(table).size(); ++i)
+                grid->setColumnHidden(i + 2, !group.isEmpty() && fields(table)[i].group != group);
+            if (table == Table::Items)
+                grid->setColumnHidden(model->weaponStatusColumn(), !group.isEmpty() && group != "Stats");
+            const auto section = sections->findText(group);
+            if (section >= 0)
+                sections->setCurrentIndex(section);
+        };
+        auto columns = new QComboBox;
+        columns->setObjectName(tableKey(table) + "ColumnView");
+        columns->setToolTip("Choose the columns shown for every record in the list.");
+        columns->addItem("All fields", "");
+        for (auto group = groups.begin(); group != groups.end(); ++group)
+            columns->addItem(group.key() + " columns", group.key());
+        layout->insertWidget(1, columns);
+        connect(columns, &QComboBox::currentIndexChanged, page,
+                [showColumns, columns] { showColumns(columns->currentData().toString()); });
+        columns->setCurrentIndex(columns->findData("Stats"));
+    }
+    if (setup)
+        sections->setCurrentIndex(sections->findText("Overview"));
+    records_[tableKey(table)] = {grid, search, sections, promotion, effects};
+    grid->selectRow(1);
+    return page;
+}
+} // namespace lordly
