@@ -19,7 +19,22 @@ struct WaveACompositionPlan {
     bool shiftedReserveXpHook = false;
     bool shiftedWeaponStatus = false;
     bool shiftedDayNight = false;
+    bool shiftedScenarioBgm = false;
 };
+
+// Adds built-in shiftable features that originate shiftable compilation themselves
+// (Zero-SMC High Attack, Battle BGM overrides, Stage-Map Fatigue Tier HUD).
+// Must run before composeWaveAFeatures() so Wave A features see all touched scopes.
+struct BuiltinShiftableOptions {
+    bool hasAnimationOverrides = false;
+    bool relocateAttacks = false;
+    bool customSquads = false;
+};
+
+void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,
+                                     ShiftableManifest &manifest,
+                                     QMap<QString, QByteArray> &headerOverrides,
+                                     const BuiltinShiftableOptions &options);
 
 // Inspects active ShiftableComposer scopes and migrates any overlapping Wave A built-ins
 // (game-rules, experience/trainingXp, weapon-status, display-luck/display-alignment caller hooks,

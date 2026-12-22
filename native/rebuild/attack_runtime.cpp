@@ -137,7 +137,7 @@ QMap<QString, quint32> attackSymbols(const QJsonObject &catalog,
     return symbols;
 }
 
-QMap<QString, QByteArray> attackHeaders() {
+QMap<QString, QByteArray> attackHeaders(bool zeroSmcHighAttack) {
     auto headers = gameHeaders({"common/types.h", "common/bcopy.h", "game/army_records.h", "game/battle_scene.h",
         "game/battle_roster_record.h", "game/battle_roster_types.h", "game/battle_predicates.h",
         "game/battle_record_flag.h", "game/battle_clash.h", "game/battle_child_sprite.h",
@@ -146,7 +146,12 @@ QMap<QString, QByteArray> attackHeaders() {
         "game/battle_resolution_record.h", "game/combat_selector.h", "game/combat_evaluator.h",
         "game/character_record.h", "game/class_field_lookups.h", "game/equipment_data.h",
         "game/effect_runtime_e03.h", "game/effect_runtime_e03_internal.h"});
-    headers["high-attack.h"] = readBuildFile(":/game/tools/high-attack.h");
+    if (zeroSmcHighAttack) {
+        headers["game/battle_scene.h"] = HighAttack::zeroSmcBattleSceneHeader();
+        headers["high-attack.h"] = QByteArray("#define LC_ZERO_SMC_HIGH_ATTACK\n") + readBuildFile(":/game/tools/high-attack.h");
+    } else {
+        headers["high-attack.h"] = readBuildFile(":/game/tools/high-attack.h");
+    }
     headers["battle-state.h"] = resource("battle-state.h");
     headers["effect-state.h"] = resource("effect-state.h");
     return headers;
@@ -162,13 +167,14 @@ QByteArray attackSource(const QString &name) {
 
 QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
                                 const Compiler &compiler, const QString &directory,
-                                const std::function<quint32(quint32)> &relocateNative) {
+                                const std::function<quint32(quint32)> &relocateNative,
+                                bool zeroSmcHighAttack) {
     auto bytes = attacks.build(p.address,p.romOffset);
     p.code = p.address + quint32(bytes.size());
     const auto config = QJsonDocument::fromJson(resource("hooks.json")).object();
     const auto sites = config["hooks"].toArray();
     auto symbols = attackSymbols(config, relocateNative);
-    const auto headers = attackHeaders();
+    const auto headers = attackHeaders(zeroSmcHighAttack);
     symbols["lc_attack_settings"] = p.settings;
     symbols["lc_attack_records"] = p.records;
     symbols["lc_attack_scratch"] = p.address + AttackData::scratchOffset;

@@ -1,7 +1,10 @@
 #include "rebuild/shiftable_wave_a.h"
 #include "engine/day_night_transforms.h"
+#include "engine/high_attack.h"
 #include "engine/project.h"
+#include "engine/scenarios.h"
 #include "engine/weapon_status.h"
+#include "rebuild/accepted_rom.h"
 #include <QByteArray>
 #include <QStringList>
 #include <cmath>
@@ -45,7 +48,334 @@ void addRuleTransform(ShiftableComposer &composer, const QString &id, const QStr
     composer.add(std::move(c));
 }
 
+void addUnitAppendix(ShiftableComposer &composer, const QString &id, const QString &unit,
+                     QByteArray appendix) {
+    ShiftableSourceContribution c;
+    c.sourceId = id;
+    c.unitPath = unit;
+    c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+    c.kind = ShiftableSourceContribution::Kind::UnitAppendix;
+    c.replacement = std::move(appendix);
+    composer.add(std::move(c));
+}
+
 } // namespace
+
+void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,
+                                     ShiftableManifest &manifest,
+                                     QMap<QString, QByteArray> &headerOverrides,
+                                     const BuiltinShiftableOptions &options) {
+    if (project.rom().revision() != 0)
+        return;
+    const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
+
+    // 1. Zero-SMC High Attack: reorder BattleCommandStream so fixed metadata sits in +0x000..+0x063
+    //    and commands[] is trailing (0x2800 B in 4 MiB RAM; 0xEF9C B in 8 MiB Expansion Pak at 0x80450000).
+    if (tools.highAttack().enabled()) {
+        headerOverrides["include/game/battle_scene.h"] = HighAttack::zeroSmcBattleSceneHeader();
+        manifest.highAttack = true;
+
+        // 1a. battle_scene_state.c (ovl_10): adaptive 4 MiB / 8 MiB stream allocation & teardown.
+        addRuleTransform(
+            composer, "builtin:high_attack:scene_init",
+            "src/overlays/descriptor_10/battle_scene_state.c", "battle_scene_init",
+            {{"g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;",
+              "{\n"
+              "        u32 lc_mem_size = *(volatile u32 *)0x80000318U;\n"
+              "        if (lc_mem_size >= 0x00800000U) {\n"
+              "            g_battle_command_stream = (BattleCommandStream *)0x80450000U;\n"
+              "            bzero(g_battle_command_stream, 0xF000U);\n"
+              "        } else {\n"
+              "            g_battle_command_stream = (BattleCommandStream *)resource_alloc(sizeof(*g_battle_command_stream));\n"
+              "            bzero(g_battle_command_stream, sizeof(*g_battle_command_stream));\n"
+              "        }\n"
+              "    }"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:scene_teardown",
+            "src/overlays/descriptor_10/battle_scene_state.c", "battle_scene_teardown",
+            {{"resource_free(g_battle_scene_context);",
+              "if (g_battle_command_stream != 0 && (u32)g_battle_command_stream < 0x80400000U &&\n"
+              "            (u8 *)g_battle_command_stream != g_battle_scene_context->field_57E0) {\n"
+              "            resource_free(g_battle_command_stream);\n"
+              "        }\n"
+              "        g_battle_command_stream = 0;\n"
+              "        resource_free(g_battle_scene_context);"}});
+
+        // 1b. battle_scene_scenery_and_terrain.c (ovl_10): recompile with reordered header.
+        addUnitAppendix(composer, "builtin:high_attack:scenery_recompile",
+                        "src/overlays/descriptor_10/battle_scene_scenery_and_terrain.c",
+                        "/* Zero-SMC High Attack recompile */");
+
+        // 1c. battle_command_playback.c (00213b10): skipped when attack-playback.c owns 0x21ebbc.
+        if (!options.relocateAttacks) {
+            QVector<ShiftableAnchoredEdit> playbackEdits{
+                {"command = (u8 *)g_battle_command_stream + (g_battle_command_stream->cursor + 0x10u);",
+                 "command = g_battle_command_stream->commands + g_battle_command_stream->cursor;"},
+                {"if (((u8 *)g_battle_command_stream + g_battle_command_stream->cursor)[0x12] == g_battle_command_stream->elapsed)",
+                 "if (command[2] == g_battle_command_stream->elapsed)"}};
+            if (options.customSquads) {
+                addRuleTransform(
+                    composer, "builtin:high_attack:playback_custom_proto",
+                    "src/battle/battle_command_playback.c", {},
+                    {{"extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void);",
+                      "extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void), lc_round_mode(void);"}});
+                playbackEdits.append(ShiftableAnchoredEdit{
+                    "if ((battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0)",
+                    "if ((battle_get_clash_flag_08() != 0 || lc_round_mode() != 0)"});
+            }
+            addRuleTransform(composer, "builtin:high_attack:playback",
+                             "src/battle/battle_command_playback.c", "func_0021EBBC",
+                             std::move(playbackEdits));
+        }
+
+        // 1d. battle_update_persuasion_sequence.c (00213b10): recompile with reordered header.
+        addUnitAppendix(composer, "builtin:high_attack:persuasion_recompile",
+                        "src/battle/battle_update_persuasion_sequence.c",
+                        "/* Zero-SMC High Attack recompile */");
+
+        // 1e. battle_command_stream_and_stat_modifiers.c (00213b10): remove +0x10 raw offsets, add capacity guard,
+        //     and compose AnimationOverrides when active.
+        addRuleTransform(
+            composer, "builtin:high_attack:next_offset",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
+            "battle_command_next_offset",
+            {{"record = (u8 *)context + offset;\n"
+              "        type = record[0x10];\n"
+              "        /* Byte 3 excludes four leading bytes for 0x16 and includes them for 0x38. */\n"
+              "        if (type == 0x16) {\n"
+              "            offset += record[0x13] + 4;\n"
+              "        } else if (type == 0x38) {\n"
+              "            offset += record[0x13];\n"
+              "        } else if (type == 0) {\n"
+              "            scan_base = (u8 *)context;\n"
+              "            do {\n"
+              "                offset++;\n"
+              "            } while (*(u8 *)((u32)scan_base + offset + 0x10) == 0);",
+              "record = context->commands + offset;\n"
+              "        type = record[0];\n"
+              "        if (type == 0x16) {\n"
+              "            offset += record[3] + 4;\n"
+              "        } else if (type == 0x38) {\n"
+              "            offset += record[3];\n"
+              "        } else if (type == 0) {\n"
+              "            scan_base = context->commands;\n"
+              "            do {\n"
+              "                offset++;\n"
+              "            } while (offset < (u32)context->length && scan_base[offset] == 0);"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:remove_cmd",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
+            "func_0021D374",
+            {{"record = (u8 *)initial_context + offset;\n"
+              "    type = record[0x10];\n"
+              "    /*\n"
+              "     * Save the tag at +1 within the record. The delay at +2 is left out of this adjustment.\n"
+              "     */\n"
+              "    adjustment = record[0x11];\n"
+              "    switch (type) {\n"
+              "    case 0x16:\n"
+              "        size = record[0x13] + 4;\n"
+              "        break;\n"
+              "    case 0x38:\n"
+              "        size = record[0x13];\n"
+              "        break;",
+              "record = initial_context->commands + offset;\n"
+              "    type = record[0];\n"
+              "    adjustment = record[1];\n"
+              "    switch (type) {\n"
+              "    case 0x16:\n"
+              "        size = record[3] + 4;\n"
+              "        break;\n"
+              "    case 0x38:\n"
+              "        size = record[3];\n"
+              "        break;"}});
+        QVector<ShiftableAnchoredEdit> insertEdits;
+        if (options.hasAnimationOverrides) {
+            insertEdits.append(ShiftableAnchoredEdit{
+                "delay_rem = delay;",
+                "if (command == 6 || command == 7 || command == 11) {\n"
+                "        ((void (*)(void))0x800A4C00U)();\n"
+                "        if (command == 11) payload3 = ((int (*)(int, const void *, int, int))0x80460040U)(command, actor, payload1, payload3);\n"
+                "        else payload1 = ((int (*)(int, const void *, int, int))0x80460040U)(command, actor, 0, payload1);\n"
+                "    }\n"
+                "    delay_rem = delay;"});
+        }
+        insertEdits.append(ShiftableAnchoredEdit{
+            "insert_pos = stream_entries + write_offset;",
+            "{\n"
+            "        u32 lc_cap = ((u32)g_battle_command_stream >= 0x80400000U) ? 0xEF9CU : (u32)sizeof(g_battle_command_stream->commands);\n"
+            "        u32 lc_reserve = (command == 0x40 || command == 0x41) ? 0U : 4U;\n"
+            "        if ((u32)g_battle_command_stream->length + cmd_size + lc_reserve > lc_cap) {\n"
+            "            return;\n"
+            "        }\n"
+            "    }\n"
+            "    insert_pos = stream_entries + write_offset;"});
+        addRuleTransform(
+            composer, "builtin:high_attack:insert_cmd",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
+            "func_0021CBC4", std::move(insertEdits));
+
+        // 1f. battle_phases_menu_and_recruitment.c (00213b10): remove hardcoded +0x836/+0x84F/[0x205] offsets.
+        addRuleTransform(
+            composer, "builtin:high_attack:undead_positions",
+            "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", {},
+            {{"((u8 *)g_battle_command_stream + slot)[0x836]",
+              "g_battle_command_stream->field_830[6 + slot]"},
+             {"((u8 *)g_battle_command_stream + slot)[0x84F]",
+              "((u8 *)g_battle_command_stream->field_848)[7 + slot]"}});
+        QVector<ShiftableAnchoredEdit> interruptEdits{
+            {"((s32 *)g_battle_command_stream)[0x205] = 0;",
+             "g_battle_command_stream->length = 0;"}};
+        if (options.customSquads) {
+            addRuleTransform(
+                composer, "builtin:high_attack:interrupt_custom_proto",
+                "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", {},
+                {{"static void func_002159D0(void)",
+                  "extern u32 lc_menu_iterator(u32);\nstatic void func_002159D0(void)"}});
+            interruptEdits.append(ShiftableAnchoredEdit{
+                "cmd_offset = (s32)battle_command_next_offset((u32)cmd_offset))",
+                "cmd_offset = (s32)lc_menu_iterator((u32)cmd_offset))"});
+        }
+        addRuleTransform(
+            composer, "builtin:high_attack:interrupt",
+            "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c",
+            "func_002159D0", std::move(interruptEdits));
+
+        // 1g. battle_strike_contact.c & battle_update_flee_sequence.c (00213b10): recompile with reordered header.
+        addUnitAppendix(composer, "builtin:high_attack:strike_recompile",
+                        "src/battle/loader_00213b10/battle_strike_contact.c",
+                        "/* Zero-SMC High Attack recompile */");
+        addUnitAppendix(composer, "builtin:high_attack:flee_recompile",
+                        "src/lib/battle_update_flee_sequence.c",
+                        "/* Zero-SMC High Attack recompile */");
+
+        // 1h. battle_turn_resolution.c (0022a280): clear adaptive 60 KiB / 10 KiB stream.
+        addRuleTransform(
+            composer, "builtin:high_attack:clear_stream",
+            "src/battle/loader_0022a280/battle_turn_resolution.c",
+            "battle_build_command_stream",
+            {{"bzero(clearContext->commands, sizeof(clearContext->commands));",
+              "bzero(clearContext->commands, ((u32)clearContext >= 0x80400000U) ? 0xEF9CU : sizeof(clearContext->commands));"}});
+    }
+
+    // 2. Battle BGM overrides in battle_play_bgm (slab:resource-loader-00213b10).
+    if (!tools.battleBgm().isDefault()) {
+        const auto &bgm = tools.battleBgm();
+        manifest.battleBgm = bgm.json();
+        QVector<ShiftableAnchoredEdit> edits;
+        if (bgm.finalBoss != BattleBgmSettings::defaultFinalBoss)
+            edits.append({"PLAY(31);", QString("PLAY(%1);").arg(bgm.finalBoss).toLatin1()});
+        if (bgm.bossGroupA != BattleBgmSettings::defaultBossGroupA)
+            edits.append({"PLAY(29);", QString("PLAY(%1);").arg(bgm.bossGroupA).toLatin1()});
+        if (bgm.bossGroupB != BattleBgmSettings::defaultBossGroupB)
+            edits.append({"PLAY(30);", QString("PLAY(%1);").arg(bgm.bossGroupB).toLatin1()});
+        if (bgm.bossFallback != BattleBgmSettings::defaultBossFallback)
+            edits.append({"PLAY(28);", QString("PLAY(%1);").arg(bgm.bossFallback).toLatin1()});
+        if (bgm.legion != BattleBgmSettings::defaultLegion)
+            edits.append({"PLAY(27);", QString("PLAY(%1);").arg(bgm.legion).toLatin1()});
+        if (bgm.normal != BattleBgmSettings::defaultNormal)
+            edits.append({"PLAY(26);", QString("PLAY(%1);").arg(bgm.normal).toLatin1()});
+        if (!edits.isEmpty()) {
+            addRuleTransform(
+                composer, "builtin:battle_bgm",
+                "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c",
+                "battle_play_bgm", std::move(edits));
+        }
+    }
+
+    // 3. Stage-Map Fatigue Tier Indicator (ovl_07 TLUT + ovl_09 + slab:scenario-loader-00188b60).
+    //    Recolors the >= 70 fatigue gauge fill into three distinct visual tiers matching the exact
+    //    combat penalty cliffs: 70-79 Yellow (-5%), 80-89 Orange (-18%), 90-100 Red (-40%).
+    if (tools.fatigueTierHud()) {
+        manifest.fatigueTierHud = true;
+        addUnitAppendix(
+            composer, "builtin:fatigue_hud:tlut",
+            "src/overlays/descriptor_07/stage_map_textures_and_framebuffer.c",
+            "const u16 lc_fatigue_tier_tlut[3][16] __attribute__((aligned(8))) = {\n"
+            "    { 0x41D1, 0x41D1, 0x62D9, 0x62D9, 0x6B1D, 0x6B1D, 0x7413, 0x9D59,\n"
+            "      0x8413, 0xDEE6, 0xE5C1, 0xE5C1, 0xFFE9, 0xFFE9, 0x0001, 0x0001 },\n"
+            "    { 0x41D1, 0x41D1, 0x62D9, 0x62D9, 0x6B1D, 0x6B1D, 0x7413, 0x9D59,\n"
+            "      0x8413, 0xDEE6, 0xEB41, 0xEB41, 0xFD05, 0xFD05, 0x0001, 0x0001 },\n"
+            "    { 0x41D1, 0x41D1, 0x62D9, 0x62D9, 0x6B1D, 0x6B1D, 0x7413, 0x9D59,\n"
+            "      0x8413, 0xDEE6, 0xB043, 0xB043, 0xF1C7, 0xF1C7, 0x0001, 0x0001 },\n"
+            "};\n");
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:summary_decl",
+            "src/overlays/descriptor_09/stage_map_squad_summary.c", {},
+            {{"extern const u16 D_801EC740[];",
+              "extern const u16 D_801EC740[];\nextern const u16 lc_fatigue_tier_tlut[3][16];"}});
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:summary_player",
+            "src/overlays/descriptor_09/stage_map_squad_summary.c", {},
+            {{"g_display_list_cursor = fatigue_setup + 3;\n"
+              "            fatigue_setup[2].first = 0xFD100000;\n"
+              "            fatigue_setup[2].second = (u32)D_801EC740;",
+              "g_display_list_cursor = fatigue_setup + 3;\n"
+              "            fatigue_setup[2].first = 0xFD100000;\n"
+              "            {\n"
+              "                u32 lc_f = (most_fatigued_member < 100) ? g_player_character_records[most_fatigued_member].record.fatigue : 0U;\n"
+              "                fatigue_setup[2].second = (u32)(lc_f >= 90 ? lc_fatigue_tier_tlut[2] : lc_f >= 80 ? lc_fatigue_tier_tlut[1] : lc_f >= 70 ? lc_fatigue_tier_tlut[0] : D_801EC740);\n"
+              "            }"}});
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:summary_enemy",
+            "src/overlays/descriptor_09/stage_map_squad_summary.c", {},
+            {{"D_800E9BA0 = fatigue_setup + 3;\n"
+              "        fatigue_setup[2].first = 0xFD100000;\n"
+              "        fatigue_setup[2].second = (u32)D_801EC740;",
+              "D_800E9BA0 = fatigue_setup + 3;\n"
+              "        fatigue_setup[2].first = 0xFD100000;\n"
+              "        {\n"
+              "            u32 lc_f = (most_fatigued_index < 100) ? g_scenario_character_records[most_fatigued_index].fatigue : 0U;\n"
+              "            fatigue_setup[2].second = (u32)(lc_f >= 90 ? lc_fatigue_tier_tlut[2] : lc_f >= 80 ? lc_fatigue_tier_tlut[1] : lc_f >= 70 ? lc_fatigue_tier_tlut[0] : D_801EC740);\n"
+              "        }"}});
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:list_decl",
+            "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c", {},
+            {{"extern u8 D_800E7AB8;",
+              "extern u8 D_800E7AB8;\nextern const u16 lc_fatigue_tier_tlut[3][16];"}});
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:list_draw",
+            "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c",
+            "stage_map_draw_unit_and_site_selection",
+            {{"COMBAT_DRAW_PAIR(0xFD100000, (u32)D_801EC740);",
+              "COMBAT_DRAW_PAIR(0xFD100000, (u32)((u32)digit_selected >= 90 ? lc_fatigue_tier_tlut[2] : (u32)digit_selected >= 80 ? lc_fatigue_tier_tlut[1] : (u32)digit_selected >= 70 ? lc_fatigue_tier_tlut[0] : D_801EC740));"}});
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:member_decl",
+            "src/overlays/scenario/loader_00188b60/stage_map_squad_member_panels.c", {},
+            {{"extern const u16 D_801EC740[];",
+              "extern const u16 D_801EC740[];\nextern const u16 lc_fatigue_tier_tlut[3][16];"}});
+        addRuleTransform(
+            composer, "builtin:fatigue_hud:member_draw",
+            "src/overlays/scenario/loader_00188b60/stage_map_squad_member_panels.c", {},
+            {{"fatigue_texture[2].second = (u32)D_801EC740;",
+              "{\n"
+              "            u32 lc_f = (member_index < 0x64)\n"
+              "                ? (record_pool == 0 ? g_player_character_records[member_index].record.fatigue\n"
+              "                                    : g_scenario_character_records[member_index].fatigue)\n"
+              "                : 0U;\n"
+              "            fatigue_texture[2].second = (u32)(lc_f >= 90 ? lc_fatigue_tier_tlut[2] : lc_f >= 80 ? lc_fatigue_tier_tlut[1] : lc_f >= 70 ? lc_fatigue_tier_tlut[0] : D_801EC740);\n"
+              "        }"},
+             {"            float fatigue_ratio;\n"
+              "\n"
+              "            if (record_pool == 0) {\n"
+              "                fatigue_percent = g_player_character_records[member_index].record.fatigue;\n"
+              "                fatigue_ratio = 100.0f;\n"
+              "            } else {\n"
+              "                fatigue_percent = g_scenario_character_records[member_index].fatigue;\n"
+              "                fatigue_ratio = 100.0f;\n"
+              "            }\n"
+              "            fatigue_tile_offset = 0;\n"
+              "            fatigue_ratio = (float)fatigue_percent / fatigue_ratio;\n"
+              "            /* This texture switch at 70 percent is separate from get_fatigue_scale. */\n"
+              "            if (fatigue_ratio >= 0.7f) {\n"
+              "                fatigue_tile_offset = 0x10;\n"
+              "            }",
+              "            fatigue_percent = (record_pool == 0)\n"
+              "                ? g_player_character_records[member_index].record.fatigue\n"
+              "                : g_scenario_character_records[member_index].fatigue;\n"
+              "            fatigue_tile_offset = (fatigue_percent >= 70) ? 0x10 : 0;"}});
+    }
+}
 
 QString waveARuleScope(const QString &name) {
     if (name == "clock")
@@ -233,6 +563,56 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                 plan.shiftedRuleNames.insert("goth");
                 manifest.gameRules["gothLowDivisor"] = low;
                 manifest.gameRules["gothHighDivisor"] = high;
+            }
+        }
+        {
+            const QByteArray retailWorld = acceptedRomBytes(0x13c550, 67 * 12);
+            QMap<int, int> bgmOverrides;
+            if (const auto &sc = project.scenarios()) {
+                for (auto it = sc->entries().cbegin(); it != sc->entries().cend(); ++it) {
+                    const int k = it.key();
+                    if (k < 0 || k >= 67 || it->bgmTrack < 0) continue;
+                    if (it->bgmTrack != int(u8(retailWorld, k * 12 + 7)))
+                        bgmOverrides[k] = it->bgmTrack;
+                }
+            } else if (const auto prior = ShiftableManifest::read(project.rom())) {
+                for (auto it = prior->scenarioBgmTracks.cbegin(); it != prior->scenarioBgmTracks.cend(); ++it) {
+                    const int k = it.key();
+                    if (k >= 0 && k < 67 && it.value() != int(u8(retailWorld, k * 12 + 7)))
+                        bgmOverrides[k] = it.value();
+                }
+            }
+            if (!bgmOverrides.isEmpty()) {
+                auto formatTable = [&](bool applyOverrides) {
+                    QByteArray out = "StageMapParameters D_801E7E10[67] = {\n";
+                    for (int k = 0; k < 67; ++k) {
+                        const int off = k * 12;
+                        const int b7 = (applyOverrides && bgmOverrides.contains(k))
+                                           ? bgmOverrides.value(k)
+                                           : int(u8(retailWorld, off + 7));
+                        out += QString("    { { %1, %2, %3 }, { %4, %5 }, %6, %7, %8, %9, %10, %11 },\n")
+                                   .arg(u8(retailWorld, off + 0))
+                                   .arg(u8(retailWorld, off + 1))
+                                   .arg(u8(retailWorld, off + 2))
+                                   .arg(u8(retailWorld, off + 3))
+                                   .arg(u8(retailWorld, off + 4))
+                                   .arg(u8(retailWorld, off + 5))
+                                   .arg(u8(retailWorld, off + 6))
+                                   .arg(b7)
+                                   .arg(u8(retailWorld, off + 8))
+                                   .arg(u8(retailWorld, off + 9))
+                                   .arg(u16(retailWorld, off + 10))
+                                   .toLatin1();
+                    }
+                    out += "};";
+                    return out;
+                };
+                addRuleTransform(
+                    composer, "builtin:scenario_bgm",
+                    "src/overlays/descriptor_07/stage_map_commands_and_routes.c", {},
+                    {{formatTable(false), formatTable(true)}});
+                plan.shiftedScenarioBgm = true;
+                manifest.scenarioBgmTracks = bgmOverrides;
             }
         }
     }

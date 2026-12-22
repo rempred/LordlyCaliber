@@ -7,6 +7,7 @@
 #include "engine/promotion.h"
 #include "rebuild/accepted_rom.h"
 #include "engine/high_attack.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -157,6 +158,10 @@ void verifyCustomCallers(const Rom &rom, const std::optional<CustomPlacement> &p
     const auto classes = ClassPlacement::read(rom);
     const auto attacks = AttackPlacement::read(rom);
     const auto highAttack = HighAttack::load(rom);
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool shiftedBattleHighAttack =
+        manifest && manifest->highAttack.value_or(false) &&
+        manifest->shiftedScopes.contains("slab:resource-loader-00213b10");
     const auto catalog = customCallerCatalog();
     for (const auto &v : catalog["dependencies"].toArray()) {
         const auto d = v.toObject();
@@ -167,6 +172,8 @@ void verifyCustomCallers(const Rom &rom, const std::optional<CustomPlacement> &p
     for (const auto &v : catalog["owners"].toArray()) {
         const auto owner = v.toObject();
         const auto at = owner["start"].toInt(), size = owner["size"].toInt();
+        if (shiftedBattleHighAttack && (at == 0x2159d0 || at == 0x219a14 || (at == 0x21ebbc && !attacks)))
+            continue;
         auto code = rom.bytes().mid(at, size);
         if (attacks) code = attacks->canonicalOwner(rom,code,at);
         if (classes) {

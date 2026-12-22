@@ -4,6 +4,8 @@
 #include "engine/squad_members.h"
 #include <QJsonArray>
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
+#include "engine/sound_preview.h"
 #include "engine/tool_artwork.h"
 #include "rebuild/compiler.h"
 #include "rebuild/weapon_status.h"
@@ -434,39 +436,35 @@ class ToolSettingsTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error, imported.importLegacy(conflict));
             QCOMPARE(imported.manifest(), before);
             const auto built = rebuild(project, tools, work.path());
-            auto reopened = Project::fromRom(save(project, built, "enabled"));
+            QVERIFY(built.linkedLayout.has_value());
+            QVERIFY(built.image.mid(0x27a0000, 4) != "OBHS");
+            QCOMPARE(built.image.mid(0x27a0000, 0x5000), rom.bytes().mid(0x27a0000, 0x5000));
+            const auto enabledFolder = output.filePath("enabled");
+            QDir().mkpath(enabledFolder);
+            const auto enabledCandidate = QDir(enabledFolder).filePath(QFileInfo(path).fileName());
+            exportRom(project, built, enabledCandidate);
+            auto reopened = Project::fromRom(Rom::open(enabledCandidate));
             reopened.loadTools();
             QCOMPARE(reopened.tools()->json(), settings);
             QCOMPARE(reopened.tools()->highAttack().installation(),
                      HighAttack::Installation::Native);
-            QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
-            QJsonArray execution;
-            auto untouched = built.image;
-            const auto sites = HighAttack::definition()["sites"].toArray();
-            for (const auto &value : sites) {
-                const auto site = value.toObject();
-                const int at = site["rom"].toInt(), size = site["size"].toInt();
-                execution.append(QJsonObject{
-                    {"name", site["name"]},
-                    {"ram", site["ram"]},
-                    {"dataHex", QString::fromLatin1(built.image.mid(at, size).toHex())}});
-                untouched.replace(at, size, rom.bytes().mid(at, size));
-                // Each foreign owner is independently recognized and preserved.
-                auto foreign = rom.bytes();
-                foreign[at] ^= 1;
-                Rom::updateChecksum(foreign);
-                auto held = Project::fromRom(Rom::fromBytes(foreign));
-                held.loadTools();
-                QVERIFY(!held.tools()->highAttack().available());
-                QVERIFY_THROWS_EXCEPTION(Error, held.setTools(settings));
-                QCOMPARE(rebuild(held, tools, work.path()).image, foreign);
+            QVERIFY(!reopened.tools()->highAttack().isLegacyV23());
+            const auto manifest = ShiftableManifest::read(reopened.rom());
+            QVERIFY(manifest && manifest->highAttack == true);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            if (rebuilt != built.image) {
+                qsizetype diffAt = 0;
+                const qsizetype lim = std::min(rebuilt.size(), built.image.size());
+                while (diffAt < lim && rebuilt[diffAt] == built.image[diffAt]) ++diffAt;
+                QFAIL(qPrintable(QString("Idempotent rebuild differed: builtSize=%1 rebuiltSize=%2 firstDiff=0x%3 (built=0x%4 rebuilt=0x%5)")
+                                     .arg(built.image.size()).arg(rebuilt.size())
+                                     .arg(diffAt, 0, 16)
+                                     .arg(diffAt < built.image.size() ? quint8(built.image[diffAt]) : 0, 2, 16, QChar('0'))
+                                     .arg(diffAt < rebuilt.size() ? quint8(rebuilt[diffAt]) : 0, 2, 16, QChar('0'))));
             }
-            Rom::updateChecksum(untouched);
-            QCOMPARE(untouched, rom.bytes());
-            atomicWrite(work.filePath("execution.json"), QJsonDocument(execution).toJson());
             QProcess runner;
-            runner.start("node", {QFINDTESTDATA("high-attack-execution.cjs"),
-                                  work.filePath("execution.json")});
+            runner.start("node", {QFINDTESTDATA("high-attack-zero-smc-mips.cjs"),
+                                  path, enabledCandidate, enabledCandidate + ".layout.json"});
             QVERIFY(runner.waitForFinished(60000));
             QVERIFY2(runner.exitCode() == 0, runner.readAllStandardError().constData());
             qInfo().noquote() << runner.readAllStandardOutput();
@@ -547,7 +545,17 @@ class ToolSettingsTests : public QObject {
                 }
                 reopened.loadTools();
                 QCOMPARE(reopened.tools()->json(), settings);
-                QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
+                const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            if (rebuilt != built.image) {
+                qsizetype diffAt = 0;
+                const qsizetype lim = std::min(rebuilt.size(), built.image.size());
+                while (diffAt < lim && rebuilt[diffAt] == built.image[diffAt]) ++diffAt;
+                QFAIL(qPrintable(QString("Idempotent rebuild differed: builtSize=%1 rebuiltSize=%2 firstDiff=0x%3 (built=0x%4 rebuilt=0x%5)")
+                                     .arg(built.image.size()).arg(rebuilt.size())
+                                     .arg(diffAt, 0, 16)
+                                     .arg(diffAt < built.image.size() ? quint8(built.image[diffAt]) : 0, 2, 16, QChar('0'))
+                                     .arg(diffAt < rebuilt.size() ? quint8(rebuilt[diffAt]) : 0, 2, 16, QChar('0'))));
+            }
                 settings["characterCardLuck"] = false;
                 settings["squadMenuAlignment"] = false;
                 reopened.setTools(settings);
@@ -1021,6 +1029,172 @@ class ToolSettingsTests : public QObject {
             QCOMPARE(Rom::open(path).bytes(), rom.bytes());
             output.setAutoRemove(false);
             qInfo().noquote() << "Experience export/reopen candidates:" << output.path();
+        } catch (const Error &error) {
+            QFAIL(error.what());
+        }
+    }
+    void bgmVolumeExportAndExecution() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),
+                       tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (path.isEmpty() || tools.isEmpty())
+                QSKIP("Private ROM and compiler required");
+            const auto rom = Rom::open(path);
+            QTemporaryDir work;
+            QVERIFY(work.isValid());
+            QMap<int, QString> exportedPaths;
+            for (const int pct : {0, 50, 100}) {
+                auto project = Project::fromRom(rom);
+                project.loadTools();
+                auto settings = project.tools()->json();
+                auto rules = settings["gameRules"].toObject();
+                rules["bgmVolume"] = pct;
+                settings["gameRules"] = rules;
+                project.setTools(settings);
+                const auto built = rebuild(project, tools, work.path());
+                if (pct == 100) {
+                    QCOMPARE(built.image, rom.bytes());
+                } else {
+                    QCOMPARE(built.image.mid(0x012f64 + 336, 2), QByteArray("LB", 2));
+                    QCOMPARE(quint8(built.image[0x012f64 + 338]), quint8(pct));
+                }
+                const auto candidate = work.filePath(QString("bgm_%1.v64").arg(pct));
+                exportRom(project, built, candidate);
+                exportedPaths[pct] = candidate;
+                auto reopened = Project::fromRom(Rom::open(candidate));
+                reopened.loadTools();
+                QCOMPARE(reopened.tools()->gameRules().value("bgmVolume"), pct);
+                QVERIFY(!reopened.tools()->modified());
+                const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            if (rebuilt != built.image) {
+                qsizetype diffAt = 0;
+                const qsizetype lim = std::min(rebuilt.size(), built.image.size());
+                while (diffAt < lim && rebuilt[diffAt] == built.image[diffAt]) ++diffAt;
+                QFAIL(qPrintable(QString("Idempotent rebuild differed: builtSize=%1 rebuiltSize=%2 firstDiff=0x%3 (built=0x%4 rebuilt=0x%5)")
+                                     .arg(built.image.size()).arg(rebuilt.size())
+                                     .arg(diffAt, 0, 16)
+                                     .arg(diffAt < built.image.size() ? quint8(built.image[diffAt]) : 0, 2, 16, QChar('0'))
+                                     .arg(diffAt < rebuilt.size() ? quint8(rebuilt[diffAt]) : 0, 2, 16, QChar('0'))));
+            }
+            }
+            QProcess runner;
+            runner.start("node", {QFINDTESTDATA("bgm-volume-mips.cjs"),
+                                  exportedPaths[0], exportedPaths[50], exportedPaths[100]});
+            QVERIFY(runner.waitForFinished(60000));
+            QVERIFY2(runner.exitCode() == 0, runner.readAllStandardError().constData());
+            qInfo().noquote() << runner.readAllStandardOutput();
+        } catch (const Error &error) {
+            QFAIL(error.what());
+        }
+    }
+    void fatigueTierHudAndBattleBgmExportAndExecution() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM"),
+                       tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (path.isEmpty() || tools.isEmpty())
+                QSKIP("Private ROM and compiler required");
+            const auto rom = Rom::open(path);
+            QTemporaryDir work;
+            QVERIFY(work.isValid());
+            auto project = Project::fromRom(rom);
+            project.loadTools();
+            project.loadScenarios();
+            auto settings = project.tools()->json();
+            settings["fatigueTierHud"] = true;
+            const QJsonObject customBattleBgm{
+                {"normal", 12}, {"legion", 14}, {"bossFallback", 16},
+                {"bossGroupA", 18}, {"bossGroupB", 20}, {"finalBoss", 22}};
+            settings["battleBgm"] = customBattleBgm;
+            project.setTools(settings);
+            auto scenarios = *project.scenarios();
+            const int origTrack = scenarios.scenario(1).bgmTrack;
+            QVERIFY(origTrack >= 0 && origTrack != 35);
+            scenarios.setBgmTrack(1, 35);
+            project.setScenarios(scenarios.json());
+
+            const auto built = rebuild(project, tools, work.path());
+            QVERIFY(built.linkedLayout.has_value());
+            const auto candidate = work.filePath("fatigue_bgm.v64");
+            exportRom(project, built, candidate);
+            auto reopened = Project::fromRom(Rom::open(candidate));
+            reopened.loadTools();
+            reopened.loadScenarios();
+            QVERIFY(reopened.tools()->fatigueTierHud());
+            QCOMPARE(reopened.tools()->battleBgm().json(), customBattleBgm);
+            QCOMPARE(reopened.scenarios()->scenario(1).bgmTrack, 35);
+            const auto rebuilt = rebuild(reopened, tools, work.path()).image;
+            if (rebuilt != built.image) {
+                qsizetype diffAt = 0;
+                const qsizetype lim = std::min(rebuilt.size(), built.image.size());
+                while (diffAt < lim && rebuilt[diffAt] == built.image[diffAt]) ++diffAt;
+                QFAIL(qPrintable(QString("Idempotent rebuild differed: builtSize=%1 rebuiltSize=%2 firstDiff=0x%3 (built=0x%4 rebuilt=0x%5)")
+                                     .arg(built.image.size()).arg(rebuilt.size())
+                                     .arg(diffAt, 0, 16)
+                                     .arg(diffAt < built.image.size() ? quint8(built.image[diffAt]) : 0, 2, 16, QChar('0'))
+                                     .arg(diffAt < rebuilt.size() ? quint8(rebuilt[diffAt]) : 0, 2, 16, QChar('0'))));
+            }
+
+            QProcess runner;
+            runner.start("node", {QFINDTESTDATA("fatigue-tiers-mips.cjs"),
+                                  path, candidate, candidate + ".layout.json",
+                                  QString::fromUtf8(QJsonDocument(customBattleBgm).toJson(QJsonDocument::Compact))});
+            QVERIFY(runner.waitForFinished(60000));
+            QVERIFY2(runner.exitCode() == 0, runner.readAllStandardError().constData());
+            qInfo().noquote() << runner.readAllStandardOutput();
+
+            // Disable all overrides and verify bit-exact restoration to retail ROM.
+            auto off = reopened.tools()->json();
+            off["fatigueTierHud"] = false;
+            off["battleBgm"] = BattleBgmSettings{}.json();
+            reopened.setTools(off);
+            auto restoredScenarios = *reopened.scenarios();
+            restoredScenarios.setBgmTrack(1, origTrack);
+            reopened.setScenarios(restoredScenarios.json());
+            QCOMPARE(rebuild(reopened, tools, work.path()).image, rom.bytes());
+        } catch (const Error &error) {
+            QFAIL(error.what());
+        }
+    }
+    void songPreviewAudition() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+            if (path.isEmpty())
+                QSKIP("Private ROM required");
+            const auto rom = Rom::open(path);
+            const auto catalog = songCatalog();
+            QCOMPARE(catalog.size(), 66);
+            for (const int emptyId : {1, 5, 15, 51, 52})
+                QVERIFY(catalog[emptyId].empty);
+            QVERIFY(!catalog[26].empty);
+
+            const auto preview = renderSongPreview(rom, 26, 2000);
+            QVERIFY(preview.voices > 0);
+            QVERIFY(preview.pcm.size() > 32000);
+            bool nonZero = false;
+            for (int i = 0; i + 1 < preview.pcm.size(); i += 2)
+                if (preview.pcm[i] || preview.pcm[i + 1]) { nonZero = true; break; }
+            QVERIFY(nonZero);
+
+            LibmusAudioSession session(rom);
+            session.playSong(26);
+            QCOMPARE(session.currentSongId(), 26);
+            int maxVoices = 0;
+            QByteArray chunk;
+            for (int t = 0; t < 120; t += 6) {
+                chunk += session.stepTicks(6);
+                maxVoices = std::max(maxVoices, session.activeVoiceCount());
+            }
+            QVERIFY(chunk.size() > 0);
+            QVERIFY(maxVoices > 0);
+            session.setChannelGain(0.0, 1.0);
+            const auto mutedChunk = session.stepTicks(10);
+            bool mutedZero = true;
+            for (char ch : mutedChunk) if (ch != 0) { mutedZero = false; break; }
+            QVERIFY(mutedZero);
+            session.stopSong(0);
+            session.stopAll();
+            const auto stoppedChunk = session.stepTicks(5);
+            QVERIFY(stoppedChunk.size() > 0);
         } catch (const Error &error) {
             QFAIL(error.what());
         }

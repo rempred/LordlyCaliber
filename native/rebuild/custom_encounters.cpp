@@ -4,6 +4,7 @@
 #include "rebuild/custom_encounters.h"
 #include "engine/class_data.h"
 #include "engine/creature_rewards.h"
+#include "engine/high_attack.h"
 #include "engine/scenario_rates.h"
 #include <QFile>
 #include <QJsonArray>
@@ -141,7 +142,8 @@ QMap<QString, quint32> customEncounterServices() {
 }
 CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &directory,
                                       quint32 address, quint32 capacity, quint32 indexRomOffset, int poolSlots, int profileCount,
-                                      const QMap<QString,quint32> &capacitySymbols) {
+                                      const QMap<QString,quint32> &capacitySymbols,
+                                      bool zeroSmcHighAttack) {
     if (poolSlots < 10 || poolSlots > 32 || profileCount < 0 || profileCount > 256 * poolSlots ||
         address < ClassPlacement::residentBegin || address % 16 || capacity % 16 ||
         capacity < CustomRuntimeBuild::stateSize ||
@@ -159,6 +161,7 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
                       .arg(poolSlots).arg(poolSlots > 10 ? indexRomOffset + 256 * poolSlots * 4 + profileCount * 128 : 0)
                       .toLatin1() + read("custom.c");
     if(!capacitySymbols.isEmpty())source="#define LC_ENEMY_CAPACITY 1\n"+source;
+    if(zeroSmcHighAttack)source="#define LC_ZERO_SMC_HIGH_ATTACK 1\n"+source;
     auto symbols = customEncounterServices();
     if(!capacitySymbols.isEmpty()) {
         symbols.insert(capacitySymbols);
@@ -169,6 +172,8 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
     symbols["lc_custom_index"] = indexRomOffset;
     auto headers = gameHeaders({"common/types.h", "game/battle_scene.h", "game/battle_roster_record.h",
                                 "game/battle_roster_types.h", "game/army_records.h", "game/character_record.h"});
+    if (zeroSmcHighAttack)
+        headers["game/battle_scene.h"] = HighAttack::zeroSmcBattleSceneHeader();
     headers["custom.h"] = read("custom.h");
     headers["rewards.h"] = read("rewards.h");
     if(!capacitySymbols.isEmpty()) {

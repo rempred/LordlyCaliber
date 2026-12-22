@@ -95,6 +95,8 @@ ExportPlan::Ranges exportOwners(const QString &step) {
         const auto member = scenarioMemberOwner();
         const auto start = qsizetype(member["start"].toInteger());
         result.append({start, start + member["size"].toInt()});
+        for (int k = 0; k < 67; ++k)
+            result.append({0x13c550 + k * 12 + 7, 0x13c550 + k * 12 + 8});
     }
     if (step == "encounters" || step == "custom-rewards")
         result.append({CreatureRewards::ownerOffset, CreatureRewards::ownerOffset + CreatureRewards::ownerSize});

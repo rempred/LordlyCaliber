@@ -6,12 +6,17 @@
 #include "app/game_rules_editor.h"
 #include "app/training_editor.h"
 #include "app/names_text_editor.h"
+#include "app/sound_output.h"
+#include "engine/sound_preview.h"
 #include <QTabWidget>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHideEvent>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -106,6 +111,62 @@ class DisplayCommand final : public QUndoCommand {
     QString key_;
     bool before_, after_;
 };
+class FatigueTierHudCommand final : public QUndoCommand {
+  public:
+    FatigueTierHudCommand(Project *project, bool value)
+        : QUndoCommand("Change stage-map fatigue tier HUD"), project_(project),
+          before_(project->tools()->fatigueTierHud()), after_(value) {}
+    void undo() override { apply(before_); }
+    void redo() override { apply(after_); }
+
+  private:
+    void apply(bool value) {
+        auto settings = project_->tools()->json();
+        settings["fatigueTierHud"] = value;
+        project_->setTools(settings);
+    }
+    Project *project_;
+    bool before_, after_;
+};
+class BattleBgmCommand final : public QUndoCommand {
+  public:
+    BattleBgmCommand(Project *project, const BattleBgmSettings &value)
+        : QUndoCommand("Change battle music tracks"), project_(project),
+          before_(project->tools()->battleBgm()), after_(value) {}
+    void undo() override { apply(before_); }
+    void redo() override { apply(after_); }
+
+  private:
+    void apply(const BattleBgmSettings &value) {
+        auto settings = project_->tools()->json();
+        settings["battleBgm"] = value.json();
+        project_->setTools(settings);
+    }
+    Project *project_;
+    BattleBgmSettings before_, after_;
+};
+struct BattleBgmSlotMeta {
+    const char *key;
+    const char *label;
+    int BattleBgmSettings::*member;
+};
+constexpr BattleBgmSlotMeta kBattleBgmSlots[6] = {
+    {"normal", "Normal battle", &BattleBgmSettings::normal},
+    {"legion", "Legion battle", &BattleBgmSettings::legion},
+    {"bossFallback", "Boss battle (fallback)", &BattleBgmSettings::bossFallback},
+    {"bossGroupA", "Boss battle (group A)", &BattleBgmSettings::bossGroupA},
+    {"bossGroupB", "Boss battle (group B)", &BattleBgmSettings::bossGroupB},
+    {"finalBoss", "Final boss battle", &BattleBgmSettings::finalBoss},
+};
+void populateSongCombo(QComboBox *box) {
+    box->clear();
+    for (const auto &song : songCatalog()) {
+        const QString text = song.empty
+            ? QString("%1. %2 (empty)").arg(song.id).arg(song.name)
+            : QString("%1. %2").arg(song.id).arg(song.name);
+        box->addItem(text, song.id);
+    }
+}
 } // namespace
 ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
                          QWidget *parent, bool standalone)
@@ -223,7 +284,7 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
         });
     }
     extras->addWidget(displayBox);
-    auto highBox = new QGroupBox("High Attack — experimental");
+    auto highBox = new QGroupBox("High Attack");
     auto highLayout = new QVBoxLayout(highBox);
     highAttack_ = new QCheckBox("Expand battle action streams");
     highAttack_->setObjectName("highAttack");
@@ -239,6 +300,76 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     connect(highAttack_, &QCheckBox::toggled, this, &ToolsEditor::setHighAttack);
     connect(highAttackRestore_, &QPushButton::clicked, this,
             [this] { setHighAttack(project_->tools()->highAttack().loadedEnabled()); });
+
+    auto fatigueBox = new QGroupBox("Stage-map Fatigue HUD");
+    auto fatigueLayout = new QVBoxLayout(fatigueBox);
+    fatigueTierHud_ = new QCheckBox("Color-code stage-map fatigue tiers (70 / 80 / 90)");
+    fatigueTierHud_->setObjectName("fatigueTierHud");
+    fatigueTierNotice_ = new QLabel;
+    fatigueTierNotice_->setObjectName("fatigueTierNotice");
+    fatigueTierNotice_->setWordWrap(true);
+    fatigueTierRestore_ = new QPushButton("Restore loaded setting");
+    fatigueTierRestore_->setObjectName("fatigueTierRestore");
+    fatigueLayout->addWidget(fatigueTierHud_);
+    fatigueLayout->addWidget(fatigueTierNotice_);
+    fatigueLayout->addWidget(fatigueTierRestore_, 0, Qt::AlignLeft);
+    extras->addWidget(fatigueBox);
+    connect(fatigueTierHud_, &QCheckBox::toggled, this, &ToolsEditor::setFatigueTierHud);
+    connect(fatigueTierRestore_, &QPushButton::clicked, this,
+            [this] { setFatigueTierHud(project_->tools()->loadedFatigueTierHud()); });
+
+    extras->addWidget(rules({"bgmVolume"}));
+
+    auto battleBgmBox = new QGroupBox("Battle music");
+    battleBgmBox->setObjectName("battleBgmGroup");
+    auto battleBgmLayout = new QVBoxLayout(battleBgmBox);
+    auto battleBgmHelp = new QLabel(
+        "Choose which background music track plays for each battle category. "
+        "Click Play to audition tracks using the game's native audio engine.");
+    battleBgmHelp->setWordWrap(true);
+    battleBgmLayout->addWidget(battleBgmHelp);
+    auto battleBgmForm = new QFormLayout;
+    for (int i = 0; i < 6; ++i) {
+        auto row = new QWidget;
+        auto rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        battleBgmBoxes_[i] = new QComboBox;
+        battleBgmBoxes_[i]->setObjectName(QString("battleBgm_%1").arg(kBattleBgmSlots[i].key));
+        populateSongCombo(battleBgmBoxes_[i]);
+        battleBgmPlay_[i] = new QPushButton("Play");
+        battleBgmPlay_[i]->setObjectName(QString("battleBgmPlay_%1").arg(kBattleBgmSlots[i].key));
+        rowLayout->addWidget(battleBgmBoxes_[i], 1);
+        rowLayout->addWidget(battleBgmPlay_[i]);
+        battleBgmForm->addRow(kBattleBgmSlots[i].label, row);
+        connect(battleBgmBoxes_[i], &QComboBox::currentIndexChanged, this, [this, i] {
+            if (!project_->tools()->battleBgmAvailable()) return;
+            auto next = project_->tools()->battleBgm();
+            next.*(kBattleBgmSlots[i].member) = battleBgmBoxes_[i]->currentData().toInt();
+            setBattleBgm(next);
+        });
+        connect(battleBgmPlay_[i], &QPushButton::clicked, this,
+                [this, i] { toggleBattleBgmAudition(i); });
+    }
+    battleBgmLayout->addLayout(battleBgmForm);
+    auto battleBgmButtons = new QHBoxLayout;
+    battleBgmRestore_ = new QPushButton("Restore loaded tracks");
+    battleBgmRestore_->setObjectName("battleBgmRestore");
+    battleBgmRetail_ = new QPushButton("Reset all to retail");
+    battleBgmRetail_->setObjectName("battleBgmRetail");
+    battleBgmButtons->addWidget(battleBgmRestore_);
+    battleBgmButtons->addWidget(battleBgmRetail_);
+    battleBgmButtons->addStretch();
+    battleBgmLayout->addLayout(battleBgmButtons);
+    battleBgmNotice_ = new QLabel;
+    battleBgmNotice_->setObjectName("battleBgmNotice");
+    battleBgmNotice_->setWordWrap(true);
+    battleBgmLayout->addWidget(battleBgmNotice_);
+    extras->addWidget(battleBgmBox);
+    connect(battleBgmRestore_, &QPushButton::clicked, this,
+            [this] { setBattleBgm(project_->tools()->loadedBattleBgm()); });
+    connect(battleBgmRetail_, &QPushButton::clicked, this,
+            [this] { setBattleBgm(BattleBgmSettings{}); });
+
     layout->addStretch();
     extras->addStretch();
     connect(percent_, &QSpinBox::valueChanged, this, &ToolsEditor::setPercent);
@@ -253,6 +384,13 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
         changed_();
     });
     refresh();
+}
+ToolsEditor::~ToolsEditor() {
+    stopBattleBgmAudition();
+}
+void ToolsEditor::hideEvent(QHideEvent *event) {
+    stopBattleBgmAudition();
+    QWidget::hideEvent(event);
 }
 void ToolsEditor::setPercent(int value) {
     if (!project_->tools()->available() || value == project_->tools()->experiencePercent())
@@ -277,10 +415,40 @@ void ToolsEditor::refresh() {
     highAttackRestore_->setEnabled(high.available() && high.modified());
     highAttackNotice_->setText(
         high.available()
-            ? "Requires an Expansion Pak (8 MiB RAM) and Project64's Interpreter CPU core. "
-              "The default recompiler is unsupported. Full-battle validation remains pending. "
-              "Edit per-class attack counts in Classes."
+            ? "Dynarec-safe zero-SMC battle stream layout. Expands the battle action stream 5x in "
+              "4 MiB RAM and 30x with an 8 MiB Expansion Pak. Compatible with Project64's default "
+              "recompiler and Interpreter cores. Edit per-class attack counts in Classes."
             : high.unavailableReason());
+    {
+        const bool avail = settings.fatigueTierHudAvailable();
+        const QSignalBlocker fatigueBlock(fatigueTierHud_);
+        fatigueTierHud_->setChecked(settings.fatigueTierHud());
+        fatigueTierHud_->setEnabled(avail);
+        fatigueTierRestore_->setEnabled(avail && settings.fatigueTierHud() != settings.loadedFatigueTierHud());
+        fatigueTierNotice_->setText(
+            avail ? "Colors stage-map fatigue bars Yellow at 70 to 79 (-5% penalty), Orange at "
+                    "80 to 89 (-18% penalty), and Red at 90 to 100 (-40% penalty) across the "
+                    "squad bar, info panel, and unit window."
+                  : "Requires US revision zero.");
+    }
+    {
+        const bool avail = settings.battleBgmAvailable();
+        const auto &bgm = settings.battleBgm();
+        for (int i = 0; i < 6; ++i) {
+            const QSignalBlocker b(battleBgmBoxes_[i]);
+            const int track = bgm.*(kBattleBgmSlots[i].member);
+            const int idx = battleBgmBoxes_[i]->findData(track);
+            if (idx >= 0) battleBgmBoxes_[i]->setCurrentIndex(idx);
+            battleBgmBoxes_[i]->setEnabled(avail);
+            battleBgmPlay_[i]->setEnabled(avail);
+        }
+        battleBgmRestore_->setEnabled(avail && bgm != settings.loadedBattleBgm());
+        battleBgmRetail_->setEnabled(avail && !bgm.isDefault());
+        battleBgmNotice_->setText(
+            avail ? "Changes the track played by battle_play_bgm for each battle category. "
+                    "Tracks marked (empty) are unused slots in the retail ROM."
+                  : "Requires US revision zero.");
+    }
     const QSignalBlocker block(percent_);
     percent_->setValue(settings.experiencePercent());
     percent_->setEnabled(settings.available());
@@ -336,5 +504,45 @@ void ToolsEditor::setDisplay(ToolLabel kind, bool enabled) {
     if (!setting.available() || setting.enabled() == enabled)
         return;
     undo_->push(new DisplayCommand(project_, kind, enabled));
+}
+void ToolsEditor::setFatigueTierHud(bool enabled) {
+    if (!project_->tools()->fatigueTierHudAvailable() ||
+        project_->tools()->fatigueTierHud() == enabled)
+        return;
+    undo_->push(new FatigueTierHudCommand(project_, enabled));
+}
+void ToolsEditor::setBattleBgm(const BattleBgmSettings &next) {
+    if (!project_->tools()->battleBgmAvailable() || project_->tools()->battleBgm() == next)
+        return;
+    undo_->push(new BattleBgmCommand(project_, next));
+}
+void ToolsEditor::stopBattleBgmAudition() {
+    if (bgmOutput_) bgmOutput_->stop();
+    if (bgmSession_) bgmSession_->stopAll();
+    if (playingBattleSlot_ >= 0 && playingBattleSlot_ < 6 && battleBgmPlay_[playingBattleSlot_])
+        battleBgmPlay_[playingBattleSlot_]->setText("Play");
+    playingBattleSlot_ = -1;
+}
+void ToolsEditor::toggleBattleBgmAudition(int slot) {
+    if (slot < 0 || slot >= 6) return;
+    if (playingBattleSlot_ == slot) {
+        stopBattleBgmAudition();
+        return;
+    }
+    stopBattleBgmAudition();
+    const int songId = battleBgmBoxes_[slot]->currentData().toInt();
+    try {
+        if (!bgmOutput_) bgmOutput_ = std::make_unique<SoundOutput>(this);
+        if (!bgmSession_) bgmSession_ = std::make_shared<LibmusAudioSession>(project_->rom());
+        bgmSession_->stopAll();
+        bgmSession_->playSong(songId);
+        playingBattleSlot_ = slot;
+        battleBgmPlay_[slot]->setText("Stop");
+        auto session = bgmSession_;
+        bgmOutput_->startStream([session](int ticks) { return session->stepTicks(ticks); }, 3);
+    } catch (const Error &e) {
+        stopBattleBgmAudition();
+        QMessageBox::warning(this, "Battle music audition", QString::fromUtf8(e.what()));
+    }
 }
 } // namespace lordly

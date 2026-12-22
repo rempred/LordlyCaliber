@@ -32,7 +32,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const LeaderAffinity *affinity, bool customStoryFlags, const ConsumableTreeInput *consumableTrees,
                   const QByteArray &missionTables, const NewCampaignInput *campaign,
                   bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic,
-                  bool userExtension, bool fixPetrifiedLeader) {
+                  bool userExtension, bool fixPetrifiedLeader, bool zeroSmcHighAttack) {
     ClassRuntimeBuild result;
     result.data = classes.build(0x80243db0);
     if (items) {
@@ -51,7 +51,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         const auto bytes = compileAttackRuntime(*attacks, placed, compiler, directory,
             [&](quint32 address) {
                 return capacity ? capacity->relocated(address, result.data.layout) : address;
-            });
+            }, zeroSmcHighAttack);
         placed.size = quint32(bytes.size());
         result.data.bytes += bytes;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());

@@ -13,7 +13,11 @@
 #include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
 #include "app/encounter_editor.h"
+#include "app/sound_output.h"
+#include "engine/sound_preview.h"
 #include <QCheckBox>
+#include <QHideEvent>
+#include <QMessageBox>
 #include <QTimeEdit>
 #include <QGroupBox>
 #include <QComboBox>
@@ -309,6 +313,50 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
         });
     }
     settingsLayout->addWidget(rewardBox);
+    auto bgmBox = new QGroupBox("Stage map music");
+    bgmBox->setObjectName("scenarioBgmGroup");
+    auto bgmForm = new QFormLayout(bgmBox);
+    auto bgmRow = new QWidget;
+    auto bgmRowLayout = new QHBoxLayout(bgmRow);
+    bgmRowLayout->setContentsMargins(0, 0, 0, 0);
+    bgmTrack_ = new QComboBox;
+    bgmTrack_->setObjectName("scenarioBgmTrack");
+    for (const auto &song : songCatalog()) {
+        const QString text = song.empty
+            ? QString("%1. %2 (empty)").arg(song.id).arg(song.name)
+            : QString("%1. %2").arg(song.id).arg(song.name);
+        bgmTrack_->addItem(text, song.id);
+    }
+    bgmPlay_ = new QPushButton("Play");
+    bgmPlay_->setObjectName("scenarioBgmAudition");
+    bgmRestore_ = new QPushButton("Restore retail track");
+    bgmRestore_->setObjectName("scenarioBgmRestore");
+    bgmRowLayout->addWidget(bgmTrack_, 1);
+    bgmRowLayout->addWidget(bgmPlay_);
+    bgmRowLayout->addWidget(bgmRestore_);
+    bgmForm->addRow("Track", bgmRow);
+    auto bgmHelp = new QLabel(
+        "Background music played on this scenario's stage map. Click Play to audition the selected track.");
+    bgmHelp->setWordWrap(true);
+    bgmForm->addRow(bgmHelp);
+    settingsLayout->addWidget(bgmBox);
+    connect(bgmTrack_, &QComboBox::currentIndexChanged, this, [this] {
+        if (loading_ || key() < 0 || !bgmTrack_->isEnabled()) return;
+        const int track = bgmTrack_->currentData().toInt();
+        if (track == project_->scenarios()->scenario(key()).bgmTrack) return;
+        change("Change stage map music", [this, track](Scenarios &next) {
+            next.setBgmTrack(key(), track);
+        });
+    });
+    connect(bgmPlay_, &QPushButton::clicked, this, [this] { toggleBgmAudition(); });
+    connect(bgmRestore_, &QPushButton::clicked, this, [this] {
+        if (loading_ || key() < 0) return;
+        const int orig = project_->scenarios()->original(key()).bgmTrack;
+        if (orig < 0) return;
+        change("Restore stage map music", [this, orig](Scenarios &next) {
+            next.setBgmTrack(key(), orig);
+        });
+    });
     auto townsHelp = new QLabel(
         "Town names, morale, facilities, shops, and buried treasures: edit them in the Towns and Treasures tab or select a marker on Map. Shared town metadata updates every scenario that uses that town.");
     townsHelp->setWordWrap(true);
@@ -575,6 +623,40 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     refresh();
     profMark("refresh");
 }
+ScenarioEditor::~ScenarioEditor() {
+    stopBgmAudition();
+}
+void ScenarioEditor::hideEvent(QHideEvent *event) {
+    stopBgmAudition();
+    QWidget::hideEvent(event);
+}
+void ScenarioEditor::stopBgmAudition() {
+    if (bgmOutput_) bgmOutput_->stop();
+    if (bgmSession_) bgmSession_->stopAll();
+    if (bgmPlay_) bgmPlay_->setText("Play");
+    bgmPlaying_ = false;
+}
+void ScenarioEditor::toggleBgmAudition() {
+    if (bgmPlaying_) {
+        stopBgmAudition();
+        return;
+    }
+    if (!bgmTrack_ || bgmTrack_->currentIndex() < 0) return;
+    const int songId = bgmTrack_->currentData().toInt();
+    try {
+        if (!bgmOutput_) bgmOutput_ = std::make_unique<SoundOutput>(this);
+        if (!bgmSession_) bgmSession_ = std::make_shared<LibmusAudioSession>(project_->rom());
+        bgmSession_->stopAll();
+        bgmSession_->playSong(songId);
+        bgmPlaying_ = true;
+        bgmPlay_->setText("Stop");
+        auto session = bgmSession_;
+        bgmOutput_->startStream([session](int ticks) { return session->stepTicks(ticks); }, 3);
+    } catch (const Error &e) {
+        stopBgmAudition();
+        QMessageBox::warning(this, "Stage map music audition", QString::fromUtf8(e.what()));
+    }
+}
 int ScenarioEditor::key() const {
     const auto item = scenarios_->currentItem();
     return item && (item->flags() & Qt::ItemIsEnabled) ? item->data(Qt::UserRole).toInt() : -1;
@@ -752,6 +834,7 @@ void ScenarioEditor::showScenario() {
     if (loading_)
         return;
     const bool valid = key() >= 0;
+    if (editingKey_ != key()) stopBgmAudition();
     if (shops_ && !shopsDetached_) shops_->setScenario(key());
     if (encounters_) encounters_->setScenario(key());
     if (scenarioChanged) scenarioChanged(key());
@@ -796,6 +879,21 @@ void ScenarioEditor::showScenario() {
         if (!found) box->setCurrentIndex(-1);
         box->setEnabled(found);
         box->setToolTip(found ? "Shared with this boss squad's drop" : "This scenario has no corresponding boss squad");
+    }
+    if (bgmTrack_) {
+        const QSignalBlocker blocker(bgmTrack_);
+        const bool canEditBgm = s.bgmTrack >= 0 && project_->rom().revision() == 0;
+        const int idx = canEditBgm ? bgmTrack_->findData(s.bgmTrack) : -1;
+        bgmTrack_->setCurrentIndex(idx);
+        bgmTrack_->setEnabled(canEditBgm);
+        bgmPlay_->setEnabled(canEditBgm && idx >= 0);
+        const int origTrack = project_->scenarios()->original(s.key).bgmTrack;
+        bgmRestore_->setEnabled(canEditBgm && origTrack >= 0 && s.bgmTrack != origTrack);
+        bgmTrack_->setToolTip(
+            canEditBgm ? "Stage map background music track (MissionTables::World byte +7)."
+                       : (project_->rom().revision() != 0
+                              ? "Stage map music editing requires US revision zero."
+                              : "This scenario has no MissionTables::World music entry."));
     }
     squads_->clear();
     const auto classes = project_->classData();

@@ -48,6 +48,29 @@ QByteArray acceptedRomBytes(int offset, int size) {
         throw Error("Accepted C region exceeds owner");
     return it->bytes.mid(offset - it->start, size);
 }
+void restoreAcceptedRomRange(QByteArray &image, quint32 offset, quint32 size) {
+    if (!size)
+        return;
+    const quint64 rangeEnd = std::min<quint64>(quint64(offset) + size, quint64(image.size()));
+    if (offset >= rangeEnd)
+        return;
+    const auto &regions = acceptedRegions();
+    auto it = std::upper_bound(regions.cbegin(), regions.cend(), offset,
+                               [](quint32 at, const Region &r) { return at < r.start; });
+    if (it != regions.cbegin())
+        --it;
+    for (; it != regions.cend() && quint64(it->start) < rangeEnd; ++it) {
+        const quint64 rStart = it->start;
+        const quint64 rEnd = rStart + quint64(it->bytes.size());
+        if (rEnd <= offset)
+            continue;
+        const quint64 lo = std::max<quint64>(offset, rStart);
+        const quint64 hi = std::min<quint64>(rangeEnd, rEnd);
+        if (hi > lo)
+            image.replace(qsizetype(lo), qsizetype(hi - lo),
+                          it->bytes.mid(qsizetype(lo - rStart), qsizetype(hi - lo)));
+    }
+}
 AcceptedRomCoverage applyAcceptedRom(QByteArray &image) {
     AcceptedRomCoverage result;
     for (const auto &r : acceptedRegions()) {

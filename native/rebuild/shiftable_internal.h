@@ -111,6 +111,7 @@ class Build {
     ShiftableProgressCallback progress;
     QVector<ShiftableFeatureConstraints::ExternalSymbol> externalSymbolOverrides;
     QVector<ExportRange> supersedableRanges;
+    QMap<QString, QByteArray> headerOverrides;
     bool allowOverflowArena = false;
     bool expandedArenaDir = false;
     QSet<QString> fixedRamPinnedScopes;

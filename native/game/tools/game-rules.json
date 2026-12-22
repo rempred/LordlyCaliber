@@ -112,5 +112,20 @@
     "size": 704,
     "address": 2149446816,
     "sha256": "f81abb2a1075459d6eafd3f526c38ccb731cf489bdb307bab8908f418a59f3f1"
+  },
+  "bgmVolume": {
+    "offset": 77668,
+    "size": 340,
+    "address": 2148019044,
+    "sha256": "f7143319a03c06a4f8645101b22d7993ab5913e08b9e43c84deb50f8a0a348f7",
+    "compiled": {
+      "source": "tools/bgm-volume.c",
+      "sourceSha256": "20e19c6362ca44c37827ff4c3ad0190d8fa2e26f9d149d7783fcc95f815fe768",
+      "size": 336,
+      "address": 2148019044,
+      "sha256": "b987cba70615363605dc0d8f751570f12edc3d388d727503dc8e99ced6b93415",
+      "headers": [{"name": "common/types.h", "source": "accepted/library/include/common/types.h", "sha256": "943133aae4a5a2df5fc41f480d969df1dad701c2c238b70e2db42e168c922ab7"}],
+      "symbols": {"D_800E810E": 2148434190, "func_000186e0": 2148041440, "func_00018810": 2148041744, "lc_bgm_scale": 2148019383, "lc_mus_state": 2148210696}
+    }
   }
 }

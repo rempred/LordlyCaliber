@@ -26,12 +26,18 @@ struct ShiftableManifest {
     std::optional<int> experiencePercent;
     std::optional<bool> displayLuck;
     std::optional<bool> displayAlignment;
+    std::optional<bool> highAttack;
     std::optional<bool> fatigueTierHud;
     std::optional<int> bgmVolumePercent;
     QJsonObject battleBgm;
     QJsonObject portalSpawner;
+    QMap<int, int> scenarioBgmTracks;
     QStringList shiftedScopes;
     QByteArray structuralLayoutSha256; // 32 raw bytes (or empty if no shifted layout hash)
+    QVector<QPair<quint32, quint32>> shiftedWriteSpans;
+    quint32 overflowBootChainedTarget = 0;
+    QMap<int, QByteArray> retailOverlayDescriptors;
+    QMap<quint32, QByteArray> retailGapSpans;
 
     quint32 payloadRomOffset = 0; // Populated by read() if spilled to tail (>= 0x2800000)
     quint32 payloadRomSize = 0;
@@ -44,6 +50,7 @@ struct ShiftableManifest {
     static std::optional<ShiftableManifest> read(const Rom &rom);
     static void write(QByteArray &image, const ShiftableManifest &manifest);
     static void remove(QByteArray &image);
+    static void restoreShiftedWrites(QByteArray &image, const ShiftableManifest &manifest);
 };
 
 } // namespace lordly

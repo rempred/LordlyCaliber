@@ -9,5 +9,6 @@ struct AcceptedRomCoverage {
 // The application build compiles and authenticates the complete accepted C
 // library. Exports reuse that baseline, retaining project/foreign modifications.
 QByteArray acceptedRomBytes(int romOffset, int size);
+void restoreAcceptedRomRange(QByteArray &image, quint32 offset, quint32 size);
 AcceptedRomCoverage applyAcceptedRom(QByteArray &image);
 }

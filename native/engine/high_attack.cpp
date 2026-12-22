@@ -27,6 +27,70 @@ QByteArray HighAttack::canonicalReferences(QByteArray bytes, quint32 start) {
     return bytes;
 }
 
+QByteArray HighAttack::zeroSmcBattleSceneHeader() {
+    auto header = readBuildFile(":/game/accepted/library/include/game/battle_scene.h");
+    const QByteArray oldStruct =
+        "typedef struct BattleCommandStream {\n"
+        "    u32 word_00;            /* +0x000 */\n"
+        "    u32 elapsed;            /* +0x004 */\n"
+        "    u32 time;               /* +0x008 */\n"
+        "    u32 word_0C;            /* +0x00C */\n"
+        "    u8 commands[0x800];     /* +0x010..+0x80F */\n"
+        "    u32 cursor;             /* +0x810 */\n"
+        "    s32 length;             /* +0x814 */\n"
+        "    u8 wait;                /* +0x818 */\n"
+        "    u8 wait_limit;          /* +0x819 */\n"
+        "    u8 field_81A[6];        /* +0x81A..+0x81F */\n"
+        "    u8 mode;                /* +0x820 */\n"
+        "    u8 field_821;           /* +0x821 */\n"
+        "    u8 field_822;           /* +0x822 */\n"
+        "    u8 group;               /* +0x823 */\n"
+        "    u8 remaining;           /* +0x824 */\n"
+        "    u8 field_825[7];        /* +0x825..+0x82B */\n"
+        "    u8 field_82C;           /* +0x82C */\n"
+        "    u8 field_82D;           /* +0x82D */\n"
+        "    u8 resolution_byte;     /* +0x82E */\n"
+        "    u8 field_82F;           /* +0x82F */\n"
+        "    u8 field_830[0x18];     /* +0x830..+0x847 */\n"
+        "    u8 field_848[5];        /* +0x848..+0x84C */\n"
+        "    u8 field_84D;           /* +0x84D */\n"
+        "    u8 field_84E[2];        /* +0x84E..+0x84F */\n"
+        "} BattleCommandStream;";
+    const QByteArray newStruct =
+        "typedef struct BattleCommandStream {\n"
+        "    u32 word_00;            /* +0x000 */\n"
+        "    u32 elapsed;            /* +0x004 */\n"
+        "    u32 time;               /* +0x008 */\n"
+        "    u32 word_0C;            /* +0x00C */\n"
+        "    u32 cursor;             /* +0x010 */\n"
+        "    s32 length;             /* +0x014 */\n"
+        "    u8 wait;                /* +0x018 */\n"
+        "    u8 wait_limit;          /* +0x019 */\n"
+        "    u8 field_81A[6];        /* +0x01A..+0x01F */\n"
+        "    u8 mode;                /* +0x020 */\n"
+        "    u8 field_821;           /* +0x021 */\n"
+        "    u8 field_822;           /* +0x022 */\n"
+        "    u8 group;               /* +0x023 */\n"
+        "    u8 remaining;           /* +0x024 */\n"
+        "    u8 field_825[7];        /* +0x025..+0x02B */\n"
+        "    u8 field_82C;           /* +0x02C */\n"
+        "    u8 field_82D;           /* +0x02D */\n"
+        "    u8 resolution_byte;     /* +0x02E */\n"
+        "    u8 field_82F;           /* +0x02F */\n"
+        "    u8 field_830[0x18];     /* +0x030..+0x047 */\n"
+        "    u8 field_848[5];        /* +0x048..+0x04C */\n"
+        "    u8 field_84D;           /* +0x04D */\n"
+        "    u8 field_84E[2];        /* +0x04E..+0x04F */\n"
+        "    u8 field_850[0x14];     /* +0x050..+0x063 (completes 25-byte SquadRecord at field_848) */\n"
+        "    u8 commands[0x2800];    /* +0x064..+0x2863 (10 KiB in 4 MiB; 60 KiB at 0x80450000 in 8 MiB) */\n"
+        "} BattleCommandStream;";
+    const auto idx = header.indexOf(oldStruct);
+    if (idx < 0)
+        throw Error("Accepted battle_scene.h layout changed; cannot build Zero-SMC High Attack header");
+    header.replace(idx, oldStruct.size(), newStruct);
+    return header;
+}
+
 HighAttack HighAttack::load(const Rom &rom) {
     HighAttack result;
     try {
@@ -38,11 +102,18 @@ HighAttack HighAttack::load(const Rom &rom) {
         const auto canonical = capacity ? capacity->canonical(rom) : rom;
         const bool enabled = rom.bytes().mid(0x27a0000, 4) == "OBHS";
         const auto manifest = ShiftableManifest::read(rom);
+        if (!enabled && manifest && manifest->highAttack.has_value()) {
+            const bool active = *manifest->highAttack;
+            result.installation_ = active ? Installation::Native : Installation::Retail;
+            result.enabled_ = result.original_ = active;
+            result.legacyV23_ = false;
+            return result;
+        }
         const bool shiftedBattle =
             manifest && (manifest->shiftedScopes.contains("slab:resource-loader-00213b10") ||
+                         manifest->shiftedScopes.contains("slab:resource-loader-0022a280") ||
                          manifest->shiftedScopes.contains("ovl_10"));
         if (!enabled && shiftedBattle) {
-            const auto tailSite = definition()["sites"].toArray().first().toObject();
             bool retailTail = true;
             for (const auto &v : definition()["sites"].toArray()) {
                 const auto s = v.toObject();
@@ -54,6 +125,7 @@ HighAttack HighAttack::load(const Rom &rom) {
             if (retailTail) {
                 result.installation_ = Installation::Retail;
                 result.enabled_ = result.original_ = false;
+                result.legacyV23_ = false;
                 return result;
             }
         }
@@ -107,6 +179,7 @@ HighAttack HighAttack::load(const Rom &rom) {
         }
         result.installation_ = enabled ? Installation::Native : Installation::Retail;
         result.enabled_ = result.original_ = enabled;
+        result.legacyV23_ = enabled;
     } catch (const Error &e) {
         result.unavailable_ = QString::fromUtf8(e.what());
     }

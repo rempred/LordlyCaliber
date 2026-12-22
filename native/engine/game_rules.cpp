@@ -18,6 +18,7 @@ QByteArray resource(const QString &name) {
 }
 QJsonObject catalog() { return QJsonDocument::fromJson(resource("game-rules.json")).object(); }
 int cycle(int percent) { return int(std::round(18000. / percent)); }
+int bgmScale(int percent) { return int(std::round(percent * 128.0 / 100.0)); }
 void alignmentCap(QByteArray &bytes, int cap) {
     put16(bytes,0x156,quint16(cap+1));
     put16(bytes,0x15e,quint16(cap));
@@ -97,7 +98,8 @@ QVector<GameRule> GameRules::definitions() {
             {"tacticStrong", "tactics", "Attack Strongest", "Alignment contribution per kill when targeting greatest current HP.",-5,5,1,0},
             {"tacticLeader", "tactics", "Attack Leader", "Alignment contribution per kill when targeting the leader.",-5,5,1,1},
             {"tacticWeak", "tactics", "Attack Weakest", "Alignment contribution per kill when targeting greatest estimated damage.",-5,5,1,0},
-            {"alignmentCap", "alignmentCap", "Maximum alignment change per kill", "Maximum gain or loss after combining the tactic, alignment and level terms. Retail is 5. Zero disables kill-based alignment changes. Alignment itself stays within 0–100; other alignment effects keep their rules.",0,100,1,5}};
+            {"alignmentCap", "alignmentCap", "Maximum alignment change per kill", "Maximum gain or loss after combining the tactic, alignment and level terms. Retail is 5. Zero disables kill-based alignment changes. Alignment itself stays within 0–100; other alignment effects keep their rules.",0,100,1,5},
+            {"bgmVolume", "bgmVolume", "Background music volume", "Master volume for background music relative to retail (0% mutes music while keeping sound effects). Sound Test always plays at full volume.",0,100,5,100,true}};
     result += statusRuleDefinitions();
     return result;
 }
@@ -218,6 +220,16 @@ GameRules GameRules::load(const Rom &input) {
                         throw Error("Clock code is unrecognized; its existing bytes will be preserved.");
                     result.values_["dayLength"]=day*100/60;
                     result.values_["nightLength"]=night*100/60;
+                }
+            } else if (name == "bgmVolume") {
+                if (sha256(bytes) != site["sha256"].toString().toLatin1()) {
+                    const int percent = u8(bytes, 338);
+                    const int scale = u8(bytes, 339);
+                    if (u8(bytes, 336) != 'L' || u8(bytes, 337) != 'B' ||
+                        percent > 100 || (percent % 5) != 0 || scale != bgmScale(percent) ||
+                        sha256(bytes.first(336)) != site["compiled"].toObject()["sha256"].toString().toLatin1())
+                        throw Error("Music volume code is unrecognized; its existing bytes will be preserved.");
+                    result.values_["bgmVolume"] = percent;
                 }
             } else if (name=="tactics") {
                 const QStringList keys{"tacticAuto","tacticStrong","tacticLeader","tacticWeak"};
@@ -346,7 +358,7 @@ QVector<RuleBuild> GameRules::builds() const {
             build.expected=resistanceCode(value("resistanceStrength"));
             build.acceptedOwner=true;
             build.ownerStart=0x23697c;
-        } else if(name=="clock") {
+        } else if(name=="clock" || name=="bgmVolume") {
             build.expected.clear();
         } else if(name=="tactics") {
             const QStringList keys{"tacticAuto","tacticStrong","tacticLeader","tacticWeak"};

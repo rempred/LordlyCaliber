@@ -35,6 +35,9 @@ struct ShiftableFeatureConstraints {
         QString coexistWithScope; // Empty applies to all scopes; non-empty restricts to scopes coexisting with it.
     };
     QVector<ExternalSymbol> externalSymbols;
+    // Relative accepted-library header overrides (e.g. "include/game/battle_scene.h")
+    // staged in place of the retail header during raw compilation.
+    QMap<QString, QByteArray> headerOverrides;
 };
 using ShiftableProgressCallback = std::function<void(const QString &activity, int completed, int total)>;
 struct LinkedScope {

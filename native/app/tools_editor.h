@@ -3,21 +3,26 @@
 #include <QUndoStack>
 #include <QWidget>
 #include <functional>
+#include <memory>
 class QSpinBox;
 class QLabel;
 class QPushButton;
 class QCheckBox;
+class QComboBox;
 namespace lordly {
 class BugfixEditor;
 class GameRulesEditor;
 class TrainingEditor;
 class MovementTypesEditor;
 class NamesTextEditor;
+class SoundOutput;
+class LibmusAudioSession;
 class ToolsEditor : public QWidget {
     Q_OBJECT
   public:
     ToolsEditor(Project *, QUndoStack *, std::function<void()> changed, QWidget *parent = nullptr,
                 bool standalone = true);
+    ~ToolsEditor() override;
 
     QWidget *ruleField(const QString &key) const;
     TrainingEditor *training() const { return training_; }
@@ -25,6 +30,9 @@ class ToolsEditor : public QWidget {
     NamesTextEditor *names() const { return names_; }
     BugfixEditor *bugfixes() const { return bugfixes_; }
     QWidget *agentsPage() const { return agents_; }
+
+  protected:
+    void hideEvent(QHideEvent *) override;
 
   private:
     MovementTypesEditor *movement_ = nullptr;
@@ -38,6 +46,10 @@ class ToolsEditor : public QWidget {
     void setChaos(bool);
     void setDisplay(ToolLabel, bool);
     void setHighAttack(bool);
+    void setFatigueTierHud(bool);
+    void setBattleBgm(const BattleBgmSettings &);
+    void toggleBattleBgmAudition(int slot);
+    void stopBattleBgmAudition();
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;
@@ -53,5 +65,16 @@ class ToolsEditor : public QWidget {
     QCheckBox *highAttack_;
     QPushButton *highAttackRestore_;
     QLabel *highAttackNotice_;
+    QCheckBox *fatigueTierHud_ = nullptr;
+    QPushButton *fatigueTierRestore_ = nullptr;
+    QLabel *fatigueTierNotice_ = nullptr;
+    QComboBox *battleBgmBoxes_[6]{};
+    QPushButton *battleBgmPlay_[6]{};
+    QPushButton *battleBgmRestore_ = nullptr;
+    QPushButton *battleBgmRetail_ = nullptr;
+    QLabel *battleBgmNotice_ = nullptr;
+    std::unique_ptr<SoundOutput> bgmOutput_;
+    std::shared_ptr<LibmusAudioSession> bgmSession_;
+    int playingBattleSlot_ = -1;
 };
 } // namespace lordly

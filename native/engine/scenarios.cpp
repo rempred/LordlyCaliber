@@ -1,6 +1,9 @@
 #include "engine/scenarios.h"
+#include "engine/mission_tables.h"
 #include "engine/squad_members.h"
 #include "engine/scenario_member_runtime.h"
+#include "engine/shiftable_manifest.h"
+#include "rebuild/accepted_rom.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -32,7 +35,10 @@ QJsonObject Scenario::json() const {
     QJsonArray records;
     for (const auto &record : squads)
         records << QString::fromLatin1(record.toHex());
-    return {{"layout", QString::fromLatin1(logical.encode().toHex())}, {"squads", records}};
+    QJsonObject out{{"layout", QString::fromLatin1(logical.encode().toHex())}, {"squads", records}};
+    if (bgmTrack >= 0)
+        out["bgmTrack"] = bgmTrack;
+    return out;
 }
 Scenarios Scenarios::load(const Rom &rom, bool uncompiledSnapshot) {
     const auto resources = ScenarioResources::load(rom);
@@ -47,13 +53,26 @@ Scenarios Scenarios::load(const Rom &rom, bool uncompiledSnapshot) {
     QJsonObject names;
     if (labels.open(QIODevice::ReadOnly))
         names = QJsonDocument::fromJson(labels.readAll()).object()["labels"].toObject();
+    const auto shiftManifest = rom.revision() == 0 ? ShiftableManifest::read(rom) : std::nullopt;
+    const bool shiftedOvl07 = shiftManifest && shiftManifest->shiftedScopes.contains("ovl_07");
+    const QByteArray retailWorld = shiftedOvl07 ? acceptedRomBytes(0x13c550, 67 * 12) : QByteArray{};
     for (int key = 1; key < ScenarioResources::keyCount; ++key) {
         if (key == 54 || !ScenarioResources::hasScenario(rom, key))
             continue;
+        int bgmTrack = -1;
+        if (rom.revision() == 0) {
+            if (shiftManifest && shiftManifest->scenarioBgmTracks.contains(key))
+                bgmTrack = shiftManifest->scenarioBgmTracks.value(key);
+            else if (shiftedOvl07 && key < 67)
+                bgmTrack = int(u8(retailWorld, key * 12 + 7));
+            else
+                bgmTrack = int(u8(MissionTables::row(rom, MissionTables::World, key), 7));
+        }
         Scenario s{key,
                    names[QString::number(key)].toString(QString("Scenario %1").arg(key)),
                    Eset::decode(resources.scenario(rom, key)),
-                   {}};
+                   {},
+                   bgmTrack};
         for (auto &row : s.layout.deployments) {
             const int id = u16(row, 1);
             if (id < 1 || id > result.enemies_.size() / 35)
@@ -231,6 +250,15 @@ void Scenarios::setBaseLevel(int key, int level, const ClassData &classes) {
     next.layout.setBaseLevel(level);
     replace(std::move(next), classes);
 }
+void Scenarios::setBgmTrack(int key, int track) {
+    auto next = scenario(key);
+    if (next.bgmTrack < 0)
+        throw Error("Stage map music editing requires US revision zero");
+    if (track < 0 || track > 65)
+        throw Error("Stage map music track ID must be between 0 and 65");
+    next.bgmTrack = track;
+    rows_[key] = std::move(next);
+}
 void Scenarios::setSquad(int key, int row, const QByteArray &record, const ClassData &classes) {
     auto next = scenario(key);
     rowIndex(next, row);
@@ -338,8 +366,16 @@ void Scenarios::apply(const QJsonObject &value, const ClassData &classes) {
             throw Error("Invalid saved scenario key");
         auto row = next.scenario(key);
         const auto object = it.value().toObject();
-        if (object.size() != 2 || !object["squads"].isArray())
+        const bool hasBgm = object.contains("bgmTrack");
+        if (object.size() != (hasBgm ? 3 : 2) || !object["squads"].isArray())
             throw Error("Invalid saved scenario record");
+        if (hasBgm) {
+            const auto v = object["bgmTrack"];
+            const double n = v.toDouble(-1);
+            if (!v.isDouble() || !std::isfinite(n) || n != std::floor(n) || n < 0 || n > 65)
+                throw Error("Invalid saved scenario music track");
+            row.bgmTrack = int(n);
+        }
         row.layout = Eset::decode(raw(object["layout"]));
         row.squads.clear();
         for (const auto &v : object["squads"].toArray())
@@ -371,7 +407,13 @@ ScenarioPlan Scenarios::plan(const ClassData &classes) const {
     validateForExport(classes);
     for (const auto &s : rows_) {
         const auto &base = original(s.key);
+        if (s.bgmTrack >= 0 && s.bgmTrack != base.bgmTrack)
+            result.bgmTracks[s.key] = s.bgmTrack;
         if (s.json() == base.json())
+            continue;
+        auto sNoBgm = s;
+        sNoBgm.bgmTrack = base.bgmTrack;
+        if (sNoBgm.json() == base.json())
             continue;
         auto layout = s.layout;
         for (int i = 0; i < s.squads.size(); ++i) {

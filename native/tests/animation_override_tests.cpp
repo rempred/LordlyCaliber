@@ -7,6 +7,7 @@
 #include "engine/class_data.h"
 #include "engine/project.h"
 #include "engine/scene_actors.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/compiler.h"
 #include <QFile>
 #include <QJsonArray>
@@ -148,14 +149,17 @@ class AnimationOverrideTests : public QObject {
             const auto custom = CustomPlacement::read(joined);
             QVERIFY(custom);
             verifyCustomCallers(joined, custom);
-            QCOMPARE(u32(joined.bytes(), 0x27a0028), custom->entries.value("lc_round_mode"));
-            QCOMPARE(u32(joined.bytes(), 0x27a002c), custom->entries.value("lc_menu_iterator"));
+            QVERIFY(joined.bytes().mid(0x27a0000, 4) != "OBHS");
+            const auto joinedManifest = ShiftableManifest::read(joined);
+            QVERIFY(joinedManifest && joinedManifest->highAttack == true);
             QCOMPARE(rebuild(Project::fromRom(joined), tools, work.path()).image, joined.bytes());
             auto mismatched = joined.bytes();
             mismatched.replace(0x21cbc4, 1544, built.image.mid(0x21cbc4, 1544));
             const auto partial = Rom::fromBytes(mismatched);
             QVERIFY(!AnimationOverrideImage::inspect(partial).recognized());
-            QVERIFY(!HighAttack::load(partial).available());
+            auto badManifest = joined.bytes();
+            badManifest[ShiftableManifest::descriptorOffset + 12] ^= 1;
+            QVERIFY(!HighAttack::load(Rom::fromBytes(badManifest)).available());
             combined.loadAttacks();
             auto attacks = *combined.attacks();
             attacks.duplicate(55, "Extra spell");

@@ -1,5 +1,6 @@
 #include "engine/movement_types.h"
 #include "engine/movement_runtime.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QSet>
 #include <bit>
@@ -28,6 +29,14 @@ MovementTypes MovementTypes::load(const Rom &rom) {
         m = fromJson(placed->model);
         m.installed_ = true;
     } else {
+        QByteArray cleanBytes;
+        const QByteArray *sourceBytes = &rom.bytes();
+        if (const auto manifest = ShiftableManifest::read(rom);
+            manifest && manifest->shiftedScopes.contains("ovl_07")) {
+            cleanBytes = rom.bytes();
+            ShiftableManifest::restoreShiftedWrites(cleanBytes, *manifest);
+            sourceBytes = &cleanBytes;
+        }
         const QStringList names{"",         "Sky",  "Plain", "Forest",
                                 "Mountain", "Snow", "Marsh", "Immobile"};
         for (int id = 1; id <= 7; ++id) {
@@ -36,13 +45,13 @@ MovementTypes MovementTypes::load(const Rom &rom) {
             t.behavior = id;
             t.rules = MovementRules::retail(id);
             for (int terrain = 0; terrain < terrainCount; ++terrain)
-                t.costs << u16(rom.bytes(), 0x13fa58 + id * 64 + terrain * 2);
+                t.costs << u16(*sourceBytes, 0x13fa58 + id * 64 + terrain * 2);
             m.entries_[id] = t;
         }
         for (int i = 0; i < 7; ++i)
             m.priority_ << u8(rom.bytes(), 0x5cebc + i);
         for (int i = 0; i < 16; ++i)
-            m.curve_ << std::bit_cast<float>(u32(rom.bytes(), 0x13cd6c + i * 4));
+            m.curve_ << std::bit_cast<float>(u32(*sourceBytes, 0x13cd6c + i * 4));
     }
     m.validate();
     m.original_ = m.json();

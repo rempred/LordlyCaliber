@@ -10,11 +10,13 @@ struct Scenario {
     QString name;
     Eset layout;
     QVector<QByteArray> squads;
+    int bgmTrack = -1;
     QJsonObject json() const;
 };
 struct ScenarioPlan {
     QByteArray enemies;
     QMap<int, QByteArray> esets;
+    QMap<int, int> bgmTracks;
 };
 enum class SquadBehavior { Guard, Intercept, Move, MoveAndAttack, HitAndRun, Evade, Retreat };
 struct SquadCommand {
@@ -33,6 +35,7 @@ class Scenarios {
     const Scenario &original(int key) const;
     void setStartTime(int key, int hour, int minute, const ClassData &classes);
     void setBaseLevel(int key, int level, const ClassData &classes);
+    void setBgmTrack(int key, int track);
     void setSquad(int key, int row, const QByteArray &record, const ClassData &classes);
     void setDeployment(int key, int row, const QByteArray &record, const ClassData &classes);
     void editSquad(int key, int row, const QByteArray &squad, const QByteArray &deployment,

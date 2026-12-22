@@ -2,10 +2,19 @@
 const romSymbols = require('./support/attack-symbols.cjs');
 // Native impact consumer contract and exported repeat-playback bridge. Rendering
 // is covered separately by EffectRasterTests::repeatedStrikePlayback.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);
 if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
+function isZeroSmcHighAttack(buf){
+ if(buf.length<0x27c5c60||buf.subarray(0x27c5c00,0x27c5c08).toString('ascii')!=='LCBF0001')return false;
+ const off=buf.readUInt32BE(0x27c5c0c),sz=buf.readUInt32BE(0x27c5c10),flags=buf.readUInt32BE(0x27c5c14);
+ const raw=buf.subarray(off,off+sz);
+ const json=JSON.parse(((flags&1)?zlib.inflateSync(raw.subarray(4)):raw).toString('utf8'));
+ return Boolean(json.highAttack);
+}
+const zeroSmc=isZeroSmcHighAttack(rom);
+const cmdOff=zeroSmc?0x64:0x10,lenOff=zeroSmc?0x14:0x814,remOff=zeroSmc?0x24:0x824;
 const reference=process.argv.includes('--reference-only'),m=new FloatMips();
 m.ram=new Uint8Array(0x800000);
 m.load(0x80070000,rom.subarray(0x400,0x2f000));
@@ -27,7 +36,7 @@ function call(pc,args) {
  m.call(pc,0x80000100,200000);assert.equal(m.get('sp'),stack);return m.get('v0')|0;
 }
 function result(offset,amount,continuation=false) {
- const p=stream+16+offset;
+ const p=stream+cmdOff+offset;
  [31,0,0,9,continuation?128:0,amount>>8,amount&255,0,1,0].forEach((v,i)=>m.w8(p+i,v));
 }
 function entries(file) {
@@ -46,17 +55,23 @@ const e=reference?{}:entries('attack_strikes.elf');
 if(!reference) {
  const cp=0x5dc80,base=rom.readUInt32BE(cp+24),start=rom.readUInt32BE(cp+12),end=rom.readUInt32BE(cp+48);
  m.load(base,rom.subarray(start,start+end-base));
+ const layoutPath=process.argv[2]+'.layout.json';
+ if(fs.existsSync(layoutPath)){
+  const lay=JSON.parse(fs.readFileSync(layoutPath,'utf8'));
+  if(lay.overflow&&lay.overflow.romEnd>lay.overflow.romStart)
+   m.load(lay.overflow.ramBase,rom.subarray(lay.overflow.romStart,lay.overflow.romEnd));
+ }
 }
 // This mode needs only the unchanged ROM; it checks the recovered interface
 // without compiling the editor or game code.
 for(const count of [1,6,18]) {
- delivered.length=0;m.w32(stream+0x814,0);m.w8(stream+0x824,count);
+ delivered.length=0;m.w32(stream+lenOff,0);m.w8(stream+remOff,count);
  for(let i=0;i<count;i++) {
   result(0x100,17+i);m.w32(actor+0xb0,0x100);m.w8(actor+0xd0,1);m.w8(actor+0xd1,1);
   assert.equal(delivered.length,i,'no result before contact');m.w32(stream+8,25+i*7);
   call(reference?romSymbols.lc_attack_visual_impact:e.lc_original_visual_impact,[9,10]);
   assert.deepEqual(delivered[i],{amount:17+i,tick:25+i*7,target:actor});
-  assert.equal(m.r8(actor+0xd0),0);assert.equal(m.r8(stream+0x824),count-i-1);
+  assert.equal(m.r8(actor+0xd0),0);assert.equal(m.r8(stream+remOff),count-i-1);
  }
 }
 console.log('Original impact consumer: 1/6/18 timed contacts, one queued result per contact, completion count PASS.');
@@ -66,7 +81,7 @@ function begin(count) {
  for(let i=0;i<4160;i++)m.w8(e.lc_strike_state+i,0);
  const bytes=[22,0,0,0,5,0,255,...Array(count).fill(9),255,128,...Array(count-1).fill(0),255];
  bytes.forEach((v,i)=>m.w8(command+i,v));assert.equal(call(e.lc_strike_command,[command]),1);
- m.w8(actor+0xd0,0);m.w8(actor+0xd1,0);m.w32(stream+0x814,0);m.w8(stream+0x824,count);
+ m.w8(actor+0xd0,0);m.w8(actor+0xd1,0);m.w32(stream+lenOff,0);m.w8(stream+remOff,count);
  delivered.length=0;
 }
 for(const count of [1,6,9,10,18]) {
@@ -77,10 +92,10 @@ for(const count of [1,6,9,10,18]) {
   m.w32(stream+8,100+i*11);call(e.lc_attack_visual_impact,[9,10]);
   assert.equal(delivered.length,i+1);assert.deepEqual(delivered[i],{amount:20+i,tick:100+i*11,target:actor});
  }
- assert.equal(m.r8(stream+0x824),0);
+ assert.equal(m.r8(stream+remOff),0);
  call(e.lc_attack_visual_impact,[9,10]);assert.equal(delivered.length,count,'no duplicate final damage');
  call(e.lc_strike_end,[]);
- result(0x100,99);m.w32(actor+0xb0,0x100);m.w8(actor+0xd0,1);m.w8(actor+0xd1,1);m.w8(stream+0x824,1);
+ result(0x100,99);m.w32(actor+0xb0,0x100);m.w8(actor+0xd0,1);m.w8(actor+0xd1,1);m.w8(stream+remOff,1);
  call(e.lc_attack_visual_impact,[9,10]);assert.equal(delivered.at(-1).amount,99,'ordinary playback resumes');
 }
 begin(2);
@@ -88,8 +103,8 @@ for(const [i,amount,extra] of [[0,10,false],[1,20,true],[2,30,false]]) {
  result(0x100+i*10,amount,extra);call(e.lc_strike_result,[actor,0x100+i*10]);
 }
 call(e.lc_attack_visual_impact,[9,10]);assert.deepEqual(delivered.map(x=>x.amount),[10,20]);
-assert.equal(m.r8(stream+0x824),1,'additional result belongs to the same impact');
-call(e.lc_attack_visual_impact,[9,10]);assert.deepEqual(delivered.map(x=>x.amount),[10,20,30]);assert.equal(m.r8(stream+0x824),0);
+assert.equal(m.r8(stream+remOff),1,'additional result belongs to the same impact');
+call(e.lc_attack_visual_impact,[9,10]);assert.deepEqual(delivered.map(x=>x.amount),[10,20,30]);assert.equal(m.r8(stream+remOff),0);
 console.log('Exported repeat bridge: 1/6/9/10/18 results, continuation effects, ordinary-attack reset and barriers PASS.');
 for(const [target,answer] of [[romSymbols.battle_get_session_flags,0],[0x80000500,1]]) {
  m.w32(romSymbols.lc_round_mode_call,0x0c000000|(target>>>2&0x3ffffff));

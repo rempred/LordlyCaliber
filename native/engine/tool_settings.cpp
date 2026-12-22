@@ -20,7 +20,39 @@ bool matches(const QByteArray &bytes, const QJsonObject &site, const char *hash)
     return bytes.size() == site["size"].toInt() &&
            sha256(bytes) == site[hash].toString().toLatin1();
 }
+int readTrackId(const QJsonObject &o, const QString &key, int fallback) {
+    if (!o.contains(key))
+        return fallback;
+    const auto v = o.value(key);
+    const double n = v.toDouble(-1);
+    if (!v.isDouble() || !std::isfinite(n) || n != std::floor(n) || n < 0 || n > 65)
+        throw Error("Battle music track ID must be between 0 and 65");
+    return int(n);
+}
 } // namespace
+QJsonObject BattleBgmSettings::json() const {
+    return {{"normal", normal},
+            {"legion", legion},
+            {"bossFallback", bossFallback},
+            {"bossGroupA", bossGroupA},
+            {"bossGroupB", bossGroupB},
+            {"finalBoss", finalBoss}};
+}
+BattleBgmSettings BattleBgmSettings::fromJson(const QJsonObject &o) {
+    static const QSet<QString> allowed{"normal", "legion", "bossFallback",
+                                       "bossGroupA", "bossGroupB", "finalBoss"};
+    for (auto it = o.begin(); it != o.end(); ++it)
+        if (!allowed.contains(it.key()))
+            throw Error("Unknown battle music field: " + it.key());
+    BattleBgmSettings out;
+    out.normal = readTrackId(o, "normal", defaultNormal);
+    out.legion = readTrackId(o, "legion", defaultLegion);
+    out.bossFallback = readTrackId(o, "bossFallback", defaultBossFallback);
+    out.bossGroupA = readTrackId(o, "bossGroupA", defaultBossGroupA);
+    out.bossGroupB = readTrackId(o, "bossGroupB", defaultBossGroupB);
+    out.finalBoss = readTrackId(o, "finalBoss", defaultFinalBoss);
+    return out;
+}
 QJsonArray ToolSettings::experienceSites() {
     QFile file(":/game/tools/experience.json");
     if (!file.open(QIODevice::ReadOnly))
@@ -72,6 +104,15 @@ ToolSettings ToolSettings::load(const Rom &rom) {
     result.rules_ = GameRules::load(rom);
     result.affinity_ = LeaderAffinity::load(rom);
     result.bugfixes_ = BugfixPack::load(rom);
+    result.shiftableToolsAvailable_ = (rom.revision() == 0);
+    if (rom.revision() == 0) {
+        if (const auto manifest = ShiftableManifest::read(rom)) {
+            if (manifest->fatigueTierHud.has_value())
+                result.fatigueTierHud_ = result.loadedFatigueTierHud_ = *manifest->fatigueTierHud;
+            if (!manifest->battleBgm.isEmpty())
+                result.battleBgm_ = result.loadedBattleBgm_ = BattleBgmSettings::fromJson(manifest->battleBgm);
+        }
+    }
     try {
         rom.requireSupported();
         if (rom.revision())
@@ -150,9 +191,24 @@ void ToolSettings::validateExport(const ToolSettings &actual) const {
     if (bugfixes_.available())
         require(actual.bugfixes_.available() && actual.bugfixes_.enabled() == bugfixes_.enabled(),
                 "vanilla bugfixes");
+    if (shiftableToolsAvailable_) {
+        require(actual.shiftableToolsAvailable_ && actual.fatigueTierHud_ == fatigueTierHud_,
+                "the fatigue tier indicator");
+        require(actual.shiftableToolsAvailable_ && actual.battleBgm_ == battleBgm_,
+                "battle music assignments");
+    }
 }
 void ToolSettings::apply(const QJsonObject &input) {
     auto object = input;
+    const bool hasFatigueHud = object.contains("fatigueTierHud");
+    const bool hasBattleBgm = object.contains("battleBgm");
+    if ((object["version"] == 8 && (!hasFatigueHud || !hasBattleBgm)) ||
+        (hasFatigueHud && !object["fatigueTierHud"].isBool()) ||
+        (hasBattleBgm && !object["battleBgm"].isObject()))
+        throw Error("Invalid display or battle music settings");
+    const bool fatigueHudVal = hasFatigueHud ? object.take("fatigueTierHud").toBool() : fatigueTierHud_;
+    const auto battleBgmObj = hasBattleBgm ? object.take("battleBgm").toObject() : QJsonObject{};
+    if (object["version"] == 8) object["version"] = 7;
     const bool hasBugfixes = object.contains("bugfixes");
     if ((object["version"] == 7 && !hasBugfixes) ||
         (hasBugfixes && !object["bugfixes"].isArray()))
@@ -186,6 +242,17 @@ void ToolSettings::apply(const QJsonObject &input) {
         number != std::floor(number) || number < 0 || number > 300)
         throw Error("Invalid Tools project settings");
     auto candidate = *this;
+    if (hasFatigueHud) {
+        if (fatigueHudVal != candidate.fatigueTierHud_ && !candidate.shiftableToolsAvailable_)
+            throw Error("Fatigue tier indicator requires US revision zero");
+        candidate.fatigueTierHud_ = fatigueHudVal;
+    }
+    if (hasBattleBgm) {
+        const auto parsedBgm = BattleBgmSettings::fromJson(battleBgmObj);
+        if (parsedBgm != candidate.battleBgm_ && !candidate.shiftableToolsAvailable_)
+            throw Error("Battle music customization requires US revision zero");
+        candidate.battleBgm_ = parsedBgm;
+    }
     if (hasBugfixes) candidate.bugfixes_.apply(bugfixes);
     if (hasAffinity) candidate.affinity_.apply(affinity);
     if (hasRules) candidate.rules_.apply(rules);

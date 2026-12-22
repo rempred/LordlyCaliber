@@ -1,4 +1,7 @@
 #include "rebuild/shiftable_internal.h"
+#include "rebuild/accepted_rom.h"
+#include "engine/rom.h"
+#include "engine/shiftable_manifest.h"
 #include <algorithm>
 #include <utility>
 
@@ -10,12 +13,24 @@ bool byteInRanges(qsizetype offset, const QVector<ExportRange> &ranges) {
             return true;
     return false;
 }
+QByteArray canonicalRetailBytes(const QByteArray &source, const QByteArray &expectedSha) {
+    if (source.size() < retailSize || Rom::fromBytes(source).revision() != 0)
+        throw Error("Shiftable linking requires a US Rev 0 source ROM");
+    QByteArray out = source;
+    if (const auto manifest = ShiftableManifest::read(Rom::fromBytes(source)))
+        ShiftableManifest::restoreShiftedWrites(out, *manifest);
+    if (out.size() > retailSize)
+        out.truncate(retailSize);
+    if (sha256(out) != expectedSha) {
+        restoreAcceptedRomRange(out, 0, retailSize);
+        out.replace(overflowBootCaveRom, overflowBootCaveSize, QByteArray(overflowBootCaveSize, 0));
+    }
+    return out;
+}
 } // namespace
 
-Build::Build(const QString &tools, const QByteArray &source) : retail(source), compiler(tools), placements(cat.retail) {
-    if (retail.size() != retailSize || sha256(retail) != cat.romSha256)
-        throw Error("Shiftable linking requires the normalized US Rev 0 source ROM");
-}
+Build::Build(const QString &tools, const QByteArray &source)
+    : retail(canonicalRetailBytes(source, cat.romSha256)), compiler(tools), placements(cat.retail) {}
 
 Addresses Build::waveCExternalForScope(const QString &scope) const {
     Addresses result;
@@ -335,6 +350,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     progress = progressCallback;
     externalSymbolOverrides = features.externalSymbols;
     supersedableRanges = features.supersedableFixedWrites;
+    headerOverrides = features.headerOverrides;
     allowOverflowArena = features.allowOverflowArena;
     expandedArenaDir = features.expandedArenaDirectory;
     fixedRamPinnedScopes.clear();

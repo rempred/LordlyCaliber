@@ -2,9 +2,17 @@
 #include "engine/rom.h"
 #include "engine/attack_audio.h"
 #include "engine/audio_cues.h"
+#include <QString>
+#include <QVector>
 #include <atomic>
 #include <memory>
 namespace lordly {
+struct SongInfo {
+    int id = 0;
+    QString name;
+    QString context;
+    bool empty = false;
+};
 struct SoundPart {
     int tick = 0, voice = 0; // Native audio clock: 60 ticks/second, unlike effect ticks.
     quint32 sampleRomOffset = 0;
@@ -18,7 +26,35 @@ struct SoundPreview {
     int unresolved = 0;
     QVector<SoundPart> parts;
 };
+QVector<SongInfo> songCatalog();
+QString songLabel(int songId);
+
+// Reusable native libmus audio machine for live BGM + SFX streaming (e.g., Cutscene Preview,
+// Stage Map BGM auditioning, and Battle BGM auditioning).
+class LibmusAudioSession {
+  public:
+    explicit LibmusAudioSession(const Rom &rom);
+    ~LibmusAudioSession();
+    LibmusAudioSession(const LibmusAudioSession &) = delete;
+    LibmusAudioSession &operator=(const LibmusAudioSession &) = delete;
+
+    void playSong(int songId, int fadeFrames = 0);
+    void stopSong(int fadeFrames = 0);
+    void playSfx(int request);
+    void stopAll();
+    void setChannelGain(double songGain, double sfxGain);
+    QByteArray stepTicks(int ticks);
+    int activeVoiceCount() const;
+    int currentSongId() const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
 // Original libmus scheduling, sample selection and modulation; host dry mixer.
+SoundPreview renderSongPreview(const Rom &, int songId, int durationMs = 15000,
+                               const std::shared_ptr<std::atomic_bool> &cancel = {});
 SoundPreview renderSoundPreview(const Rom &, int request,
                                 const std::shared_ptr<std::atomic_bool> &cancel = {}, bool parts = false);
 SoundPreview renderImportedSoundPreview(const Rom &,const AttackSound &,

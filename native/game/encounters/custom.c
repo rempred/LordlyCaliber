@@ -250,9 +250,15 @@ u32 lc_menu_iterator(u32 cursor)
 {
     u32 next = battle_command_next_offset(cursor);
     BattleCommandStream *stream = g_battle_command_stream;
+    u32 cap;
     if (next != cursor) return next;
     if (!stream || stream->length <= 0) return (u32)-1;
-    while (++next < (u32)stream->length && next < sizeof(stream->commands)) {
+#ifdef LC_ZERO_SMC_HIGH_ATTACK
+    cap = ((u32)stream >= 0x80400000U) ? 0xEF9CU : (u32)sizeof(stream->commands);
+#else
+    cap = (u32)sizeof(stream->commands);
+#endif
+    while (++next < (u32)stream->length && next < cap) {
         u8 command = stream->commands[next];
         if (command != 0 && command != 255) return next;
     }

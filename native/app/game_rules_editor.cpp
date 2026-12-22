@@ -33,7 +33,8 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
         {"goth","Mission completion — Goth"},{"soldierPopulation","Mission completion — Soldier rewards"},{"soldierMinimum","Soldier minimum"},
         {"elements","Character elemental affinity"},{"weapons","Weapon bonus to spells"},{"resistance","Resistance effects"},
         {"statusPoison","Poison"},{"statusPowerUp","Power Up"},{"statusPowerDown","Power Down"},
-        {"statusSleep","Sleep"},{"statusParalysis","Paralysis"},{"statusPetrification","Petrification"}};
+        {"statusSleep","Sleep"},{"statusParalysis","Paralysis"},{"statusPetrification","Petrification"},
+        {"bgmVolume","Music volume"}};
     for(const auto &group:groups) {
         auto box=new QGroupBox(titles.value(group,group));box->setObjectName("ruleGroup_"+group);auto form=new QFormLayout(box);
         auto help=new QLabel(group=="tactics"
@@ -54,6 +55,7 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
             : group=="recovery" ? "Rest recovery controls how often both fatigue and HP recover: 200% gives roughly twice as many cycles; 50% gives half as many. Each cycle removes up to 2 fatigue and restores the HP amount below. Night and Healing Censer bonuses remain. Living, non-petrified characters heal up to maximum HP; Soldier groups keep their native recovery stages."
             : group=="resistance" ? "Controls how much physical and elemental resistance reduces incoming damage. Higher values make resistance more protective; lower values make attacks hurt more. 100% keeps retail strength; 0% removes this reduction. The character's listed resistance does not change."
             : group=="clock" ? "100% keeps retail timing. 200% lasts twice as long; 50% lasts half as long. These settings affect every mission."
+            : group=="bgmVolume" ? "Sets the master volume for background music relative to retail. At 0%, background music is muted while sound effects continue playing normally. Sound Test always plays at full volume."
             : "100% keeps retail timing. 200% gives roughly twice as many cycles; 50% gives half as many. Existing eligibility and maximums remain.");
         help->setWordWrap(true);form->addRow(help);
         for(const auto &rule:GameRules::definitions()) if(rule.group==group ||
@@ -90,7 +92,7 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
             });
         }
         if(group=="tactics" || group=="elements" || group=="weapons" || group=="recovery" || group=="resistance" ||
-            (group.startsWith("status") && group!="statusPetrification")) {
+            group=="bgmVolume" || (group.startsWith("status") && group!="statusPetrification")) {
             auto example=new QLabel;example->setObjectName("ruleExample_"+group);
             example->setWordWrap(true);example->setTextInteractionFlags(Qt::TextSelectableByMouse);
             form->addRow(example);
@@ -163,6 +165,10 @@ void GameRulesEditor::refresh() {
     example("recovery",hp ? QString("Current settings: %1 HP per eligible member per cycle at %2% cycle speed — about %3× retail HP healing over the same resting time, until the native HP limits are reached.")
         .arg(hp).arg(rate).arg(QString::number(double(hp)*rate/100.,'g',4))
         : "HP healing is disabled. Fatigue still recovers at the selected cycle rate.");
+    const int bgm=rules.value("bgmVolume");
+    example("bgmVolume",bgm==0 ? "Music is muted (0%). Sound effects and Sound Test play at full volume."
+        : bgm==100 ? "Retail music volume (100%)."
+        : QString("Music plays at %1% of retail volume. Sound effects and Sound Test play at full volume.").arg(bgm));
     if(!rules.unavailable("alignmentCap").isEmpty())
         example("tactics","The final cap is unavailable for this ROM: "+rules.unavailable("alignmentCap"));
     if(!rules.unavailable("restHealing").isEmpty())

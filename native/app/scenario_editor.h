@@ -2,6 +2,7 @@
 #include "engine/project.h"
 #include <QWidget>
 #include <functional>
+#include <memory>
 class QUndoStack;
 class QTimeEdit;
 class QListWidget;
@@ -21,10 +22,13 @@ class ScenarioEventEditor;
 class ScenarioWorldEditor;
 class ShopEditor;
 class EncounterEditor;
+class SoundOutput;
+class LibmusAudioSession;
 class ScenarioEditor : public QWidget {
   public:
     ScenarioEditor(Project *project, QUndoStack *undo, std::function<void()> changed,
                    QWidget *parent = nullptr);
+    ~ScenarioEditor() override;
     std::function<void(int)> testScenario;
     std::function<void(int)> scenarioChanged;
     std::function<void(int)> openStoryline;
@@ -38,7 +42,12 @@ class ScenarioEditor : public QWidget {
     EncounterEditor *takeEncounters();
     void detachGlobalClockRule();
 
+  protected:
+    void hideEvent(QHideEvent *) override;
+
   private:
+    void stopBgmAudition();
+    void toggleBgmAudition();
     void removePageWidget(QWidget *page);
     void refresh();
     void filter();
@@ -64,6 +73,12 @@ class ScenarioEditor : public QWidget {
     QWidget *clockRule_ = nullptr;
     QTimeEdit *missionTime_;
     QComboBox *missionRewards_[2]{};
+    QComboBox *bgmTrack_ = nullptr;
+    QPushButton *bgmPlay_ = nullptr;
+    QPushButton *bgmRestore_ = nullptr;
+    std::unique_ptr<SoundOutput> bgmOutput_;
+    std::shared_ptr<LibmusAudioSession> bgmSession_;
+    bool bgmPlaying_ = false;
     QSpinBox *base_, *settingsBase_ = nullptr;
     QLabel *notice_;
     QPushButton *remove_;

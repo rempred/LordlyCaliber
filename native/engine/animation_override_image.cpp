@@ -2,6 +2,7 @@
 #include "engine/attack_data.h"
 #include "engine/class_data.h"
 #include "engine/animation_override_image.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -51,11 +52,20 @@ AnimationOverrideImage AnimationOverrideImage::inspect(const Rom &rom) {
         const auto boot = retain(bootAt, bootSize), module = retain(moduleAt, moduleSize);
         const auto attacks = AttackPlacement::read(rom);
         const auto classes = ClassPlacement::read(rom);
+        const auto manifest = ShiftableManifest::read(rom);
         const bool installed = module.startsWith("OBSO");
         for (const auto &value : d["sites"].toArray()) {
             const auto site = value.toObject();
             const int at = site["offset"].toInt();
             auto bytes = retain(at, site["size"].toInt());
+            if (manifest &&
+                ((at == 0x21cbc4 && manifest->shiftedScopes.contains("slab:resource-loader-00213b10")) ||
+                 (at == 0x22b1f4 && manifest->shiftedScopes.contains("slab:resource-loader-0022a280")))) {
+                if (at == 0x21cbc4 && manifest->highAttack.value_or(false) &&
+                    digestMatches(bytes, site, "activeSha256"))
+                    throw Error("Animation override owner at 0x21cbc4 does not match Zero-SMC High Attack");
+                continue;
+            }
             if (attacks) bytes = attacks->canonicalOwner(rom, bytes, at);
             if (at == 0x201798 && classes) bytes = classes->canonicalReferences(bytes, at);
             if (at == 0x22b1f4 && attacks) {

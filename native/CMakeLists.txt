@@ -204,7 +204,7 @@ lordly_embed_engine_files(game/tools/bugfixes.json game/tools/high-attack.json g
   game/tools/high-attack-stream.c game/tools/battle-loader.c)
 lordly_embed_engine_files(game/tools/displays.json game/tools/display-loader.c
   game/tools/display-module.c game/tools/display-templates.c)
-lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.c)
+lordly_embed_engine_files(game/tools/experience.json game/tools/experience.c game/tools/game-rules.json game/tools/clock.c game/tools/bgm-volume.c game/tools/goth-settlement.c game/tools/goth-owner.json game/tools/training-constructor.c game/tools/reserve-xp.c)
 lordly_embed_engine_files(game/tools/chaos.json game/tools/chaos-module.c game/tools/chaos-plate.c)
 target_sources(lordly_engine PRIVATE engine/background_image.cpp engine/huff_image.cpp)
 target_sources(lordly_engine PRIVATE engine/scene_images.cpp engine/raw_image.cpp)

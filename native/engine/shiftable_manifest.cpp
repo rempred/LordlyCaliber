@@ -1,5 +1,6 @@
 #include "engine/shiftable_manifest.h"
 #include "engine/promotion.h"
+#include "rebuild/accepted_rom.h"
 #include "rebuild/shiftable_linker.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -14,9 +15,9 @@ constexpr quint32 kFlagCompressed = 1U;
 
 bool ShiftableManifest::empty() const {
     return bugfixes.isEmpty() && gameRules.isEmpty() && !experiencePercent.has_value() &&
-           !displayLuck.has_value() && !displayAlignment.has_value() && !fatigueTierHud.has_value() &&
-           !bgmVolumePercent.has_value() && battleBgm.isEmpty() && portalSpawner.isEmpty() &&
-           shiftedScopes.isEmpty();
+           !displayLuck.has_value() && !displayAlignment.has_value() && !highAttack.has_value() &&
+           !fatigueTierHud.has_value() && !bgmVolumePercent.has_value() && battleBgm.isEmpty() &&
+           portalSpawner.isEmpty() && scenarioBgmTracks.isEmpty() && shiftedScopes.isEmpty();
 }
 
 QJsonObject ShiftableManifest::toJson() const {
@@ -35,6 +36,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["displayLuck"] = *displayLuck;
     if (displayAlignment.has_value())
         obj["displayAlignment"] = *displayAlignment;
+    if (highAttack.has_value())
+        obj["highAttack"] = *highAttack;
     if (fatigueTierHud.has_value())
         obj["fatigueTierHud"] = *fatigueTierHud;
     if (bgmVolumePercent.has_value())
@@ -43,8 +46,34 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["battleBgm"] = battleBgm;
     if (!portalSpawner.isEmpty())
         obj["portalSpawner"] = portalSpawner;
+    if (!scenarioBgmTracks.isEmpty()) {
+        QJsonObject tracks;
+        for (auto it = scenarioBgmTracks.cbegin(); it != scenarioBgmTracks.cend(); ++it)
+            tracks[QString::number(it.key())] = it.value();
+        obj["scenarioBgmTracks"] = tracks;
+    }
     if (!sortedScopes.isEmpty())
         obj["shiftedScopes"] = QJsonArray::fromStringList(sortedScopes);
+    if (!shiftedWriteSpans.isEmpty()) {
+        QJsonArray spans;
+        for (const auto &[off, sz] : shiftedWriteSpans)
+            spans.append(QJsonArray{qint64(off), qint64(sz)});
+        obj["shiftedWriteSpans"] = spans;
+    }
+    if (overflowBootChainedTarget)
+        obj["overflowBootChainedTarget"] = qint64(overflowBootChainedTarget);
+    if (!retailOverlayDescriptors.isEmpty()) {
+        QJsonObject descs;
+        for (auto it = retailOverlayDescriptors.cbegin(); it != retailOverlayDescriptors.cend(); ++it)
+            descs[QString::number(it.key())] = QString::fromLatin1(it.value().toHex());
+        obj["retailOverlayDescriptors"] = descs;
+    }
+    if (!retailGapSpans.isEmpty()) {
+        QJsonObject gaps;
+        for (auto it = retailGapSpans.cbegin(); it != retailGapSpans.cend(); ++it)
+            gaps[QString::number(it.key())] = QString::fromLatin1(it.value().toHex());
+        obj["retailGapSpans"] = gaps;
+    }
     return obj;
 }
 
@@ -62,6 +91,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.displayLuck = json["displayLuck"].toBool();
     if (json.contains("displayAlignment"))
         out.displayAlignment = json["displayAlignment"].toBool();
+    if (json.contains("highAttack"))
+        out.highAttack = json["highAttack"].toBool();
     if (json.contains("fatigueTierHud"))
         out.fatigueTierHud = json["fatigueTierHud"].toBool();
     if (json.contains("bgmVolumePercent"))
@@ -70,8 +101,30 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.battleBgm = json["battleBgm"].toObject();
     if (json["portalSpawner"].isObject())
         out.portalSpawner = json["portalSpawner"].toObject();
+    if (json["scenarioBgmTracks"].isObject()) {
+        const auto tracks = json["scenarioBgmTracks"].toObject();
+        for (auto it = tracks.begin(); it != tracks.end(); ++it)
+            out.scenarioBgmTracks.insert(it.key().toInt(), it.value().toInt());
+    }
     for (const auto &v : json["shiftedScopes"].toArray())
         out.shiftedScopes.append(v.toString());
+    for (const auto &v : json["shiftedWriteSpans"].toArray()) {
+        const auto pair = v.toArray();
+        if (pair.size() == 2)
+            out.shiftedWriteSpans.append({quint32(pair[0].toInteger()), quint32(pair[1].toInteger())});
+    }
+    if (json.contains("overflowBootChainedTarget"))
+        out.overflowBootChainedTarget = quint32(json["overflowBootChainedTarget"].toInteger());
+    if (json["retailOverlayDescriptors"].isObject()) {
+        const auto descs = json["retailOverlayDescriptors"].toObject();
+        for (auto it = descs.begin(); it != descs.end(); ++it)
+            out.retailOverlayDescriptors.insert(it.key().toInt(), QByteArray::fromHex(it.value().toString().toLatin1()));
+    }
+    if (json["retailGapSpans"].isObject()) {
+        const auto gaps = json["retailGapSpans"].toObject();
+        for (auto it = gaps.begin(); it != gaps.end(); ++it)
+            out.retailGapSpans.insert(quint32(it.key().toUInt()), QByteArray::fromHex(it.value().toString().toLatin1()));
+    }
     return out;
 }
 
@@ -143,6 +196,32 @@ void ShiftableManifest::remove(QByteArray &image) {
         image.chop(1);
     while (image.size() % 16)
         image.append(char(-1));
+}
+
+void ShiftableManifest::restoreShiftedWrites(QByteArray &image, const ShiftableManifest &manifest) {
+    for (const auto &[off, sz] : manifest.shiftedWriteSpans) {
+        if (!sz || quint64(off) + sz > quint64(image.size()))
+            continue;
+        if (off >= 0x2800000U) {
+            image.replace(qsizetype(off), qsizetype(sz), QByteArray(qsizetype(sz), char(-1)));
+        } else if (off == 0x25A8U && sz == 4U && manifest.overflowBootChainedTarget) {
+            put32(image, 0x25A8, 0x0C000000U | ((manifest.overflowBootChainedTarget >> 2) & 0x03FFFFFFU));
+        } else if (off == 0x34f70U && sz == 144U) {
+            image.replace(qsizetype(off), qsizetype(sz), QByteArray(qsizetype(sz), 0));
+        } else if (off >= 0x387c0U && off < 0x387c0U + 40U * 32U && ((off - 0x387c0U) % 40U) == 0 && sz == 40U) {
+            const int ovlId = int((off - 0x387c0U) / 40U);
+            if (manifest.retailOverlayDescriptors.contains(ovlId) &&
+                manifest.retailOverlayDescriptors.value(ovlId).size() == 40)
+                image.replace(qsizetype(off), 40, manifest.retailOverlayDescriptors.value(ovlId));
+        } else {
+            restoreAcceptedRomRange(image, off, sz);
+        }
+    }
+    for (auto it = manifest.retailGapSpans.cbegin(); it != manifest.retailGapSpans.cend(); ++it) {
+        if (quint64(it.key()) + quint64(it.value().size()) <= quint64(image.size()))
+            image.replace(qsizetype(it.key()), it.value().size(), it.value());
+    }
+    remove(image);
 }
 
 void ShiftableManifest::write(QByteArray &image, const ShiftableManifest &manifest) {

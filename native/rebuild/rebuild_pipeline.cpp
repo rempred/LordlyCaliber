@@ -184,8 +184,11 @@ class RebuildPipeline {
 
     ShiftableComposer shiftableComposer;
     ShiftableManifest shiftableManifest;
+    QMap<QString, QByteArray> shiftableHeaderOverrides;
     WaveACompositionPlan waveAPlan;
     QVector<ExportRange> composerOwnedRanges;
+    bool zeroSmcHighAttack = false;
+    bool hasAnimationOverrides = false;
 
     bool relocateAttacks = false, relocateClasses = false, relocateItems = false;
     bool hasUserExt = false, expandedArmies = false, expandedClasses = false;
@@ -220,8 +223,14 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     prepareRuntime();
 
     if (p.rom().revision() == 0) {
+        const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+        zeroSmcHighAttack = currentTools.highAttack().enabled();
+        hasAnimationOverrides = p.animationOverrides() && !p.animationOverrides()->entries().isEmpty();
         const bool relocateShops = p.shops() && (p.shops()->modified() || priorShopPlacement.has_value());
         addBugfixContributions(p, shiftableComposer, shiftableManifest, relocateAffinity, relocateShops);
+        composeBuiltinShiftableFeatures(
+            p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
+            {hasAnimationOverrides, relocateAttacks, customSquads});
         if (!shiftableComposer.empty()) {
             waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies);
             composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
@@ -294,6 +303,19 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             }
             return ranges;
         });
+        if (zeroSmcHighAttack && hasAnimationOverrides) {
+            exportPlan.compose("shiftable-scopes", "animation-overrides", {{0x21cbc4, 0x21cbc4 + 1544}});
+        }
+        if (zeroSmcHighAttack && customSquads) {
+            ExportPlan::Ranges customRanges{{0x2159d0, 0x2159d0 + 800}, {0x219a14, 0x219a14 + 1272}};
+            if (!relocateAttacks)
+                customRanges.append({0x21ebbc, 0x21ebbc + 10272});
+            exportPlan.compose("shiftable-scopes", "custom-encounters", customRanges);
+            exportPlan.compose("shiftable-scopes", "army-capacity",
+                               {{0x219a14, 0x219a14 + 1272}, {0x2226d4, 0x2226d4 + 1492}});
+            exportPlan.compose("shiftable-scopes", "class-runtime", {{0x219a14, 0x219a14 + 1272}});
+            exportPlan.compose("shiftable-scopes", "attack-references", {{0x2226d4, 0x2226d4 + 1492}});
+        }
     } else if (!shiftableManifest.empty()) {
         QStringList dependencies{"scene-logic"};
         if (extension.moduleCount) dependencies << "user-extension";
@@ -365,6 +387,17 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.expandedArenaDirectory = classPlacement.has_value();
     features.allowOverflowArena = !shiftableManifest.empty();
+    features.headerOverrides = shiftableHeaderOverrides;
+    if (zeroSmcHighAttack && hasAnimationOverrides)
+        features.supersedableFixedWrites.append({0x21cbc4, 0x21cbc4 + 1544});
+    if (zeroSmcHighAttack && customSquads && custom) {
+        features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
+        features.externalSymbols.append({"lc_menu_iterator", custom->code.entries.value("lc_menu_iterator"), {}});
+        if (!relocateAttacks) {
+            features.supersedableFixedWrites.append({0x21ebbc, 0x21ebbc + 10272});
+            features.externalSymbols.append({"lc_round_mode", custom->code.entries.value("lc_round_mode"), {}});
+        }
+    }
     if (classPlacement)
         features.supersedableFixedWrites.append({0x25A8, 0x25AC});
     if (features.expandedArenaDirectory)
@@ -555,6 +588,41 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
     const bool hasBuiltinShift = !shiftableManifest.empty();
     if (hasBuiltinShift) {
         shiftableManifest.shiftedScopes = shiftedScopeNames;
+        shiftableManifest.shiftedWriteSpans.clear();
+        shiftableManifest.retailOverlayDescriptors.clear();
+        shiftableManifest.retailGapSpans.clear();
+        shiftableManifest.overflowBootChainedTarget = linked.layout.overflow.chainedTarget;
+        for (const auto &w : std::as_const(linked.writes)) {
+            if (w.offset == 16 && w.bytes.size() == 8) continue;
+            shiftableManifest.shiftedWriteSpans.append({w.offset, quint32(w.bytes.size())});
+            if (w.offset >= 0x387c0U && w.offset < 0x387c0U + 40U * 32U && ((w.offset - 0x387c0U) % 40U) == 0 && w.bytes.size() == 40) {
+                const int ovlId = int((w.offset - 0x387c0U) / 40U);
+                shiftableManifest.retailOverlayDescriptors.insert(ovlId, before.mid(qsizetype(w.offset), 40));
+            } else if (w.offset < 0x2800000U && !(w.offset == 0x25A8U && w.bytes.size() == 4) &&
+                       !(w.offset == 0x34f70U && w.bytes.size() == 144) &&
+                       quint64(w.offset) + quint64(w.bytes.size()) <= quint64(before.size())) {
+                // Record any bytes inside the write span that are not covered by accepted-rom.bin
+                // (e.g., unclaimed overlay padding or pre-existing Wave C bytes) so restoreShiftedWrites
+                // can reconstruct the exact pre-shiftable ROM image.
+                QByteArray probe = image.mid(qsizetype(w.offset), w.bytes.size());
+                QByteArray simulated = image;
+                restoreAcceptedRomRange(simulated, w.offset, quint32(w.bytes.size()));
+                const QByteArray afterRestore = simulated.mid(qsizetype(w.offset), w.bytes.size());
+                const QByteArray preBytes = before.mid(qsizetype(w.offset), w.bytes.size());
+                int pos = 0;
+                while (pos < preBytes.size()) {
+                    if (afterRestore.at(pos) == preBytes.at(pos)) {
+                        ++pos;
+                        continue;
+                    }
+                    const int runStart = pos;
+                    while (pos < preBytes.size() && afterRestore.at(pos) != preBytes.at(pos))
+                        ++pos;
+                    shiftableManifest.retailGapSpans.insert(w.offset + quint32(runStart),
+                                                            preBytes.mid(runStart, pos - runStart));
+                }
+            }
+        }
         shiftableManifest.structuralLayoutSha256 = ShiftableManifest::structuralLayoutHash(linked.layout);
         ShiftableManifest::write(image, shiftableManifest);
         result.report << QString("Wrote LCBF0001 shiftable manifest covering %1 scope(s)")
@@ -564,6 +632,25 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
 }
 
 void RebuildPipeline::prepareProject() {
+    priorShiftableManifest = ShiftableManifest::read(p.rom());
+    exportPlan.restore("remove-shiftable-manifest", [this](QByteArray &image) {
+        if (priorShiftableManifest)
+            ShiftableManifest::restoreShiftedWrites(image, *priorShiftableManifest);
+    });
+    if (priorShiftableManifest) {
+        ExportPlan::Ranges restoredRanges;
+        for (const auto &[off, sz] : priorShiftableManifest->shiftedWriteSpans)
+            if (sz) restoredRanges.append({qsizetype(off), qsizetype(off + sz)});
+        for (auto it = priorShiftableManifest->retailGapSpans.cbegin();
+             it != priorShiftableManifest->retailGapSpans.cend(); ++it)
+            if (!it.value().isEmpty())
+                restoredRanges.append({qsizetype(it.key()), qsizetype(it.key() + quint32(it.value().size()))});
+        if (!restoredRanges.isEmpty()) {
+            for (const auto *later : {"remove-weapon-types", "remove-item-trees", "remove-attack-references",
+                                      "remove-high-attack", "remove-user-extension", "remove-custom-encounters"})
+                exportPlan.compose(later, "remove-shiftable-manifest", restoredRanges);
+        }
+    }
     exportPlan.restore("remove-weapon-types", [this](QByteArray &image) {
         image = removeWeaponTypes(Rom::fromBytes(image), compiler, directory);
     });
@@ -582,12 +669,10 @@ void RebuildPipeline::prepareProject() {
         image = removeAttackReferences(Rom::fromBytes(image));
     });
     priorUserExt = UserExtensionPlacement::read(p.rom());
-    priorShiftableManifest = ShiftableManifest::read(p.rom());
-    exportPlan.restore("remove-shiftable-manifest", [this](QByteArray &image) {
-        if (priorShiftableManifest)
-            ShiftableManifest::remove(image);
-    });
     exportPlan.restore("remove-high-attack", [this](QByteArray &image) {
+        const auto priorHa = HighAttack::load(Rom::fromBytes(image));
+        if (!priorHa.isLegacyV23())
+            return;
         BuildResult staged{image, {}};
         rebuildHighAttack(p, compiler, directory, staged, 0, true);
         image = std::move(staged.image);
@@ -1147,7 +1232,8 @@ void RebuildPipeline::addClassRuntime() {
                     custom = buildCustomRuntime(compiler, directory, address, capacity, customIndex,
                                                 p.encounters()->slotsPerPool(),
                                                 int(p.encounters()->customSquads().profiles().size()),
-                                                capacityRuntime?capacityRuntime->symbols:QMap<QString,quint32>{});
+                                                capacityRuntime?capacityRuntime->symbols:QMap<QString,quint32>{},
+                                                zeroSmcHighAttack);
                     if(capacityRuntime) {
                         capacityRuntime->custom=custom->code.entries;
                         capacityRuntime->custom["lc_custom_state"]=custom->stateAddress;
@@ -1203,7 +1289,7 @@ void RebuildPipeline::addClassRuntime() {
                 data, compiler, directory, offset,
                 customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                 residentBuilder, itemData ? &*itemData : nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader);
+                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack);
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
             // a whole and relink its ROM loader and optional encounter library.
@@ -1216,7 +1302,7 @@ void RebuildPipeline::addClassRuntime() {
                 classes=buildClassRuntime(data,compiler,directory,offset,
                     customStoryFlags || expandedClasses || priorClassPlacement->saves.installed(),residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -1229,7 +1315,7 @@ void RebuildPipeline::addClassRuntime() {
                 classes = buildClassRuntime(data, compiler, directory, offset,
                     customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack);
             }
             if(custom && custom->indexRomOffset >= offset && quint64(offset)+classes.data.bytes.size()>custom->indexRomOffset)
                 throw Error("Expanded army data overlaps the custom encounter library");
@@ -1328,6 +1414,16 @@ void RebuildPipeline::addScenariosAndStory() {
                 it.value() =
                     compiler.compileData(it.value(), directory, QString("scenario_%1").arg(it.key()));
             image = resources.rebuild(Rom::fromBytes(image), plan.enemies, plan.esets);
+            for (auto it = plan.bgmTracks.cbegin(); it != plan.bgmTracks.cend(); ++it) {
+                if (waveAPlan.shiftedScenarioBgm && it.key() < 67)
+                    continue;
+                auto worldRow = MissionTables::row(Rom::fromBytes(image), MissionTables::World, it.key());
+                put8(worldRow, 7, quint8(it.value()));
+                MissionTables::replace(image, MissionTables::World, it.key(), worldRow);
+            }
+            if (!plan.bgmTracks.isEmpty())
+                result.report << QString("Updated stage map music tracks for %1 scenario(s)")
+                                     .arg(plan.bgmTracks.size());
             bool independent = false;
             for (const auto &row : p.scenarios()->entries())
                 for (const auto &squad : row.squads) independent |= independentSquad(squad);
@@ -1602,11 +1698,9 @@ void RebuildPipeline::addGameRules() {
         image = std::move(staged.image);
         result.report += staged.report;
     }, exportOwners("display-tools"));
-    exportPlan.add("high-attack", {"events", "animation-overrides", "class-runtime"}, [this](QByteArray &image) {
-        BuildResult staged{image, {}};
-        rebuildHighAttack(p, compiler, directory, staged, capacityRuntime ? capacityRuntime->base : 0, false);
-        image = std::move(staged.image);
-        result.report += staged.report;
+    exportPlan.add("high-attack", {"events", "animation-overrides", "class-runtime"}, [this](QByteArray &) {
+        // Zero-SMC High Attack is compiled cleanly via ShiftableComposer in shiftable-scopes;
+        // legacy v23 removal is handled by remove-high-attack above.
     }, exportOwners("high-attack"));
     exportPlan.add("persuasion", {"class-runtime"}, [this](QByteArray &image) {
         if (relocateAffinity)
@@ -1666,6 +1760,17 @@ void RebuildPipeline::addGameRules() {
                         const auto recipe = sites["clock"].toObject()["compiled"].toObject();
                         bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_clock").code;
                         bytes.append(char(0xc2)).append(char(0)).append(char(night)).append(char(day));
+                    }
+                } else if (owner.name == "bgmVolume") {
+                    const int percent = p.tools()->gameRules().value("bgmVolume");
+                    if (percent == 100) {
+                        bytes = acceptedRomBytes(owner.offset, owner.size);
+                    } else {
+                        const auto sites = QJsonDocument::fromJson(readBuildFile(":/game/tools/game-rules.json")).object();
+                        const auto recipe = sites["bgmVolume"].toObject()["compiled"].toObject();
+                        bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_bgm_volume").code;
+                        const int scale = int(std::round(percent * 128.0 / 100.0));
+                        bytes.append('L').append('B').append(char(percent)).append(char(scale));
                     }
                 } else if (owner.acceptedOwner) {
                     const auto &rules = p.tools()->gameRules();

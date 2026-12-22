@@ -9,6 +9,28 @@
 #include <QJsonArray>
 #include <QJsonObject>
 namespace lordly {
+struct BattleBgmSettings {
+    static constexpr int defaultNormal = 26;
+    static constexpr int defaultLegion = 27;
+    static constexpr int defaultBossFallback = 28;
+    static constexpr int defaultBossGroupA = 29;
+    static constexpr int defaultBossGroupB = 30;
+    static constexpr int defaultFinalBoss = 31;
+    int normal = defaultNormal;
+    int legion = defaultLegion;
+    int bossFallback = defaultBossFallback;
+    int bossGroupA = defaultBossGroupA;
+    int bossGroupB = defaultBossGroupB;
+    int finalBoss = defaultFinalBoss;
+    bool isDefault() const {
+        return normal == defaultNormal && legion == defaultLegion &&
+               bossFallback == defaultBossFallback && bossGroupA == defaultBossGroupA &&
+               bossGroupB == defaultBossGroupB && finalBoss == defaultFinalBoss;
+    }
+    bool operator==(const BattleBgmSettings &) const = default;
+    QJsonObject json() const;
+    static BattleBgmSettings fromJson(const QJsonObject &);
+};
 class ToolSettings {
   public:
     static ToolSettings load(const Rom &);
@@ -34,7 +56,8 @@ class ToolSettings {
     bool modified() const {
         return experienceModified() || chaos_.modified() || luck_.modified() ||
                alignment_.modified() || highAttack_.modified() || rules_.modified() ||
-               affinity_.modified() || bugfixes_.modified();
+               affinity_.modified() || bugfixes_.modified() ||
+               fatigueTierHud_ != loadedFatigueTierHud_ || battleBgm_ != loadedBattleBgm_;
     }
     bool experienceModified() const {
         return percent_ != original_;
@@ -51,10 +74,18 @@ class ToolSettings {
     const GameRules &gameRules() const { return rules_; }
     const LeaderAffinity &leaderAffinity() const { return affinity_; }
     const BugfixPack &bugfixes() const { return bugfixes_; }
+    bool fatigueTierHudAvailable() const { return shiftableToolsAvailable_; }
+    bool fatigueTierHud() const { return fatigueTierHud_; }
+    bool loadedFatigueTierHud() const { return loadedFatigueTierHud_; }
+    bool battleBgmAvailable() const { return shiftableToolsAvailable_; }
+    const BattleBgmSettings &battleBgm() const { return battleBgm_; }
+    const BattleBgmSettings &loadedBattleBgm() const { return loadedBattleBgm_; }
     void copyClassAffinity(int source, int target) { affinity_.copyClass(source, target); }
     void setExperiencePercent(int);
     QJsonObject json() const {
-        return {{"version", 7},
+        return {{"version", 8},
+                {"fatigueTierHud", fatigueTierHud_},
+                {"battleBgm", battleBgm_.json()},
                 {"bugfixes", bugfixes_.json()},
                 {"leaderAffinity", affinity_.json()},
                 {"gameRules", rules_.json()},
@@ -80,5 +111,8 @@ class ToolSettings {
     GameRules rules_;
     LeaderAffinity affinity_;
     BugfixPack bugfixes_;
+    bool shiftableToolsAvailable_ = false;
+    bool fatigueTierHud_ = false, loadedFatigueTierHud_ = false;
+    BattleBgmSettings battleBgm_, loadedBattleBgm_;
 };
 } // namespace lordly

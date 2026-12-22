@@ -7,6 +7,7 @@ class HighAttack {
     enum class Installation { Retail, Native, Unknown };
     static HighAttack load(const Rom &);
     static QJsonObject definition();
+    static QByteArray zeroSmcBattleSceneHeader();
     static constexpr int entrySize = 64;
     static QByteArray canonicalReferences(QByteArray owner, quint32 romOffset);
     bool available() const {
@@ -17,6 +18,9 @@ class HighAttack {
     }
     Installation installation() const {
         return installation_;
+    }
+    bool isLegacyV23() const {
+        return legacyV23_;
     }
     bool enabled() const {
         return enabled_;
@@ -31,7 +35,7 @@ class HighAttack {
 
   private:
     Installation installation_ = Installation::Unknown;
-    bool enabled_ = false, original_ = false;
+    bool enabled_ = false, original_ = false, legacyV23_ = false;
     QString unavailable_;
 };
 } // namespace lordly

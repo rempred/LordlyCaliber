@@ -9,6 +9,10 @@ class SoundOutput : public QObject {
     explicit SoundOutput(QObject *parent = nullptr);
     ~SoundOutput();
     void play(QByteArray pcm);
+    void startStream(std::function<QByteArray(int ticks)> provider, int ticksPerChunk = 3);
+    void setVolume(double gain);
+    double volume() const;
+    bool isPlaying() const;
     void stop();
     qint64 positionMs() const;
     qsizetype frameCount() const;
