@@ -99,13 +99,13 @@ struct Output {
 
 class Build {
   public:
-    Build(const QString &tools, const QByteArray &source);
+    Build(const QString &tools, const QByteArray &source, bool allowExportedSource = false);
     ShiftableLinkResult run(QByteArray &image, const QVector<ShiftableOverride> &edits,
                             const ShiftableFeatureConstraints &features, bool finalizeChecksum,
                             const ShiftableProgressCallback &progress = {});
   private:
     const Catalog &cat = catalog();
-    const QByteArray &retail;
+    QByteArray retail;
     const QByteArray *liveImage = nullptr;
     Compiler compiler;
     ShiftableProgressCallback progress;

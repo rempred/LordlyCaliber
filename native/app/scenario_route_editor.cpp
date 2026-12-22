@@ -1221,9 +1221,10 @@ void ScenarioRouteEditor::refresh(int key) {
     orders_->cancelPick();
     routeSteps_->cancelPick();
     const ViewPosition keepView(this, key_ == key);
-    setEnabled(key >= 0);
-    if (key < 0) {
-        key_ = key;
+    const bool validScenario = key >= 0 && project_->scenarios()->entries().contains(key);
+    setEnabled(validScenario);
+    if (!validScenario) {
+        key_ = -1;
         updateMiniMap();
         return;
     }
@@ -1424,8 +1425,9 @@ bool ScenarioRouteEditor::applyDrafts() {
 
 void ScenarioRouteEditor::showCommand() {
     const int sq = routeSquad_->currentIndex() < 0 ? -1 : routeSquad_->currentData().toInt();
+    const bool hasScenario = key_ >= 0 && project_->scenarios()->entries().contains(key_);
     const int validSq =
-        (key_ >= 0 && sq >= 0 && sq < project_->scenarios()->scenario(key_).layout.deployments.size())
+        (hasScenario && sq >= 0 && sq < project_->scenarios()->scenario(key_).layout.deployments.size())
             ? sq
             : -1;
     orders_->refresh(key_, validSq);
@@ -1449,7 +1451,7 @@ void ScenarioRouteEditor::showCommand() {
 }
 
 void ScenarioRouteEditor::showSquadRoute() {
-    if (key_ < 0 || routeSquad_->currentIndex() < 0) {
+    if (key_ < 0 || !project_->scenarios()->entries().contains(key_) || routeSquad_->currentIndex() < 0) {
         routeSummary_->clear();
         return;
     }
@@ -1541,7 +1543,7 @@ void ScenarioRouteEditor::showNode() {
         return;
     nodeRow_ = nodes_->currentRow();
     const bool validNode =
-        key_ >= 0 && nodeRow_ >= 0 &&
+        key_ >= 0 && project_->scenarios()->entries().contains(key_) && nodeRow_ >= 0 &&
         nodeRow_ < project_->scenarios()->scenario(key_).layout.nodes.size();
     nodeDetails_->setEnabled(validNode);
     if (!validNode)
@@ -1596,8 +1598,13 @@ void ScenarioRouteEditor::showCondition() {
     if (loading_)
         return;
     conditionRow_ = conditions_->currentRow();
+    if (key_ < 0 || !project_->scenarios()->entries().contains(key_)) {
+        conditionDetails_->setEnabled(false);
+        deleteCondition_->setEnabled(false);
+        return;
+    }
     const auto &e = project_->scenarios()->scenario(key_).layout;
-    const bool validCond = key_ >= 0 && conditionRow_ >= 0 && conditionRow_ < e.conditions.size();
+    const bool validCond = conditionRow_ >= 0 && conditionRow_ < e.conditions.size();
     conditionDetails_->setEnabled(validCond);
     deleteCondition_->setEnabled(validCond && u8(e.conditions[conditionRow_], 1) != 0);
     if (!validCond)
@@ -1689,7 +1696,7 @@ void ScenarioRouteEditor::conditionLabels() {
             : kind == 16
                 ? "True while the evaluating squad itself is inside the rectangle (inclusive). Evaluated live on each gate check."
                 : "Active fields for the selected predicate are shown above; preserved payload bytes stay intact unless edited.";
-        if (key_ >= 0 && conditionRow_ >= 0) {
+        if (key_ >= 0 && project_->scenarios()->entries().contains(key_) && conditionRow_ >= 0) {
             const auto &e = project_->scenarios()->scenario(key_).layout;
             const int cid = conditionRow_ + 1;
             int refs = 0;
@@ -1711,7 +1718,7 @@ void ScenarioRouteEditor::conditionLabels() {
     }
 }
 void ScenarioRouteEditor::showGroup() {
-    if (loading_ || key_ < 0 || groupSquad_->currentIndex() < 0)
+    if (loading_ || key_ < 0 || !project_->scenarios()->entries().contains(key_) || groupSquad_->currentIndex() < 0)
         return;
     const int row = groupSquad_->currentData().toInt();
     const auto &deps = project_->scenarios()->scenario(key_).layout.deployments;

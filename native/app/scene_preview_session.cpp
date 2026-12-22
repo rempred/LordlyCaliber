@@ -318,14 +318,9 @@ bool ScenePreviewSession::referenceCommand(Snapshot &next, quint32 opcode,
         }
         return false;
     }
-    int environment = args[0] == 0xffffffffU && mode == 2 ? 0 : qint32(args[0]);
-    if (environment < 0) {
-        if (activeInputs())
-            throw Error("This environment selector requires gameplay launch context");
-        environment = 0;
-        ++next.approximatedServiceCount;
-        next.lastApproximatedService = "Default environment 0 (dynamic launch selector)";
-    }
+    const int environment = args[0] == 0xffffffffU && mode == 2 ? 0 : qint32(args[0]);
+    if (environment < 0)
+        throw Error("This environment selector requires gameplay launch context");
     if (mode == 0) {
         auto backgrounds = SceneBackgroundRenderer::group(rom, environment);
         if (next.playback.effects().sepia())

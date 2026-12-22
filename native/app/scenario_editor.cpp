@@ -377,13 +377,6 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     settingsLayout->setSizeConstraint(QLayout::SetMinimumSize);
     settingsScroll->setWidget(settingsPage);
     addPage(settingsScroll, "Settings");
-    if (project_->rom().revision() == 0) {
-        portalSpawner_ = new PortalSpawnerEditor(project_, undo_, changed_);
-        addPage(portalSpawner_, "Portal Spawner");
-        const int portalTab = pages_->indexOf(portalSpawner_);
-        if (portalTab >= 0)
-            navigation_->setTabVisible(portalTab, false);
-    }
     events_ = new ScenarioEventEditor(project_, undo_, changed_);
     events_->setSingleScenarioMode(true);
     addPage(events_, "Events");
@@ -537,6 +530,13 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
                 }
             };
         }
+    }
+    if (project_->rom().revision() == 0) {
+        portalSpawner_ = new PortalSpawnerEditor(project_, undo_, changed_);
+        addPage(portalSpawner_, "Portal Spawner");
+        const int portalTab = pages_->indexOf(portalSpawner_);
+        if (portalTab >= 0)
+            navigation_->setTabVisible(portalTab, false);
     }
     connect(missionTime_, &QTimeEdit::timeChanged, this, [this](QTime time) {
         if (loading_ || key() < 0) return;
@@ -877,6 +877,11 @@ void ScenarioEditor::showScenario() {
         currentKey == 54 && !project_->scenarios()->entries().contains(54);
     if (portalSpawner_) {
         const int portalTab = pages_->indexOf(portalSpawner_);
+        if (!isPortalKey54 && pages_->currentWidget() == portalSpawner_ &&
+            prePortalPage_ >= 0 && prePortalPage_ < pages_->count() &&
+            prePortalPage_ != portalTab) {
+            pages_->setCurrentIndex(prePortalPage_);
+        }
         if (portalTab >= 0)
             navigation_->setTabVisible(portalTab, isPortalKey54);
         if (isPortalKey54)
@@ -915,11 +920,15 @@ void ScenarioEditor::showScenario() {
             const QSignalBlocker block(squads_);
             squads_->clear();
         }
-        map_->refresh(-1);
+        map_->refresh(54);
         events_->selectScenario(54);
         refreshWorldBrowser();
-        if (keyChanged && portalSpawner_)
+        if (keyChanged && portalSpawner_) {
+            const int cur = pages_->currentIndex();
+            if (cur >= 0 && cur != pages_->indexOf(portalSpawner_))
+                prePortalPage_ = cur;
             pages_->setCurrentWidget(portalSpawner_);
+        }
         return;
     }
     QSignalBlocker block(squads_);

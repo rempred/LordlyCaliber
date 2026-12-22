@@ -653,11 +653,12 @@ void ScenarioMapEditor::select(int row) {
     const bool city = valid && canvas_->markers[row].kind == MapObject::City;
     const bool peak = valid && canvas_->markers[row].kind == MapObject::Peak;
     peakInspector_->setVisible(peak);
-    const bool squad = valid && canvas_->markers[row].kind == MapObject::Squad && key_ >= 0 &&
+    const bool hasScenario = key_ >= 0 && project_->scenarios()->entries().contains(key_);
+    const bool squad = valid && canvas_->markers[row].kind == MapObject::Squad && hasScenario &&
                        canvas_->markers[row].row >= 0 &&
                        canvas_->markers[row].row <
                            project_->scenarios()->scenario(key_).layout.deployments.size();
-    const bool waypoint = valid && canvas_->markers[row].kind == MapObject::Waypoint && key_ >= 0 &&
+    const bool waypoint = valid && canvas_->markers[row].kind == MapObject::Waypoint && hasScenario &&
                           canvas_->markers[row].row >= 0 &&
                           canvas_->markers[row].row <
                               project_->scenarios()->scenario(key_).layout.nodes.size();
@@ -679,7 +680,7 @@ void ScenarioMapEditor::select(int row) {
         routes_->selectNode(canvas_->markers[row].row);
         updateRoutePreview(-1);
     } else {
-        const bool keepAdvanced = key_ >= 1 && routes_->advancedToggle()->isChecked();
+        const bool keepAdvanced = hasScenario && routes_->advancedToggle()->isChecked();
         if (keepAdvanced) {
             squadTabs_->setCurrentIndex(0);
             squadTabs_->setTabEnabled(1, false);

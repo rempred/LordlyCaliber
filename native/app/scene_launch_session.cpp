@@ -226,9 +226,9 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     if (!inputs) {
         bool filledDefaults = false;
         auto fillMissing = [&](DirectorLaunchTranslations &tr) {
-            for (int i = 0; i < 256; ++i) {
+            for (int i = 0; i < 255; ++i) {
                 if (!tr.known[i]) {
-                    tr.values[i] = (i == 255) ? 0 : 1;
+                    tr.values[i] = 1;
                     tr.known[i] = 1;
                     filledDefaults = true;
                 }
@@ -326,26 +326,10 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     const auto launch = SceneImages::launch(startupProgram);
     if (launch.resource_class == 4) {
         const int overrideRow = options.imageRow;
-        int row = overrideRow >= 0 ? overrideRow : launch.image_row;
-        if (row < 0) {
-            if (!inputs) {
-                for (int candidate = 0; candidate < 69; ++candidate) {
-                    try {
-                        (void)SceneImages::presentationImage(session_.rom, candidate);
-                        row = candidate;
-                        break;
-                    } catch (const Error &) {
-                    }
-                }
-                if (row >= 0)
-                    runtimeNotes += QString("\nUsing default launch image row %1 (choose another "
-                                            "in Launch image above).")
-                                        .arg(row);
-            }
-            if (row < 0)
-                throw Error("Choose the event's launch image to preview this scene. The scene does "
-                            "not select an image itself.");
-        }
+        const int row = overrideRow >= 0 ? overrideRow : launch.image_row;
+        if (row < 0)
+            throw Error("Choose the event's launch image to preview this scene. The scene does "
+                        "not select an image itself.");
         playback.loadImagePresentation(row);
     }
     session_.current.emplace(ScenePreviewSession::Snapshot{std::move(playback), {}, {}, {}, false});

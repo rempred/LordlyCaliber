@@ -201,14 +201,6 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "    }\n"
                 "    delay_rem = delay;"});
             addRuleTransform(
-                composer, "builtin:animation_overrides:selector",
-                "src/overlays/descriptor_10/battle_art_tables.c",
-                "battle_art_get_action_pose_selector",
-                {{"    unsigned char key;", "    int key;"},
-                 {"            return entry[rawMode + 1];",
-                  "            return (rawMode << 8) | entry[rawMode + 1];"},
-                 {"    return 0x28;", "    return (rawMode << 8) | 0x28;"}});
-            addRuleTransform(
                 composer, "builtin:animation_overrides:turn_resolution",
                 "src/battle/loader_0022a280/battle_turn_resolution.c", {},
                 {{"battle_command_insert_3_payload_words(0x21, special_start_time, source, 0xFF, attack_art_id & 0xFF,",

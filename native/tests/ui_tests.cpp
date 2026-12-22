@@ -6721,7 +6721,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const auto notice = editor.findChild<QLabel *>("highAttackNotice")->text();
         QVERIFY(notice.contains("8 MiB"));
         QVERIFY(notice.contains("Interpreter"));
-        QVERIFY(notice.contains("pending"));
+        QVERIFY(notice.contains("zero-SMC"));
         box->click();
         QVERIFY(project.tools()->highAttack().enabled());
         editor.findChild<QCheckBox *>("luckDisplay")->click();

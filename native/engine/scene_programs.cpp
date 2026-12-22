@@ -526,7 +526,7 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
                         throw Error("Audio context must be 0..7");
                     if ((ctx == 0 || ctx == 1) && mode == 0 && (track < 1 || track > 66))
                         throw Error("BGM song ID must be between 1 and 66");
-                    if (ctx >= 2 && ctx <= 6 && mode != 1 && (track < 1 || track > 740))
+                    if (ctx >= 2 && ctx <= 6 && mode == 0 && (track < 1 || track > 740))
                         throw Error("Sound effect ID must be between 1 and 740");
                 }
                 if (events && command.opcode == 0x8e && args.size() >= 2 && !dynamic(args[0]) &&

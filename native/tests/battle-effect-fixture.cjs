@@ -73,7 +73,7 @@ class BattleEffectFixture {
   this.buffers();
  }
  buffers() {
-  this.m.w32(romSymbols.g_display_list_cursor, 0x80600000);
+  this.m.w32(romSymbols.g_display_list_cursor, 0x80640000);
   this.m.w32(0x801969b0, 0x80680000);
   this.m.w32(0x80197178, 0x806c0000);
  }

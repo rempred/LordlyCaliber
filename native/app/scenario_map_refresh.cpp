@@ -142,11 +142,15 @@ void ScenarioMapEditor::refresh(int key) {
         if (!maps_.contains(key))
             maps_[key] = ScenarioMap::load(project_->rom(), key);
         auto map = maps_[key];
-        const bool hasRoom = project_->scenarios()->scenario(key).squads.size() < 30;
+        const bool hasScenario = project_->scenarios()->entries().contains(key);
+        const bool hasRoom = hasScenario && project_->scenarios()->scenario(key).squads.size() < 30;
         addSquad_->setEnabled(hasRoom);
         addSquad_->setToolTip(
-            hasRoom ? "Click the map to place a squad with one Knight leader and no other members."
-                    : "This scenario already has 30 enemy/allied squads.");
+            !hasScenario
+                ? "This scenario uses a custom portal wave spawner rather than ESET squads."
+                : hasRoom
+                      ? "Click the map to place a squad with one Knight leader and no other members."
+                      : "This scenario already has 30 enemy/allied squads.");
         if (!hasRoom)
             addSquad_->setChecked(false);
         const bool authoredMap = project_->isAuthoredScenario(key);
@@ -213,36 +217,38 @@ void ScenarioMapEditor::refresh(int key) {
                 item->setIcon(QPixmap::fromImage(icon));
             item->setToolTip(item->text());
         };
-        const auto &s = project_->scenarios()->scenario(key);
-        for (int i = 0; i < s.layout.deployments.size(); ++i) {
-            const auto &d = s.layout.deployments[i];
-            const int id = u8(s.squads[i], 0);
-            add(MapObject::Squad, i,
-                QString("Squad %1 · %2")
-                    .arg(u8(d, 0) & 127)
-                    .arg(QString(project_->record(Table::Classes, id).name).replace('\n', ' ')),
-                map.placement(u8(d, 3), u8(d, 4)),
-                u8(d, 0) & 128 ? QColor("#69c9f0") : QColor("#f08780"),
-                artwork(id, true, u8(d, 0) & 128 ? 0 : 1));
+        if (hasScenario) {
+            const auto &s = project_->scenarios()->scenario(key);
+            for (int i = 0; i < s.layout.deployments.size(); ++i) {
+                const auto &d = s.layout.deployments[i];
+                const int id = u8(s.squads[i], 0);
+                add(MapObject::Squad, i,
+                    QString("Squad %1 · %2")
+                        .arg(u8(d, 0) & 127)
+                        .arg(QString(project_->record(Table::Classes, id).name).replace('\n', ' ')),
+                    map.placement(u8(d, 3), u8(d, 4)),
+                    u8(d, 0) & 128 ? QColor("#69c9f0") : QColor("#f08780"),
+                    artwork(id, true, u8(d, 0) & 128 ? 0 : 1));
+            }
+            QMap<int, int> nodeMarkers;
+            for (int i = 0; i < s.layout.nodes.size(); ++i) {
+                const auto &n = s.layout.nodes[i];
+                if (u8(n, 1) != 1)
+                    continue;
+                nodeMarkers[u8(n, 0)] = int(canvas_->markers.size());
+                add(MapObject::Waypoint, i, QString("Waypoint %1").arg(u8(n, 0)),
+                    map.placement(u8(n, 4), u8(n, 5)), QColor("#99dfb0"));
+            }
+            for (auto it = nodeMarkers.begin(); it != nodeMarkers.end(); ++it) {
+                const auto &n = s.layout.nodes[canvas_->markers[it.value()].row];
+                for (int at : {16, 17})
+                    if (nodeMarkers.contains(u8(n, at)))
+                        canvas_->edges << qMakePair(it.value(), nodeMarkers[u8(n, at)]);
+            }
+            for (int i = 0; i < s.layout.deployments.size(); ++i)
+                if (nodeMarkers.contains(u8(s.layout.deployments[i], 6)))
+                    canvas_->edges << qMakePair(i, nodeMarkers[u8(s.layout.deployments[i], 6)]);
         }
-        QMap<int, int> nodeMarkers;
-        for (int i = 0; i < s.layout.nodes.size(); ++i) {
-            const auto &n = s.layout.nodes[i];
-            if (u8(n, 1) != 1)
-                continue;
-            nodeMarkers[u8(n, 0)] = int(canvas_->markers.size());
-            add(MapObject::Waypoint, i, QString("Waypoint %1").arg(u8(n, 0)),
-                map.placement(u8(n, 4), u8(n, 5)), QColor("#99dfb0"));
-        }
-        for (auto it = nodeMarkers.begin(); it != nodeMarkers.end(); ++it) {
-            const auto &n = s.layout.nodes[canvas_->markers[it.value()].row];
-            for (int at : {16, 17})
-                if (nodeMarkers.contains(u8(n, at)))
-                    canvas_->edges << qMakePair(it.value(), nodeMarkers[u8(n, at)]);
-        }
-        for (int i = 0; i < s.layout.deployments.size(); ++i)
-            if (nodeMarkers.contains(u8(s.layout.deployments[i], 6)))
-                canvas_->edges << qMakePair(i, nodeMarkers[u8(s.layout.deployments[i], 6)]);
         QVector<quint16> siteFlags;
         if (editable) {
             const auto &pieces = project_->mapEdits()->changes(key).city;
@@ -366,7 +372,7 @@ void ScenarioMapEditor::refresh(int key) {
     loading_ = false;
     {
         const QScopedValueRollback<bool> syncGuard(syncingSquad_, true);
-        routes_->refresh(key);
+        routes_->refresh(project_->scenarios()->entries().contains(key) ? key : -1);
     }
     filterObjects();
     select(objects_->currentRow());
@@ -388,7 +394,8 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
     canvas_->draftRoute = false;
     routePreview_->setVisible(squad >= 0);
     routePreview_->clear();
-    if (squad >= 0 && key_ >= 0 && project_->mapEdits() &&
+    if (squad >= 0 && key_ >= 0 && project_->scenarios()->entries().contains(key_) &&
+        project_->mapEdits() &&
         squad < project_->scenarios()->scenario(key_).layout.deployments.size()) {
         auto scenarios = *project_->scenarios();
         const auto draft = orders->previewCommand();

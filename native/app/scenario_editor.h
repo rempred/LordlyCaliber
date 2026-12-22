@@ -90,7 +90,7 @@ class ScenarioEditor : public QWidget {
     PortalSpawnerEditor *portalSpawner_ = nullptr;
     QWidget *squadPage_ = nullptr;
     QWidget *settingsScroll_ = nullptr;
-    int editingKey_ = -1, editingRow_ = -1;
+    int editingKey_ = -1, editingRow_ = -1, prePortalPage_ = 0;
     bool loading_ = true, syncingSelection_ = false, shopsDetached_ = false;
 };
 } // namespace lordly

@@ -2,7 +2,6 @@
 #include "engine/class_data.h"
 #include "game/director/actor_body.h"
 #include "game/director/actor_roster.h"
-#include <QSet>
 #include <bit>
 namespace lordly {
 bool SceneActors::constructBriefing(int anchor, quint16 pose, bool slotsKnown, const BriefingCall *call) {
@@ -71,8 +70,15 @@ bool SceneActors::constructBriefing(int anchor, quint16 pose, bool slotsKnown, c
         const int owner = qint32(u32(row, 0x4c)), mode = qint32(u32(row, 0x58)) < 4;
         const bool isClassOne =
             lordly_body_classification(reinterpret_cast<const uint8_t *>(row.constData()), 0) == 1;
-        if (hasClones && isClassOne && !slotsKnown && !newBodyAppearance_)
-            throw Error("Briefing preview requires the launch's actor slots to place a clone");
+        int clone = 0;
+        if (hasClones && isClassOne) {
+            if (!slotsKnown && !newBodyAppearance_)
+                throw Error("Briefing preview requires the launch's actor slots to place a clone");
+            while (clone < 28 && actors_[clone])
+                ++clone;
+            if (clone == 28)
+                throw Error("Briefing clone has no free actor slot");
+        }
         const auto data = bodyData_ ? bodyData_ : BodyAnimationData::load(rom_);
         const auto items = data->items(rom_);
         const auto records = items.recordsWithPrefix();
@@ -100,21 +106,12 @@ bool SceneActors::constructBriefing(int anchor, quint16 pose, bool slotsKnown, c
         // partially written actor that the renderer cannot draw as a completed construction.
         QVector<QPair<int, ActorInstance>> prepared;
         QVector<BodyRegistration> registrations;
-        QSet<int> claimedSlots{anchor};
         int allocation = 0;
         for (int ordinal = 0; ordinal < 3; ++ordinal) {
             if (!u32(row, ordinal * 4))
                 continue;
-            int slot = anchor;
+            const int slot = ordinal ? clone : anchor;
             if (ordinal) {
-                slot = 0;
-                if (isClassOne) {
-                    while (slot < 28 && (actors_[slot] || claimedSlots.contains(slot)))
-                        ++slot;
-                    if (slot == 28)
-                        throw Error("Briefing clone has no free actor slot");
-                }
-                claimedSlots.insert(slot);
                 if (allocation >= call->allocations.size())
                     throw Error("Briefing clone allocation result is missing");
                 if (!call->allocations[allocation++])

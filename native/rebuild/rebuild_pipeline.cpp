@@ -347,7 +347,12 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             return ranges;
         });
         if (zeroSmcHighAttack && hasAnimationOverrides) {
-            exportPlan.compose("shiftable-scopes", "animation-overrides", {{0x21cbc4, 0x21cbc4 + 1544}});
+            ExportPlan::Ranges ovRanges{{0x21cbc4, 0x21cbc4 + 1544}, {0x230a9c, 0x230a9c + 3372}};
+            if (!relocateAttacks) {
+                ovRanges.append({0x22b1f4, 0x22b1f4 + 3588});
+                ovRanges.append({0x22c78c, 0x22c78c + 2496});
+            }
+            exportPlan.compose("shiftable-scopes", "animation-overrides", ovRanges);
         }
         if (zeroSmcHighAttack && customSquads) {
             ExportPlan::Ranges customRanges{{0x2159d0, 0x2159d0 + 800}, {0x219a14, 0x219a14 + 1272}};
@@ -437,8 +442,14 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     features.expandedArenaDirectory = classPlacement.has_value();
     features.allowOverflowArena = !shiftableManifest.empty();
     features.headerOverrides = shiftableHeaderOverrides;
-    if (zeroSmcHighAttack && hasAnimationOverrides)
+    if (zeroSmcHighAttack && hasAnimationOverrides) {
         features.supersedableFixedWrites.append({0x21cbc4, 0x21cbc4 + 1544});
+        features.supersedableFixedWrites.append({0x230a9c, 0x230a9c + 3372});
+        if (!relocateAttacks) {
+            features.supersedableFixedWrites.append({0x22b1f4, 0x22b1f4 + 3588});
+            features.supersedableFixedWrites.append({0x22c78c, 0x22c78c + 2496});
+        }
+    }
     if (zeroSmcHighAttack && customSquads && custom) {
         features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
         features.externalSymbols.append({"lc_menu_iterator", custom->code.entries.value("lc_menu_iterator"), {}});

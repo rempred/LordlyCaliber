@@ -321,8 +321,21 @@ void checkFeatures(const ShiftableFeatureConstraints &features, const ShiftableL
         const auto r = catalog().retail.value(ref.scope);
         if (r.id.isEmpty() || ref.vram < r.start || !ref.bytes || quint64(ref.vram) + ref.bytes > r.bssEnd)
             throw Error("Invalid external RAM binding");
-        if (result.layout.scopes.value(ref.scope).mode == "full-relink" || result.movedSymbolCounts.value(ref.scope))
+        const auto &scope = result.layout.scopes.value(ref.scope);
+        if (scope.mode == "full-relink")
             throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
+        if (result.movedSymbolCounts.value(ref.scope)) {
+            if (!features.allowOverflowArena || scope.mode != "in-place")
+                throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
+            for (const auto &sym : result.layout.symbols) {
+                if (sym.scope != ref.scope || sym.binding == "LOCAL" || !sym.retailVram ||
+                    sym.vram == sym.retailVram)
+                    continue;
+                const quint64 symEnd = quint64(sym.retailVram) + std::max<quint32>(sym.size, 1U);
+                if (ref.vram < symEnd && quint64(ref.vram) + ref.bytes > sym.retailVram)
+                    throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
+            }
+        }
     }
 }
 } // namespace lordly::shift

@@ -4,7 +4,7 @@ const romSymbols = require('./support/attack-symbols.cjs');
 // result consumption and HP/status playback execute from the exported ROM.
 // Both modes supply actors and scores. Queue stress uses synthetic schedules.
 // Native playback instead runs the ROM's pose, movement and effect machines.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 const {BattleBodyFixture}=require('./battle-body-fixture.cjs');
 const {BattleEffectFixture}=require('./battle-effect-fixture.cjs');
@@ -22,6 +22,21 @@ class AttackPlaybackMachine {
  constructor(file,{nativePoses=false,nativeEffects=nativePoses}={}) {
   const rom=fs.readFileSync(file);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
   this.rom=rom;this.e={};this.nativePoses=nativePoses;this.nativeEffects=nativeEffects;
+  let manifest=null;
+  if(rom.length>=0x27c5c60 && rom.toString('ascii',0x27c5c00,0x27c5c08)==='LCBF0001') {
+   const off=rom.readUInt32BE(0x27c5c0c),sz=rom.readUInt32BE(0x27c5c10),flags=rom.readUInt32BE(0x27c5c14);
+   const raw=rom.subarray(off,off+sz);
+   manifest=JSON.parse(((flags&1)?zlib.inflateSync(raw.subarray(4)):raw).toString('utf8'));
+  }
+  this.zeroSmcHighAttack=Boolean(manifest?.highAttack);
+  this.cmdOff=this.zeroSmcHighAttack?0x64:0x10;
+  this.offCursor=this.zeroSmcHighAttack?0x10:0x810;
+  this.offLength=this.zeroSmcHighAttack?0x14:0x814;
+  this.offWait=this.zeroSmcHighAttack?0x18:0x818;
+  this.offField822=this.zeroSmcHighAttack?0x22:0x822;
+  this.offGroup=this.zeroSmcHighAttack?0x23:0x823;
+  this.offRemaining=this.zeroSmcHighAttack?0x24:0x824;
+  this.offMinTime=this.zeroSmcHighAttack?0x28:0x828;
   for(const name of ['attack_strikes','attack_runtime','attack_playback','attack_generic','attack_combined','attack_pedra'])
    Object.assign(this.e,symbols(path.dirname(file),name));
   if(fs.existsSync(path.join(path.dirname(file),'attack_caption.elf')))Object.assign(this.e,symbols(path.dirname(file),'attack_caption'));
@@ -29,7 +44,7 @@ class AttackPlaybackMachine {
   const execute=m.exec.bind(m);m.exec=(pc,next)=>{
    if(nativeEffects&&this.phase==='playback'){
     if(this.contactReturn?.pc===pc){
-     if(m.r8(this.tail+0x824)===this.contactReturn.pending)this.ignoredContacts++;
+     if(m.r8(this.tail+this.offRemaining)===this.contactReturn.pending)this.ignoredContacts++;
      this.contactReturn=null;
     }
     if(pc===romSymbols.func_0025FC94)this.visualSubmission(m);
@@ -37,7 +52,7 @@ class AttackPlaybackMachine {
      this.trace.push({event:'artwork-cue',wall:this.wall});
     if(pc===romSymbols.battle_call_callback_f4){
      this.trace.push({event:'impact',id:m.get('a0')|0,kind:m.get('a1')|0,wall:this.wall});
-     this.contactReturn={pc:m.get('ra'),pending:m.r8(this.tail+0x824)};
+     this.contactReturn={pc:m.get('ra'),pending:m.r8(this.tail+this.offRemaining)};
     }
    }
    try{return execute(pc,next);}catch(error){error.message+=` at PC 0x${pc.toString(16)}, caller 0x${m.get('ra').toString(16)}`;throw error;}
@@ -67,6 +82,20 @@ class AttackPlaybackMachine {
    for(const site of sites.filter(s=>['loader','continuation','module'].includes(s.name)))
     m.load(site.ram,rom.subarray(site.rom,site.rom+site.size));
   }
+  const layoutPath=file+'.layout.json';
+  if(fs.existsSync(layoutPath)) {
+   const layout=JSON.parse(fs.readFileSync(layoutPath,'utf8'));
+   for(const row of layout.scopes||[]) {
+    const [,mode,ovlId,descHex]=row;
+    if(mode==='full-relink'&&ovlId===10) {
+     const d=Buffer.from(descHex,'hex');
+     m.load(d.readUInt32BE(0),rom.subarray(d.readUInt32BE(8),d.readUInt32BE(12)));
+    }
+   }
+   if(layout.overflow&&layout.overflow.romStart) {
+    m.load(layout.overflow.ramBase,rom.subarray(layout.overflow.romStart,layout.overflow.romEnd));
+   }
+  }
   this.records=rom.readUInt32BE(0x27c5300+28);this.settings=rom.readUInt32BE(0x27c5300+32);
   this.stack=0x807ff000;this.scratch=0x80710000;this.trace=[];
   this.phase='setup';this.wall=0;this.impacts=[];this.presentations=[];
@@ -78,7 +107,7 @@ class AttackPlaybackMachine {
  actor(id){return this.owner+0x1c4+id*0xf8;}
  get owner(){return this.m.r32(romSymbols.g_battle_scene_context);}
  get stream(){return this.m.r32(romSymbols.g_battle_command_stream);}
- get tail(){return this.stream===romSymbols.lc_expanded_stream?romSymbols.lc_expanded_tail:this.stream;}
+ get tail(){return !this.zeroSmcHighAttack&&this.stream===romSymbols.lc_expanded_stream?romSymbols.lc_expanded_tail:this.stream;}
  id(address){return (address-this.owner-0x1c4)/0xf8;}
  call(name,args=[],limit=5000000) {
   const m=this.m,pc=typeof name==='number'?name:this.e[name];assert(pc,`Missing entry ${name}`);
@@ -161,11 +190,14 @@ class AttackPlaybackMachine {
   this.source=c.enemy?13:4;
   this.target=c.enemy?4:13;
   this.action=c.action??159;
-  m.w32(romSymbols.g_battle_scene_context,0x80740000);m.w32(romSymbols.g_battle_command_stream,0x807457e0);m.w32(romSymbols.D_801CE8C4,1);
-  if(c.shifted) {
-   m.w32(this.tail+0x814,0x7f0);
+  m.w32(0x80000318,0x00800000);
+  m.w32(romSymbols.g_battle_scene_context,0x80480000);
+  m.w32(romSymbols.g_battle_command_stream,(this.zeroSmcHighAttack&&c.shifted)?0x80450000:0x804857e0);
+  m.w32(romSymbols.D_801CE8C4,1);
+  if(c.shifted&&!this.zeroSmcHighAttack) {
+   m.w32(this.tail+this.offLength,0x7f0);
    this.call(0x80440040,[0x20],200000);
-   assert.equal(this.stream,romSymbols.lc_expanded_stream,'real High Attack layout transition');m.w32(this.tail+0x814,0);
+   assert.equal(this.stream,romSymbols.lc_expanded_stream,'real High Attack layout transition');m.w32(this.tail+this.offLength,0);
   }
   this.wall=0;this.trace=[];this.impacts=[];this.presentations=[];this.poses=[];this.visualEnd=0;this.visuals=0;this.ignoredContacts=0;this.contactReturn=null;this.maxInstructions=0;this.phase='setup';
   this.body?.reset(this.call.bind(this));
@@ -209,7 +241,7 @@ class AttackPlaybackMachine {
  generate() {
   this.phase='calculation';const m=this.m;
   this.before=Array.from({length:18},(_,i)=>m.ram.slice(m.phys(this.actor(i)),m.phys(this.actor(i))+0xf8));
-  m.w8(this.tail+0x818,1);m.w32(this.scratch,0);
+  m.w8(this.tail+this.offWait,1);m.w32(this.scratch,0);
   if(this.config.route==='combined') {
    m.w32(this.scratch+64,this.actor(this.source));m.w32(this.scratch+68,this.actor(this.source+1));m.w32(this.scratch+72,0);
    this.call('lc_attack_combined',[this.scratch+64,this.scratch]);
@@ -229,23 +261,24 @@ class AttackPlaybackMachine {
   this.commands=this.readCommands();
   // Native rounds end at max(actor ready times, action barrier) + 20
   // (func_00232D7C). Queue stress retains its synthetic padding.
-  const time=this.nativePoses?Math.max(m.r32(this.tail+0x828),m.r32(this.scratch),
+  const time=this.nativePoses?Math.max(m.r32(this.tail+this.offMinTime),m.r32(this.scratch),
    ...Array.from({length:18},(_,i)=>m.r32(this.actor(i)+0x94)))+20:
    this.commands.reduce((n,x)=>n+x.delay,0)+1024;
   this.call(0x801d98f4,[0x41,time,0,0,0,0,0,0,0]);
-  this.generated=Buffer.from(m.ram.slice(m.phys(this.stream+16),m.phys(this.stream+16)+m.r32(this.tail+0x814)));
+  this.generated=Buffer.from(m.ram.slice(m.phys(this.stream+this.cmdOff),m.phys(this.stream+this.cmdOff)+m.r32(this.tail+this.offLength)));
   for(let i=0;i<18;i++)m.load(this.actor(i),this.before[i]);
-  m.w32(this.stream+4,0);m.w32(this.stream+8,0);m.w32(this.tail+0x810,0);m.w8(this.tail+0x823,0);
+  m.w32(this.stream+4,0);m.w32(this.stream+8,0);m.w32(this.tail+this.offCursor,0);m.w8(this.tail+this.offGroup,0);
   // Opaque sprite children are absent in playback; native commands still apply
   // actor HP, flags and states, while child drawing/movement is not emulated.
   if(!this.nativePoses)for(let i=0;i<18;i++){m.w32(this.actor(i),0);m.w32(this.actor(i)+12,0);}
   return this.commands;
  }
  readCommands() {
-  const m=this.m,rows=[],length=m.r32(this.tail+0x814);let off=0,time=0;
-  assert(length<=(this.stream===romSymbols.lc_expanded_stream?0x7800:0x800),`native command stream overflow (${length})`);
+  const m=this.m,rows=[],length=m.r32(this.tail+this.offLength);let off=0,time=0;
+  const maxLen=this.zeroSmcHighAttack?(this.stream>=0x80400000?0xef9c:0x2800):(this.stream===romSymbols.lc_expanded_stream?0x7800:0x800);
+  assert(length<=maxLen,`native command stream overflow (${length})`);
   while(off<length) {
-   const p=this.stream+16+off,type=m.r8(p),delay=m.r8(p+2);
+   const p=this.stream+this.cmdOff+off,type=m.r8(p),delay=m.r8(p+2);
    const width=type===22?m.r8(p+3)+4:type===56?m.r8(p+3):m.r8(0x801e5c70+type);
    assert(width>=3&&off+width<=length,`invalid packet ${type}/${width} at ${off}`);
    time+=delay;rows.push({offset:off,type,delay,time,bytes:Array.from(m.ram.slice(m.phys(p),m.phys(p)+width))});off+=width;
@@ -254,16 +287,16 @@ class AttackPlaybackMachine {
  playback(limit=6000) {
   const m=this.m;this.phase='playback';
   for(this.wall=0;this.wall<limit;this.wall++) {
-   const cursor=m.r32(this.tail+0x810);
-   if(this.wall<20||this.trace.at(-1)?.cursor!==cursor)this.trace.push({wall:this.wall,cursor,clock:m.r32(this.stream+4),total:m.r32(this.stream+8),pending:m.r8(this.tail+0x824)});
+   const cursor=m.r32(this.tail+this.offCursor);
+   if(this.wall<20||this.trace.at(-1)?.cursor!==cursor)this.trace.push({wall:this.wall,cursor,clock:m.r32(this.stream+4),total:m.r32(this.stream+8),pending:m.r8(this.tail+this.offRemaining)});
    this.call(this.nativePoses?0x801de300:'lc_attack_playback');
    if(this.effects)this.effects.advance(this.call.bind(this));
    for(const hit of this.impacts.filter(x=>x.at===this.wall)) {
     this.trace.push({event:'impact',id:hit.id,wall:this.wall});
-    const pending=m.r8(this.tail+0x824);this.call('lc_attack_visual_impact',[hit.id,10]);
-    if(m.r8(this.tail+0x824)===pending)this.ignoredContacts++;
+    const pending=m.r8(this.tail+this.offRemaining);this.call('lc_attack_visual_impact',[hit.id,10]);
+    if(m.r8(this.tail+this.offRemaining)===pending)this.ignoredContacts++;
    }
-   if(this.visualEnd&&this.wall>=this.visualEnd)m.w8(this.tail+0x822,0);
+   if(this.visualEnd&&this.wall>=this.visualEnd)m.w8(this.tail+this.offField822,0);
    for(let i=0;i<18;i++){
     const actor=this.actor(i),child=m.r32(actor);
     if(this.nativePoses&&child){
@@ -276,7 +309,7 @@ class AttackPlaybackMachine {
     this.readCommands();
     for(const at of this.guards)for(let j=0;j<32;j++)assert.equal(m.r8(at+j),0xa5,'playback scratch/stack guard');
     if(this.effects){
-     assert.equal(m.r8(this.tail+0x822),0,'native visual barrier still active at completion');
+     assert.equal(m.r8(this.tail+this.offField822),0,'native visual barrier still active at completion');
      // The battle scene keeps updating trailing artwork after the round flag
      // clears. Bound that tail separately from the attack command queue.
      while(m.r32(0x80220d88) && this.wall+1-roundTicks<60){
@@ -292,7 +325,7 @@ class AttackPlaybackMachine {
     }
     // Retail counts visual targets even for immune/no-op outcomes with no
     // result packet. Such contacts are intentionally ignored by its consumer.
-    assert(m.r8(this.tail+0x824)<=this.ignoredContacts,'unaccounted pending impacts at completion');
+    assert(m.r8(this.tail+this.offRemaining)<=this.ignoredContacts,'unaccounted pending impacts at completion');
     return {ticks:roundTicks,effectTail:this.wall+1-roundTicks,commands:this.commands.length,maxInstructions:this.maxInstructions,presentations:this.presentations};
    }
   }

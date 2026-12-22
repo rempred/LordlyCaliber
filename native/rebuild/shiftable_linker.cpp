@@ -13,12 +13,25 @@ bool byteInRanges(qsizetype offset, const QVector<ExportRange> &ranges) {
             return true;
     return false;
 }
-QByteArray canonicalRetailBytes(const QByteArray &source, const QByteArray &expectedSha) {
+QByteArray canonicalRetailBytes(const QByteArray &source, const QByteArray &expectedSha,
+                                bool allowExportedSource) {
     if (source.size() < retailSize || Rom::fromBytes(source).revision() != 0)
         throw Error("Shiftable linking requires a US Rev 0 source ROM");
+    if (source.size() == retailSize && sha256(source) == expectedSha)
+        return source;
+    const auto rom = Rom::fromBytes(source);
     QByteArray out = source;
-    if (const auto manifest = ShiftableManifest::read(Rom::fromBytes(source)))
+    bool hasExportSignature = source.size() > retailSize ||
+                              source.mid(0x27b0000, 4) == "OBSO" ||
+                              source.mid(0x27a0000, 4) == "OBHS" ||
+                              source.mid(0x27c5000, 4) == "LC05" ||
+                              source.mid(0x27c5b00, 4) == "LC06";
+    if (const auto manifest = ShiftableManifest::read(rom)) {
         ShiftableManifest::restoreShiftedWrites(out, *manifest);
+        hasExportSignature = true;
+    }
+    if (!allowExportedSource && !hasExportSignature)
+        throw Error("Shiftable linking requires the normalized US Rev 0 source ROM");
     if (out.size() > retailSize)
         out.truncate(retailSize);
     if (sha256(out) != expectedSha) {
@@ -29,8 +42,9 @@ QByteArray canonicalRetailBytes(const QByteArray &source, const QByteArray &expe
 }
 } // namespace
 
-Build::Build(const QString &tools, const QByteArray &source)
-    : retail(canonicalRetailBytes(source, cat.romSha256)), compiler(tools), placements(cat.retail) {}
+Build::Build(const QString &tools, const QByteArray &source, bool allowExportedSource)
+    : retail(canonicalRetailBytes(source, cat.romSha256, allowExportedSource)), compiler(tools),
+      placements(cat.retail) {}
 
 Addresses Build::waveCExternalForScope(const QString &scope) const {
     Addresses result;
@@ -567,6 +581,7 @@ ShiftableLinkResult ShiftableLinker::link(const QByteArray &normalizedRetail, QB
                                          const QVector<ShiftableOverride> &edits,
                                          const ShiftableFeatureConstraints &constraints, bool finalizeChecksum,
                                          const ShiftableProgressCallback &progress) const {
-    return shift::Build(toolsRoot_,normalizedRetail).run(image,edits,constraints,finalizeChecksum,progress);
+    return shift::Build(toolsRoot_, normalizedRetail, constraints.allowOverflowArena)
+        .run(image, edits, constraints, finalizeChecksum, progress);
 }
 } // namespace lordly
