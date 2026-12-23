@@ -45,7 +45,7 @@ class PortalEditorDialog final : public QDialog {
     QSpinBox *mapX_ = nullptr;
     QSpinBox *mapZ_ = nullptr;
     QSpinBox *facing_ = nullptr;
-    std::array<QSpinBox *, 4> hours_{};
+    std::array<QPushButton *, 24> hourButtons_{};
     QSpinBox *maxActive_ = nullptr;
     QSpinBox *maxTotal_ = nullptr;
     QCheckBox *place3d_ = nullptr;

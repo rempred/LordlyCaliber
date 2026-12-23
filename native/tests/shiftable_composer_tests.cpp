@@ -436,18 +436,67 @@ class ShiftableComposerTests final : public QObject {
                 QCOMPARE(flagId, 256);
                 p.setSceneEvents(ev.json());
 
-                // Add custom portal on Scenario 1 (Tenne Plains) with 2 waves + 3D portal visual.
+                // Add 26 custom portals across 10 scenarios (6 on Scenario 1, 8 cycling waves, 6 trigger hours)
+                // to prove uncapped portals/waves stream per stage from ROM while staying in 4 MiB Tier 1 RAM!
                 p.loadPortalSpawner();
                 p.loadMapEdits();
                 auto ps = *p.portalSpawner();
                 ScenarioPortal portal = PortalSpawner::defaultPortal(1, 120, 130, "Tenne Rift", true);
-                portal.triggerHours = {6, 12, 18, 0};
+                portal.triggerHourMask = ScenarioPortal::hoursMask({0, 4, 6, 12, 18, 22});
                 portal.maxTotalSpawns = 6;
                 portal.startCondition = PortalStartCondition::StoryFlagSet;
                 portal.startParam = quint16(flagId);
-                portal.waves.append(portal.waves.first());
+                for (int w = 1; w < 8; ++w)
+                    portal.waves.append(portal.waves.first());
                 ps.addPortal(portal, p.classData());
+                for (int extra = 1; extra < 6; ++extra) {
+                    auto p1 = PortalSpawner::defaultPortal(1, quint8(80 + extra * 10), 110,
+                                                           QString("Tenne Aux %1").arg(extra), false);
+                    p1.triggerHourMask = ScenarioPortal::hoursMask({extra, extra + 12});
+                    ps.addPortal(p1, p.classData());
+                }
+                for (int sc = 2; sc <= 11; ++sc) {
+                    for (int k = 0; k < 2; ++k) {
+                        auto pk = PortalSpawner::defaultPortal(sc, quint8(90 + k * 20), 120,
+                                                               QString("Stage %1 Rift %2").arg(sc).arg(k + 1), false);
+                        pk.triggerHourMask = 0x00FFFFFFU; // all 24 hours
+                        for (int w = 1; w < 5; ++w)
+                            pk.waves.append(pk.waves.first());
+                        ps.addPortal(pk, p.classData());
+                    }
+                }
+                QCOMPARE(ps.portalCountForScenario(1), 6);
+                QCOMPARE(ps.portals().size(), 28); // 2 retail Key 54 + 26 custom across 10 stages
+                const QByteArray romTable = ps.buildRomTable();
+                QVERIFY(!romTable.isEmpty());
+                QCOMPARE(romTable.size() % 16, 0);
+                // Directory entry 1 must have portal_count = 6 and combined hour mask.
+                QCOMPARE(int(u16(romTable, 1 * 16 + 12)), 6);
+                QCOMPARE(u32(romTable, 1 * 16 + 8),
+                         ScenarioPortal::hoursMask({0, 1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17, 18, 22}));
                 p.setPortalSpawner(ps.json());
+
+                // Reject wave leader classes with no stage-map field sprite (e.g. retail Class 11 Ninja).
+                {
+                    ScenarioPortal badLeader = PortalSpawner::defaultPortal(1, 100, 100, "Bad Leader", false);
+                    put8(badLeader.waves[0].squad, 0, 11);
+                    QVERIFY_THROWS_EXCEPTION(Error, PortalSpawner::validatePortal(badLeader, p.classData()));
+                }
+
+                // Legacy v2 triggerHours array compatibility check.
+                {
+                    auto legacyJson = ps.json();
+                    auto arr = legacyJson["portals"].toArray();
+                    auto firstObj = arr[2].toObject();
+                    firstObj.remove("triggerHourMask");
+                    firstObj["triggerHours"] = QJsonArray{6, 12, 18, 0};
+                    arr[2] = firstObj;
+                    legacyJson["portals"] = arr;
+                    auto legacyCheck = PortalSpawner::load(p.rom());
+                    legacyCheck.apply(legacyJson, p.classData());
+                    QCOMPARE(legacyCheck.portals()[2].triggerHourMask,
+                             ScenarioPortal::hoursMask({0, 6, 12, 18}));
+                }
 
                 auto maps = *p.mapEdits();
                 const auto &src = maps.source(1);
@@ -458,8 +507,9 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(w.isValid());
                 const auto built = rebuild(p, tools, w.path());
                 QVERIFY(built.linkedLayout.has_value());
-                QVERIFY(built.linkedLayout->overflow.ramBase == 0U ||
-                        built.linkedLayout->overflow.ramBase < 0x80400000U);
+                // Even with 26 custom portals + 113 waves across 10 stages, RAM overflow must stay in 4 MiB Tier 1!
+                QCOMPARE(built.linkedLayout->overflow.ramBase, 0x803FC000U);
+                QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
 
                 // Reopen exported ROM and verify portal, custom flag defaults, and ScenarioSeeder.
                 const auto outRom = Rom::fromBytes(built.image);
@@ -478,8 +528,15 @@ class ShiftableComposerTests final : public QObject {
                 auto reopened = Project::fromRom(outRom);
                 reopened.loadPortalSpawner();
                 QVERIFY(reopened.portalSpawner().has_value());
-                QCOMPARE(reopened.portalSpawner()->portalCountForScenario(1), 1);
+                QCOMPARE(reopened.portalSpawner()->portalCountForScenario(1), 6);
+                QCOMPARE(reopened.portalSpawner()->portals().size(), 28);
                 QCOMPARE(reopened.portalSpawner()->json(), p.portalSpawner()->json());
+
+                // Verify lossless re-export from reopened ROM (old ROM portal table tail cleaned up).
+                QTemporaryDir w2;
+                QVERIFY(w2.isValid());
+                const auto rebuilt2 = rebuild(reopened, tools, w2.path());
+                QCOMPARE(rebuilt2.image.size(), built.image.size());
             }
         });
     }

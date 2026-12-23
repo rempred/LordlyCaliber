@@ -418,13 +418,13 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "            fatigue_tile_offset = (fatigue_percent >= 70) ? 0x10 : 0;"}});
     }
 
-    // 4. Portal Spawners (Key 54 in-place fast path, or generalized any-scenario runtime inside ovl_07).
+    // 4. Portal Spawners (Key 54 in-place fast path, or ROM-streamed any-scenario runtime inside ovl_07).
     const auto portalSpawner =
         project.portalSpawner() ? *project.portalSpawner() : PortalSpawner::load(project.rom());
     if (portalSpawner.isRetailKey54Only()) {
         manifest.portalSpawner = portalSpawner.json();
         QByteArray spawnInit = "StageMapSpawn D_801E8580[4] = {\n";
-        for (int i = 0; i < PortalSpawner::waveCount; ++i) {
+        for (int i = 0; i < PortalSpawner::legacyWaveCount; ++i) {
             const auto &pl = portalSpawner.rows()[i].placement;
             spawnInit += QString("    { %1, %2, %3, %4, %5, %6, %7, %8 },\n")
                              .arg(pl[0]).arg(pl[1]).arg(pl[2]).arg(pl[3])
@@ -434,7 +434,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         spawnInit += "};";
 
         QByteArray tmplInit = "u8 D_801E85A0[4][sizeof(CharacterTemplate)] = {\n";
-        for (int i = 0; i < PortalSpawner::waveCount; ++i) {
+        for (int i = 0; i < PortalSpawner::legacyWaveCount; ++i) {
             const auto &sq = portalSpawner.rows()[i].squad;
             tmplInit += "    {\n        ";
             for (int b = 0; b < 35; ++b) {
@@ -494,85 +494,11 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         manifest.portalSpawner = portalSpawner.json();
         const bool overrideKey54 = portalSpawner.key54UsesGeneralizedRuntime();
         const bool usesCustomFlags = portalSpawner.usesCustomStoryFlags();
+        const int maxStagePortals = portalSpawner.maxActivePortalsInAnyScenario();
 
-        QVector<const ScenarioPortal *> activePortals;
-        for (const auto &sp : portalSpawner.portals()) {
-            if (sp.scenarioKey == 54 && !overrideKey54)
-                continue;
-            activePortals.append(&sp);
-        }
-
-        if (!activePortals.isEmpty()) {
-            QByteArray waveInit;
-            QByteArray defInit;
-            int totalWaves = 0;
-            for (const auto *sp : activePortals) {
-                const int firstWave = totalWaves;
-                for (const auto &w : sp->waves) {
-                    int needChars = 1;
-                    int needSoldiers = 0;
-                    const quint8 c2 = u8(w.squad, 7);
-                    if (c2 != 0) {
-                        for (int k = 13; k <= 15; ++k) {
-                            if (u8(w.squad, k) != 0) {
-                                if (c2 == 1) ++needSoldiers;
-                                else ++needChars;
-                            }
-                        }
-                    }
-                    const quint8 c3 = u8(w.squad, 16);
-                    if (c3 != 0) {
-                        for (int k = 22; k <= 24; ++k) {
-                            if (u8(w.squad, k) != 0) {
-                                if (c3 == 1) ++needSoldiers;
-                                else ++needChars;
-                            }
-                        }
-                    }
-                    waveInit += "    { { ";
-                    for (int b = 0; b < 35; ++b) {
-                        waveInit += QByteArray::number(int(u8(w.squad, b)));
-                        if (b + 1 < 35) waveInit += ",";
-                    }
-                    waveInit += QString(" }, %1, %2, %3, %4, %5, %6, 0, %7 },\n")
-                                    .arg(w.alignment)
-                                    .arg(w.strategy)
-                                    .arg(w.supplyPolicy)
-                                    .arg(w.esetNodeId)
-                                    .arg(needChars)
-                                    .arg(needSoldiers)
-                                    .arg(w.dropItemId)
-                                    .toLatin1();
-                    ++totalWaves;
-                }
-                defInit += QString("    { %1, %2, %3, %4, { %5, %6, %7, %8 }, %9, %10, %11, %12, %13, %14, %15, %16, %17, %18, %19, %20, %21, %22, %23 },\n")
-                               .arg(sp->scenarioKey)
-                               .arg(sp->mapX)
-                               .arg(sp->mapZ)
-                               .arg(sp->facing)
-                               .arg(sp->triggerHours[0])
-                               .arg(sp->triggerHours[1])
-                               .arg(sp->triggerHours[2])
-                               .arg(sp->triggerHours[3])
-                               .arg(sp->maxActiveEnemies)
-                               .arg(sp->maxTotalSpawns)
-                               .arg(sp->warpEffect ? 1 : 0)
-                               .arg(int(sp->startCondition))
-                               .arg(sp->startParam)
-                               .arg(int(sp->stopCondition))
-                               .arg(int(sp->routeMode))
-                               .arg(sp->stopParam)
-                               .arg(sp->moveMode)
-                               .arg(sp->idleMode)
-                               .arg(sp->targetSite)
-                               .arg(sp->targetX)
-                               .arg(sp->targetZ)
-                               .arg(sp->waves.size())
-                               .arg(firstWave)
-                               .toLatin1();
-            }
-
+        if (maxStagePortals > 0) {
             QByteArray portalCode;
+            portalCode += "extern u8 lc_portal_table_rom[];\n";
             portalCode += "extern u8 g_scenario_character_records[][0x34];\n";
             portalCode += "extern u8 g_stage_site_records[][0x24];\n";
             portalCode += "extern u8 D_80196A2D, D_80196A33;\n";
@@ -582,8 +508,38 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             portalCode += "extern s32 event_flag_test(s16 flag);\n";
             if (usesCustomFlags)
                 portalCode += "extern u8 lc_custom_story_flags[];\n";
-            portalCode += QString("#define LC_PORTAL_COUNT %1\n").arg(activePortals.size()).toLatin1();
+            portalCode += QString("#define LC_MAX_STAGE_PORTALS %1\n").arg(maxStagePortals).toLatin1();
             portalCode +=
+                "#define LC_PORTAL_DMA_ALIGN16(buf) ((u8 *)((((u32)(buf) + 15U) >> 4) << 4))\n"
+                "typedef struct {\n"
+                "    u32 portals_rel;\n"
+                "    u32 waves_rel;\n"
+                "    u32 stage_hour_mask;\n"
+                "    u16 portal_count;\n"
+                "    u16 pad;\n"
+                "} LcPortalStageDir;\n"
+                "typedef struct {\n"
+                "    u32 hour_mask;\n"
+                "    u16 start_param;\n"
+                "    u16 stop_param;\n"
+                "    u16 wave_count;\n"
+                "    u16 first_wave;\n"
+                "    u8 map_x;\n"
+                "    u8 map_z;\n"
+                "    u8 facing;\n"
+                "    u8 max_active;\n"
+                "    u8 max_total;\n"
+                "    u8 flags;\n"
+                "    u8 start_cond;\n"
+                "    u8 stop_cond;\n"
+                "    u8 route_mode;\n"
+                "    u8 move_mode;\n"
+                "    u8 idle_mode;\n"
+                "    u8 target_site;\n"
+                "    u8 target_x;\n"
+                "    u8 target_z;\n"
+                "    u8 pad[6];\n"
+                "} LcPortalDef;\n"
                 "typedef struct {\n"
                 "    u8 squad[35];\n"
                 "    u8 alignment;\n"
@@ -594,43 +550,26 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "    u8 need_soldiers;\n"
                 "    u8 pad0;\n"
                 "    u16 drop_item_id;\n"
+                "    u8 pad1[4];\n"
                 "} LcPortalWave;\n"
                 "typedef struct {\n"
-                "    u8 scenario_key;\n"
-                "    u8 map_x;\n"
-                "    u8 map_z;\n"
-                "    u8 facing;\n"
-                "    s8 hours[4];\n"
-                "    u8 max_active;\n"
-                "    u8 max_total;\n"
-                "    u8 flags;\n"
-                "    u8 start_cond;\n"
-                "    u16 start_param;\n"
-                "    u8 stop_cond;\n"
-                "    u8 route_mode;\n"
-                "    u16 stop_param;\n"
-                "    u8 move_mode;\n"
-                "    u8 idle_mode;\n"
-                "    u8 target_site;\n"
-                "    u8 target_x;\n"
-                "    u8 target_z;\n"
-                "    u8 wave_count;\n"
-                "    u16 first_wave;\n"
-                "} LcPortalDef;\n"
-                "static const LcPortalWave lc_portal_waves[] = {\n" + waveInit + "};\n"
-                "static const LcPortalDef lc_portal_defs[LC_PORTAL_COUNT] = {\n" + defInit + "};\n"
-                "static u8 lc_portal_stage_key = 0xFF;\n"
-                "static u16 lc_portal_last_stamp[LC_PORTAL_COUNT];\n"
-                "static u8 lc_portal_wave_cursor[LC_PORTAL_COUNT];\n"
-                "static u8 lc_portal_total_spawned[LC_PORTAL_COUNT];\n"
+                "    u16 last_stamp;\n"
+                "    u16 wave_cursor;\n"
+                "    u8 total_spawned;\n"
+                "    u8 pad;\n"
+                "} LcPortalState;\n"
+                "typedef char lc_assert_pdir[(sizeof(LcPortalStageDir) == 16) ? 1 : -1];\n"
+                "typedef char lc_assert_pdef[(sizeof(LcPortalDef) == 32) ? 1 : -1];\n"
+                "typedef char lc_assert_pwave[(sizeof(LcPortalWave) == 48) ? 1 : -1];\n"
+                "static u8 lc_portal_stage_key;\n"
+                "static u8 lc_portal_last_hour;\n"
+                "static u8 lc_portal_backoff;\n"
+                "static u8 lc_portal_dma_raw[128];\n"
+                "static LcPortalState lc_portal_state[LC_MAX_STAGE_PORTALS];\n"
                 "void lc_reset_custom_portals(void) {\n"
-                "    s32 i;\n"
-                "    lc_portal_stage_key = 0xFF;\n"
-                "    for (i = 0; i < LC_PORTAL_COUNT; ++i) {\n"
-                "        lc_portal_last_stamp[i] = 0xFFFFU;\n"
-                "        lc_portal_wave_cursor[i] = 0;\n"
-                "        lc_portal_total_spawned[i] = 0;\n"
-                "    }\n"
+                "    lc_portal_stage_key = 0;\n"
+                "    lc_portal_last_hour = 0xFF;\n"
+                "    lc_portal_backoff = 0;\n"
                 "}\n"
                 "static s32 lc_portal_test_flag(u16 fid) {\n"
                 "    if (fid < 256U) return event_flag_test((s16)fid) != 0;\n";
@@ -659,27 +598,56 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "    u8 stage = D_8018F481;\n"
                 "    u8 hour;\n"
                 "    u16 stamp;\n"
-                "    s32 p, h, u, slot, limit;\n"
+                "    s32 p, u, slot, limit, spawned;\n"
+                "    LcPortalStageDir *dir = (LcPortalStageDir *)LC_PORTAL_DMA_ALIGN16(lc_portal_dma_raw);\n"
+                "    LcPortalDef *def = (LcPortalDef *)((u8 *)dir + 16);\n"
+                "    LcPortalWave *w = (LcPortalWave *)((u8 *)dir + 48);\n"
                 "    if (lc_portal_stage_key != stage) {\n"
-                "        lc_reset_custom_portals();\n"
+                "        s32 i;\n"
                 "        lc_portal_stage_key = stage;\n"
+                "        lc_portal_last_hour = 0xFF;\n"
+                "        lc_portal_backoff = 0;\n"
+                "        if (stage < 68U) {\n"
+                "            func_0002de50((u32)lc_portal_table_rom + ((u32)stage << 4), (u8 *)dir, 16U);\n"
+                "        } else {\n"
+                "            dir->portals_rel = 0;\n"
+                "            dir->portal_count = 0;\n"
+                "        }\n"
+                "        if (dir->portal_count > LC_MAX_STAGE_PORTALS) {\n"
+                "            dir->portal_count = LC_MAX_STAGE_PORTALS;\n"
+                "        }\n"
+                "        for (i = 0; i < (s32)dir->portal_count; ++i) {\n"
+                "            lc_portal_state[i].last_stamp = 0xFFFFU;\n"
+                "            lc_portal_state[i].wave_cursor = 0;\n"
+                "            lc_portal_state[i].total_spawned = 0;\n"
+                "        }\n"
                 "    }\n"
+                "    if (dir->portal_count == 0 || dir->portals_rel == 0) return;\n"
                 "    if (func_0005c110(0x11) != 0 || D_801F0DE0 != 0) return;\n"
                 "    hour = D_80196A2D;\n"
+                "    if (hour >= 24U || !(dir->stage_hour_mask & (1U << hour))) {\n"
+                "        lc_portal_last_hour = hour;\n"
+                "        lc_portal_backoff = 0;\n"
+                "        return;\n"
+                "    }\n"
+                "    if (lc_portal_last_hour != hour) {\n"
+                "        lc_portal_last_hour = hour;\n"
+                "        lc_portal_backoff = 0;\n"
+                "    }\n"
+                "    if (lc_portal_backoff != 0) {\n"
+                "        lc_portal_backoff--;\n"
+                "        return;\n"
+                "    }\n"
                 "    stamp = (u16)(((u16)D_80196A33 << 5) | (u16)hour);\n"
-                "    for (p = 0; p < LC_PORTAL_COUNT; ++p) {\n"
-                "        const LcPortalDef *def = &lc_portal_defs[p];\n"
-                "        const LcPortalWave *w;\n"
+                "    spawned = 0;\n"
+                "    for (p = 0; p < (s32)dir->portal_count; ++p) {\n"
                 "        MapUnit *su;\n"
                 "        f32 xMin, zMin, xSpan, zSpan, sx, sy, sz, angle;\n"
-                "        s32 matched = 0;\n"
-                "        if (def->scenario_key != stage) continue;\n"
-                "        if (lc_portal_last_stamp[p] == stamp) continue;\n"
-                "        for (h = 0; h < 4; ++h) {\n"
-                "            if (def->hours[h] >= 0 && (u8)def->hours[h] == hour) { matched = 1; break; }\n"
-                "        }\n"
-                "        if (!matched) continue;\n"
-                "        if (def->max_total != 0 && lc_portal_total_spawned[p] >= def->max_total) continue;\n"
+                "        u32 wIdx;\n"
+                "        if (lc_portal_state[p].last_stamp == stamp) continue;\n"
+                "        func_0002de50((u32)lc_portal_table_rom + dir->portals_rel + ((u32)p << 5), (u8 *)def, 32U);\n"
+                "        if (!(def->hour_mask & (1U << hour))) continue;\n"
+                "        if (def->max_total != 0 && lc_portal_state[p].total_spawned >= def->max_total) continue;\n"
                 "        if (def->start_cond == 1 && !lc_portal_test_flag(def->start_param)) continue;\n"
                 "        if (def->stop_cond == 1 && lc_portal_test_flag(def->stop_param)) continue;\n"
                 "        if (def->stop_cond == 2 && def->stop_param < 20U && ((*(u16 *)&g_stage_site_records[def->stop_param][0]) & 2U)) continue;\n"
@@ -691,7 +659,9 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "            if (!(g_map_unit_ptrs[u]->flags & 0x11U)) { slot = u; break; }\n"
                 "        }\n"
                 "        if (slot < 0) continue;\n"
-                "        w = &lc_portal_waves[def->first_wave + (lc_portal_wave_cursor[p] % def->wave_count)];\n"
+                "        if (def->wave_count == 0) continue;\n"
+                "        wIdx = (u32)def->first_wave + ((u32)lc_portal_state[p].wave_cursor % (u32)def->wave_count);\n"
+                "        func_0002de50((u32)lc_portal_table_rom + dir->waves_rel + (wIdx * 48U), (u8 *)w, 48U);\n"
                 "        if (!lc_portal_has_roster_room(w->need_chars, w->need_soldiers)) continue;\n"
                 "        os_inval_icache(__ob64_r3062_vram_start, ((u32)D_802172B0) - ((u32)__ob64_r3062_vram_start));\n"
                 "        os_inval_dcache(D_802172B0_data, ((u32)__ob64_r3067_vram_end) - ((u32)D_802172B0_data));\n"
@@ -756,10 +726,14 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "        }\n"
                 "        if (def->flags & 1U) su->flags |= 0x80000U;\n"
                 "        D_801F0FDE[0]++;\n"
-                "        lc_portal_last_stamp[p] = stamp;\n"
-                "        lc_portal_wave_cursor[p] = (u8)((lc_portal_wave_cursor[p] + 1U) % def->wave_count);\n"
-                "        if (lc_portal_total_spawned[p] < 255U) lc_portal_total_spawned[p]++;\n"
+                "        lc_portal_state[p].last_stamp = stamp;\n"
+                "        lc_portal_state[p].wave_cursor = (u16)(((u32)lc_portal_state[p].wave_cursor + 1U) % (u32)def->wave_count);\n"
+                "        if (lc_portal_state[p].total_spawned < 255U) lc_portal_state[p].total_spawned++;\n"
+                "        spawned = 1;\n"
                 "        break;\n"
+                "    }\n"
+                "    if (!spawned) {\n"
+                "        lc_portal_backoff = 14;\n"
                 "    }\n"
                 "}\n";
 

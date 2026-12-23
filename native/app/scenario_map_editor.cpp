@@ -883,12 +883,24 @@ void ScenarioMapEditor::select(int row) {
         fields_->setText("Edit squad members and deployment…");
     } else if (portal) {
         const auto &p = project_->portalSpawner()->portals()[m.row];
-        QStringList hoursText;
-        for (int h : p.triggerHours)
-            if (h >= 0)
-                hoursText << QString("%1:00").arg(h, 2, 10, QChar('0'));
+        const auto activeHours = p.activeTriggerHours();
+        QString scheduleText;
+        if (activeHours.isEmpty()) {
+            scheduleText = "None";
+        } else if (activeHours.size() == 24) {
+            scheduleText = "Every hour (00:00 to 23:00)";
+        } else {
+            QStringList hoursText;
+            const int showCount = std::min<int>(int(activeHours.size()), 8);
+            for (int i = 0; i < showCount; ++i)
+                hoursText << QString("%1:00").arg(activeHours[i], 2, 10, QChar('0'));
+            scheduleText = hoursText.join(", ");
+            if (activeHours.size() > showCount)
+                scheduleText += QString(" (+%1 more)").arg(activeHours.size() - showCount);
+        }
         QStringList waveNames;
-        for (int wi = 0; wi < p.waves.size(); ++wi) {
+        const int showWaves = std::min<int>(int(p.waves.size()), 4);
+        for (int wi = 0; wi < showWaves; ++wi) {
             const int leaderId = p.waves[wi].squad.size() >= 1 ? u8(p.waves[wi].squad, 0) : 1;
             const QString clsName =
                 leaderId < project_->records(Table::Classes).size()
@@ -899,6 +911,9 @@ void ScenarioMapEditor::select(int row) {
                              .arg(clsName)
                              .arg(Scenarios::memberCount(p.waves[wi].squad));
         }
+        QString wavesText = waveNames.join(" · ");
+        if (p.waves.size() > showWaves)
+            wavesText += QString(" (+%1 more)").arg(p.waves.size() - showWaves);
         const QString routeLabel =
             p.routeMode == PortalRouteMode::PlayerHq      ? "March to Player HQ"
             : p.routeMode == PortalRouteMode::Site        ? QString("March to Site %1").arg(p.targetSite + 1)
@@ -909,8 +924,8 @@ void ScenarioMapEditor::select(int row) {
                                            : EventScript::flagName(fid);
         };
         QStringList lines;
-        lines << QString("Schedule: %1").arg(hoursText.isEmpty() ? "None" : hoursText.join(", "));
-        lines << QString("Waves (%1): %2").arg(p.waves.size()).arg(waveNames.join(" · "));
+        lines << QString("Schedule: %1").arg(scheduleText);
+        lines << QString("Waves (%1): %2").arg(p.waves.size()).arg(wavesText);
         lines << QString("Route: %1 · Max active %2 · %3")
                      .arg(routeLabel)
                      .arg(p.maxActiveEnemies)

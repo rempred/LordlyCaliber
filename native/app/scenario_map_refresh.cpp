@@ -202,21 +202,11 @@ void ScenarioMapEditor::refresh(int key) {
             if (project_->portalSpawner()) {
                 const int scCount = project_->portalSpawner()->portalCountForScenario(key);
                 const int totalCount = int(project_->portalSpawner()->portals().size());
-                const bool portalRoom = scCount < PortalSpawner::maxPortalsPerScenario &&
-                                        totalCount < PortalSpawner::maxTotalPortals;
-                addPortal_->setEnabled(portalRoom);
+                addPortal_->setEnabled(true);
                 addPortal_->setToolTip(
-                    portalRoom
-                        ? QString("Click the map to place a Portal Spawner (%1/%2 on this map, %3/%4 campaign-wide).")
-                              .arg(scCount)
-                              .arg(PortalSpawner::maxPortalsPerScenario)
-                              .arg(totalCount)
-                              .arg(PortalSpawner::maxTotalPortals)
-                        : (scCount >= PortalSpawner::maxPortalsPerScenario
-                               ? "This scenario already uses all 4 portal spawner slots."
-                               : "This project already uses all 16 campaign-wide portal spawner slots."));
-                if (!portalRoom)
-                    addPortal_->setChecked(false);
+                    QString("Click the map to place a Portal Spawner (%1 on this map, %2 campaign-wide; streamed per stage from ROM).")
+                        .arg(scCount)
+                        .arg(totalCount));
             }
         } else {
             addPortal_->setToolTip("Portal spawners require a US Rev 0 ROM.");

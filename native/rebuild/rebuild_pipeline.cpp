@@ -158,7 +158,8 @@ class RebuildPipeline {
     void configureComposition();
     ShiftableFeatureConstraints featureConstraints(const QByteArray &image) const;
     void linkPatches(QByteArray &image, const QVector<ShiftableOverride> &overrides,
-                     const ShiftableFeatureConstraints &features);
+                     ShiftableFeatureConstraints features,
+                     ShiftableFeatureConstraints *activeFeatures);
     struct ObservedBinding {
         quint32 address = 0;
         quint32 retailRomStart = 0;
@@ -301,9 +302,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         QStringList dependencies{"scene-logic"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies, [this, overrides, activeFeatures](QByteArray &image) {
-            const auto features = featureConstraints(image);
-            if (activeFeatures) *activeFeatures = features;
-            linkPatches(image, overrides, features);
+            auto features = featureConstraints(image);
+            linkPatches(image, overrides, std::move(features), activeFeatures);
         });
         // Allow freshly shiftable-linked C units to supersede pure Wave C data-reference patch
         // words that ShiftableLinker natively binds via externalSymbols.
@@ -599,7 +599,33 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
 }
 
 void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOverride> &overrides,
-                                  const ShiftableFeatureConstraints &features) {
+                                  ShiftableFeatureConstraints features,
+                                  ShiftableFeatureConstraints *activeFeatures) {
+    quint32 portalTableRom = 0;
+    quint32 portalTableBytes = 0;
+    if (p.rom().revision() == 0) {
+        const auto ps = p.portalSpawner() ? *p.portalSpawner() : PortalSpawner::load(p.rom());
+        if (ps.hasActiveGeneralizedPortals()) {
+            const QByteArray blob = ps.buildRomTable();
+            if (!blob.isEmpty()) {
+                while (image.size() < 0x2800000)
+                    image.append(char(-1));
+                while (image.size() % 16)
+                    image.append(char(-1));
+                portalTableRom = quint32(image.size());
+                portalTableBytes = quint32(blob.size());
+                if (quint64(portalTableRom) + portalTableBytes > 0x04000000ULL)
+                    throw Error("Portal spawner ROM table exceeds 64 MiB cartridge ceiling");
+                image.append(blob);
+                features.externalSymbols.append({"lc_portal_table_rom", portalTableRom, "ovl_07"});
+                result.report << QString("Wrote ROM-streamed portal table (%1 bytes at 0x%2)")
+                                     .arg(portalTableBytes)
+                                     .arg(portalTableRom, 0, 16);
+            }
+        }
+    }
+    if (activeFeatures)
+        *activeFeatures = features;
     const auto before = image;
     // The final checksum belongs to verifyExport, after any compatible fixed and tail patches.
     auto linked = ShiftableLinker(compiler.toolsRoot()).link(
@@ -707,6 +733,8 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         }
         shiftableManifest.shiftedScopes = shiftedScopeNames;
         shiftableManifest.shiftedWriteSpans.clear();
+        if (portalTableRom && portalTableBytes)
+            shiftableManifest.shiftedWriteSpans.append({portalTableRom, portalTableBytes});
         shiftableManifest.retailOverlayDescriptors.clear();
         shiftableManifest.retailGapSpans.clear();
         shiftableManifest.overflowBootChainedTarget = linked.layout.overflow.chainedTarget;

@@ -8,6 +8,7 @@
 #include <QCompleter>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -130,43 +131,71 @@ PortalEditorDialog::PortalEditorDialog(Project *project, int scenarioKey,
     identityForm->addRow(warpEffect_);
     generalLayout->addWidget(identityBox);
 
-    auto *scheduleBox = new QGroupBox("Spawn Schedule and Caps");
+    auto *scheduleBox = new QGroupBox("Spawn Schedule (24-Hour Clock) and Caps");
     auto *scheduleLayout = new QVBoxLayout(scheduleBox);
-    auto *hoursRow = new QHBoxLayout;
-    for (int i = 0; i < 4; ++i) {
-        hoursRow->addWidget(new QLabel(QString("Hour %1:").arg(i + 1)));
-        hours_[i] = new QSpinBox;
-        hours_[i]->setObjectName(QString("portalHour_%1").arg(i));
-        hours_[i]->setRange(-1, 23);
-        hours_[i]->setSpecialValueText("Off");
-        hours_[i]->setSuffix(":00");
-        hours_[i]->setValue(std::clamp(draft_.triggerHours[i], -1, 23));
-        hoursRow->addWidget(hours_[i]);
+    auto *hoursHint = new QLabel("Select any hours (00:00 to 23:00) when this portal should spawn a wave:");
+    hoursHint->setWordWrap(true);
+    scheduleLayout->addWidget(hoursHint);
+
+    auto *hoursGrid = new QGridLayout;
+    hoursGrid->setHorizontalSpacing(4);
+    hoursGrid->setVerticalSpacing(4);
+    const QString hourBtnStyle =
+        "QPushButton { padding: 3px 4px; min-width: 34px; font-weight: normal; }"
+        "QPushButton:checked { background-color: #7c2424; color: #fdf7ea; border: 1px solid #4e1414; font-weight: bold; }";
+    for (int h = 0; h < 24; ++h) {
+        auto *btn = new QPushButton(QString("%1").arg(h, 2, 10, QChar('0')));
+        btn->setObjectName(QString("portalHour_%1").arg(h));
+        btn->setCheckable(true);
+        btn->setChecked(draft_.triggersAtHour(h));
+        btn->setToolTip(QString("Trigger spawn at %1:00").arg(h, 2, 10, QChar('0')));
+        btn->setStyleSheet(hourBtnStyle);
+        hourButtons_[h] = btn;
+        hoursGrid->addWidget(btn, h / 12, h % 12);
     }
-    hoursRow->addStretch();
-    scheduleLayout->addLayout(hoursRow);
+    scheduleLayout->addLayout(hoursGrid);
 
     auto *presetsRow = new QHBoxLayout;
     presetsRow->addWidget(new QLabel("Presets:"));
-    auto *preset6 = new QPushButton("Every 6h (03, 09, 15, 21)");
+    auto *preset6 = new QPushButton("Every 6h");
     preset6->setObjectName("portalPreset6h");
-    auto *preset12 = new QPushButton("Every 12h (06, 18)");
+    auto *preset4 = new QPushButton("Every 4h");
+    preset4->setObjectName("portalPreset4h");
+    auto *preset12 = new QPushButton("Every 12h");
     preset12->setObjectName("portalPreset12h");
-    auto *presetNight = new QPushButton("Night only (18, 21, 00, 03)");
+    auto *presetNight = new QPushButton("Night");
     presetNight->setObjectName("portalPresetNight");
+    auto *presetAll = new QPushButton("All 24h");
+    presetAll->setObjectName("portalPresetAll24h");
+    auto *presetClear = new QPushButton("Clear");
+    presetClear->setObjectName("portalPresetClear");
     presetsRow->addWidget(preset6);
+    presetsRow->addWidget(preset4);
     presetsRow->addWidget(preset12);
     presetsRow->addWidget(presetNight);
+    presetsRow->addWidget(presetAll);
+    presetsRow->addWidget(presetClear);
     presetsRow->addStretch();
     scheduleLayout->addLayout(presetsRow);
 
-    auto applyPreset = [this](std::array<int, 4> vals) {
-        for (int i = 0; i < 4; ++i)
-            hours_[i]->setValue(vals[i]);
+    auto applyMask = [this](quint32 mask) {
+        for (int h = 0; h < 24; ++h)
+            hourButtons_[h]->setChecked(((mask >> h) & 1U) != 0U);
     };
-    connect(preset6, &QPushButton::clicked, this, [applyPreset] { applyPreset({3, 9, 15, 21}); });
-    connect(preset12, &QPushButton::clicked, this, [applyPreset] { applyPreset({6, 18, -1, -1}); });
-    connect(presetNight, &QPushButton::clicked, this, [applyPreset] { applyPreset({18, 21, 0, 3}); });
+    connect(preset6, &QPushButton::clicked, this, [applyMask] {
+        applyMask(ScenarioPortal::hoursMask({3, 9, 15, 21}));
+    });
+    connect(preset4, &QPushButton::clicked, this, [applyMask] {
+        applyMask(ScenarioPortal::hoursMask({0, 4, 8, 12, 16, 20}));
+    });
+    connect(preset12, &QPushButton::clicked, this, [applyMask] {
+        applyMask(ScenarioPortal::hoursMask({6, 18}));
+    });
+    connect(presetNight, &QPushButton::clicked, this, [applyMask] {
+        applyMask(ScenarioPortal::hoursMask({18, 21, 0, 3}));
+    });
+    connect(presetAll, &QPushButton::clicked, this, [applyMask] { applyMask(0x00FFFFFFU); });
+    connect(presetClear, &QPushButton::clicked, this, [applyMask] { applyMask(0U); });
 
     auto *capsForm = new QFormLayout;
     maxActive_ = new QSpinBox;
@@ -284,7 +313,7 @@ PortalEditorDialog::PortalEditorDialog(Project *project, int scenarioKey,
     generalScroll->setWidget(generalBody);
     tabs_->addTab(generalScroll, "Portal && Trigger Rules");
 
-    // Tab 2: Cycling Squad Waves (1 to 4)
+    // Tab 2: Cycling Squad Waves (unlimited, ROM-streamed per stage)
     auto *wavesScroll = new QScrollArea;
     wavesScroll->setWidgetResizable(true);
     wavesScroll->setFrameShape(QFrame::NoFrame);
@@ -293,7 +322,7 @@ PortalEditorDialog::PortalEditorDialog(Project *project, int scenarioKey,
 
     auto *waveIntro = new QLabel(
         "Each time this portal triggers, it spawns the next wave in rotation (Wave 1, Wave 2, ... "
-        "wrapping back to Wave 1). Configure 1 to 4 waves below.");
+        "wrapping back to Wave 1). Add as many waves as you need; wave data streams from ROM on demand.");
     waveIntro->setWordWrap(true);
     wavesLayout->addWidget(waveIntro);
 
@@ -392,8 +421,6 @@ PortalEditorDialog::PortalEditorDialog(Project *project, int scenarioKey,
         loadWaveToUi(idx);
     });
     connect(addWave_, &QPushButton::clicked, this, [this] {
-        if (draft_.waves.size() >= PortalSpawner::waveCount)
-            return;
         saveUiToCurrentWave();
         PortalWave copy = draft_.waves.value(currentWave_);
         draft_.waves.append(copy);
@@ -513,7 +540,7 @@ void PortalEditorDialog::refreshWaveSelector() {
         waveSelector_->addItem(
             QString("Wave %1 of %2 · %3").arg(i + 1).arg(draft_.waves.size()).arg(leaderName), i);
     }
-    addWave_->setEnabled(draft_.waves.size() < PortalSpawner::waveCount);
+    addWave_->setEnabled(true);
     removeWave_->setEnabled(draft_.waves.size() > 1);
     tabs_->setTabText(1, QString("Cycling Waves (%1)").arg(draft_.waves.size()));
 }
@@ -562,8 +589,11 @@ void PortalEditorDialog::saveGeneralToDraft() {
     draft_.mapX = quint8(mapX_->value());
     draft_.mapZ = quint8(mapZ_->value());
     draft_.facing = quint8(facing_->value());
-    for (int i = 0; i < 4; ++i)
-        draft_.triggerHours[i] = hours_[i]->value();
+    quint32 hourMask = 0;
+    for (int h = 0; h < 24; ++h)
+        if (hourButtons_[h]->isChecked())
+            hourMask |= (1U << h);
+    draft_.triggerHourMask = hourMask;
     draft_.maxActiveEnemies = quint8(maxActive_->value());
     draft_.maxTotalSpawns = quint8(maxTotal_->value());
     draft_.place3dPortal = editableMap_ && place3d_->isChecked();
