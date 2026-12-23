@@ -350,6 +350,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     QLabel *zeroPriceNote = nullptr;
     QLabel *equipTypeImpactNote = nullptr;
     QLabel *multiWeaponNote = nullptr;
+    QLabel *unitSizeNote = nullptr;
     QLabel *itemGrowthHpLabel = nullptr;
     QLabel *itemGrowthStrLabel = nullptr;
     QLabel *itemGrowthNote = nullptr;
@@ -468,6 +469,14 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             zero->setStyleSheet("color: #c62828; font-weight: 600;");
             zero->hide();
             groups[f.group]->addRow(zero);
+        }
+        if (table == Table::Classes && f.key == "unitSize") {
+            auto info = new QLabel;
+            unitSizeNote = info;
+            info->setObjectName("classUnitSizeNote");
+            info->setWordWrap(true);
+            info->hide();
+            groups[f.group]->addRow(info);
         }
         if (table == Table::Classes && f.key == "equipment3") {
             auto info = new QLabel;
@@ -615,7 +624,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         addInspectorPage(scroll, "Promotion");
     }
     auto refresh = [this, table, selected, editors, datedPriceNote, zeroPriceNote, equipTypeImpactNote,
-                    multiWeaponNote, itemGrowthHpLabel, itemGrowthStrLabel, itemGrowthNote,
+                    multiWeaponNote, unitSizeNote, itemGrowthHpLabel, itemGrowthStrLabel, itemGrowthNote,
                     virtueBaneNote, defaultClassHelp, classAttacksNote, promotion, effects, model,
                     addClass, newClass, addItem, newItem, renameClass, renameItem, renameConsumable,
                     description, actionDescriptions, actionId, setup, weaponStatus, weaponStatusHelp,
@@ -793,6 +802,38 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             } else {
                 equipTypeImpactNote->clear();
                 equipTypeImpactNote->hide();
+            }
+        }
+        if (unitSizeNote) {
+            if (*selected >= 1 && *selected < project_->records(Table::Classes).size()) {
+                const auto &cls = project_->record(Table::Classes, *selected).bytes;
+                const int unitSize = cls.size() > 4 ? u8(cls, 4) : 1;
+                if (unitSize == 0) {
+                    if (*selected == 1) {
+                        unitSizeNote->setStyleSheet(QString{});
+                        unitSizeNote->setText(
+                            "Size 0 (Soldier): gives 0.8x enemy XP when defeated. Real Soldier "
+                            "squad behavior (group of up to 3 sharing a tile, 50% ATK/HP scaling, "
+                            "auto-promotion) is driven by Soldier unit slots (character ID >= 100) "
+                            "and Class 1, not this Size byte.");
+                    } else {
+                        unitSizeNote->setStyleSheet("color: #b45309; font-weight: 600;");
+                        unitSizeNote->setText(
+                            "Warning: Size 0 (Soldier) on a non-Soldier class causes invisible "
+                            "formation icons on the World Map, Stage Map, Battle, and Site "
+                            "Reorganize screens, a corrupted Church recovery icon, and "
+                            "formation/exchange glitches during stages. It does not turn this "
+                            "class into a 3-man Soldier group. Use Size 1 (Regular) or Size 2 "
+                            "(Large) instead.");
+                    }
+                    unitSizeNote->show();
+                } else {
+                    unitSizeNote->clear();
+                    unitSizeNote->hide();
+                }
+            } else {
+                unitSizeNote->clear();
+                unitSizeNote->hide();
             }
         }
         if (multiWeaponNote) {

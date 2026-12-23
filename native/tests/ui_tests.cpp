@@ -17012,6 +17012,52 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(!window.findChild<QWidget *>("portalSpawnerEditor"));
         QThreadPool::globalInstance()->waitForDone();
     }
+    void classSizeZeroNote() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        MainWindow window;
+        window.resize(1360, 860);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QLabel *>("classUnitSizeNote"), 30000);
+
+        const auto sizes = window.activitySnapshot().catalog()["UNIT_SIZES"].toObject();
+        QCOMPARE(sizes["0"].toString(), QString("Soldier"));
+        QCOMPARE(sizes["1"].toString(), QString("Regular"));
+        QCOMPARE(sizes["2"].toString(), QString("Large"));
+
+        // Class 1 (Soldier) has Size 0 -> neutral informational note shown.
+        window.navigateTo({"classes", 1, -1, "section:Identity"});
+        QCoreApplication::processEvents();
+        auto *note = window.findChild<QLabel *>("classUnitSizeNote");
+        QVERIFY(note && note->isVisible());
+        QVERIFY(note->text().contains("Size 0 (Soldier)"));
+        QVERIFY(!note->text().contains("Warning:"));
+
+        // Class 2 (Fighter) has Size 1 -> note hidden.
+        window.navigateTo({"classes", 2, -1, "section:Identity"});
+        QCoreApplication::processEvents();
+        QVERIFY(!note->isVisible());
+
+        // Setting Class 2 to Size 0 shows the amber warning note.
+        auto *classesGrid = window.findChild<QTableView *>("classesTable");
+        QVERIFY(classesGrid);
+        auto *proxy = qobject_cast<QSortFilterProxyModel *>(classesGrid->model());
+        QVERIFY(proxy);
+        auto *source = proxy->sourceModel();
+        int sizeCol = -1;
+        for (int c = 0; c < source->columnCount(); ++c)
+            if (source->headerData(c, Qt::Horizontal).toString() == "Size")
+                sizeCol = c;
+        QVERIFY(sizeCol >= 0);
+        QVERIFY(source->setData(source->index(2, sizeCol), 0, Qt::EditRole));
+        QCoreApplication::processEvents();
+        QVERIFY(note->isVisible());
+        QVERIFY(note->text().contains("Warning:"));
+        QVERIFY(note->styleSheet().contains("#b45309"));
+        QThreadPool::globalInstance()->waitForDone();
+    }
 };
 QTEST_MAIN(UiTests)
 #include "ui_tests.moc"
