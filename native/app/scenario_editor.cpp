@@ -13,7 +13,6 @@
 #include "app/scenario_world_editor.h"
 #include "app/shop_editor.h"
 #include "app/encounter_editor.h"
-#include "app/portal_spawner_editor.h"
 #include "app/sound_output.h"
 #include "engine/sound_preview.h"
 #include <QCheckBox>
@@ -531,13 +530,6 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
             };
         }
     }
-    if (project_->rom().revision() == 0) {
-        portalSpawner_ = new PortalSpawnerEditor(project_, undo_, changed_);
-        addPage(portalSpawner_, "Portal Spawner");
-        const int portalTab = pages_->indexOf(portalSpawner_);
-        if (portalTab >= 0)
-            navigation_->setTabVisible(portalTab, false);
-    }
     connect(missionTime_, &QTimeEdit::timeChanged, this, [this](QTime time) {
         if (loading_ || key() < 0) return;
         change("Change mission starting time", [this, time](Scenarios &next) {
@@ -745,6 +737,8 @@ void ScenarioEditor::openLocation(const EditLocation &location) {
         } else if (location.key == "site" || location.key == "treasure") {
             map_->selectObject(location.key == "site" ? MapObject::Site : MapObject::Treasure,
                                location.child);
+        } else if (location.key == "portal") {
+            map_->selectObject(MapObject::Portal, location.child);
         }
     }
 }
@@ -799,7 +793,7 @@ void ScenarioEditor::refresh() {
                                                   : names[QString::number(id)].toString();
         const bool modified =
             (entry != entries.cend() && entry->json() != project_->scenarios()->original(id).json()) ||
-            (isPortalKey54 && project_->portalSpawner() && project_->portalSpawner()->modified());
+            (project_->portalSpawner() && project_->portalSpawner()->scenarioModified(id));
         auto item = new QListWidgetItem(
             QString("%1 · %2%3%4").arg(id).arg(name)
                 .arg(editable ? "" : " — editing unavailable").arg(modified ? " *" : ""),
@@ -875,18 +869,6 @@ void ScenarioEditor::showScenario() {
     const bool keyChanged = (editingKey_ != currentKey);
     const bool isPortalKey54 =
         currentKey == 54 && !project_->scenarios()->entries().contains(54);
-    if (portalSpawner_) {
-        const int portalTab = pages_->indexOf(portalSpawner_);
-        if (!isPortalKey54 && pages_->currentWidget() == portalSpawner_ &&
-            prePortalPage_ >= 0 && prePortalPage_ < pages_->count() &&
-            prePortalPage_ != portalTab) {
-            pages_->setCurrentIndex(prePortalPage_);
-        }
-        if (portalTab >= 0)
-            navigation_->setTabVisible(portalTab, isPortalKey54);
-        if (isPortalKey54)
-            portalSpawner_->refresh();
-    }
     if (squadPage_)
         squadPage_->setEnabled(!isPortalKey54);
     if (settingsScroll_)
@@ -895,8 +877,9 @@ void ScenarioEditor::showScenario() {
         QStringList bannerNotes;
         if (isPortalKey54) {
             bannerNotes << "Key 54 (Danika Portals Phase 2) bypasses normal ESET squad deployment "
-                           "and spawns four cycling portal waves from ovl_07. Use the Portal "
-                           "Spawner tab to edit those waves, placements, and trigger hours.";
+                           "and spawns cycling portal waves from ovl_07. Select a Portal marker on "
+                           "the Map tab (or double-click it) to edit its waves, placements, and "
+                           "trigger hours.";
         }
         static const QSet<int> specialSiteMaps{39, 47, 48, 51, 60, 61};
         if (specialSiteMaps.contains(currentKey)) {
@@ -923,11 +906,9 @@ void ScenarioEditor::showScenario() {
         map_->refresh(54);
         events_->selectScenario(54);
         refreshWorldBrowser();
-        if (keyChanged && portalSpawner_) {
-            const int cur = pages_->currentIndex();
-            if (cur >= 0 && cur != pages_->indexOf(portalSpawner_))
-                prePortalPage_ = cur;
-            pages_->setCurrentWidget(portalSpawner_);
+        if (keyChanged &&
+            (pages_->currentWidget() == squadPage_ || pages_->currentWidget() == settingsScroll_)) {
+            pages_->setCurrentWidget(map_);
         }
         return;
     }

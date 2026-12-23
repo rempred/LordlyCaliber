@@ -163,12 +163,15 @@ void SaveCharacterCard::refresh() {
     class_->setText(effective>=0 && effective<classes.entries().size() ? project->record(Table::Classes,effective).name.simplified() : QString("Class %1").arg(effective));
     portrait_->clear();
     try {
-        project->loadAvatarArtwork(); project->loadIconArtwork();
+        project->loadAvatarArtwork();
         // The Army portrait loader receives character +0x11 (identity), not
         // the class selected for stats/name. See retail C77C0 -> C6BEC -> 45AE0.
-        const auto image=project->avatarArtwork()->image(classes,primary,0);
-        portrait_->setPixmap(QPixmap::fromImage(image).scaled(portrait_->size(),Qt::KeepAspectRatio,Qt::FastTransformation));
+        if (project->avatarArtwork()) {
+            const auto image=project->avatarArtwork()->image(classes,primary,0);
+            portrait_->setPixmap(QPixmap::fromImage(image).scaled(portrait_->size(),Qt::KeepAspectRatio,Qt::FastTransformation));
+        }
     } catch (const Error &) {}
+    try { project->loadIconArtwork(); } catch (const Error &) {}
     const QStringList keys{"weapon","body","offhand","head"};
     for (int slot=0;slot<keys.size();++slot) {
         auto box=gear_[keys[slot]]; box->clear();
@@ -182,7 +185,9 @@ void SaveCharacterCard::refresh() {
             if (!item.id || item.id>510 || project->contentDeleted("items",item.id)) continue;
             if (item.id!=value && (!known || u8(item.bytes,4)!=u8(items[defaultId].bytes,4))) continue;
             QIcon icon;
-            try {icon=QPixmap::fromImage(project->iconArtwork()->image(item.id));} catch (const Error &) {}
+            if (project->iconArtwork()) {
+                try {icon=QPixmap::fromImage(project->iconArtwork()->image(item.id));} catch (const Error &) {}
+            }
             box->addItem(icon,item.name.simplified(),item.id);
         }
         if (box->findData(value)<0) box->addItem(QString("Existing item %1").arg(value),value);

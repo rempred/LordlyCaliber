@@ -368,7 +368,7 @@ QJsonObject LinkedLayout::toJson() const {
             {"expandedArenaDirectory",expandedArenaDirectory},{"scopes",rows},{"producers",hashes},{"symbols",exports},
             {"relocations",words}};
     if (overflow.romStart) {
-        out["overflow"] = QJsonObject{
+        QJsonObject ov{
             {"ramBase", qint64(overflow.ramBase)},
             {"romStart", qint64(overflow.romStart)},
             {"romEnd", qint64(overflow.romEnd)},
@@ -378,6 +378,9 @@ QJsonObject LinkedLayout::toJson() const {
             {"bootHookRom", qint64(overflow.bootHookRom)},
             {"chainedTarget", qint64(overflow.chainedTarget)},
             {"payloadSha256", QString::fromLatin1(overflow.payloadSha256)}};
+        if (overflow.arenaInitHookRom)
+            ov["arenaInitHookRom"] = qint64(overflow.arenaInitHookRom);
+        out["overflow"] = ov;
     }
     return out;
 }
@@ -412,7 +415,8 @@ LinkedLayout LinkedLayout::fromJson(const QJsonObject &json) {
         out.overflow = {number(ov["ramBase"]), number(ov["romStart"]), number(ov["romEnd"]),
                         number(ov["bssBase"]), number(ov["bssBytes"]), number(ov["bootCaveRom"]),
                         number(ov["bootHookRom"]), number(ov["chainedTarget"]),
-                        ov["payloadSha256"].toString().toLatin1()};
+                        ov["payloadSha256"].toString().toLatin1(),
+                        ov.contains("arenaInitHookRom") ? number(ov["arenaInitHookRom"]) : 0U};
     }
     if (out.toJson() != json || out.fingerprint != shift::catalog().fingerprint || out.candidateSha256.size() != 64)
         throw Error("Invalid serialized linked layout");
@@ -429,13 +433,29 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
     }
     if (layout.overflow.romStart) {
         const auto &ov = layout.overflow;
-        if (ov.ramBase != shift::overflowRamBase || ov.romStart < shift::retailSize ||
-            ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
-            ov.romEnd - ov.romStart > shift::overflowCodeLimit - shift::overflowRamBase ||
-            ov.bssBytes > shift::overflowBssLimit - shift::overflowBssBase ||
-            sha256(image.mid(ov.romStart, ov.romEnd - ov.romStart)) != ov.payloadSha256 ||
-            u32(image, ov.bootHookRom) != (0x0C000000U | ((shift::overflowBootCaveRam >> 2) & 0x03FFFFFFU)))
-            throw Error("Overflow arena readback failed");
+        const bool is4mb = (ov.arenaInitHookRom == shift::resourceArenaInitRom);
+        if (is4mb) {
+            const quint32 codeSize = ov.romEnd - ov.romStart;
+            const quint32 bssStart = ov.bssBytes ? ov.bssBase : shift::overflow4mbCeiling;
+            if (ov.ramBase < shift::overflow4mbCeiling - shift::overflow4mbTiers[2] ||
+                ov.ramBase >= shift::overflow4mbCeiling || (ov.ramBase & 0x3FFFU) != 0 ||
+                ov.romStart < shift::retailSize || ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
+                quint64(ov.ramBase) + codeSize > bssStart ||
+                quint64(ov.bssBase) + ov.bssBytes > shift::overflow4mbCeiling ||
+                sha256(image.mid(ov.romStart, codeSize)) != ov.payloadSha256 ||
+                u32(image, ov.bootHookRom) != (0x0C000000U | ((shift::overflowBootCaveRam >> 2) & 0x03FFFFFFU)) ||
+                u32(image, ov.arenaInitHookRom) != (0x08000000U | ((ov.ramBase >> 2) & 0x03FFFFFFU)) ||
+                u32(image, ov.arenaInitHookRom + 4) != 0U)
+                throw Error("4 MiB overflow arena readback failed");
+        } else {
+            if (ov.arenaInitHookRom != 0 || ov.ramBase != shift::overflowRamBase || ov.romStart < shift::retailSize ||
+                ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
+                ov.romEnd - ov.romStart > shift::overflowCodeLimit - shift::overflowRamBase ||
+                ov.bssBytes > shift::overflowBssLimit - shift::overflowBssBase ||
+                sha256(image.mid(ov.romStart, ov.romEnd - ov.romStart)) != ov.payloadSha256 ||
+                u32(image, ov.bootHookRom) != (0x0C000000U | ((shift::overflowBootCaveRam >> 2) & 0x03FFFFFFU)))
+                throw Error("Overflow arena readback failed");
+        }
     }
     for (const auto &sym : layout.symbols) {
         if (sym.scope == "overflow:arena") {

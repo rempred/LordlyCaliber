@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QUndoCommand>
+#include <optional>
 #include <utility>
 
 namespace lordly {
@@ -60,6 +61,29 @@ class SiteTopologyCommand final : public QUndoCommand {
     Project *project_;
     QJsonObject beforeWorld_, afterWorld_;
     FieldEditDelta mapDelta_;
+};
+
+class PortalMapCommand final : public QUndoCommand {
+  public:
+    PortalMapCommand(Project *p, QJsonObject beforePortals, QJsonObject afterPortals,
+                     std::optional<FieldEditDelta> mapDelta, const QString &label)
+        : QUndoCommand(label), project_(p), beforePortals_(std::move(beforePortals)),
+          afterPortals_(std::move(afterPortals)), mapDelta_(std::move(mapDelta)) {}
+    void undo() override {
+        project_->setPortalSpawner(beforePortals_);
+        if (mapDelta_ && !mapDelta_->empty())
+            project_->applyMapDelta(*mapDelta_, false);
+    }
+    void redo() override {
+        project_->setPortalSpawner(afterPortals_);
+        if (mapDelta_ && !mapDelta_->empty())
+            project_->applyMapDelta(*mapDelta_, true);
+    }
+
+  private:
+    Project *project_;
+    QJsonObject beforePortals_, afterPortals_;
+    std::optional<FieldEditDelta> mapDelta_;
 };
 
 } // namespace lordly

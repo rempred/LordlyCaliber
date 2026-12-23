@@ -84,6 +84,7 @@ class Project {
     const Rom &runtimeRom() const { return runtimeRom_ ? *runtimeRom_ : rom_; }
     ProjectCapabilities capabilities() const;
     bool expandedArmies() const;
+    QStringList expansionPakRequirements() const;
     const QVector<Record> &records(Table table) const {
         return tables_.at(table);
     }

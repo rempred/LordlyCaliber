@@ -641,11 +641,41 @@ namespace {
 QString customFlagName(const QString &value){const auto name=value.trimmed();if(name.isEmpty()||name.size()>120||name.contains('\n')||name.contains('\r'))throw Error("Enter a flag name of 1–120 characters");return name;}
 void checkFlagName(const QJsonArray &flags,const QString &name,int except=-1){for(const auto &v:flags){const auto f=v.toObject();if(f["id"].toInt()!=except&&!f["deleted"].toBool()&&f["name"].toString().compare(name,Qt::CaseInsensitive)==0)throw Error("A custom flag already uses that name");}}
 }
-int SceneEvents::createFlag(const QString &value){
+int SceneEvents::createFlag(const QString &value, bool initialOn){
     const auto name=customFlagName(value);auto flags=customFlags();checkFlagName(flags,name);int id=firstCustomFlag;
     for(const auto &v:flags)id=qMax(id,v.toObject()["id"].toInt()+1);
     if(id>=firstCustomFlag+customFlagCapacity)throw Error("All 512 custom flag IDs have been allocated");
-    flags<<QJsonObject{{"id",id},{"name",name}};auto row=flags_["0"].toObject();row["customFlags"]=flags;flags_["0"]=row;return id;
+    QJsonObject entry{{"id",id},{"name",name}};
+    if(initialOn)entry["initialValue"]=true;
+    flags<<entry;auto row=flags_["0"].toObject();row["customFlags"]=flags;flags_["0"]=row;return id;
+}
+bool SceneEvents::flagInitialValue(int id)const{
+    if(id<firstCustomFlag)return false;
+    for(const auto &v:customFlags()){const auto f=v.toObject();if(f["id"].toInt()==id&&!f["deleted"].toBool())return f["initialValue"].toBool();}
+    return false;
+}
+void SceneEvents::setFlagInitialValue(int id,bool initialOn){
+    auto flags=customFlags();bool found=false;
+    for(int i=0;i<flags.size();++i){
+        auto f=flags[i].toObject();
+        if(f["id"].toInt()==id&&!f.value("deleted").toBool()){
+            if(initialOn)f["initialValue"]=true;else f.remove("initialValue");
+            flags[i]=f;found=true;break;
+        }
+    }
+    if(!found)throw Error("Select a custom flag");
+    auto row=flags_["0"].toObject();row["customFlags"]=flags;flags_["0"]=row;
+}
+QByteArray SceneEvents::customFlagDefaultBytes()const{
+    QByteArray out(customFlagCapacity/8,0);
+    for(const auto &v:customFlags()){
+        const auto f=v.toObject();
+        if(f["deleted"].toBool()||!f["initialValue"].toBool())continue;
+        const int idx=f["id"].toInt(-1)-firstCustomFlag;
+        if(idx>=0&&idx<customFlagCapacity)
+            out[idx>>3]=char(quint8(out[idx>>3])|(1U<<(idx&7)));
+    }
+    return out;
 }
 void SceneEvents::renameFlag(int id,const QString &value){
     const auto name=customFlagName(value);auto flags=customFlags();checkFlagName(flags,name,id);bool found=false;
@@ -760,7 +790,7 @@ void SceneEvents::validate(const ScenePrograms &scenes) const {
     QSet<int> customIds;QSet<QString> customNames;
     for(const auto &v:customFlags()){const auto f=v.toObject();const int id=f["id"].toInt(-1);const auto name=customFlagName(f["name"].toString());
         if(!v.isObject()||f["id"].toDouble()!=id||id<firstCustomFlag||id>=firstCustomFlag+customFlagCapacity||customIds.contains(id)||
-            (f.contains("deleted")&&!f["deleted"].isBool()))throw Error("Invalid custom flag ID");
+            (f.contains("deleted")&&!f["deleted"].isBool())||(f.contains("initialValue")&&!f["initialValue"].isBool()))throw Error("Invalid custom flag ID");
         customIds.insert(id);if(!f["deleted"].toBool()){if(customNames.contains(name.toCaseFolded()))throw Error("Duplicate custom flag name");customNames.insert(name.toCaseFolded());}}
     for (int row : flagRows(flags_)) flagRow(retailRow(rom_, row), row, flags_);
     const auto choices=flagChoices();const auto arrivals=flags_["0"].toObject();

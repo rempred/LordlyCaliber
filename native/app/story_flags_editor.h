@@ -3,6 +3,7 @@
 #include "engine/project_references.h"
 #include <QWidget>
 #include <functional>
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -50,6 +51,7 @@ class StoryFlagsEditor : public QWidget {
     QLabel *nameFieldLabel_ = nullptr;
     QLineEdit *nameEdit_ = nullptr;
     QPushButton *applyNameBtn_ = nullptr;
+    QCheckBox *startsOnCheck_ = nullptr;
     QListWidget *producers_ = nullptr, *consumers_ = nullptr;
     QPushButton *openProducerBtn_ = nullptr, *openConsumerBtn_ = nullptr;
     QPushButton *useInEventBtn_ = nullptr;

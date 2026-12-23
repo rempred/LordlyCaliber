@@ -10,6 +10,8 @@ struct RoutePreview {
     int movementType = 7, leaderRow = -1;
     bool reachable = false;
     static RoutePreview squad(const Rom &, const Scenarios &, const ClassData &,
-                              const MapEdits &, int key, int row, const MovementTypes *movement = nullptr);
+                              const MapEdits &, int key, int row,
+                              const MovementTypes *movement = nullptr,
+                              bool fixDiagonalCornerCutting = false);
 };
 }

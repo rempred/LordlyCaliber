@@ -224,6 +224,7 @@ QComboBox QAbstractItemView {
     background: #fbf2dc; color: #2a1a08; border: 1px solid #9a7a3e;
     selection-background-color: #852c24; selection-color: #fff5dc;
 }
+QComboBoxPrivateContainer { background: #fbf2dc; }
 QAbstractItemView, QTextEdit, QPlainTextEdit {
     background: #fbf2dc; alternate-background-color: #f1e3c4; color: #2a1a08;
     border: 1px solid #b69a64;

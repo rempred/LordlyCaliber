@@ -202,7 +202,7 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     connect(relationship_, &QLabel::linkActivated, this,
             [this](const QString &id) { selectAttack(id.toInt()); });
     watchProjectChanges(undo_, this,
-                        Domain::Attacks | Domain::Classes | Domain::Artwork | Domain::Names,
+                        Domain::Attacks | Domain::Classes | Domain::Artwork | Domain::Names | Domain::GameRules,
                         [this](const ProjectChangeSet &) {
                             refresh();
                             changed_();

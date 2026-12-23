@@ -62,7 +62,7 @@ class AttackEditor : public QWidget {
     QLineEdit *search_;
     QComboBox *categoryFilter_ = nullptr;
     QLabel *capacity_, *name_, *shared_, *relationship_, *typeHelp_, *elementHelp_, *targetHelp_,
-        *nativeStatus_, *nativeAfter_, *advanced_, *notice_, *playback_;
+        *nativeStatus_, *nativeAfter_, *advanced_, *notice_, *playback_, *healingBugfixNote_ = nullptr;
     QLabel *bannerPreview_ = nullptr, *bannerStatus_ = nullptr, *effectSummary_ = nullptr;
     DescriptionPanel *descriptionPanel_ = nullptr;
     QLabel *motionSummary_ = nullptr;

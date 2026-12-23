@@ -45,10 +45,10 @@ static int dequeue(RouteSearch *s) {
     }
     return cell;
 }
-int lordly_route_path(const uint8_t terrain[4096], const uint16_t costs[32],
-                      const uint8_t transitions[1024], const uint8_t *blocked,
-                      int start, int goal, uint16_t path[4096], int *count,
-                      uint32_t *cost) {
+int lordly_route_path_ex(const uint8_t terrain[4096], const uint16_t costs[32],
+                         const uint8_t transitions[1024], const uint8_t *blocked,
+                         int start, int goal, uint16_t path[4096], int *count,
+                         uint32_t *cost, int fix_diagonal_corner_cutting) {
     static const int dx[8] = {-1,0,1,-1,1,-1,0,1};
     static const int dy[8] = {-1,-1,-1,0,0,1,1,1};
     RouteSearch s;
@@ -62,7 +62,9 @@ int lordly_route_path(const uint8_t terrain[4096], const uint16_t costs[32],
     s.cost[start] = 0;
     for (;;) {
         const int x = current % 64, y = current / 64;
-        const int currentBlocked = costs[terrain[current]] == UINT16_MAX;
+        const int currentBlocked = fix_diagonal_corner_cutting
+                                       ? (costs[terrain[current]] != UINT16_MAX)
+                                       : (costs[terrain[current]] == UINT16_MAX);
         s.visited[current] = 1;
         for (i = 0; i < 8; ++i) {
             int nx = x + dx[i], ny = y + dy[i], next;
@@ -100,4 +102,11 @@ int lordly_route_path(const uint8_t terrain[4096], const uint16_t costs[32],
         uint16_t swap = path[i]; path[i] = path[*count - i - 1]; path[*count - i - 1] = swap;
     }
     return 1;
+}
+int lordly_route_path(const uint8_t terrain[4096], const uint16_t costs[32],
+                      const uint8_t transitions[1024], const uint8_t *blocked,
+                      int start, int goal, uint16_t path[4096], int *count,
+                      uint32_t *cost) {
+    return lordly_route_path_ex(terrain, costs, transitions, blocked, start, goal, path, count,
+                                cost, 0);
 }

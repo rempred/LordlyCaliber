@@ -84,7 +84,7 @@ SplitFlowUi makeFlowSplitter(QWidget *treeWidget) {
     ui.stepScroll = new QScrollArea(ui.stepBox);
     ui.stepScroll->setWidgetResizable(true);
     ui.stepScroll->setFrameShape(QFrame::NoFrame);
-    ui.stepScroll->setStyleSheet("QScrollArea { background:transparent; }");
+    ui.stepScroll->viewport()->setAutoFillBackground(false);
     boxLayout->addWidget(ui.stepScroll, 1);
 
     ui.splitter->addWidget(ui.stepBox);
@@ -100,7 +100,7 @@ QWidget *resetStepBoxContent(QScrollArea *stepScroll, const QString &objectName 
         old->deleteLater();
     }
     auto *inner = new QWidget;
-    inner->setStyleSheet("QWidget { background:transparent; }");
+    inner->setAutoFillBackground(false);
     if (!objectName.isEmpty()) inner->setObjectName(objectName);
     stepScroll->setWidget(inner);
     return inner;
@@ -157,10 +157,22 @@ QString EventRuleInspector::destination(int offset) const {
     return fallback.isEmpty() ? QString("Event step (see raw instructions)") : fallback;
 }
 
-void EventRuleInspector::addField(QFormLayout *form, StoryField field) {
+void EventRuleInspector::addField(QFormLayout *form, StoryField field, const RetailGateInfo &gate,
+                                  int flagStateValue) {
     if (field.kind == "scenario-site" || field.kind == "scenario-squad") {
         field.choices = eventTargets(project_, selection_.row, field.kind == "scenario-site" ? 2 : 3);
         field.choices.remove(-1);
+    }
+    const bool isFlagField = (field.kind == "flag" || field.label == "Flag");
+    const bool allowCustomFlagsViaGate =
+        isFlagField && gate.pc >= 0 && project_->sceneEvents() && !chartDraft_;
+    if (allowCustomFlagsViaGate) {
+        const auto allFlags = project_->sceneEvents()->flagChoices(selection_.row);
+        for (auto it = allFlags.cbegin(); it != allFlags.cend(); ++it)
+            if (it.key() >= SceneEvents::firstCustomFlag)
+                field.choices[it.key()] = it.value();
+        field.maximum = std::max(field.maximum,
+                                 SceneEvents::firstCustomFlag + SceneEvents::customFlagCapacity - 1);
     }
     if (field.key == "comparison" && field.kind != "named-state") {
         field.kind = "named-state";
@@ -244,11 +256,42 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field) {
         combo->completer()->setCaseSensitivity(Qt::CaseInsensitive);
         form->addRow(field.label, combo);
         connect(combo, &QComboBox::activated, this,
-                [this, field, combo](int index) { change(field, combo->itemData(index).toInt()); });
+                [this, field, combo, allowCustomFlagsViaGate, gate, flagStateValue](int index) {
+                    const int val = combo->itemData(index).toInt();
+                    if (allowCustomFlagsViaGate && val >= SceneEvents::firstCustomFlag) {
+                        const int row = selection_.row;
+                        const bool wantOn = (flagStateValue != 0);
+                        QTimer::singleShot(0, this, [this, row, gate, val, wantOn] {
+                            try {
+                                auto next = *project_->sceneEvents();
+                                QJsonObject cond{
+                                    {"type", "flag"}, {"flag", val}, {"value", wantOn ? 1 : 0}};
+                                QJsonObject gateObj{{"mode", "if"},
+                                                    {"condition", cond},
+                                                    {"yes", gate.reversed ? "no" : "yes"},
+                                                    {"no", gate.reversed ? "yes" : "no"}};
+                                next.setRetailGate(row, gate.pc, gateObj,
+                                                   *project_->scenePrograms());
+                                edits_.commit(next, "Use custom flag in retail IF condition");
+                            } catch (const std::exception &e) {
+                                edits_.error(QString::fromUtf8(e.what()));
+                            }
+                        });
+                        return;
+                    }
+                    change(field, val);
+                });
+        if (isFlagField && !allowCustomFlagsViaGate && !chartDraft_ && project_->sceneEvents() &&
+            project_->sceneEvents()->hasCustomFlags()) {
+            form->addRow(mutedNote(
+                "Built-in Set/Clear Flag steps use Flags 0-255. To set or clear a Custom Flag (256+), "
+                "use Make editable / Replace with custom rule or add a custom rule before this one."));
+        }
     }
 }
 
-void EventRuleInspector::addCondition(QFormLayout *form, const StoryCondition &condition) {
+void EventRuleInspector::addCondition(QFormLayout *form, const StoryCondition &condition,
+                                      const RetailGateInfo &gate) {
     if (condition.operation == "all" || condition.operation == "any" || condition.operation == "not") {
         const auto title = condition.operation == "all"   ? "ALL OF (AND)"
                            : condition.operation == "any" ? "ANY OF (OR)"
@@ -273,8 +316,12 @@ void EventRuleInspector::addCondition(QFormLayout *form, const StoryCondition &c
         }
         form->addRow(group);
     } else {
+        int stateVal = -1;
+        for (const auto &f : condition.fields)
+            if (f.label == "State" || f.mode == StoryField::FlagValue)
+                if (f.label == "State") stateVal = f.value;
         for (const auto &field : condition.fields) {
-            addField(form, field);
+            addField(form, field, gate, stateVal);
             if (field.key == "destination") {
                 auto open = new QPushButton("Open shared check");
                 open->setObjectName(QString("storyOpenCheck_%1").arg(field.value));
@@ -359,6 +406,76 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
     if (!event.authoredId.isEmpty() && !rule->summary.targetLabel.isEmpty())
         triggerForm->addRow(label(rule->summary.targetLabel));
 
+    if (!event.authoredId.isEmpty() && EventAuthoring::supported(selection_.row) &&
+        selection_.row != 0 && selection_.row != 70) {
+        const auto tree = rule->tree;
+        auto *orderBox = new QComboBox;
+        orderBox->setObjectName("storyRuleOrder");
+        orderBox->setMinimumContentsLength(18);
+        orderBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        struct OrderChoice {
+            QJsonValue relativeTo;
+            bool after = false;
+        };
+        QVector<OrderChoice> orderChoices;
+        auto addOrder = [&](const QString &text, QJsonValue rel, bool after) {
+            orderBox->addItem(text, orderChoices.size());
+            orderChoices.append({std::move(rel), after});
+        };
+        addOrder("Run before built-in rules (default)", QJsonValue(), false);
+        addOrder("Run after built-in rules", QJsonValue(), true);
+        for (const auto &other : events_) {
+            if (other.group != event.group || other.authoredId == event.authoredId)
+                continue;
+            const QJsonValue rel = other.authoredId.isEmpty() ? QJsonValue(other.entry)
+                                                              : QJsonValue(other.authoredId);
+            const QString tag = other.authoredId.isEmpty() ? other.title : (other.title + " (custom)");
+            addOrder("Run before: " + tag, rel, false);
+            addOrder("Run after: " + tag, rel, true);
+        }
+        const QJsonValue curRel = tree.contains("relativeTo") ? tree["relativeTo"] : QJsonValue();
+        const bool curAfter = tree["after"].toBool(false);
+        int selectedOrder = 0;
+        for (int i = 0; i < orderChoices.size(); ++i) {
+            if (orderChoices[i].relativeTo == curRel && orderChoices[i].after == curAfter) {
+                selectedOrder = i;
+                break;
+            }
+        }
+        orderBox->setCurrentIndex(selectedOrder);
+        triggerForm->addRow("Order", orderBox);
+        connect(orderBox, &QComboBox::activated, this,
+                [this, id = event.authoredId, row = selection_.row, orderChoices, orderBox](int idx) {
+                    if (idx < 0 || idx >= orderChoices.size()) return;
+                    const auto &choice = orderChoices[idx];
+                    QTimer::singleShot(0, this, [this, id, row, choice] {
+                        try {
+                            auto events = *project_->sceneEvents();
+                            auto trees =
+                                events.flagEdits()[QString::number(row)].toObject()["trees"].toArray();
+                            for (int i = 0; i < trees.size(); ++i) {
+                                auto t = trees[i].toObject();
+                                if (t["id"].toString() != id) continue;
+                                if (choice.relativeTo.isUndefined() || choice.relativeTo.isNull())
+                                    t.remove("relativeTo");
+                                else
+                                    t["relativeTo"] = choice.relativeTo;
+                                if (choice.after)
+                                    t["after"] = true;
+                                else
+                                    t.remove("after");
+                                trees[i] = t;
+                                events.setTrees(row, trees, *project_->scenePrograms());
+                                edits_.commit(events, "Change custom rule execution order");
+                                return;
+                            }
+                        } catch (const std::exception &e) {
+                            edits_.error(QString::fromUtf8(e.what()));
+                        }
+                    });
+                });
+    }
+
     if (EventRuleEditService::canEditTrigger(selection_.row, event)) {
         auto change = new QPushButton("Change WHEN…");
         change->setObjectName("storyChangeWhen");
@@ -382,8 +499,24 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
 }
 
 void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
-    auto common = new QGroupBox("Standard scenario closing logic · game-run");
-    auto box = new QVBoxLayout(common);
+    auto *container = new QWidget;
+    auto *outer = new QVBoxLayout(container);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(4);
+    auto *toggle = new QPushButton("▸ Standard scenario closing logic · game-run");
+    toggle->setObjectName("storyMissionEndToggle");
+    toggle->setCheckable(true);
+    toggle->setChecked(false);
+    toggle->setStyleSheet(
+        "QPushButton { text-align: left; font-weight: bold; color: #852c24; "
+        "background: #efe3c8; border: 1px solid #b69a64; border-radius: 4px; padding: 5px 8px; }"
+        "QPushButton:checked { background: #e8d6b2; color: #852c24; border-color: #9a7a3e; }");
+    outer->addWidget(toggle);
+
+    auto *body = new QFrame;
+    body->setFrameShape(QFrame::StyledPanel);
+    auto *box = new QVBoxLayout(body);
+    box->setContentsMargins(6, 6, 6, 6);
     auto outline = new QTreeWidget;
     outline->setObjectName("storyMissionEndTree");
     outline->setHeaderHidden(true);
@@ -435,7 +568,7 @@ void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
             show(firstStep, section);
         }
     outline->expandAll();
-    connect(outline, &QTreeWidget::currentItemChanged, common, [detail, graph](QTreeWidgetItem *item) {
+    connect(outline, &QTreeWidget::currentItemChanged, body, [detail, graph](QTreeWidgetItem *item) {
         if (!item || !item->data(0, Qt::UserRole).isValid()) {
             detail->clear();
             return;
@@ -443,7 +576,7 @@ void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
         const int at = item->data(0, Qt::UserRole).toInt();
         detail->setText(graph.steps[at].detail);
     });
-    connect(outline, &QTreeWidget::itemDoubleClicked, common, [outline, first](QTreeWidgetItem *item) {
+    connect(outline, &QTreeWidget::itemDoubleClicked, body, [outline, first](QTreeWidgetItem *item) {
         if (!item || !item->data(0, Qt::UserRole + 1).toBool()) return;
         auto destination = first.value(item->data(0, Qt::UserRole).toInt());
         if (!destination) return;
@@ -452,13 +585,14 @@ void EventRuleInspector::showMissionEnd(QVBoxLayout *layout) {
         outline->setCurrentItem(destination);
         outline->scrollToItem(destination);
     });
-    common->setCheckable(true);
-    common->setChecked(false);
-    outline->hide();
-    detail->hide();
-    connect(common, &QGroupBox::toggled, outline, &QWidget::setVisible);
-    connect(common, &QGroupBox::toggled, detail, &QWidget::setVisible);
-    layout->addWidget(common);
+    body->hide();
+    connect(toggle, &QPushButton::toggled, container, [toggle, body](bool open) {
+        toggle->setText(open ? "▾ Standard scenario closing logic · game-run"
+                             : "▸ Standard scenario closing logic · game-run");
+        body->setVisible(open);
+    });
+    outer->addWidget(body);
+    layout->addWidget(container);
 }
 
 void EventRuleInspector::addRetailRuleBar(QVBoxLayout *layout, const StoryEvent &event, bool liftable) {
@@ -696,10 +830,71 @@ bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &ev
             form->addRow(stepSummaryLabel(
                 isKeep ? QString("Bypassed condition: %1.").arg(step.title)
                        : QString("Edited IF condition: %1.").arg(step.title)));
+            addRetailModeControl(form, address.gate, address.gateReversed, old);
+            const auto condObj = old["condition"].toObject();
+            if (!isKeep && old["mode"] == "if" && condObj["type"].toString() == "flag") {
+                const int curFlag = condObj["flag"].toInt(0);
+                const bool curOn = condObj["value"].toInt(1) != 0;
+                auto *flagBox = new QComboBox;
+                flagBox->setObjectName(QString("storyGateFlag_%1").arg(address.gate));
+                flagBox->setEditable(true);
+                flagBox->setInsertPolicy(QComboBox::NoInsert);
+                flagBox->setMaxVisibleItems(16);
+                flagBox->setMinimumContentsLength(16);
+                flagBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+                const auto allFlags = project_->sceneEvents()->flagChoices(selection_.row);
+                for (auto it = allFlags.cbegin(); it != allFlags.cend(); ++it)
+                    flagBox->addItem(QString("%1 [%2]").arg(it.value()).arg(it.key()), it.key());
+                if (flagBox->findData(curFlag) < 0)
+                    flagBox->addItem(QString("Flag %1 [%1]").arg(curFlag), curFlag);
+                flagBox->setCurrentIndex(flagBox->findData(curFlag));
+                flagBox->lineEdit()->setCursorPosition(0);
+                flagBox->completer()->setFilterMode(Qt::MatchContains);
+                flagBox->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+                form->addRow("Flag", flagBox);
+
+                auto *stateBox = new QComboBox;
+                stateBox->setObjectName(QString("storyGateState_%1").arg(address.gate));
+                stateBox->addItem("ON", 1);
+                stateBox->addItem("OFF", 0);
+                stateBox->setCurrentIndex(curOn ? 0 : 1);
+                form->addRow("State", stateBox);
+
+                auto applyFlagGate = [this, address, old](int nextFlag, int nextOn) {
+                    const int row = selection_.row;
+                    QTimer::singleShot(0, this, [this, row, address, old, nextFlag, nextOn] {
+                        try {
+                            auto next = *project_->sceneEvents();
+                            auto updated = old;
+                            auto c = updated["condition"].toObject();
+                            c["flag"] = nextFlag;
+                            c["value"] = nextOn;
+                            updated["condition"] = c;
+                            next.setRetailGate(row, address.gate, updated,
+                                               *project_->scenePrograms());
+                            edits_.commit(next, "Update IF condition flag");
+                        } catch (const std::exception &e) {
+                            edits_.error(QString::fromUtf8(e.what()));
+                        }
+                    });
+                };
+                connect(flagBox, &QComboBox::activated, this,
+                        [flagBox, stateBox, applyFlagGate](int idx) {
+                            applyFlagGate(flagBox->itemData(idx).toInt(),
+                                          stateBox->currentData().toInt());
+                        });
+                connect(stateBox, &QComboBox::activated, this,
+                        [flagBox, stateBox, applyFlagGate](int idx) {
+                            applyFlagGate(flagBox->currentData().toInt(),
+                                          stateBox->itemData(idx).toInt());
+                        });
+            }
             QVector<QPushButton *> btns;
             if (!isKeep) {
-                auto *edit = new QPushButton("Change IF…");
+                auto *edit = new QPushButton("Combine / replace condition…");
                 edit->setObjectName("storyEditRetailCondition");
+                edit->setToolTip(
+                    "Combine with AND/OR conditions, check Chaos Frame or party members, or pick another condition type.");
                 btns << edit;
                 connect(edit, &QPushButton::clicked, this, [this, address, old, group = event.group] {
                     try {
@@ -758,11 +953,25 @@ bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &ev
                 }
                 for (const auto &a : e.requirements + e.actions) {
                     if (!a.instructions.contains(address.offset)) continue;
+                    const auto gateInfo = retailGateForAction(a);
+                    const auto existingGate =
+                        gateInfo.pc >= 0
+                            ? project_->sceneEvents()
+                                  ->flagEdits()[QString::number(selection_.row)]
+                                  .toObject()["gates"]
+                                  .toObject()[QString::number(gateInfo.pc)]
+                                  .toObject()
+                            : QJsonObject{};
                     form->addRow(stepSummaryLabel(
                         describeRetailStep(a, a.condition, step.decision, a.kind == "requirement", false, {})));
-                    if (!a.condition.operation.isEmpty()) addCondition(form, a.condition);
+                    if (gateInfo.pc >= 0)
+                        addRetailModeControl(form, gateInfo.pc, gateInfo.reversed, existingGate);
+                    if (!a.condition.operation.isEmpty()) addCondition(form, a.condition, gateInfo);
+                    int fieldState = -1;
                     for (const auto &f : a.fields)
-                        addField(form, f);
+                        if (f.label == "State") fieldState = f.value;
+                    for (const auto &f : a.fields)
+                        addField(form, f, gateInfo, fieldState);
                     if (!a.detail.isEmpty()) form->addRow(mutedNote(a.detail));
                     QVector<QPushButton *> btns = gateControls(a, event.group);
                     if (a.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
@@ -1247,12 +1456,28 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
                                                            : QString("%1 Action").arg(step.branchContext));
         }
 
+        const auto gateInfo = retailGateForAction(a);
+        const auto existingGate =
+            gateInfo.pc >= 0
+                ? project_->sceneEvents()
+                      ->flagEdits()[QString::number(selection_.row)]
+                      .toObject()["gates"]
+                      .toObject()[QString::number(gateInfo.pc)]
+                      .toObject()
+                : QJsonObject{};
+
         form->addRow(stepSummaryLabel(
             describeRetailStep(a, step.predicate, step.isDecision, step.isRequirement, false, {})));
 
-        if (!step.predicate.operation.isEmpty()) addCondition(form, step.predicate);
+        if (gateInfo.pc >= 0)
+            addRetailModeControl(form, gateInfo.pc, gateInfo.reversed, existingGate);
+
+        if (!step.predicate.operation.isEmpty()) addCondition(form, step.predicate, gateInfo);
+        int fieldState = -1;
+        for (const auto &f : a.fields)
+            if (f.label == "State") fieldState = f.value;
         for (const auto &f : a.fields) {
-            addField(form, f);
+            addField(form, f, gateInfo, fieldState);
             if (f.kind == "flag" || f.label == "Flag")
                 form->addRow(eventFlagLinks(project_, selection_.row, f.value, [this](int row, int at) {
                     if (host_.openEventInstruction)
@@ -1359,88 +1584,161 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
     }
 }
 
-QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, int group) {
-    QVector<QPushButton *> controlButtons;
+EventRuleInspector::RetailGateInfo EventRuleInspector::retailGateForAction(const StoryAction &a) const {
     const auto retailBytes = selection_.row >= 4 && !EventAuthoring::newMissionSlot(selection_.row)
                                  ? SceneEvents::retailRow(project_->rom(), selection_.row)
                                  : QByteArray{};
-    for (int pc : a.instructions) {
-        const auto gate = project_->sceneEvents()
-                              ->flagEdits()[QString::number(selection_.row)]
-                              .toObject()["gates"]
-                              .toObject()[QString::number(pc)]
-                              .toObject();
-        if (!gate.isEmpty()) {
-            if (gate["mode"] == "if") {
-                auto *edit = new QPushButton("Change IF…");
-                edit->setObjectName("storyEditRetailCondition");
-                controlButtons << edit;
-                connect(edit, &QPushButton::clicked, this, [this, pc, gate, group] {
-                    try {
-                        auto next = *project_->sceneEvents();
-                        QJsonObject flags;
-                        auto result =
-                            editRetailCondition(project_, selection_.row, group, gate, this, &flags);
-                        if (!result) return;
-                        next.apply(flags, *project_->scenePrograms());
-                        next.setRetailGate(selection_.row, pc, *result, *project_->scenePrograms());
-                        edits_.commit(next);
-                    } catch (const std::exception &e) {
-                        edits_.error(QString::fromUtf8(e.what()));
-                    }
-                });
+    if (retailBytes.isEmpty() || a.instructions.isEmpty())
+        return {};
+    const int last = a.instructions.last();
+    if (a.target >= 0 && a.otherwise >= 0 && last < retailBytes.size() &&
+        RetailEventGate::supports(retailBytes, selection_.row, last)) {
+        const int taken = last + 2 + qint8(u8(retailBytes, last + 1)) * 2;
+        const int fallthrough = last + 2;
+        if ((a.target == taken && a.otherwise == fallthrough) ||
+            (a.target == fallthrough && a.otherwise == taken)) {
+            return {last, a.target != taken};
+        }
+    }
+    if ((a.kind == "requirement" || a.kind == "trigger") && last < retailBytes.size() &&
+        u8(retailBytes, last) == 0x2f) {
+        int comparisons = 0, pc = -1;
+        for (int at : a.instructions) {
+            if (RetailEventGate::supports(retailBytes, selection_.row, at)) {
+                ++comparisons;
+                pc = at;
             }
-            auto *restore = new QPushButton("Restore original IF");
-            restore->setObjectName("storyRestoreRetailCondition");
-            controlButtons << restore;
-            connect(restore, &QPushButton::clicked, this, [this, pc] {
-                try {
-                    auto next = *project_->sceneEvents();
-                    next.setRetailGate(selection_.row, pc, {}, *project_->scenePrograms());
-                    edits_.commit(next);
-                } catch (const std::exception &e) {
-                    edits_.error(QString::fromUtf8(e.what()));
+        }
+        if (comparisons == 1 && pc == last - 2 && qint8(u8(retailBytes, pc + 1)) == 1)
+            return {pc, false};
+    }
+    for (int pc : a.instructions) {
+        if (RetailEventGate::supports(retailBytes, selection_.row, pc))
+            return {pc, false};
+    }
+    return {};
+}
+
+void EventRuleInspector::addRetailModeControl(QFormLayout *form, int gatePc, bool reversed,
+                                              const QJsonObject &existingGate) {
+    if (gatePc < 0)
+        return;
+    auto *modeBox = new QComboBox;
+    modeBox->setObjectName("storyRetailConditionMode");
+    modeBox->addItem("Check condition", 0);
+    modeBox->addItem("Always run THEN (skip check)", 1);
+    modeBox->addItem("Always run ELSE (skip check)", 2);
+    int curMode = 0;
+    if (existingGate["mode"] == "keep") {
+        const bool semanticYes = (existingGate["outcome"] == "yes") != reversed;
+        curMode = semanticYes ? 1 : 2;
+    }
+    modeBox->setCurrentIndex(curMode);
+    modeBox->setToolTip(
+        "Bypass this IF check directly to always run the THEN or ELSE branch without changing any story flags.");
+    form->addRow("Mode", modeBox);
+    connect(modeBox, &QComboBox::activated, this, [this, gatePc, reversed, modeBox](int idx) {
+        const int mode = modeBox->itemData(idx).toInt();
+        const int row = selection_.row;
+        QTimer::singleShot(0, this, [this, row, gatePc, reversed, mode] {
+            try {
+                auto next = *project_->sceneEvents();
+                if (mode == 0) {
+                    next.setRetailGate(row, gatePc, {}, *project_->scenePrograms());
+                } else {
+                    const bool wantThen = (mode == 1);
+                    const QString rawOutcome = (wantThen != reversed) ? "yes" : "no";
+                    next.setRetailGate(row, gatePc, {{"mode", "keep"}, {"outcome", rawOutcome}},
+                                       *project_->scenePrograms());
                 }
-            });
-        } else if (!retailBytes.isEmpty() && RetailEventGate::supports(retailBytes, selection_.row, pc)) {
-            auto *addCond = new QPushButton("Change IF…");
-            addCond->setObjectName("storyAddRetailCondition");
-            controlButtons << addCond;
-            connect(addCond, &QPushButton::clicked, this, [this, pc, group] {
+                edits_.commit(next, mode == 0 ? "Restore IF condition"
+                                    : mode == 1 ? "Bypass IF: always run THEN"
+                                                : "Bypass IF: always run ELSE");
+            } catch (const std::exception &e) {
+                edits_.error(QString::fromUtf8(e.what()));
+            }
+        });
+    });
+}
+
+QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, int group) {
+    QVector<QPushButton *> controlButtons;
+    const auto info = retailGateForAction(a);
+    if (info.pc < 0)
+        return controlButtons;
+    const int pc = info.pc;
+    const bool reversed = info.reversed;
+    const auto gate = project_->sceneEvents()
+                          ->flagEdits()[QString::number(selection_.row)]
+                          .toObject()["gates"]
+                          .toObject()[QString::number(pc)]
+                          .toObject();
+    auto translate = [reversed](QJsonObject value) {
+        if (reversed)
+            for (const QString key : {"yes", "no"}) {
+                if (value[key] == "yes")
+                    value[key] = "no";
+                else if (value[key] == "no")
+                    value[key] = "yes";
+            }
+        return value;
+    };
+    if (!gate.isEmpty()) {
+        if (gate["mode"] == "if") {
+            auto *edit = new QPushButton("Combine / replace condition…");
+            edit->setObjectName("storyEditRetailCondition");
+            edit->setToolTip(
+                "Combine with AND/OR conditions, check Chaos Frame or party members, or pick another condition type.");
+            controlButtons << edit;
+            connect(edit, &QPushButton::clicked, this, [this, pc, gate, group, translate] {
                 try {
                     auto next = *project_->sceneEvents();
                     QJsonObject flags;
-                    auto result = editRetailCondition(project_, selection_.row, group, {}, this, &flags);
+                    auto result = editRetailCondition(project_, selection_.row, group,
+                                                      translate(gate), this, &flags);
                     if (!result) return;
                     next.apply(flags, *project_->scenePrograms());
-                    next.setRetailGate(selection_.row, pc, *result, *project_->scenePrograms());
-                    edits_.commit(next);
-                } catch (const std::exception &e) {
-                    edits_.error(QString::fromUtf8(e.what()));
-                }
-            });
-            auto *bypass = new QPushButton("Always run THEN / ELSE…");
-            bypass->setObjectName("storyBypassRetailCondition");
-            controlButtons << bypass;
-            connect(bypass, &QPushButton::clicked, this, [this, pc] {
-                QMessageBox dialog(QMessageBox::Question, "Bypass IF condition",
-                                   "Which branch should always run?", QMessageBox::Cancel, this);
-                auto *yes = dialog.addButton("Always run THEN", QMessageBox::ActionRole);
-                auto *no = dialog.addButton("Always run ELSE", QMessageBox::ActionRole);
-                dialog.exec();
-                if (dialog.clickedButton() != yes && dialog.clickedButton() != no) return;
-                try {
-                    auto next = *project_->sceneEvents();
-                    next.setRetailGate(
-                        selection_.row, pc,
-                        {{"mode", "keep"}, {"outcome", dialog.clickedButton() == yes ? "yes" : "no"}},
-                        *project_->scenePrograms());
+                    next.setRetailGate(selection_.row, pc, translate(*result),
+                                       *project_->scenePrograms());
                     edits_.commit(next);
                 } catch (const std::exception &e) {
                     edits_.error(QString::fromUtf8(e.what()));
                 }
             });
         }
+        auto *restore = new QPushButton("Restore original IF");
+        restore->setObjectName("storyRestoreRetailCondition");
+        controlButtons << restore;
+        connect(restore, &QPushButton::clicked, this, [this, pc] {
+            try {
+                auto next = *project_->sceneEvents();
+                next.setRetailGate(selection_.row, pc, {}, *project_->scenePrograms());
+                edits_.commit(next);
+            } catch (const std::exception &e) {
+                edits_.error(QString::fromUtf8(e.what()));
+            }
+        });
+    } else {
+        auto *addCond = new QPushButton("Combine / replace condition…");
+        addCond->setObjectName("storyAddRetailCondition");
+        addCond->setToolTip(
+            "Combine with AND/OR conditions, check Chaos Frame or party members, or pick another condition type.");
+        controlButtons << addCond;
+        connect(addCond, &QPushButton::clicked, this, [this, pc, group, translate] {
+            try {
+                auto next = *project_->sceneEvents();
+                QJsonObject flags;
+                auto result =
+                    editRetailCondition(project_, selection_.row, group, {}, this, &flags);
+                if (!result) return;
+                next.apply(flags, *project_->scenePrograms());
+                next.setRetailGate(selection_.row, pc, translate(*result),
+                                   *project_->scenePrograms());
+                edits_.commit(next);
+            } catch (const std::exception &e) {
+                edits_.error(QString::fromUtf8(e.what()));
+            }
+        });
     }
     return controlButtons;
 }

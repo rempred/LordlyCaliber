@@ -1,3 +1,5 @@
+#include "app/content_refresh.h"
+#include "app/portal_editor_dialog.h"
 #include "app/scenario_map_editor.h"
 #include "app/scenario_map_canvas.h"
 #include "app/scenario_map_commands.h"
@@ -6,6 +8,9 @@
 #include "app/scenario_world_editor.h"
 #include "app/squad_order_editor.h"
 #include "app/squad_route_steps.h"
+#include "engine/event_script.h"
+#include "engine/portal_spawner.h"
+#include "engine/scene_events.h"
 #include "engine/squad_members.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -56,6 +61,11 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     addSite_->setCheckable(true);
     addSite_->setEnabled(false);
     toolbar->addWidget(addSite_);
+    addPortal_ = new QPushButton("+ Add portal");
+    addPortal_->setObjectName("mapPortalAdd");
+    addPortal_->setCheckable(true);
+    addPortal_->setEnabled(false);
+    toolbar->addWidget(addPortal_);
     auto grid = new QCheckBox("Grid"), labels = new QCheckBox("Labels");
     grid->setChecked(false);
     labels->setChecked(true);
@@ -97,7 +107,7 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     objectType_->setObjectName("mapObjectType");
     objectType_->addItem("All objects", -1);
     const QStringList types{"Squads",    "Waypoints",    "Towns and strongholds",
-                            "Treasures", "City scenery", "Mountain peaks"};
+                            "Treasures", "City scenery", "Mountain peaks", "Portal spawners"};
     for (int i = 0; i < types.size(); ++i)
         objectType_->addItem(types[i], i);
     auto objectFilter = new QHBoxLayout;
@@ -160,6 +170,7 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
 
     buildSquadInspector(fields, addTreasure);
     buildSceneryInspectors(fields);
+    buildPortalInspector(fields);
 
     connect(startPoint_, &QComboBox::activated, this, [this] {
         if (loading_ || key_ < 0)
@@ -242,6 +253,13 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
             squadTabs_->setCurrentIndex(0);
         objects_->setCurrentRow(row);
     };
+    canvas_->doubleClicked = [this](int row) {
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Portal) {
+            objects_->setCurrentRow(row);
+            openPortalDialog(canvas_->markers[row].row);
+        }
+    };
     canvas_->moved = [this](int row, QPointF position) {
         if (row < 0 || row >= canvas_->markers.size() || !maps_.contains(key_))
             return;
@@ -258,7 +276,8 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
             editCity(index, world, project_->mapEdits()->changes(key_).city[index].rotation);
             return;
         }
-        move(row, m.bytes(world, kind == MapObject::Squad || kind == MapObject::Waypoint));
+        move(row, m.bytes(world, kind == MapObject::Squad || kind == MapObject::Waypoint ||
+                                     kind == MapObject::Portal));
     };
 
     connectPlacementActions(addTreasure);
@@ -289,6 +308,12 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
                 worldObjectSelected(mk.kind, mk.row);
         }
     });
+    connect(objects_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
+        if (!item)
+            return;
+        if (item->data(Qt::UserRole).toInt() == int(MapObject::Portal))
+            openPortalDialog(item->data(Qt::UserRole + 1).toInt());
+    });
     for (auto box : {x_, z_})
         connect(box, &QSpinBox::valueChanged, this, [this] {
             if (!loading_)
@@ -308,6 +333,14 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
             const auto marker = canvas_->markers[row];
             editFields_(marker.kind, marker.row);
         }
+    });
+    watchProjectChanges(undo_, this, Domain::GameRules, [this](const ProjectChangeSet &) {
+        if (loading_)
+            return;
+        const int row = objects_->currentRow();
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Squad)
+            updateRoutePreview(canvas_->markers[row].row);
     });
 }
 
@@ -376,6 +409,7 @@ void ScenarioMapEditor::buildSquadInspector(QVBoxLayout *fields, QPushButton *ad
             addSquad_->setChecked(false);
             addTreasure->setChecked(false);
             addSite_->setChecked(false);
+            addPortal_->setChecked(false);
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
@@ -419,13 +453,15 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
         if (on) {
             addSquad_->setChecked(false);
             addSite_->setChecked(false);
+            addPortal_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
         }
-        canvas_->placing = on || addSquad_->isChecked() || addSite_->isChecked();
+        canvas_->placing =
+            on || addSquad_->isChecked() || addSite_->isChecked() || addPortal_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(on ? "Click the map to place a new treasure. Click Add treasure again to "
                               "cancel. Choose its item in the sidebar."
@@ -435,13 +471,15 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
         if (on) {
             addTreasure->setChecked(false);
             addSite_->setChecked(false);
+            addPortal_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
         }
-        canvas_->placing = on || addTreasure->isChecked() || addSite_->isChecked();
+        canvas_->placing =
+            on || addTreasure->isChecked() || addSite_->isChecked() || addPortal_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(on ? "Click the map to place a Knight leader with no other members. "
                               "Escape or Add squad cancels."
@@ -451,17 +489,38 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
         if (on) {
             addSquad_->setChecked(false);
             addTreasure->setChecked(false);
+            addPortal_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
             tool_->setCurrentIndex(0);
             canvas_->cancelDrag();
             canvas_->setFocus();
         }
-        canvas_->placing = on || addSquad_->isChecked() || addTreasure->isChecked();
+        canvas_->placing =
+            on || addSquad_->isChecked() || addTreasure->isChecked() || addPortal_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(
             on ? "Click the map to place a new site / POI marker (town, shop, or stronghold). "
                  "Place visual buildings with Scenery → City pieces."
+               : "");
+    });
+    connect(addPortal_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
+        if (on) {
+            addSquad_->setChecked(false);
+            addTreasure->setChecked(false);
+            addSite_->setChecked(false);
+            routes_->orderEditor()->cancelPick();
+            routes_->stepsEditor()->cancelPick();
+            tool_->setCurrentIndex(0);
+            canvas_->cancelDrag();
+            canvas_->setFocus();
+        }
+        canvas_->placing =
+            on || addSquad_->isChecked() || addTreasure->isChecked() || addSite_->isChecked();
+        canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
+        notice_->setText(
+            on ? "Click the map to place a new Portal Spawner (and optional 3D Danika portal visual). "
+                 "Escape or + Add portal cancels."
                : "");
     });
     connect(removeSite_, &QPushButton::clicked, this, [this] {
@@ -489,10 +548,56 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
         addSquad_->setChecked(false);
         addTreasure->setChecked(false);
         addSite_->setChecked(false);
+        addPortal_->setChecked(false);
     };
     canvas_->place = [this, addTreasure](QPointF position) {
         if (key_ < 1 || !maps_.contains(key_))
             return;
+        if (addPortal_->isChecked()) {
+            if (position.x() < 1 || position.x() > 255 || position.y() < 1 || position.y() > 255) {
+                notice_->setText("Place the portal inside the map (X and Z from 1 to 255).");
+                return;
+            }
+            try {
+                project_->loadPortalSpawner();
+                if (!project_->portalSpawner())
+                    throw Error("Portal spawners require a US Rev 0 ROM.");
+                auto nextPortals = *project_->portalSpawner();
+                const auto beforePortals = nextPortals.json();
+                const int localNum = nextPortals.portalCountForScenario(key_) + 1;
+                const quint8 px = quint8(std::clamp(qRound(position.x()), 1, 255));
+                const quint8 pz = quint8(std::clamp(qRound(position.y()), 1, 255));
+                ScenarioPortal portal = PortalSpawner::defaultPortal(
+                    key_, px, pz, QString("Portal %1").arg(localNum), mapEditable_);
+                std::optional<FieldEditDelta> mapDelta;
+                QString visualNote;
+                if (mapEditable_ && portal.place3dPortal && project_->mapEdits()) {
+                    try {
+                        auto nextMap = *project_->mapEdits();
+                        const auto beforeMap = nextMap;
+                        syncPortal3dPiece(nextMap, std::nullopt, maps_[key_].world(px, pz));
+                        nextMap.model(key_);
+                        mapDelta = beforeMap.difference(key_, nextMap);
+                    } catch (const Error &e) {
+                        portal.place3dPortal = false;
+                        visualNote = QString(" (3D portal model skipped: %1)")
+                                         .arg(QString::fromUtf8(e.what()));
+                    }
+                }
+                const int newIndex = nextPortals.addPortal(portal, project_->classData());
+                addPortal_->setChecked(false);
+                undo_->push(new PortalMapCommand(project_, beforePortals, nextPortals.json(),
+                                                 mapDelta, "Add portal spawner"));
+                refresh(key_);
+                selectObject(MapObject::Portal, newIndex);
+                notice_->setText("Portal spawner placed" + visualNote +
+                                 ". Click Edit portal… or double-click the marker to configure "
+                                 "waves, trigger hours, route, and conditions.");
+            } catch (const Error &e) {
+                notice_->setText(QString::fromUtf8(e.what()));
+            }
+            return;
+        }
         if (addSite_->isChecked()) {
             if (position.x() < 0 || position.x() > 255 || position.y() < 0 || position.y() > 255) {
                 notice_->setText("Place the site inside the map bounds.");
@@ -652,7 +757,11 @@ void ScenarioMapEditor::select(int row) {
     const bool movable = valid && canvas_->markers[row].movable();
     const bool city = valid && canvas_->markers[row].kind == MapObject::City;
     const bool peak = valid && canvas_->markers[row].kind == MapObject::Peak;
+    const bool portal = valid && canvas_->markers[row].kind == MapObject::Portal &&
+                        project_->portalSpawner() && canvas_->markers[row].row >= 0 &&
+                        canvas_->markers[row].row < project_->portalSpawner()->portals().size();
     peakInspector_->setVisible(peak);
+    portalInspector_->setVisible(portal);
     const bool hasScenario = key_ >= 0 && project_->scenarios()->entries().contains(key_);
     const bool squad = valid && canvas_->markers[row].kind == MapObject::Squad && hasScenario &&
                        canvas_->markers[row].row >= 0 &&
@@ -722,7 +831,7 @@ void ScenarioMapEditor::select(int row) {
             startPoint_->addItem(QString("Original placement point %1").arg(point), point);
         startPoint_->setCurrentIndex(startPoint_->findData(point));
     }
-    fields_->setVisible(valid && !worldObject && !city && !peak && !squad);
+    fields_->setVisible(valid && !worldObject && !city && !peak && !squad && !portal);
     summary_->setVisible(valid && !squad &&
                          (!worldObject || canvas_->markers[row].kind == MapObject::Site));
     reference_->setVisible(!worldObject && canvas_->terrain.isNull());
@@ -772,6 +881,54 @@ void ScenarioMapEditor::select(int row) {
                          .arg(scenario.layout.baseLevel() + member.levelOffset);
         summary_->setText(lines.join('\n'));
         fields_->setText("Edit squad members and deployment…");
+    } else if (portal) {
+        const auto &p = project_->portalSpawner()->portals()[m.row];
+        QStringList hoursText;
+        for (int h : p.triggerHours)
+            if (h >= 0)
+                hoursText << QString("%1:00").arg(h, 2, 10, QChar('0'));
+        QStringList waveNames;
+        for (int wi = 0; wi < p.waves.size(); ++wi) {
+            const int leaderId = p.waves[wi].squad.size() >= 1 ? u8(p.waves[wi].squad, 0) : 1;
+            const QString clsName =
+                leaderId < project_->records(Table::Classes).size()
+                    ? project_->record(Table::Classes, leaderId).name.simplified()
+                    : QString("Class %1").arg(leaderId);
+            waveNames << QString("W%1: %2 (%3)")
+                             .arg(wi + 1)
+                             .arg(clsName)
+                             .arg(Scenarios::memberCount(p.waves[wi].squad));
+        }
+        const QString routeLabel =
+            p.routeMode == PortalRouteMode::PlayerHq      ? "March to Player HQ"
+            : p.routeMode == PortalRouteMode::Site        ? QString("March to Site %1").arg(p.targetSite + 1)
+            : p.routeMode == PortalRouteMode::Coordinates ? QString("March to (%1, %2)").arg(p.targetX).arg(p.targetZ)
+                                                          : QString("ESET Route Node %1").arg(p.routeEsetNode);
+        auto flagLabel = [this](int fid) {
+            return project_->sceneEvents() ? project_->sceneEvents()->flagName(fid)
+                                           : EventScript::flagName(fid);
+        };
+        QStringList lines;
+        lines << QString("Schedule: %1").arg(hoursText.isEmpty() ? "None" : hoursText.join(", "));
+        lines << QString("Waves (%1): %2").arg(p.waves.size()).arg(waveNames.join(" · "));
+        lines << QString("Route: %1 · Max active %2 · %3")
+                     .arg(routeLabel)
+                     .arg(p.maxActiveEnemies)
+                     .arg(p.maxTotalSpawns == 0 ? QString("Unlimited spawns")
+                                                : QString("Max %1 total").arg(p.maxTotalSpawns));
+        if (p.startCondition == PortalStartCondition::StoryFlagSet)
+            lines << QString("Starts after: %1 is ON").arg(flagLabel(p.startParam));
+        if (p.stopCondition == PortalStopCondition::StoryFlagSet)
+            lines << QString("Stops when: %1 is ON").arg(flagLabel(p.stopParam));
+        else if (p.stopCondition == PortalStopCondition::SiteLiberated)
+            lines << QString("Stops when: Site %1 liberated").arg(p.stopParam + 1);
+        else if (p.stopCondition == PortalStopCondition::UnitDefeated)
+            lines << QString("Stops when: Squad %1 defeated").arg(p.stopParam);
+        lines << QString("Visuals: %1 · %2")
+                     .arg(p.place3dPortal ? "3D Danika portal on map" : "No added 3D model")
+                     .arg(p.warpEffect ? "Warp-in flash ON" : "Warp-in flash OFF");
+        summary_->setText(lines.join('\n'));
+        restorePortals_->setEnabled(project_->portalSpawner()->scenarioModified(key_));
     } else if (city) {
         const auto &piece = project_->mapEdits()->changes(key_).city[m.row];
         placedCityAngle_->setValue(piece.rotation);
@@ -782,6 +939,7 @@ void ScenarioMapEditor::select(int row) {
         summary_->setText("Route waypoint · connected paths are shown on the map.");
         fields_->setText("Edit route and conditions…");
     }
+    x_->setMinimum(portal ? 1 : 0);
     z_->setMinimum(m.kind == MapObject::Treasure || m.kind == MapObject::Site || city ? 0 : 1);
     if (m.position) {
         x_->setValue(int(std::round(m.position->x())));
@@ -799,7 +957,9 @@ void ScenarioMapEditor::move(int row, QPoint bytes) {
     if (!marker.movable())
         return;
     try {
-        if (marker.kind == MapObject::City) {
+        if (marker.kind == MapObject::Portal) {
+            movePortal(marker.row, {std::max(1, bytes.x()), std::max(1, bytes.y())});
+        } else if (marker.kind == MapObject::City) {
             editCity(marker.row, maps_[key_].world(bytes.x(), bytes.y()),
                      project_->mapEdits()->changes(key_).city[marker.row].rotation);
         } else if (marker.kind == MapObject::Site) {
@@ -839,6 +999,215 @@ void ScenarioMapEditor::move(int row, QPoint bytes) {
         notice_->setText(message);
     }
     canvas_->update();
+}
+
+void ScenarioMapEditor::buildPortalInspector(QVBoxLayout *fields) {
+    portalInspector_ = new QWidget;
+    portalInspector_->setObjectName("mapPortalInspector");
+    auto *box = new QVBoxLayout(portalInspector_);
+    box->setContentsMargins(0, 0, 0, 0);
+    auto *btnRow = new QHBoxLayout;
+    editPortal_ = new QPushButton("Edit portal…");
+    editPortal_->setObjectName("mapPortalEdit");
+    removePortal_ = new QPushButton("Remove portal");
+    removePortal_->setObjectName("mapPortalRemove");
+    btnRow->addWidget(editPortal_);
+    btnRow->addWidget(removePortal_);
+    box->addLayout(btnRow);
+    restorePortals_ = new QPushButton("Restore scenario portals");
+    restorePortals_->setObjectName("mapPortalRestore");
+    box->addWidget(restorePortals_);
+    fields->addWidget(portalInspector_);
+    portalInspector_->hide();
+
+    connect(editPortal_, &QPushButton::clicked, this, [this] {
+        const int row = objects_->currentRow();
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Portal)
+            openPortalDialog(canvas_->markers[row].row);
+    });
+    connect(removePortal_, &QPushButton::clicked, this, [this] { removeSelectedPortal(); });
+    connect(restorePortals_, &QPushButton::clicked, this, [this] { restoreScenarioPortals(); });
+}
+
+bool ScenarioMapEditor::syncPortal3dPiece(MapEdits &nextMap, std::optional<QPointF> oldWorld,
+                                          std::optional<QPointF> newWorld) const {
+    if (!mapEditable_ || !maps_.contains(key_))
+        return false;
+    const auto &bounds = maps_[key_].bounds;
+    const double tol = std::hypot(bounds.width(), bounds.height()) * 0.05;
+    int matchIdx = -1;
+    if (oldWorld) {
+        double bestDist = tol;
+        const auto &pieces = nextMap.changes(key_).city;
+        for (int i = 0; i < pieces.size(); ++i) {
+            if (pieces[i].asset != QStringLiteral("danika-portal"))
+                continue;
+            const double d = std::hypot(pieces[i].position.x() - oldWorld->x(),
+                                        pieces[i].position.y() - oldWorld->y());
+            if (d <= bestDist) {
+                bestDist = d;
+                matchIdx = i;
+            }
+        }
+    }
+    if (matchIdx >= 0) {
+        if (newWorld) {
+            nextMap.moveCity(key_, matchIdx, *newWorld,
+                             nextMap.changes(key_).city[matchIdx].rotation);
+        } else {
+            nextMap.removeCity(key_, matchIdx);
+        }
+        return true;
+    }
+    if (newWorld) {
+        nextMap.placeCity(key_, QStringLiteral("danika-portal"), *newWorld, 0);
+        return true;
+    }
+    return false;
+}
+
+void ScenarioMapEditor::movePortal(int portalIndex, QPoint bytes) {
+    if (!project_->portalSpawner() || portalIndex < 0 ||
+        portalIndex >= project_->portalSpawner()->portals().size() || !maps_.contains(key_))
+        return;
+    auto nextPortals = *project_->portalSpawner();
+    const auto beforePortals = nextPortals.json();
+    auto portal = nextPortals.portals()[portalIndex];
+    const quint8 nx = quint8(std::clamp(bytes.x(), 1, 255));
+    const quint8 nz = quint8(std::clamp(bytes.y(), 1, 255));
+    if (portal.mapX == nx && portal.mapZ == nz)
+        return;
+    const QPointF oldWorld = maps_[key_].world(portal.mapX, portal.mapZ);
+    const QPointF newWorld = maps_[key_].world(nx, nz);
+    portal.mapX = nx;
+    portal.mapZ = nz;
+    nextPortals.setPortal(portalIndex, portal, project_->classData());
+    std::optional<FieldEditDelta> mapDelta;
+    if (mapEditable_ && portal.place3dPortal && project_->mapEdits()) {
+        auto nextMap = *project_->mapEdits();
+        const auto beforeMap = nextMap;
+        if (syncPortal3dPiece(nextMap, oldWorld, newWorld)) {
+            nextMap.model(key_);
+            mapDelta = beforeMap.difference(key_, nextMap);
+        }
+    }
+    undo_->push(new PortalMapCommand(project_, beforePortals, nextPortals.json(), mapDelta,
+                                     "Move portal on map"));
+    refresh(key_);
+    selectObject(MapObject::Portal, portalIndex);
+}
+
+void ScenarioMapEditor::openPortalDialog(int portalIndex) {
+    if (!project_->portalSpawner() || portalIndex < 0 ||
+        portalIndex >= project_->portalSpawner()->portals().size())
+        return;
+    const auto current = project_->portalSpawner()->portals()[portalIndex];
+    const bool sharedMap =
+        mapEditable_ && project_->mapEdits() && project_->mapEdits()->sharedScenarios(key_).size() > 1;
+    PortalEditorDialog dlg(project_, key_, current, mapEditable_, sharedMap, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    try {
+        auto nextPortals = *project_->portalSpawner();
+        const auto beforePortals = nextPortals.json();
+        auto updated = dlg.portal();
+        std::optional<FieldEditDelta> mapDelta;
+        if (mapEditable_ && project_->mapEdits() && maps_.contains(key_)) {
+            const std::optional<QPointF> oldW =
+                current.place3dPortal ? std::optional<QPointF>(maps_[key_].world(current.mapX, current.mapZ))
+                                      : std::nullopt;
+            const std::optional<QPointF> newW =
+                updated.place3dPortal ? std::optional<QPointF>(maps_[key_].world(updated.mapX, updated.mapZ))
+                                      : std::nullopt;
+            if (oldW != newW) {
+                auto nextMap = *project_->mapEdits();
+                const auto beforeMap = nextMap;
+                if (syncPortal3dPiece(nextMap, oldW, newW)) {
+                    nextMap.model(key_);
+                    mapDelta = beforeMap.difference(key_, nextMap);
+                }
+            }
+        }
+        nextPortals.setPortal(portalIndex, updated, project_->classData());
+        const auto afterPortals = nextPortals.json();
+        if (afterPortals == beforePortals && (!mapDelta || mapDelta->empty()))
+            return;
+        undo_->push(new PortalMapCommand(project_, beforePortals, afterPortals, mapDelta,
+                                         "Edit portal spawner"));
+        refresh(key_);
+        selectObject(MapObject::Portal, portalIndex);
+        notice_->setText("Portal spawner changes saved.");
+    } catch (const Error &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void ScenarioMapEditor::removeSelectedPortal() {
+    const int row = objects_->currentRow();
+    if (row < 0 || row >= canvas_->markers.size() ||
+        canvas_->markers[row].kind != MapObject::Portal || !project_->portalSpawner())
+        return;
+    const int portalIndex = canvas_->markers[row].row;
+    if (portalIndex < 0 || portalIndex >= project_->portalSpawner()->portals().size())
+        return;
+    try {
+        auto nextPortals = *project_->portalSpawner();
+        const auto beforePortals = nextPortals.json();
+        const auto removed = nextPortals.portals()[portalIndex];
+        std::optional<FieldEditDelta> mapDelta;
+        if (mapEditable_ && removed.place3dPortal && project_->mapEdits() && maps_.contains(key_)) {
+            auto nextMap = *project_->mapEdits();
+            const auto beforeMap = nextMap;
+            if (syncPortal3dPiece(nextMap, maps_[key_].world(removed.mapX, removed.mapZ),
+                                  std::nullopt)) {
+                nextMap.model(key_);
+                mapDelta = beforeMap.difference(key_, nextMap);
+            }
+        }
+        nextPortals.removePortal(portalIndex);
+        undo_->push(new PortalMapCommand(project_, beforePortals, nextPortals.json(), mapDelta,
+                                         "Remove portal spawner"));
+        refresh(key_);
+        notice_->setText("Portal spawner removed.");
+    } catch (const Error &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void ScenarioMapEditor::restoreScenarioPortals() {
+    if (!project_->portalSpawner() || key_ <= 0)
+        return;
+    try {
+        auto nextPortals = *project_->portalSpawner();
+        const auto beforePortals = nextPortals.json();
+        std::optional<FieldEditDelta> mapDelta;
+        if (mapEditable_ && project_->mapEdits() && maps_.contains(key_)) {
+            auto nextMap = *project_->mapEdits();
+            const auto beforeMap = nextMap;
+            bool touched = false;
+            for (int idx : nextPortals.portalIndicesForScenario(key_)) {
+                const auto &p = nextPortals.portals()[idx];
+                if (p.place3dPortal)
+                    touched |= syncPortal3dPiece(nextMap, maps_[key_].world(p.mapX, p.mapZ),
+                                                 std::nullopt);
+            }
+            if (touched) {
+                nextMap.model(key_);
+                mapDelta = beforeMap.difference(key_, nextMap);
+            }
+        }
+        nextPortals.restoreScenario(key_);
+        const auto afterPortals = nextPortals.json();
+        if (afterPortals == beforePortals && (!mapDelta || mapDelta->empty()))
+            return;
+        undo_->push(new PortalMapCommand(project_, beforePortals, afterPortals, mapDelta,
+                                         "Restore scenario portals"));
+        refresh(key_);
+        notice_->setText("Restored this scenario's portal spawners.");
+    } catch (const Error &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
 }
 
 } // namespace lordly

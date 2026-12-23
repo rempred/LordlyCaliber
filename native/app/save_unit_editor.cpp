@@ -619,6 +619,7 @@ QImage SaveUnitEditor::memberSprite(int id) const {
         if (classId<0 || classId>=classes.entries().size()) return {};
         const int current = id>=100 ? 0 : editor_->document()->value(SaveTable::Characters,id,"secondaryClass").toInt();
         const auto route = ArmyArtwork::characterRoute(classes,classId,current);
+        if (!editor_->project()->armyArtwork()) return {};
         return editor_->project()->armyArtwork()->image(route.lane*2,route.model);
     } catch (const Error &) {return {};}
 }

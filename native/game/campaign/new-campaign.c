@@ -13,6 +13,7 @@ extern const u8 *const lc_starting_armies[16];
 extern void lc_expand_saved_name(const u8 *packed, u8 *name);
 extern u8 D_801936A8, D_801936AA, g_world_map_selector, g_chaos_frame;
 extern u8 g_story_flags[32], g_custom_flags[64], g_road_unlocks[5];
+extern const u8 g_custom_flags_defaults[64];
 extern u8 g_location_states[13], g_mission_markers[6];
 extern u16 g_event_word;
 extern u32 g_player_goth;
@@ -57,7 +58,7 @@ void lc_campaign_action(u16 *words, u32 operation)
     } else if (operation == 1) {
         clear(g_story_flags, sizeof(g_story_flags));
 #ifdef LC_CUSTOM_FLAGS
-        clear(g_custom_flags, sizeof(g_custom_flags));
+        for (i = 0; i < sizeof(g_custom_flags); i++) g_custom_flags[i] = g_custom_flags_defaults[i];
 #endif
         clear(g_road_unlocks, sizeof(g_road_unlocks));
         clear(g_location_states, sizeof(g_location_states));

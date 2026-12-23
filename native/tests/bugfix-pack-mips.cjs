@@ -94,6 +94,12 @@ function makeMachine(image, withOverflow) {
     return m;
 }
 
+function symVram(name, retailVram, isFixed) {
+    if (!isFixed) return retailVram;
+    const hit = layout.symbols.find(s => Array.isArray(s) && s[2] === name && s[3] !== 'LOCAL');
+    return hit ? (hit[7] >>> 0) : retailVram;
+}
+
 // 2. Tier 1 (1.24 shop_quantity_16bit_truncation): func_0019B26C at 0x80218A0C.
 for (const [image, isFixed] of [[retail, false], [patched, true]]) {
     const m = makeMachine(image, isFixed);
@@ -105,7 +111,7 @@ for (const [image, isFixed] of [[retail, false], [patched, true]]) {
     m.set('sp', 0x803fff00);
     m.set('a0', 1);
     m.set('a1', 0);
-    m.call(0x80218a0c);
+    m.call(symVram('func_0019B26C', 0x80218a0c, isFixed));
     assert.equal(m.get('v0') & 0xff, isFixed ? 99 : 0, `1.24 shop_quantity_16bit_truncation fixed=${isFixed}`);
 }
 
@@ -134,7 +140,7 @@ let strDiff = 0;
         m.r.fill(0);
         m.set('sp', 0x803fff00);
         m.set('a0', charPtr);
-        m.call(0x8016eba4);
+        m.call(symVram('character_apply_level_up', 0x8016eba4, isFixed));
         assert.equal(m.r16(charPtr + 0x16), 54, `2.1 max_hp should stay 54 (fixed=${isFixed})`);
         return m.r16(charPtr + 0x1c);
     };
@@ -164,7 +170,7 @@ let strDiff = 0;
         m.r.fill(0);
         m.set('sp', 0x803fff00);
         m.set('a0', actors[2]);
-        m.call(0x801f14e8);
+        m.call(symVram('battle_compute_leader_class_bonus', 0x801f14e8, isFixed));
         return m.get('v0') | 0;
     };
     // Switch fallthrough fix: Beast Tamer (0x09) boosts Beasts (0x45), not Golems (0x4E) or Dragons (0x38).
@@ -192,17 +198,19 @@ let strDiff = 0;
         m.call(pc);
         return (m.get('v0') << 24) >> 24;
     };
+    const virtueFix = symVram('equipment_get_virtue_resist', 0x8016f8b4, true);
+    const baneFix = symVram('equipment_get_bane_resist', 0x8016f8cc, true);
     for (const id of [268, 270, 271]) {
         const rv = call1(mRet, 0x8016f8b4, id);
         const rb = call1(mRet, 0x8016f8cc, id);
-        const fv = call1(mFix, 0x8016f8b4, id);
-        const fb = call1(mFix, 0x8016f8cc, id);
+        const fv = call1(mFix, virtueFix, id);
+        const fb = call1(mFix, baneFix, id);
         assert.notEqual(rv, rb, `Item ${id} should have distinct retail virtue/bane values`);
         assert.equal(fv, rb, `Item ${id} fixed virtue should match retail bane`);
         assert.equal(fb, rv, `Item ${id} fixed bane should match retail virtue`);
     }
-    assert.equal(call1(mFix, 0x8016f8b4, 1), call1(mRet, 0x8016f8b4, 1));
-    assert.equal(call1(mFix, 0x8016f8cc, 1), call1(mRet, 0x8016f8cc, 1));
+    assert.equal(call1(mFix, virtueFix, 1), call1(mRet, 0x8016f8b4, 1));
+    assert.equal(call1(mFix, baneFix, 1), call1(mRet, 0x8016f8cc, 1));
 }
 
 // 6. Tier 5 (5.1 middle_row_attack_primary_class_lookup): class_get_middle_row_attack_id at 0x8016DCD4.
@@ -216,7 +224,7 @@ for (const [image, isFixed] of [[retail, false], [patched, true]]) {
     m.set('sp', 0x803fff00);
     m.set('a0', 100);
     m.set('a1', 5);
-    m.call(0x8016dcd4);
+    m.call(symVram('class_get_middle_row_attack_id', 0x8016dcd4, isFixed));
     assert.equal(m.get('v0') & 0xff, isFixed ? 0x55 : 0x11, `5.1 middle_row_attack fixed=${isFixed}`);
 }
 

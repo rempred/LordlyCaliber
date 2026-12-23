@@ -181,6 +181,11 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
                               "MDef) compute damage or healing, independently of attack type. "
                               "100% keeps incoming power unchanged; 200% doubles power before "
                               "defense and resistance. HP-based rules ignore power and scaling."));
+    healingBugfixNote_ = new QLabel;
+    healingBugfixNote_->setObjectName("attackHealingBugfixNote");
+    healingBugfixNote_->setWordWrap(true);
+    healingBugfixNote_->hide();
+    amountLayout->addRow(healingBugfixNote_);
     behaviorLayout->addWidget(amountPanel_);
     right->addWidget(behavior);
     auto targeting = new QGroupBox("Who it affects");
@@ -433,6 +438,23 @@ void AttackEditor::showRules(const Attack &a) {
     scaling_->setEnabled(usesPower);
     const int effect = u8(a.data, 3);
     amountPanel_->setVisible(effect == 1 || effect == 2);
+    if (healingBugfixNote_) {
+        if (effect == 2) {
+            const bool fix31 =
+                project_->tools() &&
+                project_->tools()->bugfixes().isEnabled("fix_healing_defense_and_luck_subtraction");
+            healingBugfixNote_->setStyleSheet(fix31 ? "QLabel { color: #2f6b2f; }" : QString{});
+            healingBugfixNote_->setText(
+                fix31 ? "Bugfix 3.1 active: Healing spells no longer subtract target MDef or Luck "
+                        "from the heal amount."
+                      : "Vanilla note: Healing spells mistakenly subtract target defense and Luck "
+                        "from healing. Enable Bugfix 3.1 in Tools -> Bugfixes to fix.");
+            healingBugfixNote_->show();
+        } else {
+            healingBugfixNote_->clear();
+            healingBugfixNote_->hide();
+        }
+    }
     elementHelp_->setText(
         u8(a.data, 1) == 15 || u8(a.data, 1) == 255
             ? (u8(a.data, 0) == 3

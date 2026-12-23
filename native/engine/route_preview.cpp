@@ -1,4 +1,5 @@
 #include "engine/route_preview.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/squad_members.h"
 #include "game/scenarios/route_path.h"
 #include <QSet>
@@ -37,17 +38,23 @@ int cell(QPointF p) {
 }
 RoutePreview RoutePreview::squad(const Rom &rom, const Scenarios &scenarios,
                                 const ClassData &classes, const MapEdits &maps,
-                                int key, int row, const MovementTypes *authored) {
+                                int key, int row, const MovementTypes *authored,
+                                bool fixDiagonalCornerCutting) {
     RoutePreview out;
     out.detail = "Planned terrain route from the starting position. The game smooths turns between "
                  "these path cells; enemies, evasion, time of day and scripted events can change it.";
+    if (fixDiagonalCornerCutting)
+        out.detail += " Bugfix 3.7 active: diagonal corner-cutting between two blocked tiles is prevented.";
     try {
         rom.requireSupported();
         if (rom.revision()) throw Error("Route preview requires US revision 0");
-        if (sha256(rom.bytes().mid(0x107850, 0xca8)) !=
-                "38e6510af444b5fefedf9c040ee2a0e3e6cf4d272ddf933d1a43477d13ced078" ||
-            sha256(rom.bytes().mid(0x102da0, 0x94)) !=
-                "cb7e39877ea44f44323e8c1a090cbb9d8f8ff8db66b7f036bdd0c7bc3d546e8d")
+        const auto manifest = ShiftableManifest::read(rom);
+        const bool shiftedOvl07 = manifest && manifest->shiftedScopes.contains("ovl_07");
+        if (!shiftedOvl07 &&
+            (sha256(rom.bytes().mid(0x107850, 0xca8)) !=
+                 "38e6510af444b5fefedf9c040ee2a0e3e6cf4d272ddf933d1a43477d13ced078" ||
+             sha256(rom.bytes().mid(0x102da0, 0x94)) !=
+                 "cb7e39877ea44f44323e8c1a090cbb9d8f8ff8db66b7f036bdd0c7bc3d546e8d"))
             throw Error("This ROM has changed movement code; its route behavior is not recognized");
         const auto &s = scenarios.scenario(key);
         const auto &deployments = s.layout.deployments;
@@ -123,10 +130,10 @@ RoutePreview RoutePreview::squad(const Rom &rom, const Scenarios &scenarios,
                 if (!u8(terrain, fromCell) || !u8(terrain, toCell))
                     throw Error("Route endpoint is outside the movement terrain");
                 uint16_t path[4096]; int count = 0; uint32_t cost = 0;
-                const int found = lordly_route_path(
+                const int found = lordly_route_path_ex(
                     reinterpret_cast<const uint8_t *>(terrain.constData()), costs.data(),
                     reinterpret_cast<const uint8_t *>(transitions.constData()), nullptr,
-                    fromCell, toCell, path, &count, &cost);
+                    fromCell, toCell, path, &count, &cost, fixDiagonalCornerCutting ? 1 : 0);
                 if (found < 0) throw Error("Movement grid contains an unsupported terrain value");
                 if (!found) { out.message = "No terrain route to the destination for this squad."; return out; }
                 if (out.points.isEmpty()) out.points << position;

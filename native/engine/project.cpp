@@ -2,8 +2,10 @@
 #include "engine/project_internal.h"
 #include "engine/body_selection.h"
 #include "engine/body_visual_policy.h"
+#include "engine/animation_override_image.h"
 #include "engine/capacity_placement.h"
 #include "engine/cursor_boundary.h"
+#include "engine/user_extension.h"
 #include "engine/deleted_content.h"
 #include "engine/effect_resources.h"
 #include "engine/movement_runtime.h"
@@ -45,6 +47,37 @@ bool Project::expandedArmies() const {
         if(members>98)return true;
     }
     return false;
+}
+QStringList Project::expansionPakRequirements() const {
+    QStringList reqs;
+    if (rom_.revision() != 0)
+        return reqs;
+    const auto tools = tools_ ? *tools_ : ToolSettings::load(rom_);
+    if (tools.chaosCounter().enabled())
+        reqs << "Chaos Frame counter";
+    if (tools.displayTool(ToolLabel::Luck).enabled())
+        reqs << "Show Luck on character cards";
+    if (tools.displayTool(ToolLabel::Alignment).enabled())
+        reqs << "Show average Alignment for visible squads";
+    if (tools.gameRules().value("reserveXp") > 0)
+        reqs << "Reserve XP";
+    if (expandedArmies())
+        reqs << "Expanded Army / Enemy Capacity";
+    if (animationOverrides_) {
+        if (!animationOverrides_->entries().isEmpty())
+            reqs << "Animation Overrides";
+    } else {
+        try {
+            const auto img = AnimationOverrideImage::inspect(rom_);
+            if (img.recognized() && img.version() > 0 && !img.rows().isEmpty())
+                reqs << "Animation Overrides";
+        } catch (const Error &) {
+        }
+    }
+    if (hasEnabledExpansionPakPatches(codePatches()) ||
+        (!retained_.contains("codePatches") && UserExtensionPlacement::read(rom_).has_value()))
+        reqs << "User Expansion Pak code patches";
+    return reqs;
 }
 Project Project::fromRawRom(Rom rom, const QJsonObject &catalog) {
     rom.requireSupported();
@@ -186,6 +219,11 @@ Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
         if (table == Table::Consumables)
             p.catalog_["CONSUMABLE_NAMES"] = names;
     }
+    p.catalog_["CONSUMABLE_CATEGORIES"] = QJsonObject{
+        {"0", "Curative"}, {"1", "Supplement"}, {"2", "Other"},
+        {"3", "Portable"}, {"4", "Treasure"},   {"255", "None"}};
+    p.catalog_["CONSUMABLE_TARGETS"] = QJsonObject{
+        {"0", "None"}, {"1", "Character"}, {"2", "Friendly squad"}, {"3", "Enemy squad"}};
     if (!p.rom_.revision() && AttackPlacement::read(p.rom_)) p.loadAttacks();
     p.setDeletedContent(readDeletedContent(p.rom_));
     return p;

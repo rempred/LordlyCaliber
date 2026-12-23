@@ -619,6 +619,8 @@ const QVector<CityAsset> &MapEdits::cityAssets() const {
     add(51, "talpaea-gatehouse", "Talpaea · Gatehouse", {117});
     add(51, "talpaea-keep", "Talpaea · Keep", {1, 2});
     add(51, "talpaea-wall", "Talpaea · Outer wall", {22});
+    result << Battlefield::load(rom_, 54).cityAsset(
+        QStringLiteral("danika-portal"), QStringLiteral("Danika · Portal"), 54, {37});
     cityAssets_ = result;
     return cityAssets_;
 }

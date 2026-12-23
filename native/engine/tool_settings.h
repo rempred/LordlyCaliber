@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 namespace lordly {
+enum class HardwareTarget { Stock4MiB, ExpansionPak8MiB };
 struct BattleBgmSettings {
     static constexpr int defaultNormal = 26;
     static constexpr int defaultLegion = 27;
@@ -57,7 +58,8 @@ class ToolSettings {
         return experienceModified() || chaos_.modified() || luck_.modified() ||
                alignment_.modified() || highAttack_.modified() || rules_.modified() ||
                affinity_.modified() || bugfixes_.modified() ||
-               fatigueTierHud_ != loadedFatigueTierHud_ || battleBgm_ != loadedBattleBgm_;
+               fatigueTierHud_ != loadedFatigueTierHud_ || battleBgm_ != loadedBattleBgm_ ||
+               hardwareTarget_ != loadedHardwareTarget_;
     }
     bool experienceModified() const {
         return percent_ != original_;
@@ -80,20 +82,30 @@ class ToolSettings {
     bool battleBgmAvailable() const { return shiftableToolsAvailable_; }
     const BattleBgmSettings &battleBgm() const { return battleBgm_; }
     const BattleBgmSettings &loadedBattleBgm() const { return loadedBattleBgm_; }
+    HardwareTarget hardwareTarget() const { return hardwareTarget_; }
+    HardwareTarget loadedHardwareTarget() const { return loadedHardwareTarget_; }
+    bool hardwareTargetExplicit() const { return hardwareTargetExplicit_; }
+    void setHardwareTarget(HardwareTarget target) {
+        hardwareTarget_ = target;
+        hardwareTargetExplicit_ = true;
+    }
     void copyClassAffinity(int source, int target) { affinity_.copyClass(source, target); }
     void setExperiencePercent(int);
     QJsonObject json() const {
-        return {{"version", 8},
-                {"fatigueTierHud", fatigueTierHud_},
-                {"battleBgm", battleBgm_.json()},
-                {"bugfixes", bugfixes_.json()},
-                {"leaderAffinity", affinity_.json()},
-                {"gameRules", rules_.json()},
-                {"experienceScalePercent", percent_},
-                {"chaosFrameCounter", chaos_.enabled()},
-                {"characterCardLuck", luck_.enabled()},
-                {"squadMenuAlignment", alignment_.enabled()},
-                {"highAttackStreamSplit", highAttack_.enabled()}};
+        QJsonObject out{{"version", 8},
+                        {"fatigueTierHud", fatigueTierHud_},
+                        {"battleBgm", battleBgm_.json()},
+                        {"bugfixes", bugfixes_.json()},
+                        {"leaderAffinity", affinity_.json()},
+                        {"gameRules", rules_.json()},
+                        {"experienceScalePercent", percent_},
+                        {"chaosFrameCounter", chaos_.enabled()},
+                        {"characterCardLuck", luck_.enabled()},
+                        {"squadMenuAlignment", alignment_.enabled()},
+                        {"highAttackStreamSplit", highAttack_.enabled()}};
+        if (hardwareTargetExplicit_)
+            out["hardwareTarget"] = hardwareTarget_ == HardwareTarget::ExpansionPak8MiB ? "8mb" : "4mb";
+        return out;
     }
     void apply(const QJsonObject &);
     QByteArray assemblyDefinitions(int part) const;
@@ -114,5 +126,8 @@ class ToolSettings {
     bool shiftableToolsAvailable_ = false;
     bool fatigueTierHud_ = false, loadedFatigueTierHud_ = false;
     BattleBgmSettings battleBgm_, loadedBattleBgm_;
+    HardwareTarget hardwareTarget_ = HardwareTarget::Stock4MiB;
+    HardwareTarget loadedHardwareTarget_ = HardwareTarget::Stock4MiB;
+    bool hardwareTargetExplicit_ = false;
 };
 } // namespace lordly

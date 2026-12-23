@@ -71,7 +71,10 @@ void SceneLaunchSession::select(const ScenePrograms &programs, SceneId id, int m
     flagNames.clear();
     for (const auto &entry : events->customFlags()) {
         const auto flag = entry.toObject();
-        flagNames.insert(flag["id"].toInt(), flag["name"].toString());
+        const int fid = flag["id"].toInt();
+        flagNames.insert(fid, flag["name"].toString());
+        if (!flag["deleted"].toBool() && flag["initialValue"].toBool())
+            sampleFlags.insert(fid, true);
     }
     launchPlans = SceneLaunchPlan::choices(*session_.resources, *events, session_.selector);
     if (std::any_of(program.commands.cbegin(), program.commands.cend(),

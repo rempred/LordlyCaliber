@@ -3,6 +3,7 @@
 #include "app/story_edit_command.h"
 #include "engine/event_authoring.h"
 #include "engine/event_lifter.h"
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QJsonArray>
@@ -356,6 +357,12 @@ void EventRuleEditService::editFlags() {
     auto list = new QListWidget;
     list->setObjectName("customFlagsList");
     layout->addWidget(list, 1);
+    auto startsOn = new QCheckBox("Selected flag starts ON at New Game");
+    startsOn->setObjectName("customFlagStartsOn");
+    startsOn->setToolTip(
+        "When checked, this custom flag begins ON on a New Game or fresh save instead of OFF.");
+    startsOn->setEnabled(false);
+    layout->addWidget(startsOn);
     auto buttons = new QHBoxLayout;
     layout->addLayout(buttons);
     auto create = new QPushButton("Create flag…"), rename = new QPushButton("Rename…"),
@@ -369,23 +376,43 @@ void EventRuleEditService::editFlags() {
     auto message = new QLabel;
     message->setWordWrap(true);
     layout->addWidget(message);
+    auto syncSelection = [&] {
+        const auto *cur = list->currentItem();
+        const bool has = cur != nullptr;
+        rename->setEnabled(has);
+        remove->setEnabled(has);
+        const QSignalBlocker block(startsOn);
+        startsOn->setEnabled(has);
+        startsOn->setChecked(has && state.flagInitialValue(cur->data(Qt::UserRole).toInt()));
+    };
     auto refresh = [&](int selected = -1) {
         list->clear();
         for (const auto &v : state.customFlags()) {
             const auto flag = v.toObject();
             if (flag["deleted"].toBool()) continue;
             const int id = flag["id"].toInt();
-            auto item = new QListWidgetItem(state.flagName(id), list);
+            const QString label =
+                state.flagName(id) +
+                (flag["initialValue"].toBool() ? QStringLiteral(" · Starts ON at New Game")
+                                               : QString{});
+            auto item = new QListWidgetItem(label, list);
             item->setData(Qt::UserRole, id);
             if (id == selected) list->setCurrentItem(item);
         }
-        rename->setEnabled(list->currentItem());
-        remove->setEnabled(list->currentItem());
+        syncSelection();
     };
     refresh();
-    QObject::connect(list, &QListWidget::currentRowChanged, &dialog, [&] {
-        rename->setEnabled(list->currentItem());
-        remove->setEnabled(list->currentItem());
+    QObject::connect(list, &QListWidget::currentRowChanged, &dialog, [&] { syncSelection(); });
+    QObject::connect(startsOn, &QCheckBox::toggled, &dialog, [&](bool checked) {
+        if (!list->currentItem()) return;
+        const int id = list->currentItem()->data(Qt::UserRole).toInt();
+        try {
+            state.setFlagInitialValue(id, checked);
+            message->clear();
+            refresh(id);
+        } catch (const std::exception &e) {
+            message->setText(QString::fromUtf8(e.what()));
+        }
     });
     auto editName = [&](bool existing) {
         try {

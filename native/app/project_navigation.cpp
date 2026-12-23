@@ -278,7 +278,17 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
             return true;
         });
     add("dayNightTransforms", "Day / Night Transforms", {"Day / Night Transforms"},
-        e.dayNight, {}, "Classes → Day / Night Transforms", "day night");
+        records_.value("classes").dayNight, {}, "Classes → Class Roster (Identity)", "day night",
+        [record, page = records_.value("classes")](const EditLocation &where) {
+            if (where.id >= 0)
+                record(EditLocation{"classes", where.id, where.child, "section:Identity"});
+            if (page.section) {
+                const int idx = page.section->findText("Identity");
+                if (idx >= 0)
+                    page.section->setCurrentIndex(idx);
+            }
+            return true;
+        });
     bindList(add("attacks", "Attacks & Effects", {"Attacks and Effects"}, attacks, "navAttacks",
         "Attacks and Effects", "spells skills damage", [attacks](const EditLocation &where) {
             if (where.id >= 0)

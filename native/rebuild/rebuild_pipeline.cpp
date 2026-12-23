@@ -403,8 +403,42 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             record(s.id, address);
         }
     };
+    const auto liveRom = Rom::fromBytes(image);
+    const auto classPlacement = ClassPlacement::read(liveRom);
+    features.headerOverrides = shiftableHeaderOverrides;
+    if (zeroSmcHighAttack && hasAnimationOverrides) {
+        features.supersedableFixedWrites.append({0x21cbc4, 0x21cbc4 + 1544});
+        features.supersedableFixedWrites.append({0x230a9c, 0x230a9c + 3372});
+        if (!relocateAttacks) {
+            features.supersedableFixedWrites.append({0x22b1f4, 0x22b1f4 + 3588});
+            features.supersedableFixedWrites.append({0x22c78c, 0x22c78c + 2496});
+        }
+    }
+    if (zeroSmcHighAttack && customSquads && custom) {
+        features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
+        features.supersedableFixedWrites.append({0x219a14, 0x219a14 + 1272});
+        features.supersedableFixedWrites.append({0x2226d4, 0x2226d4 + 1492});
+        features.externalSymbols.append({"lc_menu_iterator", custom->code.entries.value("lc_menu_iterator"), {}});
+        if (!relocateAttacks) {
+            features.supersedableFixedWrites.append({0x21ebbc, 0x21ebbc + 10272});
+            features.externalSymbols.append({"lc_round_mode", custom->code.entries.value("lc_round_mode"), {}});
+        }
+    }
+    if (classPlacement)
+        features.supersedableFixedWrites.append({0x25A8, 0x25AC});
+    auto isSupersededObs = [&](quint32 romStart) {
+        if (!romStart) return false;
+        for (const auto &r : std::as_const(features.supersedableFixedWrites))
+            if (qsizetype(romStart) >= r.begin && qsizetype(romStart) < r.end)
+                return true;
+        return false;
+    };
     auto ingestStep = [&](const QString &step) {
+        if (step.startsWith("remove-"))
+            return;
         for (const auto &obs : bindings.value(step)) {
+            if (isSupersededObs(obs.retailRomStart))
+                continue;
             const QString callerScope = obs.retailRomStart ? cat.scopeForRom(obs.retailRomStart) : QString{};
             if (!callerScope.isEmpty() && obs.address >= cat.retail.value(callerScope).start &&
                 obs.address < cat.retail.value(callerScope).bssEnd) {
@@ -426,40 +460,39 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         }
     };
     // The extension is compiled at registration time. Deferred builders are grouped by step.
-    ingestStep(QString{});
-    for (auto it = owners.begin(); it != owners.end(); ++it) {
-        features.fixedRomWrites += it.value();
+    // Ingest every non-restoration compiled step (even when its bytes already match a reopened ROM)
+    // so Pass 1 (clean ROM) and Pass 2 (reopened ROM) produce identical fixedRamBindings.
+    for (auto it = bindings.cbegin(); it != bindings.cend(); ++it)
         ingestStep(it.key());
-    }
-    const auto liveRom = Rom::fromBytes(image);
+    for (auto it = owners.begin(); it != owners.end(); ++it)
+        features.fixedRomWrites += it.value();
     if (AnimationRoutes::resourceKey(liveRom) != AnimationRoutes::retailKey) {
         for (const auto &[hi, lo] : AnimationRoutes::sites()) {
             features.fixedRomWrites.append({hi, hi + 4});
             features.fixedRomWrites.append({lo, lo + 4});
         }
     }
-    const auto classPlacement = ClassPlacement::read(liveRom);
     features.expandedArenaDirectory = classPlacement.has_value();
     features.allowOverflowArena = !shiftableManifest.empty();
-    features.headerOverrides = shiftableHeaderOverrides;
-    if (zeroSmcHighAttack && hasAnimationOverrides) {
-        features.supersedableFixedWrites.append({0x21cbc4, 0x21cbc4 + 1544});
-        features.supersedableFixedWrites.append({0x230a9c, 0x230a9c + 3372});
-        if (!relocateAttacks) {
-            features.supersedableFixedWrites.append({0x22b1f4, 0x22b1f4 + 3588});
-            features.supersedableFixedWrites.append({0x22c78c, 0x22c78c + 2496});
+    if (features.allowOverflowArena) {
+        for (const auto &[hi, lo] : AnimationRoutes::sites()) {
+            const auto s = cat.scopeForRom(quint32(hi));
+            if (!s.isEmpty() && cat.retail.value(s).overlayId >= 0)
+                features.noFullRelinkScopes.insert(s);
+        }
+        for (const auto &[hi, lo] : DirectDescriptors::sites()) {
+            const auto s = cat.scopeForRom(quint32(hi));
+            if (!s.isEmpty() && cat.retail.value(s).overlayId >= 0)
+                features.noFullRelinkScopes.insert(s);
         }
     }
-    if (zeroSmcHighAttack && customSquads && custom) {
-        features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
-        features.externalSymbols.append({"lc_menu_iterator", custom->code.entries.value("lc_menu_iterator"), {}});
-        if (!relocateAttacks) {
-            features.supersedableFixedWrites.append({0x21ebbc, 0x21ebbc + 10272});
-            features.externalSymbols.append({"lc_round_mode", custom->code.entries.value("lc_round_mode"), {}});
-        }
+    features.permanentRamEnd = classPlacement ? std::max(0x80243DB0U, classPlacement->layout.end) : 0x80243DB0U;
+    if (p.rom().revision() == 0) {
+        const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+        const auto expReqs = p.expansionPakRequirements();
+        features.require4mbOverflow =
+            (tools.hardwareTarget() == HardwareTarget::Stock4MiB && expReqs.isEmpty());
     }
-    if (classPlacement)
-        features.supersedableFixedWrites.append({0x25A8, 0x25AC});
     if (features.expandedArenaDirectory)
         features.fixedRamBindings.append({"slab:cold-boot-loader-00040e80", 0x80187c14, 0x8018fec0 - 0x80187c14});
     // Inject Wave C relocated data symbols into ShiftableLinker and mark pure data-reference
@@ -487,6 +520,8 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
                 if (it.value() == ClassDataLayout::retailFieldSprites)
                     features.externalSymbols.append({it.key(), l.fieldSprites(), "ovl_07"});
         }
+        if (l.customFlags)
+            features.externalSymbols.append({"lc_custom_story_flags", l.customFlags, {}});
         // Pure data-reference patch words in classRelocationCatalog (never calls/constants/portraits or 0x45bec).
         const auto relocCatalog = classRelocationCatalog();
         for (const auto &ov : relocCatalog["owners"].toArray()) {
@@ -647,6 +682,29 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
     // Write authoritative LCBF0001 manifest (structural layout hash excludes candidateSha256).
     const bool hasBuiltinShift = !shiftableManifest.empty();
     if (hasBuiltinShift) {
+        if (p.rom().revision() == 0) {
+            const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+            if (tools.hardwareTargetExplicit()) {
+                shiftableManifest.hardwareTarget =
+                    (tools.hardwareTarget() == HardwareTarget::ExpansionPak8MiB) ? QStringLiteral("8mb")
+                                                                                 : QStringLiteral("4mb");
+            }
+        }
+        if (linked.layout.overflow.romStart) {
+            const auto &ov = linked.layout.overflow;
+            const quint32 ovfBytes = ov.romEnd - ov.romStart;
+            if (ov.arenaInitHookRom) {
+                result.report << QString("Placed shiftable overflow in 4 MiB Stock N64 top-of-RAM slice at 0x%1 (%2 bytes code, %3 bytes BSS)")
+                                     .arg(ov.ramBase, 8, 16, QChar('0'))
+                                     .arg(ovfBytes)
+                                     .arg(ov.bssBytes);
+            } else {
+                result.report << QString("Placed shiftable overflow in 8 MiB Expansion Pak RAM at 0x%1 (%2 bytes code, %3 bytes BSS)")
+                                     .arg(ov.ramBase, 8, 16, QChar('0'))
+                                     .arg(ovfBytes)
+                                     .arg(ov.bssBytes);
+            }
+        }
         shiftableManifest.shiftedScopes = shiftedScopeNames;
         shiftableManifest.shiftedWriteSpans.clear();
         shiftableManifest.retailOverlayDescriptors.clear();
@@ -761,6 +819,17 @@ void RebuildPipeline::prepareProject() {
         (!deploymentRules.builds().isEmpty() || ChaosCounter::load(p.rom()).enabled() ||
          HighAttack::load(p.rom()).enabled()))
         p.loadTools(); // Upgrade recognized C-backed adapters even if Tools was never opened.
+    if (p.rom().revision() == 0) {
+        const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+        if (tools.hardwareTargetExplicit() && tools.hardwareTarget() == HardwareTarget::Stock4MiB) {
+            const auto expReqs = p.expansionPakRequirements();
+            if (!expReqs.isEmpty()) {
+                throw Error(QString("Target hardware is set to 4 MiB Stock N64, but these enabled features require an 8 MiB Expansion Pak: %1. "
+                                    "Disable them or switch Target N64 Hardware to 8 MiB Expansion Pak.")
+                                .arg(expReqs.join(", ")));
+            }
+        }
+    }
     if (deploymentRules.value("deploymentLimit") > 20)
         throw Error("At most 20 player squads may be deployed. Set Maximum deployed squads to 20 "
                     "or less in Tools before exporting; all 30 organized squads remain saved.");
@@ -928,7 +997,9 @@ void RebuildPipeline::prepareRuntime() {
         p.loadSceneEvents();
     }
     sceneLogic = needsSceneLogic(p);
-    customStoryFlags = sceneLogic || (p.sceneEvents() && p.sceneEvents()->hasCustomFlags()) ||
+    const bool portalCustomFlags = p.portalSpawner() && p.portalSpawner()->usesCustomStoryFlags();
+    customStoryFlags = sceneLogic || portalCustomFlags ||
+                       (p.sceneEvents() && p.sceneEvents()->hasCustomFlags()) ||
                        (priorClassPlacement && priorClassPlacement->layout.customFlags);
     // The battlefield panel has independent retail constants for Heal Leaf and Heal Seed.
     const auto &itemEffects = p.consumableEffects();
@@ -1346,11 +1417,13 @@ void RebuildPipeline::addClassRuntime() {
             }
             const bool fixPetrifiedLeader =
                 p.tools() && p.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+            const QByteArray customFlagDefaults =
+                p.sceneEvents() ? p.sceneEvents()->customFlagDefaultBytes() : QByteArray(64, 0);
             auto classes = buildClassRuntime(
                 data, compiler, directory, offset,
                 customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                 residentBuilder, itemData ? &*itemData : nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack);
+                relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults);
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
             // a whole and relink its ROM loader and optional encounter library.
@@ -1363,7 +1436,7 @@ void RebuildPipeline::addClassRuntime() {
                 classes=buildClassRuntime(data,compiler,directory,offset,
                     customStoryFlags || expandedClasses || priorClassPlacement->saves.installed(),residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -1376,7 +1449,7 @@ void RebuildPipeline::addClassRuntime() {
                 classes = buildClassRuntime(data, compiler, directory, offset,
                     customStoryFlags || expandedClasses || (priorClassPlacement && priorClassPlacement->saves.installed()),
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
-                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack);
+                    relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, cursorBoundaryKeys, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults);
             }
             if(custom && custom->indexRomOffset >= offset && quint64(offset)+classes.data.bytes.size()>custom->indexRomOffset)
                 throw Error("Expanded army data overlaps the custom encounter library");

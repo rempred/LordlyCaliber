@@ -1,5 +1,7 @@
 #include "engine/scenario_member_runtime.h"
 #include "rebuild/class_runtime.h"
+#include "engine/action_text.h"
+#include "engine/location_text.h"
 #include "rebuild/tu_patch_compiler.h"
 #include "engine/rom_writer.h"
 #include "rebuild/export_contracts.h"
@@ -32,7 +34,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const LeaderAffinity *affinity, bool customStoryFlags, const ConsumableTreeInput *consumableTrees,
                   const QByteArray &missionTables, const NewCampaignInput *campaign,
                   bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic,
-                  bool userExtension, bool fixPetrifiedLeader, bool zeroSmcHighAttack) {
+                  bool userExtension, bool fixPetrifiedLeader, bool zeroSmcHighAttack,
+                  const QByteArray &customFlagDefaults) {
     ClassRuntimeBuild result;
     result.data = classes.build(0x80243db0);
     if (items) {
@@ -72,9 +75,12 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end=result.data.layout.indexBase+result.data.bytes.size();
     }
     if (customStoryFlags) {
+        const QByteArray defaults =
+            customFlagDefaults.size() == 64 ? customFlagDefaults : QByteArray(64, 0);
         result.data.layout.customFlags = result.data.layout.end;
-        result.data.bytes += QByteArray(64, 0);
-        result.data.layout.end += 64;
+        result.data.bytes += defaults; // live custom story flags bank (initialized for cold boot)
+        result.data.bytes += defaults; // immutable defaults bank at customFlags + 64
+        result.data.layout.end += 128;
     }
     if (capacity || expandedSaves || customStoryFlags || result.data.layout.count > 165) {
         const quint32 codecAddress = (result.data.layout.end + 15U) & ~15U;
@@ -334,6 +340,9 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
         throw Error("Class runtime build does not match its declared layout");
     const auto prior = ClassPlacement::read(rom);
     const auto shopPlacement = ShopPlacement::read(rom);
+    const auto classTextPlacement = ClassTextPlacement::read(rom, false);
+    const auto itemTextPlacement = ClassTextPlacement::read(rom, true);
+    const auto weaponTextWords = weaponTypeTextWords(rom);
     if (prior && prior->layout.customFlags && !build.data.layout.customFlags)
         throw Error("Rebuilding classes must preserve their custom story flags");
     for (const auto slot : {ClassPlacement::flagGetterSlot, ClassPlacement::flagSetterSlot}) {
@@ -476,8 +485,20 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
             put32(canonical, at, (word & 0xffff0000U) | retail);
             patch(start + at, (word & 0xffff0000U) | next);
         }
-        canonical = ClassTextPlacement::canonicalAll(rom, canonical, start);
-        canonical = canonicalWeaponTypeText(rom, canonical, start);
+        canonical = LocationTextPlacement::canonicalReferences(rom, canonical, start);
+        canonical = ActionTextPlacement::canonicalReferences(rom, canonical, start);
+        if (classTextPlacement)
+            canonical = classTextPlacement->canonicalReferences(canonical, start);
+        if (itemTextPlacement)
+            canonical = itemTextPlacement->canonicalReferences(canonical, start);
+        for (const auto &word : weaponTextWords) {
+            if (word.offset >= start && word.offset + 4 <= start + canonical.size()) {
+                const auto value = u32(canonical, word.offset - start);
+                if (value != word.original && value != word.installed)
+                    throw Error("Equipment category text reference changed outside its rebuild");
+                put32(canonical, word.offset - start, word.original);
+            }
+        }
         if (shopPlacement)
             canonical = shopPlacement->canonicalReferences(canonical, start);
         validateArtOwnerLinks(rom,start,size);

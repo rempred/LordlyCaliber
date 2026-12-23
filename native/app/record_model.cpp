@@ -24,6 +24,19 @@ class EditField final : public QUndoCommand {
     RecordModel *model_;
     int row_, field_, before_, after_;
 };
+class EditRawByte final : public QUndoCommand {
+  public:
+    EditRawByte(RecordModel *model, int row, int offset, quint8 before, quint8 after, QString text)
+        : QUndoCommand(text), model_(model), row_(row), offset_(offset), before_(before),
+          after_(after) {}
+    void undo() override { model_->applyByte(row_, offset_, before_); }
+    void redo() override { model_->applyByte(row_, offset_, after_); }
+
+  private:
+    RecordModel *model_;
+    int row_, offset_;
+    quint8 before_, after_;
+};
 class EditClassName final : public QUndoCommand {
   public:
     EditClassName(RecordModel *model, int row, QByteArray before, QByteArray after)
@@ -105,6 +118,8 @@ QVariant RecordModel::data(const QModelIndex &i, int role) const {
             .arg(f.minimum())
             .arg(f.maximum())
             .arg(f.offset);
+    if (role == Qt::DisplayRole && f.bits == 1 && !f.signedValue && f.choices.isEmpty())
+        return value ? QString("Yes") : QString("No");
     if (role == Qt::DisplayRole && !f.choices.isEmpty()) {
         auto names = project_->catalog().value(f.choices).toObject();
         auto label = names.value(QString::number(value)).toString();
@@ -125,7 +140,20 @@ QVariant RecordModel::headerData(int n, Qt::Orientation o, int role) const {
         return "Name";
     if (n >= 2 && n == weaponStatusColumn())
         return "Status effect on hit";
-    return n >= 2 && n < columnCount() ? fields(table_)[n - 2].label : QVariant();
+    if (n >= 2 && n < columnCount()) {
+        const auto &f = fields(table_)[n - 2];
+        if (table_ == Table::Items && (f.key == "growthHpStr" || f.key == "growthUnknown")) {
+            const bool fix21 = project_->tools() &&
+                               project_->tools()->bugfixes().isEnabled("equipment_str_growth_bonus");
+            if (f.key == "growthHpStr")
+                return fix21 ? QStringLiteral("HP growth")
+                             : QStringLiteral("HP and STR growth (vanilla bug)");
+            return fix21 ? QStringLiteral("STR growth")
+                         : QStringLiteral("STR growth (unused in vanilla)");
+        }
+        return f.label;
+    }
+    return {};
 }
 Qt::ItemFlags RecordModel::flags(const QModelIndex &i) const {
     auto result = QAbstractTableModel::flags(i);
@@ -187,11 +215,9 @@ bool RecordModel::setData(const QModelIndex &i, const QVariant &v, int role) {
         if ((before & WeaponStatus::mask) == value) return false;
         try {
             const int next = WeaponStatus::replace(before, value);
-            for (int field = 0; field < fields(table_).size(); ++field)
-                if (fields(table_)[field].key == "b23Raw") {
-                    undo_->push(new EditField(this, i.row(), field, before, next, "Edit status effect on hit"));
-                    return true;
-                }
+            undo_->push(new EditRawByte(this, i.row(), WeaponStatus::offset, quint8(before),
+                                        quint8(next), "Edit status effect on hit"));
+            return true;
         } catch (const Error &error) {
             emit editRejected(QString::fromUtf8(error.what()));
         }
@@ -223,6 +249,13 @@ bool RecordModel::renameItem(int row, const QString &name, ItemNameFont font) {
 }
 void RecordModel::apply(int row, int field, int value) {
     project_->setValue(table_, row, field, value);
+    emit dataChanged(index(row, 0), index(row, columnCount() - 1));
+    emit edited();
+}
+void RecordModel::applyByte(int row, int offset, quint8 value) {
+    auto bytes = project_->record(table_, row).bytes;
+    put8(bytes, offset, value);
+    project_->replaceBytes(table_, row, bytes);
     emit dataChanged(index(row, 0), index(row, columnCount() - 1));
     emit edited();
 }

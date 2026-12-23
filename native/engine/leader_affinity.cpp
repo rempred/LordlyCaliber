@@ -9,7 +9,20 @@
 
 namespace lordly {
 int LeaderAffinity::capacity() { return 255; }
-LeaderAffinity::Bonuses LeaderAffinity::retail(int leader) {
+LeaderAffinity::Bonuses LeaderAffinity::retail(int leader, bool fixedFallthrough) {
+    if (fixedFallthrough) {
+        switch (leader) {
+        case 0x09: return {10, 0, 0, 0};
+        case 0x0a: return {0, 10, 0, 0};
+        case 0x0e: return {0, 0, 10, 0};
+        case 0x18: case 0x5a: return {15, 0, 0, 0};
+        case 0x19: case 0x7b: return {0, 15, 0, 0};
+        case 0x1d: return {0, 0, 15, 0};
+        case 0x2b: case 0x36: return {0, 0, 0, 10};
+        case 0x74: return {0, 0, 0, 15};
+        default: return {};
+        }
+    }
     switch (leader) {
     case 0x09: return {10, 10, 10, 10};
     case 0x0a: return {0, 10, 10, 10};
@@ -20,6 +33,15 @@ LeaderAffinity::Bonuses LeaderAffinity::retail(int leader) {
     case 0x2b: case 0x36: return {0, 0, 0, 10};
     case 0x74: return {0, 0, 0, 15};
     default: return {};
+    }
+}
+void LeaderAffinity::applyFixedFallthroughBaseline() {
+    for (const int id : {0x09, 0x0a, 0x0e, 0x18, 0x5a, 0x19, 0x7b, 0x1d, 0x2b, 0x36, 0x74}) {
+        const auto values = retail(id, true);
+        for (int group = 0; group < groups_.size(); ++group)
+            for (int orig = 0; orig < 4; ++orig)
+                if (groups_[group].members == members(orig))
+                    set(id, group, values[orig]);
     }
 }
 QVector<int> LeaderAffinity::members(int group) {

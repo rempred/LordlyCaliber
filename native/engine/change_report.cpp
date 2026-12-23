@@ -174,6 +174,8 @@ ChangeReport Project::changeReport(const Project *reference) const {
         }
         if (field.choices == "ITEM_NAMES")
             return itemName(value);
+        if (field.bits == 1 && !field.signedValue && field.choices.isEmpty())
+            return value ? QString("On") : QString("Off");
         const auto label = catalog_[field.choices].toObject()[number(value)].toString();
         return label.isEmpty() ? number(value) : label + QString(" (%1)").arg(value);
     };
@@ -214,17 +216,20 @@ ChangeReport Project::changeReport(const Project *reference) const {
                 const auto before = fieldValue(reference && !added ? reference->record(table,row.id).bytes : row.original, field),
                            after = fieldValue(row.bytes, field);
                 if (added || before != after) {
-                    if (table == Table::Items && field.key == "b23Raw" &&
-                        (added || (before & WeaponStatus::mask) != (after & WeaponStatus::mask))) {
-                        lines << (added ? "Status effect on hit: " + WeaponStatus::name(after)
-                                        : transition("Status effect on hit", WeaponStatus::name(before),
-                                                     WeaponStatus::name(after)));
-                        if ((before & ~WeaponStatus::mask) == (after & ~WeaponStatus::mask)) continue;
-                    }
                     const auto label = field.group + " / " + field.label;
                     lines << (added ? label + ": " + choice(field, after, false)
                                     : transition(label, choice(field, before, true),
                                                  choice(field, after, false)));
+                }
+            }
+            if (table == Table::Items) {
+                const auto &beforeBytes = reference && !added ? reference->record(table, row.id).bytes : row.original;
+                const int beforeStatus = u8(beforeBytes, WeaponStatus::offset) & WeaponStatus::mask;
+                const int afterStatus = u8(row.bytes, WeaponStatus::offset) & WeaponStatus::mask;
+                if (added || beforeStatus != afterStatus) {
+                    lines << (added ? "Status effect on hit: " + WeaponStatus::name(afterStatus)
+                                    : transition("Status effect on hit", WeaponStatus::name(beforeStatus),
+                                                 WeaponStatus::name(afterStatus)));
                 }
             }
             add(area, QString("%1 (ID %2)").arg(row.name).arg(row.id), lines, {tableKey(table), row.id});
@@ -597,6 +602,58 @@ ChangeReport Project::changeReport(const Project *reference) const {
             add("Scenarios", QString("%1 (key %2)").arg(s.name).arg(s.key), lines, {"scenarios", s.key});
         }
     }
+    if (!rom_.revision() && portalSpawner_ && (reference || portalSpawner_->modified())) {
+        const auto before = reference && reference->portalSpawner_
+                                ? reference->portalSpawner_->portals()
+                                : PortalSpawner::load(baseRom).portals();
+        const auto &after = portalSpawner_->portals();
+        if (before != after) {
+            QSet<int> keys;
+            for (const auto &p : before)
+                keys.insert(p.scenarioKey);
+            for (const auto &p : after)
+                keys.insert(p.scenarioKey);
+            auto sorted = keys.values();
+            std::sort(sorted.begin(), sorted.end());
+            for (int key : sorted) {
+                QVector<ScenarioPortal> oldList, newList;
+                int firstGlobal = -1;
+                for (const auto &p : before)
+                    if (p.scenarioKey == key)
+                        oldList.append(p);
+                for (int i = 0; i < after.size(); ++i)
+                    if (after[i].scenarioKey == key) {
+                        if (firstGlobal < 0)
+                            firstGlobal = i;
+                        newList.append(after[i]);
+                    }
+                if (oldList == newList)
+                    continue;
+                QStringList lines;
+                if (oldList.size() != newList.size())
+                    lines << transition("Portals", number(int(oldList.size())),
+                                        number(int(newList.size())));
+                for (int i = 0; i < newList.size(); ++i) {
+                    const auto &p = newList[i];
+                    lines << QString("%1 at (%2, %3) · %4 wave%5")
+                                 .arg(p.name.isEmpty() ? QString("Portal %1").arg(i + 1) : p.name)
+                                 .arg(p.mapX)
+                                 .arg(p.mapZ)
+                                 .arg(p.waves.size())
+                                 .arg(p.waves.size() == 1 ? "" : "s");
+                }
+                if (newList.isEmpty())
+                    lines << "All portals removed from this scenario.";
+                const QString scName =
+                    scenarios_ && scenarios_->entries().contains(key)
+                        ? scenarios_->scenario(key).name
+                        : (key == 54 ? QStringLiteral("Mount Keryoleth Phase 2 (Danika Portals)")
+                                     : QString("Scenario %1").arg(key));
+                add("Portal spawners", QString("%1 (key %2)").arg(scName).arg(key), lines,
+                    {"map", key, firstGlobal, "portal"});
+            }
+        }
+    }
     if (campaignMap_ && (reference || campaignMap_->changedNodes())) {
         CampaignMap original(baseRom);
         if(original.backgroundBytes()!=campaignMap_->backgroundBytes())
@@ -763,10 +820,18 @@ ChangeReport Project::changeReport(const Project *reference) const {
                             const bool wasActive=!o.isEmpty()&&!o["deleted"].toBool();
                             const bool isActive=!n.isEmpty()&&!n["deleted"].toBool();
                             const QString label=isActive?n["name"].toString():o["name"].toString();
-                            const QString detail=!wasActive&&isActive?QString("Created custom story flag %1 (%2).").arg(fid).arg(label)
-                                :wasActive&&!isActive?QString("Deleted custom story flag %1 (%2).").arg(fid).arg(label)
-                                :QString("Renamed custom story flag %1: %2 → %3.").arg(fid).arg(o["name"].toString(),n["name"].toString());
-                            add("Story flags",QString("Flag %1 (%2)").arg(fid).arg(label),{detail},{"story-flag",fid});
+                            QStringList details;
+                            if(!wasActive&&isActive)
+                                details<<QString("Created custom story flag %1 (%2)%3.").arg(fid).arg(label,n["initialValue"].toBool()?" [starts ON at New Game]":"");
+                            else if(wasActive&&!isActive)
+                                details<<QString("Deleted custom story flag %1 (%2).").arg(fid).arg(label);
+                            else {
+                                if(o["name"].toString()!=n["name"].toString())
+                                    details<<QString("Renamed custom story flag %1: %2 → %3.").arg(fid).arg(o["name"].toString(),n["name"].toString());
+                                if(o["initialValue"].toBool()!=n["initialValue"].toBool())
+                                    details<<QString("Starts ON at New Game: %1 → %2.").arg(o["initialValue"].toBool()?"ON":"OFF",n["initialValue"].toBool()?"ON":"OFF");
+                            }
+                            add("Story flags",QString("Flag %1 (%2)").arg(fid).arg(label),details,{"story-flag",fid});
                         }
                         continue;
                     }

@@ -66,9 +66,12 @@ class SceneEvents {
     QJsonArray customFlags() const;
     bool hasCustomFlags() const;
     bool hasMissionCompletion() const;
-    int createFlag(const QString &name);
+    int createFlag(const QString &name, bool initialOn = false);
     void renameFlag(int id, const QString &name);
     void removeFlag(int id, const ScenePrograms *scenes = nullptr);
+    bool flagInitialValue(int id) const;
+    void setFlagInitialValue(int id, bool initialOn);
+    QByteArray customFlagDefaultBytes() const;
     QString flagNote(int id) const;
     void setFlagNote(int id, const QString &note);
     bool hasFlagNotes() const;

@@ -21,7 +21,7 @@ class LeaderAffinityEditor : public QWidget {
     QUndoStack *undo_;
     std::function<void()> changed_;
     int selected_ = -1, leader_ = -1;
-    QLabel *scope_, *notice_;
+    QLabel *scope_, *notice_, *bugfixNote_ = nullptr;
     QTableWidget *table_;
     QVector<QLabel *> effects_;
     QVector<QSpinBox *> strength_;

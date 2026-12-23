@@ -17,7 +17,7 @@ class QTabWidget;
 class QHideEvent;
 class QVBoxLayout;
 namespace lordly {
-enum class MapObject { Squad, Waypoint, Site, Treasure, City, Peak };
+enum class MapObject { Squad, Waypoint, Site, Treasure, City, Peak, Portal };
 class MapCanvas;
 class ScenarioWorldEditor;
 class ScenarioRouteEditor;
@@ -45,7 +45,14 @@ class ScenarioMapEditor : public QWidget {
     void buildToolbars(QVBoxLayout *layout);
     void buildSquadInspector(QVBoxLayout *fields, QPushButton *addTreasure);
     void buildSceneryInspectors(QVBoxLayout *fields);
+    void buildPortalInspector(QVBoxLayout *fields);
     void connectPlacementActions(QPushButton *addTreasure);
+    void openPortalDialog(int portalIndex);
+    void movePortal(int portalIndex, QPoint bytes);
+    void removeSelectedPortal();
+    void restoreScenarioPortals();
+    bool syncPortal3dPiece(MapEdits &nextMap, std::optional<QPointF> oldWorld,
+                           std::optional<QPointF> newWorld) const;
     void hideEvent(QHideEvent *event) override;
     void select(int row);
     void filterObjects();
@@ -67,7 +74,12 @@ class ScenarioMapEditor : public QWidget {
     ScenarioRouteEditor *routes_ = nullptr;
     QPushButton *addSquad_ = nullptr;
     QPushButton *addSite_ = nullptr;
+    QPushButton *addPortal_ = nullptr;
     QPushButton *removeSite_ = nullptr;
+    QWidget *portalInspector_ = nullptr;
+    QPushButton *editPortal_ = nullptr;
+    QPushButton *removePortal_ = nullptr;
+    QPushButton *restorePortals_ = nullptr;
     ScenarioSquadPanel *squadPanel_;
     QTabWidget *squadTabs_;
     QLineEdit *objectSearch_;
@@ -102,5 +114,6 @@ class ScenarioMapEditor : public QWidget {
     int key_ = -1;
     bool loading_ = false;
     bool syncingSquad_ = false;
+    bool mapEditable_ = false;
 };
 } // namespace lordly

@@ -212,8 +212,13 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         if (!l.customFlags || u32(rom.bytes(), flagGetterSlot) != result.customFlagsGetter ||
             u32(rom.bytes(), flagSetterSlot) != result.customFlagsSetter)
             throw Error("Custom flag service table differs from its owner metadata");
-        if (rom.bytes().mid(result.dataRomOffset + l.customFlags - l.indexBase, 64) != QByteArray(64, 0))
-            throw Error("Custom story flag initial bank must be empty");
+        const qsizetype bankAt = result.dataRomOffset + l.customFlags - l.indexBase;
+        const QByteArray bank = rom.bytes().mid(bankAt, 64);
+        const bool hasDefaultCopy =
+            quint64(l.customFlags) + 128 <= quint64(l.end) - 32 &&
+            bank == rom.bytes().mid(bankAt + 64, 64);
+        if (bank != QByteArray(64, 0) && !hasDefaultCopy)
+            throw Error("Custom story flag initial bank differs from its defaults table");
     }
     validatePlacement(result);
     if (result.residentBytes &&

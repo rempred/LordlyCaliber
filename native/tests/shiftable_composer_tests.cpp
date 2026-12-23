@@ -1,6 +1,8 @@
 #include "engine/bugfix_pack.h"
+#include "engine/portal_spawner.h"
 #include "engine/project.h"
 #include "engine/rom.h"
+#include "engine/scenario_seeder.h"
 #include "engine/shiftable_manifest.h"
 #include "rebuild/elf_linker.h"
 #include "rebuild/rebuild_pipeline.h"
@@ -299,6 +301,7 @@ class ShiftableComposerTests final : public QObject {
                 allIds.append(d.id);
             auto settings = project.tools()->json();
             settings["bugfixes"] = allIds;
+            settings["hardwareTarget"] = "8mb";
             project.setTools(settings);
             QCOMPARE(project.tools()->bugfixes().enabled().size(), 88);
 
@@ -375,6 +378,109 @@ class ShiftableComposerTests final : public QObject {
             QVERIFY(reopened.tools()->leaderAffinity().unavailable().isEmpty());
             QCOMPARE(reopened.tools()->leaderAffinity().strength(9, 0), 12);
             QVERIFY(reopened.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify"));
+        });
+    }
+
+    void fourMibTieredOverflowPortalsAndCustomFlagDefaults() {
+        checked([&] {
+            // 1. 4 MiB target explicitly blocks Expansion Pak features (Reserve XP).
+            {
+                auto pBlock = Project::fromRom(Rom::open(romPath));
+                pBlock.loadTools();
+                auto s = pBlock.tools()->json();
+                s["hardwareTarget"] = "4mb";
+                auto gr = s["gameRules"].toObject();
+                gr["reserveXp"] = 25;
+                s["gameRules"] = gr;
+                pBlock.setTools(s);
+                QVERIFY(!pBlock.expansionPakRequirements().isEmpty());
+                QTemporaryDir wb;
+                QVERIFY(wb.isValid());
+                QVERIFY_THROWS_EXCEPTION(Error, rebuild(pBlock, tools, wb.path()));
+            }
+
+            // 2. 4 MiB standalone High Attack links into Tier 1 (0x803FC000, 16 KiB arena clamp).
+            {
+                auto pHa = Project::fromRom(Rom::open(romPath));
+                pHa.loadTools();
+                auto s = pHa.tools()->json();
+                s["hardwareTarget"] = "4mb";
+                s["highAttackStreamSplit"] = true;
+                pHa.setTools(s);
+                QVERIFY(pHa.expansionPakRequirements().isEmpty());
+                QTemporaryDir wh;
+                QVERIFY(wh.isValid());
+                const auto built = rebuild(pHa, tools, wh.path());
+                QVERIFY(built.linkedLayout.has_value());
+                QCOMPARE(built.linkedLayout->overflow.ramBase, 0x803FC000U);
+                QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadTools();
+                QCOMPARE(reopened.tools()->hardwareTarget(), HardwareTarget::Stock4MiB);
+                QVERIFY(reopened.tools()->highAttack().enabled());
+            }
+
+            // 3. Any-scenario 3D Portal Spawner on Scenario 1 + Starts ON custom flag on 4 MiB target!
+            {
+                auto p = Project::fromRom(Rom::open(romPath));
+                p.loadTools();
+                auto s = p.tools()->json();
+                s["hardwareTarget"] = "4mb";
+                p.setTools(s);
+
+                // Create custom flag 256 starting ON at New Game.
+                p.loadScenePrograms();
+                p.loadSceneEvents();
+                auto ev = *p.sceneEvents();
+                const int flagId = ev.createFlag("Test starts ON", true);
+                QCOMPARE(flagId, 256);
+                p.setSceneEvents(ev.json());
+
+                // Add custom portal on Scenario 1 (Tenne Plains) with 2 waves + 3D portal visual.
+                p.loadPortalSpawner();
+                p.loadMapEdits();
+                auto ps = *p.portalSpawner();
+                ScenarioPortal portal = PortalSpawner::defaultPortal(1, 120, 130, "Tenne Rift", true);
+                portal.triggerHours = {6, 12, 18, 0};
+                portal.maxTotalSpawns = 6;
+                portal.startCondition = PortalStartCondition::StoryFlagSet;
+                portal.startParam = quint16(flagId);
+                portal.waves.append(portal.waves.first());
+                ps.addPortal(portal, p.classData());
+                p.setPortalSpawner(ps.json());
+
+                auto maps = *p.mapEdits();
+                const auto &src = maps.source(1);
+                maps.placeCity(1, "danika-portal", src.map.world(120, 130), 0);
+                p.setMapEdits(maps.json());
+
+                QTemporaryDir w;
+                QVERIFY(w.isValid());
+                const auto built = rebuild(p, tools, w.path());
+                QVERIFY(built.linkedLayout.has_value());
+                QVERIFY(built.linkedLayout->overflow.ramBase == 0U ||
+                        built.linkedLayout->overflow.ramBase < 0x80400000U);
+
+                // Reopen exported ROM and verify portal, custom flag defaults, and ScenarioSeeder.
+                const auto outRom = Rom::fromBytes(built.image);
+                const auto cp = ClassPlacement::read(outRom);
+                QVERIFY(cp.has_value() && cp->layout.customFlags != 0U);
+                const qsizetype bankAt =
+                    cp->dataRomOffset + cp->layout.customFlags - cp->layout.indexBase;
+                QCOMPARE(int(u8(built.image, bankAt)), 1);
+                QCOMPARE(int(u8(built.image, bankAt + 64)), 1);
+
+                ScenarioSeeder seeder(outRom);
+                auto seeded = SaveDocument::open(outRom, seeder.defaultArmyBytes());
+                seeded.selectSlot(0);
+                QVERIFY(seeded.eventFlag(256));
+
+                auto reopened = Project::fromRom(outRom);
+                reopened.loadPortalSpawner();
+                QVERIFY(reopened.portalSpawner().has_value());
+                QCOMPARE(reopened.portalSpawner()->portalCountForScenario(1), 1);
+                QCOMPARE(reopened.portalSpawner()->json(), p.portalSpawner()->json());
+            }
         });
     }
 };

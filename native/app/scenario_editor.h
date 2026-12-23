@@ -22,7 +22,6 @@ class ScenarioEventEditor;
 class ScenarioWorldEditor;
 class ShopEditor;
 class EncounterEditor;
-class PortalSpawnerEditor;
 class SoundOutput;
 class LibmusAudioSession;
 class ScenarioEditor : public QWidget {
@@ -87,10 +86,9 @@ class ScenarioEditor : public QWidget {
     ScenarioEventEditor *events_ = nullptr;
     ShopEditor *shops_ = nullptr;
     EncounterEditor *encounters_ = nullptr;
-    PortalSpawnerEditor *portalSpawner_ = nullptr;
     QWidget *squadPage_ = nullptr;
     QWidget *settingsScroll_ = nullptr;
-    int editingKey_ = -1, editingRow_ = -1, prePortalPage_ = 0;
+    int editingKey_ = -1, editingRow_ = -1;
     bool loading_ = true, syncingSelection_ = false, shopsDetached_ = false;
 };
 } // namespace lordly

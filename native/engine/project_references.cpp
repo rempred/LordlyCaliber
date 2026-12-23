@@ -431,6 +431,20 @@ QVector<ExportIssue> exportIssues(Project p) {
         }
     });
     check({"Scenario events"}, [&] { if (p.sceneEvents() && p.scenePrograms()) p.sceneEvents()->validate(*p.scenePrograms()); });
+    if (p.rom().revision() == 0) {
+        const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+        if (tools.hardwareTarget() == HardwareTarget::Stock4MiB) {
+            const auto reqs = p.expansionPakRequirements();
+            if (!reqs.isEmpty()) {
+                issues << ExportIssue{
+                    QString("Target hardware is set to 4 MiB Stock N64, but these enabled features require an 8 MiB Expansion Pak: %1. "
+                            "Disable them or switch Target N64 Hardware to 8 MiB Expansion Pak in Rules and Balance -> Display and options.")
+                        .arg(reqs.join(", ")),
+                    {"tools"},
+                    true};
+            }
+        }
+    }
     for (const auto &bank : p.textBanks()) {
         if (!bank.modified())
             continue;

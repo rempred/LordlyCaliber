@@ -19,10 +19,17 @@ constexpr quint32 overflowRamBase = 0x80600000U;
 constexpr quint32 overflowCodeLimit = 0x80770000U;
 constexpr quint32 overflowBssBase = 0x80770000U;
 constexpr quint32 overflowBssLimit = 0x80780000U;
+constexpr quint32 overflow4mbCeiling = 0x80400000U;
+constexpr quint32 overflow4mbMinHeapHeadroom = 0x00080000U; // 512 KiB above permanentRamEnd
+constexpr quint32 overflow4mbTiers[3] = {0x00004000U, 0x00010000U, 0x00020000U}; // 16 KiB, 64 KiB, 128 KiB
+constexpr quint32 overflow4mbArenaStubBytes = 0x40U; // 64-byte lc_arena_init_4mb trampoline
+constexpr quint32 resourceArenaInitRom = 0x00001060U;
+constexpr quint32 resourceArenaInitRam = 0x80070C60U;
 constexpr quint32 overflowBootCaveRom = 0x00034F70U;
 constexpr quint32 overflowBootCaveRam = 0x800A4B70U;
 constexpr quint32 overflowBootCaveSize = 144U;
 constexpr quint32 overflowBootHookRom = 0x000025A8U;
+struct OverflowTierFull {};
 inline quint32 number(const QJsonValue &v) {
     const auto n = v.toInteger(-1);
     if (n < 0 || n > 0xffffffffLL) throw Error("Invalid unsigned catalog or layout field");
@@ -63,7 +70,10 @@ struct Elf {
     QSet<QString> defined, refs;
     explicit Elf(QByteArray data, bool linked = false, bool projected = false);
     QByteArray payload(const QString &name) const;
-    bool fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots);
+    bool fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots,
+             const QSet<QString> &fixed = {},
+             const QVector<QPair<quint32, quint32>> &pinnedVrams = {},
+             bool allowRodataOverflow = false);
 };
 struct Catalog {
     QMap<QString, QJsonObject> units, metadata;
@@ -111,17 +121,32 @@ class Build {
     ShiftableProgressCallback progress;
     QVector<ShiftableFeatureConstraints::ExternalSymbol> externalSymbolOverrides;
     QVector<ExportRange> supersedableRanges;
+    QVector<ExportRange> fixedRomWriteRanges;
     QMap<QString, QByteArray> headerOverrides;
     bool allowOverflowArena = false;
+    bool require4mbOverflow = false;
     bool expandedArenaDir = false;
+    quint32 permanentRamEnd = 0x80243DB0U;
     QSet<QString> fixedRamPinnedScopes;
+    QMap<QString, QVector<QPair<quint32, quint32>>> fixedRamPinnedRanges;
     QSet<QString> fixedRomPinnedScopes;
+    QSet<QString> noFullRelinkScopes;
+    bool overflowIn4mb = false;
+    bool overflowUsed = false;
+    quint32 activeOverflowRamBase = overflowRamBase;
+    quint32 activeOverflowCodeLimit = overflowCodeLimit;
+    quint32 activeOverflowBssBase = overflowBssBase;
+    quint32 activeOverflowBssLimit = overflowBssLimit;
     quint32 overflowCodeCursor = overflowRamBase;
     quint32 overflowBssCursor = overflowBssBase;
+    quint32 overflowBssFloor = overflow4mbCeiling;
+    QMap<QString, QPair<quint32, quint32>> overflowCodeAllocs;
+    QMap<QString, QPair<quint32, quint32>> overflowBssAllocs;
     QByteArray overflowCodePayload;
     QMap<QString, QByteArray> edits, raw, projected;
     QSet<QString> forced, dirty;
     QMap<QString, QSet<QString>> callers, refs;
+    QMap<QString, QString> symbolProviders;
     QMap<QString, Output> outputs;
     QMap<QString, LinkedScope> placements;
     QMap<QString, QByteArray> producerHashes;
@@ -136,12 +161,14 @@ class Build {
     void checkMoved() const;
     void converge();
     bool tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, bool useOverflow = false);
+    quint32 reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit);
+    quint32 reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit);
     void linkUnitOverflow(Output &out, const QString &unit, const Addresses &combined);
     void linkModScope(Output &out, const Addresses &external);
     void rebind(Output &out, const QString &unit, const Addresses &movedExternal,
                 const Addresses &waveCExternal);
     void collect(Output &out, const Elf &input, const Elf &linked, const QString &unit,
-                 const Addresses &base);
+                 const Addresses &base, bool rodataInOverflow = false);
     QString assignments(Output &out, const QSet<QString> &undefined, const Addresses &external,
                         const QJsonObject &bindings = {}) const;
 };

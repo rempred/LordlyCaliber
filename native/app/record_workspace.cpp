@@ -1,4 +1,5 @@
 #include "app/main_window.h"
+#include "app/class_day_night_widget.h"
 #include "app/class_setup.h"
 #include "app/consumable_editor.h"
 #include "app/content_refresh.h"
@@ -208,7 +209,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         addInspectorPage(scroll, "Overview");
         watchProjectChanges(undo_, setup,
                             Domain::Classes | Domain::Attacks | Domain::Items | Domain::Artwork |
-                                Domain::Names,
+                                Domain::Names | Domain::GameRules,
                             [setup, selected](const ProjectChangeSet &) { setup->selectClass(*selected); });
     }
     auto description = new DescriptionPanel(project_.get(), undo_, [this] { updateStatus(); });
@@ -349,6 +350,12 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     QLabel *zeroPriceNote = nullptr;
     QLabel *equipTypeImpactNote = nullptr;
     QLabel *multiWeaponNote = nullptr;
+    QLabel *itemGrowthHpLabel = nullptr;
+    QLabel *itemGrowthStrLabel = nullptr;
+    QLabel *itemGrowthNote = nullptr;
+    QLabel *virtueBaneNote = nullptr;
+    QLabel *defaultClassHelp = nullptr;
+    QLabel *classAttacksNote = nullptr;
     QComboBox *equipmentLocks = nullptr;
     int equipmentLocksField = -1;
     QMap<QString, QFormLayout *> groups;
@@ -424,8 +431,22 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             });
         }
         editor->setEnabled(false);
+        if (table == Table::Items && f.key == "combatLuck")
+            editor->setToolTip("Combat-only LCK modifier (adds to battle damage and hit chance; does not change stat-screen LCK).");
         editors->push_back(editor);
-        groups[f.group]->addRow(f.label, editor);
+        if (table == Table::Items && (f.key == "growthHpStr" || f.key == "growthUnknown")) {
+            auto *lbl = new QLabel(f.label);
+            if (f.key == "growthHpStr") {
+                itemGrowthHpLabel = lbl;
+                lbl->setObjectName("itemGrowthHpLabel");
+            } else {
+                itemGrowthStrLabel = lbl;
+                lbl->setObjectName("itemGrowthStrLabel");
+            }
+            groups[f.group]->addRow(lbl, editor);
+        } else {
+            groups[f.group]->addRow(f.label, editor);
+        }
         if (table == Table::Items && f.key == "equipType") {
             auto info = new QLabel;
             equipTypeImpactNote = info;
@@ -466,22 +487,8 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             groups[f.group]->addRow(help);
         }
         if (f.key == "classCopyMatch") {
-            auto help = new QLabel(
-                "<p><b>Default class and identity anchor</b><br>"
-                "Sets the current class used when a character is created.</p>"
-                "<p>A nonzero value also keeps the character's original class identity during manual class "
-                "changes. Only their current class changes. With <b>0 - Same as this class</b>, new characters "
-                "start in this class, but a later manual class change replaces both class IDs.</p>"
-                "<p><b>Asnabel example (IDs in hex)</b><br>"
-                "<b>76</b> is Asnabel's special Berserker class record. The standard Berserker class "
-                "is <b>06</b>. His identity stays tied to his special record.<br>"
-                "Starts as Berserker: identity <b>76</b>, current class <b>76</b>.<br>"
-                "Changes to Knight: identity <b>76</b>, current class <b>05</b>.<br>"
-                "Returns to Berserker: his existing class-menu mapping restores current class <b>76</b>.</p>"
-                "<p>When current class matches this setting, supported class and appearance lookups use "
-                "this class's own record; otherwise they use the current class. Ordinary level-up growth "
-                "comes directly from the current class.</p>"
-                "<p>Changing this default does not rewrite existing characters' stored class IDs.</p>");
+            auto help = new QLabel;
+            defaultClassHelp = help;
             help->setObjectName("defaultCurrentClassHelp");
             help->setTextFormat(Qt::RichText);
             help->setWordWrap(true);
@@ -517,11 +524,39 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             model->setData(model->index(*selected, model->weaponStatusColumn()),
                            weaponStatus->currentData(), Qt::EditRole);
         });
+        if (groups.contains("Growth")) {
+            itemGrowthNote = new QLabel;
+            itemGrowthNote->setObjectName("itemGrowthBugfixNote");
+            itemGrowthNote->setWordWrap(true);
+            groups["Growth"]->addRow(itemGrowthNote);
+        }
+        if (groups.contains("Resistance")) {
+            virtueBaneNote = new QLabel;
+            virtueBaneNote->setObjectName("itemVirtueBaneNote");
+            virtueBaneNote->setWordWrap(true);
+            virtueBaneNote->hide();
+            groups["Resistance"]->insertRow(0, virtueBaneNote);
+        }
+    }
+    if (table == Table::Classes && groups.contains("Attacks")) {
+        classAttacksNote = new QLabel;
+        classAttacksNote->setObjectName("classAttacksBugfixNote");
+        classAttacksNote->setWordWrap(true);
+        groups["Attacks"]->addRow(classAttacksNote);
     }
     LeaderAffinityEditor *leaderAffinity = nullptr;
     if (table == Table::Classes && groups.contains("Combat")) {
         leaderAffinity = new LeaderAffinityEditor(project_.get(), undo_, [this] { updateStatus(); });
         groups["Combat"]->addRow(leaderAffinity);
+    }
+    ClassDayNightWidget *classDayNight = nullptr;
+    if (table == Table::Classes && project_->capabilities().fullRebuild && groups.contains("Identity")) {
+        classDayNight = new ClassDayNightWidget(
+            project_.get(), undo_, [this] { updateStatus(); },
+            [this](int targetClassId) {
+                navigateTo({"classes", targetClassId, -1, "section:Identity"});
+            });
+        groups["Identity"]->addRow(classDayNight);
     }
     QLabel *uniqueName = nullptr;
     QPushButton *choosePersonalName = nullptr;
@@ -580,10 +615,125 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         addInspectorPage(scroll, "Promotion");
     }
     auto refresh = [this, table, selected, editors, datedPriceNote, zeroPriceNote, equipTypeImpactNote,
-                    multiWeaponNote, promotion, effects, model, addClass, newClass, addItem, newItem,
-                    renameClass, renameItem, renameConsumable, description, actionDescriptions, actionId,
-                    setup, weaponStatus, weaponStatusHelp, equipmentLocks, equipmentLocksField,
-                    leaderAffinity, uniqueName, choosePersonalName, deleteRecord, editIcon] {
+                    multiWeaponNote, itemGrowthHpLabel, itemGrowthStrLabel, itemGrowthNote,
+                    virtueBaneNote, defaultClassHelp, classAttacksNote, promotion, effects, model,
+                    addClass, newClass, addItem, newItem, renameClass, renameItem, renameConsumable,
+                    description, actionDescriptions, actionId, setup, weaponStatus, weaponStatusHelp,
+                    equipmentLocks, equipmentLocksField, leaderAffinity, classDayNight, uniqueName,
+                    choosePersonalName, deleteRecord, editIcon] {
+        if (itemGrowthHpLabel && itemGrowthStrLabel) {
+            const bool fix21 =
+                project_->tools() && project_->tools()->bugfixes().isEnabled("equipment_str_growth_bonus");
+            itemGrowthHpLabel->setText(fix21 ? "HP growth" : "HP and STR growth (vanilla bug)");
+            itemGrowthStrLabel->setText(fix21 ? "STR growth" : "STR growth (unused in vanilla)");
+            if (itemGrowthNote) {
+                itemGrowthNote->setStyleSheet(fix21 ? "QLabel { color: #2f6b2f; }" : QString{});
+                itemGrowthNote->setText(
+                    fix21 ? "Bugfix 2.1 active: HP growth (byte 0x10) and STR growth (byte 0x11) "
+                            "apply independently on level-up."
+                          : "Vanilla bug: byte 0x10 (HP growth) adds to BOTH HP and STR on level-up, "
+                            "while byte 0x11 (STR growth) is ignored. Enable Bugfix 2.1 in Tools -> "
+                            "Bugfixes to split them cleanly.");
+            }
+        }
+        if (virtueBaneNote) {
+            const bool affectedItem = (*selected == 268 || *selected == 270 || *selected == 271) &&
+                                      *selected < project_->records(Table::Items).size();
+            if (affectedItem) {
+                const bool fix35 =
+                    project_->tools() &&
+                    project_->tools()->bugfixes().isEnabled("fix_class_accessory_virtue_bane_resists");
+                const auto &rec = project_->record(Table::Items, *selected);
+                const int curV = u8(rec.bytes, 17), curB = u8(rec.bytes, 18);
+                const bool editedVB =
+                    rec.original.size() > 18 &&
+                    (curV != u8(rec.original, 17) || curB != u8(rec.original, 18));
+                if (fix35 && editedVB) {
+                    virtueBaneNote->setStyleSheet("QLabel { color: #c62828; font-weight: 600; }");
+                    virtueBaneNote->setText(
+                        QString("Warning: Bugfix 3.5 is ON and automatically swaps Virtue and Bane "
+                                "resistance at export for this item (ID %1). Because you also edited "
+                                "Virtue/Bane here (%2 / %3), disable Bugfix 3.5 or verify you are not "
+                                "double-swapping.")
+                            .arg(*selected)
+                            .arg(curV)
+                            .arg(curB));
+                } else if (fix35) {
+                    virtueBaneNote->setStyleSheet("QLabel { color: #2f6b2f; font-weight: 600; }");
+                    virtueBaneNote->setText(
+                        QString("Bugfix 3.5 active: at export, Virtue (%1) and Bane (%2) resistances "
+                                "swap to Virtue %2 / Bane %1 to correct the vanilla inversion.")
+                            .arg(curV)
+                            .arg(curB));
+                } else {
+                    virtueBaneNote->setStyleSheet("QLabel { color: #54370e; }");
+                    virtueBaneNote->setText(
+                        QString("Vanilla inversion: this item's Virtue (%1) and Bane (%2) resistances "
+                                "are swapped in the retail ROM. Enable Bugfix 3.5 in Tools -> Bugfixes "
+                                "or edit them directly here.")
+                            .arg(curV)
+                            .arg(curB));
+                }
+                virtueBaneNote->show();
+            } else {
+                virtueBaneNote->clear();
+                virtueBaneNote->hide();
+            }
+        }
+        if (defaultClassHelp) {
+            const bool fix22 =
+                project_->tools() && project_->tools()->bugfixes().isEnabled("vad_unique_class_level_up_growth");
+            const QString growthLine =
+                fix22 ? "<b>Bugfix 2.2 active:</b> ordinary level-up growth reads from the primary "
+                        "identity class record rather than vanilla's secondary-class lookup."
+                      : "Ordinary level-up growth comes directly from the current class.";
+            defaultClassHelp->setText(
+                "<p><b>Default class and identity anchor</b><br>"
+                "Sets the current class used when a character is created.</p>"
+                "<p>A nonzero value also keeps the character's original class identity during manual class "
+                "changes. Only their current class changes. With <b>0 - Same as this class</b>, new characters "
+                "start in this class, but a later manual class change replaces both class IDs.</p>"
+                "<p><b>Asnabel example (IDs in hex)</b><br>"
+                "<b>76</b> is Asnabel's special Berserker class record. The standard Berserker class "
+                "is <b>06</b>. His identity stays tied to his special record.<br>"
+                "Starts as Berserker: identity <b>76</b>, current class <b>76</b>.<br>"
+                "Changes to Knight: identity <b>76</b>, current class <b>05</b>.<br>"
+                "Returns to Berserker: his existing class-menu mapping restores current class <b>76</b>.</p>"
+                "<p>When current class matches this setting, supported class and appearance lookups use "
+                "this class's own record; otherwise they use the current class. " +
+                growthLine +
+                "</p><p>Changing this default does not rewrite existing characters' stored class IDs.</p>");
+        }
+        if (classAttacksNote) {
+            const bool fix51 =
+                project_->tools() &&
+                project_->tools()->bugfixes().isEnabled("middle_row_attack_primary_class_lookup");
+            const bool highAtk = project_->tools() && project_->tools()->highAttack().enabled();
+            bool hasHighCount = false;
+            if (*selected >= 1 && *selected < project_->records(Table::Classes).size()) {
+                const auto &bytes = project_->record(Table::Classes, *selected).bytes;
+                for (int off : {56, 58, 60}) {
+                    const int cnt = u8(bytes, off);
+                    if (cnt >= 4 && cnt != 255)
+                        hasHighCount = true;
+                }
+            }
+            QStringList parts;
+            parts << (fix51
+                          ? "Bugfix 5.1 active: Middle-row attack lookup and UI display cleanly use "
+                            "the Middle attack and count."
+                          : "Vanilla note: Middle-row attacks have lookup/display quirks unless "
+                            "Bugfix 5.1 is enabled in Tools -> Bugfixes.");
+            if (hasHighCount && !highAtk) {
+                parts << "Warning: An attack count of 4 or higher can overflow the vanilla 2 KiB "
+                         "battle command stream and freeze battles. Enable High Attack in Tools -> "
+                         "General to expand the battle stream safely (works in 4 MiB and 8 MiB).";
+                classAttacksNote->setStyleSheet("QLabel { color: #b45309; font-weight: 600; }");
+            } else {
+                classAttacksNote->setStyleSheet(fix51 ? "QLabel { color: #2f6b2f; }" : QString{});
+            }
+            classAttacksNote->setText(parts.join("\n"));
+        }
         if (datedPriceNote)
             datedPriceNote->setVisible(*selected == 250);
         if (zeroPriceNote) {
@@ -697,6 +847,8 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             setup->selectClass(*selected);
         if (leaderAffinity)
             leaderAffinity->selectClass(*selected);
+        if (classDayNight)
+            classDayNight->selectClass(*selected);
         description->selectDescription(
             tableKey(table),
             *selected < 0 ? -1 : table == Table::Classes ? Project::classDescriptionIndex(*selected) : *selected);
@@ -803,9 +955,10 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     const auto recordDomains = table == Table::Classes ? Domain::Classes | Domain::Items | Domain::Attacks
                              : table == Table::Items   ? Domain::Items | Domain::Classes
                                                        : Domain::Consumables | Domain::Items;
-    watchProjectChanges(undo_, page, recordDomains | Domain::Names | Domain::Artwork,
+    watchProjectChanges(undo_, page, recordDomains | Domain::Names | Domain::Artwork | Domain::GameRules,
                         [model, proxy, refresh](const ProjectChangeSet &) {
                             proxy->invalidate();
+                            emit model->headerDataChanged(Qt::Horizontal, 0, model->columnCount() - 1);
                             emit model->dataChanged(
                                 model->index(0, 0),
                                 model->index(model->rowCount() - 1, model->columnCount() - 1));
@@ -834,7 +987,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     }
     if (setup)
         sections->setCurrentIndex(sections->findText("Overview"));
-    records_[tableKey(table)] = {grid, search, sections, promotion, effects};
+    records_[tableKey(table)] = {grid, search, sections, promotion, effects, classDayNight};
     grid->selectRow(1);
     return page;
 }

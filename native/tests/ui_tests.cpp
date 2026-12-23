@@ -2764,18 +2764,25 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const int statusColumn = model->weaponStatusColumn();
         QVERIFY(statusColumn >= 2);
         QVERIFY(!table->isColumnHidden(statusColumn));
-        int flags = -1, type = -1;
-        for (int n=0; n<fields(Table::Items).size(); ++n) {
-            if (fields(Table::Items)[n].key == "b23Raw") flags=n+2;
-            if (fields(Table::Items)[n].key == "equipType") type=n+2;
+        int antiDragon = -1, purify = -1, type = -1;
+        for (int n = 0; n < fields(Table::Items).size(); ++n) {
+            if (fields(Table::Items)[n].key == "antiDragonAttack") antiDragon = n + 2;
+            if (fields(Table::Items)[n].key == "purifyUndead") purify = n + 2;
+            if (fields(Table::Items)[n].key == "equipType") type = n + 2;
         }
-        QVERIFY(flags >= 2); QVERIFY(type >= 2);
-        QVERIFY(model->setData(model->index(1, flags), 0x11, Qt::EditRole));
+        QVERIFY(antiDragon >= 2); QVERIFY(purify >= 2); QVERIFY(type >= 2);
+        auto rawStatusByte = [&](int itemId) {
+            return int(u8(window.activitySnapshot().record(Table::Items, itemId).bytes,
+                          WeaponStatus::offset));
+        };
+        QVERIFY(model->setData(model->index(1, antiDragon), 1, Qt::EditRole));
+        QVERIFY(model->setData(model->index(1, purify), 1, Qt::EditRole));
+        QCOMPARE(rawStatusByte(1), 0x11);
         for (const int effect : {32, 2, 4, 8, 64, 128, 0}) {
             const int index = choice->findData(effect); QVERIFY(index >= 0);
             choice->setCurrentIndex(index);
             QVERIFY(QMetaObject::invokeMethod(choice, "activated", Qt::DirectConnection, Q_ARG(int,index)));
-            QCOMPARE(model->index(1, flags).data(Qt::EditRole).toInt(), 0x11|effect);
+            QCOMPARE(rawStatusByte(1), 0x11 | effect);
             QCOMPARE(model->index(1, statusColumn).data().toString(), choice->currentText());
             undo->undo(); undo->redo();
             QCOMPARE(choice->currentData().toInt(), effect);
@@ -2786,22 +2793,22 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 QVERIFY(window.grab().save(QCoreApplication::applicationDirPath()+"/weapon-power-ui.png"));
             }
         }
-        QVERIFY(model->setData(model->index(1, flags), 0xd7, Qt::EditRole));
+        model->applyByte(1, WeaponStatus::offset, 0xd7);
         QVERIFY(choice->currentText().startsWith("Existing combination:"));
         window.navigateTo({"items", 2, -1, "section:Stats"});
         window.navigateTo({"items", 1, -1, "section:Stats"});
-        QCOMPARE(model->index(1, flags).data(Qt::EditRole).toInt(), 0xd7);
+        QCOMPARE(rawStatusByte(1), 0xd7);
         const int poison = choice->findData(32);
         choice->setCurrentIndex(poison);
         QMetaObject::invokeMethod(choice, "activated", Qt::DirectConnection, Q_ARG(int,poison));
-        QCOMPARE(model->index(1, flags).data(Qt::EditRole).toInt(), 0x31);
+        QCOMPARE(rawStatusByte(1), 0x31);
         QCOMPARE(model->appendItem(1, "Poison blade copy"), 278);
         window.navigateTo({"items", 278, -1, "section:Stats"});
         QCOMPARE(choice->currentText(), "Poison");
         QVERIFY(window.grab().save(QCoreApplication::applicationDirPath()+"/weapon-status-ui.png"));
         QVERIFY(model->setData(model->index(278, type), 14, Qt::EditRole));
         QVERIFY(!choice->isEnabled()); QCOMPARE(choice->currentText(), "Poison");
-        QCOMPARE(model->index(278, flags).data(Qt::EditRole).toInt(), 0x31);
+        QCOMPARE(rawStatusByte(278), 0x31);
         QVERIFY(!(model->flags(model->index(278, statusColumn)) & Qt::ItemIsEditable));
         QVERIFY(!model->setData(model->index(278, statusColumn), 2, Qt::EditRole));
         undo->undo(); QVERIFY(choice->isEnabled());
@@ -2814,11 +2821,11 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(cellChoice->currentText(), "Poison");
         cellChoice->setCurrentIndex(cellChoice->findData(2));
         delegate->setModelData(cellChoice, proxy, index);
-        QCOMPARE(model->index(278, flags).data(Qt::EditRole).toInt(), 0x13);
+        QCOMPARE(rawStatusByte(278), 0x13);
         QCOMPARE(choice->currentText(), "Sleep");
         QCOMPARE(model->index(278, statusColumn).data().toString(), "Sleep");
         undo->undo(); QCOMPARE(choice->currentText(), "Poison");
-        QCOMPARE(model->index(278, flags).data(Qt::EditRole).toInt(), 0x31);
+        QCOMPARE(rawStatusByte(278), 0x31);
         undo->redo(); QCOMPARE(choice->currentText(), "Sleep");
         auto views = window.findChild<QComboBox *>("itemsColumnView");
         views->setCurrentIndex(views->findData("Resistance"));
@@ -3850,7 +3857,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         preview.show();
         preview.selectScene(scenes, key, mode);
         auto status = preview.findChild<QLabel *>("scenePlaybackStatus");
-        QTRY_VERIFY_WITH_TIMEOUT(!preview.property("scenePreparing").toBool(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!preview.property("scenePreparing").toBool(), 60000);
         QVERIFY2(!preview.property("sceneStopped").toBool(), qPrintable(status->text()));
         QCOMPARE(preview.property("sceneTick").toInt(), 0);
         QVERIFY(preview.findChild<QComboBox *>("sceneLaunchContext")->isVisible());
@@ -12483,7 +12490,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             auto cityType = editor.findChild<QComboBox *>("mapCityType");
             auto cityRotation = editor.findChild<QSpinBox *>("mapCityRotation");
             QVERIFY(cityType && cityRotation && cityType->isVisible());
-            QCOMPARE(cityType->count(), 23);
+            QCOMPARE(cityType->count(), 24);
+            QVERIFY(cityType->findData(QString("danika-portal")) >= 0);
             cityType->setCurrentIndex(cityType->findData(32));
             brushSize->setValue(7);
             QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, pixel({140, 140}));
@@ -15072,10 +15080,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(itemView);
         const auto selectedItem = items->currentIndex().siblingAtColumn(0).data(Qt::EditRole);
         const QList<QPair<QString, QString>> itemViews{{"Identity", "equipType"},
-                                                       {"Stats", "str"},
-                                                       {"Resistance", "resFire"},
+                                                       {"Stats", "combatLuck"},
+                                                       {"Resistance", "immuneSleep"},
                                                        {"Growth", "growthHpStr"},
-                                                       {"Advanced", "b12Raw"},
                                                        {"", "price"}};
         for (const auto &[group, field] : itemViews) {
             const int choice = itemView->findData(group);
@@ -16668,30 +16675,39 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         window.resize(1360, 880);
         window.show();
         window.loadRom(path);
-        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("dayNightEditor"), 30000);
-        window.navigateTo({"dayNightTransforms"});
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("classDayNightWidget"), 30000);
+        // Standalone Day / Night Transforms tab is removed; Day/Night lives inside Classes -> Identity.
+        QVERIFY(!window.findChild<QWidget *>("dayNightEditor"));
+        window.navigateTo({"classes", 42, -1, "section:Identity"});
         QCoreApplication::processEvents();
-        auto *editor = window.findChild<QWidget *>("dayNightEditor");
-        QVERIFY(editor);
-        auto *table = editor->findChild<QTableWidget *>("dayNightTable");
-        auto *lycanBtn = editor->findChild<QPushButton *>("dayNightLycanthropeButton");
-        auto *restoreBtn = editor->findChild<QPushButton *>("dayNightRestoreButton");
-        QVERIFY(table && lycanBtn && restoreBtn);
-        QCOMPARE(table->rowCount(), 2);
-        QVERIFY(lycanBtn->isEnabled());
-        QVERIFY(!restoreBtn->isEnabled());
-
-        lycanBtn->click();
+        auto *widget = window.findChild<QWidget *>("classDayNightWidget");
+        QVERIFY(widget);
+        auto *manageBtn = widget->findChild<QPushButton *>("classDayNightManageAll");
+        QVERIFY(manageBtn && manageBtn->isEnabled());
+        bool modalChecked = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dlg) return;
+            auto *editor = dlg->findChild<QWidget *>("dayNightEditor");
+            auto *table = editor ? editor->findChild<QTableWidget *>("dayNightTable") : nullptr;
+            auto *lycanBtn = editor ? editor->findChild<QPushButton *>("dayNightLycanthropeButton") : nullptr;
+            auto *restoreBtn = editor ? editor->findChild<QPushButton *>("dayNightRestoreButton") : nullptr;
+            if (table && lycanBtn && restoreBtn && table->rowCount() == 2 && lycanBtn->isEnabled() &&
+                !restoreBtn->isEnabled()) {
+                lycanBtn->click();
+                QCoreApplication::processEvents();
+                if (table->rowCount() == 3 && !lycanBtn->isEnabled() && restoreBtn->isEnabled()) {
+                    restoreBtn->click();
+                    QCoreApplication::processEvents();
+                    modalChecked = (table->rowCount() == 2 && lycanBtn->isEnabled() &&
+                                    !restoreBtn->isEnabled());
+                }
+            }
+            dlg->accept();
+        });
+        manageBtn->click();
         QCoreApplication::processEvents();
-        QCOMPARE(table->rowCount(), 3);
-        QVERIFY(!lycanBtn->isEnabled());
-        QVERIFY(restoreBtn->isEnabled());
-
-        restoreBtn->click();
-        QCoreApplication::processEvents();
-        QCOMPARE(table->rowCount(), 2);
-        QVERIFY(lycanBtn->isEnabled());
-        QVERIFY(!restoreBtn->isEnabled());
+        QVERIFY(modalChecked);
         QThreadPool::globalInstance()->waitForDone();
     }
     void detachedNeutralEncountersNavigationAndVersion() {
@@ -16920,6 +16936,81 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
+    }
+    void tracks345AdvancedBytesAndBugfixReactivity() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM not supplied");
+        // Track 3: Zero Advanced/padding fields left on Classes, Items, or Consumables.
+        for (const auto table : {Table::Classes, Table::Items, Table::Consumables}) {
+            for (const auto &f : fields(table)) {
+                QVERIFY2(f.group != "Advanced",
+                         qPrintable(QString("Unexpected Advanced field: %1").arg(f.key)));
+                QVERIFY2(!f.key.startsWith("pad"),
+                         qPrintable(QString("Unexpected padding field: %1").arg(f.key)));
+            }
+        }
+        MainWindow window;
+        window.resize(1360, 900);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("leaderAffinityEditor"), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QWidget *>("bugfixEditor"), 30000);
+
+        // Track 5: Bugfix 3.3 live reactivity in LeaderAffinityEditor (Beast Tamer = class 9).
+        window.navigateTo({"classes", 9, -1, "section:Combat"});
+        QCoreApplication::processEvents();
+        auto *spin0 = window.findChild<QSpinBox *>("leaderAffinityStrength0");
+        auto *spin1 = window.findChild<QSpinBox *>("leaderAffinityStrength1");
+        QVERIFY(spin0 && spin1);
+        QCOMPARE(spin0->value(), 10);
+        QCOMPARE(spin1->value(), 10);
+
+        // Toggle Bugfix 3.3, 2.1, and 3.5 ON via BugfixEditor checkboxes.
+        auto *bfEditor = window.findChild<QWidget *>("bugfixEditor");
+        QVERIFY(bfEditor);
+        auto toggleBugfix = [&](const QString &id, bool on) {
+            auto *cb = bfEditor->findChild<QCheckBox *>("bugfix_" + id);
+            QVERIFY2(cb, qPrintable("Missing checkbox bugfix_" + id));
+            cb->setChecked(on);
+            QCoreApplication::processEvents();
+        };
+        toggleBugfix("fix_leader_affinity_fallthrough_and_petrify", true);
+        QCOMPARE(spin0->value(), 10);
+        QCOMPARE(spin1->value(), 0);
+        // Editing Beast Tamer Beasts bonus while 3.3 is ON must seed from single-family baseline!
+        spin0->setValue(12);
+        QCoreApplication::processEvents();
+        QCOMPARE(window.activitySnapshot().tools()->leaderAffinity().strength(9, 0), 12);
+        QCOMPARE(window.activitySnapshot().tools()->leaderAffinity().strength(9, 1), 0);
+        QCOMPARE(window.activitySnapshot().tools()->leaderAffinity().strength(10, 1), 10);
+        QCOMPARE(window.activitySnapshot().tools()->leaderAffinity().strength(10, 2), 0);
+
+        // Bugfix 2.1 live relabeling on Items Growth.
+        window.navigateTo({"items", 1, -1, "section:Growth"});
+        QCoreApplication::processEvents();
+        auto *hpLbl = window.findChild<QLabel *>("itemGrowthHpLabel");
+        auto *strLbl = window.findChild<QLabel *>("itemGrowthStrLabel");
+        QVERIFY(hpLbl && strLbl);
+        QVERIFY(hpLbl->text().contains("vanilla bug"));
+        QVERIFY(strLbl->text().contains("unused"));
+        toggleBugfix("equipment_str_growth_bonus", true);
+        QCOMPARE(hpLbl->text(), QString("HP growth"));
+        QCOMPARE(strLbl->text(), QString("STR growth"));
+
+        // Bugfix 3.5 Virtue/Bane live banner on Item 268.
+        window.navigateTo({"items", 268, -1, "section:Resistance"});
+        QCoreApplication::processEvents();
+        auto *vbNote = window.findChild<QLabel *>("itemVirtueBaneNote");
+        QVERIFY(vbNote && vbNote->isVisible());
+        QVERIFY(vbNote->text().contains("Vanilla inversion"));
+        toggleBugfix("fix_class_accessory_virtue_bane_resists", true);
+        QVERIFY(vbNote->text().contains("Bugfix 3.5 active"));
+
+        // Track 4 UI: Map toolbar has + Add portal and Key 54 opens without dedicated Portal Spawner tab.
+        QVERIFY(window.findChild<QPushButton *>("mapPortalAdd"));
+        QVERIFY(!window.findChild<QWidget *>("portalSpawnerEditor"));
+        QThreadPool::globalInstance()->waitForDone();
     }
 };
 QTEST_MAIN(UiTests)

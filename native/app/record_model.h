@@ -17,6 +17,7 @@ class RecordModel : public QAbstractTableModel {
     Qt::ItemFlags flags(const QModelIndex &index) const override;
     bool setData(const QModelIndex &index, const QVariant &value, int role) override;
     void apply(int row, int field, int value);
+    void applyByte(int row, int offset, quint8 value);
     void applyName(int row, const QByteArray &value);
     bool renameItem(int row, const QString &name, ItemNameFont font);
     int appendClass(int templateId, const QString &name, bool promotable = true);

@@ -1016,7 +1016,7 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                     "warning", "flag-written-never-read", -1, -1, -1, flagId, {},
                     QString("Custom flag %1 (%2) is written but never checked anywhere.").arg(flagId).arg(flagName),
                     EditLocation{"story-flag", flagId}};
-            } else if (hasRead && !hasWrite) {
+            } else if (hasRead && !hasWrite && !fo["initialValue"].toBool()) {
                 out << EventDiagnostic{
                     "warning", "flag-read-never-written", -1, -1, -1, flagId, {},
                     QString("Custom flag %1 (%2) is checked but never set anywhere.").arg(flagId).arg(flagName),

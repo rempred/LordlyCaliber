@@ -1,5 +1,8 @@
 #include "engine/tool_settings.h"
+#include "engine/animation_override_image.h"
+#include "engine/capacity_placement.h"
 #include "engine/shiftable_manifest.h"
+#include "engine/user_extension.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <bit>
@@ -105,12 +108,37 @@ ToolSettings ToolSettings::load(const Rom &rom) {
     result.affinity_ = LeaderAffinity::load(rom);
     result.bugfixes_ = BugfixPack::load(rom);
     result.shiftableToolsAvailable_ = (rom.revision() == 0);
+    bool manifestHasHardwareTarget = false;
     if (rom.revision() == 0) {
         if (const auto manifest = ShiftableManifest::read(rom)) {
             if (manifest->fatigueTierHud.has_value())
                 result.fatigueTierHud_ = result.loadedFatigueTierHud_ = *manifest->fatigueTierHud;
             if (!manifest->battleBgm.isEmpty())
                 result.battleBgm_ = result.loadedBattleBgm_ = BattleBgmSettings::fromJson(manifest->battleBgm);
+            if (manifest->hardwareTarget.has_value()) {
+                result.hardwareTarget_ = result.loadedHardwareTarget_ =
+                    (*manifest->hardwareTarget == "8mb") ? HardwareTarget::ExpansionPak8MiB
+                                                         : HardwareTarget::Stock4MiB;
+                result.hardwareTargetExplicit_ = true;
+                manifestHasHardwareTarget = true;
+            }
+        }
+        if (!manifestHasHardwareTarget) {
+            bool has8mbFeature = result.chaos_.enabled() || result.luck_.enabled() ||
+                                 result.alignment_.enabled() || result.rules_.value("reserveXp") > 0 ||
+                                 result.highAttack_.isLegacyV23() ||
+                                 CapacityPlacement::read(rom).has_value() ||
+                                 UserExtensionPlacement::read(rom).has_value();
+            if (!has8mbFeature) {
+                try {
+                    const auto img = AnimationOverrideImage::inspect(rom);
+                    if (img.recognized() && img.version() > 0 && !img.rows().isEmpty())
+                        has8mbFeature = true;
+                } catch (const Error &) {
+                }
+            }
+            if (has8mbFeature)
+                result.hardwareTarget_ = result.loadedHardwareTarget_ = HardwareTarget::ExpansionPak8MiB;
         }
     }
     try {
@@ -200,6 +228,17 @@ void ToolSettings::validateExport(const ToolSettings &actual) const {
 }
 void ToolSettings::apply(const QJsonObject &input) {
     auto object = input;
+    const bool hasHardwareTarget = object.contains("hardwareTarget");
+    HardwareTarget hwTargetVal = hardwareTarget_;
+    if (hasHardwareTarget) {
+        const auto s = object.take("hardwareTarget").toString();
+        if (s == "4mb")
+            hwTargetVal = HardwareTarget::Stock4MiB;
+        else if (s == "8mb")
+            hwTargetVal = HardwareTarget::ExpansionPak8MiB;
+        else
+            throw Error("Invalid hardware target setting; expected \"4mb\" or \"8mb\"");
+    }
     const bool hasFatigueHud = object.contains("fatigueTierHud");
     const bool hasBattleBgm = object.contains("battleBgm");
     if ((object["version"] == 8 && (!hasFatigueHud || !hasBattleBgm)) ||
@@ -242,6 +281,10 @@ void ToolSettings::apply(const QJsonObject &input) {
         number != std::floor(number) || number < 0 || number > 300)
         throw Error("Invalid Tools project settings");
     auto candidate = *this;
+    if (hasHardwareTarget) {
+        candidate.hardwareTarget_ = hwTargetVal;
+        candidate.hardwareTargetExplicit_ = true;
+    }
     if (hasFatigueHud) {
         if (fatigueHudVal != candidate.fatigueTierHud_ && !candidate.shiftableToolsAvailable_)
             throw Error("Fatigue tier indicator requires US revision zero");

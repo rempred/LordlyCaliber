@@ -26,7 +26,6 @@ class SaveEditor;
 // Borrowed only during project installation. Registry callbacks capture the
 // individual editors and are cleared before their owning pages are destroyed.
 struct WorkspaceEditors {
-    QWidget *dayNight = nullptr;
     MovementTypesEditor *movement = nullptr;
     AttackEditor *attacks = nullptr;
     CombatAnimationEditor *animations = nullptr;

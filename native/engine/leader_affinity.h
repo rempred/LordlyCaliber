@@ -22,7 +22,8 @@ class LeaderAffinity {
     static constexpr quint32 address = 0x801f14e8;
     using Bonuses = std::array<int, 4>;
     static LeaderAffinity load(const Rom &);
-    static Bonuses retail(int leader);
+    static Bonuses retail(int leader, bool fixedFallthrough = false);
+    void applyFixedFallthroughBaseline();
     static QVector<int> members(int group);
     static QString groupName(int group);
     static int capacity();

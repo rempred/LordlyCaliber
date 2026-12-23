@@ -143,6 +143,10 @@ LeaderAffinityEditor::LeaderAffinityEditor(Project *project, QUndoStack *undo,
     scope_=wrapped();scope_->setObjectName("leaderAffinityScope");body->addWidget(scope_);
     body->addWidget(wrapped("Affects squad members' attack power, magic power, defense, accuracy and evasion. "
         "+15 raises a neutral 100% multiplier to 115%."));
+    bugfixNote_ = wrapped();
+    bugfixNote_->setObjectName("leaderAffinityBugfixNote");
+    bugfixNote_->hide();
+    body->addWidget(bugfixNote_);
     table_=new QTableWidget(0,3);table_->setObjectName("leaderAffinityTable");
     table_->setHorizontalHeaderLabels({"Group","Member classes","Strength"});table_->verticalHeader()->hide();
     table_->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
@@ -156,10 +160,17 @@ LeaderAffinityEditor::LeaderAffinityEditor(Project *project, QUndoStack *undo,
     retail_->setToolTip("Restores strengths for groups whose membership still matches an original group.");
     notice_=wrapped();notice_->setObjectName("leaderAffinityNotice");body->addWidget(notice_);
     connect(manage_,&QPushButton::clicked,this,[this] {
-        if(const auto edited=manageGroups(project_,project_->tools()->leaderAffinity(),this))write(*edited);
+        auto seed = project_->tools()->leaderAffinity();
+        const bool fix33 = project_->tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+        if (fix33 && !seed.modified() && !seed.extended())
+            seed.applyFixedFallthroughBaseline();
+        if(const auto edited=manageGroups(project_,seed,this))write(*edited);
     });
     connect(retail_,&QPushButton::clicked,this,[this] {
-        if(leader_<1)return;auto next=project_->tools()->leaderAffinity();const auto values=LeaderAffinity::retail(leader_);
+        if(leader_<1)return;
+        auto next=project_->tools()->leaderAffinity();
+        const bool fix33 = project_->tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+        const auto values=LeaderAffinity::retail(leader_, fix33);
         for(int group=0;group<next.groups().size();++group)for(int original=0;original<4;++original)
             if(next.groups()[group].members==LeaderAffinity::members(original))next.set(leader_,group,values[original]);
         write(next);
@@ -174,6 +185,28 @@ void LeaderAffinityEditor::refresh() {
         const int link=project_->value(Table::Classes,selected_,i);if(link)leader_=link;break;
     }}
     const auto &affinity=project_->tools()->leaderAffinity();const bool available=valid && leader_>0 && leader_<records.size() && affinity.unavailable().isEmpty();
+    const bool fix33 = project_->tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+    const bool usesNativeSwitch = !affinity.modified() && !affinity.extended();
+    const bool showFixedBaseline = fix33 && usesNativeSwitch;
+    if (bugfixNote_) {
+        if (showFixedBaseline) {
+            bugfixNote_->setStyleSheet("QLabel { color: #2f6b2f; font-weight: 600; }");
+            bugfixNote_->setText(
+                "Bugfix 3.3 active: retail switch fallthrough is fixed so each tamer class buffs "
+                "only its own monster family (and petrified leaders grant no bonus).");
+            bugfixNote_->show();
+        } else if (fix33) {
+            bugfixNote_->setStyleSheet("QLabel { color: #54370e; }");
+            bugfixNote_->setText(
+                "Custom leader affinity table is active (replaces the retail switch). "
+                "Bugfix 3.3 still blocks affinity bonuses while the leader is petrified.");
+            bugfixNote_->show();
+        } else {
+            bugfixNote_->clear();
+            bugfixNote_->hide();
+        }
+    }
+    retail_->setText(fix33 ? "Restore fixed baseline" : "Restore retail strengths");
     auto name=[&](int id){return id>0 && id<records.size()?records[id].name.simplified():QString("Class %1").arg(id);};
     scope_->setText(!valid?"Select a class to see its leader bonuses.":leader_!=selected_
         ?QString("This class starts with %1 as its current class. These bonuses are shared by leaders using %1.").arg(name(leader_))
@@ -189,17 +222,32 @@ void LeaderAffinityEditor::refresh() {
             layout->addWidget(strength);auto effect=wrapped();layout->addWidget(effect);table_->setCellWidget(row,2,cell);strength_.append(strength);effects_.append(effect);
             connect(strength,&QSpinBox::valueChanged,this,[this,row](int value) {
                 if(leader_<1)return;
-                try {auto next=project_->tools()->leaderAffinity();next.set(leader_,row,value);write(next);}
+                try {
+                    auto next=project_->tools()->leaderAffinity();
+                    const bool fix = project_->tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+                    if (fix && !next.modified() && !next.extended())
+                        next.applyFixedFallthroughBaseline();
+                    next.set(leader_,row,value);
+                    write(next);
+                }
                 catch(const Error &e){refresh();setNotice(notice_,NoticeSeverity::Error,QString::fromUtf8(e.what()));}
             });
         }
     }
-    bool canRestore=false;const auto originalValues=LeaderAffinity::retail(leader_);
+    bool canRestore=false;const auto originalValues=LeaderAffinity::retail(leader_, fix33);
     for(int row=0;row<affinity.groups().size();++row) {
         table_->item(row,0)->setText(affinity.groups()[row].name);QStringList names;
         for(int id:affinity.groups()[row].members)names<<name(id);
         table_->item(row,1)->setText(names.isEmpty()?"No members":names.join(", "));
-        const QSignalBlocker blocked(strength_[row]);const auto value=affinity.strength(leader_,row);
+        const QSignalBlocker blocked(strength_[row]);
+        int value = affinity.strength(leader_, row);
+        if (showFixedBaseline) {
+            for (int orig = 0; orig < 4; ++orig)
+                if (affinity.groups()[row].members == LeaderAffinity::members(orig)) {
+                    value = originalValues[orig];
+                    break;
+                }
+        }
         strength_[row]->setEnabled(available);strength_[row]->setValue(value);
         effects_[row]->setText(available?QString("100% → %1%").arg(100+value):QString());
         for(int original=0;original<4;++original)if(affinity.groups()[row].members==LeaderAffinity::members(original) && value!=originalValues[original])canRestore=true;

@@ -125,7 +125,7 @@ void applyGates(ChartEvent &graph,const QJsonObject &gates,const SceneEvents &fl
         if(gate["mode"]=="keep"){
             graph.steps[i].decision=false;
             const bool semanticYes=(gate["outcome"]=="yes")!=address.gateReversed;
-            graph.steps[i].title="Continue with the "+QString(semanticYes?"Yes":"No")+" branch";
+            graph.steps[i].title=semanticYes?"Always run THEN (bypassed)":"Always run ELSE (bypassed)";
             graph.steps[i].address.gateControl=true;
             graph.steps[i].flags.clear();
             graph.edges.removeIf([&](const auto &edge){return edge.from==i;});

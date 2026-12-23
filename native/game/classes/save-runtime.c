@@ -46,6 +46,7 @@ extern SaveByte lc_discovery_flags[LC_SAVE_DISCOVERY_BYTES];
 extern SaveByte g_unlocked_class_flags[11];
 #ifdef LC_CUSTOM_STORY_FLAGS
 extern SaveByte lc_custom_story_flags[];
+extern const SaveByte lc_custom_story_flags_defaults[];
 #endif
 void *lc_native_save_alloc(SaveWord size);
 void lc_native_sram_io(SaveWord offset, void *data, SaveWord size, SaveWord write);
@@ -192,9 +193,8 @@ void lc_discovery_save(SaveByte *record)
 #ifdef LC_CUSTOM_STORY_FLAGS
 void lc_custom_flags_init(SaveByte *record)
 {
-    SaveWord i;
     /* Initializing an unrelated empty slot must not reset the live campaign. */
-    for (i = 0; i < LC_SAVE_CUSTOM_FLAG_BYTES; ++i) record[i] = 0;
+    copy_save_bytes(record, lc_custom_story_flags_defaults, LC_SAVE_CUSTOM_FLAG_BYTES);
 }
 void lc_custom_flags_load(const SaveByte *record)
 {
@@ -215,7 +215,7 @@ void lc_clear_game_state(void *data, SaveWord size)
     SaveWord i;
     lc_native_clear(data, size);
 #ifdef LC_CUSTOM_STORY_FLAGS
-    for (i = 0; i < LC_SAVE_CUSTOM_FLAG_BYTES; ++i) lc_custom_story_flags[i] = 0;
+    copy_save_bytes(lc_custom_story_flags, lc_custom_story_flags_defaults, LC_SAVE_CUSTOM_FLAG_BYTES);
 #endif
     for (i = 0; i < LC_SAVE_DISCOVERY_BYTES; ++i) lc_discovery_flags[i] = 0;
 }

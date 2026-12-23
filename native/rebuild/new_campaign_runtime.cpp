@@ -56,6 +56,7 @@ CompiledModule buildNewCampaignRuntime(const NewCampaignInput &input,const Compi
         {"g_event_word", 0x80197b08}, {"g_map_position", 0x80196a9c}};
     if (customFlags) {
         symbols["g_custom_flags"] = customFlags;
+        symbols["g_custom_flags_defaults"] = customFlags + 64U;
         headers["new_campaign_config.h"] += "#define LC_CUSTOM_FLAGS 1\n";
     }
     result = compiler.compileModule(readBuildFile(":/game/campaign/new-campaign.c"), directory,

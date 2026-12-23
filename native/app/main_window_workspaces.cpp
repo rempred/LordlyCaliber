@@ -99,7 +99,7 @@ void MainWindow::installProject(Project project) {
     if (rev1Banner_)
         rev1Banner_->setVisible(!caps.fullRebuild);
 
-    // 1. Classes (+ Movement Types + Day / Night Transforms)
+    // 1. Classes (+ Movement Types)
     if (rev0) {
         auto classesWorkspace = new QTabWidget;
         classesWorkspace->setObjectName("classesWorkspace");
@@ -107,9 +107,6 @@ void MainWindow::installProject(Project project) {
         classesWorkspace->addTab(
             editors.movement = new MovementTypesEditor(project_.get(), undo_, [this] { updateStatus(); }),
             "Movement Types");
-        classesWorkspace->addTab(
-            editors.dayNight = new DayNightEditor(project_.get(), undo_, [this] { updateStatus(); }),
-            "Day / Night Transforms");
         workspaces_->addTab(classesWorkspace, "Classes");
     } else {
         addRecordWorkspace(Table::Classes, "Classes");

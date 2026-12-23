@@ -2,10 +2,11 @@
 // Executes exported Zero-SMC High Attack instructions on the MIPS interpreter,
 // verifying:
 //   1. Zero OBHS legacy blob at 0x27A0000 and zero .text self-modifying code writes.
-//   2. 4 MiB RAM mode allocates 0x2864 bytes via resource_alloc, caps commands at 0x2800
+//   2. 4 MiB RAM mode allocates 0x4064 bytes via resource_alloc, caps commands at 0x4000 (16 KiB / 8x),
 //      (preserving 4 bytes for terminal 0x40/0x41), and frees the stream on teardown.
 //   3. 8 MiB Expansion Pak mode places g_battle_command_stream at 0x80450000, zeroes 0xF000,
-//      accepts commands well past 10 KiB up to 0xEF9C, and does NOT call resource_free(0x80450000).
+//      accepts commands well past 16 KiB up to 0xEF9C, and does NOT call resource_free(0x80450000).
+//   4. 4 MiB Top-of-RAM overflow slice lives at 0x803FC000 (Tier 1, 16 KiB) with 0x1060 arena clamp.
 //   4. Reordered BattleCommandStream offsets (+0x2F/+0x48 formation snapshots, +0x64 commands[])
 //      work cleanly across battle_scene_init, func_0021CBC4, battle_command_next_offset,
 //      and battle_scene_teardown.
@@ -33,6 +34,20 @@ assert.equal(
     Buffer.compare(patched.subarray(0x27a0000, 0x27a5000), retail.subarray(0x27a0000, 0x27a5000)),
     0,
     'Legacy 0x27A0000 High Attack region must remain retail');
+
+// 1b. Verify overflow placement: 4 MiB Tier 1 slice at 0x803FC000 (with 0x1060 clamp),
+//     or 8 MiB Expansion Pak overflow at 0x80600000 when combined with 8 MiB-only features.
+assert.ok(layout.overflow && layout.overflow.romEnd > layout.overflow.romStart,
+    'High Attack must link compact stream helpers into overflow arena');
+if (layout.overflow.arenaInitHookRom) {
+    assert.equal(layout.overflow.ramBase, 0x803fc000,
+        'Standalone High Attack must fit in Tier 1 (16 KiB) 4 MiB slice at 0x803FC000');
+    assert.equal(layout.overflow.arenaInitHookRom, 0x1060,
+        '4 MiB overflow must install resource_arena_init clamp hook at z64 0x1060');
+} else {
+    assert.equal(layout.overflow.ramBase, 0x80600000,
+        '8 MiB combined High Attack build must link overflow at 0x80600000');
+}
 
 const symMap = new Map();
 for (const r of layout.symbols || []) {
@@ -164,9 +179,25 @@ for (const ramSize of [0x400000, 0x800000]) {
         formations.push({ side: c.get('a0') >>> 0, dst: c.get('a1') >>> 0 });
     });
 
+    // Verify resource_arena_init (0x80070C60) clamps Arena 0 end to <= 0x803FC000 in 4 MiB builds,
+    // and leaves retail 0x80400000 untouched in 8 MiB Expansion Pak builds.
+    m.r.fill(0);
+    m.set('sp', 0x803df000);
+    m.set('a0', 0x80243db0);
+    m.set('a1', 0x001bc250); // 0x80243DB0 + 0x001BC250 = 0x80400000
+    m.call(0x80070c60);
+    if (layout.overflow.arenaInitHookRom) {
+        assert.equal(m.r32(0x800aedb4), 0x803fc000,
+            'resource_arena_init must clamp Arena 0 ceiling to 0x803FC000');
+    } else {
+        assert.equal(m.r32(0x800aedb4), 0x80400000,
+            '8 MiB build must preserve retail Arena 0 ceiling 0x80400000');
+    }
+    bzeros.length = 0;
+
     // Execute real battle_scene_init
     m.r.fill(0);
-    m.set('sp', 0x803fff00);
+    m.set('sp', 0x803df000);
     m.set('a0', 0);
     m.call(sym('battle_scene_init', 0x801afc0c));
 
@@ -180,11 +211,11 @@ for (const ramSize of [0x400000, 0x800000]) {
             '8 MiB mode must zero 0xF000 bytes at 0x80450000');
     } else {
         assert.equal(allocs.length, 2, '4 MiB mode must heap-allocate BattleCommandStream');
-        assert.equal(allocs[1].size, 0x2864, '4 MiB BattleCommandStream size must be 0x2864');
+        assert.equal(allocs[1].size, 0x4064, '4 MiB BattleCommandStream size must be 0x4064');
         assert.equal(streamPtr, allocs[1].ptr);
         assert.notEqual(streamPtr, (ctxPtr + 0x57e0) >>> 0);
-        assert.ok(bzeros.some(b => b.ptr === streamPtr && b.size === 0x2864),
-            '4 MiB mode must zero 0x2864 bytes of stream');
+        assert.ok(bzeros.some(b => b.ptr === streamPtr && b.size === 0x4064),
+            '4 MiB mode must zero 0x4064 bytes of stream');
     }
     assert.equal(formations.length, 2);
     assert.equal(formations[0].dst, (streamPtr + 0x2f) >>> 0, 'Side 0 formation at +0x2F');
@@ -192,24 +223,24 @@ for (const ramSize of [0x400000, 0x800000]) {
     assertNoSmc('battle_scene_init');
 
     // Test capacity guard & reordered commands[] (+0x64) via func_0021CBC4 and battle_command_next_offset.
-    const cap = is8M ? 0xef9c : 0x2800;
+    const cap = is8M ? 0xef9c : 0x4000;
     const insertFn = sym('func_0021CBC4', 0x801d98f4);
     const nextFn = sym('battle_command_next_offset', 0x801d96a0);
     const callInsert = (cmd, delay, actor, p1, p2, p3, p4) => {
         m.r.fill(0);
-        m.set('sp', 0x803fff00);
+        m.set('sp', 0x803df000);
         m.set('a0', cmd);
         m.set('a1', delay);
         m.set('a2', actor);
         m.set('a3', p1);
-        m.w32(0x803fff00 + 16, p2);
-        m.w32(0x803fff00 + 20, p3);
-        m.w32(0x803fff00 + 24, p4);
+        m.w32(0x803df000 + 16, p2);
+        m.w32(0x803df000 + 20, p3);
+        m.w32(0x803df000 + 24, p4);
         m.call(insertFn, 0x80000100, 2000000);
     };
 
     // Place two valid 0x40 (3-byte) commands near the top of the stream (well past retail 0x800).
-    const baseOff = is8M ? 0xe000 : 0x2000;
+    const baseOff = is8M ? 0xe000 : 0x3800;
     m.w32(streamPtr + 0x10, 0);        // cursor = 0
     m.w8(streamPtr + 0x64 + baseOff + 0, 0x40);
     m.w8(streamPtr + 0x64 + baseOff + 1, 0);
@@ -221,12 +252,12 @@ for (const ramSize of [0x400000, 0x800000]) {
     // Verify battle_command_next_offset advances past the 3-byte 0x40 command at baseOff,
     // and returns -1 (0xFFFFFFFF) at the final 0x41 command.
     m.r.fill(0);
-    m.set('sp', 0x803fff00);
+    m.set('sp', 0x803df000);
     m.set('a0', baseOff);
     m.call(nextFn);
     assert.equal(m.get('v0') >>> 0, baseOff + 3, 'battle_command_next_offset must read commands at +0x64');
     m.r.fill(0);
-    m.set('sp', 0x803fff00);
+    m.set('sp', 0x803df000);
     m.set('a0', baseOff + 3);
     m.call(nextFn);
     assert.equal(m.get('v0') >>> 0, 0xffffffff, 'battle_command_next_offset must return -1 at end of stream');
@@ -243,7 +274,7 @@ for (const ramSize of [0x400000, 0x800000]) {
 
     // Execute real battle_scene_teardown
     m.r.fill(0);
-    m.set('sp', 0x803fff00);
+    m.set('sp', 0x803df000);
     m.call(sym('battle_scene_teardown', 0x801b00b0));
     assert.equal(m.r32(G_SCENE_CTX), 0);
     assert.equal(m.r32(G_CMD_STREAM), 0);
@@ -256,4 +287,4 @@ for (const ramSize of [0x400000, 0x800000]) {
     assertNoSmc('battle_scene_teardown');
 }
 
-console.log('PASS high-attack-zero-smc-mips: 0 OBHS, 0 SMC writes, 4 MiB (0x2864 alloc/free + 10 KiB cap) & 8 MiB (0x80450000 + 60 KiB cap) verified.');
+console.log('PASS high-attack-zero-smc-mips: 0 OBHS, 0 SMC writes, 4 MiB (0x4064 alloc/free + 16 KiB cap) & 8 MiB (0x80450000 + 60 KiB cap) verified.');

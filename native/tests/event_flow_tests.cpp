@@ -16,6 +16,8 @@
 #include "engine/project.h"
 #include "engine/scene_events.h"
 #include "app/scenario_flowchart.h"
+#include "app/scenario_flowchart_model.h"
+#include <QScrollArea>
 #include "engine/event_flag_links.h"
 #include "engine/event_authoring.h"
 #include "engine/effect_machine.h"
@@ -717,7 +719,7 @@ class EventFlowTests:public QObject {
         events.setRetailGate(10,0x7e,{{"mode","keep"},{"outcome","no"}},*project.scenePrograms());
         project.setSceneEvents(events.json());model=scenarioChart(project,{{"Mission",{10,-1,{}}}});
         visible=false;for(const auto &event:model)for(const auto &step:event.steps)if(step.address.gate==0x7e){
-            visible=true;QVERIFY(!step.decision);QVERIFY(step.title.contains("No"));
+            visible=true;QVERIFY(!step.decision);QVERIFY(step.title.contains("ELSE"));
         }QVERIFY(visible);
         events.setRetailGate(10,0x7e,gate,*project.scenePrograms());project.setSceneEvents(events.json());
         ScenarioEventEditor scenario(&project,&undo,[]{});scenario.selectScenario(7);
@@ -1287,14 +1289,14 @@ class EventFlowTests:public QObject {
         QVERIFY(editor.findChild<QPushButton *>("storyChangeStep"));
         snap("ux_debonair_if_1280x720.png");
 
-        // Clicking a gate-supported retail IF (Row 10 @ 0x7e) shows Change IF and Always run THEN / ELSE buttons.
+        // Clicking a gate-supported retail IF (Row 10 @ 0x7e) shows Mode combo and Combine/replace condition button.
         editor.selectEventRow(10, 0x7e);
         QApplication::processEvents();
         stepBox = editor.findChild<QGroupBox *>("storySelectedStepBox");
         QVERIFY(stepBox);
         QCOMPARE(stepBox->title(), QString("IF Condition"));
         QVERIFY(editor.findChild<QPushButton *>("storyAddRetailCondition"));
-        QVERIFY(editor.findChild<QPushButton *>("storyBypassRetailCondition"));
+        QVERIFY(editor.findChild<QComboBox *>("storyRetailConditionMode"));
         snap("ux_gateable_if_1280x720.png");
 
         // 2. Retail World-Map Update Stream on Tenne Plains completion (Row 4) groups standalone vs Road Reveal chains.
@@ -1606,6 +1608,128 @@ class EventFlowTests:public QObject {
                 QVERIFY(editor.grab().save(shot));
             }
         }catch(const std::exception &e){QFAIL(e.what());}
+    }
+    void eventInspectorCustomFlagsBypassAndDropdownFix() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        try {
+            auto project = Project::fromRom(Rom::open(path));
+            project.loadScenePrograms();
+            project.loadSceneEvents();
+            project.loadDialogues();
+            project.loadCampaignMap();
+
+            // 1. Custom flag with Starts ON at New Game.
+            auto events = *project.sceneEvents();
+            const int flagId = events.createFlag("Biske always joins", true);
+            QCOMPARE(flagId, 256);
+            QVERIFY(events.flagInitialValue(flagId));
+            const QByteArray defBytes = events.customFlagDefaultBytes();
+            QCOMPARE(defBytes.size(), 64);
+            QCOMPARE(int(u8(defBytes, 0)), 1);
+
+            QUndoStack undo;
+            StoryEditCommand::commit(&project, &undo, events);
+            ScenarioEventEditor editor(&project, &undo, [] {});
+            editor.resize(1360, 860);
+            editor.showAllRows();
+            editor.show();
+
+            // 2. Open Row 28 (The Rebel, Biske recruitment) -> Group 5 completion rule with IF Flag 17 is OFF.
+            editor.selectEventRow(28, 0x30c);
+            QApplication::processEvents();
+
+            // Mission end collapsible uses QPushButton toggle (not a broken checkable QGroupBox).
+            QVERIFY(editor.findChild<QPushButton *>("storyMissionEndToggle"));
+
+            // Select IF Flag 17 is OFF in the tree.
+            auto *compact = editor.findChild<QTreeWidget *>("storyCompactTree");
+            QVERIFY(compact);
+            auto flag17Items = compact->findItems("*Flag 17*", Qt::MatchWildcard | Qt::MatchRecursive);
+            QVERIFY(!flag17Items.isEmpty());
+            compact->setCurrentItem(flag17Items.first());
+            QApplication::processEvents();
+
+            // Verify black dropdown fix: inner step widget has NO cascading transparent stylesheet!
+            auto *stepBox = editor.findChild<QGroupBox *>("storySelectedStepBox");
+            QVERIFY(stepBox);
+            auto *stepScroll = stepBox->findChild<QScrollArea *>();
+            QVERIFY(stepScroll && !stepScroll->viewport()->autoFillBackground());
+            QVERIFY(stepScroll->styleSheet().isEmpty());
+            QVERIFY(stepScroll->widget() && stepScroll->widget()->styleSheet().isEmpty());
+
+            // Verify Mode selector exists and Custom Flag 256 is directly in the Flag dropdown!
+            auto *modeBox = editor.findChild<QComboBox *>("storyRetailConditionMode");
+            QVERIFY(modeBox && modeBox->count() == 3);
+            QComboBox *flagCombo = nullptr;
+            for (auto *cb : stepBox->findChildren<QComboBox *>()) {
+                if (cb->findData(256) >= 0) {
+                    flagCombo = cb;
+                    break;
+                }
+            }
+            QVERIFY2(flagCombo, "Custom flag 256 must appear directly in gateable retail IF Flag dropdown");
+
+            // 3. Test "Always run THEN (skip check)" on gateReversed Biske IF Flag 17 is OFF!
+            modeBox->setCurrentIndex(1);
+            QMetaObject::invokeMethod(modeBox, "activated", Qt::DirectConnection, Q_ARG(int, 1));
+            QCoreApplication::processEvents();
+            const auto gatesAfterBypass =
+                project.sceneEvents()->flagEdits()["28"].toObject()["gates"].toObject();
+            QVERIFY(!gatesAfterBypass.isEmpty());
+            const auto gateVal = gatesAfterBypass.begin().value().toObject();
+            QCOMPARE(gateVal["mode"].toString(), QString("keep"));
+            // Verify scenarioChart interprets the bypassed branch as "Always run THEN (bypassed)"!
+            const auto charts = scenarioChart(project, {{"Victory", {28, 0x30c, {}}}});
+            QVERIFY(!charts.isEmpty());
+            bool hasAlwaysThen = false;
+            for (const auto &ch : charts) {
+                for (const auto &s : ch.steps) {
+                    if (s.title == "Always run THEN (bypassed)")
+                        hasAlwaysThen = true;
+                }
+            }
+            QVERIFY2(hasAlwaysThen, "Bypassed gateReversed IF must show 'Always run THEN (bypassed)'");
+
+            // Undo back and pick Custom Flag 256 directly from the Flag dropdown!
+            undo.undo();
+            QCoreApplication::processEvents();
+            compact = editor.findChild<QTreeWidget *>("storyCompactTree");
+            QVERIFY(compact);
+            flag17Items = compact->findItems("*Flag 17*", Qt::MatchWildcard | Qt::MatchRecursive);
+            QVERIFY(!flag17Items.isEmpty());
+            compact->setCurrentItem(flag17Items.first());
+            QApplication::processEvents();
+            stepBox = editor.findChild<QGroupBox *>("storySelectedStepBox");
+            flagCombo = nullptr;
+            for (auto *cb : stepBox->findChildren<QComboBox *>()) {
+                if (cb->findData(256) >= 0) {
+                    flagCombo = cb;
+                    break;
+                }
+            }
+            QVERIFY(flagCombo);
+            const int idx256 = flagCombo->findData(256);
+            flagCombo->setCurrentIndex(idx256);
+            QMetaObject::invokeMethod(flagCombo, "activated", Qt::DirectConnection, Q_ARG(int, idx256));
+            QCoreApplication::processEvents();
+            const auto gatesAfterCustom =
+                project.sceneEvents()->flagEdits()["28"].toObject()["gates"].toObject();
+            QVERIFY(!gatesAfterCustom.isEmpty());
+            const auto customGate = gatesAfterCustom.begin().value().toObject();
+            QCOMPARE(customGate["mode"].toString(), QString("if"));
+            QCOMPARE(customGate["condition"].toObject()["flag"].toInt(), 256);
+
+            // Verify EventSimulator does NOT emit flag-read-never-written for Starts ON flag 256!
+            const auto diags = EventSimulator::diagnostics(
+                project.rom(), *project.sceneEvents(), *project.scenePrograms(), 556, 28);
+            for (const auto &d : diags) {
+                QVERIFY2(!(d.code == "flag-read-never-written" && d.flag == 256),
+                         "Starts ON custom flag must not trigger flag-read-never-written warning");
+            }
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
     }
 };
 QTEST_MAIN(EventFlowTests)

@@ -5,6 +5,7 @@
 #include "app/event_flag_links.h"
 #include "engine/event_flag_links.h"
 #include "engine/event_script.h"
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -126,6 +127,13 @@ StoryFlagsEditor::StoryFlagsEditor(Project *project, QUndoStack *undo,
     nameLayout->addWidget(applyNameBtn_);
     rightLayout->addWidget(nameBox);
 
+    startsOnCheck_ = new QCheckBox("Starts ON at New Game");
+    startsOnCheck_->setObjectName("storyFlagsStartsOn");
+    startsOnCheck_->setToolTip(
+        "When checked, this custom flag begins ON on a New Game or fresh save instead of OFF.");
+    startsOnCheck_->hide();
+    rightLayout->addWidget(startsOnCheck_);
+
     auto *prodGroup = new QGroupBox("Where set ON / cleared / toggled (Cutscenes and Event Rows)");
     auto *prodLayout = new QVBoxLayout(prodGroup);
     producers_ = new QListWidget;
@@ -180,6 +188,26 @@ StoryFlagsEditor::StoryFlagsEditor(Project *project, QUndoStack *undo,
     connect(deleteBtn_, &QPushButton::clicked, this, &StoryFlagsEditor::deleteCustomFlag);
     connect(applyNameBtn_, &QPushButton::clicked, this, &StoryFlagsEditor::applyNameOrNote);
     connect(nameEdit_, &QLineEdit::returnPressed, this, &StoryFlagsEditor::applyNameOrNote);
+    connect(startsOnCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        if (refreshing_)
+            return;
+        const int id = selectedFlag();
+        if (id < SceneEvents::firstCustomFlag)
+            return;
+        try {
+            auto next = *project_->sceneEvents();
+            if (next.flagInitialValue(id) == checked)
+                return;
+            next.setFlagInitialValue(id, checked);
+            commitEvents(next, checked ? "Set custom story flag to start ON"
+                                       : "Set custom story flag to start OFF");
+            statusLabel_->setText(
+                QString("%1 will start %2 at New Game.").arg(next.flagName(id), checked ? "ON" : "OFF"));
+            reloadCatalog(id);
+        } catch (const std::exception &e) {
+            QMessageBox::warning(this, "Story flag", QString::fromUtf8(e.what()));
+        }
+    });
     connect(producers_, &QListWidget::currentRowChanged, this, [this](int r) {
         openProducerBtn_->setEnabled(r >= 0 && !locationFromItem(producers_->item(r)).editor.isEmpty());
     });
@@ -299,7 +327,10 @@ void StoryFlagsEditor::reloadCatalog(int preferredFlag) {
             if (o["deleted"].toBool())
                 continue;
             const int id = o["id"].toInt();
-            appendRow(id, o["name"].toString(), "Custom · Persistent", true, true);
+            appendRow(id, o["name"].toString(),
+                      o["initialValue"].toBool() ? "Custom · Persistent (Starts ON)"
+                                                 : "Custom · Persistent",
+                      true, true);
         }
         for (int id = 0; id < SceneEvents::firstCustomFlag; ++id) {
             const bool local = EventFlagLinks::programScoped(id);
@@ -395,6 +426,7 @@ void StoryFlagsEditor::inspectSelected() {
         applyNameBtn_->setEnabled(false);
         deleteBtn_->setEnabled(false);
         useInEventBtn_->setEnabled(false);
+        startsOnCheck_->hide();
         return;
     }
     const auto &events = *project_->sceneEvents();
@@ -416,6 +448,12 @@ void StoryFlagsEditor::inspectSelected() {
     applyNameBtn_->setEnabled(true);
     deleteBtn_->setEnabled(isCustom);
     useInEventBtn_->setEnabled(!isLocal);
+    {
+        const QSignalBlocker block(startsOnCheck_);
+        startsOnCheck_->setVisible(isCustom);
+        startsOnCheck_->setEnabled(isCustom);
+        startsOnCheck_->setChecked(isCustom && events.flagInitialValue(id));
+    }
 
     {
         const QSignalBlocker block(nameEdit_);
@@ -483,6 +521,9 @@ void StoryFlagsEditor::inspectSelected() {
             if (r.read) ++readCount;
         if (writeCount > 0 && readCount == 0)
             statusLabel_->setText("Warning: This flag is written, but nothing checks it yet.");
+        else if (readCount > 0 && writeCount == 0 && isCustom && events.flagInitialValue(id))
+            statusLabel_->setText(
+                QString("Starts ON at New Game · Checked in %1 place(s).").arg(readCount));
         else if (readCount > 0 && writeCount == 0)
             statusLabel_->setText("Warning: This flag is checked, but nothing sets or clears it yet.");
         else if (writeCount > 0 && readCount > 0)

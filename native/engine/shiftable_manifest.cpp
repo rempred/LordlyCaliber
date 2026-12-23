@@ -43,6 +43,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["highAttack"] = *highAttack;
     if (fatigueTierHud.has_value())
         obj["fatigueTierHud"] = *fatigueTierHud;
+    if (hardwareTarget.has_value())
+        obj["hardwareTarget"] = *hardwareTarget;
     if (bgmVolumePercent.has_value())
         obj["bgmVolumePercent"] = *bgmVolumePercent;
     if (poseBattleWide.has_value())
@@ -108,6 +110,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.highAttack = json["highAttack"].toBool();
     if (json.contains("fatigueTierHud"))
         out.fatigueTierHud = json["fatigueTierHud"].toBool();
+    if (json.contains("hardwareTarget"))
+        out.hardwareTarget = json["hardwareTarget"].toString();
     if (json.contains("bgmVolumePercent"))
         out.bgmVolumePercent = json["bgmVolumePercent"].toInt();
     if (json.contains("poseBattleWide"))

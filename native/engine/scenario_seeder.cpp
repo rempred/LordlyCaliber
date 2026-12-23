@@ -243,6 +243,12 @@ ScenarioSeeder::ScenarioSeeder(Rom rom) : rom_(std::move(rom)), routing_(rom_) {
         source_ = SaveDocument::open(rom_, source_.swapped_ ? wordSwap(source_.data_)
                                                          : source_.data_);
         source_.selectSlot(0);
+        const QByteArray defaults = rom_.bytes().mid(
+            placement->dataRomOffset + placement->layout.customFlags - placement->layout.indexBase, 64);
+        for (int idx = 0; idx < 512; ++idx) {
+            if (u8(defaults, idx >> 3) & (1U << (idx & 7)))
+                source_.apply(source_.planEventFlag(256 + idx, true), true);
+        }
     }
     QMap<int, QString> labels;
     QMap<int, int> order;

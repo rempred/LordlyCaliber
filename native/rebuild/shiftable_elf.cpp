@@ -139,14 +139,31 @@ QByteArray Elf::payload(const QString &name) const {
 
 // The old assembler pads native sections to 16 bytes. Lower only the ELF
 // placement alignment, never the alignment requirements of a new object.
-bool Elf::fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots) {
+bool Elf::fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots,
+              const QSet<QString> &fixed, const QVector<QPair<quint32, quint32>> &pinnedVrams,
+              bool allowRodataOverflow) {
     if (!(defined - names(producer["definedGlobals"])).isEmpty()) return false;
+    if (allowRodataOverflow) {
+        for (const auto &sym : std::as_const(symbols))
+            if (sym.binding != 0 && sym.section == ".rodata") return false;
+    }
     const auto contract = producer["bssContract"].toObject();
     QMap<QString, QJsonObject> common, original;
     for (const auto &v : producer["symbols"].toArray())
         original.insert(v.toObject()["name"].toString(), v.toObject());
     for (const auto &v : contract["commonSymbols"].toArray())
         common.insert(v.toObject()["symbol"].toString(), v.toObject());
+    auto isPinned = [&](const QString &sec, quint32 origOff, quint32 origSize) {
+        if (pinnedVrams.isEmpty() || sec == ".bss") return false;
+        const auto slot = unitSlots.value(sec);
+        if (!slot.bytes) return false;
+        const quint64 symStart = quint64(slot.vramStart) + origOff;
+        const quint64 symEnd = symStart + std::max<quint32>(origSize, 1U);
+        for (const auto &[pStart, pBytes] : pinnedVrams)
+            if (pStart < symEnd && quint64(pStart) + pBytes > symStart)
+                return true;
+        return false;
+    };
     for (const auto &sym : std::as_const(symbols)) {
         if (sym.section != "COMMON") {
             if (!sym.size || (sym.type != 1 && sym.type != 2)) continue;
@@ -154,7 +171,10 @@ bool Elf::fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &uni
             if (before.isEmpty() || before["section"] != sym.section ||
                 (sym.type == 1 && sym.size > number(before["size"])) ||
                 (sym.section == ".bss" && sym.value != number(before["offset"])) ||
-                (sym.binding != 0 && sym.section == ".rodata" && sym.value != number(before["offset"]))) return false;
+                (sym.binding != 0 && sym.section == ".rodata" && sym.value != number(before["offset"])) ||
+                (sym.binding != 0 && sym.value != number(before["offset"]) &&
+                 (fixed.contains(sym.name) || isPinned(sym.section, number(before["offset"]), number(before["size"])))))
+                return false;
             continue;
         }
         const auto spec = common.take(sym.name);
@@ -169,6 +189,7 @@ bool Elf::fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &uni
     for (const auto &name : {QString(".text"), QString(".rodata"), QString(".data")}) {
         auto s = sections.value(name);
         if (!s.size) continue;
+        if (allowRodataOverflow && name == ".rodata") continue;
         const auto slot = unitSlots.value(name);
         if (!slot.bytes) return false;
         const auto start = slot.vramStart, available = slot.bytes;

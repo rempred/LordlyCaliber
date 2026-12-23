@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/project.h"
+#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QSignalBlocker>
@@ -15,6 +16,15 @@ class ValueEditor : public QWidget {
         : QWidget(parent), choiceKey_(field.choices), sameClassDefault_(field.key == "classCopyMatch") {
         auto layout = new QHBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
+        if (field.bits == 1 && !field.signedValue && field.choices.isEmpty()) {
+            check_ = new QCheckBox;
+            check_->setObjectName(field.key + "Check");
+            layout->addWidget(check_);
+            layout->addStretch();
+            connect(check_, &QCheckBox::toggled, this,
+                    [edited](bool on) { edited(on ? 1 : 0); });
+            return;
+        }
         spin_ = new QSpinBox;
         spin_->setRange(field.minimum(), field.maximum());
         spin_->setKeyboardTracking(false);
@@ -55,14 +65,21 @@ class ValueEditor : public QWidget {
         if(choice_){QSignalBlocker block(choice_);choice_->addItem(label,-1);}
     }
     void setValue(int value) {
+        if (check_) {
+            QSignalBlocker block(check_);
+            check_->setChecked(value != 0);
+            return;
+        }
         QSignalBlocker block(spin_);
         spin_->setValue(value);
         syncChoice(value);
     }
     void setChoices(const QJsonObject &catalog) {
+        if (!choice_ || !spin_)
+            return;
         auto labels = catalog[choiceKey_].toObject();
         if (sameClassDefault_) labels["0"] = "Same as this class";
-        if (!choice_ || labels == labels_)
+        if (labels == labels_)
             return;
         labels_ = labels;
         QSignalBlocker block(choice_);
@@ -92,7 +109,8 @@ class ValueEditor : public QWidget {
         }
         choice_->setCurrentIndex(index);
     }
-    QSpinBox *spin_;
+    QSpinBox *spin_ = nullptr;
+    QCheckBox *check_ = nullptr;
     QComboBox *choice_ = nullptr;
     std::function<void()> create_;
     QString createLabel_;

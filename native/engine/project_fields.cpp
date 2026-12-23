@@ -74,30 +74,29 @@ const QVector<Field> &fields(Table table) {
         add("element", "Default element", "Combat", 70, 1, "DEFAULT_ELEMENTS");
         add("itemCapacity", "Carried-item contribution", "Equipment",
             ClassData::itemCapacityOffset);
-        for (int byte = 0; byte < 72; ++byte) {
-            bool covered = false;
-            for (const auto &field : f)
-                if (byte >= field.offset && byte < field.offset + field.width)
-                    covered = true;
-            if (!covered)
-                add("raw" + QString::number(byte), (byte < 4 ? QString("Name pointer byte %1 (managed by rebuild)").arg(byte)
-                              : QString("Byte %1 — unknown / padding").arg(byte)), "Advanced",
-                    byte);
-        }
         return f;
     }();
     static const auto items = [] {
         QVector<Field> f = {{"equipType", "Equipment type", "Identity", ItemData::equipmentTypeOffset, 1, false, "EQUIP_TYPES"},
                             {"element", "Element", "Identity", 5, 1, false, "ELEMENT_NAMES"},
                             {"grade", "Grade", "Identity", 6},
-                            {"price", "Price", "Identity", 8, 2}};
+                            {"price", "Price", "Identity", 8, 2},
+                            {"blockAutoPurchase", "Block class-change auto-purchase", "Identity", 26, 1, false, {}, 1, 7}};
         const QStringList stats = {"STR", "INT", "AGI", "DEX", "VIT", "MEN"};
         for (int i = 0; i < stats.size(); ++i)
             f.push_back({stats[i].toLower(), stats[i], "Stats", 10 + i, 1, true});
+        f.push_back({"combatLuck", "Combat LCK", "Stats", 16, 1, true});
+        f.push_back({"antiDragonAttack", "Anti-dragon attack (+5)", "Stats", 27, 1, false, {}, 1, 0});
+        f.push_back({"purifyUndead", "Purify undead on kill", "Stats", 27, 1, false, {}, 1, 4});
         const QStringList res = {"Physical", "Wind", "Fire", "Earth", "Water", "Virtue", "Bane"};
         const QStringList keys = {"Phys", "Wind", "Fire", "Earth", "Water", "Virtue", "Bane"};
         for (int i = 0; i < res.size(); ++i)
             f.push_back({"res" + keys[i], res[i], "Resistance", 17 + i, 1, true});
+        f.push_back({"antiDragonDefense", "Anti-dragon defense (+5)", "Resistance", 28, 1, false, {}, 1, 0});
+        f.push_back({"immuneSleep", "Sleep immunity", "Resistance", 28, 1, false, {}, 1, 1});
+        f.push_back({"immuneParalysis", "Paralysis immunity", "Resistance", 28, 1, false, {}, 1, 2});
+        f.push_back({"immunePetrify", "Petrification immunity", "Resistance", 28, 1, false, {}, 1, 3});
+        f.push_back({"immunePoison", "Poison immunity", "Resistance", 28, 1, false, {}, 1, 5});
         const QStringList growth = {"HpStr", "Unknown", "Int", "Agi", "Dex", "Vit", "Men", "Lck"};
         const QStringList labels = {"HP and STR", "Unused lane", "INT", "AGI",
                                     "DEX",        "VIT",         "MEN", "LCK"};
@@ -111,28 +110,14 @@ const QVector<Field> &fields(Table table) {
                          {},
                          2,
                          6 - 2 * (i % 4)});
-        for (int logical = 0; logical < 32; ++logical) {
-            int physical = logical < 28 ? logical + 4 : logical - 28;
-            bool covered = false;
-            for (const auto &field : f)
-                if (physical >= field.offset && physical < field.offset + field.width)
-                    covered = true;
-            if (!covered)
-                f.push_back({QString("b%1Raw").arg(logical), (logical == 12 ? QString("B12 — combat LCK modifier")
-                              : logical == 23 ? QString("B23 — weapon status and special attack flags")
-                              : logical == 24 ? QString("B24 — bit 0: anti-dragon defense; other bits unknown")
-                              : logical >= 28 ? QString("B%1 — name pointer (managed by rebuild)").arg(logical)
-                              : QString("B%1 — unknown / reserved").arg(logical)),
-                             "Advanced", physical, 1, logical == 12});
-        }
         return f;
     }();
-    static const QVector<Field> consumables = {{"price", "Price (Goth)", "Values", 6, 2},
-                                               {"flagHi", "Category metadata", "Advanced", 4, 2},
-                                               {"tier", "Target mode (1: character, 2: squad)", "Advanced", 8},
-                                               {"metadata", "Raw metadata byte", "Advanced", 9},
-                                               {"raw10", "Raw byte 10", "Advanced", 10},
-                                               {"raw11", "Raw byte 11", "Advanced", 11}};
+    static const QVector<Field> consumables = {
+        {"price", "Price (Goth)", "Values", 6, 2},
+        {"category", "Category", "Values", 4, 1, false, "CONSUMABLE_CATEGORIES"},
+        {"excludeSquadPack", "Exclude from squad packs", "Values", 5, 1, false, {}, 1, 0},
+        {"targetMode", "Target mode", "Values", 8, 1, false, "CONSUMABLE_TARGETS"},
+        {"usableInOrganize", "Usable in Organize menu", "Values", 9, 1, false, {}, 1, 0}};
     return table == Table::Classes ? classes : table == Table::Items ? items : consumables;
 }
 } // namespace lordly

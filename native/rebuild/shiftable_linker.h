@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QMap>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -25,6 +26,8 @@ struct ShiftableFeatureConstraints {
     QVector<Binding> fixedRamBindings;
     bool expandedArenaDirectory = false;
     bool allowOverflowArena = false;
+    bool require4mbOverflow = false;
+    quint32 permanentRamEnd = 0x80243DB0U;
     // Pure data-reference ROM writes from Wave C (class-runtime, attack-references)
     // whose relocated addresses are injected via externalSymbols and may be superseded
     // by freshly compiled shiftable C code.
@@ -38,6 +41,9 @@ struct ShiftableFeatureConstraints {
     // Relative accepted-library header overrides (e.g. "include/game/battle_scene.h")
     // staged in place of the retail header during raw compilation.
     QMap<QString, QByteArray> headerOverrides;
+    // Overlay scopes whose fixed retail ROM offsets are read unconditionally on reopen
+    // (e.g. AnimationRoutes / DirectDescriptors) and must stay in-place/overflow rather than full-relink.
+    QSet<QString> noFullRelinkScopes;
 };
 using ShiftableProgressCallback = std::function<void(const QString &activity, int completed, int total)>;
 struct LinkedScope {
@@ -57,6 +63,7 @@ struct LinkedOverflow {
     quint32 bssBase = 0, bssBytes = 0;
     quint32 bootCaveRom = 0, bootHookRom = 0, chainedTarget = 0;
     QByteArray payloadSha256;
+    quint32 arenaInitHookRom = 0;
 };
 struct LinkedLayout {
     QByteArray fingerprint, candidateSha256;

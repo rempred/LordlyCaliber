@@ -34,6 +34,7 @@ struct MapMarker {
     MountainPeak peak;
     qreal radius() const {
         return kind == MapObject::Squad || kind == MapObject::Treasure ? 16.
+               : kind == MapObject::Portal                             ? 12.
                : kind == MapObject::Waypoint                           ? 4.
                                                                        : 6.;
     }
@@ -67,6 +68,7 @@ class MapCanvas : public QWidget {
     std::optional<QPointF> destination;
     bool draftRoute = false;
     std::function<void(int)> selected;
+    std::function<void(int)> doubleClicked;
     std::function<void(int, QPointF)> moved;
     std::function<void(int, double)> heightMoved;
     bool addingPeak = false;
@@ -107,6 +109,7 @@ class MapCanvas : public QWidget {
     void mousePressEvent(QMouseEvent *e) override;
     void mouseMoveEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *e) override;
+    void mouseDoubleClickEvent(QMouseEvent *e) override;
     void wheelEvent(QWheelEvent *e) override;
     void keyPressEvent(QKeyEvent *e) override;
 

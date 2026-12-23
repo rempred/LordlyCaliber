@@ -82,12 +82,20 @@ QByteArray HighAttack::zeroSmcBattleSceneHeader() {
         "    u8 field_84D;           /* +0x04D */\n"
         "    u8 field_84E[2];        /* +0x04E..+0x04F */\n"
         "    u8 field_850[0x14];     /* +0x050..+0x063 (completes 25-byte SquadRecord at field_848) */\n"
-        "    u8 commands[0x2800];    /* +0x064..+0x2863 (10 KiB in 4 MiB; 60 KiB at 0x80450000 in 8 MiB) */\n"
+        "    u8 commands[0x4000];    /* +0x064..+0x4063 (16 KiB / 8x in 4 MiB; 60 KiB / 30x at 0x80450000 in 8 MiB) */\n"
         "} BattleCommandStream;";
     const auto idx = header.indexOf(oldStruct);
     if (idx < 0)
         throw Error("Accepted battle_scene.h layout changed; cannot build Zero-SMC High Attack header");
     header.replace(idx, oldStruct.size(), newStruct);
+    const QByteArray endGuard = "#endif";
+    const auto endIdx = header.lastIndexOf(endGuard);
+    if (endIdx < 0)
+        throw Error("Accepted battle_scene.h missing include guard");
+    header.insert(endIdx,
+                  "extern void lc_alloc_battle_stream(void);\n"
+                  "extern void lc_free_battle_stream(BattleSceneContext *ctx);\n"
+                  "extern void lc_clear_battle_stream(BattleCommandStream *stream);\n\n");
     return header;
 }
 

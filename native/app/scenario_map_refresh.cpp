@@ -6,6 +6,7 @@
 #include "app/squad_route_steps.h"
 #include "app/view_position.h"
 #include "engine/battlefield.h"
+#include "engine/portal_spawner.h"
 #include "engine/route_preview.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -53,6 +54,8 @@ void ScenarioMapEditor::refresh(int key) {
     }
     addSquad_->setEnabled(false);
     addSite_->setEnabled(false);
+    addPortal_->setEnabled(false);
+    mapEditable_ = false;
     routes_->orderEditor()->cancelPick();
     routes_->stepsEditor()->cancelPick();
     const ViewPosition keepView(this, key_ == key);
@@ -193,6 +196,31 @@ void ScenarioMapEditor::refresh(int key) {
         paintTools_->setEnabled(editable);
         cityTools_->setEnabled(editable);
         peakTools_->setEnabled(editable);
+        mapEditable_ = editable;
+        if (project_->rom().revision() == 0) {
+            project_->loadPortalSpawner();
+            if (project_->portalSpawner()) {
+                const int scCount = project_->portalSpawner()->portalCountForScenario(key);
+                const int totalCount = int(project_->portalSpawner()->portals().size());
+                const bool portalRoom = scCount < PortalSpawner::maxPortalsPerScenario &&
+                                        totalCount < PortalSpawner::maxTotalPortals;
+                addPortal_->setEnabled(portalRoom);
+                addPortal_->setToolTip(
+                    portalRoom
+                        ? QString("Click the map to place a Portal Spawner (%1/%2 on this map, %3/%4 campaign-wide).")
+                              .arg(scCount)
+                              .arg(PortalSpawner::maxPortalsPerScenario)
+                              .arg(totalCount)
+                              .arg(PortalSpawner::maxTotalPortals)
+                        : (scCount >= PortalSpawner::maxPortalsPerScenario
+                               ? "This scenario already uses all 4 portal spawner slots."
+                               : "This project already uses all 16 campaign-wide portal spawner slots."));
+                if (!portalRoom)
+                    addPortal_->setChecked(false);
+            }
+        } else {
+            addPortal_->setToolTip("Portal spawners require a US Rev 0 ROM.");
+        }
         restorePeaks_->setEnabled(editable && !project_->mapEdits()->changes(key).peaks.isEmpty());
         if (!editable)
             tool_->setCurrentIndex(0);
@@ -287,6 +315,21 @@ void ScenarioMapEditor::refresh(int key) {
                     QString("Treasure %1 · %2 · flag %3").arg(i + 1).arg(name).arg(u8(r, 0)),
                     map.world(u8(r, 1), u8(r, 2)), QColor("#f4cc6c"),
                     artwork(itemId | (equipment ? 0 : 0x200), false));
+            }
+        }
+        if (project_->portalSpawner()) {
+            const auto indices = project_->portalSpawner()->portalIndicesForScenario(key);
+            for (int local = 0; local < indices.size(); ++local) {
+                const int globalIdx = indices[local];
+                const auto &p = project_->portalSpawner()->portals()[globalIdx];
+                const QString title =
+                    p.name.isEmpty() ? QString("Portal %1").arg(local + 1) : p.name;
+                add(MapObject::Portal, globalIdx,
+                    QString("%1 · %2 wave%3")
+                        .arg(title)
+                        .arg(p.waves.size())
+                        .arg(p.waves.size() == 1 ? "" : "s"),
+                    map.world(p.mapX, p.mapZ), QColor("#d94c7a"));
             }
         }
         if (editable && activeTool() == 6) {
@@ -414,9 +457,12 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
                         QPointF((world->x() - map.bounds.left()) * 256 / map.bounds.width(),
                                 (world->y() - map.bounds.top()) * 256 / map.bounds.height());
             }
+            const bool fixDiag =
+                project_->tools() &&
+                project_->tools()->bugfixes().isEnabled("fix_dijkstra_diagonal_corner_cutting");
             const auto preview = RoutePreview::squad(
                 project_->rom(), scenarios, project_->classData(), *project_->mapEdits(), key_,
-                squad, &project_->movementTypes());
+                squad, &project_->movementTypes(), fixDiag);
             canvas_->route = preview.points;
             canvas_->routeReached = preview.reachable;
             routePreview_->setText((draft ? "Pending order preview — not applied\n" : "") +

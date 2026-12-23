@@ -87,6 +87,23 @@ class HighAttackCommand final : public QUndoCommand {
     Project *project_;
     bool before_, after_;
 };
+class HardwareTargetCommand final : public QUndoCommand {
+  public:
+    HardwareTargetCommand(Project *project, HardwareTarget value)
+        : QUndoCommand("Change target N64 hardware"), project_(project),
+          before_(project->tools()->hardwareTarget()), after_(value) {}
+    void undo() override { apply(before_); }
+    void redo() override { apply(after_); }
+
+  private:
+    void apply(HardwareTarget value) {
+        auto settings = project_->tools()->json();
+        settings["hardwareTarget"] = value == HardwareTarget::ExpansionPak8MiB ? "8mb" : "4mb";
+        project_->setTools(settings);
+    }
+    Project *project_;
+    HardwareTarget before_, after_;
+};
 class DisplayCommand final : public QUndoCommand {
   public:
     DisplayCommand(Project *project, ToolLabel kind, bool value)
@@ -209,6 +226,33 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     rewards->addWidget(rules({"goth","soldierPopulation","soldierMinimum","reserve"}));
     rewards->addStretch();
     auto extras=page("Display and options");
+    {
+        auto hwBox = new QGroupBox("Target N64 Hardware");
+        hwBox->setObjectName("hardwareTargetGroup");
+        auto hwLayout = new QVBoxLayout(hwBox);
+        auto hwForm = new QFormLayout;
+        hardwareTarget_ = new QComboBox;
+        hardwareTarget_->setObjectName("hardwareTargetCombo");
+        hardwareTarget_->addItem("4 MiB Stock N64 (No Expansion Pak)", int(HardwareTarget::Stock4MiB));
+        hardwareTarget_->addItem("8 MiB Expansion Pak", int(HardwareTarget::ExpansionPak8MiB));
+        hwForm->addRow("Target console RAM", hardwareTarget_);
+        hwLayout->addLayout(hwForm);
+        hardwareTargetStatus_ = new QLabel;
+        hardwareTargetStatus_->setObjectName("hardwareTargetStatus");
+        hardwareTargetStatus_->setWordWrap(true);
+        hwLayout->addWidget(hardwareTargetStatus_);
+        hardwareTargetSwitch8mb_ = new QPushButton("Switch to 8 MiB Expansion Pak");
+        hardwareTargetSwitch8mb_->setObjectName("hardwareTargetSwitch8mb");
+        hardwareTargetSwitch8mb_->setVisible(false);
+        hwLayout->addWidget(hardwareTargetSwitch8mb_, 0, Qt::AlignLeft);
+        extras->addWidget(hwBox);
+        connect(hardwareTarget_, &QComboBox::currentIndexChanged, this, [this] {
+            setHardwareTarget(HardwareTarget(hardwareTarget_->currentData().toInt()));
+        });
+        connect(hardwareTargetSwitch8mb_, &QPushButton::clicked, this, [this] {
+            setHardwareTarget(HardwareTarget::ExpansionPak8MiB);
+        });
+    }
     bugfixes_ = new BugfixEditor(project_, undo_, changed_);
     pages->addTab(bugfixes_, "Bug Fixes");
     if (standalone) {
@@ -364,6 +408,10 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     battleBgmNotice_->setObjectName("battleBgmNotice");
     battleBgmNotice_->setWordWrap(true);
     battleBgmLayout->addWidget(battleBgmNotice_);
+    battleBgmBugfixNote_ = new QLabel;
+    battleBgmBugfixNote_->setObjectName("battleBgmBugfixNote");
+    battleBgmBugfixNote_->setWordWrap(true);
+    battleBgmLayout->addWidget(battleBgmBugfixNote_);
     extras->addWidget(battleBgmBox);
     connect(battleBgmRestore_, &QPushButton::clicked, this,
             [this] { setBattleBgm(project_->tools()->loadedBattleBgm()); });
@@ -408,6 +456,39 @@ void ToolsEditor::refresh() {
     const ViewPosition keepView(this);
     if (bugfixes_) bugfixes_->refresh();
     const auto &settings = *project_->tools();
+    if (hardwareTarget_) {
+        const QSignalBlocker hwBlock(hardwareTarget_);
+        const int idx = hardwareTarget_->findData(int(settings.hardwareTarget()));
+        if (idx >= 0) hardwareTarget_->setCurrentIndex(idx);
+        const bool avail = settings.fatigueTierHudAvailable();
+        hardwareTarget_->setEnabled(avail);
+        const auto reqs = avail ? project_->expansionPakRequirements() : QStringList{};
+        const bool conflict = avail && settings.hardwareTarget() == HardwareTarget::Stock4MiB && !reqs.isEmpty();
+        hardwareTargetSwitch8mb_->setVisible(conflict);
+        if (!avail) {
+            hardwareTargetStatus_->setStyleSheet({});
+            hardwareTargetStatus_->setText("Hardware target selection requires US revision zero.");
+        } else if (conflict) {
+            hardwareTargetStatus_->setStyleSheet("QLabel { color:#982018; font-weight:600; }");
+            hardwareTargetStatus_->setText(
+                QString("Export blocked for 4 MiB Stock N64: these enabled features require an 8 MiB Expansion Pak: %1. "
+                        "Disable them or switch to 8 MiB Expansion Pak.")
+                    .arg(reqs.join(", ")));
+        } else if (settings.hardwareTarget() == HardwareTarget::Stock4MiB) {
+            hardwareTargetStatus_->setStyleSheet("QLabel { color:#2f6b2f; }");
+            hardwareTargetStatus_->setText(
+                "Compatible with stock 4 MiB N64 hardware (flash carts and unexpanded consoles). "
+                "Shifted code packs into the top of 4 MiB RAM (up to 128 KiB) and never silently requires an Expansion Pak.");
+        } else {
+            hardwareTargetStatus_->setStyleSheet({});
+            hardwareTargetStatus_->setText(
+                reqs.isEmpty()
+                    ? "8 MiB Expansion Pak target selected. Shifted code links in upper 8 MiB RAM (0x80600000+), "
+                      "keeping 100% of 4 MiB Arena 0 free and allowing all Expansion Pak features."
+                    : QString("8 MiB Expansion Pak target active. Currently using Expansion Pak features: %1.")
+                          .arg(reqs.join(", ")));
+        }
+    }
     const auto &high = settings.highAttack();
     const QSignalBlocker highBlock(highAttack_);
     highAttack_->setChecked(high.enabled());
@@ -415,9 +496,10 @@ void ToolsEditor::refresh() {
     highAttackRestore_->setEnabled(high.available() && high.modified());
     highAttackNotice_->setText(
         high.available()
-            ? "Dynarec-safe zero-SMC battle stream layout. Expands the battle action stream 5x in "
-              "4 MiB RAM and 30x with an 8 MiB Expansion Pak. Compatible with Project64's default "
-              "recompiler and Interpreter cores. Edit per-class attack counts in Classes."
+            ? "Dynarec-safe zero-SMC battle stream layout. Expands the battle action stream 8x (16 KiB) in "
+              "4 MiB Stock N64 RAM and automatically expands to 30x (60 KiB) when an 8 MiB Expansion Pak is present. "
+              "Compatible with Project64's default recompiler, Interpreter cores, and real N64 hardware. "
+              "Edit per-class attack counts in Classes."
             : high.unavailableReason());
     {
         const bool avail = settings.fatigueTierHudAvailable();
@@ -448,6 +530,17 @@ void ToolsEditor::refresh() {
             avail ? "Changes the track played by battle_play_bgm for each battle category. "
                     "Tracks marked (empty) are unused slots in the retail ROM."
                   : "Requires US revision zero.");
+        if (battleBgmBugfixNote_) {
+            const bool fix415 =
+                avail && settings.bugfixes().isEnabled("boss_bgm_table_pair_bounds");
+            battleBgmBugfixNote_->setVisible(avail);
+            battleBgmBugfixNote_->setStyleSheet(fix415 ? "QLabel { color: #2f6b2f; }" : QString{});
+            battleBgmBugfixNote_->setText(
+                fix415 ? "Bugfix 4.15 active: Boss Group B plays for all intended mid-boss classes "
+                         "(fixing the missing vanilla roster checks)."
+                       : "Vanilla note: Boss Group B omits several intended boss classes due to a "
+                         "retail dispatch bug. Enable Bugfix 4.15 in Tools -> Bugfixes to fix.");
+        }
     }
     const QSignalBlocker block(percent_);
     percent_->setValue(settings.experiencePercent());
@@ -498,6 +591,12 @@ void ToolsEditor::setHighAttack(bool enabled) {
     if (!setting.available() || setting.enabled() == enabled)
         return;
     undo_->push(new HighAttackCommand(project_, enabled));
+}
+void ToolsEditor::setHardwareTarget(HardwareTarget target) {
+    if (!project_->tools()->fatigueTierHudAvailable() ||
+        project_->tools()->hardwareTarget() == target)
+        return;
+    undo_->push(new HardwareTargetCommand(project_, target));
 }
 void ToolsEditor::setDisplay(ToolLabel kind, bool enabled) {
     const auto &setting = project_->tools()->displayTool(kind);

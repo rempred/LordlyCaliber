@@ -10,6 +10,10 @@ int lordly_route_path(const uint8_t terrain[4096], const uint16_t costs[32],
                       const uint8_t transitions[1024], const uint8_t *blocked,
                       int start, int goal, uint16_t path[4096], int *count,
                       uint32_t *cost);
+int lordly_route_path_ex(const uint8_t terrain[4096], const uint16_t costs[32],
+                         const uint8_t transitions[1024], const uint8_t *blocked,
+                         int start, int goal, uint16_t path[4096], int *count,
+                         uint32_t *cost, int fix_diagonal_corner_cutting);
 #ifdef __cplusplus
 }
 #endif

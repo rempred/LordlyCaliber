@@ -28,6 +28,7 @@ struct ShiftableManifest {
     std::optional<bool> displayAlignment;
     std::optional<bool> highAttack;
     std::optional<bool> fatigueTierHud;
+    std::optional<QString> hardwareTarget;
     std::optional<int> bgmVolumePercent;
     std::optional<bool> poseBattleWide;
     std::optional<bool> poseBattleDuration;

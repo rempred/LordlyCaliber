@@ -71,7 +71,7 @@ QByteArray ExportPlan::run(QJsonArray *inventory) {
             currentStep_ = step.name;
             writer.edit(step.name,step.prepare,step.owners);
             if (!step.restoration && writer.changes().size() != changes)
-                activeOwners_[step.name] = writer.changes().last().ranges;
+                activeOwners_[step.name] = writer.claims().last().ranges;
             if (inventory) {
                 auto describe = [](const Ranges &ranges) {
                     QJsonArray rows;

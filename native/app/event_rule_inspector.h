@@ -22,15 +22,21 @@ class EventRuleInspector final : public QScrollArea {
     std::function<void()> showDecisions;
 
   private:
+    struct RetailGateInfo {
+        int pc = -1;
+        bool reversed = false;
+    };
     void showMissionEnd(QVBoxLayout *);
     bool showGatedRule(QVBoxLayout *, const StoryEvent &, bool liftable);
+    RetailGateInfo retailGateForAction(const StoryAction &) const;
+    void addRetailModeControl(QFormLayout *, int gatePc, bool reversed, const QJsonObject &existingGate);
     QVector<QPushButton *> gateControls(const StoryAction &, int group);
     void showAuthored(QVBoxLayout *, const StoryEvent &, const EventRulePresentation &);
     void showRetail(QVBoxLayout *, const StoryEvent &, bool liftable);
     void addRetailRuleBar(QVBoxLayout *, const StoryEvent &, bool liftable);
     void addRetailStructuralActions(QFormLayout *, const StoryEvent &, bool liftable, const QString &actionVerb);
-    void addField(QFormLayout *, StoryField);
-    void addCondition(QFormLayout *, const StoryCondition &);
+    void addField(QFormLayout *, StoryField, const RetailGateInfo &gate = {}, int flagStateValue = -1);
+    void addCondition(QFormLayout *, const StoryCondition &, const RetailGateInfo &gate = {});
     void change(StoryField, int);
     QString destination(int) const;
     EventFlowEditor &host_;

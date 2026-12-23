@@ -71,6 +71,7 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     }
     if (customFlagsRam) {
         services["lc_custom_story_flags"] = customFlagsRam;
+        services["lc_custom_story_flags_defaults"] = customFlagsRam + 64U;
         services["lc_native_story_flag_get"] = 0x801702f8U;
         services["lc_native_story_flag_set"] = 0x8017049cU;
     }

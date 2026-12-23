@@ -46,6 +46,7 @@ class ToolsEditor : public QWidget {
     void setChaos(bool);
     void setDisplay(ToolLabel, bool);
     void setHighAttack(bool);
+    void setHardwareTarget(HardwareTarget);
     void setFatigueTierHud(bool);
     void setBattleBgm(const BattleBgmSettings &);
     void toggleBattleBgmAudition(int slot);
@@ -65,6 +66,9 @@ class ToolsEditor : public QWidget {
     QCheckBox *highAttack_;
     QPushButton *highAttackRestore_;
     QLabel *highAttackNotice_;
+    QComboBox *hardwareTarget_ = nullptr;
+    QLabel *hardwareTargetStatus_ = nullptr;
+    QPushButton *hardwareTargetSwitch8mb_ = nullptr;
     QCheckBox *fatigueTierHud_ = nullptr;
     QPushButton *fatigueTierRestore_ = nullptr;
     QLabel *fatigueTierNotice_ = nullptr;
@@ -73,6 +77,7 @@ class ToolsEditor : public QWidget {
     QPushButton *battleBgmRestore_ = nullptr;
     QPushButton *battleBgmRetail_ = nullptr;
     QLabel *battleBgmNotice_ = nullptr;
+    QLabel *battleBgmBugfixNote_ = nullptr;
     std::unique_ptr<SoundOutput> bgmOutput_;
     std::shared_ptr<LibmusAudioSession> bgmSession_;
     int playingBattleSlot_ = -1;

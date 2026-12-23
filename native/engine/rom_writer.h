@@ -18,6 +18,7 @@ class RomWriter {
     explicit RomWriter(QByteArray image) : image_(std::move(image)) {}
     const QByteArray &bytes() const { return image_; }
     const QVector<Change> &changes() const { return changes_; }
+    const QVector<Change> &claims() const { return claims_; }
     void allow(const QString &later, const QString &earlier, Ranges ranges);
     void derived(Ranges ranges);
     void apply(const QString &owner, QByteArray candidate, Ranges completeOwners = {});

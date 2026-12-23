@@ -84,6 +84,7 @@ class MainWindow : public QMainWindow {
         QLineEdit *search;
         QComboBox *section;
         QWidget *promotion, *effects;
+        QWidget *dayNight = nullptr;
     };
     QMap<QString, RecordPage> records_;
     QAction *agentAction_, *patchAction_, *usesAction_, *pendingAction_, *backAction_, *forwardAction_;

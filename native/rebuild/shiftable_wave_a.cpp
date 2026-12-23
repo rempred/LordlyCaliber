@@ -71,36 +71,31 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
 
     // 1. Zero-SMC High Attack: reorder BattleCommandStream so fixed metadata sits in +0x000..+0x063
-    //    and commands[] is trailing (0x2800 B in 4 MiB RAM; 0xEF9C B in 8 MiB Expansion Pak at 0x80450000).
+    //    and commands[] is trailing (0x4000 B / 16 KiB / 8x in 4 MiB RAM; 0xEF9C B / 60 KiB / 30x in 8 MiB Expansion Pak at 0x80450000).
+    //    Factor alloc/free/clear helpers into battle_command_stream_and_stat_modifiers.c (~4.4 KiB overflow)
+    //    so battle_scene_state.c (33.6 KiB) and battle_turn_resolution.c (36.7 KiB) stay 100% in-place!
     if (tools.highAttack().enabled()) {
         headerOverrides["include/game/battle_scene.h"] = HighAttack::zeroSmcBattleSceneHeader();
         manifest.highAttack = true;
 
-        // 1a. battle_scene_state.c (ovl_10): adaptive 4 MiB / 8 MiB stream allocation & teardown.
+        // 1a. battle_scene_state.c (ovl_10): delegate scene context + stream alloc & teardown to
+        //     compact helpers so battle_scene_state.c shrinks and stays 100% in-place!
         addRuleTransform(
             composer, "builtin:high_attack:scene_init",
             "src/overlays/descriptor_10/battle_scene_state.c", "battle_scene_init",
-            {{"g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;",
-              "{\n"
-              "        u32 lc_mem_size = *(volatile u32 *)0x80000318U;\n"
-              "        if (lc_mem_size >= 0x00800000U) {\n"
-              "            g_battle_command_stream = (BattleCommandStream *)0x80450000U;\n"
-              "            bzero(g_battle_command_stream, 0xF000U);\n"
-              "        } else {\n"
-              "            g_battle_command_stream = (BattleCommandStream *)resource_alloc(sizeof(*g_battle_command_stream));\n"
-              "            bzero(g_battle_command_stream, sizeof(*g_battle_command_stream));\n"
-              "        }\n"
-              "    }"}});
+            {{"    g_battle_scene_context = resource_alloc(sizeof(*g_battle_scene_context));\n"
+              "    bzero(g_battle_scene_context, sizeof(*g_battle_scene_context));\n"
+              "    /*\n"
+              "     * The stream aliases scene +0x57E0. Setting +0x6084 allows petrified character templates\n"
+              "     * through the roster builder's status check.\n"
+              "     */\n"
+              "    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;",
+              "    lc_alloc_battle_stream();"}});
         addRuleTransform(
             composer, "builtin:high_attack:scene_teardown",
             "src/overlays/descriptor_10/battle_scene_state.c", "battle_scene_teardown",
             {{"resource_free(g_battle_scene_context);",
-              "if (g_battle_command_stream != 0 && (u32)g_battle_command_stream < 0x80400000U &&\n"
-              "            (u8 *)g_battle_command_stream != g_battle_scene_context->field_57E0) {\n"
-              "            resource_free(g_battle_command_stream);\n"
-              "        }\n"
-              "        g_battle_command_stream = 0;\n"
-              "        resource_free(g_battle_scene_context);"}});
+              "lc_free_battle_stream(g_battle_scene_context);"}});
 
         // 1b. battle_scene_scenery_and_terrain.c (ovl_10): recompile with reordered header.
         addUnitAppendix(composer, "builtin:high_attack:scenery_recompile",
@@ -231,6 +226,36 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             composer, "builtin:high_attack:insert_cmd",
             "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
             "func_0021CBC4", std::move(insertEdits));
+        addUnitAppendix(
+            composer, "builtin:high_attack:stream_helpers",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
+            "extern void bzero(void *, int);\n"
+            "extern void *resource_alloc(u32);\n"
+            "extern void resource_free(void *);\n"
+            "void lc_alloc_battle_stream(void) {\n"
+            "    BattleCommandStream *stream;\n"
+            "    g_battle_scene_context = resource_alloc(sizeof(*g_battle_scene_context));\n"
+            "    bzero(g_battle_scene_context, (int)sizeof(*g_battle_scene_context));\n"
+            "    if (*(volatile u32 *)0x80000318U >= 0x00800000U) {\n"
+            "        stream = (BattleCommandStream *)0x80450000U;\n"
+            "        bzero(stream, 0xF000);\n"
+            "    } else {\n"
+            "        stream = (BattleCommandStream *)resource_alloc(sizeof(*stream));\n"
+            "        bzero(stream, (int)sizeof(*stream));\n"
+            "    }\n"
+            "    g_battle_command_stream = stream;\n"
+            "}\n"
+            "void lc_free_battle_stream(BattleSceneContext *ctx) {\n"
+            "    if (g_battle_command_stream != 0 && (u32)g_battle_command_stream < 0x80400000U &&\n"
+            "        (u8 *)g_battle_command_stream != ctx->field_57E0) {\n"
+            "        resource_free(g_battle_command_stream);\n"
+            "    }\n"
+            "    g_battle_command_stream = 0;\n"
+            "    resource_free(ctx);\n"
+            "}\n"
+            "void lc_clear_battle_stream(BattleCommandStream *stream) {\n"
+            "    bzero(stream->commands, ((u32)stream >= 0x80400000U) ? 0xEF9C : (int)sizeof(stream->commands));\n"
+            "}\n");
 
         // 1f. battle_phases_menu_and_recruitment.c (00213b10): remove hardcoded +0x836/+0x84F/[0x205] offsets.
         addRuleTransform(
@@ -266,13 +291,13 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                         "src/lib/battle_update_flee_sequence.c",
                         "/* Zero-SMC High Attack recompile */");
 
-        // 1h. battle_turn_resolution.c (0022a280): clear adaptive 60 KiB / 10 KiB stream.
+        // 1h. battle_turn_resolution.c (0022a280): delegate adaptive stream clear so TU stays in-place.
         addRuleTransform(
             composer, "builtin:high_attack:clear_stream",
             "src/battle/loader_0022a280/battle_turn_resolution.c",
             "battle_build_command_stream",
             {{"bzero(clearContext->commands, sizeof(clearContext->commands));",
-              "bzero(clearContext->commands, ((u32)clearContext >= 0x80400000U) ? 0xEF9CU : sizeof(clearContext->commands));"}});
+              "lc_clear_battle_stream(clearContext);"}});
     }
 
     // 2. Battle BGM overrides in battle_play_bgm (slab:resource-loader-00213b10).
@@ -393,10 +418,10 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "            fatigue_tile_offset = (fatigue_percent >= 70) ? 0x10 : 0;"}});
     }
 
-    // 4. Scenario Key 54 (Mount Keryoleth Phase 2: Danika Portals) inside shiftable ovl_07.
+    // 4. Portal Spawners (Key 54 in-place fast path, or generalized any-scenario runtime inside ovl_07).
     const auto portalSpawner =
         project.portalSpawner() ? *project.portalSpawner() : PortalSpawner::load(project.rom());
-    if (!portalSpawner.isRetailDefault()) {
+    if (portalSpawner.isRetailKey54Only()) {
         manifest.portalSpawner = portalSpawner.json();
         QByteArray spawnInit = "StageMapSpawn D_801E8580[4] = {\n";
         for (int i = 0; i < PortalSpawner::waveCount; ++i) {
@@ -464,6 +489,309 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                   QString("if (hour == %1 || hour == %2 || hour == %3 || hour == %4) {")
                       .arg(h[0]).arg(h[1]).arg(h[2]).arg(h[3])
                       .toLatin1()}});
+        }
+    } else if (portalSpawner.needsGeneralizedRuntime()) {
+        manifest.portalSpawner = portalSpawner.json();
+        const bool overrideKey54 = portalSpawner.key54UsesGeneralizedRuntime();
+        const bool usesCustomFlags = portalSpawner.usesCustomStoryFlags();
+
+        QVector<const ScenarioPortal *> activePortals;
+        for (const auto &sp : portalSpawner.portals()) {
+            if (sp.scenarioKey == 54 && !overrideKey54)
+                continue;
+            activePortals.append(&sp);
+        }
+
+        if (!activePortals.isEmpty()) {
+            QByteArray waveInit;
+            QByteArray defInit;
+            int totalWaves = 0;
+            for (const auto *sp : activePortals) {
+                const int firstWave = totalWaves;
+                for (const auto &w : sp->waves) {
+                    int needChars = 1;
+                    int needSoldiers = 0;
+                    const quint8 c2 = u8(w.squad, 7);
+                    if (c2 != 0) {
+                        for (int k = 13; k <= 15; ++k) {
+                            if (u8(w.squad, k) != 0) {
+                                if (c2 == 1) ++needSoldiers;
+                                else ++needChars;
+                            }
+                        }
+                    }
+                    const quint8 c3 = u8(w.squad, 16);
+                    if (c3 != 0) {
+                        for (int k = 22; k <= 24; ++k) {
+                            if (u8(w.squad, k) != 0) {
+                                if (c3 == 1) ++needSoldiers;
+                                else ++needChars;
+                            }
+                        }
+                    }
+                    waveInit += "    { { ";
+                    for (int b = 0; b < 35; ++b) {
+                        waveInit += QByteArray::number(int(u8(w.squad, b)));
+                        if (b + 1 < 35) waveInit += ",";
+                    }
+                    waveInit += QString(" }, %1, %2, %3, %4, %5, %6, 0, %7 },\n")
+                                    .arg(w.alignment)
+                                    .arg(w.strategy)
+                                    .arg(w.supplyPolicy)
+                                    .arg(w.esetNodeId)
+                                    .arg(needChars)
+                                    .arg(needSoldiers)
+                                    .arg(w.dropItemId)
+                                    .toLatin1();
+                    ++totalWaves;
+                }
+                defInit += QString("    { %1, %2, %3, %4, { %5, %6, %7, %8 }, %9, %10, %11, %12, %13, %14, %15, %16, %17, %18, %19, %20, %21, %22, %23 },\n")
+                               .arg(sp->scenarioKey)
+                               .arg(sp->mapX)
+                               .arg(sp->mapZ)
+                               .arg(sp->facing)
+                               .arg(sp->triggerHours[0])
+                               .arg(sp->triggerHours[1])
+                               .arg(sp->triggerHours[2])
+                               .arg(sp->triggerHours[3])
+                               .arg(sp->maxActiveEnemies)
+                               .arg(sp->maxTotalSpawns)
+                               .arg(sp->warpEffect ? 1 : 0)
+                               .arg(int(sp->startCondition))
+                               .arg(sp->startParam)
+                               .arg(int(sp->stopCondition))
+                               .arg(int(sp->routeMode))
+                               .arg(sp->stopParam)
+                               .arg(sp->moveMode)
+                               .arg(sp->idleMode)
+                               .arg(sp->targetSite)
+                               .arg(sp->targetX)
+                               .arg(sp->targetZ)
+                               .arg(sp->waves.size())
+                               .arg(firstWave)
+                               .toLatin1();
+            }
+
+            QByteArray portalCode;
+            portalCode += "extern u8 g_scenario_character_records[][0x34];\n";
+            portalCode += "extern u8 g_stage_site_records[][0x24];\n";
+            portalCode += "extern u8 D_80196A2D, D_80196A33;\n";
+            portalCode += "extern s32 D_801F0DE0;\n";
+            portalCode += "extern s16 D_801936B8[];\n";
+            portalCode += "extern u16 D_801953F4[];\n";
+            portalCode += "extern s32 event_flag_test(s16 flag);\n";
+            if (usesCustomFlags)
+                portalCode += "extern u8 lc_custom_story_flags[];\n";
+            portalCode += QString("#define LC_PORTAL_COUNT %1\n").arg(activePortals.size()).toLatin1();
+            portalCode +=
+                "typedef struct {\n"
+                "    u8 squad[35];\n"
+                "    u8 alignment;\n"
+                "    u8 strategy;\n"
+                "    u8 supply_policy;\n"
+                "    u8 eset_node_id;\n"
+                "    u8 need_chars;\n"
+                "    u8 need_soldiers;\n"
+                "    u8 pad0;\n"
+                "    u16 drop_item_id;\n"
+                "} LcPortalWave;\n"
+                "typedef struct {\n"
+                "    u8 scenario_key;\n"
+                "    u8 map_x;\n"
+                "    u8 map_z;\n"
+                "    u8 facing;\n"
+                "    s8 hours[4];\n"
+                "    u8 max_active;\n"
+                "    u8 max_total;\n"
+                "    u8 flags;\n"
+                "    u8 start_cond;\n"
+                "    u16 start_param;\n"
+                "    u8 stop_cond;\n"
+                "    u8 route_mode;\n"
+                "    u16 stop_param;\n"
+                "    u8 move_mode;\n"
+                "    u8 idle_mode;\n"
+                "    u8 target_site;\n"
+                "    u8 target_x;\n"
+                "    u8 target_z;\n"
+                "    u8 wave_count;\n"
+                "    u16 first_wave;\n"
+                "} LcPortalDef;\n"
+                "static const LcPortalWave lc_portal_waves[] = {\n" + waveInit + "};\n"
+                "static const LcPortalDef lc_portal_defs[LC_PORTAL_COUNT] = {\n" + defInit + "};\n"
+                "static u8 lc_portal_stage_key = 0xFF;\n"
+                "static u16 lc_portal_last_stamp[LC_PORTAL_COUNT];\n"
+                "static u8 lc_portal_wave_cursor[LC_PORTAL_COUNT];\n"
+                "static u8 lc_portal_total_spawned[LC_PORTAL_COUNT];\n"
+                "void lc_reset_custom_portals(void) {\n"
+                "    s32 i;\n"
+                "    lc_portal_stage_key = 0xFF;\n"
+                "    for (i = 0; i < LC_PORTAL_COUNT; ++i) {\n"
+                "        lc_portal_last_stamp[i] = 0xFFFFU;\n"
+                "        lc_portal_wave_cursor[i] = 0;\n"
+                "        lc_portal_total_spawned[i] = 0;\n"
+                "    }\n"
+                "}\n"
+                "static s32 lc_portal_test_flag(u16 fid) {\n"
+                "    if (fid < 256U) return event_flag_test((s16)fid) != 0;\n";
+            if (usesCustomFlags) {
+                portalCode +=
+                    "    if (fid < 768U) {\n"
+                    "        u32 idx = (u32)fid - 256U;\n"
+                    "        return ((lc_custom_story_flags[idx >> 3] >> (idx & 7U)) & 1U) != 0;\n"
+                    "    }\n";
+            }
+            portalCode +=
+                "    return 0;\n"
+                "}\n"
+                "static s32 lc_portal_has_roster_room(u8 need_chars, u8 need_soldiers) {\n"
+                "    s32 i, free_c = 0, free_s = 0;\n"
+                "    for (i = 1; i < 100 && free_c < (s32)need_chars; ++i) {\n"
+                "        if (g_scenario_character_records[i][0x12] == 0) ++free_c;\n"
+                "    }\n"
+                "    if (free_c < (s32)need_chars) return 0;\n"
+                "    for (i = 0; i < 120 && free_s < (s32)need_soldiers; ++i) {\n"
+                "        if (D_801953F4[i] == 0) ++free_s;\n"
+                "    }\n"
+                "    return free_s >= (s32)need_soldiers;\n"
+                "}\n"
+                "static void lc_tick_custom_portals(void) {\n"
+                "    u8 stage = D_8018F481;\n"
+                "    u8 hour;\n"
+                "    u16 stamp;\n"
+                "    s32 p, h, u, slot, limit;\n"
+                "    if (lc_portal_stage_key != stage) {\n"
+                "        lc_reset_custom_portals();\n"
+                "        lc_portal_stage_key = stage;\n"
+                "    }\n"
+                "    if (func_0005c110(0x11) != 0 || D_801F0DE0 != 0) return;\n"
+                "    hour = D_80196A2D;\n"
+                "    stamp = (u16)(((u16)D_80196A33 << 5) | (u16)hour);\n"
+                "    for (p = 0; p < LC_PORTAL_COUNT; ++p) {\n"
+                "        const LcPortalDef *def = &lc_portal_defs[p];\n"
+                "        const LcPortalWave *w;\n"
+                "        MapUnit *su;\n"
+                "        f32 xMin, zMin, xSpan, zSpan, sx, sy, sz, angle;\n"
+                "        s32 matched = 0;\n"
+                "        if (def->scenario_key != stage) continue;\n"
+                "        if (lc_portal_last_stamp[p] == stamp) continue;\n"
+                "        for (h = 0; h < 4; ++h) {\n"
+                "            if (def->hours[h] >= 0 && (u8)def->hours[h] == hour) { matched = 1; break; }\n"
+                "        }\n"
+                "        if (!matched) continue;\n"
+                "        if (def->max_total != 0 && lc_portal_total_spawned[p] >= def->max_total) continue;\n"
+                "        if (def->start_cond == 1 && !lc_portal_test_flag(def->start_param)) continue;\n"
+                "        if (def->stop_cond == 1 && lc_portal_test_flag(def->stop_param)) continue;\n"
+                "        if (def->stop_cond == 2 && def->stop_param < 20U && ((*(u16 *)&g_stage_site_records[def->stop_param][0]) & 2U)) continue;\n"
+                "        if (def->stop_cond == 3 && def->stop_param < (u16)g_map_unit_active_count && !(g_map_unit_ptrs[def->stop_param]->flags & 0x10U)) continue;\n"
+                "        if (D_801F0FDE[0] >= def->max_active) continue;\n"
+                "        slot = -1;\n"
+                "        limit = g_map_unit_active_count;\n"
+                "        for (u = 32; u < limit; ++u) {\n"
+                "            if (!(g_map_unit_ptrs[u]->flags & 0x11U)) { slot = u; break; }\n"
+                "        }\n"
+                "        if (slot < 0) continue;\n"
+                "        w = &lc_portal_waves[def->first_wave + (lc_portal_wave_cursor[p] % def->wave_count)];\n"
+                "        if (!lc_portal_has_roster_room(w->need_chars, w->need_soldiers)) continue;\n"
+                "        os_inval_icache(__ob64_r3062_vram_start, ((u32)D_802172B0) - ((u32)__ob64_r3062_vram_start));\n"
+                "        os_inval_dcache(D_802172B0_data, ((u32)__ob64_r3067_vram_end) - ((u32)D_802172B0_data));\n"
+                "        func_0002de50((u32)D_00195410, D_80214F80_dma, (u32)D_001977E0 - (u32)D_00195410);\n"
+                "        if (((u32)D_80217350_end) != ((u32)D_80217350_start)) {\n"
+                "            bzero(D_80217350_start, ((u32)D_80217350_end) - ((u32)D_80217350_start));\n"
+                "        }\n"
+                "        func_001957D0((const CharacterTemplate *)w->squad, slot & 0xFF);\n"
+                "        ((u8 *)g_squad_records)[slot * 0x19 + 12] = w->alignment;\n"
+                "        ((u8 *)g_squad_records)[slot * 0x19 + 23] = w->strategy;\n"
+                "        map_unit_init_from_squad(slot);\n"
+                "        su = g_map_unit_ptrs[slot];\n"
+                "        su->eset_node_id = (def->route_mode == 3) ? w->eset_node_id : 0;\n"
+                "        su->bytes_bb[0] = w->supply_policy;\n"
+                "        xMin = *(f32 *)D_801F0D98;\n"
+                "        zMin = *(f32 *)D_801F0D9C;\n"
+                "        xSpan = *(f32 *)D_801F0DA0 - xMin;\n"
+                "        zSpan = *(f32 *)D_801F0DA4 - zMin;\n"
+                "        sx = xMin + (xSpan * (f32)def->map_x) / 256.0f;\n"
+                "        sz = zMin + (zSpan * (f32)def->map_z) / 256.0f;\n"
+                "        sy = (su->unit_kind == 1) ? func_000F3428(D_800E7AB9[0], sx, sz) : func_000F315C(D_800E7AB9[0], sx, sz);\n"
+                "        func_00120BC0((RuntimeUnit *)su, sx, sy, sz, 0);\n"
+                "        angle = (def->facing >= 3U) ? (((f32)(def->facing - 1) * 0.125f) - 0.25f) : (((f32)(def->facing - 1) * 0.125f) + 0.75f);\n"
+                "        su->angle = angle;\n"
+                "        su->target_angle = angle;\n"
+                "        scenario_init_squad_items_from_presets(slot & 0xFF, 0, 0, 0);\n"
+                "        D_801936B8[slot - 30] = (s16)w->drop_item_id;\n"
+                "        stage_rebuild_character_recovery_exclusions();\n"
+                "        func_00121DA8((RuntimeUnit *)su);\n"
+                "        if (def->route_mode != 3) {\n"
+                "            f32 dest[3];\n"
+                "            if (def->route_mode == 0) {\n"
+                "                func_0012EA80(-1, dest);\n"
+                "            } else if (def->route_mode == 1) {\n"
+                "                func_0012EA80((s32)def->target_site, dest);\n"
+                "            } else {\n"
+                "                dest[0] = xMin + (xSpan * (f32)def->target_x) / 256.0f;\n"
+                "                dest[2] = zMin + (zSpan * (f32)def->target_z) / 256.0f;\n"
+                "                dest[1] = (su->unit_kind == 1) ? func_000F3428(D_800E7AB9[0], dest[0], dest[2]) : func_000F315C(D_800E7AB9[0], dest[0], dest[2]);\n"
+                "            }\n"
+                "            if (su->pos[0] == dest[0] && su->pos[2] == dest[2]) {\n"
+                "                dest[2] = (dest[2] + 0.0001f < *(f32 *)D_801F0DA4) ? (dest[2] + 0.0001f) : (dest[2] - 0.0001f);\n"
+                "            }\n"
+                "            map_unit_set_single_waypoint((RuntimeUnit *)su, dest[0], dest[1], dest[2]);\n"
+                "            if (def->move_mode == 1) {\n"
+                "                su->bytes_90[1] = 1;\n"
+                "                su->words_7c[2] = -1;\n"
+                "            } else if (def->move_mode == 2) {\n"
+                "                su->bytes_90[1] = 2;\n"
+                "                su->words_7c[2] = -1;\n"
+                "                su->words_7c[3] = 90;\n"
+                "            }\n"
+                "            su->bytes_90[2] = def->idle_mode;\n"
+                "            if (def->idle_mode == 2) {\n"
+                "                su->bytes_90[2] = 0;\n"
+                "                su->flags |= MAP_UNIT_FLAG_HAS_DEST;\n"
+                "                su->dest_pos[0] = dest[0];\n"
+                "                su->dest_pos[1] = dest[1];\n"
+                "                su->dest_pos[2] = dest[2];\n"
+                "                su->home_tile = (s32)su->words_58[0];\n"
+                "            }\n"
+                "        }\n"
+                "        if (def->flags & 1U) su->flags |= 0x80000U;\n"
+                "        D_801F0FDE[0]++;\n"
+                "        lc_portal_last_stamp[p] = stamp;\n"
+                "        lc_portal_wave_cursor[p] = (u8)((lc_portal_wave_cursor[p] + 1U) % def->wave_count);\n"
+                "        if (lc_portal_total_spawned[p] < 255U) lc_portal_total_spawned[p]++;\n"
+                "        break;\n"
+                "    }\n"
+                "}\n";
+
+            addRuleTransform(
+                composer, "builtin:custom_portals:decl",
+                "src/lib/stage_map_dispatch_unit_updates.c", {},
+                {{"void os_inval_icache(void *, s32);",
+                  "void os_inval_icache(void *, s32);\nstatic void lc_tick_custom_portals(void);"}});
+            addRuleTransform(
+                composer, "builtin:custom_portals:dispatch",
+                "src/lib/stage_map_dispatch_unit_updates.c", "func_00105CC0",
+                {{"    if (D_8018F481 != 0x36) {\n        return;\n    }",
+                  overrideKey54
+                      ? QByteArray("    lc_tick_custom_portals();\n    return;")
+                      : QByteArray("    lc_tick_custom_portals();\n    if (D_8018F481 != 0x36) {\n        return;\n    }")}});
+            addUnitAppendix(
+                composer, "builtin:custom_portals:runtime",
+                "src/lib/stage_map_dispatch_unit_updates.c", portalCode);
+            addRuleTransform(
+                composer, "builtin:custom_portals:reset",
+                "src/lib/stage_map_update_and_exit.c", {},
+                {{"void func_0005c078(void);",
+                  "void func_0005c078(void);\nextern void lc_reset_custom_portals(void);"},
+                 {"            if (*current_record != loaded_stage_id) {",
+                  "            if (*current_record != loaded_stage_id) {\n                lc_reset_custom_portals();"}});
+        } else if (overrideKey54) {
+            // User deleted all Key 54 portals and added none elsewhere: suppress retail Key 54 spawner.
+            addRuleTransform(
+                composer, "builtin:custom_portals:disable_key54",
+                "src/lib/stage_map_dispatch_unit_updates.c", "func_00105CC0",
+                {{"    if (D_8018F481 != 0x36) {\n        return;\n    }",
+                  "    return;"}});
         }
     }
 }

@@ -250,6 +250,17 @@ void MapCanvas::paintEvent(QPaintEvent *) {
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(i == current ? QColor("#fff2a8") : m.color, i == current ? 3 : 1));
             p.drawRect(QRectF(center - QPointF(6, 6), QSizeF(12, 12)));
+        } else if (m.kind == MapObject::Portal) {
+            p.setPen(QPen(i == current ? QColor("#fff2a8") : QColor("#ff9ec4"),
+                          i == current ? 3. : 2.));
+            p.setBrush(QColor("#2b1228"));
+            p.drawEllipse(center, 12., 12.);
+            p.setPen(QPen(QColor("#d94c7a"), 2.));
+            p.setBrush(QColor("#5b1941"));
+            p.drawEllipse(center, 7.5, 7.5);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#f5c26b"));
+            p.drawEllipse(center, 3., 3.);
         } else if (m.kind == MapObject::Treasure) {
             QPolygonF diamond;
             diamond << center + QPointF(0, -7) << center + QPointF(7, 0)
@@ -507,6 +518,27 @@ void MapCanvas::mouseReleaseEvent(QMouseEvent *e) {
         moved(index, fromPixel(e->position() - dragOffset_));
     updatePeakCursor();
     update();
+}
+
+void MapCanvas::mouseDoubleClickEvent(QMouseEvent *e) {
+    if (e->button() != Qt::LeftButton || !doubleClicked || placing || pickingDestination ||
+        addingPeak || brushMode) {
+        QWidget::mouseDoubleClickEvent(e);
+        return;
+    }
+    const QPointF pt = e->position();
+    for (auto i = labelHits.crbegin(); i != labelHits.crend(); ++i) {
+        if (i->second.contains(pt) && i->first >= 0 && i->first < markers.size()) {
+            doubleClicked(i->first);
+            return;
+        }
+    }
+    const auto hit = markerHit(pt);
+    if (hit.row >= 0 && hit.row < markers.size()) {
+        doubleClicked(hit.row);
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(e);
 }
 
 void MapCanvas::wheelEvent(QWheelEvent *e) {

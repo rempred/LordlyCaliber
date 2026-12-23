@@ -30,6 +30,13 @@ QVector<WeaponTypeWord> weaponTypeTextWords(const Rom &rom) {
     return result;
 }
 QByteArray canonicalWeaponTypeText(const Rom &rom, const QByteArray &owner, qsizetype start) {
+    const qsizetype end = start + owner.size();
+    const bool touchesSite =
+        (start < 0x563a8 && end > 0x563a0) ||
+        (start < 0x95b14 && end > 0x94508) ||
+        (start < 0x199660 && end > 0x199654);
+    if (!touchesSite)
+        return owner;
     auto bytes = owner;
     for (const auto &word : weaponTypeTextWords(rom))
         if (word.offset >= start && word.offset + 4 <= start + bytes.size()) {

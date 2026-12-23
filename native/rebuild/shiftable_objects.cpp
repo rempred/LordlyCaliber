@@ -134,7 +134,8 @@ QString Build::assignments(Output &out, const QSet<QString> &undefined, const Ad
     return script;
 }
 
-void Build::collect(Output &out, const Elf &input, const Elf &linked, const QString &unit, const Addresses &base) {
+void Build::collect(Output &out, const Elf &input, const Elf &linked, const QString &unit, const Addresses &base,
+                    bool rodataInOverflow) {
     Addresses exports;
     for (const auto &s : linked.symbols) if (s.binding) exports.insert(s.name, s.value);
     const auto producer = cat.units.value(unit);
@@ -149,7 +150,11 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
                 throw Error("Symbol extends outside linked section " + name);
             digest = sha256(linked.bytes.mid(part.offset + (address - part.address), size));
         }
-        out.symbols.append({out.scope.id, unit, name, binding, section, permission(section), original, address, 0, size, digest});
+        if (rodataInOverflow && section == ".rodata") {
+            out.overflowSymbols.append({"overflow:arena", unit, name, binding, section, permission(section), original, address, 0, size, digest});
+        } else {
+            out.symbols.append({out.scope.id, unit, name, binding, section, permission(section), original, address, 0, size, digest});
+        }
     };
     for (const auto &s : input.symbols) {
         if (s.section.isEmpty() || s.section == "ABS") continue;
@@ -190,6 +195,7 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
         }
     }
     for (const auto &rel : input.relocations) {
+        if (rodataInOverflow && rel.section == ".rodata") continue;
         const auto addr = base.value(rel.section) + rel.offset;
         const auto s = linked.sections.value(rel.section);
         if (addr < s.address || quint64(addr) + 4 > quint64(s.address) + s.size)
@@ -277,8 +283,43 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
             if (pos >= r.begin && pos < r.end) return true;
         return false;
     };
+    auto inFixedRomWrite = [&](qsizetype pos) {
+        for (const auto &r : std::as_const(fixedRomWriteRanges))
+            if (pos >= r.begin && pos < r.end) return true;
+        return false;
+    };
     QStringList callersToBuild;
-    for (const auto &unit : cat.byScope.value(id)) {
+    QStringList scopeUnits = cat.byScope.value(id);
+    QMap<QString, QSet<QString>> intraDeps;
+    for (const auto &unit : std::as_const(scopeUnits)) {
+        if (!edits.contains(unit)) continue;
+        for (const auto &sym : refs.value(unit)) {
+            if (cat.fallback.contains(sym)) continue;
+            const auto prov = symbolProviders.value(sym);
+            if (!prov.isEmpty() && prov != unit && edits.contains(prov) &&
+                cat.units.value(prov)["scope"].toString() == id)
+                intraDeps[unit].insert(prov);
+        }
+    }
+    if (!intraDeps.isEmpty()) {
+        for (int iter = 0; iter < scopeUnits.size(); ++iter) {
+            bool swapped = false;
+            for (int i = 0; i < scopeUnits.size(); ++i) {
+                const auto &deps = intraDeps.value(scopeUnits[i]);
+                for (int j = i + 1; j < scopeUnits.size(); ++j) {
+                    if (deps.contains(scopeUnits[j])) {
+                        const QString prov = scopeUnits.takeAt(j);
+                        scopeUnits.insert(i, prov);
+                        swapped = true;
+                        break;
+                    }
+                }
+                if (swapped) break;
+            }
+            if (!swapped) break;
+        }
+    }
+    for (const auto &unit : std::as_const(scopeUnits)) {
         if (!edits.contains(unit)) {
             for (const auto &ref : refs.value(unit)) if (movedExternal.contains(ref)) {
                 callersToBuild << unit;
@@ -289,18 +330,36 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
         const auto p = cat.units.value(unit);
         const auto unitSlots = cat.inPlaceSlots.value(unit);
         Elf input(raw.value(unit));
-        if (!input.fit(p, unitSlots)) {
+        bool rodataSpill = false;
+        const auto pinnedVrams =
+            allowOverflowArena ? fixedRamPinnedRanges.value(id) : QVector<QPair<quint32, quint32>>{};
+        if (!input.fit(p, unitSlots, cat.fixed, pinnedVrams, false)) {
             if (!useOverflow) return false;
-            linkUnitOverflow(out, unit, combined);
-            continue;
+            Elf retry(raw.value(unit));
+            if (retry.fit(p, unitSlots, cat.fixed, pinnedVrams, true)) {
+                input = std::move(retry);
+                rodataSpill = true;
+            } else {
+                linkUnitOverflow(out, unit, combined);
+                for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
+                    combined[mi.key()] = mi.value();
+                continue;
+            }
         }
         Addresses base;
         QString script = assignments(out, input.refs, combined, p["bindings"].toObject()) + "SECTIONS {\n";
         for (const auto &s : std::as_const(input.sections)) {
             if (!(s.flags & 2) || !s.size) continue;
             const bool bss = s.name == ".bss";
-            const auto address = bss ? number(p["bssContract"].toObject()["staticBaseNumber"])
-                                     : unitSlots.value(s.name).vramStart;
+            quint32 address = 0;
+            if (bss) {
+                address = number(p["bssContract"].toObject()["staticBaseNumber"]);
+            } else if (rodataSpill && s.name == ".rodata") {
+                overflowUsed = true;
+                address = reserveOverflowCode(unit + ":.rodata", s.size, s.align, unit);
+            } else {
+                address = unitSlots.value(s.name).vramStart;
+            }
             base[s.name] = address;
             script += s.name + " " + hex(address) + (bss ? " (NOLOAD)" : "") + " : { *(" + s.name + ") }\n";
         }
@@ -312,6 +371,7 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
             if (s.address != *i || s.size != input.sections.value(i.key()).size)
                 throw Error("In-place section offset drift in " + unit + i.key());
             if (i.key() == ".bss") continue;
+            if (rodataSpill && i.key() == ".rodata") continue;
             const auto slot = unitSlots.value(i.key());
             auto block = linked.payload(i.key());
             block.resize(slot.bytes, 0);
@@ -334,8 +394,9 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
                         const auto rw = u32(block, off);
                         if (rw == u32(retailSlice, off) || rw == u32(liveSlice, off)) break;
                         for (quint32 b = 0; b < 4; ++b) {
-                            if (liveSlice.at(off + b) != retailSlice.at(off + b) &&
-                                !inSupersedable(slot.romStart + off + b))
+                            const qsizetype romPos = slot.romStart + off + b;
+                            if ((liveSlice.at(off + b) != retailSlice.at(off + b) || inFixedRomWrite(romPos)) &&
+                                !inSupersedable(romPos))
                                 collidesLiveText = true;
                         }
                         off += 4;
@@ -357,13 +418,30 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
                 }
             }
         }
-        if (collidesLiveText && useOverflow) {
-            linkUnitOverflow(out, unit, combined);
-            continue;
+        if (collidesLiveText) {
+            if (useOverflow) {
+                linkUnitOverflow(out, unit, combined);
+                for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
+                    combined[mi.key()] = mi.value();
+                continue;
+            }
+            if (allowOverflowArena)
+                return false;
+        }
+        if (rodataSpill) {
+            const auto roSec = linked.sections.value(".rodata");
+            if (roSec.size) {
+                const quint32 off = roSec.address - activeOverflowRamBase;
+                if (quint32(overflowCodePayload.size()) < off + roSec.size)
+                    overflowCodePayload.resize(qsizetype(aligned(off + roSec.size, 16)), 0);
+                overflowCodePayload.replace(qsizetype(off), roSec.size, linked.payload(".rodata"));
+            }
         }
         out.writes += unitWrites;
         const int symStart = int(out.symbols.size());
-        collect(out, input, linked, unit, base);
+        collect(out, input, linked, unit, base, rodataSpill);
+        for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
+            combined[mi.key()] = mi.value();
         if (liveImage) {
             const auto retailScope = cat.retail.value(id);
             for (int si = symStart; si < out.symbols.size(); ++si) {
@@ -388,6 +466,52 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
     for (const auto &unit : callersToBuild) rebind(out, unit, movedExternal, waveC);
     out.scope.mode = "in-place";
     return true;
+}
+
+quint32 Build::reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit) {
+    const quint32 reqAlign = std::max(16U, align);
+    if (overflowCodeAllocs.contains(key)) {
+        const auto prev = overflowCodeAllocs.value(key);
+        if (size <= prev.second && (prev.first % reqAlign) == 0)
+            return prev.first;
+    }
+    const quint32 addr = aligned(overflowCodeCursor, reqAlign);
+    const quint32 limit = overflowIn4mb ? overflowBssFloor : activeOverflowCodeLimit;
+    if (quint64(addr) + size > limit) {
+        if (overflowIn4mb)
+            throw OverflowTierFull{};
+        throw Error("Overflow code arena exhausted (> 1.47 MiB) while linking " + unit);
+    }
+    const quint32 reserved = aligned(size, 16);
+    overflowCodeCursor = addr + reserved;
+    overflowCodeAllocs.insert(key, {addr, reserved});
+    return addr;
+}
+
+quint32 Build::reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit) {
+    const quint32 alignVal = std::max(16U, align);
+    if (overflowBssAllocs.contains(key)) {
+        const auto prev = overflowBssAllocs.value(key);
+        if (size <= prev.second && (prev.first % alignVal) == 0)
+            return prev.first;
+    }
+    quint32 addr = 0;
+    const quint32 reserved = aligned(size, 16);
+    if (overflowIn4mb) {
+        if (reserved > overflowBssFloor - activeOverflowRamBase)
+            throw OverflowTierFull{};
+        addr = (overflowBssFloor - reserved) & ~(alignVal - 1U);
+        if (addr < overflowCodeCursor)
+            throw OverflowTierFull{};
+        overflowBssFloor = addr;
+    } else {
+        addr = aligned(overflowBssCursor, alignVal);
+        if (quint64(addr) + reserved > activeOverflowBssLimit)
+            throw Error("Overflow BSS arena exhausted (> 64 KiB) while linking " + unit);
+        overflowBssCursor = addr + reserved;
+    }
+    overflowBssAllocs.insert(key, {addr, reserved});
+    return addr;
 }
 
 void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &combined) {
@@ -415,10 +539,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
                     throw Error("Overflow COMMON symbol grew beyond retail slot: " + sym.name + " in " + unit);
                 addr = combined.value(sym.name, number(spec["vram"]));
             } else {
-                addr = aligned(overflowBssCursor, std::max(16U, sym.value ? sym.value : 1U));
-                if (quint64(addr) + sym.size > overflowBssLimit)
-                    throw Error("Overflow BSS arena exhausted (> 64 KiB) for COMMON " + sym.name + " in " + unit);
-                overflowBssCursor = aligned(addr + sym.size, 16);
+                addr = reserveOverflowBss(unit + ":COMMON:" + sym.name, sym.size, sym.value ? sym.value : 1U, unit);
             }
             put32(bytes, sym.at + 4, addr);
             put16(bytes, sym.at + 14, 0xfff1);
@@ -452,7 +573,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
         }
         if (auto bss = e.sections.value(".bss"); bss.size) {
             const auto contract = p["bssContract"].toObject();
-            const quint32 staticBase = number(contract["staticBaseNumber"]);
+            const quint32 staticBase = contract["staticBaseNumber"].isNull() ? 0U : number(contract["staticBaseNumber"]);
             const quint32 staticBytes = number(contract["staticBytes"]);
             if (staticBytes > 0 && staticBytes < bss.size) {
                 bool safe = true;
@@ -472,19 +593,12 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
         }
     }
 
+    overflowUsed = true;
     const Elf input(bytes);
     Addresses base;
     QString script = "OUTPUT_ARCH(mips)\n" + assignments(out, input.refs, combined, p["bindings"].toObject());
     const auto aliases = p["aliases"].toObject();
     script += "SECTIONS {\n";
-
-    auto reserveCode = [&](quint32 size, quint32 align) {
-        const quint32 addr = aligned(overflowCodeCursor, std::max(16U, align));
-        if (quint64(addr) + size > overflowCodeLimit)
-            throw Error("Overflow code arena exhausted (> 1.47 MiB) while linking " + unit);
-        overflowCodeCursor = aligned(addr + size, 16);
-        return addr;
-    };
 
     const bool hasText = input.sections.value(".text").size != 0;
     const bool hasRodata = input.sections.value(".rodata").size != 0;
@@ -493,7 +607,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
 
     if (hasText) {
         const auto s = input.sections.value(".text");
-        const quint32 addr = reserveCode(s.size, s.align);
+        const quint32 addr = reserveOverflowCode(unit + ":.text", s.size, s.align, unit);
         base[".text"] = addr;
         script += ".text " + hex(addr) + " : { *(.text) }\n";
     }
@@ -505,7 +619,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
             base[".rodata"] = slot.vramStart;
             script += ".rodata " + hex(slot.vramStart) + " : { *(.rodata) }\n";
         } else {
-            const quint32 addr = reserveCode(s.size, s.align);
+            const quint32 addr = reserveOverflowCode(unit + ":.rodata", s.size, s.align, unit);
             base[".rodata"] = addr;
             rodataInOverflow = true;
             script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
@@ -528,7 +642,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
                     if (c != unit)
                         throw Error("Overflow .data cannot move externally referenced symbol " + sym.name + " in " + unit);
             }
-            const quint32 addr = reserveCode(s.size, s.align);
+            const quint32 addr = reserveOverflowCode(unit + ":.data", s.size, s.align, unit);
             base[".data"] = addr;
             dataInOverflow = true;
             script += ".data " + hex(addr) + " : { *(.data) }\n";
@@ -537,7 +651,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
     if (hasBss) {
         const auto s = input.sections.value(".bss");
         const auto contract = p["bssContract"].toObject();
-        const quint32 staticBase = number(contract["staticBaseNumber"]);
+        const quint32 staticBase = contract["staticBaseNumber"].isNull() ? 0U : number(contract["staticBaseNumber"]);
         const quint32 staticBytes = number(contract["staticBytes"]);
         if (staticBase && s.size <= staticBytes) {
             base[".bss"] = staticBase;
@@ -551,10 +665,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
                     if (c != unit)
                         throw Error("Overflow .bss cannot move externally referenced symbol " + sym.name + " in " + unit);
             }
-            const quint32 addr = aligned(overflowBssCursor, std::max(16U, s.align));
-            if (quint64(addr) + s.size > overflowBssLimit)
-                throw Error("Overflow BSS arena exhausted (> 64 KiB) while linking " + unit);
-            overflowBssCursor = aligned(addr + s.size, 16);
+            const quint32 addr = reserveOverflowBss(unit + ":.bss", s.size, s.align, unit);
             base[".bss"] = addr;
             script += ".bss " + hex(addr) + " (NOLOAD) : { *(.bss) }\n";
         }
@@ -577,7 +688,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
     auto writeOverflowPayload = [&](const QString &secName) {
         const auto s = linked.sections.value(secName);
         if (!s.size) return;
-        const quint32 off = s.address - overflowRamBase;
+        const quint32 off = s.address - activeOverflowRamBase;
         if (quint32(overflowCodePayload.size()) < off + s.size)
             overflowCodePayload.resize(qsizetype(aligned(off + s.size, 16)), 0);
         overflowCodePayload.replace(qsizetype(off), s.size, linked.payload(secName));
@@ -643,6 +754,11 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
             if (pos >= r.begin && pos < r.end) return true;
         return false;
     };
+    auto inFixedRomWrite = [&](qsizetype pos) {
+        for (const auto &r : std::as_const(fixedRomWriteRanges))
+            if (pos >= r.begin && pos < r.end) return true;
+        return false;
+    };
     const auto textPay = hasText ? linked.payload(".text") : QByteArray{};
     for (const auto &sym : std::as_const(input.symbols)) {
         if (!sym.binding) {
@@ -659,6 +775,7 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
         const quint32 retailVram = cat.fallback.value(sym.name);
         if (!retailVram) {
             // New global helper function added by a patch/fix: lives purely in overflow arena.
+            out.moved[sym.name] = ovfVram;
             out.overflowSymbols.append({"overflow:arena", unit, sym.name, "GLOBAL", ".text", "rx",
                                         0U, ovfVram, 0, sym.size,
                                         sha256(textPay.mid(sym.value, sym.size))});
@@ -671,7 +788,9 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
         if (liveImage) {
             const quint32 checkLen = std::min<quint32>(sym.size, retailScope.textEnd - retailVram);
             for (quint32 b = 0; b < checkLen; ++b) {
-                if (liveImage->at(retailRom + b) != retail.at(retailRom + b) && !inSupersedable(retailRom + b)) {
+                const qsizetype romPos = retailRom + b;
+                if ((liveImage->at(romPos) != retail.at(romPos) || inFixedRomWrite(romPos)) &&
+                    !inSupersedable(romPos)) {
                     waveCOwned = true;
                     break;
                 }
@@ -774,7 +893,7 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         if (const auto bss = e.sections.value(".bss"); bss.size && !edited) {
             const auto contract = cat.units.value(unit)["bssContract"].toObject();
             const quint32 staticBytes = number(contract["staticBytes"]);
-            const quint32 staticBase = number(contract["staticBaseNumber"]);
+            const quint32 staticBase = contract["staticBaseNumber"].isNull() ? 0U : number(contract["staticBaseNumber"]);
             const quint32 maxAlign = staticBytes < 2 ? 1U : staticBytes < 4 ? 2U : staticBytes < 8 ? 4U : 8U;
             const quint32 targetAlign = staticBase ? std::max(1U, std::min(maxAlign, staticBase & (0U - staticBase))) : maxAlign;
             if (staticBytes > 0 && staticBytes < bss.size) {

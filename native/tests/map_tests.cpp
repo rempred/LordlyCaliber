@@ -797,7 +797,9 @@ class MapTests : public QObject {
             auto edits = MapEdits::load(rom);
             const auto &source = edits.source(1);
             const auto assets = edits.cityAssets();
-            QCOMPARE(assets.size(), 19);
+            QCOMPARE(assets.size(), 20);
+            QVERIFY(std::any_of(assets.cbegin(), assets.cend(),
+                                [](const auto &a) { return a.id == "danika-portal"; }));
             for (const auto &a : assets) {
                 QVERIFY(!a.faces.isEmpty());
                 QVERIFY(!a.materials.isEmpty());

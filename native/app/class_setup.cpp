@@ -61,6 +61,7 @@ void ClassSetup::selectClass(int id) {
         checklist_->setText(QString::fromUtf8(e.what()));return;
     }
     int activeActions = 0, equipped = 0;
+    bool hasHighAttackCount = false;
     for (int n = 0; n < fields(Table::Classes).size(); ++n) {
         const auto &f = fields(Table::Classes)[n];
         const auto value = project_->value(Table::Classes, id, n);
@@ -76,6 +77,8 @@ void ClassSetup::selectClass(int id) {
             const auto name = project_->catalog()[f.choices].toObject()[QString::number(action)].toString(QString("Action %1").arg(action));
             actions << QString("%1: %2 × %3%4").arg(f.label, action ? name : "None").arg(count).arg(value == 255 || project_->value(Table::Classes,id,n+1)==255 ? " (inherited)" : "");
             activeActions += action != 0 && count != 0;
+            if (count >= 4 && count != 255)
+                hasHighAttackCount = true;
         }
     }
     stats_->setText(stats.join(" · ")); equipment_->setText(equipment.join('\n')); actions_->setText(actions.join('\n'));
@@ -104,6 +107,8 @@ void ClassSetup::selectClass(int id) {
     } catch (const std::exception &) { portrait_->setText("Portrait preview unavailable"); }
     if (!activeActions) needs << "No active combat actions";
     if (!equipped) needs << "No starting equipment";
+    if (hasHighAttackCount && (!project_->tools() || !project_->tools()->highAttack().enabled()))
+        needs << "Attack count >= 4 without High Attack enabled (enable in Tools -> General)";
     checklist_->setText(needs.isEmpty() ? "Family, equipment and combat actions are assigned. Review their values and artwork before testing."
                                      : "Setup to review:\n• " + needs.join("\n• ") + "\nThese choices may be intentional.");
 }
