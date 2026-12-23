@@ -797,6 +797,12 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
             }
         }
         if (waveCOwned) continue;
+        // Keep untouched sibling functions whose linked machine code is bit-for-bit identical
+        // to retail in place so early-boot siblings (e.g., func_0003fca4 before lc_boot_overflow)
+        // stay resident in retail ROM without jumping into uninitialized overflow RAM.
+        if (sym.size <= retailScope.textEnd - retailVram &&
+            textPay.mid(sym.value, sym.size) == retail.mid(retailRom, sym.size))
+            continue;
 
         const quint32 jumpWord = 0x08000000U | ((ovfVram >> 2) & 0x03FFFFFFU);
         QByteArray tramp(8, 0);
