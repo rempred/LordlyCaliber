@@ -5,6 +5,11 @@
 #include <algorithm>
 #include <cmath>
 namespace lordly {
+struct ForestProfile {
+    double edgeWidth = 0.45;
+    double rimHeight = 0.30;
+    double peakHeight = 0.55;
+};
 // A brush mask describes a region, not a rectangle of repeating texture.
 // Distances provide a continuous boundary and a base-to-ridge coordinate.
 class FieldBrushShape {
@@ -13,6 +18,7 @@ class FieldBrushShape {
     QRectF bounds_;
     int type_;
     double cell_;
+    ForestProfile forestProfile_;
     std::shared_ptr<FieldBrushShape> original_, coverage_;
     std::shared_ptr<FieldRoadUv> road_;
     std::shared_ptr<FieldMountain> mountain_;
@@ -36,9 +42,12 @@ class FieldBrushShape {
     QRect cells;
     FieldBrushShape(const QByteArray &paint, int type, QRectF bounds, const QByteArray &native = {},
                     const QVector<QVector3D> &summits = {},
-                    const QVector<MountainPeak> &heights = {})
+                    const QVector<MountainPeak> &heights = {},
+                    const ForestProfile &forestProfile = {},
+                    const QVector<QVector3D> &ridgeHints = {})
         : distance_(size * size), bounds_(bounds), type_(type),
-          cell_(std::min(bounds.width(), bounds.height()) / 256) {
+          cell_(std::min(bounds.width(), bounds.height()) / 256),
+          forestProfile_(forestProfile) {
         auto region = paint;
         if (!native.isEmpty()) {
             QByteArray changed(65536, char(-1));
@@ -48,21 +57,27 @@ class FieldBrushShape {
                 if (u8(paint, i) == type && u8(native, i) != type)
                     changed[i] = char(type);
             }
-            original_ =
-                std::make_shared<FieldBrushShape>(native, type, bounds, QByteArray{}, summits);
-            coverage_ =
-                std::make_shared<FieldBrushShape>(changed, type, bounds, QByteArray{}, summits);
+            original_ = std::make_shared<FieldBrushShape>(native, type, bounds, QByteArray{},
+                                                          summits, QVector<MountainPeak>{},
+                                                          forestProfile, ridgeHints);
+            coverage_ = std::make_shared<FieldBrushShape>(changed, type, bounds, QByteArray{},
+                                                          summits, QVector<MountainPeak>{},
+                                                          forestProfile, ridgeHints);
         }
         QVector<float> outside(size * size, 1000);
         int x0 = 256, z0 = 256, x1 = -1, z1 = -1;
+        const bool openBorder = mountain() || forest();
         for (int y = 0; y < size; ++y)
             for (int x = 0; x < size; ++x) {
                 const int i = y * size + x;
-                const bool inside = x > 0 && y > 0 && x <= 256 && y <= 256 &&
-                                    u8(region, (y - 1) * 256 + x - 1) == type;
+                const bool onGrid = x > 0 && y > 0 && x <= 256 && y <= 256;
+                const int sx = std::clamp(x - 1, 0, 255), sy = std::clamp(y - 1, 0, 255);
+                // Raised landforms that touch the playable grid edge continue
+                // off-grid rather than dropping to a vertical Y=0 wall at the border.
+                const bool inside = (onGrid || openBorder) && u8(region, sy * 256 + sx) == type;
                 distance_[i] = inside ? 1000 : 0;
                 outside[i] = inside ? 0 : 1000;
-                if (inside) {
+                if (onGrid && inside) {
                     x0 = std::min(x0, x - 1);
                     x1 = std::max(x1, x - 1);
                     z0 = std::min(z0, y - 1);
@@ -72,6 +87,18 @@ class FieldBrushShape {
         cells = x1 < x0 ? QRect() : QRect(QPoint(x0, z0), QPoint(x1, z1));
         transform(distance_);
         transform(outside);
+        // Propagate interior distance smoothly to open border padding cells so
+        // border mountains do not see artificial 1000-cell distances.
+        if (openBorder) {
+            for (int x = 1; x <= 256; ++x) {
+                if (distance_[x] > 500) distance_[x] = distance_[size + x];
+                if (distance_[257 * size + x] > 500) distance_[257 * size + x] = distance_[256 * size + x];
+            }
+            for (int y = 0; y < size; ++y) {
+                if (distance_[y * size] > 500) distance_[y * size] = distance_[y * size + 1];
+                if (distance_[y * size + 257] > 500) distance_[y * size + 257] = distance_[y * size + 256];
+            }
+        }
         for (int i = 0; i < distance_.size(); ++i)
             distance_[i] = distance_[i] > 0 ? distance_[i] - .5f : .5f - outside[i];
         if (mountain() || forest()) {
@@ -91,10 +118,10 @@ class FieldBrushShape {
         if (coverage_ && road())
             road_ = std::make_shared<FieldRoadUv>(region, type, distance_);
         if (mountain()) {
-            mountain_ = std::make_shared<FieldMountain>(distance_, summits);
+            mountain_ = std::make_shared<FieldMountain>(distance_, summits, ridgeHints);
             for (const auto &p : heights)
                 if (p.terrain == type && !p.addedId)
-                    mountain_->remove(p.origin);
+                    mountain_->remove(p.origin, p.removed);
             for (const auto &p : heights)
                 if (p.terrain == type && !p.removed)
                     mountain_->add(p.position, p.height);
@@ -145,7 +172,13 @@ class FieldBrushShape {
         return uv;
     }
     double edgeWidth() const {
-        return .5;
+        return forestProfile_.edgeWidth;
+    }
+    const ForestProfile &forestProfile() const {
+        return forestProfile_;
+    }
+    double cellSize() const {
+        return cell_;
     }
     QPointF mountainUv(QPointF p) const {
         return mountain_->sample(p, std::max(0., distance(p)) / cell_, cell_).uv;
@@ -158,9 +191,12 @@ class FieldBrushShape {
         if (mountain()) {
             return mountain_->sample(p, d / cell_, cell_).height;
         }
-        if (forest())
-            return .28 * std::min(1., d / edgeWidth()) +
-                   .27 * (1 - std::exp(-std::max(0., d - edgeWidth())));
+        if (forest()) {
+            const double rim = forestProfile_.rimHeight;
+            const double dome = std::max(0.05, forestProfile_.peakHeight - rim);
+            return rim * std::min(1., d / edgeWidth()) +
+                   dome * (1 - std::exp(-std::max(0., d - edgeWidth()) * 1.4));
+        }
         return 0;
     }
     double influence(QPointF p) const {

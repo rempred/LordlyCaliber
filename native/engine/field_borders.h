@@ -78,10 +78,33 @@ struct FieldBorders {
                         return true;
             return false;
         };
+        auto modifiedNear = [&](QPointF p, int type) {
+            for (int y = int(std::floor(p.y())) - 2; y <= int(std::floor(p.y())) + 2; ++y)
+                for (int x = int(std::floor(p.x())) - 2; x <= int(std::floor(p.x())) + 2; ++x)
+                    if (x >= 0 && x < 256 && y >= 0 && y < 256) {
+                        const int at = y * 256 + x, next = u8(c.paint, at);
+                        if (next != 255 && next != u8(s.visualTerrain, at) &&
+                            (next == type || u8(s.visualTerrain, at) == type))
+                            return true;
+                    }
+            return false;
+        };
         for (const auto &t : s.terrainFaces) {
             if (t.owner < 0 || !raised(t.terrain))
                 continue;
             const QPointF p[] = {grid(t.points[0]), grid(t.points[1]), grid(t.points[2])};
+            // Preserve border-mountain faces whose body extends outside the
+            // playable 0..255 grid unless the paint stroke directly edits them.
+            const QPointF centroid = (p[0] + p[1] + p[2]) / 3.;
+            const bool centroidOffGrid = centroid.x() < -0.5 || centroid.x() > 256.5 ||
+                                         centroid.y() < -0.5 || centroid.y() > 256.5;
+            if (centroidOffGrid) {
+                bool nearEdit = false;
+                for (int i = 0; i < 3 && !nearEdit; ++i)
+                    nearEdit = modifiedNear(p[i], t.terrain);
+                if (!nearEdit)
+                    continue;
+            }
             bool hit = touches((p[0] + p[1] + p[2]) / 3, t.terrain);
             for (int i = 0; i < 3 && !hit; ++i)
                 hit = touches(p[i], t.terrain) || touches((p[i] + p[(i + 1) % 3]) / 2, t.terrain);

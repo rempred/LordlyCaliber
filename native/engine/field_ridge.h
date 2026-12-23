@@ -45,12 +45,16 @@ inline QVector<QPointF> fieldRidgePath(QPointF start, QPointF end, const QVector
             continue;
         if (at == last)
             break;
+        const int ax = at % size, az = at / size;
         for (int dz = -1; dz <= 1; ++dz)
             for (int dx = -1; dx <= 1; ++dx) {
                 if (!dx && !dz)
                     continue;
-                const int next = at + dz * size + dx;
-                if (next < 0 || next >= distance.size() || distance[next] <= 0 ||
+                const int nx = ax + dx, nz = az + dz;
+                if (nx < 1 || nx > 256 || nz < 1 || nz > 256)
+                    continue;
+                const int next = nz * size + nx;
+                if (distance[next] <= 0 ||
                     (dx && dz && (distance[at + dx] <= 0 || distance[at + dz * size] <= 0)))
                     continue;
                 const double width = std::max(.25, double(std::min(distance[at], distance[next]))),

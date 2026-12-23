@@ -113,7 +113,7 @@ class MapEdits {
 // translate a town's verified culling group. No bitmap replaces the battlefield.
 QByteArray editFieldModel(const FieldMapSource &, const FieldChanges &,
                           const QMap<int, FieldBrush> &, const QVector<CityAsset> &city = {});
-QByteArray editFieldHeight(const FieldMapSource &, const FieldChanges &);
+QByteArray editFieldHeight(const FieldMapSource &, const FieldChanges &, int memberIndex = 1);
 QByteArray blankFieldModel(const FieldMapSource &,const FieldBrush &,const QVector<int> &sites={});
 QByteArray blankFieldHeight(const FieldMapSource &);
 QByteArray fieldBriefing(const FieldMapSource &,const Battlefield &,const Rom &);

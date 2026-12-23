@@ -23,8 +23,16 @@ struct FieldBrush {
     QImage texture, border;
     QVector<std::array<Vertex, 3>> bridge;
     bool bridgeFiltered = false;
-    bool filtered = false;
+    bool filtered = true;
     double densityS = 16, densityT = 16;
+    double forestRimHeight = 0.30;
+    double forestPeakHeight = 0.55;
+    double forestSkirtWidth = 0.45;
+    double forestSkirtUDensity = 28.0;
+    bool forestSkirtVFlipped = false;
+    int waterPreset = -1;
+    quint32 waterCombineHigh = 0, waterCombineLow = 0;
+    int waterShiftS = 13, waterShiftT = 13;
 };
 // Actual field geometry and materials. Rendering is an orthographic daylight
 // editing view, not an emulation of the game's camera, weather or RDP coverage.

@@ -151,6 +151,7 @@ struct Material {
     std::shared_ptr<Texture> first, second;
     quint32 high = 0xfc127e24, low = 0xfffff9fc, geometry = 0, other = 0;
     bool two = false, texture = false, filter = false;
+    int preset = -1;
     double scaleS = 1, scaleT = 1;
     RenderColor primitive{255, 255, 255, 255}, environment{255, 255, 255, 255};
 };
@@ -220,8 +221,10 @@ struct Builder {
     std::array<Tile, 8> tiles;
     QMap<int, Load> loads, palettes;
     quint32 image = 0, combineHigh = 0xfc127e24, combineLow = 0xfffff9fc, geometryMode = 0x220404,
-            otherLow = 0, otherHigh = 0;
+            otherLow = 0, otherHigh = 0x00002000;
     int imageFormat = 0, imageSize = 2, imageWidth = 1, textureTile = 0;
+    int activePreset = -1;
+    bool inRecipe = false;
     double scaleS = 1, scaleT = 1;
     bool textureOn = false, dirty = true;
     RenderColor primitive{255, 255, 255, 255}, environment{255, 255, 255, 255};
@@ -291,6 +294,8 @@ struct Builder {
         if (r.isEmpty())
             throw Error("Unsupported battlefield material: " + name);
         const auto sources = r["resources"].toArray();
+        const bool priorRecipe = inRecipe;
+        inRecipe = true;
         for (const auto &value : r["commands"].toArray()) {
             const auto c = value.toArray();
             const auto a = quint32(c[0].toInteger());
@@ -315,6 +320,7 @@ struct Builder {
                 b = quint32(c[1].toInteger());
             command(a, b, 0);
         }
+        inRecipe = priorRecipe;
     }
     std::shared_ptr<Texture> texture(int tileId) {
         const auto tile = tiles[tileId];
@@ -417,6 +423,7 @@ struct Builder {
         m.scaleT = scaleT;
         m.primitive = primitive;
         m.environment = environment;
+        m.preset = activePreset;
         if (textureOn) {
             m.first = texture(textureTile);
             if (m.two)
@@ -538,6 +545,8 @@ struct Builder {
             imageFormat = int(a >> 21 & 7);
             imageSize = int(a >> 19 & 3);
             imageWidth = int(a & 4095) + 1;
+            if (!inRecipe)
+                activePreset = -1;
             break;
         case 0xf5: {
             auto &t = tiles[b >> 24 & 7];
@@ -757,9 +766,11 @@ Battlefield Battlefield::load(const Rom &rom, int scenario, const QVector<quint1
                 put16(transform, 32 + n * 2, quint16(v));
             }
             b.drawTransforms[instructionAt] += transform;
-        } else if (op == 2)
+        } else if (op == 2) {
             b.recipe(QString("preset%1").arg(args[0]));
-        else if (op == 25) {
+            b.activePreset = (args[0] == 1 || args[0] == 2) ? int(args[0]) : -1;
+        } else if (op == 25) {
+            b.activePreset = -1;
             if (args[0] == 0) {
                 const int site = int(args[1]);
                 pendingSite = site;
@@ -1027,6 +1038,27 @@ QVector<FieldTriangle> Battlefield::terrainFaces(const QByteArray &gameplay, QRe
     for (const auto &t : data_->triangles)
         if (t.group >= 0 && !sites.contains(t.group) && area(t) > 0)
             groups[t.group][types.value(t.material)] += area(t);
+    auto quantize3 = [](QVector3D p) -> quint64 {
+        const quint64 x = quint64(quint32(int(std::lround(p.x() * 64.))) & 0x1FFFFFU);
+        const quint64 y = quint64(quint32(int(std::lround(p.y() * 64.))) & 0x1FFFFFU);
+        const quint64 z = quint64(quint32(int(std::lround(p.z() * 64.))) & 0x1FFFFFU);
+        return (x << 42) | (y << 21) | z;
+    };
+    QHash<quint64, int> forestRimVerts;
+    for (const auto &t : data_->triangles) {
+        if (sites.contains(t.group))
+            continue;
+        int type = types.value(t.material), groupType = winner(groups.value(t.group));
+        if (groupType == 5 || groupType == 7 || groupType == 13 || groupType == 14)
+            type = groupType;
+        if (type != 5 && type != 13)
+            continue;
+        const auto &m = data_->materials[t.material];
+        if (!m.first || (m.first->image.width == 64 && m.first->image.height == 32))
+            continue;
+        for (const auto &v : t.vertices)
+            forestRimVerts[quantize3(v.position)] = type;
+    }
     QVector<FieldTriangle> result;
     for (const auto &t : data_->triangles) {
         if (sites.contains(t.group))
@@ -1035,6 +1067,23 @@ QVector<FieldTriangle> Battlefield::terrainFaces(const QByteArray &gameplay, QRe
         // Side strips belong to the forest/mountain that owns their draw group.
         if (groupType == 5 || groupType == 7 || groupType == 13 || groupType == 14)
             type = groupType;
+        // Outer-margin 64x32 forest skirts outside playable cells inherit their
+        // forest type via exact shared rim vertices with their 32x64 canopy.
+        if (type == 0) {
+            const auto &m = data_->materials[t.material];
+            if (m.first && m.first->image.width == 64 && m.first->image.height == 32) {
+                int linked = 0, hits = 0;
+                for (const auto &v : t.vertices) {
+                    const int f = forestRimVerts.value(quantize3(v.position), 0);
+                    if (f) {
+                        linked = f;
+                        ++hits;
+                    }
+                }
+                if (hits >= 2)
+                    type = linked;
+            }
+        }
         result << FieldTriangle{
             {t.vertices[0].position, t.vertices[1].position, t.vertices[2].position},
             t.group,
@@ -1223,6 +1272,37 @@ FieldBrush Battlefield::terrainBrush(int terrain, const QByteArray &grid, QRectF
         const auto matched = samples.value(terrain);
         if (matched > 0) score[t.material] += matched;
     }
+    auto quantize3 = [](QVector3D p) -> quint64 {
+        const quint64 x = quint64(quint32(int(std::lround(p.x() * 64.))) & 0x1FFFFFU);
+        const quint64 y = quint64(quint32(int(std::lround(p.y() * 64.))) & 0x1FFFFFU);
+        const quint64 z = quint64(quint32(int(std::lround(p.z() * 64.))) & 0x1FFFFFU);
+        return (x << 42) | (y << 21) | z;
+    };
+    QSet<int> pairedForestSkirts;
+    if (terrain == 5 || terrain == 13) {
+        QSet<quint64> canopyVerts;
+        for (const auto &t : data_->triangles) {
+            if (sites.contains(t.group) || !score.contains(t.material))
+                continue;
+            const auto &m = data_->materials[t.material];
+            if (!m.first || (m.first->image.width == 64 && m.first->image.height == 32))
+                continue;
+            for (const auto &v : t.vertices)
+                canopyVerts.insert(quantize3(v.position));
+        }
+        for (const auto &t : data_->triangles) {
+            if (sites.contains(t.group))
+                continue;
+            const auto &m = data_->materials[t.material];
+            if (!m.first || m.first->image.width != 64 || m.first->image.height != 32)
+                continue;
+            int hits = 0;
+            for (const auto &v : t.vertices)
+                hits += canopyVerts.contains(quantize3(v.position)) ? 1 : 0;
+            if (hits >= 2)
+                pairedForestSkirts.insert(t.material);
+        }
+    }
     int selected = -1;
     double best = 0;
     for (auto i = score.begin(); i != score.end(); ++i) {
@@ -1233,6 +1313,11 @@ FieldBrush Battlefield::terrainBrush(int terrain, const QByteArray &grid, QRectF
             // but lacks the road strip's clamped cross-section.
             const auto &tile = data_->materials[i.key()].first->tile;
             weight *= (tile.cs & 2) ? std::sqrt(i.value()) : .01;
+        }
+        if ((terrain == 5 || terrain == 13) && pairedForestSkirts.contains(i.key())) {
+            // 64x32 forest skirts wrap the sides of a 32x64 canopy; never pick
+            // a paired skirt as the top canopy material.
+            weight *= .001;
         }
         if (weight > best) {
             best = weight;
@@ -1275,6 +1360,13 @@ FieldBrush Battlefield::terrainBrush(int terrain, const QByteArray &grid, QRectF
     FieldBrush out;
     out.texture = image(m);
     out.filtered = m.filter;
+    if (terrain == 8 && (m.preset == 1 || m.preset == 2) && m.first) {
+        out.waterPreset = m.preset;
+        out.waterCombineHigh = m.high;
+        out.waterCombineLow = m.low;
+        out.waterShiftS = m.first->tile.ss;
+        out.waterShiftT = m.first->tile.st;
+    }
     if (terrain == 2 || terrain == 10) {
         out.bridgeFiltered = m.filter;
         // The small bridge image is an atlas for separate deck/rail/support
@@ -1395,20 +1487,32 @@ FieldBrush Battlefield::terrainBrush(int terrain, const QByteArray &grid, QRectF
             (axis ? out.densityT : out.densityS) = std::clamp(d[d.size() / 2], 1., 128.);
         }
     if (terrain == 5 || terrain == 13) {
-        // Forest side strips share the canopy's native object group. Do not
-        // borrow an unrelated ground or town material merely by proximity.
-        QMap<int, double> borders;
+        // Retail 64x32 forest skirts share exact 3D rim vertices with their
+        // 32x64 canopy even when placed in a separate culling group.
+        QSet<quint64> canopyVerts;
+        for (const auto &t : data_->triangles)
+            if (t.material == selected && !sites.contains(t.group))
+                for (const auto &v : t.vertices)
+                    canopyVerts.insert(quantize3(v.position));
+        QMap<int, double> sharedBorders, groupBorders;
         for (const auto &t : data_->triangles) {
             const auto &candidate = data_->materials[t.material];
-            if (t.material == selected || t.group < 0 || !groups.contains(t.group) ||
-                !candidate.first || candidate.first->image.width != 64 ||
-                candidate.first->image.height != 32)
+            if (t.material == selected || sites.contains(t.group) || !candidate.first ||
+                candidate.first->image.width != 64 || candidate.first->image.height != 32)
                 continue;
-            borders[t.material] +=
+            const double triArea =
                 QVector3D::crossProduct(t.vertices[1].position - t.vertices[0].position,
                                         t.vertices[2].position - t.vertices[0].position)
                     .length();
+            int rimHits = 0;
+            for (const auto &v : t.vertices)
+                rimHits += canopyVerts.contains(quantize3(v.position)) ? 1 : 0;
+            if (rimHits >= 2)
+                sharedBorders[t.material] += triArea;
+            if (t.group >= 0 && groups.contains(t.group))
+                groupBorders[t.material] += triArea;
         }
+        const auto &borders = !sharedBorders.isEmpty() ? sharedBorders : groupBorders;
         int border = -1;
         double area = 0;
         for (auto it = borders.begin(); it != borders.end(); ++it)
@@ -1416,8 +1520,106 @@ FieldBrush Battlefield::terrainBrush(int terrain, const QByteArray &grid, QRectF
                 border = it.key();
                 area = it.value();
             }
-        if (border >= 0)
-            out.border = image(data_->materials[border]);
+        if (border >= 0) {
+            const auto &bm = data_->materials[border];
+            out.border = image(bm);
+            // Measure native per-map skirt height, width, U density, and V orientation.
+            QVector<double> rimHeights, footYs, skirtWidths, uDensities;
+            int vAsc = 0, vDesc = 0;
+            auto texUv = [&](const Vertex &v) {
+                const auto &tile = bm.first->tile;
+                return QPointF(
+                    std::ldexp(v.uv.x() * bm.scaleS, tile.ss <= 10 ? -tile.ss : 16 - tile.ss) -
+                        tile.left / 4.,
+                    std::ldexp(v.uv.y() * bm.scaleT, tile.st <= 10 ? -tile.st : 16 - tile.st) -
+                        tile.top / 4.);
+            };
+            for (const auto &t : data_->triangles) {
+                if (t.material != border || sites.contains(t.group))
+                    continue;
+                int rimIdx[3], footIdx[3], nr = 0, nf = 0;
+                for (int k = 0; k < 3; ++k) {
+                    if (canopyVerts.contains(quantize3(t.vertices[k].position)))
+                        rimIdx[nr++] = k;
+                    else
+                        footIdx[nf++] = k;
+                }
+                if (nr >= 1 && nf >= 1) {
+                    for (int r = 0; r < nr; ++r) {
+                        const auto &rv = t.vertices[rimIdx[r]];
+                        const auto ruv = texUv(rv);
+                        for (int f = 0; f < nf; ++f) {
+                            const auto &fv = t.vertices[footIdx[f]];
+                            const auto fuv = texUv(fv);
+                            const double dy = rv.position.y() - fv.position.y();
+                            if (dy > 0.05 && dy < 2.0) {
+                                rimHeights << dy;
+                                footYs << fv.position.y();
+                            }
+                            if (std::abs(ruv.y() - fuv.y()) > 4.0) {
+                                if (ruv.y() > fuv.y())
+                                    ++vAsc;
+                                else
+                                    ++vDesc;
+                            }
+                        }
+                    }
+                }
+                if (nr == 2 && nf == 1) {
+                    const auto &a = t.vertices[rimIdx[0]].position,
+                               &b = t.vertices[rimIdx[1]].position,
+                               &f = t.vertices[footIdx[0]].position;
+                    const double edgeLen = std::hypot(b.x() - a.x(), b.z() - a.z());
+                    if (edgeLen > 0.1) {
+                        // True perpendicular skirt width (altitude from foot vertex to rim edge).
+                        const double perp =
+                            std::abs((b.x() - a.x()) * (f.z() - a.z()) -
+                                     (b.z() - a.z()) * (f.x() - a.x())) / edgeLen;
+                        if (perp > 0.05 && perp < 1.5)
+                            skirtWidths << perp;
+                    }
+                }
+                if (nr == 2) {
+                    const auto &a = t.vertices[rimIdx[0]], &b = t.vertices[rimIdx[1]];
+                    const double len = std::hypot(b.position.x() - a.position.x(),
+                                                  b.position.z() - a.position.z());
+                    if (len > 0.1) {
+                        const double du = std::abs(texUv(b).x() - texUv(a).x());
+                        if (du > 0.5)
+                            uDensities << du / len;
+                    }
+                }
+            }
+            auto median = [](QVector<double> &v, double fallback) {
+                if (v.isEmpty())
+                    return fallback;
+                std::sort(v.begin(), v.end());
+                return v[v.size() / 2];
+            };
+            if (!rimHeights.isEmpty())
+                out.forestRimHeight = std::clamp(median(rimHeights, 0.30), 0.15, 0.80);
+            if (!skirtWidths.isEmpty())
+                out.forestSkirtWidth = std::clamp(median(skirtWidths, 0.45), 0.20, 0.90);
+            if (!uDensities.isEmpty())
+                out.forestSkirtUDensity = std::clamp(median(uDensities, 28.0), 10.0, 96.0);
+            out.forestSkirtVFlipped = vDesc > vAsc;
+            const double baseFootY = median(footYs, 0.0);
+            QVector<double> canopyHeights;
+            for (const auto &t : data_->triangles)
+                if (t.material == selected && !sites.contains(t.group))
+                    for (const auto &v : t.vertices) {
+                        const double h = v.position.y() - baseFootY;
+                        if (h > 0.05 && h < 3.0)
+                            canopyHeights << h;
+                    }
+            if (!canopyHeights.isEmpty()) {
+                std::sort(canopyHeights.begin(), canopyHeights.end());
+                const double p90 = canopyHeights[int(canopyHeights.size() * 0.9)];
+                out.forestPeakHeight = std::clamp(p90, out.forestRimHeight + 0.06, 1.40);
+            } else {
+                out.forestPeakHeight = out.forestRimHeight + 0.25;
+            }
+        }
     }
     return out;
 }

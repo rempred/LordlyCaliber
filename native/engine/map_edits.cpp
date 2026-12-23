@@ -681,7 +681,15 @@ QVector<FieldPlan> MapEdits::plan() const {
         auto geometry = s.geometry, terrain = s.terrain;
         auto ps = s.points;
         geometry[0].data = model(key);
-        geometry[1].data = editFieldHeight(s, e.value());
+        geometry[1].data = editFieldHeight(s, e.value(), 1);
+        // Fortified maps with flags & 16 carry an alternate height grid (gridB)
+        // in geometry[2]; keep it synced on painted/replaced cells too.
+        if (geometry.size() >= 3 && geometry[2].data.size() >= 32) {
+            const int w2 = u16(geometry[2].data, 0), h2 = u16(geometry[2].data, 2);
+            if (w2 >= 2 && w2 <= 256 && h2 >= 2 && h2 <= 256 &&
+                geometry[2].data.size() >= 28 + h2 * 2)
+                geometry[2].data = editFieldHeight(s, e.value(), 2);
+        }
         terrain[0].data = fineTerrain(key);
         terrain[1].data = movementTerrain(key);
         // Alternate movement grids on the fortified maps use the same raster

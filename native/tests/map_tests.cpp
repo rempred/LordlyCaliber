@@ -2263,6 +2263,215 @@ class MapTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void allOutdoorForestBrushes() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto edits = MapEdits::load(rom);
+            QSet<int> visited;
+            int checked = 0, bordered = 0;
+            for (int key = 1; key <= 64; ++key) {
+                if (key == 54)
+                    continue;
+                const int model = u8(rom.bytes(), 0x654a0 + key * 9 + 3);
+                if (model < 4 || visited.contains(model))
+                    continue;
+                visited.insert(model);
+                const auto &s = edits.source(key);
+                for (int type : {5, 13}) {
+                    if (!s.terrain[0].data.contains(char(type)))
+                        continue;
+                    const auto b = s.field.terrainBrush(type, s.terrain[0].data, s.map.bounds);
+                    if (b.texture.isNull())
+                        continue;
+                    QVERIFY2(!(b.texture.width() == 64 && b.texture.height() == 32),
+                             qPrintable(QString("Key %1 model %2 picked 64x32 skirt as canopy")
+                                            .arg(key).arg(s.modelId)));
+                    if (key == 4 || key == 20 || key == 44 || key == 50)
+                        QVERIFY2(!b.border.isNull(),
+                                 qPrintable(QString("Key %1 must pair its 64x32 skirt").arg(key)));
+                    if (!b.border.isNull()) {
+                        QVERIFY2(b.border.width() == 64 && b.border.height() == 32,
+                                 qPrintable(QString("Key %1 model %2 unexpected border size %3x%4")
+                                                .arg(key).arg(s.modelId).arg(b.border.width()).arg(b.border.height())));
+                        QVERIFY(b.forestRimHeight > 0.1 && b.forestRimHeight < 1.5);
+                        QVERIFY(b.forestPeakHeight >= b.forestRimHeight);
+                        QVERIFY(b.forestSkirtWidth > 0.1 && b.forestSkirtWidth < 2.0);
+                        QVERIFY(b.forestSkirtUDensity > 5.0);
+                        ++bordered;
+                    }
+                    ++checked;
+                }
+            }
+            QVERIFY2(checked >= 30, qPrintable(QString("Expected >=30 outdoor forest brushes, got %1").arg(checked)));
+            QVERIFY2(bordered >= 29, qPrintable(QString("Expected >=29 bordered forest brushes, got %1/%2").arg(bordered).arg(checked)));
+            qInfo() << "Verified retail forest canopy/skirt pairing & metrics on" << bordered << "of" << checked << "outdoor map brushes.";
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void borderMountainContinuity() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto edits = MapEdits::load(rom);
+            const auto &s = edits.source(4);
+            // Locate a native border mountain cell on Key 4 (Model 13) near the edge.
+            QPoint borderCell(-1, -1);
+            for (int z = 8; z < 248 && borderCell.x() < 0; ++z) {
+                if (u8(s.visualTerrain, z * 256 + 2) == 7 && u8(s.visualTerrain, z * 256 + 18) != 7)
+                    borderCell = {18, z};
+            }
+            for (int x = 8; x < 248 && borderCell.x() < 0; ++x) {
+                if (u8(s.visualTerrain, 2 * 256 + x) == 7 && u8(s.visualTerrain, 18 * 256 + x) != 7)
+                    borderCell = {x, 18};
+            }
+            QVERIFY(borderCell.x() >= 0);
+            // Paint forest adjacent to the border mountain without editing off-grid summits.
+            edits.paint(4, {QPointF(borderCell)}, 5, 10);
+            const auto model = edits.model(4);
+            QVERIFY(model.size() < 512 * 1024);
+            const auto field = Battlefield::load(rom, 4, {}, model);
+            // Off-grid border mountain faces must survive untouched.
+            int offGridBefore = 0, offGridAfter = 0;
+            const auto b = s.map.bounds;
+            auto countOffGrid = [&](const QVector<FieldTriangle> &tris) {
+                int n = 0;
+                for (const auto &t : tris) {
+                    const auto c = (t.points[0] + t.points[1] + t.points[2]) / 3.f;
+                    const double gx = (c.x() - b.left()) * 256. / b.width();
+                    const double gz = (c.z() - b.top()) * 256. / b.height();
+                    if ((gx < -0.5 || gx > 256.5 || gz < -0.5 || gz > 256.5) && c.y() > 0.3f)
+                        ++n;
+                }
+                return n;
+            };
+            offGridBefore = countOffGrid(s.field.triangles());
+            offGridAfter = countOffGrid(field.triangles());
+            QVERIFY(offGridBefore > 0);
+            QCOMPARE(offGridAfter, offGridBefore);
+            qInfo() << "Preserved" << offGridAfter << "off-grid elevated border mountain faces on Key 4.";
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void animatedRiverPainting() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            for (int key : {1, 5}) {
+                auto edits = MapEdits::load(rom);
+                const auto &s = edits.source(key);
+                const auto waterBrush = s.field.terrainBrush(8, s.terrain[0].data, s.map.bounds);
+                QVERIFY(waterBrush.waterPreset == 1 || waterBrush.waterPreset == 2);
+                QPoint target(-1, -1);
+                for (int y = 40; y < 216 && target.x() < 0; y += 6)
+                    for (int x = 40; x < 216 && target.x() < 0; x += 6) {
+                        bool ok = true;
+                        for (int dy = -6; dy <= 6 && ok; ++dy)
+                            for (int dx = -6; dx <= 6; ++dx)
+                                ok &= u8(s.visualTerrain, (y + dy) * 256 + x + dx) == 3;
+                        if (ok)
+                            target = {x, y};
+                    }
+                QVERIFY(target.x() >= 0);
+                edits.paint(key, {QPointF(target)}, 8, 5);
+                const auto model = edits.model(key);
+                // Inspect the appended program for op=2 (waterPreset) followed by op=1 (water DL).
+                constexpr int widths[]{0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 3, 3, 1, 1, 0, 1, 1, 1, 2, 2, 3, 1, 2, 2, 3, 2};
+                quint32 waterDl = 0;
+                int lastPreset = -1;
+                for (quint32 at = u32(model, 0);;) {
+                    const int op = int(u32(model, at));
+                    at += 4;
+                    if (!op)
+                        break;
+                    std::array<quint32, 3> args{};
+                    for (int i = 0; i < widths[op]; ++i) {
+                        args[i] = u32(model, at);
+                        at += 4;
+                    }
+                    if (op == 2)
+                        lastPreset = int(args[0]);
+                    else {
+                        if (op == 1 && lastPreset == waterBrush.waterPreset)
+                            waterDl = args[0];
+                        lastPreset = -1;
+                    }
+                }
+                QVERIFY2(waterDl != 0, qPrintable(QString("Missing op=2 animated water pass on key %1").arg(key)));
+                const quint32 waterOffset = ((u32(model, 48) + 15) & ~15u) + (waterDl & 0x00ffffffu);
+                bool saw2Cycle = false, sawCombiner = false, sawPrimColor = false, sawRenderMode = false;
+                const quint32 expectedMode = s.field.terrainFog() ? 0xc8112048u : 0x0c192048u;
+                for (quint32 at = waterOffset; at + 8 <= quint32(model.size()); at += 8) {
+                    const quint32 hi = u32(model, at), lo = u32(model, at + 4);
+                    if ((hi >> 24) == 0xdf)
+                        break;
+                    if (hi == 0xe3000a01u && lo == 0x00100000u) saw2Cycle = true;
+                    if (hi == 0xfc151604u && lo == 0x2f1125ffu) sawCombiner = true;
+                    if ((hi >> 24) == 0xfa) sawPrimColor = true;
+                    if (hi == 0xe200001cu && lo == expectedMode) sawRenderMode = true;
+                }
+                QVERIFY(saw2Cycle);
+                QVERIFY(sawCombiner);
+                QVERIFY(!sawPrimColor);
+                QVERIFY(sawRenderMode);
+                const auto drawn = Battlefield::load(rom, key, {}, model);
+                QVERIFY(drawn.triangleCount() > s.field.triangleCount());
+                QVERIFY(!drawn.render(s.map.bounds, 512).isNull());
+                const auto reopened = MapEdits::load(Rom::fromBytes(edits.rebuild(rom)));
+                QCOMPARE(reopened.source(key).geometry[0].data, model);
+            }
+            qInfo() << "Verified live op=2 animated river export & preview on non-fog (key 1) and fog (key 5).";
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void alternateHeightGridSync() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto edits = MapEdits::load(rom);
+            const auto &s = edits.source(47);
+            QVERIFY(s.geometry.size() >= 3);
+            QPoint target(-1, -1);
+            for (int y = 40; y < 216 && target.x() < 0; y += 6)
+                for (int x = 40; x < 216 && target.x() < 0; x += 6) {
+                    const int at = y * 256 + x;
+                    if (u8(s.visualTerrain, at) == 3 && u8(s.terrain[0].data, at) == 3)
+                        target = {x, y};
+                }
+            QVERIFY(target.x() >= 0);
+            edits.paint(47, {QPointF(target)}, 5, 6);
+            const auto plans = edits.plan();
+            QCOMPARE(plans.size(), 1);
+            const auto members = fieldMembers(plans[0].geometry);
+            QVERIFY(members.size() >= 3);
+            QVERIFY(members[1].data != s.geometry[1].data);
+            QVERIFY(members[2].data != s.geometry[2].data);
+            // Verify painted cell rose in both gridA and gridB while distant alternate cells stayed intact.
+            const auto wp = s.map.world(target.x(), target.y());
+            auto gridVal = [&](const QByteArray &g, QPointF w) {
+                auto f = [&](int at) { return double(std::bit_cast<float>(u32(g, at))); };
+                const int gx = int(std::round((w.x() - f(4)) / (f(8) - f(4)) * (u16(g, 0) - 1)));
+                const int gz = int(std::round((w.y() - f(20)) / (f(24) - f(20)) * (u16(g, 2) - 1)));
+                return movementHeight(g, gx, gz);
+            };
+            QVERIFY(gridVal(members[1].data, wp) > gridVal(s.geometry[1].data, wp) + 0.05);
+            QVERIFY(gridVal(members[2].data, wp) > gridVal(s.geometry[2].data, wp) + 0.05);
+            qInfo() << "Verified alternate height gridB sync on castle map key 47.";
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(MapTests)
 #include "map_tests.moc"

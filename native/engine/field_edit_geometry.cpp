@@ -303,6 +303,70 @@ QVector<QVector3D> mountainSummits(const FieldMapSource &source, const Surface &
     }
     return result;
 }
+QVector<QVector3D> mountainRidgeHints(const FieldMapSource &source, const Surface &ground,
+                                      int type) {
+    if (type != 7 && type != 14)
+        return {};
+    struct Node {
+        QVector3D point;
+        QVector<QVector3D> neighbors;
+    };
+    QMap<std::tuple<int, int, int>, Node> nodes;
+    auto key = [](QVector3D p) {
+        return std::tuple<int, int, int>{int(std::lround(p.x() * 64.)),
+                                         int(std::lround(p.y() * 64.)),
+                                         int(std::lround(p.z() * 64.))};
+    };
+    for (const auto &t : source.terrainFaces) {
+        if (t.terrain != type)
+            continue;
+        for (int i = 0; i < 3; ++i) {
+            auto &n = nodes[key(t.points[i])];
+            n.point = t.points[i];
+            for (int j = 0; j < 3; ++j)
+                if (i != j)
+                    n.neighbors << t.points[j];
+        }
+    }
+    const auto b = source.map.bounds;
+    QVector<QVector3D> result;
+    for (const auto &n : nodes) {
+        const auto p = n.point;
+        const double h = p.y() - ground.height({p.x(), p.z()});
+        if (h <= .25)
+            continue;
+        bool hasHigher = false;
+        QVector<QPointF> lowerDirs;
+        for (const auto &q : n.neighbors) {
+            if (q.y() > p.y() + .02f)
+                hasHigher = true;
+            if (q.y() < p.y() - .10f) {
+                const double dx = q.x() - p.x(), dz = q.z() - p.z(), len = std::hypot(dx, dz);
+                if (len > 1e-4)
+                    lowerDirs << QPointF(dx / len, dz / len);
+            }
+        }
+        // Only non-summit crest vertices that fall off steeply on two opposing
+        // sides belong to a descending ridge spine (strict summits are handled
+        // separately by mountainSummits).
+        if (!hasHigher || lowerDirs.size() < 2)
+            continue;
+        bool opposing = false;
+        for (int i = 0; i < lowerDirs.size() && !opposing; ++i)
+            for (int j = i + 1; j < lowerDirs.size(); ++j)
+                if (QPointF::dotProduct(lowerDirs[i], lowerDirs[j]) < -0.35) {
+                    opposing = true;
+                    break;
+                }
+        if (opposing)
+            result << QVector3D(float((p.x() - b.left()) * 256 / b.width()), float(h),
+                                float((p.z() - b.top()) * 256 / b.height()));
+    }
+    // Highest ridge vertices take priority during FieldMountain's proximity deduplication.
+    std::sort(result.begin(), result.end(),
+              [](const QVector3D &a, const QVector3D &b) { return a.y() > b.y(); });
+    return result;
+}
 QByteArray textureBytes(const QImage &image) {
     const int w = image.width(), h = image.height();
     if (w < 1 || h < 1 || (w & (w - 1)) || w * h > 2048)
@@ -527,6 +591,586 @@ QVector<PaintTriangle> mesh(const FieldBrushShape &shape, const FieldBrush &brus
                     } else
                         patch(x, z, step);
                 }
+    if (shape.mountain() && !result.isEmpty()) {
+        // Compute crisp ridge-aware vertex normals from area-weighted mountain
+        // faces while ignoring degenerate sliver triangles along ridge splits.
+        auto vkey = [](QVector3D p) -> quint64 {
+            const quint64 x = quint64(quint32(int(std::lround(p.x() * 64.))) & 0x1FFFFFU);
+            const quint64 y = quint64(quint32(int(std::lround(p.y() * 64.))) & 0x1FFFFFU);
+            const quint64 z = quint64(quint32(int(std::lround(p.z() * 64.))) & 0x1FFFFFU);
+            return (x << 42) | (y << 21) | z;
+        };
+        QHash<quint64, QVector<QVector3D>> faceNormals;
+        QHash<quint64, QVector3D> smoothNormals;
+        QVector<QVector3D> triNormals(result.size());
+        QVector<float> triAreas(result.size());
+        for (int i = 0; i < result.size(); ++i) {
+            const auto &t = result[i];
+            QVector3D n = QVector3D::crossProduct(t[1].p - t[0].p, t[2].p - t[0].p);
+            if (n.y() < 0)
+                n = -n;
+            const float len = n.length();
+            triAreas[i] = len;
+            triNormals[i] = len > 1e-6f ? n / len : QVector3D(0, 1, 0);
+            if (len < 1e-3f)
+                continue;
+            const QVector3D weighted = triNormals[i] * len;
+            for (int k = 0; k < 3; ++k) {
+                const quint64 key = vkey(t[k].p);
+                faceNormals[key] << weighted;
+                smoothNormals[key] += weighted;
+            }
+        }
+        for (int i = 0; i < result.size(); ++i) {
+            const auto &fn = triNormals[i];
+            const bool sliver = triAreas[i] < 2e-3f;
+            for (int k = 0; k < 3; ++k) {
+                const quint64 key = vkey(result[i][k].p);
+                const QVector3D smooth = smoothNormals.value(key, QVector3D(0, 1, 0));
+                if (sliver) {
+                    result[i][k].normal = smooth.length() > 1e-6f ? smooth.normalized() : QVector3D(0, 1, 0);
+                    continue;
+                }
+                QVector3D sum(0, 0, 0);
+                for (const auto &other : faceNormals.value(key)) {
+                    const float olen = other.length();
+                    if (olen > 1e-7f && QVector3D::dotProduct(other / olen, fn) > 0.25f)
+                        sum += other;
+                }
+                QVector3D n = sum.length() > 1e-6f ? sum.normalized()
+                                                   : (smooth.length() > 1e-6f ? smooth.normalized() : fn);
+                if (n.y() < 0.35f) {
+                    n.setY(0.35f);
+                    n.normalize();
+                }
+                result[i][k].normal = n;
+            }
+        }
+    }
+    return result;
+}
+// Polygonal retail forest builder: extracts clean iso-contours at the canopy
+// rim, builds a continuous perimeter arc-length quad-strip skirt down to ground
+// level, and triangulates the interior canopy sharing exact rim vertices.
+struct ForestContour {
+    QVector<QPointF> rim;  // Grid coordinates of simplified rim loop.
+    QVector<QPointF> foot; // Matching outward-projected ground foot vertices.
+    bool hole = false;     // True when surrounding an interior cutout (mountain/clearing).
+};
+double loopSignedArea(const QVector<QPointF> &pts) {
+    double a = 0;
+    for (int i = 0; i < pts.size(); ++i) {
+        const auto &p = pts[i], &q = pts[(i + 1) % pts.size()];
+        a += p.x() * q.y() - q.x() * p.y();
+    }
+    return a * 0.5;
+}
+bool pointInLoop(QPointF pt, const QVector<QPointF> &loop) {
+    bool inside = false;
+    for (int i = 0, j = int(loop.size()) - 1; i < loop.size(); j = i++) {
+        const auto &a = loop[i], &b = loop[j];
+        if (((a.y() > pt.y()) != (b.y() > pt.y())) &&
+            (pt.x() < (b.x() - a.x()) * (pt.y() - a.y()) / (b.y() - a.y()) + a.x()))
+            inside = !inside;
+    }
+    return inside;
+}
+QVector<QVector<QPointF>> extractIsoLoops(const FieldBrushShape &shape, double iso) {
+    const int x0 = std::max(0, shape.cells.left() - 2);
+    const int z0 = std::max(0, shape.cells.top() - 2);
+    const int x1 = std::min(255, shape.cells.right() + 2);
+    const int z1 = std::min(255, shape.cells.bottom() + 2);
+    if (x1 < x0 || z1 < z0)
+        return {};
+    const int w = x1 - x0 + 2, h = z1 - z0 + 2;
+    QVector<double> field(w * h);
+    for (int z = 0; z < h; ++z)
+        for (int x = 0; x < w; ++x)
+            field[z * w + x] = shape.distance({double(x0 + x), double(z0 + z)}) - iso;
+    auto edgePt = [&](int ex, int ez, double va, double vb, int dx, int dz) {
+        const double denom = vb - va;
+        const double t = std::abs(denom) > 1e-9 ? std::clamp(-va / denom, 0.01, 0.99) : 0.5;
+        return QPointF(x0 + ex + dx * t, z0 + ez + dz * t);
+    };
+    auto pkey = [](QPointF p) {
+        return std::pair<int, int>{int(std::lround(p.x() * 1024.)),
+                                   int(std::lround(p.y() * 1024.))};
+    };
+    struct Seg {
+        QPointF a, b;
+    };
+    QVector<Seg> segs;
+    // Marching squares keeping interior (field > 0) on the left in (x, +z) coords.
+    for (int z = 0; z < h - 1; ++z)
+        for (int x = 0; x < w - 1; ++x) {
+            const double v0 = field[z * w + x];         // TL (0,0)
+            const double v1 = field[z * w + x + 1];     // TR (1,0)
+            const double v2 = field[(z + 1) * w + x + 1]; // BR (1,1)
+            const double v3 = field[(z + 1) * w + x];   // BL (0,1)
+            const int mask = (v0 > 0 ? 1 : 0) | (v1 > 0 ? 2 : 0) | (v2 > 0 ? 4 : 0) |
+                             (v3 > 0 ? 8 : 0);
+            if (mask == 0 || mask == 15)
+                continue;
+            const QPointF top = edgePt(x, z, v0, v1, 1, 0);
+            const QPointF right = edgePt(x + 1, z, v1, v2, 0, 1);
+            const QPointF bottom = edgePt(x, z + 1, v3, v2, 1, 0);
+            const QPointF left = edgePt(x, z, v0, v3, 0, 1);
+            const double center = (v0 + v1 + v2 + v3) * 0.25;
+            auto add = [&](QPointF a, QPointF b) {
+                if (pkey(a) != pkey(b))
+                    segs << Seg{a, b};
+            };
+            switch (mask) {
+            case 1: add(left, top); break;
+            case 2: add(top, right); break;
+            case 3: add(left, right); break;
+            case 4: add(right, bottom); break;
+            case 5:
+                if (center > 0) { add(left, bottom); add(right, top); }
+                else { add(left, top); add(right, bottom); }
+                break;
+            case 6: add(top, bottom); break;
+            case 7: add(left, bottom); break;
+            case 8: add(bottom, left); break;
+            case 9: add(bottom, top); break;
+            case 10:
+                if (center > 0) { add(top, left); add(bottom, right); }
+                else { add(top, right); add(bottom, left); }
+                break;
+            case 11: add(bottom, right); break;
+            case 12: add(right, left); break;
+            case 13: add(right, top); break;
+            case 14: add(top, left); break;
+            }
+        }
+    QMap<std::pair<int, int>, QVector<int>> outgoing;
+    for (int i = 0; i < segs.size(); ++i)
+        outgoing[pkey(segs[i].a)] << i;
+    QVector<bool> used(segs.size(), false);
+    QVector<QVector<QPointF>> loops;
+    for (int start = 0; start < segs.size(); ++start) {
+        if (used[start])
+            continue;
+        QVector<QPointF> loop;
+        int cur = start;
+        const auto startKey = pkey(segs[start].a);
+        while (cur >= 0 && !used[cur]) {
+            used[cur] = true;
+            loop << segs[cur].a;
+            const auto nextKey = pkey(segs[cur].b);
+            if (nextKey == startKey)
+                break;
+            int next = -1;
+            for (int cand : outgoing.value(nextKey))
+                if (!used[cand]) {
+                    next = cand;
+                    break;
+                }
+            cur = next;
+        }
+        if (loop.size() >= 3 && std::abs(loopSignedArea(loop)) > 0.25)
+            loops << loop;
+    }
+    return loops;
+}
+QVector<QPointF> simplifyClosedLoop(const QVector<QPointF> &loop, double tolerance,
+                                    double maxStepGrid) {
+    if (loop.size() <= 4)
+        return loop;
+    // Split closed loop into two halves between farthest points, run Douglas-Peucker,
+    // and cap maximum edge length so terrain curvature stays faithful.
+    int pivot = 0;
+    double farDist = -1;
+    for (int i = 1; i < loop.size(); ++i) {
+        const auto d = loop[i] - loop[0];
+        const double dist = d.x() * d.x() + d.y() * d.y();
+        if (dist > farDist) {
+            farDist = dist;
+            pivot = i;
+        }
+    }
+    auto dp = [&](auto &self, const QVector<QPointF> &pts, int a, int b, QVector<QPointF> &out) -> void {
+        const auto p0 = pts[a], p1 = pts[b], d = p1 - p0;
+        const double len = std::hypot(d.x(), d.y());
+        int bestIdx = -1;
+        double bestDist = tolerance;
+        for (int i = a + 1; i < b; ++i) {
+            const auto q = pts[i] - p0;
+            const double dist = len > 1e-9 ? std::abs(q.x() * d.y() - q.y() * d.x()) / len
+                                           : std::hypot(q.x(), q.y());
+            if (dist > bestDist) {
+                bestDist = dist;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx >= 0) {
+            self(self, pts, a, bestIdx, out);
+            self(self, pts, bestIdx, b, out);
+        } else if (len > maxStepGrid && b - a > 1) {
+            const int mid = (a + b) / 2;
+            self(self, pts, a, mid, out);
+            self(self, pts, mid, b, out);
+        } else {
+            out << pts[a];
+        }
+    };
+    QVector<QPointF> firstHalf, secondHalf, out;
+    for (int i = 0; i <= pivot; ++i)
+        firstHalf << loop[i];
+    for (int i = pivot; i < loop.size(); ++i)
+        secondHalf << loop[i];
+    secondHalf << loop[0];
+    dp(dp, firstHalf, 0, int(firstHalf.size()) - 1, out);
+    dp(dp, secondHalf, 0, int(secondHalf.size()) - 1, out);
+    return out.size() >= 3 ? out : loop;
+}
+QVector<std::array<QPointF, 3>> triangulatePolygonWithHoles(
+    QVector<QPointF> outer, QVector<QVector<QPointF>> holes) {
+    // Ensure outer is CCW (positive area in (x, +z)) and holes are CW (negative area).
+    if (loopSignedArea(outer) < 0)
+        std::reverse(outer.begin(), outer.end());
+    for (auto &h : holes)
+        if (loopSignedArea(h) > 0)
+            std::reverse(h.begin(), h.end());
+    // Bridge each hole into outer by rightmost hole vertex (standard Eberly ear-clipping bridge).
+    std::sort(holes.begin(), holes.end(), [](const QVector<QPointF> &a, const QVector<QPointF> &b) {
+        auto maxX = [](const QVector<QPointF> &v) {
+            double m = -1e9;
+            for (const auto &p : v) m = std::max(m, p.x());
+            return m;
+        };
+        return maxX(a) > maxX(b);
+    });
+    auto cross2 = [](QPointF a, QPointF b, QPointF c) {
+        return (b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x());
+    };
+    auto inTri = [&](QPointF p, QPointF a, QPointF b, QPointF c) {
+        const double c1 = cross2(a, b, p), c2 = cross2(b, c, p), c3 = cross2(c, a, p);
+        return c1 >= -1e-9 && c2 >= -1e-9 && c3 >= -1e-9;
+    };
+    for (const auto &hole : holes) {
+        int hi = 0;
+        for (int i = 1; i < hole.size(); ++i)
+            if (hole[i].x() > hole[hi].x())
+                hi = i;
+        const QPointF M = hole[hi];
+        double bestX = 1e18;
+        int bestEdge = -1;
+        QPointF I;
+        for (int i = 0; i < outer.size(); ++i) {
+            const auto a = outer[i], b = outer[(i + 1) % outer.size()];
+            if ((a.y() > M.y()) == (b.y() > M.y()))
+                continue;
+            const double ix = a.x() + (M.y() - a.y()) * (b.x() - a.x()) / (b.y() - a.y());
+            if (ix >= M.x() - 1e-9 && ix < bestX) {
+                bestX = ix;
+                bestEdge = i;
+                I = {ix, M.y()};
+            }
+        }
+        int bridge = 0;
+        if (bestEdge >= 0) {
+            const int i0 = bestEdge, i1 = (bestEdge + 1) % outer.size();
+            bridge = outer[i0].x() >= outer[i1].x() ? i0 : i1;
+            const QPointF P = outer[bridge];
+            double bestAngle = 1e18;
+            for (int i = 0; i < outer.size(); ++i) {
+                if (i == bridge)
+                    continue;
+                const auto r = outer[i];
+                const auto prev = outer[(i + outer.size() - 1) % outer.size()];
+                const auto next = outer[(i + 1) % outer.size()];
+                if (cross2(prev, r, next) >= 0)
+                    continue; // only reflex vertices can block visibility
+                if ((cross2(M, I, P) >= 0 && inTri(r, M, I, P)) ||
+                    (cross2(M, P, I) >= 0 && inTri(r, M, P, I))) {
+                    const double ang = std::abs(std::atan2(r.y() - M.y(), r.x() - M.x()));
+                    if (ang < bestAngle) {
+                        bestAngle = ang;
+                        bridge = i;
+                    }
+                }
+            }
+        }
+        QVector<QPointF> merged;
+        merged.reserve(outer.size() + hole.size() + 2);
+        for (int i = 0; i <= bridge; ++i)
+            merged << outer[i];
+        for (int i = 0; i < hole.size(); ++i)
+            merged << hole[(hi + i) % hole.size()];
+        merged << hole[hi] << outer[bridge];
+        for (int i = bridge + 1; i < outer.size(); ++i)
+            merged << outer[i];
+        outer = std::move(merged);
+    }
+    // Ear clipping
+    QVector<std::array<QPointF, 3>> tris;
+    QVector<QPointF> poly = outer;
+    int guard = int(poly.size()) * 6 + 64;
+    while (poly.size() > 3 && --guard > 0) {
+        bool clipped = false;
+        const int n = int(poly.size());
+        for (int i = 0; i < n; ++i) {
+            const auto a = poly[(i + n - 1) % n], b = poly[i], c = poly[(i + 1) % n];
+            if (cross2(a, b, c) <= 1e-9)
+                continue;
+            bool contains = false;
+            for (int k = 0; k < n; ++k) {
+                if (k == i || k == (i + n - 1) % n || k == (i + 1) % n)
+                    continue;
+                const auto &p = poly[k];
+                if ((p - a).manhattanLength() < 1e-7 || (p - b).manhattanLength() < 1e-7 ||
+                    (p - c).manhattanLength() < 1e-7)
+                    continue;
+                if (inTri(p, a, b, c)) {
+                    contains = true;
+                    break;
+                }
+            }
+            if (!contains) {
+                tris << std::array<QPointF, 3>{a, b, c};
+                poly.removeAt(i);
+                clipped = true;
+                break;
+            }
+        }
+        if (!clipped) {
+            // Relax collinear/near-degenerate ear if numerical tie occurred.
+            int best = -1;
+            double bestArea = -1e18;
+            for (int i = 0; i < n; ++i) {
+                const double ar = cross2(poly[(i + n - 1) % n], poly[i], poly[(i + 1) % n]);
+                if (ar > bestArea) {
+                    bestArea = ar;
+                    best = i;
+                }
+            }
+            if (best < 0)
+                break;
+            if (bestArea > 1e-9)
+                tris << std::array<QPointF, 3>{poly[(best + n - 1) % n], poly[best],
+                                               poly[(best + 1) % n]};
+            poly.removeAt(best);
+        }
+    }
+    if (poly.size() == 3 && std::abs(cross2(poly[0], poly[1], poly[2])) > 1e-9)
+        tris << std::array<QPointF, 3>{poly[0], poly[1], poly[2]};
+    return tris;
+}
+QVector<ForestContour> buildForestContours(const FieldBrushShape &shape, const FieldBrush &) {
+    const double ew = shape.edgeWidth();
+    auto rawLoops = extractIsoLoops(shape, ew);
+    if (rawLoops.isEmpty())
+        return {};
+    const double cell = std::max(0.01, shape.cellSize());
+    const double maxSegGrid = std::clamp(1.6 / cell, 6.0, 20.0);
+    auto projectFoot = [&](QPointF rim) {
+        QPointF p = rim;
+        const double maxMove = ew * 1.15 / cell;
+        for (int step = 0; step < 5; ++step) {
+            const double d = shape.distance(p);
+            if (d <= 1e-4)
+                break;
+            const double eps = 0.35;
+            const double gx = (shape.distance({p.x() + eps, p.y()}) -
+                               shape.distance({p.x() - eps, p.y()})) /
+                              (2. * eps);
+            const double gz = (shape.distance({p.x(), p.y() + eps}) -
+                               shape.distance({p.x(), p.y() - eps})) /
+                              (2. * eps);
+            const double gLen = std::hypot(gx, gz);
+            if (gLen < 1e-6)
+                break;
+            const double stepDist = std::min(d / gLen, maxMove * 0.6);
+            QPointF next(p.x() - (gx / gLen) * stepDist, p.y() - (gz / gLen) * stepDist);
+            const auto delta = next - rim;
+            const double dist = std::hypot(delta.x(), delta.y());
+            if (dist > maxMove)
+                next = rim + delta * (maxMove / dist);
+            p = {std::clamp(next.x(), 0., 256.), std::clamp(next.y(), 0., 256.)};
+        }
+        return p;
+    };
+    QVector<ForestContour> contours;
+    for (const auto &raw : rawLoops) {
+        auto simp = simplifyClosedLoop(raw, 0.28, maxSegGrid);
+        if (simp.size() < 3)
+            continue;
+        const double area = loopSignedArea(simp);
+        if (std::abs(area) < 0.25)
+            continue;
+        // In (x, +z) grid coordinates, marching squares traces outer loops with
+        // negative signed area and holes with positive signed area.
+        ForestContour fc;
+        fc.hole = area > 0;
+        fc.rim = simp;
+        fc.foot.reserve(simp.size());
+        for (const auto &r : simp)
+            fc.foot << projectFoot(r);
+        // Prevent adjacent foot vertices from tangling on tight concave coves.
+        for (int pass = 0; pass < 2; ++pass) {
+            const auto prevFoot = fc.foot;
+            const int n = int(fc.foot.size());
+            for (int i = 0; i < n; ++i) {
+                const auto a = fc.rim[i], b = fc.rim[(i + 1) % n];
+                const auto fa = prevFoot[i], fb = prevFoot[(i + 1) % n];
+                const double dot = QPointF::dotProduct(b - a, fb - fa);
+                if (dot < 0) {
+                    const QPointF mid = (fa + fb) * 0.5;
+                    fc.foot[i] = (fa + mid) * 0.5;
+                    fc.foot[(i + 1) % n] = (fb + mid) * 0.5;
+                }
+            }
+        }
+        contours << std::move(fc);
+    }
+    return contours;
+}
+QVector<PaintTriangle> forestMesh(const FieldBrushShape &shape, const FieldBrush &brush,
+                                  const Surface &surface, bool border) {
+    const auto contours = buildForestContours(shape, brush);
+    if (contours.isEmpty())
+        return mesh(shape, brush, surface, border, {});
+    const double rimH = brush.forestRimHeight;
+    auto groundY = [&](QPointF gridPt) {
+        return surface.height(shape.world(gridPt));
+    };
+    auto orientUp = [](PaintTriangle t) {
+        if (QVector3D::crossProduct(t[1].p - t[0].p, t[2].p - t[0].p).y() < 0)
+            std::swap(t[1], t[2]);
+        return t;
+    };
+    QVector<PaintTriangle> result;
+    if (border) {
+        const double footV = brush.forestSkirtVFlipped ? brush.border.height() - 0.5 : 0.5;
+        const double rimV = brush.forestSkirtVFlipped ? 0.5 : brush.border.height() - 0.5;
+        const double uDensity = brush.forestSkirtUDensity;
+        for (const auto &c : contours) {
+            const int n = int(c.rim.size());
+            QVector<QVector3D> rimPos(n), footPos(n), edgeNormals(n);
+            QVector<double> arcU(n + 1, 0.);
+            for (int i = 0; i < n; ++i) {
+                const auto rw = shape.world(c.rim[i]), fw = shape.world(c.foot[i]);
+                const double gyRim = groundY(c.rim[i]), gyFoot = groundY(c.foot[i]);
+                rimPos[i] = {float(rw.x()), float(gyRim + rimH + .03125), float(rw.y())};
+                footPos[i] = {float(fw.x()), float(gyFoot + .03125), float(fw.y())};
+            }
+            for (int i = 0; i < n; ++i) {
+                const int j = (i + 1) % n;
+                const double len = std::hypot(rimPos[j].x() - rimPos[i].x(),
+                                              rimPos[j].z() - rimPos[i].z());
+                arcU[i + 1] = arcU[i] + len * uDensity;
+                QVector3D nrm = QVector3D::crossProduct(rimPos[j] - rimPos[i], footPos[i] - rimPos[i]);
+                if (nrm.y() < 0)
+                    nrm = -nrm;
+                if (nrm.length() < 1e-6f)
+                    nrm = QVector3D(0, 1, 0);
+                else
+                    nrm.normalize();
+                // Retail forest skirts carry crisp outward-tilted directional normals.
+                edgeNormals[i] = (nrm + QVector3D(0, 0.35f, 0)).normalized();
+            }
+            for (int i = 0; i < n; ++i) {
+                const int prev = (i + n - 1) % n, next = (i + 1) % n;
+                const auto ni = (edgeNormals[prev] + edgeNormals[i]).normalized();
+                const auto nj = (edgeNormals[i] + edgeNormals[next]).normalized();
+                const PaintVertex r0{rimPos[i], ni, {arcU[i], rimV}, 255};
+                const PaintVertex r1{rimPos[next], nj, {arcU[i + 1], rimV}, 255};
+                const PaintVertex f0{footPos[i], ni, {arcU[i], footV}, 255};
+                const PaintVertex f1{footPos[next], nj, {arcU[i + 1], footV}, 255};
+                result << orientUp({f0, r0, r1});
+                result << orientUp({f0, r1, f1});
+            }
+        }
+        return result;
+    }
+    // Canopy pass: group holes with their smallest enclosing outer loop, ear-clip
+    // using exact shared rim vertices, and gently subdivide large interior spans
+    // so the canopy domes smoothly up to forestPeakHeight.
+    QVector<int> outers, holeIdx;
+    for (int i = 0; i < contours.size(); ++i)
+        (contours[i].hole ? holeIdx : outers) << i;
+    QMap<int, QVector<QVector<QPointF>>> ownedHoles;
+    for (int hi : holeIdx) {
+        const QPointF sample = contours[hi].rim.first();
+        int owner = -1;
+        double smallestArea = 1e18;
+        for (int oi : outers) {
+            if (pointInLoop(sample, contours[oi].rim)) {
+                const double a = std::abs(loopSignedArea(contours[oi].rim));
+                if (a < smallestArea) {
+                    smallestArea = a;
+                    owner = oi;
+                }
+            }
+        }
+        if (owner >= 0)
+            ownedHoles[owner] << contours[hi].rim;
+    }
+    auto rimKey = [](QPointF p) {
+        return std::pair<int, int>{int(std::lround(p.x() * 1024.)),
+                                   int(std::lround(p.y() * 1024.))};
+    };
+    QSet<std::pair<int, int>> rimSet;
+    for (const auto &c : contours)
+        for (const auto &r : c.rim)
+            rimSet.insert(rimKey(r));
+    auto canopyVertex = [&](QPointF gp) {
+        const auto w = shape.world(gp);
+        const bool onRim = rimSet.contains(rimKey(gp));
+        const double lift = onRim ? rimH : std::max(rimH, shape.profile(gp));
+        auto heightAtPt = [&](QPointF xy) {
+            const auto g = shape.grid(xy);
+            return surface.height(xy) + std::max(rimH, shape.profile(g));
+        };
+        constexpr double off = 0.25;
+        QVector3D nrm(float(heightAtPt(w - QPointF(off, 0)) - heightAtPt(w + QPointF(off, 0))),
+                      float(2 * off),
+                      float(heightAtPt(w - QPointF(0, off)) - heightAtPt(w + QPointF(0, off))));
+        nrm.normalize();
+        return PaintVertex{{float(w.x()), float(surface.height(w) + lift + .03125), float(w.y())},
+                           nrm,
+                           {w.x() * brush.densityS, w.y() * brush.densityT},
+                           255};
+    };
+    const double cell = std::max(0.01, shape.cellSize());
+    const double maxEdgeGrid = std::clamp(2.2 / cell, 8.0, 28.0);
+    for (int oi : outers) {
+        auto tris = triangulatePolygonWithHoles(contours[oi].rim, ownedHoles.value(oi));
+        // Subdivide large interior triangles by inserting their centroid so the
+        // canopy rises smoothly to peakHeight without touching rim edges.
+        QVector<std::array<QPointF, 3>> refined;
+        refined.reserve(tris.size() * 2);
+        for (const auto &tri : tris) {
+            QVector<std::array<QPointF, 3>> stack{tri};
+            for (int iter = 0; iter < 3 && !stack.isEmpty(); ++iter) {
+                QVector<std::array<QPointF, 3>> next;
+                bool splitAny = false;
+                for (const auto &t : stack) {
+                    const double e0 = std::hypot(t[1].x() - t[0].x(), t[1].y() - t[0].y());
+                    const double e1 = std::hypot(t[2].x() - t[1].x(), t[2].y() - t[1].y());
+                    const double e2 = std::hypot(t[0].x() - t[2].x(), t[0].y() - t[2].y());
+                    if (std::max({e0, e1, e2}) > maxEdgeGrid) {
+                        const QPointF mid = (t[0] + t[1] + t[2]) / 3.0;
+                        if (shape.distance(mid) > shape.edgeWidth() * 0.95) {
+                            next << std::array<QPointF, 3>{t[0], t[1], mid};
+                            next << std::array<QPointF, 3>{t[1], t[2], mid};
+                            next << std::array<QPointF, 3>{t[2], t[0], mid};
+                            splitAny = true;
+                            continue;
+                        }
+                    }
+                    next << t;
+                }
+                stack = std::move(next);
+                if (!splitAny)
+                    break;
+            }
+            refined += stack;
+        }
+        for (const auto &t : refined)
+            result << orientUp({canopyVertex(t[0]), canopyVertex(t[1]), canopyVertex(t[2])});
+    }
     return result;
 }
 } // namespace
@@ -543,7 +1187,8 @@ QVector<MountainPeak> fieldMountainPeaks(const FieldMapSource &source, const Fie
     QVector<MountainPeak> result;
     for (int type : {7, 14}) {
         const FieldBrushShape shape(region, type, source.map.bounds, {},
-                                    mountainSummits(source, ground, type));
+                                    mountainSummits(source, ground, type), {}, {},
+                                    mountainRidgeHints(source, ground, type));
         for (const auto &p : shape.peaks()) {
             MountainPeak peak{{p.x(), p.z()}, type, p.y(), p.y(), {p.x(), p.z()}};
             for (const auto &edit : change.peaks)
@@ -564,16 +1209,28 @@ QVector<MountainPeak> fieldMountainPeaks(const FieldMapSource &source, const Fie
         }
     return result;
 }
-QByteArray editFieldHeight(const FieldMapSource &source, const FieldChanges &change) {
-    const auto &original = source.geometry[1].data;
+QByteArray editFieldHeight(const FieldMapSource &source, const FieldChanges &change,
+                           int memberIndex) {
+    if (memberIndex < 1 || memberIndex >= source.geometry.size())
+        return {};
+    const auto &original = source.geometry[memberIndex].data;
     const FieldBorders borders(source, change);
     const Surface surface(source, &borders);
     QMap<int, std::shared_ptr<FieldBrushShape>> shapes;
     for (int type : {5, 7, 13, 14})
-        if (borders.change.paint.contains(char(type)))
+        if (borders.change.paint.contains(char(type))) {
+            ForestProfile fp;
+            if (type == 5 || type == 13) {
+                const auto fb =
+                    source.field.terrainBrush(type, source.terrain[0].data, source.map.bounds);
+                if (!fb.border.isNull())
+                    fp = {fb.forestSkirtWidth, fb.forestRimHeight, fb.forestPeakHeight};
+            }
             shapes[type] = std::make_shared<FieldBrushShape>(
                 borders.change.paint, type, source.map.bounds, borders.native,
-                mountainSummits(source, surface, type), change.peaks);
+                mountainSummits(source, surface, type), change.peaks, fp,
+                mountainRidgeHints(source, surface, type));
+        }
     const bool bridges = change.paint.contains(char(2)) || change.paint.contains(char(10));
     if (shapes.isEmpty() && borders.removed.isEmpty() && !bridges)
         return original;
@@ -742,8 +1399,8 @@ QByteArray blankFieldModel(const FieldMapSource &source,const FieldBrush &brush,
             const QVector3D shift(0,float(-heightAt(source,point)),0);
             BuildingClone clone(original,out,shift);auto list=clone.clone(args[0]);
             const auto state=transforms.value(instructionAt);if(state.size()!=128)throw Error("Missing starting base transform");
-            auto matrix=state.left(64);putFixed(matrix,13,fixed(matrix,13)+shift.y());
-            QByteArray wrapper;auto transform=out.add(matrix,16);out.unwrap(transform,list);
+            auto siteMatrix=state.left(64);putFixed(siteMatrix,13,fixed(siteMatrix,13)+shift.y());
+            QByteArray wrapper;auto transform=out.add(siteMatrix,16);out.unwrap(transform,list);
             command(wrapper,0xda380003,transform);command(wrapper,0xde000000,list);
             command(wrapper,0xda380003,out.add(state.mid(64),16));command(wrapper,0xdf000000,0);
             args[0]=out.list(wrapper);
@@ -851,39 +1508,158 @@ QByteArray editFieldModel(const FieldMapSource &source, const FieldChanges &chan
         for (int n = 0; n < 3; ++n)
             putFixed(matrix, n * 5, 1. / 64);
         putFixed(matrix, 15, 1);
+        const quint32 paintMatrixAddr = out.add(matrix, 16);
         QByteArray dl;
-        command(dl, 0xe7000000, 0);
-        command(dl, 0xda380003, out.add(matrix, 16));
-        // Native land uses lighting and vertex normals. Full-white vertex
-        // colours bypassed that lighting and washed out the forest in game.
-        command(dl, 0xd9000000, fog ? 0x00230405 : 0x00220405);
-        command(dl, 0xe3000a01, fog ? 0x00100000 : 0);
-        command(dl, 0xe3001001, 0);
-        command(dl, 0xe3001201, 0x00002000); // Filter enlarged terrain texels.
-        // Fog consumes SHADE alpha. Keep brush coverage in primitive alpha;
-        // cycle 1 modulates texel RGB by lighting, cycle 2 passes it through.
-        command(dl, fog ? 0xfc1217ff : 0xfc127e24, fog ? 0xfffffe38 : 0xfffff9fc);
-        command(dl, 0xd7000002, 0xffffffff);
+        bool hasStaticTerrain = false;
+        auto initStaticDl = [&] {
+            if (hasStaticTerrain)
+                return;
+            hasStaticTerrain = true;
+            command(dl, 0xe7000000, 0);
+            command(dl, 0xda380003, paintMatrixAddr);
+            // Native land uses lighting and vertex normals. Full-white vertex
+            // colours bypassed that lighting and washed out the forest in game.
+            command(dl, 0xd9000000, fog ? 0x00230405 : 0x00220405);
+            command(dl, 0xe3000a01, fog ? 0x00100000 : 0);
+            command(dl, 0xe3001001, 0);
+            command(dl, 0xe3001201, 0x00002000); // Retail G_TF_BILERP filtering.
+            // Fog consumes SHADE alpha. Keep brush coverage in primitive alpha;
+            // cycle 1 modulates texel RGB by lighting, cycle 2 passes it through.
+            command(dl, fog ? 0xfc1217ff : 0xfc127e24, fog ? 0xfffffe38 : 0xfffff9fc);
+            command(dl, 0xd7000002, 0xffffffff);
+        };
+        struct WaterPass {
+            int preset = -1;
+            QByteArray dl;
+        };
+        QVector<WaterPass> waterPasses;
         for (auto type = tiles.begin(); type != tiles.end(); ++type) {
+            const ForestProfile fp =
+                (type.key() == 5 || type.key() == 13) && !type->border.isNull()
+                    ? ForestProfile{type->forestSkirtWidth, type->forestRimHeight,
+                                    type->forestPeakHeight}
+                    : ForestProfile{};
             const FieldBrushShape shape(borders.change.paint, type.key(), source.map.bounds,
                                         borders.native,
-                                        mountainSummits(source, surface, type.key()), change.peaks);
+                                        mountainSummits(source, surface, type.key()), change.peaks,
+                                        fp, mountainRidgeHints(source, surface, type.key()));
             QVector<QPointF> peakPositions = shape.ridgeVertices();
             for (const auto &peak : change.peaks)
                 if (peak.terrain == type.key() && !peak.removed)
                     peakPositions << peak.position;
+            // Animated retail water (River = 8) uses wordcode op=2 (preset1/preset2)
+            // + 2-cycle combiner 0xFC151604:0x2F1125FF so ovl_03 scrolls both textures live.
+            if (type.key() == 8 && (type->waterPreset == 1 || type->waterPreset == 2)) {
+                const auto painted = mesh(shape, type.value(), surface, false, {});
+                if (painted.isEmpty())
+                    continue;
+                QByteArray wdl;
+                command(wdl, 0xe7000000, 0);
+                command(wdl, 0xda380003, paintMatrixAddr);
+                command(wdl, 0xd9000000, fog ? 0x00230405 : 0x00220405);
+                command(wdl, 0xe3000a01, 0x00100000); // G_CYC_2CYCLE
+                command(wdl, 0xe3001001, 0);
+                command(wdl, 0xe3001201, 0x00002000); // G_TF_BILERP
+                const quint32 ch = type->waterCombineHigh ? type->waterCombineHigh : 0xfc151604u;
+                const quint32 cl = type->waterCombineLow ? type->waterCombineLow : 0x2f1125ffu;
+                command(wdl, ch, cl);
+                command(wdl, 0xd7000002, 0xffffffff);
+                const double uvScaleS = std::ldexp(1.0, type->waterShiftS <= 10 ? type->waterShiftS
+                                                                                : type->waterShiftS - 16);
+                const double uvScaleT = std::ldexp(1.0, type->waterShiftT <= 10 ? type->waterShiftT
+                                                                                : type->waterShiftT - 16);
+                auto emitWaterPass = [&](bool translucent) {
+                    command(wdl, 0xe7000000, 0);
+                    command(wdl, 0xe200001c,
+                            fog ? 0xc8112048u : (translucent ? 0x0c1849d8u : 0x0c192048u));
+                    QByteArray vertices;
+                    QMap<QByteArray, int> cache;
+                    QVector<std::array<int, 3>> faces;
+                    auto indices = [](const std::array<int, 3> &f) {
+                        return (quint32(f[0] * 2) << 16) | (quint32(f[1] * 2) << 8) |
+                               quint32(f[2] * 2);
+                    };
+                    auto flush = [&] {
+                        if (faces.isEmpty())
+                            return;
+                        const auto n = quint32(vertices.size() / 16);
+                        command(wdl, 0x01000000 | (n << 12) | (n << 1), out.add(vertices, 16));
+                        for (int i = 0; i < faces.size(); i += 2) {
+                            if (i + 1 < faces.size())
+                                command(wdl, 0x06000000 | indices(faces[i]), indices(faces[i + 1]));
+                            else
+                                command(wdl, 0x05000000 | indices(faces[i]), 0);
+                        }
+                        vertices.clear();
+                        faces.clear();
+                        cache.clear();
+                    };
+                    for (const auto &points : painted) {
+                        const bool blend =
+                            points[0].alpha < 255 || points[1].alpha < 255 || points[2].alpha < 255;
+                        if (!fog && blend != translucent)
+                            continue;
+                        const auto mid = (points[0].uv + points[1].uv + points[2].uv) / 3;
+                        const double os = std::floor(mid.x() * uvScaleS / 256.) * 256.,
+                                     ot = std::floor(mid.y() * uvScaleT / 256.) * 256.;
+                        std::array<QByteArray, 3> packed;
+                        int missing = 0;
+                        for (int v = 0; v < 3; ++v) {
+                            auto &data = packed[v];
+                            data = QByteArray(16, 0);
+                            for (int axis = 0; axis < 3; ++axis) {
+                                const double p = points[v].p[axis] * 64;
+                                if (!std::isfinite(p) || std::abs(p) > 32767)
+                                    throw Error("Paint geometry exceeds vertex range");
+                                put16(data, axis * 2, quint16(qint16(std::round(p))));
+                                put8(data, 12 + axis,
+                                     quint8(qint8(std::round(points[v].normal[axis] * 127))));
+                            }
+                            put16(data, 8,
+                                  quint16(qint16(std::round((points[v].uv.x() * uvScaleS - os) * 32))));
+                            put16(data, 10,
+                                  quint16(qint16(std::round((points[v].uv.y() * uvScaleT - ot) * 32))));
+                            put8(data, 15, fog ? 255 : points[v].alpha);
+                            missing += !cache.contains(data);
+                        }
+                        if (cache.size() + missing > 32)
+                            flush();
+                        std::array<int, 3> face;
+                        for (int v = 0; v < 3; ++v) {
+                            if (!cache.contains(packed[v])) {
+                                cache[packed[v]] = int(vertices.size() / 16);
+                                vertices += packed[v];
+                            }
+                            face[v] = cache[packed[v]];
+                        }
+                        faces << face;
+                    }
+                    flush();
+                };
+                if (fog)
+                    emitWaterPass(false);
+                else {
+                    emitWaterPass(false);
+                    emitWaterPass(true);
+                }
+                command(wdl, 0xdf000000, 0);
+                waterPasses << WaterPass{type->waterPreset, std::move(wdl)};
+                continue;
+            }
+            initStaticDl();
             for (int pass = 0; pass < (type->border.isNull() ? 1 : 2); ++pass) {
                 const bool border = pass == 1;
                 const auto &image = border ? type->border : type->texture;
                 const bool bridge = type.key() == 2 || type.key() == 10;
-                const bool filtered = bridge             ? type->bridgeFiltered
-                                      : shape.mountain() ? type->filtered
-                                                         : true;
-                command(dl, 0xe3001201, filtered ? 0x00002000 : 0);
+                // Real N64 hardware draws all battlefield terrain with G_TF_BILERP
+                // (D_801869C8); do not drop mountains/bridges to POINT filtering.
+                command(dl, 0xe3001201, 0x00002000);
                 const auto painted =
                     bridge
                         ? bridgeMesh(bridgeSpans(source, change, surface, type.key()), type.value())
-                        : mesh(shape, type.value(), surface, border, peakPositions);
+                        : (shape.forest() && !type->border.isNull())
+                              ? forestMesh(shape, type.value(), surface, border)
+                              : mesh(shape, type.value(), surface, border, peakPositions);
                 const int w = image.width(), h = image.height(), line = (w * 2 + 7) / 8,
                           ms = int(std::log2(w)), mt = int(std::log2(h));
                 const bool highway = roadPaint(type.key());
@@ -997,9 +1773,17 @@ QByteArray editFieldModel(const FieldMapSource &source, const FieldChanges &chan
                 }
             }
         }
-        command(dl, 0xdf000000, 0);
-        word(program, 1);
-        word(program, out.list(dl));
+        if (hasStaticTerrain) {
+            command(dl, 0xdf000000, 0);
+            word(program, 1);
+            word(program, out.list(dl));
+        }
+        for (const auto &wp : waterPasses) {
+            word(program, 2);
+            word(program, quint32(wp.preset));
+            word(program, 1);
+            word(program, out.list(wp.dl));
+        }
     }
     QMap<QByteArray, quint32> cityTextures;
     for (const auto &placement : change.city) {
