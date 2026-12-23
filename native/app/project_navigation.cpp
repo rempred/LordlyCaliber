@@ -394,8 +394,8 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
     }
     add("story-flow", "Storyline Flow", {"Flow"}, campaign ? campaign->flowPage() : nullptr, "navStoryFlow",
         "Story and Cutscenes → Flow", "chaos frame routes");
-    add("story-branch", "World Entry Branches", {"Branches"}, campaign ? campaign->branchPage() : nullptr,
-        "navStoryBranches", "Story and Cutscenes → Branches", "entry conditions", [campaign](const EditLocation &where) {
+    add("story-branch", "World Map Entry Rules", {"Entry rules", "Branches"}, campaign ? campaign->branchPage() : nullptr,
+        "navStoryBranches", "World and Scenarios → World Map → Entry rules", "entry conditions", [campaign](const EditLocation &where) {
             if (where.id >= 0)
                 campaign->selectBranch(where.id);
             return true;

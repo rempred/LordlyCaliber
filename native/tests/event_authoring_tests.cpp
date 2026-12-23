@@ -612,13 +612,12 @@ class EventAuthoringTests:public QObject {
    }catch(const std::exception &e){QFAIL(e.what());}}
  void entryConditions(){const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("ROM required");
    try{auto project=Project::fromRom(Rom::open(path));QUndoStack undo;CampaignEditor campaign(&project,&undo,[]{});
-     // Exercise the visible branch editor. Hidden editors defer project refresh until shown.
-     campaign.findChild<QTabWidget *>("campaignTabs")->setCurrentIndex(2);
-     campaign.findChild<QTabWidget *>("storylineTabs")->setCurrentIndex(1);
+     // Exercise the visible World Map Entry rules editor.
+     campaign.selectBranch(20);
      campaign.resize(1600,900);
      campaign.show();
      QApplication::processEvents();
-     auto locations=campaign.findChild<QComboBox *>("storylineNode");locations->setCurrentIndex(locations->findData(20));auto table=campaign.findChild<QTableWidget *>("storylineRules");QCOMPARE(table->rowCount(),3);table->setCurrentCell(1,0);
+     auto locations=campaign.findChild<QComboBox *>("storylineNode");QCOMPARE(locations->currentData().toInt(),20);auto table=campaign.findChild<QTableWidget *>("storylineRules");QCOMPARE(table->rowCount(),3);table->setCurrentCell(1,0);
      auto panel=campaign.findChild<QScrollArea *>("storylineBranchDetails");QVERIFY(panel);auto state=panel->widget()->findChild<QComboBox *>("branchFlagState_30");QVERIFY(state);QCOMPARE(state->currentData().toInt(),1);
      const auto before=project.sceneEvents()->program(0);state->setCurrentIndex(0);QMetaObject::invokeMethod(state,"activated",Q_ARG(int,0));QTRY_COMPARE(undo.count(),1);QVERIFY(project.sceneEvents()->program(0)!=before);
      QCOMPARE(table->item(table->currentRow(),1)->data(Qt::UserRole).toInt(),30);QCOMPARE(panel->widget()->findChild<QComboBox *>("branchFlagState_30")->currentData().toInt(),0);

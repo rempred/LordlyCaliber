@@ -46,6 +46,7 @@ class EventScript {
     // decoding after edits. Export validation continues to use decode/apply.
     static QVector<EventHandler> display(const QByteArray &, int eventRow, bool originalSceneContext = true);
     static QString rowName(int eventRow);
+    static QString handlerTitle(int eventRow, int offset);
     static QMap<int, EventStep> flagSteps(const QByteArray &);
     static QMap<int, EventStep> branchSteps(const QByteArray &);
     static QByteArray apply(const QByteArray &, const QJsonObject &edits);

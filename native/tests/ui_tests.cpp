@@ -548,16 +548,20 @@ class UiTests : public QObject {
         auto rows=editor.findChild<QTableWidget *>("storylineRules");QVERIFY(rows);QVERIFY(rows->rowCount()>=5);
         QSet<int> events;for(int row=0;row<rows->rowCount();++row){QCOMPARE(rows->item(row,2)->text(),QString("Game"));events.insert(rows->item(row,1)->data(Qt::UserRole).toInt());}
         for(int event:{22,23,24,53,54})QVERIFY(events.contains(event));
-        QVERIFY(editor.findChild<QPushButton *>("storylineEditBranch")->isEnabled());
-        QCOMPARE(editor.findChild<QPushButton *>("storylineEditBranch")->text(), QString("Edit entry conditions…"));
+        QVERIFY(!editor.findChild<QPushButton *>("storylineEditBranch")->isEnabled());
+        QCOMPARE(editor.findChild<QPushButton *>("storylineEditBranch")->text(), QString("Edit branch…"));
         QVERIFY(!editor.findChild<QPushButton *>("storylineRemoveBranch")->isEnabled());
         QVERIFY(editor.findChild<QPushButton *>("storylineOpenEvent")->isEnabled());
+        auto *inspector = editor.findChild<QTabWidget *>("campaignNodeInspector");
+        QVERIFY(inspector && inspector->currentIndex() == 1);
         auto badge=editor.findChild<QLabel *>("storylineWipBadge");QVERIFY(badge);QVERIFY(!editor.findChild<QLabel *>("cutsceneWipBadge"));
         auto bar=editor.findChild<QTabWidget *>("campaignTabs")->tabBar();QVERIFY(bar);
         const QRect badgeBounds(badge->mapTo(bar,QPoint()),badge->size());
         QVERIFY(bar->tabRect(2).adjusted(0,0,-8,0).contains(badgeBounds));
         QVERIFY(editor.grab().save("native/build/campaign-branches-updated.png"));
-        editor.findChild<QPushButton *>("storylineOpenEvent")->click();QCOMPARE(editor.findChild<QTabWidget *>("storylineTabs")->currentIndex(),2);
+        editor.findChild<QPushButton *>("storylineOpenEvent")->click();
+        QCOMPARE(editor.findChild<QTabWidget *>("storylineTabs")->count(), 3);
+        QCOMPARE(editor.findChild<QTabWidget *>("storylineTabs")->currentIndex(), 1);
     }
     void suppliedProjectDeletion() {
         const auto rom=qEnvironmentVariable("LORDLY_TEST_ROM"),file=qEnvironmentVariable("LORDLY_TEST_PROJECT");
@@ -17057,6 +17061,55 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(note->text().contains("Warning:"));
         QVERIFY(note->styleSheet().contains("#b45309"));
         QThreadPool::globalInstance()->waitForDone();
+    }
+    void storylineFlowReadability() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        QUndoStack undo;
+        CampaignEditor editor(&project, &undo, [] {});
+        editor.resize(1500, 950);
+        editor.show();
+        auto *storyTabs = editor.findChild<QTabWidget *>("storylineTabs");
+        QVERIFY(storyTabs);
+        // Standalone CampaignEditor has Flow, Event rows, Cutscenes (no Branches tab).
+        QCOMPARE(storyTabs->count(), 3);
+        for (int i = 0; i < storyTabs->count(); ++i)
+            QVERIFY(storyTabs->tabText(i) != "Branches");
+        editor.findChild<QTabWidget *>("campaignTabs")->setCurrentIndex(2);
+        storyTabs->setCurrentIndex(0);
+        QCoreApplication::processEvents();
+        auto *flow = editor.findChild<QTreeWidget *>("storylineFlow");
+        QVERIFY(flow && flow->topLevelItemCount() > 10);
+        bool sawCutsceneGroup = false;
+        int cutsceneItems = 0;
+        std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *item) {
+            const QString col0 = item->text(0), col1 = item->text(1);
+            QVERIFY2(!col0.contains("Director resource"), qPrintable(col0));
+            QVERIFY2(!col1.contains("mission launcher"), qPrintable(col1));
+            QVERIFY2(!col1.contains("0xE9"), qPrintable(col1));
+            if (item->data(0, Qt::UserRole).toString() == "cutscene-group") {
+                sawCutsceneGroup = true;
+                QVERIFY(col0.startsWith("Cutscenes ("));
+                QVERIFY(!item->isExpanded());
+            }
+            if (item->data(0, Qt::UserRole).toString() == "scene")
+                ++cutsceneItems;
+            for (int c = 0; c < item->childCount(); ++c)
+                walk(item->child(c));
+        };
+        for (int i = 0; i < flow->topLevelItemCount(); ++i)
+            walk(flow->topLevelItem(i));
+        QVERIFY(sawCutsceneGroup);
+        QVERIFY(cutsceneItems > 50);
+
+        // Search filter narrows locations and expands matching cutscene groups.
+        auto *search = editor.findChild<QLineEdit *>("storylineFlowSearch");
+        QVERIFY(search);
+        search->setText("Volmus Mine");
+        QCoreApplication::processEvents();
+        QVERIFY(flow->topLevelItemCount() >= 1 && flow->topLevelItemCount() < 5);
     }
 };
 QTEST_MAIN(UiTests)

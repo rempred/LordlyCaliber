@@ -491,7 +491,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     auto apply = button(detail, "Apply location", "campaignApplyNode");
     auto mission = button(detail, "Create scenario…", "campaignCreateScenario");
     connect(mission,&QPushButton::clicked,this,[this]{createMission();});
-    auto branch = button(detail, "Edit storyline…", "campaignEditEntryRules");
+    auto branch = button(detail, "Edit entry rules…", "campaignEditEntryRules");
     auto roadBox = new QGroupBox("Road connections");
     auto roadLayout = new QVBoxLayout(roadBox);
     roads_ = new QListWidget; roads_->setObjectName("campaignRoads");
@@ -506,8 +506,67 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     description_->setObjectName("campaignLocationDescription");
     detail->addWidget(description_);
     detail->addStretch();
-    split->addWidget(fields);
-    split->setSizes({210, 600, 310});
+
+    auto branches = new QWidget;
+    auto branchLayout = new QVBoxLayout(branches);
+    auto branchIntro = new QLabel("Controls which mission starts when you enter this World Map location.");
+    branchIntro->setWordWrap(true);
+    branchIntro->setStyleSheet("color: #6b5b45;");
+    branchLayout->addWidget(branchIntro);
+    branchNode_ = new QComboBox;
+    branchNode_->setObjectName("storylineNode");
+    branchNode_->hide();
+    branchLayout->addWidget(branchNode_);
+    auto unlockRow = new QHBoxLayout;
+    unlockSummary_ = new QLabel("Unlocked after: Game default");
+    unlockSummary_->setObjectName("storylineUnlockSummary");
+    unlockSummary_->setWordWrap(true);
+    unlockRow->addWidget(unlockSummary_, 1);
+    auto unlockLocation = button(unlockRow, "Edit unlocks…", "storylineUnlockLocation");
+    connect(unlockLocation, &QPushButton::clicked, this, &CampaignEditor::editUnlocks);
+    branchLayout->addLayout(unlockRow);
+    rules_ = new QTableWidget(0, 3);
+    rules_->setObjectName("storylineRules");
+    rules_->setHorizontalHeaderLabels({"When", "Enter event", "Source"});
+    rules_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    rules_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    rules_->setWordWrap(true);
+    rules_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    rules_->setSelectionMode(QAbstractItemView::SingleSelection);
+    rules_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    rules_->setMinimumHeight(110);
+    auto branchSplit = new QSplitter(Qt::Vertical);
+    branchSplit->addWidget(rules_);
+    branchDetails_ = new QScrollArea;
+    branchDetails_->setObjectName("storylineBranchDetails");
+    branchDetails_->setWidgetResizable(true);
+    branchSplit->addWidget(branchDetails_);
+    branchSplit->setStretchFactor(0, 2);
+    branchSplit->setStretchFactor(1, 3);
+    branchSplit->setSizes({210, 390});
+    branchLayout->addWidget(branchSplit, 1);
+    auto ruleActionsTop = new QHBoxLayout;
+    auto addRule = button(ruleActionsTop, "Add branch…", "storylineAddBranch"),
+         editRuleButton = button(ruleActionsTop, "Edit branch…", "storylineEditBranch"),
+         removeRule = button(ruleActionsTop, "Remove branch", "storylineRemoveBranch");
+    branchLayout->addLayout(ruleActionsTop);
+    auto ruleActionsBottom = new QHBoxLayout;
+    auto openEvent = button(ruleActionsBottom, "Open destination event", "storylineOpenEvent");
+    ruleActionsBottom->addStretch();
+    branchLayout->addLayout(ruleActionsBottom);
+    routeInfo_ = new QLabel;
+    routeInfo_->setObjectName("storylineOriginalRules");
+    routeInfo_->setWordWrap(true);
+    routeInfo_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    branchLayout->addWidget(routeInfo_);
+
+    nodeInspector_ = new QTabWidget;
+    nodeInspector_->setObjectName("campaignNodeInspector");
+    nodeInspector_->setMinimumWidth(380);
+    nodeInspector_->addTab(fields, "Location");
+    nodeInspector_->addTab(branches, "Entry rules");
+    split->addWidget(nodeInspector_);
+    split->setSizes({200, 560, 420});
     const bool prof = qEnvironmentVariable("LORDLY_PROFILE_LOAD") == "1";
     QElapsedTimer profTimer;
     if (prof) profTimer.start();
@@ -524,6 +583,11 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     story_->setObjectName("storylineTabs");
     auto flowPage = new QWidget;
     auto flowLayout = new QVBoxLayout(flowPage);
+    auto flowHelp = new QLabel(
+        "Shows which missions and cutscenes can trigger from each World Map location at the selected Chaos Frame.");
+    flowHelp->setWordWrap(true);
+    flowHelp->setStyleSheet("color: #6b5b45;");
+    flowLayout->addWidget(flowHelp);
     auto flowControls = new QHBoxLayout;
     flowControls->addWidget(new QLabel("Preview entry routes at Chaos Frame"));
     flowChaos_ = new QSpinBox;
@@ -531,47 +595,22 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     flowChaos_->setValue(50);
     flowChaos_->setObjectName("storylineChaos");
     flowControls->addWidget(flowChaos_);
-    flowControls->addStretch();
+    flowSearch_ = new QLineEdit;
+    flowSearch_->setObjectName("storylineFlowSearch");
+    flowSearch_->setPlaceholderText("Filter locations, missions, or cutscenes...");
+    flowSearch_->setClearButtonEnabled(true);
+    flowControls->addWidget(flowSearch_, 1);
     auto openFlow = button(flowControls, "Open selected…", "storylineOpenConnection");
     flowLayout->addLayout(flowControls);
     flow_ = new QTreeWidget;
     flow_->setObjectName("storylineFlow");
-    flow_->setHeaderLabels({"Map location → event row → cutscene", "Condition / connection"});
-    flow_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    flow_->setHeaderLabels({"Map location → event row → cutscene", "Condition / trigger"});
+    flow_->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+    flow_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    flow_->setColumnWidth(0, 460);
     flow_->setWordWrap(true);
     flowLayout->addWidget(flow_, 1);
     story_->addTab(flowPage, "Flow");
-    auto branches = new QWidget;
-    auto branchLayout = new QVBoxLayout(branches);
-    branchNode_ = new QComboBox;
-    branchNode_->setObjectName("storylineNode");
-    branchLayout->addWidget(branchNode_);
-    auto unlockLocation=button(branchLayout,"Unlock location…","storylineUnlockLocation");
-    connect(unlockLocation,&QPushButton::clicked,this,&CampaignEditor::editUnlocks);
-    rules_ = new QTableWidget(0, 3);
-    rules_->setObjectName("storylineRules");
-    rules_->setHorizontalHeaderLabels({"When", "Enter event", "Source"});
-    rules_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    rules_->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
-    rules_->setWordWrap(true);
-    rules_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    rules_->setSelectionMode(QAbstractItemView::SingleSelection);
-    rules_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    auto branchSplit=new QSplitter;branchSplit->addWidget(rules_);
-    branchDetails_=new QScrollArea;branchDetails_->setObjectName("storylineBranchDetails");branchDetails_->setWidgetResizable(true);branchSplit->addWidget(branchDetails_);
-    branchSplit->setStretchFactor(0,3);branchSplit->setStretchFactor(1,2);branchSplit->setSizes({900,600});branchLayout->addWidget(branchSplit,1);
-    auto ruleActions = new QHBoxLayout;
-    auto addRule = button(ruleActions, "Add branch…", "storylineAddBranch"),
-         editRuleButton = button(ruleActions, "Edit branch…", "storylineEditBranch"),
-         removeRule = button(ruleActions, "Remove branch", "storylineRemoveBranch"),
-         openEvent = button(ruleActions, "Open destination event", "storylineOpenEvent");
-    branchLayout->addLayout(ruleActions);
-    routeInfo_ = new QLabel;
-    routeInfo_->setObjectName("storylineOriginalRules");
-    routeInfo_->setWordWrap(true);
-    routeInfo_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    branchLayout->addWidget(routeInfo_);
-    story_->addTab(branches, "Branches");
     events_ = new ScenarioEventEditor(p, undo, changed_);
     events_->setCreateScenario([this](int location){createMission(location);});
     events_->showAllRows();
@@ -634,6 +673,10 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         if (!loading_)
             refreshFlow();
     });
+    connect(flowSearch_, &QLineEdit::textChanged, this, [this] {
+        if (!loading_)
+            refreshFlow();
+    });
     connect(story_, &QTabWidget::currentChanged, this, [this](int index) {
         if (!loading_ && index == 0)
             refreshFlow();
@@ -651,15 +694,16 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         if (kind == "event")
             selectEvent(id);
         else if (kind == "scene")
-            openCutscene(id);
+            openCutscene(id, item->data(0, Qt::UserRole + 2).toInt(),
+                         item->data(0, Qt::UserRole + 3).toInt());
+        else if (kind == "cutscene-group")
+            item->setExpanded(!item->isExpanded());
         else if (kind == "scenario") {
             WorkspaceRegistry::reveal(scenarios_);
             scenarios_->selectScenario(id);
             scenarios_->findChild<QTabBar *>("scenarioNavigation")->setCurrentIndex(0);
         } else if (kind == "node") {
-            branchNode_->setCurrentIndex(branchNode_->findData(id));
-            WorkspaceRegistry::reveal(story_);
-            story_->setCurrentIndex(1);
+            selectBranch(id);
         }
     };
     connect(openFlow, &QPushButton::clicked, this, follow);
@@ -679,8 +723,21 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
         preferredNode_=item->data(Qt::UserRole).toInt();
     });
     connect(branchNode_, &QComboBox::currentIndexChanged, this, [this] {
-        if (!loading_)
-            showBranches();
+        if (loading_)
+            return;
+        const int id = branchNode_->currentData().toInt();
+        if (id > 0 && (!nodes_->currentItem() || nodes_->currentItem()->data(Qt::UserRole).toInt() != id)) {
+            const QSignalBlocker block(nodes_);
+            for (int row = 0; row < nodes_->count(); ++row)
+                if (nodes_->item(row)->data(Qt::UserRole).toInt() == id) {
+                    preferredNode_ = id;
+                    nodes_->setCurrentRow(row);
+                    break;
+                }
+            showNode();
+            return;
+        }
+        showBranches();
     });
     connect(roads_, &QListWidget::currentRowChanged, this, [this,removeRoad] {
         canvas_->selectedRoad=roads_->currentItem()?roads_->currentItem()->data(Qt::UserRole).toInt():0;
@@ -758,10 +815,7 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     connect(branch, &QPushButton::clicked, this, [this] {
         if (!nodes_->currentItem())
             return;
-        branchNode_->setCurrentIndex(
-            branchNode_->findData(nodes_->currentItem()->data(Qt::UserRole)));
-        WorkspaceRegistry::reveal(story_);
-        story_->setCurrentIndex(1);
+        selectBranch(nodes_->currentItem()->data(Qt::UserRole).toInt());
     });
     connect(addRule, &QPushButton::clicked, this, [this] { editRule(-1); });
     connect(editRuleButton, &QPushButton::clicked, this, [this] {
@@ -792,7 +846,10 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     connect(rules_,&QTableWidget::itemSelectionChanged,this,[this,editRuleButton,removeRule,openEvent] {
         const int row=rules_->currentRow();const auto item=row>=0?rules_->item(row,0):nullptr;
         const bool custom=item && item->data(Qt::UserRole).toInt()>=0;
-        editRuleButton->setEnabled(item!=nullptr);editRuleButton->setText(custom?"Edit branch…":"Edit entry conditions…");removeRule->setEnabled(custom);openEvent->setEnabled(item!=nullptr);
+        editRuleButton->setEnabled(custom);
+        editRuleButton->setText("Edit branch…");
+        editRuleButton->setToolTip(custom ? QString() : "Built-in game conditions can be edited directly below.");
+        removeRule->setEnabled(custom);openEvent->setEnabled(item!=nullptr);
         showBranchConditions();
     });
     canvas_->roadPicked=[this](int id) {
@@ -844,8 +901,10 @@ QString CampaignEditor::eventName(int row) const {
 }
 QComboBox *CampaignEditor::eventPicker() const {
     auto box = new QComboBox;
-    box->setMinimumContentsLength(42);
+    box->setMinimumContentsLength(12);
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    box->setMinimumHeight(24);
     for (int row = 2; row < SceneEvents::rowCapacity; ++row)
         if (routes_.scripts.contains(row)||!project_->sceneEvents()->missionName(row).isEmpty())
             box->addItem(eventName(row), row);
@@ -874,13 +933,13 @@ void CampaignEditor::refresh() {
         }
     if (!nodes_->currentItem() && nodes_->count())
         nodes_->setCurrentRow(0);
-    branchNode_->setCurrentIndex(qMax(0, branchNode_->findData(branch)));
+    const int activeNode = nodes_->currentItem() ? nodes_->currentItem()->data(Qt::UserRole).toInt() : branch;
+    branchNode_->setCurrentIndex(qMax(0, branchNode_->findData(activeNode)));
     auto create = findChild<QPushButton *>("campaignCreateNode");
     create->setEnabled(!map.availableNodes(!NewCampaign::settings(*project_->sceneEvents()).isEmpty()).isEmpty());
     create->setToolTip(map.availableNodes(!NewCampaign::settings(*project_->sceneEvents()).isEmpty()).isEmpty() ? "No unused map location slots remain." : QString());
     loading_ = false;
     showNode();
-    showBranches();
 }
 void CampaignEditor::showNode() {
     canvas_->cancelConnection();
@@ -916,6 +975,13 @@ void CampaignEditor::showNode() {
     {const QSignalBlocker block(icon_);icon_->setCurrentIndex(icon_->findData(map.icon(node)));}
     canvas_->selected = node;
     canvas_->syncMap();
+    {
+        const QSignalBlocker b(branchNode_);
+        const int idx = branchNode_->findData(node);
+        if (idx >= 0)
+            branchNode_->setCurrentIndex(idx);
+    }
+    showBranches();
     // Refreshing an edited event must not navigate Storyline back to the map's
     // last selection. Follow locations only while the user is on World Map.
     if(tabs_->currentIndex()==0)events_->selectLocation(node);
@@ -925,7 +991,9 @@ QWidget *CampaignEditor::flowPage() const { return flow_; }
 QWidget *CampaignEditor::branchPage() const { return rules_; }
 
 void CampaignEditor::selectBranch(int id) {
-    branchNode_->setCurrentIndex(branchNode_->findData(id));
+    selectNode(id);
+    if (nodeInspector_)
+        nodeInspector_->setCurrentIndex(1);
 }
 
 void CampaignEditor::selectNode(int node) {
@@ -990,51 +1058,142 @@ void CampaignEditor::refreshFlow() {
         return byRow;
     }();
     flow_->setUpdatesEnabled(false);
-    flow_->header()->setSectionResizeMode(QHeaderView::Interactive);
     flow_->clear();
     auto routes = routes_;
     routes.scripts[0] = project_->sceneEvents()->program(0);
     const auto &map = *project_->campaignMap();
     const auto &scenarios = project_->scenarios()->entries();
     const auto &events = *project_->sceneEvents();
+    const auto *programs = project_->scenePrograms() ? &*project_->scenePrograms() : nullptr;
+    QHash<int, SceneId> selectorToScene;
+    if (programs) {
+        for (const auto &id : programs->scenes())
+            for (int sel : programs->resource(id).selectors)
+                selectorToScene.insert(sel, id);
+    }
+    auto cutsceneName = [&](int selector) -> QString {
+        if (programs) {
+            const auto it = selectorToScene.constFind(selector);
+            if (it != selectorToScene.cend())
+                return programs->displayName(it.value());
+        }
+        return QString("Cutscene [%1]").arg(selector);
+    };
+    const QString filter = flowSearch_ ? flowSearch_->text().trimmed() : QString();
+    auto matchesFilter = [&](const QString &a, const QString &b) {
+        return filter.isEmpty() || a.contains(filter, Qt::CaseInsensitive) ||
+               b.contains(filter, Qt::CaseInsensitive);
+    };
+
     for (int node = 1; node <= CampaignMap::nodeCount; ++node) {
         if (!map.position(node).x())
             continue;
         routes.nodes[node] = {map.name(node), map.position(node)};
-        auto parent = new QTreeWidgetItem(
-            flow_, {QString("%1 · %2").arg(node).arg(map.name(node)), "World-map entry"});
+        const QString nodeLabel = QString("%1 · %2").arg(node).arg(map.name(node));
+        const bool nodeMatches = matchesFilter(nodeLabel, "World-map entry");
+        auto *parent = new QTreeWidgetItem({nodeLabel, "World-map entry"});
         parent->setData(0, Qt::UserRole, "node");
         parent->setData(0, Qt::UserRole + 1, node);
+        bool anyChildMatched = false;
         try {
             for (const auto &route : routes.routes(node, flowChaos_->value())) {
                 QStringList checks;
                 for (auto it = route.requirements.cbegin(); it != route.requirements.cend(); ++it)
                     checks << events.flagName(it.key(), 0) + (it.value() ? " ON" : " OFF");
-                auto event = new QTreeWidgetItem(
-                    parent,
-                    {eventName(route.event),
-                     checks.isEmpty() ? QString("Always at this Chaos Frame") : checks.join(", ")});
-                event->setData(0, Qt::UserRole, "event");
-                event->setData(0, Qt::UserRole + 1, route.event);
-                for (int key : routes_.keys.value(route.event))
-                    if (scenarios.contains(key)) {
-                        auto scenario = new QTreeWidgetItem(
-                            event, {project_->scenarios()->scenario(key).name, "Scenario map"});
+                const QString evLabel = eventName(route.event);
+                const QString evCond =
+                    checks.isEmpty() ? QString("Always at this Chaos Frame") : checks.join(", ");
+                const bool evMatches = nodeMatches || matchesFilter(evLabel, evCond);
+                auto *eventItem = new QTreeWidgetItem({evLabel, evCond});
+                eventItem->setData(0, Qt::UserRole, "event");
+                eventItem->setData(0, Qt::UserRole + 1, route.event);
+                bool evSubMatched = false;
+
+                for (int key : routes_.keys.value(route.event)) {
+                    if (!scenarios.contains(key))
+                        continue;
+                    const QString scenName = project_->scenarios()->scenario(key).name;
+                    if (evMatches || matchesFilter(scenName, "Scenario map")) {
+                        auto *scenario = new QTreeWidgetItem(eventItem, {scenName, "Scenario map"});
                         scenario->setData(0, Qt::UserRole, "scenario");
                         scenario->setData(0, Qt::UserRole + 1, key);
+                        if (!filter.isEmpty() && matchesFilter(scenName, "Scenario map"))
+                            evSubMatched = true;
                     }
+                }
+
+                struct FlowCutsceneEntry {
+                    int selector = -1;
+                    int offset = -1;
+                    QString name;
+                    QString trigger;
+                };
+                QVector<FlowCutsceneEntry> cutscenes;
+                QSet<QPair<int, int>> seenCutscenes;
                 for (const SceneEventSite *site : sitesByRow.value(route.event)) {
                     const int selector = events.target(site->id);
-                    auto scene = new QTreeWidgetItem(event, {site->name, site->role});
-                    scene->setData(0, Qt::UserRole, "scene");
-                    scene->setData(0, Qt::UserRole + 1, selector);
+                    seenCutscenes.insert({site->offset, selector});
+                    QString trig = EventScript::handlerTitle(route.event, site->offset);
+                    if (trig.isEmpty())
+                        trig = "Event cutscene";
+                    cutscenes.append({selector, site->offset, cutsceneName(selector), trig});
+                }
+                for (const auto &ref : events.sceneReferences(route.event)) {
+                    if (seenCutscenes.contains({ref.offset, ref.selector}))
+                        continue;
+                    seenCutscenes.insert({ref.offset, ref.selector});
+                    QString trig = ref.name.trimmed();
+                    if (trig.isEmpty())
+                        trig = EventScript::handlerTitle(route.event, ref.offset);
+                    if (trig.isEmpty())
+                        trig = "Event rule";
+                    cutscenes.append({ref.selector, ref.offset, cutsceneName(ref.selector), trig});
+                }
+                if (!cutscenes.isEmpty()) {
+                    QVector<FlowCutsceneEntry> visibleCutscenes;
+                    for (const auto &cs : cutscenes)
+                        if (evMatches || matchesFilter(cs.name, cs.trigger))
+                            visibleCutscenes.append(cs);
+                    if (!visibleCutscenes.isEmpty()) {
+                        auto *group = new QTreeWidgetItem(
+                            eventItem,
+                            {QString("Cutscenes (%1)").arg(visibleCutscenes.size()),
+                             "Expand to view cutscenes"});
+                        group->setData(0, Qt::UserRole, "cutscene-group");
+                        for (const auto &cs : visibleCutscenes) {
+                            auto *scene = new QTreeWidgetItem(group, {cs.name, cs.trigger});
+                            scene->setData(0, Qt::UserRole, "scene");
+                            scene->setData(0, Qt::UserRole + 1, cs.selector);
+                            scene->setData(0, Qt::UserRole + 2, route.event);
+                            scene->setData(0, Qt::UserRole + 3, cs.offset);
+                            if (!filter.isEmpty() && matchesFilter(cs.name, cs.trigger))
+                                evSubMatched = true;
+                        }
+                        if (!filter.isEmpty() && evSubMatched)
+                            group->setExpanded(true);
+                    }
+                }
+                if (filter.isEmpty() || evMatches || evSubMatched) {
+                    parent->addChild(eventItem);
+                    anyChildMatched = true;
+                    if (!filter.isEmpty() && evSubMatched)
+                        eventItem->setExpanded(true);
+                } else {
+                    delete eventItem;
                 }
             }
         } catch (const Error &e) {
             new QTreeWidgetItem(parent, {"Route preview unavailable", QString::fromUtf8(e.what())});
+            anyChildMatched = true;
+        }
+        if (filter.isEmpty() || nodeMatches || anyChildMatched) {
+            flow_->addTopLevelItem(parent);
+            if (!filter.isEmpty() && anyChildMatched)
+                parent->setExpanded(true);
+        } else {
+            delete parent;
         }
     }
-    flow_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     flow_->setUpdatesEnabled(true);
 }
 void CampaignEditor::showBranches() {
@@ -1043,7 +1202,19 @@ void CampaignEditor::showBranches() {
     const int previous=sameNode?rules_->currentRow():0;branchDetailsNode_=node;
     const auto previousKey=sameNode&&branchEntries_.contains(previous)?entryIdentity(branchEntries_[previous]):QString{};
     const QSignalBlocker block(rules_);branchEntries_.clear();branchEntryErrors_.clear();
-    if(node>0&&story_->isVisible()&&story_->currentIndex()==1)events_->selectLocation(node);
+    if (unlockSummary_) {
+        QStringList unlockers;
+        const auto allEdits = project_->sceneEvents()->flagEdits();
+        const QString locKey = QString::number(node);
+        for (int row = 2; row < SceneEvents::rowCapacity; ++row) {
+            if (allEdits[QString::number(row)].toObject()["unlockNodes"].toObject()[locKey].toBool())
+                unlockers << eventName(row);
+        }
+        unlockSummary_->setText(
+            unlockers.isEmpty()
+                ? "Unlocked after: Game default"
+                : QString("Unlocked after: %1").arg(unlockers.join(", ")));
+    }
     const auto rules =
         project_->sceneEvents()->flagEdits()["0"].toObject()[QString::number(node)].toArray();
     rules_->setRowCount(rules.size());
@@ -1097,10 +1268,15 @@ void CampaignEditor::showBranches() {
     else if(routeInfo_->text().isEmpty()){routeInfo_->setText("No entry branches for this location.");routeInfo_->show();}
     const auto selected=rules_->currentRow()>=0?rules_->item(rules_->currentRow(),0):nullptr;
     const bool custom=selected && selected->data(Qt::UserRole).toInt()>=0;
-    story_->findChild<QPushButton *>("storylineEditBranch")->setEnabled(selected!=nullptr);
-    story_->findChild<QPushButton *>("storylineEditBranch")->setText(custom?"Edit branch…":"Edit entry conditions…");
-    story_->findChild<QPushButton *>("storylineRemoveBranch")->setEnabled(custom);
-    story_->findChild<QPushButton *>("storylineOpenEvent")->setEnabled(selected!=nullptr);
+    if (auto *editBtn = findChild<QPushButton *>("storylineEditBranch")) {
+        editBtn->setEnabled(custom);
+        editBtn->setText("Edit branch…");
+        editBtn->setToolTip(custom ? QString() : "Built-in game conditions can be edited directly below.");
+    }
+    if (auto *removeBtn = findChild<QPushButton *>("storylineRemoveBranch"))
+        removeBtn->setEnabled(custom);
+    if (auto *openBtn = findChild<QPushButton *>("storylineOpenEvent"))
+        openBtn->setEnabled(selected!=nullptr);
     rules_->resizeRowsToContents();
     showBranchConditions();
 }
@@ -1118,16 +1294,16 @@ void CampaignEditor::showBranchConditions() {
     if(row<0||!rules_->item(row,0)){layout->addWidget(new QLabel("Select a branch to edit its conditions."));layout->addStretch();return;}
     auto heading=new QLabel("Entry conditions");auto bold=heading->font();bold.setBold(true);heading->setFont(bold);layout->addWidget(heading);
     const int custom=rules_->item(row,0)->data(Qt::UserRole).toInt();
-    auto makeFlag=[&](int id,int minimum,int maximum){auto box=new QComboBox;box->setObjectName(QString("branchFlag_%1").arg(id));box->setEditable(true);box->setInsertPolicy(QComboBox::NoInsert);box->setMinimumContentsLength(20);box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    auto makeFlag=[&](int id,int minimum,int maximum){auto box=new QComboBox;box->setObjectName(QString("branchFlag_%1").arg(id));box->setEditable(true);box->setInsertPolicy(QComboBox::NoInsert);box->setMinimumContentsLength(12);box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);box->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);box->setMinimumHeight(24);
         for(int flag=minimum;flag<=maximum;++flag)box->addItem(project_->sceneEvents()->flagName(flag,0),flag);box->setCurrentIndex(box->findData(id));box->completer()->setFilterMode(Qt::MatchContains);box->completer()->setCaseSensitivity(Qt::CaseInsensitive);box->lineEdit()->setCursorPosition(0);return box;};
-    auto makeState=[&](int flag,int value){auto box=new QComboBox;box->setObjectName(QString("branchFlagState_%1").arg(flag));box->addItem("OFF",0);box->addItem("ON",1);box->setCurrentIndex(box->findData(value));return box;};
+    auto makeState=[&](int flag,int value){auto box=new QComboBox;box->setObjectName(QString("branchFlagState_%1").arg(flag));box->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);box->setMinimumHeight(24);box->addItem("OFF",0);box->addItem("ON",1);box->setCurrentIndex(box->findData(value));return box;};
     auto makeCheck=[&](int number){auto group=new QGroupBox(QString("IF %1").arg(number));auto form=new QFormLayout(group);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);layout->addWidget(group);return form;};
     auto links=[&](QFormLayout *form,int flag){form->addRow(eventFlagLinks(project_,0,flag,[this](int r,int at){selectEvent(r,at);}));};
     if(custom>=0) {
         const auto all=project_->sceneEvents()->flagEdits()["0"].toObject()[QString::number(node)].toArray();
         if(custom>=all.size())return;const auto rule=all[custom].toObject();const auto conditions=rule["conditions"].toArray();
         for(int i=0;i<conditions.size();++i){const auto c=conditions[i].toObject();const int flag=c["flag"].toInt();auto form=makeCheck(i+1);
-            auto flagBox=new QComboBox;flagBox->setObjectName(QString("branchFlag_%1").arg(flag));flagBox->setEditable(true);flagBox->setInsertPolicy(QComboBox::NoInsert);flagBox->setMinimumContentsLength(20);flagBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            auto flagBox=new QComboBox;flagBox->setObjectName(QString("branchFlag_%1").arg(flag));flagBox->setEditable(true);flagBox->setInsertPolicy(QComboBox::NoInsert);flagBox->setMinimumContentsLength(12);flagBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);flagBox->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);flagBox->setMinimumHeight(24);
             for(auto [fid,label]:project_->sceneEvents()->flagChoices(0).asKeyValueRange())flagBox->addItem(label,fid);
             if(flagBox->findData(flag)<0)flagBox->addItem(project_->sceneEvents()->flagName(flag,0),flag);
             flagBox->setCurrentIndex(flagBox->findData(flag));flagBox->completer()->setFilterMode(Qt::MatchContains);flagBox->completer()->setCaseSensitivity(Qt::CaseInsensitive);flagBox->lineEdit()->setCursorPosition(0);
@@ -1145,7 +1321,7 @@ void CampaignEditor::showBranchConditions() {
             flag->setEnabled(condition.unavailable.isEmpty()&&!condition.flagOffsets.isEmpty());state->setEnabled(condition.stateEditable);
             if(!condition.unavailable.isEmpty()){auto info=new QLabel(condition.unavailable);info->setWordWrap(true);form->addRow(info);}
             bool shared=false;for(auto other=branchEntries_.begin();other!=branchEntries_.end();++other)if(other.key()!=row)for(const auto &check:other->flags)for(int at:condition.comparisonOffsets)shared|=check.comparisonOffsets.contains(at);
-            if(shared){auto info=new QLabel("Shared check — edits also update the other branches using it.");info->setWordWrap(true);form->addRow(info);}
+            if(shared){auto info=new QLabel("Shared check: edits also update the other branches using it.");info->setWordWrap(true);form->addRow(info);}
             connect(flag,&QComboBox::activated,this,[=,this](int at){const int value=flag->itemData(at).toInt();changeBranch([=,this](SceneEvents &events){EntryConditions::setFlag(events,*project_->scenePrograms(),condition,value);},"Change entry flag");});
             connect(state,&QComboBox::activated,this,[=,this](int at){const int value=state->itemData(at).toInt();changeBranch([=,this](SceneEvents &events){EntryConditions::setState(events,*project_->scenePrograms(),condition,value);},"Change entry flag state");});
         }

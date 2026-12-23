@@ -58,6 +58,7 @@ class CampaignEditor : public QWidget {
     QUndoStack *undo_;
     std::function<void()> changed_;
     QTabWidget *tabs_, *story_;
+    QTabWidget *nodeInspector_ = nullptr;
     ScenarioEditor *scenarios_;
     ScenarioEventEditor *events_;
     CampaignCanvas *canvas_;
@@ -69,11 +70,13 @@ class CampaignEditor : public QWidget {
     QSpinBox *x_, *y_;
     QTableWidget *rules_;
     QScrollArea *branchDetails_;
+    QLabel *unlockSummary_ = nullptr;
     QMap<int,EntryConditions> branchEntries_;
     QMap<int,QString> branchEntryErrors_;
     int branchDetailsNode_=-1;
     QTreeWidget *flow_;
     QSpinBox *flowChaos_;
+    QLineEdit *flowSearch_ = nullptr;
     QLabel *notice_, *routeInfo_;
     StoryRoutes routes_;
     int preferredNode_ = 6;

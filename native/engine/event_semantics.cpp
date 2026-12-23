@@ -160,6 +160,35 @@ QSet<int> EventScript::instructionOffsets(int row) {
     for (auto it=source.begin();it!=source.end();++it) result.insert(it.key());
     return result;
 }
+QString EventScript::handlerTitle(int row, int offset) {
+    static const auto table = [] {
+        QMap<int, QVector<QPair<int, QString>>> result;
+        const auto rows = catalog()["rows"].toObject();
+        for (auto it = rows.begin(); it != rows.end(); ++it) {
+            QVector<QPair<int, QString>> entries;
+            for (const auto &v : it.value().toObject()["handlers"].toArray()) {
+                const auto h = v.toObject();
+                const QString title = h["title"].toString().trimmed();
+                if (!title.isEmpty())
+                    entries.append({h["entry"].toInt(), title});
+            }
+            if (!entries.isEmpty())
+                result.insert(it.key().toInt(), std::move(entries));
+        }
+        return result;
+    }();
+    const auto found = table.constFind(row);
+    if (found == table.cend())
+        return {};
+    QString title;
+    for (const auto &[entry, text] : found.value()) {
+        if (entry <= offset)
+            title = text;
+        else
+            break;
+    }
+    return title;
+}
 const EventRequest &EventScript::request(int operand) {
     static const auto requests = [] {
         // Run the compiled resident mapper and its own switch table. Only these
