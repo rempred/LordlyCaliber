@@ -308,6 +308,13 @@ void externalizeProjectMedia(QJsonObject &manifest, QMap<QString, QByteArray> &m
         manifest["attacks"] = v;
     }
 
+    // 10. customMusic: tracks[*].payload -> media/audio/<sha256>.lcbgm
+    if (manifest.value("customMusic").isObject()) {
+        QJsonValue v = manifest.value("customMusic");
+        externalizeNamedKeysRecursive(v, {{"payload", {"audio", "lcbgm"}}}, media);
+        manifest["customMusic"] = v;
+    }
+
     // 10. consumableEffects: visuals (pixels, palette)
     if (manifest.value("consumableEffects").isObject()) {
         auto cons = manifest.value("consumableEffects").toObject();

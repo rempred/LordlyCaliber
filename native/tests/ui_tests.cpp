@@ -12,6 +12,7 @@
 #include "app/effect_canvas.h"
 #include "engine/sound_preview.h"
 #include "app/attack_editor.h"
+#include "app/audio_editor.h"
 #include "app/attack_effect_editor.h"
 #include "app/category_icon_editor.h"
 #include "app/campaign_editor.h"
@@ -17110,6 +17111,89 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         search->setText("Volmus Mine");
         QCoreApplication::processEvents();
         QVERIFY(flow->topLevelItemCount() >= 1 && flow->topLevelItemCount() < 5);
+    }
+    void audioWorkspaceTest() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        MainWindow window;
+        window.resize(1360, 860);
+        window.show();
+        window.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<AudioEditor *>("audioEditor"), 30000);
+
+        // Top-level "Audio" workspace tab exists and ToolsEditor no longer duplicates battleBgmGroup.
+        auto *nav = window.findChild<QTabBar *>("workspaceNavigation");
+        QVERIFY(nav);
+        int audioTabIndex = -1;
+        for (int i = 0; i < nav->count(); ++i)
+            if (nav->tabText(i) == "Audio")
+                audioTabIndex = i;
+        QVERIFY(audioTabIndex >= 0);
+
+        auto *tools = window.findChild<ToolsEditor *>("toolsEditor");
+        QVERIFY(tools);
+        QVERIFY(!tools->findChild<QWidget *>("battleBgmGroup"));
+        QVERIFY(!tools->ruleField("bgmVolume"));
+
+        // Navigating to rule bgmVolume reveals the top-level Audio tab.
+        window.navigateTo({"rule", -1, -1, "bgmVolume"});
+        QCoreApplication::processEvents();
+        QCOMPARE(nav->currentIndex(), audioTabIndex);
+
+        auto *audio = window.findChild<AudioEditor *>("audioEditor");
+        QVERIFY(audio && audio->ruleField("bgmVolume"));
+
+        // Track Library & Export lists all 66 retail tracks with only 1, 5, 15 marked Empty.
+        auto *table = audio->findChild<QTableWidget *>("audioTrackTable");
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 66);
+        QCOMPARE(table->item(1, 2)->text(), QString("Empty"));
+        QCOMPARE(table->item(5, 2)->text(), QString("Empty"));
+        QCOMPARE(table->item(15, 2)->text(), QString("Empty"));
+        QCOMPARE(table->item(51, 2)->text(), QString("Retail"));
+        QCOMPARE(table->item(52, 2)->text(), QString("Retail"));
+
+        // Capture Track Library screenshot for visual verification.
+        table->setCurrentCell(0, 0);
+        QCoreApplication::processEvents();
+        window.grab().save("native/build/audio-workspace-library.png");
+
+        // Music by Situation has all 6 battle combos + all 14 global situation combos.
+        auto *innerTabs = audio->findChild<QTabWidget *>("audioWorkspaceTabs");
+        QVERIFY(innerTabs);
+        QCOMPARE(innerTabs->count(), 3);
+        innerTabs->setCurrentIndex(1);
+        QCoreApplication::processEvents();
+        for (const char *name : {"battleBgm_normal", "battleBgm_legion", "battleBgm_bossFallback",
+                                 "battleBgm_bossGroupA", "battleBgm_bossGroupB", "battleBgm_finalBoss",
+                                 "situationBgm_introLogo", "situationBgm_titleScreen",
+                                 "situationBgm_prologue", "situationBgm_newGameMenu",
+                                 "situationBgm_saveLoadMenu", "situationBgm_worldMap",
+                                 "situationBgm_organizeAndReport", "situationBgm_shopAndChurch",
+                                 "situationBgm_classDemo", "situationBgm_chapterCard",
+                                 "situationBgm_stageVictory", "situationBgm_stageDefeat",
+                                 "situationBgm_battleVictory", "situationBgm_battleDefeat"}) {
+            QVERIFY2(audio->findChild<QComboBox *>(name) != nullptr, name);
+        }
+        window.grab().save("native/build/audio-workspace-situations.png");
+
+        // Scenario Stage Music tab lists scenarios and syncs edits back to Project::scenarios().
+        innerTabs->setCurrentIndex(2);
+        QCoreApplication::processEvents();
+        auto *scenTable = audio->findChild<QTableWidget *>("audioScenarioTable");
+        QVERIFY(scenTable && scenTable->rowCount() >= 30);
+        auto *firstCombo = qobject_cast<QComboBox *>(scenTable->cellWidget(0, 2));
+        QVERIFY(firstCombo);
+        const int firstKey = scenTable->item(0, 0)->text().toInt();
+        const int origTrack = firstCombo->currentData().toInt();
+        const int nextTrack = (origTrack == 18) ? 19 : 18;
+        firstCombo->setCurrentIndex(firstCombo->findData(nextTrack));
+        QCoreApplication::processEvents();
+        QCOMPARE(window.activitySnapshot().scenarios()->scenario(firstKey).bgmTrack, nextTrack);
+        window.grab().save("native/build/audio-workspace-scenarios.png");
+
+        QThreadPool::globalInstance()->waitForDone();
     }
 };
 QTEST_MAIN(UiTests)

@@ -28,8 +28,8 @@ int readTrackId(const QJsonObject &o, const QString &key, int fallback) {
         return fallback;
     const auto v = o.value(key);
     const double n = v.toDouble(-1);
-    if (!v.isDouble() || !std::isfinite(n) || n != std::floor(n) || n < 0 || n > 65)
-        throw Error("Battle music track ID must be between 0 and 65");
+    if (!v.isDouble() || !std::isfinite(n) || n != std::floor(n) || n < 0 || n > 127)
+        throw Error("Music track ID must be between 0 and 127");
     return int(n);
 }
 } // namespace
@@ -54,6 +54,48 @@ BattleBgmSettings BattleBgmSettings::fromJson(const QJsonObject &o) {
     out.bossGroupA = readTrackId(o, "bossGroupA", defaultBossGroupA);
     out.bossGroupB = readTrackId(o, "bossGroupB", defaultBossGroupB);
     out.finalBoss = readTrackId(o, "finalBoss", defaultFinalBoss);
+    return out;
+}
+QJsonObject SituationBgmSettings::json() const {
+    return {{"introLogo", introLogo},
+            {"titleScreen", titleScreen},
+            {"prologue", prologue},
+            {"newGameMenu", newGameMenu},
+            {"saveLoadMenu", saveLoadMenu},
+            {"worldMap", worldMap},
+            {"organizeAndReport", organizeAndReport},
+            {"shopAndChurch", shopAndChurch},
+            {"classDemo", classDemo},
+            {"chapterCard", chapterCard},
+            {"stageVictory", stageVictory},
+            {"stageDefeat", stageDefeat},
+            {"battleVictory", battleVictory},
+            {"battleDefeat", battleDefeat}};
+}
+SituationBgmSettings SituationBgmSettings::fromJson(const QJsonObject &o) {
+    static const QSet<QString> allowed{
+        "introLogo",       "titleScreen",  "prologue",         "newGameMenu",
+        "saveLoadMenu",    "worldMap",     "organizeAndReport", "shopAndChurch",
+        "classDemo",       "chapterCard",  "stageVictory",     "stageDefeat",
+        "battleVictory",   "battleDefeat"};
+    for (auto it = o.begin(); it != o.end(); ++it)
+        if (!allowed.contains(it.key()))
+            throw Error("Unknown situation music field: " + it.key());
+    SituationBgmSettings out;
+    out.introLogo = readTrackId(o, "introLogo", defaultIntroLogo);
+    out.titleScreen = readTrackId(o, "titleScreen", defaultTitleScreen);
+    out.prologue = readTrackId(o, "prologue", defaultPrologue);
+    out.newGameMenu = readTrackId(o, "newGameMenu", defaultNewGameMenu);
+    out.saveLoadMenu = readTrackId(o, "saveLoadMenu", defaultSaveLoadMenu);
+    out.worldMap = readTrackId(o, "worldMap", defaultWorldMap);
+    out.organizeAndReport = readTrackId(o, "organizeAndReport", defaultOrganizeAndReport);
+    out.shopAndChurch = readTrackId(o, "shopAndChurch", defaultShopAndChurch);
+    out.classDemo = readTrackId(o, "classDemo", defaultClassDemo);
+    out.chapterCard = readTrackId(o, "chapterCard", defaultChapterCard);
+    out.stageVictory = readTrackId(o, "stageVictory", defaultStageVictory);
+    out.stageDefeat = readTrackId(o, "stageDefeat", defaultStageDefeat);
+    out.battleVictory = readTrackId(o, "battleVictory", defaultBattleVictory);
+    out.battleDefeat = readTrackId(o, "battleDefeat", defaultBattleDefeat);
     return out;
 }
 QJsonArray ToolSettings::experienceSites() {
@@ -115,6 +157,9 @@ ToolSettings ToolSettings::load(const Rom &rom) {
                 result.fatigueTierHud_ = result.loadedFatigueTierHud_ = *manifest->fatigueTierHud;
             if (!manifest->battleBgm.isEmpty())
                 result.battleBgm_ = result.loadedBattleBgm_ = BattleBgmSettings::fromJson(manifest->battleBgm);
+            if (!manifest->situationBgm.isEmpty())
+                result.situationBgm_ = result.loadedSituationBgm_ =
+                    SituationBgmSettings::fromJson(manifest->situationBgm);
             if (manifest->hardwareTarget.has_value()) {
                 result.hardwareTarget_ = result.loadedHardwareTarget_ =
                     (*manifest->hardwareTarget == "8mb") ? HardwareTarget::ExpansionPak8MiB
@@ -224,6 +269,8 @@ void ToolSettings::validateExport(const ToolSettings &actual) const {
                 "the fatigue tier indicator");
         require(actual.shiftableToolsAvailable_ && actual.battleBgm_ == battleBgm_,
                 "battle music assignments");
+        require(actual.shiftableToolsAvailable_ && actual.situationBgm_ == situationBgm_,
+                "global situation music assignments");
     }
 }
 void ToolSettings::apply(const QJsonObject &input) {
@@ -239,6 +286,10 @@ void ToolSettings::apply(const QJsonObject &input) {
         else
             throw Error("Invalid hardware target setting; expected \"4mb\" or \"8mb\"");
     }
+    const bool hasSituationBgm = object.contains("situationBgm");
+    if (hasSituationBgm && !object["situationBgm"].isObject())
+        throw Error("Invalid global situation music settings");
+    const auto situationBgmObj = hasSituationBgm ? object.take("situationBgm").toObject() : QJsonObject{};
     const bool hasFatigueHud = object.contains("fatigueTierHud");
     const bool hasBattleBgm = object.contains("battleBgm");
     if ((object["version"] == 8 && (!hasFatigueHud || !hasBattleBgm)) ||
@@ -295,6 +346,14 @@ void ToolSettings::apply(const QJsonObject &input) {
         if (parsedBgm != candidate.battleBgm_ && !candidate.shiftableToolsAvailable_)
             throw Error("Battle music customization requires US revision zero");
         candidate.battleBgm_ = parsedBgm;
+    }
+    if (hasSituationBgm) {
+        const auto parsedSit = SituationBgmSettings::fromJson(situationBgmObj);
+        if (parsedSit != candidate.situationBgm_ && !candidate.shiftableToolsAvailable_)
+            throw Error("Global music customization requires US revision zero");
+        candidate.situationBgm_ = parsedSit;
+    } else if (hasBattleBgm) {
+        candidate.situationBgm_ = SituationBgmSettings{};
     }
     if (hasBugfixes) candidate.bugfixes_.apply(bugfixes);
     if (hasAffinity) candidate.affinity_.apply(affinity);

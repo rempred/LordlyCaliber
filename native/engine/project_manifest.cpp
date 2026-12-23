@@ -191,6 +191,10 @@ QJsonObject Project::manifest() const {
         result["portalSpawner"] = portalSpawner_->json();
     else
         result.remove("portalSpawner");
+    if (customMusic_ && (customMusic_->modified() || !customMusic_->isEmpty()))
+        result["customMusic"] = customMusic_->json();
+    else
+        result.remove("customMusic");
     if (scenarioBattlefields_.isEmpty()) result.remove("scenarioBattlefields");
     else result["scenarioBattlefields"] = scenarioBattlefields_;
     if(training_ && training_->modified()) result["training"]=training_->json();
@@ -716,6 +720,11 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (!object["portalSpawner"].isObject())
             throw Error("Invalid saved portal spawner");
         candidate.setPortalSpawner(object["portalSpawner"].toObject());
+    }
+    if (object.contains("customMusic")) {
+        if (!object["customMusic"].isObject())
+            throw Error("Invalid saved custom music library");
+        candidate.setCustomMusic(object["customMusic"].toObject());
     }
     if(object.contains("training")) candidate.setTraining(object["training"].toObject());
     if (object.contains("world")) {

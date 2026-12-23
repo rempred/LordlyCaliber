@@ -54,21 +54,21 @@ class WorkspaceTabs final : public QTabWidget {
         QString shortTitle(int index) const {
             static const QMap<QString, QString> titles{
                 {"Attacks and Effects", "Attacks"}, {"Items and Shops", "Items"},
-                {"Combat Animations", "Animation"}, {"Sprites and Portraits", "Art"},
+                {"Combat Animations", "Anim"}, {"Sprites and Portraits", "Art"},
                 {"World and Scenarios", "World"}, {"Story and Cutscenes", "Story"},
-                {"Names and Descriptions", "Text"}, {"Rules and Balance", "Rules"},
-                {"Playtest and Saves", "Playtest"}};
+                {"Names and Descriptions", "Text"}, {"Audio", "Audio"},
+                {"Rules and Balance", "Rules"}, {"Playtest and Saves", "Play"}};
             const auto title = tabText(index);
             return titles.value(title, title);
         }
         QSize minimumTabSizeHint(int index) const override {
             auto size = QTabBar::tabSizeHint(index);
-            size.setWidth(fontMetrics().horizontalAdvance(shortTitle(index)) + 26);
+            size.setWidth(fontMetrics().horizontalAdvance(shortTitle(index)) + 24);
             return size;
         }
         void initStyleOption(QStyleOptionTab *option, int index) const override {
             QTabBar::initStyleOption(option, index);
-            if (option->rect.width() < fontMetrics().horizontalAdvance(tabText(index)) + 26)
+            if (option->rect.width() < fontMetrics().horizontalAdvance(tabText(index)) + 24)
                 option->text = shortTitle(index);
         }
     };

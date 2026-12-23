@@ -524,8 +524,8 @@ void ScenePrograms::validateReferences(const Rom &rom, const Dialogues *dialogue
                     const quint32 ctx = args[0], mode = args[1], track = args[2];
                     if (ctx > 7)
                         throw Error("Audio context must be 0..7");
-                    if ((ctx == 0 || ctx == 1) && mode == 0 && (track < 1 || track > 66))
-                        throw Error("BGM song ID must be between 1 and 66");
+                    if ((ctx == 0 || ctx == 1) && mode == 0 && (track < 1 || track > 128))
+                        throw Error("BGM song ID must be between 1 and 128");
                     if (ctx >= 2 && ctx <= 6 && mode == 0 && (track < 1 || track > 740))
                         throw Error("Sound effect ID must be between 1 and 740");
                 }

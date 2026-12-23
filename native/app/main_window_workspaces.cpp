@@ -3,6 +3,7 @@
 #include "app/art_editor.h"
 #include "app/attack_caption_editor.h"
 #include "app/attack_editor.h"
+#include "app/audio_editor.h"
 #include "app/campaign_editor.h"
 #include "app/category_icon_editor.h"
 #include "app/combat_animation_editor.h"
@@ -221,7 +222,17 @@ void MainWindow::installProject(Project project) {
         "Names and Descriptions");
     mark("namesText");
 
-    // 9. Rules and Balance
+    // 9. Audio (top-level soundtrack library, lossless WAV export, situations, custom music)
+    if (caps.toolsAndBalance) {
+        workspaces_->addTab(
+            editors.audio = new AudioEditor(
+                project_.get(), undo_, [this] { updateStatus(); },
+                [this](const EditLocation &loc) { navigateTo(loc); }),
+            "Audio");
+    }
+    mark("audio");
+
+    // 10. Rules and Balance
     if (caps.toolsAndBalance) {
         workspaces_->addTab(
             editors.tools = new ToolsEditor(project_.get(), undo_, [this] { updateStatus(); }, nullptr, false),

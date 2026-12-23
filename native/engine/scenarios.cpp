@@ -254,8 +254,8 @@ void Scenarios::setBgmTrack(int key, int track) {
     auto next = scenario(key);
     if (next.bgmTrack < 0)
         throw Error("Stage map music editing requires US revision zero");
-    if (track < 0 || track > 65)
-        throw Error("Stage map music track ID must be between 0 and 65");
+    if (track < 0 || track > 127)
+        throw Error("Stage map music track ID must be between 0 and 127");
     next.bgmTrack = track;
     rows_[key] = std::move(next);
 }
@@ -372,7 +372,7 @@ void Scenarios::apply(const QJsonObject &value, const ClassData &classes) {
         if (hasBgm) {
             const auto v = object["bgmTrack"];
             const double n = v.toDouble(-1);
-            if (!v.isDouble() || !std::isfinite(n) || n != std::floor(n) || n < 0 || n > 65)
+            if (!v.isDouble() || !std::isfinite(n) || n != std::floor(n) || n < 0 || n > 127)
                 throw Error("Invalid saved scenario music track");
             row.bgmTrack = int(n);
         }

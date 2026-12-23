@@ -1163,8 +1163,10 @@ class ToolSettingsTests : public QObject {
             const auto rom = Rom::open(path);
             const auto catalog = songCatalog();
             QCOMPARE(catalog.size(), 66);
-            for (const int emptyId : {1, 5, 15, 51, 52})
+            for (const int emptyId : {1, 5, 15})
                 QVERIFY(catalog[emptyId].empty);
+            QVERIFY(!catalog[51].empty);
+            QVERIFY(!catalog[52].empty);
             QVERIFY(!catalog[26].empty);
 
             const auto preview = renderSongPreview(rom, 26, 2000);

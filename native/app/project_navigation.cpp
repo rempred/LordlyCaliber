@@ -24,6 +24,7 @@
 #include "app/sprite_editor.h"
 #include "app/story_flags_editor.h"
 #include "app/testing_editor.h"
+#include "app/audio_editor.h"
 #include "app/tools_editor.h"
 #include "app/scenario_editor.h"
 #include "app/scenario_event_editor.h"
@@ -570,6 +571,14 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
     };
 
     group = "Rules & Playtest";
+    add("audio", "Audio & Music", {"Audio", "Music", "Soundtrack", "BGM"},
+        e.audio, "navAudio", "Audio",
+        "music bgm soundtrack wav export midi custom audio volume",
+        [editor = e.audio](const EditLocation &where) {
+            if (where.id >= 0)
+                editor->selectTrack(where.id);
+            return true;
+        });
     add("tools", "Rules & Balance", {"Optional tools", "Game rules", "Rules and Balance", "Leader affinity"},
         e.tools, "navRulesBalance", "Rules and Balance",
         "formulas damage affinity status clock");
@@ -598,11 +607,14 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         editor->selectClass(where.id);
         return true;
     });
-    target("rule", e.tools, [tools = e.tools](const EditLocation &where) {
-        auto field = tools->ruleField(where.key);
-        WorkspaceRegistry::reveal(field);
-        return field != nullptr;
-    });
+    target("rule", e.tools ? static_cast<QWidget *>(e.tools) : static_cast<QWidget *>(e.audio),
+           [tools = e.tools, audio = e.audio](const EditLocation &where) {
+               QWidget *field = tools ? tools->ruleField(where.key) : nullptr;
+               if (!field && audio)
+                   field = audio->ruleField(where.key);
+               WorkspaceRegistry::reveal(field);
+               return field != nullptr;
+           });
     if (e.tools)
         if (auto training = e.tools->training())
             target("training", training, [training](const EditLocation &where) {

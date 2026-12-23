@@ -12,9 +12,14 @@
 #include "app/attack_audio_editor.h"
 #include "engine/animation_descriptor.h"
 #include "engine/audio_cues.h"
+#include "engine/audio_export.h"
+#include "engine/custom_music.h"
+#include "engine/midi_to_libmus.h"
 #include "engine/sound_preview.h"
 #include "engine/sound_parts.h"
+#include "engine/vadpcm_encoder.h"
 #include "rebuild/compiler.h"
+#include "rebuild/rebuild_pipeline.h"
 #include "third_party/vadpcm/codec/vadpcm.h"
 #include <QCryptographicHash>
 #include <QJsonArray>
@@ -792,6 +797,252 @@ class AudioCuesTests : public QObject {
         }
         qInfo() << "740 public sound effects; bounded previews" << loops;
         QVERIFY2(failures.isEmpty(), failures.join('\n').toUtf8().constData());
+    }
+    void vadpcmEncoderRoundTrip() {
+        QVector<qint16> pcm(22050); // 1 second at 22050 Hz
+        for (int i = 0; i < pcm.size(); ++i) {
+            const double t = double(i) / 22050.0;
+            const double env = std::min(1.0, t * 20.0);
+            const double s = env * (0.45 * std::sin(2.0 * 3.14159265 * 261.63 * t) +
+                                    0.30 * std::sin(2.0 * 3.14159265 * 329.63 * t) +
+                                    0.20 * std::sin(2.0 * 3.14159265 * 392.00 * t));
+            pcm[i] = qint16(std::clamp(std::llround(s * 24000.0), -32768LL, 32767LL));
+        }
+        const auto enc = encodeVadpcmMono(pcm, true, 4096, 20480);
+        QCOMPARE(enc.order, 2);
+        QCOMPARE(enc.predictorCount, 4);
+        QCOMPARE(enc.frames.size(), (enc.sampleCount / 16) * 9);
+        QVERIFY(enc.hasLoop);
+        QCOMPARE(enc.loopStart, 4096);
+        QCOMPARE(enc.loopEnd, 20480);
+
+        QVector<vadpcm_vector> book(enc.order * enc.predictorCount);
+        for (int i = 0; i < book.size(); ++i)
+            for (int j = 0; j < 8; ++j)
+                book[i].v[j] = enc.codebook[i * 8 + j];
+        QVector<qint16> dec(enc.sampleCount);
+        vadpcm_vector state{};
+        QCOMPARE(vadpcm_decode(enc.predictorCount, enc.order, book.constData(), &state,
+                               size_t(enc.sampleCount / 16), dec.data(), enc.frames.constData()),
+                 kVADPCMErrNone);
+        double sigPow = 0.0, errPow = 0.0;
+        for (int i = 0; i < pcm.size(); ++i) {
+            const double s = pcm[i];
+            const double e = double(dec[i]) - s;
+            sigPow += s * s;
+            errPow += e * e;
+        }
+        const double snrDb = 10.0 * std::log10(sigPow / std::max(1.0, errPow));
+        qInfo() << "VADPCM round-trip SNR (dB):" << snrDb;
+        QVERIFY2(snrDb >= 32.0, qPrintable(QString("VADPCM SNR too low: %1 dB").arg(snrDb)));
+        // Verify captured loop state matches the 16 decoded samples right before loopStart.
+        for (int i = 0; i < 16; ++i)
+            QCOMPARE(enc.loopState[i], dec[enc.loopStart - 16 + i]);
+    }
+    void midiCompilerAndPlayback() {
+        // Synthesize a minimal Type 1 MIDI file with tempo + 2 channels (melody + bass).
+        auto makeTestMidi = []() -> QByteArray {
+            QByteArray trk0;
+            // Tempo = 120 BPM (500000 us/quarter = 0x07A120)
+            trk0.append("\x00\xFF\x51\x03\x07\xA1\x20", 7);
+            trk0.append("\x00\xFF\x2F\x00", 4);
+
+            QByteArray trk1;
+            trk1.append("\x00\xC0\x30", 3); // Ch 0 -> GM 48 (Strings)
+            trk1.append("\x00\xC1\x21", 3); // Ch 1 -> GM 33 (Bass)
+            const int melody[] = {60, 64, 67, 72};
+            for (int n : melody) {
+                trk1.append(char(0x00));
+                trk1.append(char(0x90));
+                trk1.append(char(n));
+                trk1.append(char(100));
+                trk1.append(char(0x00));
+                trk1.append(char(0x91));
+                trk1.append(char(n - 12));
+                trk1.append(char(90));
+                trk1.append(char(0x60)); // delta 96 ticks (half beat at ppqn=192)
+                trk1.append(char(0x80));
+                trk1.append(char(n));
+                trk1.append(char(0x00));
+                trk1.append(char(0x00));
+                trk1.append(char(0x81));
+                trk1.append(char(n - 12));
+                trk1.append(char(0x00));
+            }
+            trk1.append("\x00\xFF\x2F\x00", 4);
+
+            auto wrapTrack = [](const QByteArray &body) {
+                QByteArray out("MTrk", 4);
+                char len[4];
+                qToBigEndian<quint32>(quint32(body.size()), len);
+                out.append(len, 4);
+                out.append(body);
+                return out;
+            };
+            QByteArray mid("MThd", 4);
+            const char hdr[] = {0, 0, 0, 6, 0, 1, 0, 2, 0, char(192)};
+            mid.append(hdr, sizeof(hdr));
+            mid.append(wrapTrack(trk0));
+            mid.append(wrapTrack(trk1));
+            return mid;
+        };
+
+        const QByteArray mid = makeTestMidi();
+        const auto channels = inspectMidiChannels(mid);
+        QCOMPARE(channels.size(), 2);
+        const auto compiled = compileMidiToLibmus(mid);
+        QVERIFY(compiled.libmusSong.size() >= 64);
+        QCOMPARE(u32(compiled.libmusSong, 0), 0x00000215U);
+        QCOMPARE(compiled.initialBpm, 120);
+
+        const auto source = rom();
+        CustomMusicLibrary lib;
+        lib.setTrack(CustomMusicLibrary::importCompiledMidi(
+            67, "Test MIDI", compiled.libmusSong, compiled.durationMs, true, 100));
+        LibmusAudioSession session(source, &lib);
+        session.playSong(67, 0);
+        QCOMPARE(session.currentSongId(), 67);
+        const QByteArray pcm = session.stepTicks(180); // 3 seconds
+        QVERIFY(!pcm.isEmpty());
+        int peak = 0;
+        const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
+        for (qsizetype i = 0; i < pcm.size() / 2; ++i)
+            peak = std::max(peak, std::abs(int(qFromLittleEndian<qint16>(samples[i]))));
+        qInfo() << "Compiled MIDI playback peak sample:" << peak << "loops:" << session.songLoopHits();
+        QVERIFY2(peak > 500, "Compiled MIDI song produced silence");
+        QVERIFY(session.songLoopHits() >= 1);
+    }
+    void wavExportLoopingAndOneShot() {
+        const auto source = rom();
+        // 1. One-shot retail track 52 (Intro Logo Chime).
+        WavExportOptions opt1;
+        opt1.sampleRate = 32000;
+        opt1.loops = 2;
+        opt1.fadeSeconds = 2;
+        const auto logo = renderTrackToWav(source, 52, opt1);
+        QVERIFY(!logo.looped);
+        QVERIFY(logo.durationMs > 500 && logo.durationMs < 20000);
+        QCOMPARE(logo.wavBytes.mid(0, 4), QByteArray("RIFF"));
+        QCOMPARE(logo.wavBytes.mid(8, 4), QByteArray("WAVE"));
+        QCOMPARE(qFromLittleEndian<quint16>(logo.wavBytes.constData() + 20), quint16(1));
+        QCOMPARE(qFromLittleEndian<quint16>(logo.wavBytes.constData() + 22), quint16(2));
+        QCOMPARE(qFromLittleEndian<quint32>(logo.wavBytes.constData() + 24), quint32(32000));
+        QCOMPARE(qFromLittleEndian<quint16>(logo.wavBytes.constData() + 34), quint16(16));
+
+        // 2. Looping retail track 2 (Class Introduction, short loop) resampled to 44100 Hz.
+        WavExportOptions opt2;
+        opt2.sampleRate = 44100;
+        opt2.loops = 1;
+        opt2.fadeSeconds = 2;
+        opt2.maxSeconds = 90;
+        const auto looped = renderTrackToWav(source, 2, opt2);
+        QCOMPARE(qFromLittleEndian<quint32>(looped.wavBytes.constData() + 24), quint32(44100));
+        QVERIFY(looped.durationMs > 4000);
+        // Verify tail fades cleanly to near-zero.
+        const auto *tail = reinterpret_cast<const qint16 *>(looped.wavBytes.constData() + looped.wavBytes.size() - 64);
+        int tailPeak = 0;
+        for (int i = 0; i < 32; ++i)
+            tailPeak = std::max(tailPeak, std::abs(int(qFromLittleEndian<qint16>(tail[i]))));
+        qInfo() << "WAV export Track 52 ms:" << logo.durationMs << "Track 2 ms:" << looped.durationMs
+                << "looped:" << looped.looped << "tailPeak:" << tailPeak;
+        QVERIFY2(tailPeak < 400, qPrintable(QString("Fade tail too loud: %1").arg(tailPeak)));
+    }
+    void customMusicAnd20Situations4MbExport() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        const auto toolsPath = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (path.isEmpty() || toolsPath.isEmpty())
+            QSKIP("Private ROM and N64 toolchain required");
+        try {
+            const auto source = Rom::open(path);
+            auto project = Project::fromRom(source);
+            project.loadTools();
+            project.loadCustomMusic();
+
+            // Build a 1-second stereo WAV test track for LCBGM1 cartridge streaming.
+            QByteArray pcm32k(32000 * 4, 0);
+            for (int i = 0; i < 32000; ++i) {
+                const double t = double(i) / 32000.0;
+                const qint16 l = qint16(std::llround(std::sin(2.0 * 3.14159265 * 440.0 * t) * 18000.0));
+                const qint16 r = qint16(std::llround(std::sin(2.0 * 3.14159265 * 554.37 * t) * 18000.0));
+                qToLittleEndian<qint16>(l, pcm32k.data() + i * 4);
+                qToLittleEndian<qint16>(r, pcm32k.data() + i * 4 + 2);
+            }
+            const QByteArray wavBytes = encodeWavPcm16Stereo(pcm32k, 32000);
+
+            auto cm = *project.customMusic();
+            cm.setTrack(CustomMusicLibrary::importWav(66, "Custom Theme", wavBytes, 22050, true, true, 0, 1000, 100));
+            cm.setTrack(CustomMusicLibrary::importWav(0, "Custom Title", wavBytes, 16000, false, true, 0, 1000, 95));
+            project.setCustomMusic(cm.json());
+
+            // Audition custom LCBGM1 track in LibmusAudioSession and verify stereo signal + hardware loop.
+            {
+                LibmusAudioSession sess(source, &*project.customMusic());
+                sess.playSong(66, 0);
+                QCOMPARE(sess.currentSongId(), 66);
+                const QByteArray played = sess.stepTicks(150); // 2.5 seconds -> >2 loops of 1s sample
+                int peakL = 0, peakR = 0;
+                const auto *s = reinterpret_cast<const qint16 *>(played.constData());
+                for (qsizetype i = 0; i + 1 < played.size() / 2; i += 2) {
+                    peakL = std::max(peakL, std::abs(int(qFromLittleEndian<qint16>(s[i]))));
+                    peakR = std::max(peakR, std::abs(int(qFromLittleEndian<qint16>(s[i + 1]))));
+                }
+                qInfo() << "LCBGM1 stream audition peak L/R:" << peakL << peakR << "loops:" << sess.songLoopHits();
+                QVERIFY(peakL > 2000 && peakR > 2000);
+                QVERIFY(sess.songLoopHits() >= 1);
+            }
+
+            // Override global situations + battle music pointing at custom slot 66 & retail slots.
+            auto toolsJson = project.tools()->json();
+            auto battle = toolsJson["battleBgm"].toObject();
+            battle["normal"] = 66;
+            toolsJson["battleBgm"] = battle;
+            toolsJson["situationBgm"] = QJsonObject{
+                {"introLogo", 52},
+                {"titleScreen", 66},
+                {"prologue", 53},
+                {"newGameMenu", 3},
+                {"saveLoadMenu", 4},
+                {"worldMap", 17},
+                {"organizeAndReport", 7},
+                {"shopAndChurch", 19},
+                {"classDemo", 2},
+                {"chapterCard", 16},
+                {"stageVictory", 33},
+                {"stageDefeat", 11},
+                {"battleVictory", 10},
+                {"battleDefeat", 32}};
+            toolsJson["hardwareTarget"] = "4mb";
+            project.setTools(toolsJson);
+
+            // Must fit in Stock 4 MiB with zero Expansion Pak requirements!
+            QVERIFY(project.expansionPakRequirements().isEmpty());
+
+            // Test .lcproject archive media externalization round-trip.
+            QTemporaryDir work;
+            const QString archivePath = work.filePath("audio_test.lcproject");
+            project.saveArchive(archivePath);
+            auto fromArc = Project::fromRom(source);
+            fromArc.applyManifest(Project::readProject(archivePath));
+            fromArc.loadCustomMusic();
+            fromArc.loadTools();
+            QCOMPARE(fromArc.customMusic()->json(), project.customMusic()->json());
+            QCOMPARE(fromArc.tools()->situationBgm(), project.tools()->situationBgm());
+
+            // Full 4 MiB shiftable ROM rebuild + reopen verification!
+            const auto built = rebuild(project, toolsPath, work.path());
+            QVERIFY(built.linkedLayout.has_value());
+            QVERIFY(built.linkedLayout->overflow.ramBase < 0x80400000U); // Strictly in 4 MiB RAM!
+            auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+            reopened.loadTools();
+            reopened.loadCustomMusic();
+            QCOMPARE(reopened.tools()->situationBgm(), project.tools()->situationBgm());
+            QCOMPARE(reopened.tools()->battleBgm(), project.tools()->battleBgm());
+            QCOMPARE(reopened.customMusic()->json(), project.customMusic()->json());
+            qInfo() << "Verified 4 MiB custom music + 20 situations export & reopen cleanly. ROM bytes:"
+                    << built.image.size();
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
     }
 };
 QTEST_MAIN(AudioCuesTests)

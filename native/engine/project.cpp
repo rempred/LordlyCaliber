@@ -449,6 +449,15 @@ void Project::setPortalSpawner(const QJsonObject &value) {
     if (portalSpawner_)
         portalSpawner_->apply(value, classData());
 }
+void Project::loadCustomMusic() {
+    if (!customMusic_ && rom_.revision() == 0)
+        customMusic_ = CustomMusicLibrary::load(rom());
+}
+void Project::setCustomMusic(const QJsonObject &value) {
+    loadCustomMusic();
+    if (customMusic_)
+        customMusic_->apply(value);
+}
 void Project::setConsumableEffects(const QJsonObject &value) {
     loadConsumableEffects();
     consumableEffects_->apply(value);

@@ -653,7 +653,8 @@ void ScenarioEditor::toggleBgmAudition() {
     const int songId = bgmTrack_->currentData().toInt();
     try {
         if (!bgmOutput_) bgmOutput_ = std::make_unique<SoundOutput>(this);
-        if (!bgmSession_) bgmSession_ = std::make_shared<LibmusAudioSession>(project_->rom());
+        const auto *cm = project_->customMusic() ? &*project_->customMusic() : nullptr;
+        bgmSession_ = std::make_shared<LibmusAudioSession>(project_->rom(), cm);
         bgmSession_->stopAll();
         bgmSession_->playSong(songId);
         bgmPlaying_ = true;
@@ -946,6 +947,24 @@ void ScenarioEditor::showScenario() {
     }
     if (bgmTrack_) {
         const QSignalBlocker blocker(bgmTrack_);
+        bgmTrack_->clear();
+        const auto *cm = project_->customMusic() ? &*project_->customMusic() : nullptr;
+        for (const auto &song : songCatalog()) {
+            if (cm && cm->contains(song.id)) {
+                bgmTrack_->addItem(QString("%1. %2 (Custom)").arg(song.id).arg(cm->track(song.id)->name), song.id);
+            } else {
+                const QString text = song.empty
+                    ? QString("%1. %2 (empty)").arg(song.id).arg(song.name)
+                    : QString("%1. %2").arg(song.id).arg(song.name);
+                bgmTrack_->addItem(text, song.id);
+            }
+        }
+        if (cm) {
+            for (auto it = cm->tracks().cbegin(); it != cm->tracks().cend(); ++it) {
+                if (it.key() >= CustomMusicLibrary::firstAddedSlot)
+                    bgmTrack_->addItem(QString("%1. %2 (Custom)").arg(it.key()).arg(it.value().name), it.key());
+            }
+        }
         const bool canEditBgm = s.bgmTrack >= 0 && project_->rom().revision() == 0;
         const int idx = canEditBgm ? bgmTrack_->findData(s.bgmTrack) : -1;
         bgmTrack_->setCurrentIndex(idx);

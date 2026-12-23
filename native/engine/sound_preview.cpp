@@ -1,4 +1,5 @@
 #include "engine/sound_preview.h"
+#include "engine/custom_music.h"
 #include "engine/effect_machine.h"
 #include "engine/sound_parts.h"
 #include "rebuild/accepted_rom.h"
@@ -352,77 +353,81 @@ SoundPreview renderSoundTimeline(const Rom &rom, const QVector<AudioCue> &cues, 
 
 QVector<SongInfo> songCatalog() {
     static const QVector<SongInfo> catalog{
-        {0, "Overture", "Opening / Title"},
+        {0, "Overture", "Title Screen / Opening Stage"},
         {1, "(Empty slot 1)", "Unused", true},
-        {2, "Notice of War", "Title / Prologue"},
-        {3, "Chapter Opening", "Chapter intro"},
-        {4, "Awakening", "Cutscene / Event"},
+        {2, "Class Introduction", "Class Demo / Introduction"},
+        {3, "New Game / Options", "New Game Setup & Questions"},
+        {4, "Save / Load Menu", "Save & Load File Select"},
         {5, "(Empty slot 5)", "Unused", true},
-        {6, "Organize", "Army Management"},
-        {7, "Shop / Preparation", "Shops / Menus"},
-        {8, "World Map I", "Campaign map (early)"},
-        {9, "World Map II", "Campaign map (mid)"},
-        {10, "World Map III", "Campaign map (late)"},
-        {11, "World Map IV", "Campaign map (final)"},
-        {12, "Tranquil Moment", "Town / Cutscene"},
-        {13, "Tense Briefing", "Cutscene / Event"},
-        {14, "Royal Court", "Palatinus / Cutscene"},
+        {6, "World Map", "Palatinus Campaign Map"},
+        {7, "Organize / Warren Report", "Army Organization & Reports"},
+        {8, "Cutscene / Event 08", "Story Cutscene"},
+        {9, "Cutscene / Event 09", "Story Cutscene"},
+        {10, "Stage Victory", "Mission Accomplished"},
+        {11, "Stage Defeat", "Mission Failed / Game Over"},
+        {12, "Cutscene / Event 12", "Story Cutscene"},
+        {13, "Special Track 13", "Hidden Sound Test / Event"},
+        {14, "Special Track 14", "Hidden Sound Test / Event"},
         {15, "(Empty slot 15)", "Unused", true},
-        {16, "Stage Map 16", "Field march"},
-        {17, "Revolt (Stage Map 17)", "Tenny Plains / Early field"},
-        {18, "Stage Map 18", "Field march"},
-        {19, "Decisive Battleground (Stage Map 19)", "Volmus Mine / Field"},
-        {20, "Stage Map 20", "Field march"},
-        {21, "Stage Map 21", "Field march"},
-        {22, "Stage Map 22", "Field march"},
-        {23, "Stage Map 23", "Field march"},
-        {24, "Stage Map 24", "Field march"},
-        {25, "Stage Map 25", "Late-game field"},
-        {26, "Battle (Normal)", "Standard squad battle"},
-        {27, "Battle (Legion)", "Legion battle"},
-        {28, "Boss Battle (Default)", "Special / Boss battle fallback"},
-        {29, "Boss Battle (Group A)", "Major boss theme A"},
-        {30, "Boss Battle (Group B)", "Major boss theme B"},
-        {31, "Final Boss Battle", "Danika / Final boss"},
-        {32, "Battle Defeat / Draw", "Battle loss or draw"},
-        {33, "Battle Victory", "Battle win fanfare"},
-        {34, "Mission Accomplished", "Stage clear"},
-        {35, "Mission Failed", "Stage defeat / Game Over"},
-        {36, "Fanfare 36", "Event / Fanfare"},
-        {37, "Cutscene 37", "Story event"},
-        {38, "Cutscene 38", "Story event"},
-        {39, "Cutscene 39", "Story event"},
-        {40, "Cutscene 40", "Story event"},
-        {41, "Cutscene 41", "Story event"},
-        {42, "Cutscene 42", "Story event"},
-        {43, "Cutscene 43", "Story event"},
-        {44, "Cutscene 44", "Story event"},
-        {45, "Cutscene 45", "Story event"},
-        {46, "Cutscene 46", "Story event"},
-        {47, "Cutscene 47", "Story event"},
-        {48, "Cutscene 48", "Story event"},
-        {49, "Cutscene 49", "Story event"},
-        {50, "Cutscene 50", "Story event"},
-        {51, "(Empty slot 51)", "Unused", true},
-        {52, "(Empty slot 52)", "Unused", true},
-        {53, "Cutscene 53", "Story event"},
-        {54, "Cutscene 54", "Story event"},
-        {55, "Cutscene 55", "Story event"},
-        {56, "Cutscene 56", "Story event"},
-        {57, "Cutscene 57", "Story event"},
-        {58, "Cutscene 58", "Story event"},
-        {59, "Cutscene 59", "Story event"},
-        {60, "Cutscene 60", "Story event"},
-        {61, "Cutscene 61", "Story event"},
-        {62, "Cutscene 62", "Story event"},
-        {63, "Cutscene 63", "Story event"},
+        {16, "Chapter Opening", "Chapter Title Card"},
+        {17, "Stage Map I (Revolt)", "Early Campaign Stages (Tenne Plains)"},
+        {18, "Stage Map II", "Mid & Late Campaign Stages"},
+        {19, "Stage Map III (Decisive Battleground)", "Volmus Mine & Early-Mid Stages"},
+        {20, "Stage Map IV", "Highland & Mountain Stages"},
+        {21, "Stage Map V", "Mid-Campaign Field Stages"},
+        {22, "Cutscene / Event 22", "Story Cutscene"},
+        {23, "Stage Map VI", "Special Stage (Key 29)"},
+        {24, "Stage Map VII", "Fortress & Late Castle Stages"},
+        {25, "Stage Map VIII (Final)", "Final Castle Stage (Key 54)"},
+        {26, "Battle (Normal)", "Standard Squad Battle"},
+        {27, "Battle (Legion)", "Legion Battle"},
+        {28, "Boss Battle (Default)", "Boss Battle Fallback"},
+        {29, "Boss Battle (Group A)", "Major Boss Theme A"},
+        {30, "Boss Battle (Group B)", "Major Boss Theme B"},
+        {31, "Final Boss Battle", "Final Boss Theme"},
+        {32, "Battle Defeat / Draw", "Battle Loss or Draw"},
+        {33, "Battle Victory", "Battle Win Fanfare"},
+        {34, "Cutscene / Event 34", "Story Cutscene"},
+        {35, "Cutscene / Event 35", "Story Cutscene"},
+        {36, "Cutscene / Event 36", "Story Cutscene"},
+        {37, "Cutscene / Event 37", "Story Cutscene"},
+        {38, "Cutscene / Event 38", "Story Cutscene"},
+        {39, "Cutscene / Event 39", "Story Cutscene"},
+        {40, "Cutscene / Event 40", "Story Cutscene"},
+        {41, "Cutscene / Event 41", "Story Cutscene"},
+        {42, "Cutscene / Event 42", "Story Cutscene"},
+        {43, "Cutscene / Event 43", "Story Cutscene"},
+        {44, "Cutscene / Event 44", "Story Cutscene"},
+        {45, "Cutscene / Event 45", "Story Cutscene"},
+        {46, "Cutscene / Event 46", "Story Cutscene"},
+        {47, "Cutscene / Event 47", "Story Cutscene"},
+        {48, "Cutscene / Event 48", "Story Cutscene"},
+        {49, "Cutscene / Event 49", "Story Cutscene"},
+        {50, "Cutscene / Event 50", "Story Cutscene"},
+        {51, "Short Jingle 51", "Unused / Short Jingle"},
+        {52, "Intro Logo Chime", "Company Logo Intro"},
+        {53, "Prologue", "Opening Story Prologue"},
+        {54, "Cutscene / Event 54", "Story Cutscene"},
+        {55, "Shop & Church", "Town Shop & Recovery"},
+        {56, "Cutscene / Event 56", "Story Cutscene"},
+        {57, "Cutscene / Event 57", "Story Cutscene"},
+        {58, "Cutscene / Event 58", "Story Cutscene"},
+        {59, "Cutscene / Event 59", "Story Cutscene"},
+        {60, "Cutscene / Event 60", "Story Cutscene"},
+        {61, "Cutscene / Event 61", "Story Cutscene"},
+        {62, "Cutscene / Event 62", "Story Cutscene"},
+        {63, "Cutscene / Event 63", "Story Cutscene"},
         {64, "Ending Theme", "Credits / Ending"},
-        {65, "Epilogue", "Ending / Epilogue"},
+        {65, "Epilogue", "Ending Epilogue"},
     };
     return catalog;
 }
 
-QString songLabel(int songId) {
+QString songLabel(int songId, const CustomMusicLibrary *custom) {
+    if (custom) {
+        if (const auto *entry = custom->track(songId))
+            return QString("%1 · %2 (Custom)").arg(songId, 2, 10, QChar('0')).arg(entry->name);
+    }
     const auto &cat = songCatalog();
     if (songId >= 0 && songId < cat.size())
         return QString("%1 · %2").arg(songId, 2, 10, QChar('0')).arg(cat[songId].name);
@@ -439,6 +444,7 @@ struct LibmusAudioSession::Impl {
     static constexpr quint32 fifoBuf = 0x80420000U;
 
     QByteArray romBytes;
+    qsizetype baseRomSize = 0;
     EffectMachine m;
     std::array<double, 128> panGain{};
     QHash<quint32, std::shared_ptr<Sample>> samples;
@@ -450,6 +456,11 @@ struct LibmusAudioSession::Impl {
     int currentSong = -1;
     double songGain = 1.0;
     double sfxGain = 1.0;
+    QHash<quint32, int> channelLoopHits;
+    int streamLoopHits = 0;
+    bool playingStream = false;
+    quint32 activeBgmBank = bgmBank;
+    const CustomMusicLibrary *customMusic = nullptr;
 
     void call(quint32 pc, std::initializer_list<quint32> args = {}) {
         int i = 0;
@@ -468,7 +479,7 @@ struct LibmusAudioSession::Impl {
             return samples.value(wave);
         const auto start = m.word(wave), length = m.word(wave + 4), book = m.word(wave + 16);
         if (start > quint32(romBytes.size()) || length > quint32(romBytes.size()) - start ||
-            length > 0x400000 || m.byte(wave + 8) > 1)
+            length > 0x1000000U || m.byte(wave + 8) > 1)
             throw Error("Unsupported or out-of-range sound sample");
         if (m.byte(wave + 8) == 1) {
             if (length % 2) throw Error("Invalid raw16 sound length");
@@ -516,9 +527,10 @@ struct LibmusAudioSession::Impl {
         return int((address - voices) / 28);
     }
 
-    explicit Impl(const Rom &rom) {
+    explicit Impl(const Rom &rom, const CustomMusicLibrary *custom) : customMusic(custom) {
         rom.requireSupported();
         romBytes = rom.bytes();
+        baseRomSize = romBytes.size();
         if (romBytes.size() < 0x4f1000)
             throw Error("ROM image is incomplete for audio preview");
         fxCount = int(u32(romBytes, 0x4e3144));
@@ -584,6 +596,21 @@ struct LibmusAudioSession::Impl {
         m.word(0x800eb290U + 0x28, 0xffffffffU);
 
         m.observe(0x80082ae8, [this] { flushingChannel = m.registers[4]; });
+        // Observe libmus opcode 0xA1 (func_00014a14) loop jump on BGM channels.
+        m.observe(0x80084614, [this] {
+            const quint32 ch = m.registers[4];
+            if (!playingStream && ch >= channels && ch < channels + 68 * 0x13c && m.word(ch + 0x78) == 0)
+                channelLoopHits[ch] = channelLoopHits.value(ch, 0) + 1;
+        });
+        // Observe libmus opcode 0x96 (func_0001489c) infinite loop end (loopcount == 0xFF) on BGM channels.
+        m.observe(0x8008449c, [this] {
+            const quint32 ch = m.registers[4];
+            if (!playingStream && ch >= channels && ch < channels + 68 * 0x13c && m.word(ch + 0x78) == 0) {
+                const int depth = int(m.byte(ch + 0xdb));
+                if (depth >= 1 && depth <= 4 && m.byte(ch + 0x120 + quint32(depth - 1)) == 0xff)
+                    channelLoopHits[ch] = channelLoopHits.value(ch, 0) + 1;
+            }
+        });
         m.service(0x800884c0, [this] {
             const int idx = voiceIndex();
             auto &v = active[idx];
@@ -613,10 +640,68 @@ struct LibmusAudioSession::Impl {
     }
 };
 
-LibmusAudioSession::LibmusAudioSession(const Rom &rom) : impl_(std::make_unique<Impl>(rom)) {}
+LibmusAudioSession::LibmusAudioSession(const Rom &rom, const CustomMusicLibrary *custom)
+    : impl_(std::make_unique<Impl>(rom, custom)) {}
 LibmusAudioSession::~LibmusAudioSession() = default;
 
 void LibmusAudioSession::playSong(int songId, int fadeFrames) {
+    impl_->channelLoopHits.clear();
+    impl_->streamLoopHits = 0;
+    impl_->playingStream = false;
+    impl_->activeBgmBank = Impl::bgmBank;
+    if (impl_->customMusic && impl_->customMusic->contains(songId)) {
+        const auto *entry = impl_->customMusic->track(songId);
+        // Stop any running BGM immediately so songBuf0 (0x800EBB00) is safe to reuse.
+        impl_->call(0x800ea76c);
+        for (size_t i = 0; i < impl_->active.size(); ++i)
+            if (!impl_->voiceIsSfx[i])
+                impl_->active[i].sample.reset();
+        // Evict cached samples referencing songBuf0 from prior custom streams.
+        for (auto it = impl_->samples.begin(); it != impl_->samples.end();) {
+            if (it.key() >= Impl::songBuf0 && it.key() < Impl::songBuf1)
+                it = impl_->samples.erase(it);
+            else
+                ++it;
+        }
+        const quint32 scaledVol =
+            quint32(std::clamp(int(std::llround(double(entry->volume) * 266.24)), 0, 32767));
+        if (entry->kind == CustomTrackKind::VadpcmStream) {
+            const auto unpacked = CustomMusicLibrary::unpackStream(entry->payload);
+            impl_->romBytes.truncate(impl_->baseRomSize);
+            while (impl_->romBytes.size() % 16)
+                impl_->romBytes.append(char(0));
+            const quint32 streamRomAddr = quint32(impl_->romBytes.size());
+            impl_->romBytes.append(unpacked.streamFrames);
+            const auto phys = impl_->m.physical(Impl::songBuf0, quint32(unpacked.headerAndSong.size()));
+            std::memcpy(impl_->m.memory.data() + phys, unpacked.headerAndSong.constData(),
+                        size_t(unpacked.headerAndSong.size()));
+            impl_->call(0x800814c4, {2U, scaledVol});                           // func_000118c4
+            impl_->call(0x80081db4, {Impl::songBuf0, streamRomAddr});           // func_000121b4
+            impl_->call(0x80081df0, {Impl::songBuf0});                          // func_000121f0
+            impl_->call(0x800814f0, {Impl::songBuf0 + unpacked.songRelOffset}); // func_000118f0
+            const quint32 handle = impl_->m.registers[2];
+            impl_->m.word(Impl::bgmChannelAddr + 0x24, handle);
+            impl_->call(0x80081d2c, {handle, 0U}); // dry reverb
+            impl_->playingStream = true;
+            impl_->activeBgmBank = Impl::songBuf0;
+            impl_->currentSong = songId;
+            return;
+        }
+        // Custom libmus v2.15 MIDI song using OB64's built-in bgmBank.
+        const auto phys = impl_->m.physical(Impl::songBuf0, quint32(entry->payload.size()));
+        std::memcpy(impl_->m.memory.data() + phys, entry->payload.constData(),
+                    size_t(entry->payload.size()));
+        impl_->call(0x800814c4, {2U, scaledVol});
+        impl_->call(0x80081df0, {Impl::bgmBank});
+        impl_->call(0x800814f0, {Impl::songBuf0});
+        const quint32 handle = impl_->m.registers[2];
+        impl_->m.word(Impl::bgmChannelAddr + 0x24, handle);
+        impl_->call(0x80081d2c, {handle, 13U});
+        impl_->playingStream = false;
+        impl_->activeBgmBank = Impl::bgmBank;
+        impl_->currentSong = songId;
+        return;
+    }
     if (songId < 0 || songId >= 66) {
         stopSong(fadeFrames);
         return;
@@ -669,6 +754,29 @@ int LibmusAudioSession::activeVoiceCount() const {
 
 int LibmusAudioSession::currentSongId() const { return impl_->currentSong; }
 
+int LibmusAudioSession::songLoopHits() const {
+    if (impl_->playingStream)
+        return impl_->streamLoopHits;
+    int best = 0;
+    for (int count : impl_->channelLoopHits)
+        best = std::max(best, count);
+    return best;
+}
+
+bool LibmusAudioSession::songSequencerActive() const {
+    for (int i = 0; i < 68; ++i) {
+        const quint32 ch = channels + quint32(i) * 0x13c;
+        if (impl_->m.word(ch + 4) != 0 && impl_->m.word(ch + 0x78) == 0)
+            return true;
+    }
+    return false;
+}
+
+void LibmusAudioSession::resetLoopCounter() {
+    impl_->channelLoopHits.clear();
+    impl_->streamLoopHits = 0;
+}
+
 QByteArray LibmusAudioSession::stepTicks(int ticks) {
     if (ticks <= 0)
         return {};
@@ -676,7 +784,7 @@ QByteArray LibmusAudioSession::stepTicks(int ticks) {
     out.reserve(ticks * 534 * 4);
     for (int t = 0; t < ticks; ++t) {
         // Keep BGM default bank active before channel manager processes queued BGM loads.
-        impl_->call(0x80081df0, {Impl::bgmBank});
+        impl_->call(0x80081df0, {impl_->activeBgmBank});
         impl_->call(0x800e9e34); // func_0003f3c4: BGM + channel manager tick
         impl_->call(0x800eac24); // SFX queue step 1
         impl_->call(0x800eaf1c); // SFX queue step 2
@@ -688,6 +796,7 @@ QByteArray LibmusAudioSession::stepTicks(int ticks) {
         out.resize(offset + count * 4);
         for (int i = 0; i < count; ++i) {
             double left = 0, right = 0;
+            bool countedStreamLoopThisSample = false;
             for (size_t vi = 0; vi < impl_->active.size(); ++vi) {
                 auto &v = impl_->active[vi];
                 if (!v.sample)
@@ -697,6 +806,10 @@ QByteArray LibmusAudioSession::stepTicks(int ticks) {
                     v.position = s.loopStart + std::fmod(v.position - s.loopEnd, s.loopEnd - s.loopStart);
                     if (v.loops != 0xffffffffU)
                         --v.loops;
+                    else if (impl_->playingStream && !impl_->voiceIsSfx[vi] && !countedStreamLoopThisSample) {
+                        ++impl_->streamLoopHits;
+                        countedStreamLoopThisSample = true;
+                    }
                 }
                 if (v.position >= s.pcm.size()) {
                     v.sample.reset();

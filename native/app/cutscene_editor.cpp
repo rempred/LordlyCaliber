@@ -295,6 +295,14 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                 return nullptr;
             }
         });
+        scenePreview_->setCustomMusicProvider([project]() -> const CustomMusicLibrary * {
+            try {
+                project->loadCustomMusic();
+                return project->customMusic() ? &*project->customMusic() : nullptr;
+            } catch (const Error &) {
+                return nullptr;
+            }
+        });
         scenePreview_->setPortraitProvider([project](int id, bool variant) {
             project->loadAvatarArtwork();
             return project->avatarArtwork()->dialogueWords(project->classData(), id, variant ? 1 : 0);

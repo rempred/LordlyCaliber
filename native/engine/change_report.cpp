@@ -602,6 +602,35 @@ ChangeReport Project::changeReport(const Project *reference) const {
             add("Scenarios", QString("%1 (key %2)").arg(s.name).arg(s.key), lines, {"scenarios", s.key});
         }
     }
+    if (!rom_.revision() && customMusic_ && (reference || customMusic_->modified())) {
+        const auto before = reference && reference->customMusic_
+                                ? reference->customMusic_->tracks()
+                                : CustomMusicLibrary::load(baseRom).tracks();
+        const auto &after = customMusic_->tracks();
+        if (before != after) {
+            QSet<int> slotsSet;
+            for (auto it = before.cbegin(); it != before.cend(); ++it) slotsSet.insert(it.key());
+            for (auto it = after.cbegin(); it != after.cend(); ++it) slotsSet.insert(it.key());
+            auto sorted = slotsSet.values();
+            std::sort(sorted.begin(), sorted.end());
+            for (int slot : sorted) {
+                const bool had = before.contains(slot), has = after.contains(slot);
+                if (had && has && before.value(slot) == after.value(slot))
+                    continue;
+                QStringList lines;
+                if (!had && has)
+                    lines << QString("Added custom track (%1, %2 KB)")
+                                 .arg(after[slot].kind == CustomTrackKind::VadpcmStream ? "VADPCM Stream" : "MIDI")
+                                 .arg((after[slot].payload.size() + 1023) / 1024);
+                else if (had && !has)
+                    lines << "Removed custom track";
+                else
+                    lines << "Updated custom track audio or settings";
+                add("Audio", QString("Track %1 · %2").arg(slot, 2, 10, QChar('0')).arg(has ? after[slot].name : before[slot].name),
+                    lines, {"audio", slot});
+            }
+        }
+    }
     if (!rom_.revision() && portalSpawner_ && (reference || portalSpawner_->modified())) {
         const auto before = reference && reference->portalSpawner_
                                 ? reference->portalSpawner_->portals()

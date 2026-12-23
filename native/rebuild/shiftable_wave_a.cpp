@@ -325,6 +325,258 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         }
     }
 
+    // 2b. Global situation BGM overrides (14 non-battle situations across menus, world map, outcomes).
+    if (!tools.situationBgm().isDefault()) {
+        const auto &s = tools.situationBgm();
+        manifest.situationBgm = s.json();
+        if (s.introLogo != SituationBgmSettings::defaultIntroLogo) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:intro_logo",
+                "src/overlays/descriptor_15/campaign_intro_scene.c", {},
+                {{"if (++current->resources.frame == 50) func_0003fb94(&g_bgm_sound_channel, 52);",
+                  QString("if (++current->resources.frame == 50) func_0003fb94(&g_bgm_sound_channel, %1);")
+                      .arg(s.introLogo)
+                      .toLatin1()}});
+        }
+        if (s.titleScreen != SituationBgmSettings::defaultTitleScreen) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:title_screen",
+                "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c", {},
+                {{"if (!D_801BA6F0) func_0003FC40(&g_bgm_sound_channel, 0, 10);",
+                  QString("if (!D_801BA6F0) func_0003FC40(&g_bgm_sound_channel, %1, 10);")
+                      .arg(s.titleScreen)
+                      .toLatin1()}});
+        }
+        if (s.prologue != SituationBgmSettings::defaultPrologue) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:prologue",
+                "src/overlays/descriptor_06/prologue_card_script.c", {},
+                {{"case 20: D_801B3390->pc++; func_0003FC40(&g_bgm_sound_channel, 0x35, 40); break;",
+                  QString("case 20: D_801B3390->pc++; func_0003FC40(&g_bgm_sound_channel, %1, 40); break;")
+                      .arg(s.prologue)
+                      .toLatin1()}});
+        }
+        if (s.newGameMenu != SituationBgmSettings::defaultNewGameMenu) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:new_game",
+                "src/overlays/descriptor_17/campaign_menu_choices_and_launch.c",
+                "func_0006b488",
+                {{"case 1:\n        func_0003fb94(&g_bgm_sound_channel, 3);",
+                  QString("case 1:\n        func_0003fb94(&g_bgm_sound_channel, %1);")
+                      .arg(s.newGameMenu)
+                      .toLatin1()},
+                 {"case 7:\n        func_0003fb94(&g_bgm_sound_channel, 3);",
+                  QString("case 7:\n        func_0003fb94(&g_bgm_sound_channel, %1);")
+                      .arg(s.newGameMenu)
+                      .toLatin1()}});
+        }
+        if (s.saveLoadMenu != SituationBgmSettings::defaultSaveLoadMenu) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:save_load",
+                "src/overlays/descriptor_15/save_menu_load_scene.c", {},
+                {{"case 0:\n        func_0003FC40(&g_bgm_sound_channel, 4, 10);",
+                  QString("case 0:\n        func_0003FC40(&g_bgm_sound_channel, %1, 10);")
+                      .arg(s.saveLoadMenu)
+                      .toLatin1()}});
+        }
+        if (s.worldMap != SituationBgmSettings::defaultWorldMap) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:world_map_ctrl",
+                "src/lib/loader_00079730/world_map_controller.c", {},
+                {{"if (g_bgm_sound_channel[0].saved[0] != 7) {\n        func_0003FC40(g_bgm_sound_channel, 6, 10);\n    }",
+                  QString("if (g_bgm_sound_channel[0].saved[0] != %1) {\n        func_0003FC40(g_bgm_sound_channel, %2, 10);\n    }")
+                      .arg(s.worldMap + 1)
+                      .arg(s.worldMap)
+                      .toLatin1()}});
+            addRuleTransform(
+                composer, "builtin:situation_bgm:world_map_launch",
+                "src/overlays/descriptor_17/campaign_menu_choices_and_launch.c",
+                "func_0006b488",
+                {{"case 21:\n        func_0003fb94(&g_bgm_sound_channel, 6);",
+                  QString("case 21:\n        func_0003fb94(&g_bgm_sound_channel, %1);")
+                      .arg(s.worldMap)
+                      .toLatin1()}});
+        }
+        if (s.organizeAndReport != SituationBgmSettings::defaultOrganizeAndReport) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:organize",
+                "src/lib/dispatcher_00286bd0/cutscene_panel_scene_and_subject_grid.c", {},
+                {{"g_cutscene_panel_params->field0C = resource_load_decompressed(0x1885534);\n    func_0003FC40(&g_bgm_sound_channel, 7, 5);",
+                  QString("g_cutscene_panel_params->field0C = resource_load_decompressed(0x1885534);\n    func_0003FC40(&g_bgm_sound_channel, %1, 5);")
+                      .arg(s.organizeAndReport)
+                      .toLatin1()},
+                 {"g_cutscene_panel_params->field0C = resource_load_decompressed(0x01885534);\n    func_0003FC40(&g_bgm_sound_channel, 7, 5);",
+                  QString("g_cutscene_panel_params->field0C = resource_load_decompressed(0x01885534);\n    func_0003FC40(&g_bgm_sound_channel, %1, 5);")
+                      .arg(s.organizeAndReport)
+                      .toLatin1()}});
+        }
+        if (s.shopAndChurch != SituationBgmSettings::defaultShopAndChurch) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:shop_church",
+                "src/overlays/descriptor_16/shop_recovery_scene.c", {},
+                {{"*(s16 **)task->unk00 = D_8022C880;\n        func_0003FC40(&g_bgm_sound_channel, 55, 10);",
+                  QString("*(s16 **)task->unk00 = D_8022C880;\n        func_0003FC40(&g_bgm_sound_channel, %1, 10);")
+                      .arg(s.shopAndChurch)
+                      .toLatin1()}});
+        }
+        if (s.classDemo != SituationBgmSettings::defaultClassDemo) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:class_demo",
+                "src/lib/loader_0023b220/class_demo_scene.c", {},
+                {{"case 0:\n        func_0003FC40(&g_bgm_sound_channel, 2, 10);",
+                  QString("case 0:\n        func_0003FC40(&g_bgm_sound_channel, %1, 10);")
+                      .arg(s.classDemo)
+                      .toLatin1()}});
+        }
+        if (s.chapterCard != SituationBgmSettings::defaultChapterCard) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:chapter_card",
+                "src/overlays/descriptor_15/cutscene_caption_sequence.c", {},
+                {{"case 2:\n        func_0003fb94(&g_bgm_sound_channel, 16);",
+                  QString("case 2:\n        func_0003fb94(&g_bgm_sound_channel, %1);")
+                      .arg(s.chapterCard)
+                      .toLatin1()}});
+        }
+        if (s.stageVictory != SituationBgmSettings::defaultStageVictory) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:stage_victory",
+                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c", {},
+                {{"if (final_word != 0xB) {\n                func_0003FC40((SoundChannel *)(final_state - 0x2C), 0xA, 0xA);\n            }",
+                  QString("if (final_word != %1) {\n                func_0003FC40((SoundChannel *)(final_state - 0x2C), %2, 0xA);\n            }")
+                      .arg(s.stageVictory + 1)
+                      .arg(s.stageVictory)
+                      .toLatin1()}});
+        }
+        if (s.stageDefeat != SituationBgmSettings::defaultStageDefeat) {
+            addRuleTransform(
+                composer, "builtin:situation_bgm:stage_defeat",
+                "src/overlays/scenario/loader_001a2c20/stage_map_defeat_transition.c", {},
+                {{"D_80216F70 ^= D_80216F70;\n    func_0003FC40(&g_bgm_sound_channel, 11, 10);",
+                  QString("D_80216F70 ^= D_80216F70;\n    func_0003FC40(&g_bgm_sound_channel, %1, 10);")
+                      .arg(s.stageDefeat)
+                      .toLatin1()}});
+        }
+        if (s.battleVictory != SituationBgmSettings::defaultBattleVictory ||
+            s.battleDefeat != SituationBgmSettings::defaultBattleDefeat) {
+            QVector<ShiftableAnchoredEdit> outcomeEdits;
+            if (s.battleVictory != SituationBgmSettings::defaultBattleVictory) {
+                outcomeEdits.append(
+                    {"func_0003FC40(&g_bgm_sound_channel, 33, 10);",
+                     QString("func_0003FC40(&g_bgm_sound_channel, %1, 10);").arg(s.battleVictory).toLatin1()});
+            }
+            if (s.battleDefeat != SituationBgmSettings::defaultBattleDefeat) {
+                outcomeEdits.append(
+                    {"func_0003FC40(&g_bgm_sound_channel, 32, 10);",
+                     QString("func_0003FC40(&g_bgm_sound_channel, %1, 10);").arg(s.battleDefeat).toLatin1()});
+            }
+            addRuleTransform(
+                composer, "builtin:situation_bgm:battle_outcomes",
+                "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", {},
+                std::move(outcomeEdits));
+        }
+    }
+
+    // 2c. Custom Music Library (slots 0..127: LCBGM1 VADPCM cartridge streaming + native libmus MIDI).
+    //     Uses 0 bytes of extra RAM by DMAing a 16-byte LcBgmEntry from ROM tail via CHANNEL_40(channel)->song.
+    const auto customMusic = project.customMusic() ? *project.customMusic()
+                                                   : CustomMusicLibrary::load(project.rom());
+    if (!customMusic.isEmpty()) {
+        manifest.customMusic = QJsonObject{{"pending", true}};
+        addRuleTransform(
+            composer, "builtin:custom_music:loader_decls",
+            "src/boot/loader_0003f1b0/tu_0003f758.c", {},
+            {{"extern s32 D_80164760;",
+              "extern s32 D_80164760;\n"
+              "extern MusBank D_80164770;\n"
+              "extern void func_000121b4(MusBank *bank, u8 *wave_bank);\n"
+              "extern u8 lc_custom_bgm_table_rom[];"}});
+        addRuleTransform(
+            composer, "builtin:custom_music:loader",
+            "src/boot/loader_0003f1b0/tu_0003f758.c", "func_0003fa18",
+            {{"    s32 index = channel->saved[0] - 1;\n"
+              "\n"
+              "    if (func_00011f08(channel->handle))\n"
+              "        func_00011e54(channel->handle, 0);\n"
+              "    func_0001a380(D_800EB4F0[index].start, CHANNEL_40(channel)->song,\n"
+              "                  D_800EB4F0[index].end - D_800EB4F0[index].start + 4);\n"
+              "    func_000118c4(2, D_800EB2E0[index].volume);\n"
+              "    start_channel(channel, index);\n"
+              "    CHANNEL_10(channel)->field_20 = channel->saved[0];",
+              "    s32 index = channel->saved[0] - 1;\n"
+              "    u8 *buf = CHANNEL_40(channel)->song;\n"
+              "\n"
+              "    if (func_00011f08(channel->handle))\n"
+              "        func_00011e54(channel->handle, 0);\n"
+              "    if ((u32)index < 128U && &channel->handle != &D_800EB150.handle) {\n"
+              "        u32 e0, e1, e2, e3;\n"
+              "        func_0001a380((u32)lc_custom_bgm_table_rom + ((u32)index << 4), buf, 16U);\n"
+              "        e0 = ((u32 *)buf)[0];\n"
+              "        e1 = ((u32 *)buf)[1];\n"
+              "        e2 = ((u32 *)buf)[2];\n"
+              "        e3 = ((u32 *)buf)[3];\n"
+              "        if (e0 != 0U) {\n"
+              "            u32 vol = e3 >> 16;\n"
+              "            u32 song_rel = e3 & 0xFFFFU;\n"
+              "            s32 rev = (e2 != 0U) ? 0 : 13;\n"
+              "            func_0001a380(e0, buf, e1);\n"
+              "            func_000118c4(2, (s32)vol);\n"
+              "            if (e2 != 0U) {\n"
+              "                func_000121b4((MusBank *)buf, (u8 *)e2);\n"
+              "                func_000121f0((MusBank *)buf);\n"
+              "            } else {\n"
+              "                func_000121f0(&D_80164770);\n"
+              "            }\n"
+              "            channel->handle = func_000118f0(buf + song_rel);\n"
+              "            func_0001212c(*(volatile s32 *)&channel->handle, rev);\n"
+              "            CHANNEL_10(channel)->field_20 = channel->saved[0];\n"
+              "            return;\n"
+              "        }\n"
+              "    }\n"
+              "    if ((u32)index >= 66U) {\n"
+              "        CHANNEL_10(channel)->field_20 = channel->saved[0];\n"
+              "        return;\n"
+              "    }\n"
+              "    if (&channel->handle != &D_800EB150.handle)\n"
+              "        func_000121f0(&D_80164770);\n"
+              "    func_0001a380(D_800EB4F0[index].start, buf,\n"
+              "                  D_800EB4F0[index].end - D_800EB4F0[index].start + 4);\n"
+              "    func_000118c4(2, D_800EB2E0[index].volume);\n"
+              "    start_channel(channel, index);\n"
+              "    CHANNEL_10(channel)->field_20 = channel->saved[0];"}});
+
+        // Extend Sound Test list (campaign_music_menu.c) with any added custom slots 66..127.
+        QVector<int> addedSlots;
+        for (auto it = customMusic.tracks().cbegin(); it != customMusic.tracks().cend(); ++it)
+            if (it.key() >= CustomMusicLibrary::firstAddedSlot)
+                addedSlots.append(it.key());
+        if (!addedSlots.isEmpty()) {
+            QByteArray extraList;
+            for (int s : addedSlots)
+                extraList += QString(" %1,").arg(s).toLatin1();
+            const int newFull = 61 + int(addedSlots.size());
+            const int newShort = 59 + int(addedSlots.size());
+            addRuleTransform(
+                composer, "builtin:custom_music:sound_test",
+                "src/overlays/descriptor_15/campaign_music_menu.c", {},
+                {{"    61, 62, 63, 64, 65,\n};",
+                  QByteArray("    61, 62, 63, 64, 65,") + extraList + "\n};"},
+                 {"    state->count = 61;\n"
+                  "    limit = 61;\n"
+                  "    if (full_list == 0) {\n"
+                  "        limit = 59;\n"
+                  "    }",
+                  QString("    state->count = %1;\n"
+                          "    limit = %1;\n"
+                          "    if (full_list == 0) {\n"
+                          "        limit = %2;\n"
+                          "    }").arg(newFull).arg(newShort).toLatin1()},
+                 {"    for (; index < 61; entry++, index++, byte_offset += sizeof(*entry)) {",
+                  QString("    for (; index < %1; entry++, index++, byte_offset += sizeof(*entry)) {")
+                      .arg(newFull)
+                      .toLatin1()}});
+        }
+    }
+
     // 3. Stage-Map Fatigue Tier Indicator (ovl_07 TLUT + ovl_09 + slab:scenario-loader-00188b60).
     //    Recolors the >= 70 fatigue gauge fill into three distinct visual tiers matching the exact
     //    combat penalty cliffs: 70-79 Yellow (-5%), 80-89 Orange (-18%), 90-100 Red (-40%).

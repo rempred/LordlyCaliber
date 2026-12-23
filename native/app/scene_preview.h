@@ -23,6 +23,7 @@ class QCheckBox;
 namespace lordly {
 class SceneSelectionController;
 class SaveDocument;
+class CustomMusicLibrary;
 // Interactive PC reference stage. Unknown game services stop the preview.
 // Completed draw snapshots keep ordinary UI repaints from advancing tint.
 class ScenePreview : public QWidget {
@@ -45,6 +46,7 @@ class ScenePreview : public QWidget {
     void setItems(ItemData, IconArtwork);
     void setSaveProvider(std::function<const SaveDocument *()> provider);
     void setScenariosProvider(std::function<const Scenarios *()> provider);
+    void setCustomMusicProvider(std::function<const CustomMusicLibrary *()> provider);
     void selectEventLaunch(int row, int requestOffset);
     void setObjectNavigationEnabled(bool enabled) {
         interaction_.setObjectNavigationEnabled(enabled);
@@ -153,6 +155,7 @@ class ScenePreview : public QWidget {
     QPushButton *answerPath_;
     std::unique_ptr<LibmusAudioSession> libmusAudio_;
     std::unique_ptr<SoundOutput> soundOutput_;
+    std::function<const CustomMusicLibrary *()> customMusicProvider_;
     double audioSongGain_ = 1.0;
     double audioSfxGain_ = 1.0;
     void buildLaunchSettings(QVBoxLayout *);

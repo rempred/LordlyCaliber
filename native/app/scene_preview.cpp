@@ -348,7 +348,8 @@ void ScenePreview::stop() {
 void ScenePreview::ensureAudioEngine() {
     if (!libmusAudio_ && session_.rom.revision() == 0) {
         try {
-            libmusAudio_ = std::make_unique<LibmusAudioSession>(session_.rom);
+            const auto *cm = customMusicProvider_ ? customMusicProvider_() : nullptr;
+            libmusAudio_ = std::make_unique<LibmusAudioSession>(session_.rom, cm);
             libmusAudio_->setChannelGain(audioSongGain_, audioSfxGain_);
         } catch (const std::exception &) {
             libmusAudio_.reset();
@@ -369,7 +370,7 @@ void ScenePreview::handleAudioRequests(const QVector<SceneAudioRequest> &request
         case LORDLY_AUDIO_PENDING:
         case LORDLY_AUDIO_DIRECT:
             if (req.context == 0 || req.context == 1) {
-                if (req.value >= 1 && req.value <= 66)
+                if (req.value >= 1 && req.value <= 128)
                     libmusAudio_->playSong(int(req.value));
             } else if (req.context >= 2 && req.context <= 6) {
                 if (req.value >= 1 && req.value <= 740)
@@ -439,7 +440,9 @@ void ScenePreview::resetAudioEngine() {
     stopAudioStream();
     audioSongGain_ = 1.0;
     audioSfxGain_ = 1.0;
-    if (libmusAudio_) {
+    if (customMusicProvider_) {
+        libmusAudio_.reset();
+    } else if (libmusAudio_) {
         libmusAudio_->stopAll();
         libmusAudio_->setChannelGain(1.0, 1.0);
     }
@@ -675,6 +678,10 @@ void ScenePreview::setSaveProvider(std::function<const SaveDocument *()> provide
 }
 void ScenePreview::setScenariosProvider(std::function<const Scenarios *()> provider) {
     launch_.scenariosProvider = std::move(provider);
+}
+void ScenePreview::setCustomMusicProvider(std::function<const CustomMusicLibrary *()> provider) {
+    customMusicProvider_ = std::move(provider);
+    libmusAudio_.reset();
 }
 void ScenePreview::selectEventLaunch(int row, int requestOffset) {
     if (selectionController_ && !selectionController_->canChange())

@@ -7,6 +7,7 @@
 #include <atomic>
 #include <memory>
 namespace lordly {
+class CustomMusicLibrary;
 struct SongInfo {
     int id = 0;
     QString name;
@@ -27,13 +28,13 @@ struct SoundPreview {
     QVector<SoundPart> parts;
 };
 QVector<SongInfo> songCatalog();
-QString songLabel(int songId);
+QString songLabel(int songId, const CustomMusicLibrary *custom = nullptr);
 
 // Reusable native libmus audio machine for live BGM + SFX streaming (e.g., Cutscene Preview,
-// Stage Map BGM auditioning, and Battle BGM auditioning).
+// Stage Map BGM auditioning, Battle BGM auditioning, and lossless WAV export).
 class LibmusAudioSession {
   public:
-    explicit LibmusAudioSession(const Rom &rom);
+    explicit LibmusAudioSession(const Rom &rom, const CustomMusicLibrary *custom = nullptr);
     ~LibmusAudioSession();
     LibmusAudioSession(const LibmusAudioSession &) = delete;
     LibmusAudioSession &operator=(const LibmusAudioSession &) = delete;
@@ -46,6 +47,9 @@ class LibmusAudioSession {
     QByteArray stepTicks(int ticks);
     int activeVoiceCount() const;
     int currentSongId() const;
+    int songLoopHits() const;
+    bool songSequencerActive() const;
+    void resetLoopCounter();
 
   private:
     struct Impl;

@@ -23,6 +23,7 @@
 #include "engine/scenario_world.h"
 #include "engine/campaign_map.h"
 #include "engine/portal_spawner.h"
+#include "engine/custom_music.h"
 #include "engine/scenarios.h"
 #include "engine/scene_events.h"
 #include "engine/scene_programs.h"
@@ -200,6 +201,11 @@ class Project {
         return portalSpawner_;
     }
     void setPortalSpawner(const QJsonObject &value);
+    void loadCustomMusic();
+    const std::optional<CustomMusicLibrary> &customMusic() const {
+        return customMusic_;
+    }
+    void setCustomMusic(const QJsonObject &value);
     QVector<int> availableScenarioBattlefields() const;
     void createScenarioBattlefield(int targetKey, int sourceKey, const QString &mode,
                                    const QString &name);
@@ -343,6 +349,7 @@ class Project {
     std::optional<Encounters> encounters_;
     std::optional<Scenarios> scenarios_;
     std::optional<PortalSpawner> portalSpawner_;
+    std::optional<CustomMusicLibrary> customMusic_;
     std::optional<Training> training_;
     std::optional<ScenarioWorld> world_;
     mutable std::shared_ptr<const StoryRoutes> storyRoutes_;

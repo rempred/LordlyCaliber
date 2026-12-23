@@ -603,6 +603,7 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                                   ShiftableFeatureConstraints *activeFeatures) {
     quint32 portalTableRom = 0;
     quint32 portalTableBytes = 0;
+    CustomMusicRomLayout customMusicLayout;
     if (p.rom().revision() == 0) {
         const auto ps = p.portalSpawner() ? *p.portalSpawner() : PortalSpawner::load(p.rom());
         if (ps.hasActiveGeneralizedPortals()) {
@@ -622,6 +623,18 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                                      .arg(portalTableBytes)
                                      .arg(portalTableRom, 0, 16);
             }
+        }
+        const auto cm = p.customMusic() ? *p.customMusic() : CustomMusicLibrary::load(p.rom());
+        if (!cm.isEmpty()) {
+            customMusicLayout = cm.appendToRom(image);
+            features.externalSymbols.append({"lc_custom_bgm_table_rom",
+                                             customMusicLayout.tableRomOffset,
+                                             "slab:boot-resource-loader-0003f1b0"});
+            shiftableManifest.customMusic = customMusicLayout.manifestMeta;
+            result.report << QString("Wrote %1 custom music track(s) (%2 bytes at 0x%3)")
+                                 .arg(cm.tracks().size())
+                                 .arg(customMusicLayout.totalSpanBytes)
+                                 .arg(customMusicLayout.totalSpanStart, 0, 16);
         }
     }
     if (activeFeatures)
@@ -735,6 +748,9 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         shiftableManifest.shiftedWriteSpans.clear();
         if (portalTableRom && portalTableBytes)
             shiftableManifest.shiftedWriteSpans.append({portalTableRom, portalTableBytes});
+        if (customMusicLayout.totalSpanStart && customMusicLayout.totalSpanBytes)
+            shiftableManifest.shiftedWriteSpans.append(
+                {customMusicLayout.totalSpanStart, customMusicLayout.totalSpanBytes});
         shiftableManifest.retailOverlayDescriptors.clear();
         shiftableManifest.retailGapSpans.clear();
         shiftableManifest.overflowBootChainedTarget = linked.layout.overflow.chainedTarget;
@@ -2184,6 +2200,11 @@ void RebuildPipeline::verifyReopenedImage(const QByteArray &candidateBytes) {
         const auto intended = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
         reopened.loadTools();
         intended.validateExport(*reopened.tools());
+    }
+    if (p.rom().revision() == 0 && p.customMusic() && !p.customMusic()->isEmpty()) {
+        reopened.loadCustomMusic();
+        if (!reopened.customMusic() || reopened.customMusic()->json() != p.customMusic()->json())
+            throw Error("Exported custom music tracks differ from the project");
     }
     if (p.nameTables()) {
         reopened.loadNameTables();

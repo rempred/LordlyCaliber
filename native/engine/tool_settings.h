@@ -32,6 +32,51 @@ struct BattleBgmSettings {
     QJsonObject json() const;
     static BattleBgmSettings fromJson(const QJsonObject &);
 };
+struct SituationBgmSettings {
+    static constexpr int defaultIntroLogo = 52;
+    static constexpr int defaultTitleScreen = 0;
+    static constexpr int defaultPrologue = 53;
+    static constexpr int defaultNewGameMenu = 3;
+    static constexpr int defaultSaveLoadMenu = 4;
+    static constexpr int defaultWorldMap = 6;
+    static constexpr int defaultOrganizeAndReport = 7;
+    static constexpr int defaultShopAndChurch = 55;
+    static constexpr int defaultClassDemo = 2;
+    static constexpr int defaultChapterCard = 16;
+    static constexpr int defaultStageVictory = 10;
+    static constexpr int defaultStageDefeat = 11;
+    static constexpr int defaultBattleVictory = 33;
+    static constexpr int defaultBattleDefeat = 32;
+
+    int introLogo = defaultIntroLogo;
+    int titleScreen = defaultTitleScreen;
+    int prologue = defaultPrologue;
+    int newGameMenu = defaultNewGameMenu;
+    int saveLoadMenu = defaultSaveLoadMenu;
+    int worldMap = defaultWorldMap;
+    int organizeAndReport = defaultOrganizeAndReport;
+    int shopAndChurch = defaultShopAndChurch;
+    int classDemo = defaultClassDemo;
+    int chapterCard = defaultChapterCard;
+    int stageVictory = defaultStageVictory;
+    int stageDefeat = defaultStageDefeat;
+    int battleVictory = defaultBattleVictory;
+    int battleDefeat = defaultBattleDefeat;
+
+    bool isDefault() const {
+        return introLogo == defaultIntroLogo && titleScreen == defaultTitleScreen &&
+               prologue == defaultPrologue && newGameMenu == defaultNewGameMenu &&
+               saveLoadMenu == defaultSaveLoadMenu && worldMap == defaultWorldMap &&
+               organizeAndReport == defaultOrganizeAndReport &&
+               shopAndChurch == defaultShopAndChurch && classDemo == defaultClassDemo &&
+               chapterCard == defaultChapterCard && stageVictory == defaultStageVictory &&
+               stageDefeat == defaultStageDefeat && battleVictory == defaultBattleVictory &&
+               battleDefeat == defaultBattleDefeat;
+    }
+    bool operator==(const SituationBgmSettings &) const = default;
+    QJsonObject json() const;
+    static SituationBgmSettings fromJson(const QJsonObject &);
+};
 class ToolSettings {
   public:
     static ToolSettings load(const Rom &);
@@ -59,6 +104,7 @@ class ToolSettings {
                alignment_.modified() || highAttack_.modified() || rules_.modified() ||
                affinity_.modified() || bugfixes_.modified() ||
                fatigueTierHud_ != loadedFatigueTierHud_ || battleBgm_ != loadedBattleBgm_ ||
+               situationBgm_ != loadedSituationBgm_ ||
                hardwareTarget_ != loadedHardwareTarget_;
     }
     bool experienceModified() const {
@@ -82,6 +128,9 @@ class ToolSettings {
     bool battleBgmAvailable() const { return shiftableToolsAvailable_; }
     const BattleBgmSettings &battleBgm() const { return battleBgm_; }
     const BattleBgmSettings &loadedBattleBgm() const { return loadedBattleBgm_; }
+    bool situationBgmAvailable() const { return shiftableToolsAvailable_; }
+    const SituationBgmSettings &situationBgm() const { return situationBgm_; }
+    const SituationBgmSettings &loadedSituationBgm() const { return loadedSituationBgm_; }
     HardwareTarget hardwareTarget() const { return hardwareTarget_; }
     HardwareTarget loadedHardwareTarget() const { return loadedHardwareTarget_; }
     bool hardwareTargetExplicit() const { return hardwareTargetExplicit_; }
@@ -103,6 +152,8 @@ class ToolSettings {
                         {"characterCardLuck", luck_.enabled()},
                         {"squadMenuAlignment", alignment_.enabled()},
                         {"highAttackStreamSplit", highAttack_.enabled()}};
+        if (!situationBgm_.isDefault())
+            out["situationBgm"] = situationBgm_.json();
         if (hardwareTargetExplicit_)
             out["hardwareTarget"] = hardwareTarget_ == HardwareTarget::ExpansionPak8MiB ? "8mb" : "4mb";
         return out;
@@ -126,6 +177,7 @@ class ToolSettings {
     bool shiftableToolsAvailable_ = false;
     bool fatigueTierHud_ = false, loadedFatigueTierHud_ = false;
     BattleBgmSettings battleBgm_, loadedBattleBgm_;
+    SituationBgmSettings situationBgm_, loadedSituationBgm_;
     HardwareTarget hardwareTarget_ = HardwareTarget::Stock4MiB;
     HardwareTarget loadedHardwareTarget_ = HardwareTarget::Stock4MiB;
     bool hardwareTargetExplicit_ = false;

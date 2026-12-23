@@ -19,6 +19,7 @@ class AttackCaptionEditor;
 class CombatEditor;
 class SpriteEditor;
 class EffectLibraryEditor;
+class AudioEditor;
 class ToolsEditor;
 class TestingEditor;
 class SaveEditor;
@@ -44,6 +45,7 @@ struct WorkspaceEditors {
     CombatEditor *combat = nullptr;
     SpriteEditor *sprites = nullptr;
     EffectLibraryEditor *effects = nullptr;
+    AudioEditor *audio = nullptr;
     ToolsEditor *tools = nullptr;
     TestingEditor *testing = nullptr;
     SaveEditor *save = nullptr;
