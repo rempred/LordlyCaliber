@@ -47,8 +47,26 @@ class MissionBattlefieldTests final : public QObject {
             QCOMPARE(copiedWorld.scenario(2), world.scenario(2));
             const int count = copied.scenario(10).squads.size();
             copied.setAuthoredScenario(10);
-            copied.setRouteGroup(10, count - 1, 0, 0, classes);
-            copied.removeSquad(10, count - 1, classes);
+            int removable = -1;
+            for (int r = count - 1; r >= 0; --r) {
+                const int src = u8(copied.scenario(10).layout.deployments[r], 0);
+                bool watched = false;
+                for (const auto &cond : copied.scenario(10).layout.conditions) {
+                    const int ck = u8(cond, 1);
+                    if ((ck == 5 || ck == 8 || ck == 10 || ck == 19 || ck == 23) &&
+                        u8(cond, 6) == src)
+                        watched = true;
+                }
+                if (!watched) {
+                    removable = r;
+                    break;
+                }
+            }
+            QVERIFY(removable >= 0);
+            if (removable != count - 1)
+                QVERIFY_THROWS_EXCEPTION(Error, copied.removeSquad(10, count - 1, classes));
+            copied.setRouteGroup(10, removable, 0, 0, classes);
+            copied.removeSquad(10, removable, classes);
             QCOMPARE(copied.scenario(10).squads.size(), count - 1);
             QCOMPARE(copied.scenario(2).json(),
                      originalScenarios["scenarios"].toObject()["2"].toObject());

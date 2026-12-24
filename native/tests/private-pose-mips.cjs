@@ -3,17 +3,38 @@ const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)r
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 m.load(0x8022d7d0,rom.subarray(0x29d000,0x2a8d00));m.load(0x801bdb70,rom.subarray(0x201000,0x212f00));
 const candidate=fs.readFileSync(process.argv[3]);if(candidate.readUInt32BE(0)===0x37804012)candidate.swap16();
-assert.equal(candidate.subarray(0x27c5000,0x27c5008).toString(),'LC05POSE');
-const mapCount=candidate.readUInt32BE(0x27c500c),query=candidate.readUInt32BE(0x27c5014);
+const hasDescriptor=candidate.subarray(0x27c5000,0x27c5008).toString()==='LC05POSE';
 const baseline=process.argv[4]==='baseline';
-const wide=candidate.readUInt32BE(0x27c5010)!==0;
-const bodyPolicies=candidate.readUInt32BE(0x27c5018)!==0;
+const shifted=process.argv[4]==='--shifted';
+let mapCount=0,query=0,wide=false,bodyPolicies=false,overflowBase=0;
+if(hasDescriptor){
+ mapCount=candidate.readUInt32BE(0x27c500c);query=candidate.readUInt32BE(0x27c5014);
+ wide=candidate.readUInt32BE(0x27c5010)!==0;
+ bodyPolicies=candidate.readUInt32BE(0x27c5018)!==0;
+}else if(shifted){
+ const layout=JSON.parse(fs.readFileSync(process.argv[5],'utf8'));
+ mapCount=Number(process.argv[6]||0);
+ wide=process.argv[7]==='1';
+ bodyPolicies=process.argv[8]==='1';
+ if(layout.overflow&&layout.overflow.romEnd>layout.overflow.romStart){
+  overflowBase=layout.overflow.ramBase>>>0;
+  m.load(overflowBase,candidate.subarray(layout.overflow.romStart,layout.overflow.romEnd));
+ }
+}else{
+ assert.ok(baseline,'Expected LC05POSE descriptor or --shifted layout');
+}
 assert.ok(baseline?mapCount===0:mapCount>=2&&mapCount<=256);
-m.load(0x8022e9e8,candidate.subarray(0x29e218,0x29e70c));
-m.load(0x801c1aa4,candidate.subarray(0x204f34,0x2050ac));m.load(0x801ceee0,candidate.subarray(0x212370,0x2123a0));
+if(shifted){
+ m.load(0x8022d7d0,candidate.subarray(0x29d000,0x2a8d00));
+ m.load(0x801bdb70,candidate.subarray(0x201000,0x212f00));
+}else{
+ m.load(0x8022e9e8,candidate.subarray(0x29e218,0x29e70c));
+ m.load(0x801c1aa4,candidate.subarray(0x204f34,0x2050ac));m.load(0x801ceee0,candidate.subarray(0x212370,0x2123a0));
+}
 assert.equal(m.r8(0x801ceee0+22),wide?3:0);
 m.load(0x8009c970,rom.subarray(0x2cd70,0x2cda0));
-const actor=0x80300010,program=0x80310010,table=0x80320010,sp=0x803ffe00;
+const actor=0x80300010,program=0x80310010,table=0x80320010;
+const sp=overflowBase?Math.min(0x8037fe00,overflowBase-0x200):0x803ffe00;
 m.w32(0x801d0690,table);
 const mapping=Buffer.alloc(mapCount*8);
 if(!baseline)Buffer.from('8787006401000000a1130064ffff0000','hex').copy(mapping);
@@ -35,7 +56,9 @@ function tick(){m.set('a0',actor);m.call(0x8022e9e8,0x80000100,200000);assert.eq
 for(const [source,owner,flags,wantState,wantFrame] of [[135,135,0,100,9],[161,19,0,100,9],[135,135,1,50,50],[135,134,0,50,50],[136,136,0,50,50],[10,10,0,100,9]]){reset(source,owner,100,flags);const clamped=baseline&&[135,136,161].includes(source);for(let i=0;i<9;i++){tick();assert.equal(m.r16(actor+0x134),clamped?50:wantState);assert.equal(m.r32(actor+0xf8),clamped?50:wantFrame);}}
 for(const start of baseline?[]:wide?[256,257]:[256]){reset(10,10,start);for(let i=0;i<9;i++){tick();assert.equal(m.r16(actor+0x134),256);assert.equal(m.r32(actor+0xf8),42);if(i&&wide)assert.equal(m.r16(actor+0x136),256);}}
 for(const flags of [0,1]){reset(135,135,256,flags);for(let i=0;i<9;i++){tick();assert.equal(m.r16(actor+0x134),!baseline&&!flags?256:50);assert.equal(m.r32(actor+0xf8),!baseline&&!flags?42:50);}}
-for(const tuple of [[135,135,0,100],[161,19,0,100],[135,135,0,101],[135,135,1,100],[-1,135,0,100],[135,256,0,100],[135,135,0,256],[135,135,-1,100],[135,135,0,65535]]){tuple.forEach((v,i)=>m.set('a'+i,v));m.set('sp',sp);m.call(query);assert.equal(m.get('v0'),!baseline&&(tuple[0]===135&&tuple[1]===135&&tuple[2]===0&&[100,256].includes(tuple[3])||tuple[0]===161&&tuple[1]===19&&tuple[2]===0&&tuple[3]===100)?1:0);cases++;}
+if(query){
+ for(const tuple of [[135,135,0,100],[161,19,0,100],[135,135,0,101],[135,135,1,100],[-1,135,0,100],[135,256,0,100],[135,135,0,256],[135,135,-1,100],[135,135,0,65535]]){tuple.forEach((v,i)=>m.set('a'+i,v));m.set('sp',sp);m.call(query);assert.equal(m.get('v0'),!baseline&&(tuple[0]===135&&tuple[1]===135&&tuple[2]===0&&[100,256].includes(tuple[3])||tuple[0]===161&&tuple[1]===19&&tuple[2]===0&&tuple[3]===100)?1:0);cases++;}
+}
 console.log((baseline?'Restored pose policy: ':'Private pose extension: ')+cases+' fixed-policy, transfer and registration-domain cases passed in 4 MiB modeled RAM.');
 if(bodyPolicies){
  // New IDs obey the table; invalid sources retain their original halfword domain

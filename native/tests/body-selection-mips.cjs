@@ -9,9 +9,19 @@ const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 m.load(0x8022d7d0,rom.subarray(0x29d000,0x2a8d00));m.load(0x802395c0,rom.subarray(0x2a8d20,0x2ae338));
 m.load(0x801bdb70,rom.subarray(0x201000,0x212f00));m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
 if(process.argv[4])m.load(0x80239c04,fs.readFileSync(process.argv[4]));
+let overflowBase=0;
+if(process.argv[7]&&process.argv[8]){
+ const cand=fs.readFileSync(process.argv[7]);if(cand.readUInt32BE(0)===0x37804012)cand.swap16();
+ const layout=JSON.parse(fs.readFileSync(process.argv[8],'utf8'));
+ if(layout.overflow&&layout.overflow.romEnd>layout.overflow.romStart){
+  overflowBase=layout.overflow.ramBase>>>0;
+  m.load(overflowBase,cand.subarray(layout.overflow.romStart,layout.overflow.romEnd));
+ }
+}
 m.load(0x801d0458,rom.subarray(0x2138e8,0x213990)); // Three 14-entry registration switch tables.
 m.load(0x8009c970,rom.subarray(0x2cd70,0x2cda0));m.trap(0x80093380,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
-const scene=0x80300000,cast=0x80301010,actors=0x80310010,table=0x80320000,program=0x80340010,pool=0x80350000,sp=0x803ffe00;
+const scene=0x80300000,cast=0x80301010,actors=0x80310010,table=0x80320000,program=0x80340010,pool=0x80350000;
+const sp=overflowBase?Math.min(0x8037fe00,overflowBase-0x200):0x803ffe00;
 m.load(table,handles.subarray(start,end));m.w32(0x801d0690,table);m.w32(0x801d0680,table+0x1000);m.w32(0x801d0728,pool);
 m.w32(0x8022a974,scene);m.w32(0x801ce8bc,cast);m.w32(0x801ce8fc,0x3c);
 let registrations=[],before=[],poseCalls=0,extendedBank=false;

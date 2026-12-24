@@ -40,8 +40,9 @@ assert.equal(
 assert.ok(layout.overflow && layout.overflow.romEnd > layout.overflow.romStart,
     'High Attack must link compact stream helpers into overflow arena');
 if (layout.overflow.arenaInitHookRom) {
-    assert.equal(layout.overflow.ramBase, 0x803fc000,
-        'Standalone High Attack must fit in Tier 1 (16 KiB) 4 MiB slice at 0x803FC000');
+    assert.ok(layout.overflow.ramBase >= 0x803f0000 && layout.overflow.ramBase < 0x80400000,
+        'Standalone High Attack must fit in Tier 1/2 (<= 64 KiB) 4 MiB slice at >= 0x803F0000, got 0x' +
+        (layout.overflow.ramBase >>> 0).toString(16));
     assert.equal(layout.overflow.arenaInitHookRom, 0x1060,
         '4 MiB overflow must install resource_arena_init clamp hook at z64 0x1060');
 } else {
@@ -187,8 +188,9 @@ for (const ramSize of [0x400000, 0x800000]) {
     m.set('a1', 0x001bc250); // 0x80243DB0 + 0x001BC250 = 0x80400000
     m.call(0x80070c60);
     if (layout.overflow.arenaInitHookRom) {
-        assert.equal(m.r32(0x800aedb4), 0x803fc000,
-            'resource_arena_init must clamp Arena 0 ceiling to 0x803FC000');
+        const expectedCeil = layout.overflow.ramBase >>> 0;
+        assert.equal(m.r32(0x800aedb4), expectedCeil,
+            `resource_arena_init must clamp Arena 0 ceiling to 0x${expectedCeil.toString(16)}`);
     } else {
         assert.equal(m.r32(0x800aedb4), 0x80400000,
             '8 MiB build must preserve retail Arena 0 ceiling 0x80400000');

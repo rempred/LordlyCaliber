@@ -24,6 +24,7 @@ let resourceLookupAddr = 0x801c2ce4;
 let memsetAddr = 0x8009c970;
 let bzeroAddr = 0x80093380;
 
+let overflowBase = 0;
 if (layoutPath) {
     const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
     const symMap = new Map();
@@ -51,7 +52,8 @@ if (layoutPath) {
     }
     if (!loadedOvl10) m.load(0x801ad5a0, rom.subarray(0x1f0a30, 0x213b10));
     if (layout.overflow && layout.overflow.romEnd > layout.overflow.romStart) {
-        m.load(layout.overflow.ramBase, rom.subarray(layout.overflow.romStart, layout.overflow.romEnd));
+        overflowBase = layout.overflow.ramBase >>> 0;
+        m.load(overflowBase, rom.subarray(layout.overflow.romStart, layout.overflow.romEnd));
     }
     advanceAddr = sym('battle_actor_advance_child_poses', advanceAddr);
     durationAddr = sym('func_001F197C', durationAddr);
@@ -65,7 +67,7 @@ if (layoutPath) {
 
 const parent = 0x80300000, child = parent + 0x200, state = child + 0x44;
 const durState = parent + 0x400, markersAddr = parent + 0x500;
-const bankAddress = 0x80330000, stack = 0x803ff000;
+const bankAddress = 0x80330000, stack = overflowBase ? Math.min(0x8037f000, overflowBase - 0x200) : 0x803ff000;
 m.w32(parent, child);
 m.w32(state + 0x4c, child);
 m.w32(child + 0x40, parent);

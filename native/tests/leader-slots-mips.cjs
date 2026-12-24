@@ -5,11 +5,27 @@ const {FloatMips}=require('./float-mips.cjs');
 const load=p=>{const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;};
 const rom=load(process.argv[2]),candidate=load(process.argv[3]),baseline=process.argv[5]==='baseline';
 const mappings=fs.readFileSync(process.argv[4]),header=candidate.subarray(0x27c50a0,0x27c5100);
-assert.equal(header.subarray(0,8).toString(),'LC05LEAD');assert.equal(header.readUInt32BE(12)*8,mappings.length);
+const layoutPath=process.argv[7]||'';
+let overflowBase=0;
+if(header.subarray(0,8).toString()==='LC05LEAD'){
+ assert.equal(header.readUInt32BE(12)*8,mappings.length);
+}else if(layoutPath){
+ const layout=JSON.parse(fs.readFileSync(layoutPath,'utf8'));
+ if(layout.overflow&&layout.overflow.romEnd>layout.overflow.romStart){
+  overflowBase=layout.overflow.ramBase>>>0;
+ }
+}else{
+ assert.ok(baseline&&mappings.length===0,'Expected LC05LEAD descriptor or shifted layout');
+}
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
 m.load(0x801bdb70,rom.subarray(0x201000,0x212f00));
 m.load(0x802395c0,candidate.subarray(0x2a8d20,0x2ae338));
-const scene=0x80300010,cast=0x80310010,actors=0x80320010,table=0x80340010,sp=0x803ffe00;
+if(overflowBase){
+ const layout=JSON.parse(fs.readFileSync(layoutPath,'utf8'));
+ m.load(overflowBase,candidate.subarray(layout.overflow.romStart,layout.overflow.romEnd));
+}
+const scene=0x80300010,cast=0x80310010,actors=0x80320010,table=0x80340010;
+const sp=overflowBase?Math.min(0x8037fe00,overflowBase-0x200):0x803ffe00;
 m.w32(0x8022a974,scene);m.w32(0x801ce8bc,cast);m.w32(0x801d0690,table);
 m.load(table-mappings.length,mappings);
 const read=(p,n)=>Buffer.from(m.ram.subarray(m.phys(p),m.phys(p)+n));

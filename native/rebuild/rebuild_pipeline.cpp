@@ -592,7 +592,7 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         return false;
     };
     auto ingestStep = [&](const QString &step) {
-        if (step.startsWith("remove-"))
+        if (step.startsWith("remove-") || step == "persuasion")
             return;
         for (const auto &obs : bindings.value(step)) {
             if (isSupersededObs(obs.retailRomStart))
@@ -622,6 +622,10 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     // so Pass 1 (clean ROM) and Pass 2 (reopened ROM) produce identical fixedRamBindings.
     for (auto it = bindings.cbegin(); it != bindings.cend(); ++it)
         ingestStep(it.key());
+    // persuasion-lookup.c calls only fixed early-boot resource_dma_read/resource_free and reads
+    // its own lc_persuasion_key footer; pin only its own entry address consistently on Pass 1 & 2.
+    if (persuasionInfo.offset && !waveAPlan.shiftedPersuasion)
+        record("slab:resource-loader-00213b10", Persuasion::ownerAddress);
     for (auto it = owners.begin(); it != owners.end(); ++it)
         features.fixedRomWrites += it.value();
     if (AnimationRoutes::resourceKey(liveRom) != AnimationRoutes::retailKey) {
@@ -955,7 +959,8 @@ void RebuildPipeline::prepareProject() {
                                       "remove-high-attack", "remove-user-extension", "remove-custom-encounters",
                                       "encounters", "custom-rewards", "custom-encounters", "persuasion",
                                       "class-runtime", "army-capacity",
-                                      "animation-overrides", "body-selection", "pose-runtime", "game-rules"})
+                                      "animation-overrides", "body-markers", "body-selection",
+                                      "pose-runtime", "body-visual-policy", "game-rules"})
                 exportPlan.compose(later, "remove-shiftable-manifest", restoredRanges);
         }
     }
@@ -2051,9 +2056,14 @@ void RebuildPipeline::addArtworkAndAnimations() {
     }, exportOwners("animation-overrides"));
     exportPlan.add("body-markers", {"animation-overrides"}, [this](QByteArray &image) {
         if(p.animationSequences()&&(p.animationSequences()->modified()||!p.animationSequences()->groups().isEmpty())) {
+            p.loadAnimationRoutes();
             const auto &sequences=*p.animationSequences();
             const auto beforeMarkers=image;
-            image=rebuildBodyMarkers(Rom::fromBytes(image),p.rom(),sequences.requiresMarkerRuntime(),compiler,directory,waveAPlan.shiftedPoseRuntime);
+            QByteArray sourceBytes = p.rom().bytes();
+            if (priorShiftableManifest)
+                ShiftableManifest::restoreShiftedWrites(sourceBytes, *priorShiftableManifest);
+            const bool hasVisualPolicies = p.animationRoutes() && p.animationRoutes()->hasVisualPolicies();
+            image=rebuildBodyMarkers(Rom::fromBytes(image),Rom::fromBytes(sourceBytes),sequences.requiresMarkerRuntime(),compiler,directory,waveAPlan.shiftedPoseRuntime && !hasVisualPolicies);
             if(image!=beforeMarkers)result.report<<(sequences.requiresMarkerRuntime()?"Compiled wide-frame equipment marker scans within the original code allocation":"Restored source-built original equipment marker scans");
         }
     }, exportOwners("body-markers"));
@@ -2127,7 +2137,10 @@ void RebuildPipeline::addArtworkAndAnimations() {
     exportPlan.add("body-visual-policy", {"pose-runtime"}, [this](QByteArray &image) {
         if (exportAnimationRoutes) {
             const auto beforeVisual = image;
-            image = rebuildBodyVisualPolicy(Rom::fromBytes(image), p.rom(),
+            QByteArray sourceBytes = p.rom().bytes();
+            if (priorShiftableManifest)
+                ShiftableManifest::restoreShiftedWrites(sourceBytes, *priorShiftableManifest);
+            image = rebuildBodyVisualPolicy(Rom::fromBytes(image), Rom::fromBytes(sourceBytes),
                 *exportAnimationRoutes, compiler, directory);
             if (image != beforeVisual)
                 result.report << "Compiled complete body/equipment C owners within their original allocations";

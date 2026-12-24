@@ -2328,18 +2328,19 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                     const QByteArray clampBody = QString(
                         "                testArt = actor->sourceArt;\n"
                         "                {\n"
+                        "                    s16 lc_src = (s16)testArt;\n"
                         "                    int lc_fixed = %1;\n"
                         "                    if (lc_fixed) {\n"
                         "                        int lc_reg = 0;\n"
                         "                        if (%2 > 0 && (u32)(actor->sourceArt | actor->ownerContext | (actor->selector * 2 + actor->field13A)) <= 255U) {\n"
-                        "                            const u32 *lc_end = (const u32 *)0x801D0690U;\n"
+                        "                            const u32 *lc_end = *(const u32 * const *)0x801D0690U;\n"
                         "                            const u32 *lc_row = lc_end - (%2 * 2);\n"
                         "                            u32 lc_key = ((u32)actor->sourceArt << 16) | ((u32)actor->ownerContext << 8) | (u32)(actor->selector * 2 + actor->field13A);\n"
                         "                            u16 lc_st = (u16)actor->sequence;\n"
                         "                            while (lc_row != lc_end) {\n"
                         "                                u32 lc_entry = lc_row[0];\n"
                         "                                u16 lc_sec = (u16)(lc_row[1] >> 16);\n"
-                        "                                if ((lc_entry >> 8) == lc_key && (lc_sec == lc_st || (lc_entry & 255U) == (u32)lc_st)) {\n"
+                        "                                if ((lc_entry >> 8) == lc_key && ((lc_sec != 0xFFFFU && lc_sec == lc_st) || (lc_entry & 255U) == (u32)lc_st)) {\n"
                         "                                    lc_reg = 1;\n"
                         "                                    break;\n"
                         "                                }\n"
@@ -2352,8 +2353,8 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                         "                    }\n"
                         "                }")
                         .arg(pose.bodyPolicies
-                                 ? "(testArt == -1 || (((u32 (*)(s32))0x801C45A0U)(testArt) & 1024))"
-                                 : "(testArt == 0x87 || testArt == 0xA1 || testArt == 0x88 || testArt == -1)")
+                                 ? "(lc_src == -1 || (((u32 (*)(s32))0x801C45A0U)(lc_src) & 1024))"
+                                 : "(lc_src == 0x87 || lc_src == 0xA1 || lc_src == 0x88 || lc_src == -1)")
                         .arg(mapCount)
                         .toLatin1();
                     cutsceneEdits.append(ShiftableAnchoredEdit{
@@ -2416,7 +2417,7 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                     "extern u8 D_801D0690[];\n"
                     "typedef struct { u32 key; s16 secondary; s16 pad; } LcShiftedPoseMap;\n"
                     "static s32 lc_private_pose(s32 source, s32 owner, s32 flags, s32 state) {\n"
-                    "    LcShiftedPoseMap *end = (LcShiftedPoseMap *)D_801D0690;\n"
+                    "    LcShiftedPoseMap *end = *(LcShiftedPoseMap * const *)D_801D0690;\n"
                     "    LcShiftedPoseMap *row = end - %1;\n"
                     "    u32 key;\n"
                     "    if ((u32)(source | owner | state | flags) > 255) return -2;\n"
@@ -2458,7 +2459,7 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                     "src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c", {},
                     {ShiftableAnchoredEdit{
                          "static void func_002AB574(void)",
-                         privateLookupHelper + "static void func_002AB574(void)"},
+                         privateLookupHelper + "void func_002AB574(void)"},
                      ShiftableAnchoredEdit{
                          "        if (battle_actor_secondary_class_is_10_25_or_123(unit) == 1 && actor->animation >= 0x32) {\n"
                          "            continue;\n"

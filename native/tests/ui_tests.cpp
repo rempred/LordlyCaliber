@@ -2776,22 +2776,27 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             project.setScenarios(next.json()); routes->refresh(1);
         });
         routes = &editor; editor.refresh(1);
-        int row = -1;
-        for (int i = 0; i < project.scenarios()->scenario(1).layout.nodes.size(); ++i)
-            if (u8(project.scenarios()->scenario(1).layout.nodes[i], 1) <= 1) { row = i; break; }
-        QVERIFY(row >= 0); editor.selectNode(row);
-        auto wait = editor.findChild<QComboBox *>("routeWait");
-        const auto originalNode = project.scenarios()->scenario(1).layout.nodes[row];
-        const int chosen = (u8(originalNode, 3) + 1) % 3;
-        wait->setCurrentIndex(wait->findData(chosen));
+        auto cmd = editor.findChild<QComboBox *>("squadCommand");
+        QVERIFY(cmd);
+        int scriptedSquad = -1;
+        for (int row = 0; row < project.scenarios()->scenario(1).squads.size(); ++row) {
+            editor.selectSquad(row);
+            if (cmd->currentData().toInt() == -1) { scriptedSquad = row; break; }
+        }
+        QVERIFY(scriptedSquad >= 0);
+        const auto beforeScen = project.scenarios()->json();
+        const int chosen = int(SquadBehavior::Intercept);
+        cmd->setCurrentIndex(cmd->findData(chosen));
         QCOMPARE(pendingEdits(&editor).size(), 1);
-        editor.refresh(2); editor.refresh(1); editor.selectNode(row);
-        QCOMPARE(wait->currentData().toInt(), chosen);
-        QCOMPARE(project.scenarios()->scenario(1).layout.nodes[row], originalNode);
-        auto guard = editor.findChild<PendingEdits *>(QString(), Qt::FindDirectChildrenOnly);
+        editor.refresh(2); editor.refresh(1); editor.selectSquad(scriptedSquad);
+        QCOMPARE(cmd->currentData().toInt(), chosen);
+        QCOMPARE(project.scenarios()->json(), beforeScen);
+        auto orderPanel = editor.findChild<QWidget *>("routeSquadOrders");
+        QVERIFY(orderPanel);
+        auto guard = orderPanel->findChild<PendingEdits *>(QString(), Qt::FindDirectChildrenOnly);
         QVERIFY(guard); QVERIFY(guard->apply());
         QVERIFY(pendingEdits(&editor).isEmpty());
-        QCOMPARE(u8(project.scenarios()->scenario(1).layout.nodes[row], 3), chosen);
+        QVERIFY(project.scenarios()->json() != beforeScen);
     }
     void weaponStatusSelection() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -6693,7 +6698,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto restore = editor.findChild<QPushButton *>("chaosRestore");
         QVERIFY(box->isEnabled());
         QVERIFY(!box->isChecked());
-        QVERIFY(editor.findChild<QLabel *>("chaosNotice")->text().contains("8 MiB"));
+        QVERIFY(editor.findChild<QLabel *>("chaosNotice")->text().contains("4 MiB"));
         box->click();
         QVERIFY(project.tools()->chaosCounter().enabled());
         QVERIFY(restore->isEnabled());

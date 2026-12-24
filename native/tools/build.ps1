@@ -41,6 +41,10 @@ if ($Test) {
     $env:LORDLY_TEST_ROM = $RomPath
     $env:LORDLY_N64_TOOLCHAIN = Join-Path $sourceRoot '.local\n64-toolchain'
     $env:LORDLY_TEST_SCREENSHOT = Join-Path $buildRoot 'workspace.png'
+    $testOutRoot = Join-Path $buildRoot 'test-outputs'
+    if (-not $env:LORDLY_SCENE_TEST_OUTPUT) { $env:LORDLY_SCENE_TEST_OUTPUT = Join-Path $testOutRoot 'scene' }
+    if (-not $env:LORDLY_AUDIO_TEST_OUTPUT) { $env:LORDLY_AUDIO_TEST_OUTPUT = Join-Path $testOutRoot 'audio' }
+    if (-not $env:LORDLY_MOVEMENT_TEST_OUTPUT) { $env:LORDLY_MOVEMENT_TEST_OUTPUT = Join-Path $testOutRoot 'movement' }
     $timer.Restart()
     & (Join-Path (Split-Path $cmake) 'ctest.exe') --test-dir $buildRoot --output-on-failure --parallel 4
     $testExit = $LASTEXITCODE

@@ -4,7 +4,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const m=new FloatMips();m.ram=new Uint8Array(0x400000);
-const delta=0x8022e9e8-0x29e218,actor=0x80300010,program=0x80310010,sp=0x803ffe00;
+let overflowBase=0;
+if(process.argv[8]&&process.argv[9]){
+ const cand=fs.readFileSync(process.argv[8]);if(cand.readUInt32BE(0)===0x37804012)cand.swap16();
+ const layout=JSON.parse(fs.readFileSync(process.argv[9],'utf8'));
+ if(layout.overflow&&layout.overflow.romEnd>layout.overflow.romStart){
+  overflowBase=layout.overflow.ramBase>>>0;
+  m.load(overflowBase,cand.subarray(layout.overflow.romStart,layout.overflow.romEnd));
+ }
+}
+const delta=0x8022e9e8-0x29e218,actor=0x80300010,program=0x80310010;
+const sp=overflowBase?Math.min(0x8037fe00,overflowBase-0x200):0x803ffe00;
 m.load(0x29d000+delta,rom.subarray(0x29d000,0x2a8d00));
 m.load(0x801ceee0,rom.subarray(0x212370,0x212f00));
 m.load(0x8009c970,rom.subarray(0x2cd70,0x2cda0));

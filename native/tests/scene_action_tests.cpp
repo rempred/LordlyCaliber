@@ -2541,9 +2541,9 @@ class SceneActionTests : public QObject {
             pGood = DirectorProgram::decode(pGood.encode());
             scenes.replace(authored, pGood.source);
             scenes.validateReferences(rom, &*project.dialogues(), &classes, &*project.sceneEvents(), &warnings);
-            // Invalid BGM=99 must throw!
+            // Invalid BGM=129 (above 1..128 custom music range) must throw!
             auto pBadBgm = pGood;
-            pBadBgm.commands[insPos].operands[2] = 99;
+            pBadBgm.commands[insPos].operands[2] = 129;
             pBadBgm = DirectorProgram::decode(pBadBgm.encode());
             scenes.replace(authored, pBadBgm.source);
             QVERIFY_THROWS_EXCEPTION(

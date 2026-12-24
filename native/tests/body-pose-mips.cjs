@@ -6,7 +6,17 @@ const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)r
 const raw=k=>resources.stored(rom,k),decoded=k=>resources.decoded(rom,k);
 const handles=raw(0x315736),directory=raw(0x3b6cd0),begin=handles.readUInt16BE(0),end=handles.readUInt16BE(2);
 const linked=process.argv[4]==='linked',object=0x80350000;
-const m=new FloatMips();m.ram=new Uint8Array(0x400000);const actor=0x80300010,program=0x80310010,sp=0x803ffe00;
+const m=new FloatMips();m.ram=new Uint8Array(0x400000);let overflowBase=0;
+if(process.argv[8]&&process.argv[9]){
+ const cand=fs.readFileSync(process.argv[8]);if(cand.readUInt32BE(0)===0x37804012)cand.swap16();
+ const layout=JSON.parse(fs.readFileSync(process.argv[9],'utf8'));
+ if(layout.overflow&&layout.overflow.romEnd>layout.overflow.romStart){
+  overflowBase=layout.overflow.ramBase>>>0;
+  m.load(overflowBase,cand.subarray(layout.overflow.romStart,layout.overflow.romEnd));
+ }
+}
+const actor=0x80300010,program=0x80310010;
+const sp=overflowBase?Math.min(0x8037fe00,overflowBase-0x200):0x803ffe00;
 m.load(0x8022d7d0,rom.subarray(0x29d000,0x2a8d00));m.load(0x801bdb70,rom.subarray(0x201000,0x212f00));
 m.load(0x80187c14,rom.subarray(0x5db14,0x5db14+165*72));m.load(0x8009c970,rom.subarray(0x2cd70,0x2cda0));
 m.load(0x80320010,handles.subarray(begin,end));m.w32(0x801d0690,0x80320010);

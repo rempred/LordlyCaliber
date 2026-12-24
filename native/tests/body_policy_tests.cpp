@@ -306,7 +306,16 @@ class BodyPolicyTests : public QObject {
             QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
             QProcess process;
             process.setProcessChannelMode(QProcess::MergedChannels);
-            process.start("node", {QFINDTESTDATA("private-pose-mips.cjs"), path, output});
+            QStringList poseArgs{QFINDTESTDATA("private-pose-mips.cjs"), path, output};
+            if (built.linkedLayout) {
+                const auto layoutPath = work.filePath("linked-layout.json");
+                atomicWrite(layoutPath, QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+                poseArgs << "--shifted" << layoutPath
+                         << QString::number(project.privatePoseMappings().size() / 8)
+                         << (project.animationSequences()->requiresWideStates() ? "1" : "0")
+                         << "1";
+            }
+            process.start("node", poseArgs);
             QVERIFY(process.waitForFinished(60000));
             const auto log = process.readAll();
             QVERIFY2(process.exitCode() == 0, log.constData());
