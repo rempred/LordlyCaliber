@@ -241,12 +241,16 @@ QVector<QPointF> MapEdits::points(int key) const {
     out += c.addedSites;
     return out;
 }
+int MapEdits::siteCount(int key) const {
+    return std::max(0, int(points(key).size()) - ScenarioMap::fortressExtraPoints(key));
+}
 bool MapEdits::canMoveSite(int key, int row) const {
     const auto &s = source(key);
-    const int baseCount = int(s.map.points.size());
-    if (row >= baseCount && row < baseCount + changes(key).addedSites.size())
+    const int basePoints = int(s.map.points.size());
+    const int ptIdx = ScenarioMap::sitePointIndex(key, row);
+    if (ptIdx >= basePoints && ptIdx < basePoints + changes(key).addedSites.size())
         return true;
-    return row >= 0 && row < baseCount && s.field.siteGroups().contains(row + 1);
+    return row >= 0 && ptIdx >= 0 && ptIdx < basePoints && s.field.siteGroups().contains(ptIdx + 1);
 }
 void MapEdits::moveSite(int key, int row, QPointF point) {
     const auto &s = source(key);
@@ -254,17 +258,18 @@ void MapEdits::moveSite(int key, int row, QPointF point) {
         throw Error("This site has no independently identified building group yet");
     if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || !s.map.bounds.contains(point))
         throw Error("Keep the site inside the map");
-    const int baseCount = int(s.map.points.size());
-    if (row >= baseCount) {
-        edits_[s.modelId].addedSites[row - baseCount] = point;
+    const int basePoints = int(s.map.points.size());
+    const int ptIdx = ScenarioMap::sitePointIndex(key, row);
+    if (ptIdx >= basePoints) {
+        edits_[s.modelId].addedSites[ptIdx - basePoints] = point;
         prune(s.modelId);
         return;
     }
     auto next = edits_.value(s.modelId);
-    if (QLineF(point, s.map.points[row]).length() < .0001)
-        next.sites.remove(row);
+    if (QLineF(point, s.map.points[ptIdx]).length() < .0001)
+        next.sites.remove(ptIdx);
     else
-        next.sites[row] = point;
+        next.sites[ptIdx] = point;
     // Compile before committing, so unsupported shared display-list state cannot
     // leave a marker moved without a corresponding building edit.
     editFieldModel(s, next, {}, next.city.isEmpty() ? QVector<CityAsset>{} : cityAssets());
@@ -273,21 +278,20 @@ void MapEdits::moveSite(int key, int row, QPointF point) {
 }
 int MapEdits::addSite(int key, QPointF point) {
     const auto &s = source(key);
-    if (s.modelId < 45)
-        throw Error("Adding sites requires an independently created scenario battlefield");
-    const int baseCount = int(s.map.points.size());
-    if (baseCount + changes(key).addedSites.size() >= 20)
+    const int baseSiteCount = int(s.map.points.size()) - ScenarioMap::fortressExtraPoints(key);
+    if (baseSiteCount + changes(key).addedSites.size() >= 20)
         throw Error("This map already uses all 20 site slots");
     if (!std::isfinite(point.x()) || !std::isfinite(point.y()) || !s.map.bounds.contains(point))
         throw Error("Keep the site inside the map");
     edits_[s.modelId].addedSites << point;
     touch(s.modelId);
-    return baseCount + int(edits_[s.modelId].addedSites.size()) - 1;
+    return baseSiteCount + int(edits_[s.modelId].addedSites.size()) - 1;
 }
 void MapEdits::removeAddedSite(int key, int row) {
     const auto &s = source(key);
-    const int idx = row - int(s.map.points.size());
-    if (s.modelId < 45 || idx < 0 || idx >= changes(key).addedSites.size())
+    const int baseSiteCount = int(s.map.points.size()) - ScenarioMap::fortressExtraPoints(key);
+    const int idx = row - baseSiteCount;
+    if (idx < 0 || idx >= changes(key).addedSites.size())
         throw Error("Only newly added marker-only sites can be removed");
     edits_[s.modelId].addedSites.removeAt(idx);
     prune(s.modelId);
@@ -867,10 +871,11 @@ void MapEdits::apply(const QJsonObject &o) {
         if (!row["sites"].isObject())
             throw Error("Invalid saved site positions");
         if (row.contains("addedSites")) {
-            if (!row["addedSites"].isArray() || s.modelId < 45)
+            if (!row["addedSites"].isArray())
                 throw Error("Invalid saved added site positions");
             const auto added = row["addedSites"].toArray();
-            if (s.map.points.size() + added.size() > 20)
+            const int baseSiteCount = int(s.map.points.size()) - ScenarioMap::fortressExtraPoints(key);
+            if (baseSiteCount + added.size() > 20)
                 throw Error("Saved map exceeds the 20-site limit");
             for (const auto &item : added) {
                 const auto xy = item.toArray();

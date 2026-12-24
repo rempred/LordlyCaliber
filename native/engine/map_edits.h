@@ -58,6 +58,7 @@ class MapEdits {
     QVector<int> sharedScenarios(int key) const;
     int scenarioForModel(int model) const;
     QVector<QPointF> points(int key) const;
+    int siteCount(int key) const;
     bool canMoveSite(int key, int row) const;
     void moveSite(int key, int row, QPointF destination);
     int addSite(int key, QPointF destination);

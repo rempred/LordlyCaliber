@@ -1058,6 +1058,134 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             }
         }
     }
+
+    // 6. Fortress castle-gate point remapper (ovl_07): allows Keys 39, 47, 48, 51, 60, 61 to
+    //    append new strongholds after their native castle-gate points without disturbing gate IDs.
+    if (options.fortressSiteRemap) {
+        manifest.fortressSiteRemap = true;
+        addRuleTransform(
+            composer, "builtin:fortress_sites:count",
+            "src/overlays/descriptor_07/stage_site_records_and_unit_pursuit.c",
+            "stage_site_load_records_or_refresh_occupants",
+            {{"    if ((scenario & 0xFF) == 0x27) {\n"
+              "        D_801F1070 = 3;\n"
+              "    } else if ((u32)(scenario - 0x2F) < 2 || (u32)(scenario - 0x3C) < 2) {\n"
+              "        D_801F1070 = 6;\n"
+              "    } else if ((scenario & 0xFF) == 0x33) {\n"
+              "        D_801F1070 = 4;\n"
+              "    }",
+              "    if ((scenario & 0xFF) == 0x27) {\n"
+              "        D_801F1070 -= 3;\n"
+              "    } else if ((u32)(scenario - 0x2F) < 2 || (u32)(scenario - 0x3C) < 2) {\n"
+              "        D_801F1070 -= 7;\n"
+              "    } else if ((scenario & 0xFF) == 0x33) {\n"
+              "        D_801F1070 -= 3;\n"
+              "    }"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:coords_decl",
+            "src/overlays/descriptor_07/map_unit_queries_and_legion_support.c", {},
+            {{"extern u8 D_801974E0[];",
+              "extern u8 D_801974E0[];\ns32 lc_fortress_site_point(s32 site);\nvoid lc_raw_point_coords(s32 site, float *out);"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:coords",
+            "src/overlays/descriptor_07/map_unit_queries_and_legion_support.c",
+            "func_0012EA80",
+            {{"    x = coordinates[index * 2];\n"
+              "    z = coordinates[index * 2 + 1];",
+              "    {\n"
+              "        s32 lc_pt = lc_fortress_site_point(index);\n"
+              "        x = coordinates[lc_pt * 2];\n"
+              "        z = coordinates[lc_pt * 2 + 1];\n"
+              "    }"}});
+        addUnitAppendix(
+            composer, "builtin:fortress_sites:helpers",
+            "src/overlays/descriptor_07/map_unit_queries_and_legion_support.c",
+            "s32 lc_fortress_site_point(s32 site)\n"
+            "{\n"
+            "    u8 s = D_8018F481;\n"
+            "    if (s == 0x27 && site >= 3) return site + 3;\n"
+            "    if (((u32)(s - 0x2F) < 2U || (u32)(s - 0x3C) < 2U) && site >= 6) return site + 7;\n"
+            "    if (s == 0x33 && site >= 4) return site + 3;\n"
+            "    return site;\n"
+            "}\n"
+            "void lc_raw_point_coords(s32 site, float *out)\n"
+            "{\n"
+            "    s32 index = site;\n"
+            "    float *coordinates;\n"
+            "    float x, z;\n"
+            "    s32 stage;\n"
+            "    u8 *context;\n"
+            "    u32 displacement;\n"
+            "    if (site == -1) {\n"
+            "        for (index = 0; index < D_801F1070; ++index)\n"
+            "            if (g_stage_site_records[index].flags & 0x10)\n"
+            "                break;\n"
+            "        index = lc_fortress_site_point(index);\n"
+            "    }\n"
+            "    context = &D_800E7AC5;\n"
+            "    displacement = -((u32)*context << 2);\n"
+            "    context = (u8 *)((u32)context - displacement);\n"
+            "    coordinates = *(float **)((u32)context - 0x35) + 7;\n"
+            "    x = coordinates[index * 2];\n"
+            "    z = coordinates[index * 2 + 1];\n"
+            "    stage = D_8018F481;\n"
+            "    if (((stage & 0xFF) == 0x27 && site == 0) ||\n"
+            "        (((stage >= 0x2F && stage <= 0x30) || (stage >= 0x3C && stage <= 0x3D))\n"
+            "             ? site == 0 : ((stage & 0xFF) == 0x33 && site == 0))) {\n"
+            "        x = D_801F0D28[2];\n"
+            "        z = D_801F0D28[4];\n"
+            "    }\n"
+            "    *out++ = x;\n"
+            "    *out++ = func_000F315C(D_800E7AB9, x, z);\n"
+            "    *out = z;\n"
+            "}\n");
+        addRuleTransform(
+            composer, "builtin:fortress_sites:pick_decl",
+            "src/overlays/descriptor_07/stage_map_hit_tests_and_passability.c", {},
+            {{"extern s32 func_00131984(void);",
+              "extern s32 func_00131984(void);\nextern s32 lc_fortress_site_point(s32 site);"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:pick",
+            "src/overlays/descriptor_07/stage_map_hit_tests_and_passability.c",
+            "func_00108500",
+            {{"        } else {\n"
+              "            point[0] = x = first[2 * i];\n"
+              "            z = first[2 * i + 1];\n"
+              "            point[1] = func_000F315C(D_800E7AB9, x, point[2] = z);\n"
+              "        }",
+              "        } else {\n"
+              "            s32 lc_pt = lc_fortress_site_point(i);\n"
+              "            point[0] = x = first[2 * lc_pt];\n"
+              "            z = first[2 * lc_pt + 1];\n"
+              "            point[1] = func_000F315C(D_800E7AB9, x, point[2] = z);\n"
+              "        }"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:eset_decl",
+            "src/overlays/descriptor_07/eset_unit_orders_and_supplies.c", {},
+            {{"extern u8 D_800E7AB9;",
+              "extern u8 D_800E7AB9;\nextern void lc_raw_point_coords(s32 site, float *out);"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:eset_waypoints",
+            "src/overlays/descriptor_07/eset_unit_orders_and_supplies.c",
+            "eset_apply_section2_node",
+            {{"func_0012EA80(first_value - 1, &points[0]);",
+              "lc_raw_point_coords(first_value - 1, &points[0]);"},
+             {"func_0012EA80(second_value - 1, &points[3]);",
+              "lc_raw_point_coords(second_value - 1, &points[3]);"},
+             {"func_0012EA80(third_value - 1, &points[6]);",
+              "lc_raw_point_coords(third_value - 1, &points[6]);"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:event_prox_decl",
+            "src/lib/stage_map_cursor_hits_contacts_and_event_checks.c", {},
+            {{"#include \"game/unit_record_lookup.h\"",
+              "#include \"game/unit_record_lookup.h\"\nextern void lc_raw_point_coords(s32 site, float *out);"}});
+        addRuleTransform(
+            composer, "builtin:fortress_sites:event_prox",
+            "src/lib/stage_map_cursor_hits_contacts_and_event_checks.c",
+            "func_0010A718",
+            {{"func_0012EA80(record[6] - 1, point);",
+              "lc_raw_point_coords(record[6] - 1, point);"}});
+    }
 }
 
 QString waveARuleScope(const QString &name) {
@@ -1291,6 +1419,20 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                 manifest.gameRules["gothLowDivisor"] = low;
                 manifest.gameRules["gothHighDivisor"] = high;
             }
+        }
+        if (!project.scenarioBattlefields().isEmpty()) {
+            addRuleTransform(
+                composer, "builtin:mission:victory_decl",
+                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c", {},
+                {{"extern f32 D_801F0D80;",
+                  "extern f32 D_801F0D80;\nextern s32 lc_authored_mission_victory(void);"}});
+            addRuleTransform(
+                composer, "builtin:mission:victory",
+                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
+                "func_001390F0",
+                {{"event_state = stage_is_boss_defeated();",
+                  "event_state = lc_authored_mission_victory();"}});
+            plan.shiftedMissionVictory = true;
         }
         {
             const QByteArray retailWorld = acceptedRomBytes(0x13c550, 67 * 12);

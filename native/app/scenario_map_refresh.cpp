@@ -276,18 +276,6 @@ void ScenarioMapEditor::refresh(int key) {
                       : "This scenario already has 30 enemy/allied squads.");
         if (!hasRoom)
             addSquad_->setChecked(false);
-        const bool authoredMap = project_->isAuthoredScenario(key);
-        const bool hasSiteRoom =
-            authoredMap && project_->world()->siteCount(key) < ScenarioWorld::siteCapacity;
-        addSite_->setEnabled(hasSiteRoom);
-        addSite_->setToolTip(
-            !authoredMap
-                ? "Create an independent scenario copy first to add new towns or POI sites."
-                : hasSiteRoom
-                      ? "Click the map to add a marker-only site / POI (up to 20 total sites)."
-                      : "This custom scenario already uses all 20 site slots.");
-        if (!hasSiteRoom)
-            addSite_->setChecked(false);
         bool editable = false;
         try {
             project_->loadMapEdits();
@@ -323,6 +311,27 @@ void ScenarioMapEditor::refresh(int key) {
         cityTools_->setEnabled(editable);
         peakTools_->setEnabled(editable);
         mapEditable_ = editable;
+        const bool canResize =
+            editable && project_->world() && project_->world()->canResizeSites(key);
+        const auto sharedKeys =
+            editable ? project_->mapEdits()->sharedScenarios(key) : QVector<int>{key};
+        bool hasSiteRoom = canResize;
+        if (hasSiteRoom) {
+            for (const int sk : sharedKeys)
+                if (project_->world()->siteCount(sk) >= ScenarioWorld::siteCapacity)
+                    hasSiteRoom = false;
+        }
+        addSite_->setEnabled(hasSiteRoom);
+        addSite_->setToolTip(
+            !canResize
+                ? "This internal key does not support adding towns or POI sites."
+                : hasSiteRoom
+                      ? (sharedKeys.size() > 1
+                             ? "Click the map to add a marker-only site / POI (up to 20 total sites; also adds a matching row on shared companion scenarios)."
+                             : "Click the map to add a marker-only site / POI (up to 20 total sites).")
+                      : "This map already uses all 20 site slots.");
+        if (!hasSiteRoom)
+            addSite_->setChecked(false);
         updatePaletteIcons();
         if (project_->rom().revision() == 0) {
             project_->loadPortalSpawner();
@@ -417,7 +426,8 @@ void ScenarioMapEditor::refresh(int key) {
                 const int id = u16(scene.sites, 1 + i * 4);
                 const auto town = world.town(id);
                 siteFlags << quint16(u16(town, 25) + u16(scene.sites, 3 + i * 4));
-                add(MapObject::Site, i, world.townName(id), map.placement(i + 1, 0),
+                add(MapObject::Site, i, world.townName(id),
+                    map.placement(ScenarioMap::sitePointIndex(key, i) + 1, 0),
                     QColor("#c9b4eb"));
             }
             for (int i = 0; i < ScenarioWorld::treasureCount(scene.treasures); ++i) {

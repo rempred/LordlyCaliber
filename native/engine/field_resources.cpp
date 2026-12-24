@@ -143,9 +143,10 @@ void replaceFieldMemberInPlace(QByteArray &image, quint32 key, int index, const 
     if (index < 0 || index >= members.size())
         throw Error("Invalid field placement selector");
     const auto &m = members[index];
-    if(key!=originalKey){
-        members[index].data=data;
-        BattlefieldClone::replaceCollection(image,originalKey,encodeFieldMembers(members));
+    if (key != originalKey ||
+        (originalKey == 0x2092506U && (u8(m.original, 0) != 0x80 || m.data.size() != data.size()))) {
+        members[index].data = data;
+        BattlefieldClone::replaceCollection(image, originalKey, encodeFieldMembers(members));
         return;
     }
     if (u8(m.original, 0) != 0x80 || m.data.size() != data.size())

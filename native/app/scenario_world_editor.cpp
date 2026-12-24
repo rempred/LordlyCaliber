@@ -319,13 +319,22 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
             auto next = *project_->world();
             next.restoreScenario(key_);
             std::optional<QJsonObject> beforeMap, afterMap;
-            if (project_->isAuthoredScenario(key_)) {
+            if (project_->world()->canResizeSites(key_)) {
                 project_->loadMapEdits();
                 auto nextMap = *project_->mapEdits();
-                nextMap.clearAddedSites(key_);
-                if (nextMap.json() != project_->mapEdits()->json()) {
-                    beforeMap = project_->mapEdits()->json();
-                    afterMap = nextMap.json();
+                if (!nextMap.changes(key_).addedSites.isEmpty()) {
+                    const auto shared = nextMap.sharedScenarios(key_);
+                    for (const int sk : shared)
+                        if (sk != key_) {
+                            const int base = next.baseSiteCount(sk);
+                            while (next.siteCount(sk) > base)
+                                next.removeSite(sk, next.siteCount(sk) - 1);
+                        }
+                    nextMap.clearAddedSites(key_);
+                    if (nextMap.json() != project_->mapEdits()->json()) {
+                        beforeMap = project_->mapEdits()->json();
+                        afterMap = nextMap.json();
+                    }
                 }
             }
             const auto before = project_->world()->json(), after = next.json();

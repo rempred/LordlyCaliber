@@ -3,6 +3,8 @@
 #include "engine/battlefield_clone.h"
 #include "engine/capacity_placement.h"
 #include "engine/event_authoring.h"
+#include "engine/scenario_map.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/compiler.h"
 #include <QtTest>
 
@@ -323,6 +325,136 @@ class ScenarioBattlefieldTests : public QObject {
             QTemporaryDir again;
             QVERIFY(again.isValid());
             QCOMPARE(rebuild(reopened, toolchain, again.path()).image, built.image);
+        } catch (const std::exception &error) { QFAIL(error.what()); }
+    }
+    void retailAndFortressSiteAdditions() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        const auto toolchain = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (path.isEmpty() || toolchain.isEmpty()) QSKIP("Private ROM and N64 toolchain required");
+        try {
+            const auto source = Rom::open(path);
+            // 1. Retail single-use (Key 1) + shared map (Keys 3 & 11) with Stock 4 MiB export, NO scenario copy.
+            {
+                auto project = Project::fromRom(source);
+                project.loadWorld();
+                project.loadMapEdits();
+                project.loadTools();
+                QVERIFY(project.world()->canResizeSites(1));
+                QVERIFY(project.world()->canResizeSites(3));
+                QVERIFY(project.world()->canResizeSites(11));
+                QVERIFY(project.world()->canResizeSites(39));
+                QVERIFY(project.world()->canResizeSites(47));
+                QVERIFY(project.world()->canResizeSites(51));
+                QVERIFY(!project.world()->canResizeSites(54));
+
+                const auto unused = project.world()->unusedTownIds();
+                QVERIFY(unused.size() >= 6);
+                auto world = *project.world();
+                auto maps = *project.mapEdits();
+
+                const int k1Before = world.siteCount(1);
+                world.addSite(1, unused[0], 0);
+                const QPointF k1Pos = maps.source(1).map.bounds.center();
+                maps.addSite(1, k1Pos);
+
+                const int k3Before = world.siteCount(3);
+                QCOMPARE(world.siteCount(11), k3Before);
+                for (int sharedKey : maps.sharedScenarios(3))
+                    world.addSite(sharedKey, unused[1], 0);
+                const QPointF k3Pos = maps.source(3).map.bounds.center();
+                maps.addSite(3, k3Pos);
+
+                project.setWorld(world.json());
+                project.setMapEdits(maps.json());
+
+                QTemporaryDir work;
+                QVERIFY(work.isValid());
+                const auto built = rebuild(project, toolchain, work.path());
+                const auto outRom = Rom::fromBytes(built.image);
+                // Points-only LC08FLDS v3 should NOT clone the 45-entry model table.
+                QCOMPARE(BattlefieldClone::modelCount(outRom), 45);
+                auto reopened = Project::fromRom(outRom);
+                reopened.loadWorld();
+                reopened.loadMapEdits();
+                QCOMPARE(reopened.world()->siteCount(1), k1Before + 1);
+                QCOMPARE(reopened.world()->siteCount(3), k3Before + 1);
+                QCOMPARE(reopened.world()->siteCount(11), k3Before + 1);
+                QCOMPARE(reopened.mapEdits()->siteCount(1), k1Before + 1);
+                QCOMPARE(reopened.mapEdits()->siteCount(3), k3Before + 1);
+                QVERIFY(QLineF(reopened.mapEdits()->points(1)[k1Before], k1Pos).length() < 0.01);
+                QVERIFY(QLineF(reopened.mapEdits()->points(3)[k3Before], k3Pos).length() < 0.01);
+            }
+
+            // 2. Fortress stages (Key 39, shared 4-key Key 47/48/60/61, LH5 Key 51) + coexistence with cloned battlefield.
+            {
+                auto project = Project::fromRom(source);
+                project.loadWorld();
+                project.loadMapEdits();
+                project.loadTools();
+                const auto unused = project.world()->unusedTownIds();
+                QVERIFY(unused.size() >= 6);
+                auto world = *project.world();
+                auto maps = *project.mapEdits();
+
+                QCOMPARE(world.siteCount(39), 3);
+                QCOMPARE(maps.points(39).size(), 6);
+                world.addSite(39, unused[2], 0);
+                const QPointF k39Pos = maps.source(39).map.bounds.center();
+                maps.addSite(39, k39Pos);
+                QCOMPARE(maps.points(39).size(), 7);
+                QCOMPARE(maps.siteCount(39), 4);
+
+                QCOMPARE(world.siteCount(47), 6);
+                QCOMPARE(maps.points(47).size(), 13);
+                for (int sk : maps.sharedScenarios(47))
+                    world.addSite(sk, unused[3], 0);
+                const QPointF k47Pos = maps.source(47).map.bounds.center();
+                maps.addSite(47, k47Pos);
+                QCOMPARE(maps.points(47).size(), 14);
+                QCOMPARE(maps.siteCount(47), 7);
+
+                QCOMPARE(world.siteCount(51), 4);
+                QCOMPARE(maps.points(51).size(), 7);
+                world.addSite(51, unused[4], 0);
+                const QPointF k51Pos = maps.source(51).map.bounds.center();
+                maps.addSite(51, k51Pos);
+                QCOMPARE(maps.points(51).size(), 8);
+                QCOMPARE(maps.siteCount(51), 5);
+
+                project.setWorld(world.json());
+                project.setMapEdits(maps.json());
+                project.createScenarioBattlefield(10, 2, "blank", "Coexistence blank map");
+
+                QTemporaryDir work;
+                QVERIFY(work.isValid());
+                const auto built = rebuild(project, toolchain, work.path());
+                const auto outRom = Rom::fromBytes(built.image);
+                QCOMPARE(BattlefieldClone::modelCount(outRom), 46);
+                const auto manifest = ShiftableManifest::read(outRom);
+                QVERIFY(manifest.has_value());
+                QCOMPARE(manifest->fortressSiteRemap.value_or(false), true);
+
+                auto reopened = Project::fromRom(outRom);
+                reopened.loadWorld();
+                reopened.loadMapEdits();
+                QCOMPARE(reopened.world()->siteCount(39), 4);
+                QCOMPARE(reopened.mapEdits()->points(39).size(), 7);
+                QCOMPARE(reopened.mapEdits()->siteCount(39), 4);
+                QVERIFY(QLineF(reopened.mapEdits()->points(39)[ScenarioMap::sitePointIndex(39, 3)], k39Pos).length() < 0.01);
+
+                for (int sk : {47, 48, 60, 61})
+                    QCOMPARE(reopened.world()->siteCount(sk), 7);
+                QCOMPARE(reopened.mapEdits()->points(47).size(), 14);
+                QCOMPARE(reopened.mapEdits()->siteCount(47), 7);
+                QVERIFY(QLineF(reopened.mapEdits()->points(47)[ScenarioMap::sitePointIndex(47, 6)], k47Pos).length() < 0.01);
+
+                QCOMPARE(reopened.world()->siteCount(51), 5);
+                QCOMPARE(reopened.mapEdits()->points(51).size(), 8);
+                QCOMPARE(reopened.mapEdits()->siteCount(51), 5);
+                QVERIFY(QLineF(reopened.mapEdits()->points(51)[ScenarioMap::sitePointIndex(51, 4)], k51Pos).length() < 0.01);
+
+                QCOMPARE(reopened.world()->siteCount(10), 2);
+            }
         } catch (const std::exception &error) { QFAIL(error.what()); }
     }
 };

@@ -22,6 +22,7 @@ struct WaveACompositionPlan {
     bool shiftedScenarioBgm = false;
     bool shiftedPoseRuntime = false;
     bool shiftedAngelPromotion = false;
+    bool shiftedMissionVictory = false;
 };
 
 struct WaveAPoseOptions {
@@ -38,6 +39,7 @@ struct BuiltinShiftableOptions {
     bool hasAnimationOverrides = false;
     bool relocateAttacks = false;
     bool customSquads = false;
+    bool fortressSiteRemap = false;
 };
 
 void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,

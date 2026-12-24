@@ -154,15 +154,18 @@ void ScenarioWorld::setTown(int id, const QByteArray &record) {
 void ScenarioWorld::validateScenario(int key, const WorldScenario &value) const {
     const auto &base = original(key);
     if (editableSiteKeys_.contains(key)) {
-        const int sites = declaredSiteCount(value.sites);
         const int baseSites = baseSiteCount(key);
-        if (sites < 1 || sites > siteCapacity || value.sites.size() < 1 + sites * 4)
-            throw Error("Custom scenario sites must contain 1–20 active records");
-        if (sites == baseSites && value.sites.size() == base.sites.size()) {
-            if (value.sites.mid(1 + sites * 4) != base.sites.mid(1 + baseSites * 4))
+        const bool sameShape =
+            value.sites.size() == base.sites.size() && value.sites.left(1) == base.sites.left(1);
+        const int sites = sameShape ? baseSites : declaredSiteCount(value.sites);
+        if (sameShape) {
+            if (sites > 0 && value.sites.size() < 1 + sites * 4)
+                throw Error("Scenario site table is shorter than its active site count");
+            if (!value.sites.isEmpty() &&
+                value.sites.mid(1 + sites * 4) != base.sites.mid(1 + baseSites * 4))
                 throw Error("Preserve inactive site descriptor data");
-        } else if (value.sites.size() != 1 + sites * 4) {
-            throw Error("Resized custom scenario site table must not contain trailing bytes");
+        } else if (sites < 1 || sites > siteCapacity || value.sites.size() != 1 + sites * 4) {
+            throw Error("Resized scenario site tables must contain 1 to 20 active records with no trailing bytes");
         }
         for (int i = 0; i < sites; ++i) {
             const int at = 1 + i * 4, townId = u16(value.sites, at), addend = u16(value.sites, at + 2);
@@ -262,6 +265,13 @@ void ScenarioWorld::removeSite(int key, int row) {
     next.sites = next.sites.left(1 + count * 4);
     next.sites.remove(1 + row * 4, 4);
     put8(next.sites, 0, quint8(count - 1));
+    if (count - 1 == baseCount) {
+        const auto &base = original(key);
+        if (base.sites.size() >= 1 + baseCount * 4) {
+            next.sites.replace(0, 1, base.sites.left(1));
+            next.sites.append(base.sites.mid(1 + baseCount * 4));
+        }
+    }
     validateScenario(key, next);
     rows_[key] = next;
     siteCounts_[key] = count - 1;
@@ -342,8 +352,12 @@ void ScenarioWorld::apply(const QJsonObject &value) {
         WorldScenario s{hex(row["treasures"]), hex(row["sites"])};
         next.validateScenario(key, s);
         next.rows_[key] = s;
-        if (next.editableSiteKeys_.contains(key))
-            next.siteCounts_[key] = declaredSiteCount(s.sites);
+        if (next.editableSiteKeys_.contains(key)) {
+            const auto &base = next.original(key);
+            const bool sameShape =
+                s.sites.size() == base.sites.size() && s.sites.left(1) == base.sites.left(1);
+            next.siteCounts_[key] = sameShape ? next.baseSiteCount(key) : declaredSiteCount(s.sites);
+        }
     }
     QMap<int, int> addedIds;
     for (auto it = next.rows_.begin(); it != next.rows_.end(); ++it) {

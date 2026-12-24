@@ -418,6 +418,15 @@ void Project::loadWorld() {
     if (!world_)
         world_ = ScenarioWorld::load(rom());
     QSet<int> editableKeys;
+    if (rom().revision() == 0) {
+        for (int key = 1; key < MissionTables::keyCount; ++key) {
+            if (key == 54 || !MissionTables::hasScenario(rom(), key))
+                continue;
+            const int model = u8(MissionTables::row(rom(), MissionTables::Scenario, key), 3);
+            if (model >= 4)
+                editableKeys.insert(key);
+        }
+    }
     for (const auto &value : scenarioBattlefields_)
         editableKeys.insert(value.toObject()["key"].toInt());
     world_->setEditableSiteKeys(editableKeys);

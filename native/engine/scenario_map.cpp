@@ -1,6 +1,7 @@
 #include "engine/scenario_map.h"
 #include "engine/battlefield_clone.h"
 #include "engine/mission_tables.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/archive.h"
 #include "game/scenarios/site-count.h"
 #include <QFile>
@@ -88,12 +89,35 @@ float real(const QByteArray &bytes, int at) {
     return value;
 }
 } // namespace
+QPair<int, int> ScenarioMap::fortressNativeCounts(int key) {
+    if (key == 39)
+        return {3, 6};
+    if (key == 47 || key == 48 || key == 60 || key == 61)
+        return {6, 13};
+    if (key == 51)
+        return {4, 7};
+    return {0, 0};
+}
+int ScenarioMap::fortressExtraPoints(int key) {
+    const auto [cap, total] = fortressNativeCounts(key);
+    return total - cap;
+}
+int ScenarioMap::sitePointIndex(int key, int siteRow) {
+    const auto [cap, total] = fortressNativeCounts(key);
+    if (cap > 0 && siteRow >= cap)
+        return siteRow + (total - cap);
+    return siteRow;
+}
 QMap<int, int> ScenarioMap::initialSiteCounts(const Rom &rom) {
     rom.requireSupported();
     const auto &data = rom.bytes();
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool shiftedOvl07 = manifest && manifest->shiftedScopes.contains("ovl_07");
+    const bool fortressRemap = manifest && manifest->fortressSiteRemap.value_or(false);
     if (rom.revision() != 0 ||
-        sha256(data.mid(0x127864, 0x6c)) !=
-            "82553c2b7b842f702fd98b6be7601b3cb25aff8a287d8d05dcb2c88485864973")
+        (!shiftedOvl07 &&
+         sha256(data.mid(0x127864, 0x6c)) !=
+             "82553c2b7b842f702fd98b6be7601b3cb25aff8a287d8d05dcb2c88485864973"))
         throw Error("Unrecognized scenario site-count code; active site rows cannot be determined");
     const auto placements = collection(data, 0x2626786);
     QMap<int, int> result;
@@ -106,7 +130,12 @@ QMap<int, int> ScenarioMap::initialSiteCounts(const Rom &rom) {
         if (points.size() < 28 || u32(points, 24) > 255 ||
             points.size() != 28 + u32(points, 24) * 8)
             throw Error("Site placement table has an unexpected size");
-        result[key] = int(lordly_initial_site_count(quint8(key), u32(points, 24)));
+        const int rawCount = int(u32(points, 24));
+        const int extra = fortressExtraPoints(key);
+        if (fortressRemap && extra > 0)
+            result[key] = std::max(0, rawCount - extra);
+        else
+            result[key] = int(lordly_initial_site_count(quint8(key), quint32(rawCount)));
     }
     return result;
 }

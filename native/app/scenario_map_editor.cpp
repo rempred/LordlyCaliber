@@ -677,13 +677,25 @@ void ScenarioMapEditor::connectPlacementActions() {
             auto nextWorld = *project_->world();
             auto nextMap = *project_->mapEdits();
             const auto beforeMap = nextMap;
-            nextWorld.removeSite(key_, siteRow);
+            const auto shared = nextMap.sharedScenarios(key_);
+            for (const int sk : shared)
+                nextWorld.removeSite(sk, siteRow);
             nextMap.removeAddedSite(key_, siteRow);
             undo_->push(new SiteTopologyCommand(project_, project_->world()->json(),
                                                 nextWorld.json(),
                                                 beforeMap.difference(key_, nextMap),
                                                 "Remove added site"));
             refresh(key_);
+            if (shared.size() > 1) {
+                QStringList companions;
+                for (const int sk : shared)
+                    if (sk != key_)
+                        companions << (project_->scenarios()->entries().contains(sk)
+                                           ? project_->scenarios()->scenario(sk).name
+                                           : QString("Scenario %1").arg(sk));
+                notice_->setText("Removed added site (also removed matching site row on shared map: " +
+                                 companions.join(", ") + ").");
+            }
         } catch (const Error &e) {
             notice_->setText(QString::fromUtf8(e.what()));
         }
@@ -751,11 +763,20 @@ void ScenarioMapEditor::connectPlacementActions() {
                 auto nextWorld = *project_->world();
                 auto nextMap = *project_->mapEdits();
                 const auto beforeMap = nextMap;
+                const auto shared = nextMap.sharedScenarios(key_);
+                for (const int sk : shared)
+                    if (nextWorld.siteCount(sk) >= ScenarioWorld::siteCapacity)
+                        throw Error("A companion scenario sharing this map already uses all 20 site slots");
                 const auto unused = nextWorld.unusedTownIds();
                 const int townId = unused.isEmpty() ? 1 : unused.first();
                 const QPointF worldPos =
                     maps_[key_].world(qRound(position.x()), qRound(position.y()));
-                const int row = nextWorld.addSite(key_, townId, 0x2002);
+                int row = -1;
+                for (const int sk : shared) {
+                    const int r = nextWorld.addSite(sk, townId, 0x2002);
+                    if (sk == key_)
+                        row = r;
+                }
                 const int mapRow = nextMap.addSite(key_, worldPos);
                 if (row != mapRow)
                     throw Error("Scenario site table and map point set are out of sync");
@@ -771,9 +792,20 @@ void ScenarioMapEditor::connectPlacementActions() {
                         objects_->setCurrentRow(i);
                         break;
                     }
+                QString sharedNote;
+                if (shared.size() > 1) {
+                    QStringList companions;
+                    for (const int sk : shared)
+                        if (sk != key_)
+                            companions << (project_->scenarios()->entries().contains(sk)
+                                               ? project_->scenarios()->scenario(sk).name
+                                               : QString("Scenario %1").arg(sk));
+                    sharedNote = " Shared map: added matching site row on " + companions.join(", ") +
+                                 " (allegiance can be customized independently per scenario).";
+                }
                 notice_->setText(
                     "Site placed. Set its name, allegiance, shop, or town events in "
-                    "the sidebar, and place visual buildings with Scenery → City pieces.");
+                    "the sidebar, and place visual buildings with City mode." + sharedNote);
             } catch (const Error &e) {
                 notice_->setText(QString::fromUtf8(e.what()));
             }
@@ -947,7 +979,7 @@ void ScenarioMapEditor::select(int row) {
                                        canvas_->markers[row].kind == MapObject::Treasure);
     world_->setVisible(worldObject);
     const bool removableSite = valid && canvas_->markers[row].kind == MapObject::Site &&
-                               project_->isAuthoredScenario(key_) &&
+                               project_->world() && project_->world()->canResizeSites(key_) &&
                                canvas_->markers[row].row >= project_->world()->baseSiteCount(key_);
     removeSite_->setVisible(removableSite);
     coordinates_->setVisible(
@@ -964,11 +996,16 @@ void ScenarioMapEditor::select(int row) {
         const auto &scenario = project_->scenarios()->scenario(key_);
         const auto record = squad ? scenario.layout.deployments[m.row] : scenario.layout.nodes[m.row];
         const int point = u8(record, squad ? 4 : 5) ? 0 : u8(record, squad ? 3 : 4);
-        for (int i = 0; i < maps_[key_].points.size(); ++i) {
-            QString name = QString("Placement point %1").arg(i + 1);
-            if (project_->world() && i < project_->world()->siteCount(key_))
-                name = project_->world()->townName(
-                    u16(project_->world()->scenario(key_).sites, 1 + i * 4));
+        const auto pts = mapEditable_ ? project_->mapEdits()->points(key_) : maps_[key_].points;
+        QMap<int, QString> pointSiteNames;
+        if (project_->world()) {
+            const auto &sites = project_->world()->scenario(key_).sites;
+            for (int sRow = 0; sRow < project_->world()->siteCount(key_); ++sRow)
+                pointSiteNames[ScenarioMap::sitePointIndex(key_, sRow)] =
+                    project_->world()->townName(u16(sites, 1 + sRow * 4));
+        }
+        for (int i = 0; i < pts.size(); ++i) {
+            const QString name = pointSiteNames.value(i, QString("Placement point %1").arg(i + 1));
             startPoint_->addItem(name, i + 1);
         }
         if (startPoint_->findData(point) < 0)

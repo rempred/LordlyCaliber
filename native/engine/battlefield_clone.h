@@ -23,5 +23,8 @@ class BattlefieldClone {
     // literals and model-data load displacements; no native control flow or
     // behavioral algorithm is replaced. Opcode/register qualification is exact.
     static void linkRuntime(QByteArray &, quint32 tableAddress);
+    // Rebinds only the three pointsKey (0x02092506) loaders in ovl_03 when retail
+    // scenarios add sites without cloning a battlefield model table.
+    static bool linkPointsRuntime(QByteArray &);
 };
 }

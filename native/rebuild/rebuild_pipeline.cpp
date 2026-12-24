@@ -243,9 +243,25 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         hasAnimationOverrides = p.animationOverrides() && !p.animationOverrides()->entries().isEmpty();
         const bool relocateShops = p.shops() && (p.shops()->modified() || priorShopPlacement.has_value());
         addBugfixContributions(p, shiftableComposer, shiftableManifest, relocateAffinity, relocateShops);
+        bool fortressSiteRemap = priorShiftableManifest &&
+                                 priorShiftableManifest->fortressSiteRemap.value_or(false);
+        if (!fortressSiteRemap) {
+            for (const int fk : {39, 47, 48, 51, 60, 61}) {
+                const auto [cap, nativeTotal] = ScenarioMap::fortressNativeCounts(fk);
+                if (cap <= 0 || !MissionTables::hasScenario(p.rom(), fk))
+                    continue;
+                const int count = p.mapEdits()
+                                      ? int(p.mapEdits()->points(fk).size())
+                                      : int(ScenarioMap::load(p.rom(), fk).points.size());
+                if (count > nativeTotal) {
+                    fortressSiteRemap = true;
+                    break;
+                }
+            }
+        }
         composeBuiltinShiftableFeatures(
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
-            {hasAnimationOverrides, relocateAttacks, customSquads});
+            {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap});
         if (!shiftableComposer.empty()) {
             WaveAPoseOptions poseOpts;
             if (p.animationSequences()) {
@@ -300,7 +316,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     configureComposition();
     const auto extension = addUserExpansionPak(exportPlan, p.codePatches(), compiler, directory, result.report);
     if (!overrides.isEmpty()) {
-        QStringList dependencies{"scene-logic"};
+        QStringList dependencies{"scene-logic", "mission-runtime"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies, [this, overrides, activeFeatures](QByteArray &image) {
             auto features = featureConstraints(image);
@@ -365,8 +381,11 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             exportPlan.compose("shiftable-scopes", "class-runtime", {{0x219a14, 0x219a14 + 1272}});
             exportPlan.compose("shiftable-scopes", "attack-references", {{0x2226d4, 0x2226d4 + 1492}});
         }
+        if (waveAPlan.shiftedMissionVictory) {
+            exportPlan.compose("shiftable-scopes", "mission-runtime", {{0x1390f0, 0x139c10}});
+        }
     } else if (!shiftableManifest.empty()) {
-        QStringList dependencies{"scene-logic"};
+        QStringList dependencies{"scene-logic", "mission-runtime"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-manifest", dependencies, [this](QByteArray &image) {
             ShiftableManifest::write(image, shiftableManifest);
@@ -583,6 +602,12 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     }
     if (missionTableAddress) {
         features.externalSymbols.append({"g_map_resources", missionTableAddress, {}});
+    }
+    if (missionRuntime && missionRuntime->hasBattlefields && waveAPlan.shiftedMissionVictory) {
+        features.externalSymbols.append(
+            {"lc_authored_mission_victory", missionRuntime->symbols.value("lc_authored_mission_victory"), "ovl_07"});
+        features.fixedRamBindings.append({"ovl_07", 0x801e54d0U, 4});
+        features.supersedableFixedWrites.append({0x1390f0, 0x139c10});
     }
     if (owners.contains("promotion") || expandedClasses) {
         record("slab:loader-dma-00087200", 0x801cf2f0);
@@ -1644,12 +1669,29 @@ void RebuildPipeline::addScenariosAndStory() {
     }, exportOwners("scenarios"));
     exportPlan.add("towns", {"scenarios", "shops"}, [this](QByteArray &image) {
         if ((p.world() && p.world()->modified()) || (p.mapEdits() && p.mapEdits()->modified())) {
-            for (const auto &entry : p.scenarioBattlefields()) {
-                const int key = entry.toObject()["key"].toInt();
+            const auto worldRom = Rom::fromBytes(image);
+            QSet<int> checkKeys;
+            for (const auto &entry : p.scenarioBattlefields())
+                checkKeys.insert(entry.toObject()["key"].toInt());
+            if (p.world()) {
+                for (int key = 1; key < MissionTables::keyCount; ++key) {
+                    if (key == 54 || !MissionTables::hasScenario(worldRom, key))
+                        continue;
+                    if (u8(MissionTables::row(worldRom, MissionTables::Scenario, key), 3) < 4)
+                        continue;
+                    if (p.world()->scenario(key).sites != p.world()->original(key).sites ||
+                        (p.mapEdits() && !p.mapEdits()->changes(key).addedSites.isEmpty()))
+                        checkKeys.insert(key);
+                }
+            }
+            for (const int key : checkKeys) {
                 const int worldSites = p.world() ? p.world()->siteCount(key)
-                                                 : ScenarioWorld::load(Rom::fromBytes(image)).siteCount(key);
-                const int mapSites = p.mapEdits() ? int(p.mapEdits()->points(key).size())
-                                                  : int(ScenarioMap::load(Rom::fromBytes(image), key).points.size());
+                                                 : ScenarioWorld::load(worldRom).siteCount(key);
+                const int mapSites =
+                    p.mapEdits()
+                        ? p.mapEdits()->siteCount(key)
+                        : std::max(0, int(ScenarioMap::load(worldRom, key).points.size()) -
+                                          ScenarioMap::fortressExtraPoints(key));
                 if (worldSites != mapSites)
                     throw Error(QString("Scenario %1 site count (%2) differs from map site positions (%3); "
                                         "use world.scenario.set addSite/removeSiteRow to keep them aligned")
@@ -2139,6 +2181,8 @@ void RebuildPipeline::addWorldAndMissionRuntime() {
             if (!battlefieldModelAddress) throw Error("Independent battlefield model table was not allocated");
             BattlefieldClone::linkRuntime(image, battlefieldModelAddress);
             result.report << "Linked independent battlefield models to the native resource loaders";
+        } else if (BattlefieldClone::linkPointsRuntime(image)) {
+            result.report << "Linked relocated scenario site placement points to native loaders";
         }
     }, exportOwners("battlefield-loaders"));
     exportPlan.add("battlefield-metadata", {"battlefield-loaders", "maps"}, [this](QByteArray &image) {

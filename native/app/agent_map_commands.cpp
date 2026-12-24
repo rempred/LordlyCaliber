@@ -149,7 +149,13 @@ QJsonValue mapCommands(AgentExecutionContext &ctx, const QJsonObject &o) {
         };
         if (o["restore"].toBool(false)) {
             world.restoreScenario(key);
-            if (world.canResizeSites(key)) {
+            if (world.canResizeSites(key) && !mapEdits.changes(key).addedSites.isEmpty()) {
+                for (const int sk : mapEdits.sharedScenarios(key))
+                    if (sk != key) {
+                        const int base = world.baseSiteCount(sk);
+                        while (world.siteCount(sk) > base)
+                            world.removeSite(sk, world.siteCount(sk) - 1);
+                    }
                 mapEdits.clearAddedSites(key);
                 mapChanged = true;
             }
@@ -164,7 +170,13 @@ QJsonValue mapCommands(AgentExecutionContext &ctx, const QJsonObject &o) {
                     agentBoundedInt(spec["townId"], "townId", 1, ScenarioWorld::townCount);
                 const quint16 raw = parseAllegianceRaw(spec, true);
                 const QPointF pt = *resolveSiteWorldPos(spec, true);
-                const int worldRow = world.addSite(key, townId, raw);
+                const auto shared = mapEdits.sharedScenarios(key);
+                int worldRow = -1;
+                for (const int sk : shared) {
+                    const int r = world.addSite(sk, townId, raw);
+                    if (sk == key)
+                        worldRow = r;
+                }
                 const int mapRow = mapEdits.addSite(key, pt);
                 if (worldRow != mapRow)
                     throw Error("Scenario site table and battlefield point set are out of sync");
@@ -215,7 +227,8 @@ QJsonValue mapCommands(AgentExecutionContext &ctx, const QJsonObject &o) {
             if (o.contains("removeSiteRow")) {
                 const int row = agentBoundedInt(o["removeSiteRow"], "removeSiteRow", 0,
                                                 world.siteCount(key) - 1);
-                world.removeSite(key, row);
+                for (const int sk : mapEdits.sharedScenarios(key))
+                    world.removeSite(sk, row);
                 mapEdits.removeAddedSite(key, row);
                 mapChanged = true;
             }

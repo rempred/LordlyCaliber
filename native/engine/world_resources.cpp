@@ -1,5 +1,6 @@
 #include "engine/world_resources.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -59,10 +60,15 @@ WorldResources WorldResources::load(const Rom &rom) {
     QFile owners(":/game/scenarios/world-owners.json");
     if (!owners.open(QIODevice::ReadOnly))
         throw Error("Missing world resource reader catalog");
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool ovl07Shifted = manifest && manifest->shiftedScopes.contains("ovl_07");
     for (const auto &value :
          QJsonDocument::fromJson(owners.readAll()).object()["spans"].toArray()) {
         const auto span = value.toObject();
-        if (sha256(MissionTables::canonicalCode(rom, span["start"].toInt(), span["size"].toInt())) !=
+        const int start = span["start"].toInt();
+        if (ovl07Shifted && start >= 0x104740 && start < 0x145000)
+            continue;
+        if (sha256(MissionTables::canonicalCode(rom, start, span["size"].toInt())) !=
             span["sha256"].toString().toLatin1())
             throw Error(span["name"].toString() +
                         " differs from the supported world resource path");
