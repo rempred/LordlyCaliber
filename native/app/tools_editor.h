@@ -60,6 +60,7 @@ class ToolsEditor : public QWidget {
     QLabel *highAttackNotice_;
     QComboBox *hardwareTarget_ = nullptr;
     QLabel *hardwareTargetStatus_ = nullptr;
+    QLabel *hardwareTargetFeatures_ = nullptr;
     QPushButton *hardwareTargetSwitch8mb_ = nullptr;
     QCheckBox *fatigueTierHud_ = nullptr;
     QPushButton *fatigueTierRestore_ = nullptr;

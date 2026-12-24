@@ -6,6 +6,7 @@
 #include "app/squad_members_editor.h"
 #include "engine/name_tables.h"
 #include "engine/squad_members.h"
+#include "engine/squad_route.h"
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
@@ -98,6 +99,15 @@ ScenarioSquadPanel::ScenarioSquadPanel(
     strategyHelp_->setObjectName(prefix + "StrategyHelp");
     strategyHelp_->setWordWrap(true);
     form->addRow(strategyHelp_);
+    retreatPolicy_ = choice("RetreatPolicy", "Rest && heal AI", {});
+    for (int p = 1; p <= 4; ++p) {
+        retreatPolicy_->addItem(SquadRoute::retreatPolicyName(p), p);
+        retreatPolicy_->setItemData(p - 1, SquadRoute::retreatPolicyDescription(p), Qt::ToolTipRole);
+    }
+    retreatHelp_ = new QLabel;
+    retreatHelp_->setObjectName(prefix + "RetreatHelp");
+    retreatHelp_->setWordWrap(true);
+    form->addRow(retreatHelp_);
     facing_ = choice("Facing", "Starting facing", {});
     for (int i = 1; i <= 8; ++i)
         facing_->addItem(facingDirectionLabel(i), i);
@@ -325,9 +335,9 @@ void ScenarioSquadPanel::refresh(int key, int row) {
         const auto strategies = NameTables::squadTacticNames(project_->rom());
         const QStringList descriptions{
             "In combat, each attack chooses a random eligible target.",
-            "In combat, attacks prefer the eligible target with the highest current HP.",
+            "In combat, attacks prefer the eligible target with the highest current HP and disable combo magic.",
             "In combat, attacks prefer the enemy leader. If the leader cannot be targeted, an eligible target is chosen at random.",
-            "In combat, attacks prefer the eligible target expected to take the most damage. This does not simply mean the lowest HP."};
+            "In combat, attacks prefer the eligible target expected to take the most damage (highest simulated damage, not simply lowest HP)."};
         for (int i = 0; i < strategies.size(); ++i) {
             strategy_->addItem(strategies[i], i + 1);
             strategy_->setItemData(i, descriptions[i], Qt::ToolTipRole);
@@ -340,6 +350,17 @@ void ScenarioSquadPanel::refresh(int key, int row) {
             strategy >= 1 && strategy <= 4
                 ? descriptions[strategy - 1]
                 : "This squad has an unknown strategy. It is preserved until you choose a supported strategy.");
+        const int retreat = u8(d, 7);
+        retreatPolicy_->clear();
+        for (int p = 1; p <= 4; ++p) {
+            retreatPolicy_->addItem(SquadRoute::retreatPolicyName(p), p);
+            retreatPolicy_->setItemData(p - 1, SquadRoute::retreatPolicyDescription(p),
+                                        Qt::ToolTipRole);
+        }
+        if (retreatPolicy_->findData(retreat) < 0)
+            retreatPolicy_->addItem(SquadRoute::retreatPolicyName(retreat), retreat);
+        retreatPolicy_->setCurrentIndex(retreatPolicy_->findData(retreat));
+        retreatHelp_->setText(SquadRoute::retreatPolicyDescription(retreat));
         choose(side_, bool(u8(d, 0) & 128));
         choose(facing_, u8(d, 5));
         choose(healing_, u8(d, 13));
@@ -364,6 +385,7 @@ void ScenarioSquadPanel::changeDeployment() {
         auto d = next.scenario(key_).layout.deployments[row_];
         put8(d, 0, (u8(d, 0) & 127) | (side_->currentData().toInt() ? 128 : 0));
         put8(d, 5, facing_->currentData().toInt());
+        put8(d, 7, retreatPolicy_->currentData().toInt());
         put8(d, 8, strategy_->currentData().toInt());
         put8(d, 13, healing_->currentData().toInt());
         put8(d, 14, fruit_->currentData().toInt());
@@ -424,7 +446,7 @@ void ScenarioSquadPanel::editMembers(int member, int equipment) {
     QDialog dialog(this);
     dialog.setObjectName(prefix_ + "MemberDialog");
     dialog.setWindowTitle(
-        QString("Squad %1 · %2 — members and equipment").arg(srcId).arg(clsName));
+        QString("Squad %1 · %2: members and equipment").arg(srcId).arg(clsName));
     dialog.resize(980, 520);
     auto layout = new QVBoxLayout(&dialog);
     auto help = new QLabel(

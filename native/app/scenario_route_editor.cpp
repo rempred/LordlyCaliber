@@ -291,24 +291,7 @@ void select(QComboBox *box, int value) {
     box->setCurrentIndex(at);
 }
 QString kindName(int kind) {
-    switch (kind) {
-    case 0:
-        return "Deleted slot (reusable)";
-    case 1:
-        return "Player squad enters area (latches)";
-    case 4:
-        return "Player squad occupies town / stronghold (latches)";
-    case 8:
-        return "Watched squad enters area (latches)";
-    case 9:
-        return "Active scenario squads at most…";
-    case 12:
-        return "Town / stronghold is enemy-controlled";
-    case 16:
-        return "This squad is inside an area";
-    default:
-        return QString("Original kind %1").arg(kind);
-    }
+    return SquadRoute::conditionKindName(kind);
 }
 QString squadDisplayName(const Project *project, const Scenario &s, int row) {
     const int src = u8(s.layout.deployments[row], 0) & 127;
@@ -460,6 +443,19 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     auto routeLayout = new QVBoxLayout(route);
     routeLayout->setSpacing(6);
 
+    routeSummary_ = new QTextBrowser;
+    routeSummary_->setObjectName("behaviorSummary");
+    routeSummary_->setOpenLinks(false);
+    routeSummary_->setMaximumHeight(125);
+    routeSummary_->setStyleSheet(
+        "#behaviorSummary {"
+        "  background: #faf2df;"
+        "  border: 1px solid #d1ba90;"
+        "  border-radius: 5px;"
+        "  padding: 4px;"
+        "}");
+    routeLayout->addWidget(routeSummary_);
+
     routeSteps_ = new SquadRouteSteps(project_, commit_);
     if (!embeddedOnMap_)
         routeSteps_->setObjectName("ordersRouteSteps");
@@ -492,16 +488,15 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         const int sq = routeSquad_->currentIndex() >= 0 ? routeSquad_->currentData().toInt() : -1;
         if (key_ < 0 || sq < 0)
             return;
-        change("Create squad route steps", [this, sq](Scenarios &s) {
-            s.setSquadCommand(key_, sq, {SquadBehavior::Guard}, project_->classData());
+        const int startCode = u8(project_->scenarios()->scenario(key_).layout.deployments[sq], 6);
+        const SquadBehavior initial = startCode == 2   ? SquadBehavior::GuardAndFace
+                                      : startCode == 3 ? SquadBehavior::Intercept
+                                                       : SquadBehavior::Guard;
+        change("Create squad route steps", [this, sq, initial](Scenarios &s) {
+            s.setSquadCommand(key_, sq, {initial}, project_->classData());
         });
     });
 
-    routeSummary_ = new QTextBrowser;
-    routeSummary_->setObjectName("behaviorSummary");
-    routeSummary_->setOpenLinks(false);
-    routeSummary_->setMaximumHeight(96);
-    routeLayout->addWidget(routeSummary_);
     layout->addWidget(route);
 
     if (miniMap_) {
@@ -576,7 +571,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     advanced_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     auto advancedLayout = new QVBoxLayout(advanced_);
     advancedLayout->setContentsMargins(0, 0, 0, 0);
-    auto advHint = new QLabel("Raw nodes, predicates, and squad groups — click Apply below to commit.");
+    auto advHint = new QLabel("Raw nodes, predicates, and squad groups. Click Apply below to commit.");
     advHint->setWordWrap(true);
     advancedLayout->addWidget(advHint);
     advancedLayout->addLayout(startChoices);
@@ -678,12 +673,14 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     nodeDetails_ = new QWidget;
     auto nodeForm = new QFormLayout(nodeDetails_);
     nodeForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    nodeKind_ = box("routeKind", {"Direct order", "Waypoint", "Dormant gate"});
+    nodeKind_ = box("routeKind", {"Stationary stance", "Move to waypoint", "Dormant gate"});
     nodeForm->addRow("Kind", nodeKind_);
-    move_ = box("routeMove", {"Direct", "Hit and Run", "Evasion"});
-    wait_ = box("routeWait", {"Guard", "Initiate", "Retreat"});
-    nodeForm->addRow("Movement order", move_);
-    nodeForm->addRow("Wait order", wait_);
+    move_ = box("routeMove",
+                {"Direct (ignore side targets)", "Advance & engage enemies", "Evade enemies"});
+    wait_ = box("routeWait",
+                {"Guard (hold still)", "Intercept nearby enemies", "Defend post & face enemies"});
+    nodeForm->addRow("Travel style", move_);
+    nodeForm->addRow("Arrival / idle stance", wait_);
     placement_ = box("routePlacement", {"Scenario point", "Map coordinates"});
     nodeForm->addRow("Waypoint destination", placement_);
     nodePointSiteLabel_ = new QLabel("Scenario town");
@@ -762,7 +759,7 @@ ScenarioRouteEditor::ScenarioRouteEditor(
     auto conditionForm = new QFormLayout(conditionDetails_);
     conditionForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
     conditionKind_ = box("routeConditionKind");
-    for (const int kind : {1, 4, 8, 9, 12, 16})
+    for (const int kind : {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19, 21, 22, 23, 24, 25, 26, 27})
         conditionKind_->addItem(kindName(kind), kind);
     conditionForm->addRow("Predicate", conditionKind_);
     conditionTargetLabel_ = new QLabel("Named target");
@@ -891,8 +888,11 @@ ScenarioRouteEditor::ScenarioRouteEditor(
         for (auto input : payload_)
             input->setValue(0);
         const int newKind = conditionKind_->currentData().toInt();
-        if (newKind == 9 || newKind == 4 || newKind == 12)
+        if (newKind == 9 || newKind == 6 || newKind == 13 || newKind == 15 ||
+            SquadRoute::isSiteConditionKind(newKind))
             payload_[4]->setValue(1);
+        else if (newKind == 22)
+            payload_[4]->setValue(12);
         conditionLabels();
     });
     connect(nodeApply, &QPushButton::clicked, this, [this] { applyNode(); });
@@ -1051,8 +1051,16 @@ void ScenarioRouteEditor::showBehaviorFields() {
     const auto &d = s.layout.deployments[row];
     strategy_->clear();
     const auto strategies = NameTables::squadTacticNames(project_->rom());
-    for (int i = 0; i < strategies.size(); ++i)
+    const QStringList strategyTips{
+        "Attacks choose a random eligible target.",
+        "Prefers highest current HP and disables combo magic.",
+        "Prefers the enemy leader when targetable.",
+        "Prefers the target expected to take the highest simulated damage."};
+    for (int i = 0; i < strategies.size(); ++i) {
         strategy_->addItem(strategies[i], i + 1);
+        if (i < strategyTips.size())
+            strategy_->setItemData(i, strategyTips[i], Qt::ToolTipRole);
+    }
     const int curStrat = u8(d, 8);
     if (strategy_->findData(curStrat) < 0)
         strategy_->addItem(QString("Keep unknown (%1)").arg(curStrat), curStrat);
@@ -1183,7 +1191,7 @@ void ScenarioRouteEditor::updateMiniMap() {
                 miniMap_->draftRoute = true;
             }
             const auto cmd = draft ? draft : tempScenarios.squadCommand(key_, squad);
-            if (cmd && int(cmd->behavior) >= int(SquadBehavior::Move) &&
+            if (cmd && isMovingBehavior(cmd->behavior) &&
                 (draft || routeSteps_->route().rows.isEmpty())) {
                 miniMap_->destination = toGrid(map.placement(cmd->x, cmd->z));
             }
@@ -1192,7 +1200,7 @@ void ScenarioRouteEditor::updateMiniMap() {
                                     *project_->mapEdits(), key_, squad, &project_->movementTypes());
             miniMap_->route = prev.points;
             miniMap_->routeReached = prev.reachable;
-            miniMapStatus_->setText((draft ? "Pending order preview — " : "") + prev.message);
+            miniMapStatus_->setText((draft ? "Pending order preview: " : "") + prev.message);
             const auto &rt = routeSteps_->route();
             if (rt.leader >= 0 && rt.leader < s.layout.deployments.size() && !rt.rows.isEmpty()) {
                 for (int r : rt.rows) {
@@ -1246,9 +1254,12 @@ void ScenarioRouteEditor::refresh(int key) {
                              squadDisplayName(project_, s, row), row);
     }
     routeSquad_->setCurrentIndex(std::max(0, routeSquad_->findData(squadRow)));
-    routeStart_->addItem("Hold position", 1);
+    routeStart_->addItem("1 · Guard post (hold still)", 1);
+    routeStart_->addItem("2 · Defend post & face enemies", 2);
+    routeStart_->addItem("3 · Guard post & intercept nearby", 3);
     for (const auto &node : s.layout.nodes)
-        routeStart_->addItem(QString("Step (Node %1)").arg(u8(node, 0)), u8(node, 0));
+        routeStart_->addItem(QString("Node %1 · %2").arg(u8(node, 0)).arg(SquadRoute::actionName(node)),
+                             u8(node, 0));
     if (routeSquad_->currentIndex() >= 0)
         restoreStart();
 
@@ -1266,9 +1277,8 @@ void ScenarioRouteEditor::refresh(int key) {
     for (const auto &n : s.layout.nodes)
         nodes_->addItem(QString("Node %1 · %2\nNext: %3 · Condition A: %4")
                             .arg(u8(n, 0))
-                            .arg(QStringList{"Direct order", "Waypoint", "Dormant gate"}.value(
-                                u8(n, 1), "Original kind"))
-                            .arg(u8(n, 17))
+                            .arg(SquadRoute::actionName(n))
+                            .arg(SquadRoute::builtinNodeName(u8(n, 17), &s.layout))
                             .arg(u8(n, 10)));
     conditions_->clear();
     for (const auto &c : s.layout.conditions)
@@ -1283,10 +1293,13 @@ void ScenarioRouteEditor::refresh(int key) {
     for (auto input : {next_, fork_}) {
         input->clear();
         input->addItem("No transition", 0);
-        input->addItem("Hold position", 1);
-        input->addItem("Remove squad from field (255)", 255);
+        input->addItem("1 · Guard post (hold still)", 1);
+        input->addItem("2 · Defend post & face enemies", 2);
+        input->addItem("3 · Guard post & intercept nearby", 3);
+        input->addItem("255 · Withdraw squad from field", 255);
         for (const auto &n : s.layout.nodes)
-            input->addItem(QString("Node %1").arg(u8(n, 0)), u8(n, 0));
+            input->addItem(QString("Node %1 · %2").arg(u8(n, 0)).arg(SquadRoute::actionName(n)),
+                           u8(n, 0));
     }
     const int groupRow = groupSquad_->currentData().toInt() > 0 ? groupSquad_->currentData().toInt()
                                                                 : std::max(1, routeSquad_->currentData().toInt());
@@ -1441,9 +1454,11 @@ void ScenarioRouteEditor::showCommand() {
         }
         orders_->setVisible(!hasSteps || replaceOrders_->isChecked());
     }
+    const int startCode =
+        validSq >= 0 ? u8(project_->scenarios()->scenario(key_).layout.deployments[validSq], 6) : 0;
     const bool canSeedSteps =
         validSq >= 0 && routeSteps_->route().rows.isEmpty() &&
-        u8(project_->scenarios()->scenario(key_).layout.deployments[validSq], 6) == 1 &&
+        (startCode == 1 || startCode == 2 || startCode == 3) &&
         routeSteps_->route().leader == validSq;
     createRoute_->setVisible(canSeedSteps);
     if (routePreviewChanged)
@@ -1456,18 +1471,50 @@ void ScenarioRouteEditor::showSquadRoute() {
         return;
     }
     const auto &s = project_->scenarios()->scenario(key_);
-    auto target = [](int id) {
-        return id == 0     ? QString("wait here")
-               : id == 1   ? QString("hold position")
-               : id == 255 ? QString("remove squad from field")
+    const int sqRow = routeSquad_->currentData().toInt();
+    QMap<int, QString> siteNames, squadNames;
+    if (project_->world()) {
+        const auto &w = *project_->world();
+        const auto &sites = w.scenario(key_).sites;
+        for (int i = 0; i < w.siteCount(key_); ++i)
+            siteNames[i + 1] = w.townName(u16(sites, 1 + i * 4));
+    }
+    for (int i = 0; i < s.squads.size(); ++i)
+        squadNames[u8(s.layout.deployments[i], 0) & 127] = squadDisplayName(project_, s, i);
+
+    const auto route = SquadRoute::read(s, sqRow);
+    auto targetLink = [&](int id) -> QString {
+        if (id == 0)
+            return QStringLiteral("stay on this step");
+        if (id == 1 || id == 2 || id == 3 || id == 255)
+            return SquadRoute::builtinNodeName(id).toHtmlEscaped();
+        if (id >= 20)
+            return SquadRoute::builtinNodeName(id, &s.layout).toHtmlEscaped();
+        const int stepNum = route.number(id);
+        return stepNum > 0 ? QString("<a href=\"%1\">Step %2 (Node %1)</a>").arg(id).arg(stepNum)
                            : QString("<a href=\"%1\">Node %1</a>").arg(id);
     };
-    QString html = "<b>" + routeSquad_->currentText().toHtmlEscaped() + "</b> starts with " +
-                   target(routeStart_->currentData().toInt()) + ".<br>";
-    QList<int> pending{routeStart_->currentData().toInt()};
+
+    const int startCode = routeStart_->currentData().toInt();
+    QString html = "<b>" + routeSquad_->currentText().toHtmlEscaped() + "</b>";
+    if (sqRow >= 0 && sqRow < s.layout.deployments.size()) {
+        const auto &d = s.layout.deployments[sqRow];
+        html += " · <span style=\"color:#5c4932;\">" +
+                SquadRoute::retreatPolicyName(u8(d, 7)).toHtmlEscaped() + "</span>";
+    }
+    html += "<br>";
+    if (startCode >= 20) {
+        html += "<b>Starts:</b> " +
+                SquadRoute::builtinNodeName(startCode, &s.layout).toHtmlEscaped() + ".<br>";
+    } else if (startCode < 4 || startCode == 255) {
+        html += "<b>Behavior:</b> " + targetLink(startCode) + " (no scripted transitions).<br>";
+    }
+
+    QList<int> pending{startCode >= 20 ? startCode - 19 : startCode};
     QSet<int> seen;
     while (!pending.isEmpty()) {
-        const int id = pending.takeFirst();
+        const int rawId = pending.takeFirst();
+        const int id = rawId >= 20 ? rawId - 19 : rawId;
         if (seen.contains(id) || id < 4 || id == 255)
             continue;
         seen.insert(id);
@@ -1476,52 +1523,55 @@ void ScenarioRouteEditor::showSquadRoute() {
         if (found == s.layout.nodes.cend())
             continue;
         const auto &n = *found;
-        QString action;
-        if (u8(n, 1) == 0)
-            action = QString("%1 movement; %2")
-                         .arg(QStringList{"Direct", "Hit and Run", "Evasion"}.value(u8(n, 2), "Loaded"),
-                              QStringList{"guard without seeking nearby targets",
-                                          "initiate against nearby targets", "retreat"}
-                                  .value(u8(n, 3), "loaded wait order"));
-        else if (u8(n, 1) == 1) {
-            QString place = QString("map position %1, %2").arg(u8(n, 4)).arg(u8(n, 5));
-            if (!u8(n, 5)) {
-                const int point = u8(n, 4);
-                place = QString("scenario point %1").arg(point);
-                if (project_->world() && point > 0 && point <= project_->world()->siteCount(key_))
-                    place = project_->world()->townName(
-                        u16(project_->world()->scenario(key_).sites, 1 + (point - 1) * 4));
+        QString action = SquadRoute::actionName(n).toHtmlEscaped();
+        if (u8(n, 1) == 1) {
+            QStringList places;
+            for (int at : {4, 6, 8}) {
+                if (!u8(n, at))
+                    break;
+                if (u8(n, at + 1)) {
+                    places << QString("map position %1, %2").arg(u8(n, at)).arg(u8(n, at + 1));
+                } else {
+                    const int point = u8(n, at);
+                    places << siteNames.value(point, QString("scenario point %1").arg(point));
+                }
             }
-            action = "move toward " + place.toHtmlEscaped();
-        } else
-            action = "stay dormant until its gate permits movement";
-        auto condition = [&](int cid) {
+            if (!places.isEmpty())
+                action += " &rarr; <b>" + places.join(" &rarr; ").toHtmlEscaped() + "</b>";
+        }
+        auto condText = [&](int cid) -> QString {
             if (!cid)
-                return QString("no condition");
-            for (const auto &c : s.layout.conditions)
-                if (u8(c, 0) == cid)
-                    return QString("condition %1 (%2)").arg(cid).arg(kindName(u8(c, 1)));
-            return QString("condition %1").arg(cid);
+                return QStringLiteral("immediately");
+            QString text = SquadRoute::conditionName(s.layout, cid, &siteNames, &squadNames);
+            const int sep = text.indexOf(" · ");
+            if (sep > 0)
+                text = text.mid(sep + 3);
+            return text.toHtmlEscaped();
         };
-        const auto a = condition(u8(n, 10)), b = condition(u8(n, 12));
         QString transition;
-        if (u8(n, 11) == 1) {
-            transition = "if " + a + ", " + target(u8(n, 16)) + "; otherwise if " + b + ", " +
-                         target(u8(n, 17)) + "; otherwise wait";
-            if (!u8(n, 13) && !u8(n, 14) && !u8(n, 15))
-                pending << u8(n, 16);
-        } else
-            transition = "when " + a +
-                         (u8(n, 11) == 2   ? " AND " + b
-                          : u8(n, 11) == 3 ? " OR " + b
-                                           : "") +
-                         ", " + target(u8(n, 17));
-        if (u8(n, 13) || u8(n, 14) || u8(n, 15))
-            transition = "uses a preserved extended gate; inspect this step's details";
-        html += target(id) + ": " + action + ". " + transition + ".<br>";
-        pending << u8(n, 17);
+        if (!u8(n, 17)) {
+            transition = "Stays on this step";
+        } else if (SquadRoute::extended(n, &s.layout)) {
+            transition = "Uses a preserved mission script (inspect in Advanced)";
+        } else if (u8(n, 11) == 1) {
+            transition = "Changes if " + condText(u8(n, 10)) + " &rarr; " +
+                         targetLink(u8(n, 16)) + "; else if " + condText(u8(n, 12)) +
+                         " &rarr; " + targetLink(u8(n, 17));
+            pending << u8(n, 16);
+        } else if (!u8(n, 10) && !u8(n, 11)) {
+            transition = "Then immediately &rarr; " + targetLink(u8(n, 17));
+        } else {
+            QString cond = condText(u8(n, 10));
+            if (u8(n, 11) == 2)
+                cond += " <b>AND</b> " + condText(u8(n, 12));
+            else if (u8(n, 11) == 3)
+                cond += " <b>OR</b> " + condText(u8(n, 12));
+            transition = "Changes when " + cond + " &rarr; " + targetLink(u8(n, 17));
+        }
+        html += targetLink(id) + ": " + action + ". " + transition + ".<br>";
+        if (u8(n, 17))
+            pending << u8(n, 17);
     }
-    html += "<i>Edit steps directly above or click a step badge on the route map. Nearby enemies can divert a squad from its route.</i>";
     routeSummary_->setHtml(html);
 }
 
@@ -1612,7 +1662,7 @@ void ScenarioRouteEditor::showCondition() {
     loading_ = true;
     const auto &c = e.conditions[conditionRow_];
     conditionKind_->clear();
-    for (const int kind : {1, 4, 8, 9, 12, 16})
+    for (const int kind : {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19, 21, 22, 23, 24, 25, 26, 27})
         conditionKind_->addItem(kindName(kind), kind);
     select(conditionKind_, u8(c, 1));
     for (int i = 0; i < 8; ++i)
@@ -1627,26 +1677,41 @@ void ScenarioRouteEditor::conditionLabels() {
     QSet<int> activeIndices;
     for (int i = 0; i < 8; ++i)
         payloadLabels_[i]->setText(QString("Payload byte %1").arg(i + 2));
-    if (kind == 1 || kind == 8 || kind == 16) {
+    if (SquadRoute::isAreaConditionKind(kind)) {
         const QStringList labels{"Minimum X", "Minimum Z", "Maximum X", "Maximum Z"};
         for (int i = 0; i < 4; ++i) {
             payloadLabels_[i]->setText(labels[i]);
             activeIndices.insert(i);
         }
     }
-    if (kind == 8) {
-        payloadLabels_[4]->setText("Watched source ID");
+    if (SquadRoute::isSquadConditionKind(kind)) {
+        payloadLabels_[4]->setText("Watched squad ID");
         activeIndices.insert(4);
-    }
-    if (kind == 4 || kind == 12) {
+    } else if (SquadRoute::isSiteConditionKind(kind)) {
         payloadLabels_[4]->setText("Scenario site number (1-based)");
         activeIndices.insert(4);
-    }
-    if (kind == 9) {
-        payloadLabels_[4]->setText("Active-source threshold");
+    } else if (kind == 13) {
+        payloadLabels_[4]->setText("Site A (1-based)");
+        payloadLabels_[5]->setText("Site B (1-based)");
+        activeIndices.insert(4);
+        activeIndices.insert(5);
+    } else if (kind == 15) {
+        for (int i = 4; i <= 7; ++i) {
+            payloadLabels_[i]->setText(QString("Site %1 (1-based, 0=none)").arg(i - 3));
+            activeIndices.insert(i);
+        }
+    } else if (kind == 6) {
+        payloadLabels_[4]->setText("Stage flag selector (1, 6..18, 23)");
+        activeIndices.insert(4);
+    } else if (kind == 9) {
+        payloadLabels_[4]->setText("Active-squad threshold (1..30)");
+        activeIndices.insert(4);
+    } else if (kind == 22) {
+        payloadLabels_[4]->setText("Mission clock hour (0..23)");
         activeIndices.insert(4);
     }
-    if (activeIndices.isEmpty())
+    const bool noArgKind = (kind == 21 || kind == 24 || kind == 25 || kind == 26);
+    if (activeIndices.isEmpty() && !noArgKind)
         for (int i = 0; i < 8; ++i)
             activeIndices.insert(i);
     for (int i = 0; i < 8; ++i) {
@@ -1654,25 +1719,35 @@ void ScenarioRouteEditor::conditionLabels() {
         payload_[i]->setVisible(vis);
         payloadLabels_[i]->setVisible(vis);
     }
-    const bool namedPicker = (kind == 4 || kind == 12 || kind == 8) && key_ > 0;
+    const bool squadPicker = SquadRoute::isSquadConditionKind(kind);
+    const bool sitePicker = SquadRoute::isSiteConditionKind(kind);
+    const bool flagPicker = (kind == 6);
+    const bool namedPicker = (squadPicker || sitePicker || flagPicker) && key_ > 0;
     conditionTargetLabel_->setVisible(namedPicker);
     conditionTargetCombo_->setVisible(namedPicker);
     if (namedPicker) {
         const QSignalBlocker block(conditionTargetCombo_);
         conditionTargetCombo_->clear();
-        if ((kind == 4 || kind == 12) && project_->world()) {
+        if (sitePicker && project_->world()) {
             conditionTargetLabel_->setText("Town / stronghold");
             const auto &w = *project_->world();
             const auto &sites = w.scenario(key_).sites;
             for (int i = 0; i < w.siteCount(key_); ++i)
                 conditionTargetCombo_->addItem(
                     QString("%1 · %2").arg(i + 1).arg(w.townName(u16(sites, 1 + i * 4))), i + 1);
-        } else if (kind == 8) {
+        } else if (squadPicker) {
             conditionTargetLabel_->setText("Watched squad");
             const auto &s = project_->scenarios()->scenario(key_);
             for (int i = 0; i < s.squads.size(); ++i)
                 conditionTargetCombo_->addItem(squadDisplayName(project_, s, i),
                                                u8(s.layout.deployments[i], 0) & 127);
+        } else if (flagPicker) {
+            conditionTargetLabel_->setText("Stage event flag");
+            for (int f = 0; f <= 14; ++f) {
+                const int sel = SquadRoute::selectorForStageFlag(f);
+                conditionTargetCombo_->addItem(
+                    QString("Stage flag %1 (selector %2)").arg(f).arg(sel), sel);
+            }
         }
         const int cur = payload_[4]->value();
         if (conditionTargetCombo_->findData(cur) < 0)
@@ -1680,22 +1755,7 @@ void ScenarioRouteEditor::conditionLabels() {
         conditionTargetCombo_->setCurrentIndex(conditionTargetCombo_->findData(cur));
     }
     if (conditionNote_) {
-        QString base =
-            kind == 0
-                ? "This slot was tombstoned to keep higher condition IDs stable. Adding a new condition recycles this slot automatically, or pick a predicate above to reuse it now."
-            : kind == 1
-                ? "Triggers once any active player or allied squad enters the rectangle (0..255 coordinates). Latches ON permanently for the rest of the mission."
-            : kind == 4
-                ? "Triggers once any active player or allied squad occupies this liberated town or stronghold (or enters it on castle/assault stages). Byte 6 is the 1-based site number; other payload bytes are unused. Latches ON permanently."
-            : kind == 8
-                ? "Triggers once the watched scenario squad enters the rectangle. Latches ON permanently for the rest of the mission."
-            : kind == 9
-                ? "True while 1 to N normal scenario squads remain active (never true at 0). Each successful read consumes the bit until the next periodic scan."
-            : kind == 12
-                ? "True while this town or stronghold is currently enemy-controlled (site flag bit 0x04). Recomputed periodically; turns OFF once liberated."
-            : kind == 16
-                ? "True while the evaluating squad itself is inside the rectangle (inclusive). Evaluated live on each gate check."
-                : "Active fields for the selected predicate are shown above; preserved payload bytes stay intact unless edited.";
+        QString base = SquadRoute::conditionDescription(kind);
         if (key_ >= 0 && project_->scenarios()->entries().contains(key_) && conditionRow_ >= 0) {
             const auto &e = project_->scenarios()->scenario(key_).layout;
             const int cid = conditionRow_ + 1;

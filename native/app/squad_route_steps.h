@@ -49,6 +49,7 @@ class SquadRouteSteps : public QWidget {
     Project *project_;
     std::function<void(const Scenarios &, const QString &)> commit_;
     SquadRoute route_;
+    QMap<int, QString> siteNames_, squadNames_;
     int key_ = -1, squad_ = -1;
     bool loading_ = false;
     QMap<QPair<int,int>,int> selections_;
@@ -60,7 +61,7 @@ class SquadRouteSteps : public QWidget {
     int areaSlot_ = -1;
     std::optional<QPoint> areaCorner_;
     QSpinBox *x_, *z_;
-    QLabel *notice_, *scope_, *heading_;
+    QLabel *notice_, *scope_, *heading_, *actionHelp_ = nullptr;
     QPushButton *pick_, *add_, *insertBefore_, *moveUp_, *moveDown_, *remove_, *advanced_, *leader_;
     QCheckBox *shared_;
 };

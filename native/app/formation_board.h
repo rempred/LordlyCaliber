@@ -16,6 +16,7 @@ class FormationBoard final : public QWidget {
     QPolygonF cellPolygon(int id) const;
     QPoint cellCenter(int id) const;
     int cellAt(QPoint position) const;
+    int snapCellAt(QPoint position) const;
     void clearUnits();
     void setUnit(int cell, int classId, const QString &label, bool selected = false,
                  bool conflict = false, int currentClass = -1);

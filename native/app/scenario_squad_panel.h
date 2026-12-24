@@ -23,8 +23,8 @@ class ScenarioSquadPanel : public QWidget {
     QString prefix_;
     FormationBoard *board_;
     SquadMembersEditor *inlineMembers_ = nullptr;
-    QLabel *summary_, *notice_, *strategyHelp_, *bugfixNote_ = nullptr;
-    QComboBox *side_, *strategy_, *facing_, *healing_, *fruit_, *revival_, *drop_;
+    QLabel *summary_, *notice_, *strategyHelp_, *retreatHelp_ = nullptr, *bugfixNote_ = nullptr;
+    QComboBox *side_, *strategy_, *retreatPolicy_ = nullptr, *facing_, *healing_, *fruit_, *revival_, *drop_;
     QPushButton *edit_, *restore_;
     int key_ = -1, row_ = -1;
     bool loading_ = false;

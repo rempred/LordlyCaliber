@@ -23,6 +23,18 @@ QString behaviorName(SquadBehavior b) {
         return "Evade";
     case SquadBehavior::Retreat:
         return "Retreat";
+    case SquadBehavior::WaitDormant:
+        return "WaitDormant";
+    case SquadBehavior::GuardAndFace:
+        return "GuardAndFace";
+    case SquadBehavior::AdvanceAndGuard:
+        return "AdvanceAndGuard";
+    case SquadBehavior::AdvanceAndDefend:
+        return "AdvanceAndDefend";
+    case SquadBehavior::EvadeAndIntercept:
+        return "EvadeAndIntercept";
+    case SquadBehavior::EvadeAndDefend:
+        return "EvadeAndDefend";
     }
     return "Guard";
 }
@@ -32,18 +44,29 @@ SquadBehavior parseBehavior(const QString &s) {
         return SquadBehavior::Guard;
     if (s.compare("Intercept", Qt::CaseInsensitive) == 0)
         return SquadBehavior::Intercept;
+    if (s.compare("GuardAndFace", Qt::CaseInsensitive) == 0)
+        return SquadBehavior::GuardAndFace;
     if (s.compare("Move", Qt::CaseInsensitive) == 0)
         return SquadBehavior::Move;
     if (s.compare("MoveAndAttack", Qt::CaseInsensitive) == 0)
         return SquadBehavior::MoveAndAttack;
     if (s.compare("HitAndRun", Qt::CaseInsensitive) == 0)
         return SquadBehavior::HitAndRun;
+    if (s.compare("AdvanceAndGuard", Qt::CaseInsensitive) == 0)
+        return SquadBehavior::AdvanceAndGuard;
+    if (s.compare("AdvanceAndDefend", Qt::CaseInsensitive) == 0)
+        return SquadBehavior::AdvanceAndDefend;
     if (s.compare("Evade", Qt::CaseInsensitive) == 0)
         return SquadBehavior::Evade;
+    if (s.compare("EvadeAndIntercept", Qt::CaseInsensitive) == 0)
+        return SquadBehavior::EvadeAndIntercept;
+    if (s.compare("EvadeAndDefend", Qt::CaseInsensitive) == 0)
+        return SquadBehavior::EvadeAndDefend;
     if (s.compare("Retreat", Qt::CaseInsensitive) == 0)
         return SquadBehavior::Retreat;
-    throw Error(
-        "behavior must be Guard, Intercept, Move, MoveAndAttack, HitAndRun, Evade or Retreat");
+    throw Error("behavior must be Guard, Intercept, GuardAndFace, Move, MoveAndAttack, "
+                "AdvanceAndGuard, HitAndRun, AdvanceAndDefend, Evade, EvadeAndIntercept, "
+                "EvadeAndDefend, or Retreat");
 }
 
 QJsonArray serializeMembers(const Project &p, const QVector<CustomMember> &members) {

@@ -18,7 +18,29 @@ struct ScenarioPlan {
     QMap<int, QByteArray> esets;
     QMap<int, int> bgmTracks;
 };
-enum class SquadBehavior { Guard, Intercept, Move, MoveAndAttack, HitAndRun, Evade, Retreat };
+enum class SquadBehavior {
+    Guard = 0,
+    Intercept = 1,
+    Move = 2,
+    MoveAndAttack = 3,
+    HitAndRun = 4,
+    Evade = 5,
+    Retreat = 6,
+    WaitDormant = 7,
+    GuardAndFace = 8,
+    AdvanceAndGuard = 9,
+    AdvanceAndDefend = 10,
+    EvadeAndIntercept = 11,
+    EvadeAndDefend = 12
+};
+inline bool isMovingBehavior(SquadBehavior behavior) {
+    return behavior == SquadBehavior::Move || behavior == SquadBehavior::MoveAndAttack ||
+           behavior == SquadBehavior::HitAndRun || behavior == SquadBehavior::Evade ||
+           behavior == SquadBehavior::Retreat || behavior == SquadBehavior::AdvanceAndGuard ||
+           behavior == SquadBehavior::AdvanceAndDefend ||
+           behavior == SquadBehavior::EvadeAndIntercept ||
+           behavior == SquadBehavior::EvadeAndDefend;
+}
 struct SquadCommand {
     SquadBehavior behavior = SquadBehavior::Guard;
     int x = 128, z = 128; // A zero Z selects the one-based scenario point in X.

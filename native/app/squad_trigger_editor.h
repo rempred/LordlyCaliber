@@ -23,8 +23,8 @@ class SquadTriggerEditor : public QWidget {
     QString formatConditionLabel(const Eset &e, int id) const;
     void editArea(int index);
     QComboBox *existing_, *type_, *targetCombo_;
-    QSpinBox *bounds_[4], *count_;
-    QWidget *area_, *threshold_, *targetRow_;
+    QSpinBox *bounds_[4], *count_, *hour_;
+    QWidget *area_, *threshold_, *hourRow_, *targetRow_;
     QLabel *targetLabel_;
     QPushButton *pick_;
     QLabel *help_, *scope_, *bugfixNote_ = nullptr;

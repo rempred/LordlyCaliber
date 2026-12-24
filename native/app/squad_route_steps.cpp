@@ -47,8 +47,6 @@ SquadRouteSteps::SquadRouteSteps(Project *project,
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-    layout->setAlignment(Qt::AlignTop);
     layout->addWidget(label(
         "Route steps · Select a step here or its number on the map. Next step determines the order, including branches and repeats. Changes apply automatically with Undo."));
     steps_ = new QListWidget;
@@ -113,12 +111,20 @@ SquadRouteSteps::SquadRouteSteps(Project *project,
     form->addRow(heading_);
 
     action_ = combo("squadStepAction");
-    const QStringList actions{"Guard",       "Intercept nearby enemies", "Move",    "Move and attack",
-                              "Hit and run", "Evade",                    "Retreat", "Wait dormant"};
     action_->addItem("Preserve original action", -1);
-    for (int i = 0; i < actions.size(); ++i)
-        action_->addItem(actions[i], i);
+    for (const int act : {int(SquadBehavior::Guard), int(SquadBehavior::Intercept),
+                          int(SquadBehavior::GuardAndFace), int(SquadBehavior::Move),
+                          int(SquadBehavior::MoveAndAttack), int(SquadBehavior::Retreat),
+                          int(SquadBehavior::AdvanceAndGuard), int(SquadBehavior::HitAndRun),
+                          int(SquadBehavior::AdvanceAndDefend), int(SquadBehavior::Evade),
+                          int(SquadBehavior::EvadeAndIntercept), int(SquadBehavior::EvadeAndDefend),
+                          int(SquadBehavior::WaitDormant)})
+        action_->addItem(SquadRoute::actionLabel(act), act);
     form->addRow("Action", action_);
+    actionHelp_ = label();
+    actionHelp_->setObjectName("squadStepActionHelp");
+    actionHelp_->setStyleSheet("color: #5c4932;");
+    form->addRow(actionHelp_);
 
     place_ = new QWidget;
     place_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
@@ -264,13 +270,14 @@ SquadRouteSteps::SquadRouteSteps(Project *project,
     connect(remove_, &QPushButton::clicked, this, &SquadRouteSteps::removeStep);
     connect(action_, &QComboBox::activated, this, [this] {
         const int action = action_->currentData().toInt();
-        if (action < 0)
+        quint8 kind = 0, move = 0, wait = 0;
+        if (action < 0 || !SquadRoute::encodeAction(action, kind, move, wait))
             return;
+        const bool moving = isMovingBehavior(SquadBehavior(action));
         edit("Change route step action", [&](QByteArray &n) {
-            const bool moving = action >= 2 && action <= 6;
-            put8(n, 1, action == 7 ? 2 : moving ? 1 : 0);
-            put8(n, 2, action == 4 ? 1 : action == 5 ? 2 : 0);
-            put8(n, 3, action == 6 ? 2 : (action == 1 || action == 3 || action == 4) ? 1 : 0);
+            put8(n, 1, kind);
+            put8(n, 2, move);
+            put8(n, 3, wait);
             if (moving && !u8(n, 4)) {
                 const auto &d = project_->scenarios()->scenario(key_).layout.deployments[route_.leader];
                 put8(n, 4, u8(d, 3) ? u8(d, 3) : 128);
@@ -350,21 +357,17 @@ QString SquadRouteSteps::destination(int x, int z) const {
     return QString("Scenario point %1").arg(x);
 }
 QString SquadRouteSteps::nextName(int id) const {
-    if (!id)
-        return "Stay on this step";
-    if (id == 1)
-        return "Hold position";
-    if (id == 255)
-        return "Remove squad from field";
+    if (id == 0 || id == 1 || id == 2 || id == 3 || id == 255)
+        return SquadRoute::builtinNodeName(id);
     const int number = route_.number(id);
     if (number)
         return QString("Step %1").arg(number);
-    const auto &nodes = project_->scenarios()->scenario(key_).layout.nodes;
-    if (id >= 4 && id < nodes.size() + 4)
+    const auto &e = project_->scenarios()->scenario(key_).layout;
+    if (id >= 4 && id < e.nodes.size() + 4)
         return QString("Other route · %1 (Node %2)")
-            .arg(SquadRoute::actionName(nodes[id - 4]))
+            .arg(SquadRoute::actionName(e.nodes[id - 4]))
             .arg(id);
-    return QString("Unresolved order %1 (preserved)").arg(id);
+    return SquadRoute::builtinNodeName(id, &e);
 }
 QString SquadRouteSteps::continueName(const QByteArray &n) const {
     if (!u8(n, 17))
@@ -372,8 +375,12 @@ QString SquadRouteSteps::continueName(const QByteArray &n) const {
     if (SquadRoute::extended(n, &project_->scenarios()->scenario(key_).layout))
         return "Preserved script · Advanced";
     const auto &e = project_->scenarios()->scenario(key_).layout;
-    const auto a = SquadRoute::conditionName(e, u8(n, 10)),
-               b = SquadRoute::conditionName(e, u8(n, 12));
+    auto cleanCond = [&](int cid) {
+        QString text = SquadRoute::conditionName(e, cid, &siteNames_, &squadNames_);
+        const int sep = text.indexOf(" · ");
+        return sep > 0 ? text.mid(sep + 3) : text;
+    };
+    const auto a = cleanCond(u8(n, 10)), b = cleanCond(u8(n, 12));
     switch (u8(n, 11)) {
     case 1:
         return "A: " + a + "; otherwise B: " + b;
@@ -405,12 +412,13 @@ void SquadRouteSteps::refresh(int key, int squad) {
         setVisible(false);
         return;
     }
-    QMap<int, QString> siteNames, squadNames;
+    siteNames_.clear();
+    squadNames_.clear();
     if (project_->world()) {
         const auto &w = *project_->world();
         const auto &sites = w.scenario(key).sites;
         for (int i = 0; i < w.siteCount(key); ++i)
-            siteNames[i + 1] = w.townName(u16(sites, 1 + i * 4));
+            siteNames_[i + 1] = w.townName(u16(sites, 1 + i * 4));
     }
     for (int i = 0; i < s.squads.size(); ++i) {
         const int src = u8(s.layout.deployments[i], 0) & 127;
@@ -418,10 +426,10 @@ void SquadRouteSteps::refresh(int key, int squad) {
         const QString clsName = cls < project_->records(Table::Classes).size()
                                     ? project_->record(Table::Classes, cls).name.simplified()
                                     : QString("Class %1").arg(cls);
-        squadNames[src] = QString("Squad %1 · %2").arg(src).arg(clsName);
+        squadNames_[src] = QString("Squad %1 · %2").arg(src).arg(clsName);
     }
     for (auto *t : triggers_)
-        t->setLookupNames(siteNames, squadNames);
+        t->setLookupNames(siteNames_, squadNames_);
 
     route_ = SquadRoute::read(s, squad);
     setVisible(!route_.rows.isEmpty());
@@ -434,21 +442,31 @@ void SquadRouteSteps::refresh(int key, int squad) {
                     break;
                 places << destination(u8(n, at), u8(n, at + 1));
             }
-        if (places.isEmpty())
-            places << (u8(n, 1) == 2 ? "Starting / current position"
-                                     : "Where the previous step finishes");
         const int number = route_.number(row + 4);
-        auto follow = SquadRoute::extended(n, &s.layout) ? QString("Preserved script · Advanced")
-                                                         : nextName(u8(n, 17));
-        if (u8(n, 11) == 1 && !SquadRoute::extended(n, &s.layout) && u8(n, 17))
-            follow = "A → " + nextName(u8(n, 16)) + "; B → " + follow;
-        auto item = new QListWidgetItem(
-            QString("%1. Action: %2  (Node %3)\nDestination: %4\nContinue when: %5\nNext step: %6")
-                .arg(number)
-                .arg(SquadRoute::actionName(n))
-                .arg(row + 4)
-                .arg(places.join(" → "), continueName(n), follow),
-            steps_);
+        const QString line1 =
+            !places.isEmpty()
+                ? QString("%1. %2 → %3  [Node %4]")
+                      .arg(number)
+                      .arg(SquadRoute::actionName(n), places.join(" → "))
+                      .arg(row + 4)
+                : QString("%1. %2  [Node %3]").arg(number).arg(SquadRoute::actionName(n)).arg(row + 4);
+        QString line2;
+        if (!u8(n, 17)) {
+            line2 = "Stays on this step (no follow-up trigger)";
+        } else if (SquadRoute::extended(n, &s.layout)) {
+            line2 = "Scripted transition (inspect in Advanced)";
+        } else if (u8(n, 11) == 1) {
+            line2 = QString("Branch: if %1 → %2; else if %3 → %4")
+                        .arg(SquadRoute::conditionName(s.layout, u8(n, 10), &siteNames_, &squadNames_),
+                             nextName(u8(n, 16)),
+                             SquadRoute::conditionName(s.layout, u8(n, 12), &siteNames_, &squadNames_),
+                             nextName(u8(n, 17)));
+        } else if (!u8(n, 10) && !u8(n, 11)) {
+            line2 = QString("Then immediately → %1").arg(nextName(u8(n, 17)));
+        } else {
+            line2 = QString("Changes when: %1 → %2").arg(continueName(n), nextName(u8(n, 17)));
+        }
+        auto item = new QListWidgetItem(line1 + "\n   " + line2, steps_);
         item->setData(Qt::UserRole, row);
         item->setToolTip(
             QString("Step %1 · Native Node %2. Branches and repeats use the displayed step numbers.")
@@ -519,7 +537,10 @@ void SquadRouteSteps::showStep() {
                    findProjectUses(*project_, "routeStep", key_, QString::number(row)),
                    explanation);
     heading_->setText(QString("Edit step %1 (Node %2)").arg(route_.number(row + 4)).arg(row + 4));
-    choose(action_, SquadRoute::action(n));
+    const int act = SquadRoute::action(n);
+    choose(action_, act);
+    if (actionHelp_)
+        actionHelp_->setText(SquadRoute::actionDescription(act));
     destination_->clear();
     destination_->addItem("Map position (choose on map)", 0);
     int pointCount = project_->world() ? project_->world()->siteCount(key_) : 0;
@@ -566,7 +587,7 @@ void SquadRouteSteps::showStep() {
     conditions_->setEnabled(!extended);
     for (auto w : {next_, fork_}) {
         w->clear();
-        for (int id : {0, 1, 255})
+        for (int id : {0, 1, 2, 3, 255})
             w->addItem(nextName(id), id);
         for (int i = 0; i < s.layout.nodes.size(); ++i)
             w->addItem(nextName(i + 4), i + 4);
@@ -719,18 +740,24 @@ QByteArray SquadRouteSteps::defaultTrigger(int kind) const {
         put8(c, 6, 5);
         return c;
     }
-    if (kind == 4 || kind == 12) {
+    if (kind == 22) {
+        put8(c, 6, 12);
+        return c;
+    }
+    if (kind == 6 || kind == 13 || kind == 15 || SquadRoute::isSiteConditionKind(kind)) {
         put8(c, 6, 1);
         return c;
     }
     const auto &s = project_->scenarios()->scenario(key_);
-    const auto &n = s.layout.nodes[selectedNode()];
-    const int x = u8(n, 5) ? u8(n, 4) : 128, z = u8(n, 5) ? u8(n, 5) : 128;
-    put8(c, 2, quint8(std::max(0, x - 8)));
-    put8(c, 3, quint8(std::max(0, z - 8)));
-    put8(c, 4, quint8(std::min(255, x + 8)));
-    put8(c, 5, quint8(std::min(255, z + 8)));
-    if (kind == 8) {
+    if (SquadRoute::isAreaConditionKind(kind)) {
+        const auto &n = s.layout.nodes[selectedNode()];
+        const int x = u8(n, 5) ? u8(n, 4) : 128, z = u8(n, 5) ? u8(n, 5) : 128;
+        put8(c, 2, quint8(std::max(0, x - 8)));
+        put8(c, 3, quint8(std::max(0, z - 8)));
+        put8(c, 4, quint8(std::min(255, x + 8)));
+        put8(c, 5, quint8(std::min(255, z + 8)));
+    }
+    if (SquadRoute::isSquadConditionKind(kind)) {
         const int src = route_.leader >= 0 && route_.leader < s.layout.deployments.size()
                             ? (u8(s.layout.deployments[route_.leader], 0) & 127)
                             : (!s.layout.deployments.isEmpty()
@@ -763,7 +790,7 @@ QVector<QPair<QString, QRectF>> SquadRouteSteps::triggerAreas() const {
             continue;
         const auto &c = e.conditions[id - 1];
         const int cKind = u8(c, 1);
-        if (cKind != 1 && cKind != 8 && cKind != 16)
+        if (!SquadRoute::isAreaConditionKind(cKind))
             continue;
         areas.append({QString("Trigger %1").arg(slot ? "B" : "A"),
                       QRectF(u8(c, 2), u8(c, 3), u8(c, 4) - u8(c, 2) + 1, u8(c, 5) - u8(c, 3) + 1)});

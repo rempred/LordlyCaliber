@@ -43,10 +43,13 @@ class ScenarioMapEditor : public QWidget {
 
   private:
     void buildToolbars(QVBoxLayout *layout);
-    void buildSquadInspector(QVBoxLayout *fields, QPushButton *addTreasure);
+    QWidget *buildLeftPalette();
+    void updatePaletteIcons();
+    void selectMode(int toolIndex, int subIndex = 0);
+    void buildSquadInspector(QVBoxLayout *fields);
     void buildSceneryInspectors(QVBoxLayout *fields);
     void buildPortalInspector(QVBoxLayout *fields);
-    void connectPlacementActions(QPushButton *addTreasure);
+    void connectPlacementActions();
     void openPortalDialog(int portalIndex);
     void movePortal(int portalIndex, QPoint bytes);
     void removeSelectedPortal();
@@ -73,9 +76,23 @@ class ScenarioMapEditor : public QWidget {
     ScenarioWorldEditor *world_;
     ScenarioRouteEditor *routes_ = nullptr;
     QPushButton *addSquad_ = nullptr;
+    QPushButton *addTreasure_ = nullptr;
     QPushButton *addSite_ = nullptr;
     QPushButton *addPortal_ = nullptr;
+    QPushButton *quickPeak_ = nullptr;
     QPushButton *removeSite_ = nullptr;
+    QPushButton *modeSelect_ = nullptr;
+    QPushButton *modePaint_ = nullptr;
+    QPushButton *modeRoad_ = nullptr;
+    QPushButton *modeErase_ = nullptr;
+    QPushButton *modeCity_ = nullptr;
+    QPushButton *modePeaks_ = nullptr;
+    QPushButton *restoreMap_ = nullptr;
+    QWidget *toolOptionsBar_ = nullptr;
+    QLabel *paintTypeLabel_ = nullptr;
+    QLabel *toolHint_ = nullptr;
+    QImage portalIcon_;
+    bool paletteIconsLoaded_ = false;
     QWidget *portalInspector_ = nullptr;
     QPushButton *editPortal_ = nullptr;
     QPushButton *removePortal_ = nullptr;

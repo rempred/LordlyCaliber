@@ -13,6 +13,8 @@
 #include <QImage>
 #include <QLabel>
 #include <QListWidget>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
 #include <QScopedValueRollback>
@@ -46,7 +48,115 @@ QImage buildTerrainEdge(const QByteArray &fine) {
     return edge;
 }
 
+QImage framedCityEmblem(const QImage &thumb, const QColor &rim) {
+    if (thumb.isNull())
+        return {};
+    QImage out(36, 36, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    QPainterPath clip;
+    clip.addEllipse(QRectF(2.0, 2.0, 32.0, 32.0));
+    p.save();
+    p.setClipPath(clip);
+    p.fillRect(out.rect(), QColor("#1e1a16"));
+    const QImage scaled = thumb.scaled(32, 32, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    p.drawImage((36 - scaled.width()) / 2, (36 - scaled.height()) / 2, scaled);
+    p.restore();
+    p.setPen(QPen(rim, 1.8));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QRectF(2.0, 2.0, 32.0, 32.0));
+    return out;
+}
+
 } // namespace
+
+void ScenarioMapEditor::updatePaletteIcons() {
+    if (paletteIconsLoaded_)
+        return;
+    bool loadedAny = false;
+    try {
+        project_->loadAvatarArtwork();
+        if (project_->avatarArtwork()) {
+            const auto classes = project_->classData();
+            auto words = project_->avatarArtwork()->words(classes, 5, 0); // Knight (blue ally)
+            if (words.isEmpty())
+                words = project_->avatarArtwork()->words(classes, 5, 1);
+            if (words.isEmpty())
+                words = project_->avatarArtwork()->words(classes, 2, 0);
+            if (!words.isEmpty()) {
+                const QImage icon = mapIcon(AvatarArtwork::render(words), true);
+                if (!icon.isNull()) {
+                    addSquad_->setIcon(QIcon(QPixmap::fromImage(icon)));
+                    loadedAny = true;
+                }
+            }
+        }
+    } catch (const Error &) {
+    }
+    try {
+        project_->loadIconArtwork();
+        if (project_->iconArtwork()) {
+            const QStringList preferred{"Cup of Life", "Urn of Chaos", "Crown of Intellect",
+                                        "Dowsing Rod", "Power Fruit",  "Heal Leaf"};
+            int iconCode = -1;
+            for (const auto &want : preferred) {
+                for (const auto table : {Table::Consumables, Table::Items}) {
+                    for (const auto &r : project_->records(table)) {
+                        if (r.name.simplified().compare(want, Qt::CaseInsensitive) == 0) {
+                            iconCode = r.id | (table == Table::Consumables ? 0x200 : 0);
+                            break;
+                        }
+                    }
+                    if (iconCode >= 0)
+                        break;
+                }
+                if (iconCode >= 0)
+                    break;
+            }
+            if (iconCode < 0)
+                iconCode = 1 | 0x200;
+            const QImage raw = project_->iconArtwork()->image(quint16(iconCode));
+            const QImage icon = mapIcon(raw, false);
+            if (!icon.isNull()) {
+                addTreasure_->setIcon(QIcon(QPixmap::fromImage(icon)));
+                loadedAny = true;
+            }
+        }
+    } catch (const Error &) {
+    }
+    try {
+        project_->loadMapEdits();
+        if (project_->mapEdits()) {
+            const auto &portalAsset = project_->mapEdits()->cityAsset("danika-portal");
+            if (!portalAsset.thumbnail.isNull()) {
+                portalIcon_ = framedCityEmblem(portalAsset.thumbnail, QColor("#d94c7a"));
+                addPortal_->setIcon(QIcon(QPixmap::fromImage(portalIcon_)));
+                loadedAny = true;
+            }
+            QImage siteThumb;
+            try {
+                siteThumb = project_->mapEdits()->cityAsset("romulus-house").thumbnail;
+            } catch (const Error &) {
+            }
+            if (siteThumb.isNull()) {
+                try {
+                    siteThumb = project_->mapEdits()->cityAsset("latium-keep").thumbnail;
+                } catch (const Error &) {
+                }
+            }
+            if (!siteThumb.isNull()) {
+                addSite_->setIcon(
+                    QIcon(QPixmap::fromImage(framedCityEmblem(siteThumb, QColor("#c9b4eb")))));
+                loadedAny = true;
+            }
+        }
+    } catch (const Error &) {
+    }
+    paletteIconsLoaded_ = loadedAny && !addSquad_->icon().isNull() && !addTreasure_->icon().isNull() &&
+                          !addPortal_->icon().isNull();
+}
 
 void ScenarioMapEditor::refresh(int key) {
     if (key_ != key || key < 1) {
@@ -55,6 +165,8 @@ void ScenarioMapEditor::refresh(int key) {
     addSquad_->setEnabled(false);
     addSite_->setEnabled(false);
     addPortal_->setEnabled(false);
+    if (quickPeak_)
+        quickPeak_->setEnabled(false);
     mapEditable_ = false;
     routes_->orderEditor()->cancelPick();
     routes_->stepsEditor()->cancelPick();
@@ -62,6 +174,10 @@ void ScenarioMapEditor::refresh(int key) {
     world_->refresh(key);
     if (key < 1) {
         paintTools_->setEnabled(false);
+        toolOptionsBar_->setEnabled(false);
+        for (auto *btn : {modePaint_, modeRoad_, modeErase_, modeCity_, modePeaks_, restoreMap_})
+            if (btn)
+                btn->setEnabled(false);
         tool_->setCurrentIndex(0);
         canvas_->cancelDrag();
         mapScope_->setText("Choose a scenario to edit its map.");
@@ -84,8 +200,12 @@ void ScenarioMapEditor::refresh(int key) {
         previousPeak = canvas_->markers[previous].peak;
     if (key_ != key) {
         canvas_->resetView();
-        findChild<QPushButton *>("mapTreasureAdd")->setChecked(false);
+        addTreasure_->setChecked(false);
         addPeak_->setChecked(false);
+        if (quickPeak_) {
+            const QSignalBlocker b(quickPeak_);
+            quickPeak_->setChecked(false);
+        }
     }
     key_ = key;
     canvas_->cancelDrag();
@@ -194,9 +314,16 @@ void ScenarioMapEditor::refresh(int key) {
             mapScope_->setText(QString::fromUtf8(e.what()));
         }
         paintTools_->setEnabled(editable);
+        toolOptionsBar_->setEnabled(editable);
+        for (auto *btn : {modePaint_, modeRoad_, modeErase_, modeCity_, modePeaks_, restoreMap_})
+            if (btn)
+                btn->setEnabled(editable);
+        if (quickPeak_)
+            quickPeak_->setEnabled(editable);
         cityTools_->setEnabled(editable);
         peakTools_->setEnabled(editable);
         mapEditable_ = editable;
+        updatePaletteIcons();
         if (project_->rom().revision() == 0) {
             project_->loadPortalSpawner();
             if (project_->portalSpawner()) {
@@ -319,7 +446,7 @@ void ScenarioMapEditor::refresh(int key) {
                         .arg(title)
                         .arg(p.waves.size())
                         .arg(p.waves.size() == 1 ? "" : "s"),
-                    map.world(p.mapX, p.mapZ), QColor("#d94c7a"));
+                    map.world(p.mapX, p.mapZ), QColor("#d94c7a"), portalIcon_);
             }
         }
         if (editable && activeTool() == 6) {
@@ -438,7 +565,7 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
                 canvas_->draftRoute = true;
             }
             const auto command = draft ? draft : scenarios.squadCommand(key_, squad);
-            if (command && int(command->behavior) >= int(SquadBehavior::Move) &&
+            if (command && isMovingBehavior(command->behavior) &&
                 (draft || steps->route().rows.isEmpty())) {
                 const auto &map = maps_[key_];
                 const auto world = map.placement(command->x, command->z);
@@ -455,7 +582,7 @@ void ScenarioMapEditor::updateRoutePreview(int squad) {
                 squad, &project_->movementTypes(), fixDiag);
             canvas_->route = preview.points;
             canvas_->routeReached = preview.reachable;
-            routePreview_->setText((draft ? "Pending order preview — not applied\n" : "") +
+            routePreview_->setText((draft ? "Pending order preview (not applied)\n" : "") +
                                    preview.message + "\n" + preview.detail);
             routePreview_->setToolTip(
                 "Gold line: planned terrain route. Dashed lines: order connections.");

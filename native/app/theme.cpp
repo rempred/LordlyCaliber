@@ -1,11 +1,93 @@
 #include "app/theme.h"
+#include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
+#include <QCompleter>
+#include <QEvent>
 #include <QFont>
+#include <QFontMetrics>
 #include <QPalette>
+#include <QScreen>
 #include <QStyleFactory>
+#include <algorithm>
 
 namespace lordly {
+namespace {
+void expandPopupWidth(QAbstractItemView *view, QComboBox *combo) {
+    if (!view || !combo || !view->model())
+        return;
+    view->setTextElideMode(Qt::ElideRight);
+    const auto *model = view->model();
+    const int rows = std::min(model->rowCount(), 512);
+    const QFontMetrics fm(view->font());
+    int maxText = 0;
+    bool hasIcons = false;
+    const int col = combo->modelColumn();
+    for (int r = 0; r < rows; ++r) {
+        const QModelIndex idx = model->index(r, col);
+        const QString text = idx.data(Qt::DisplayRole).toString();
+        if (!text.isEmpty())
+            maxText = std::max(maxText, fm.horizontalAdvance(text));
+        if (!hasIcons && !idx.data(Qt::DecorationRole).isNull())
+            hasIcons = true;
+    }
+    const int iconExtra = hasIcons ? combo->iconSize().width() + 12 : 0;
+    const int needed = maxText + iconExtra + 48;
+    int maxAllowed = 560;
+    if (auto *scr = combo->screen())
+        maxAllowed = std::min(maxAllowed, std::max(280, scr->availableGeometry().width() - 48));
+    const int target = std::clamp(std::max(combo->width(), needed), combo->width(), maxAllowed);
+    view->setMinimumWidth(target);
+    if (auto *popup = view->window(); popup && popup != combo->window() && popup->width() < target) {
+        popup->setMinimumWidth(target);
+        popup->resize(target, popup->height());
+        if (auto *scr = combo->screen()) {
+            const QRect avail = scr->availableGeometry();
+            if (popup->x() + popup->width() > avail.right())
+                popup->move(std::max(avail.left(), avail.right() - popup->width()), popup->y());
+        }
+    }
+}
+
+class ComboBoxGuard final : public QObject {
+  public:
+    explicit ComboBoxGuard(QObject *parent) : QObject(parent) {}
+
+  protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        const auto type = ev->type();
+        if (type == QEvent::Polish || type == QEvent::FontChange) {
+            if (auto *combo = qobject_cast<QComboBox *>(obj)) {
+                const int minH = std::max(combo->minimumHeight(), combo->fontMetrics().height() + 10);
+                if (combo->minimumHeight() < minH)
+                    combo->setMinimumHeight(minH);
+                if (auto *v = combo->view())
+                    v->setTextElideMode(Qt::ElideRight);
+            }
+        } else if (type == QEvent::Show) {
+            if (auto *view = qobject_cast<QAbstractItemView *>(obj)) {
+                QComboBox *owner = nullptr;
+                for (QObject *p = view->parent(); p && !owner; p = p->parent())
+                    owner = qobject_cast<QComboBox *>(p);
+                if (!owner) {
+                    if (auto *comp = qobject_cast<QCompleter *>(view->parent()))
+                        owner = qobject_cast<QComboBox *>(comp->widget());
+                }
+                if (owner)
+                    expandPopupWidth(view, owner);
+            }
+        }
+        return QObject::eventFilter(obj, ev);
+    }
+};
+} // namespace
+
 void applyEditorTheme(QApplication &app) {
+    if (!app.findChild<QObject *>("lordlyComboBoxGuard")) {
+        auto *guard = new ComboBoxGuard(&app);
+        guard->setObjectName("lordlyComboBoxGuard");
+        app.installEventFilter(guard);
+    }
     app.setStyle(QStyleFactory::create("Fusion"));
     // Player's Companion: wood framing, parchment, gold and wax-red accents.
     // Serif navigation/headings give the shell character; dense editing fields

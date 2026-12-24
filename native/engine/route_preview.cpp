@@ -106,17 +106,20 @@ RoutePreview RoutePreview::squad(const Rom &rom, const Scenarios &scenarios,
         if (key == 13 || key == 17)
             out.detail += " This mission can close terrain passages through story events; the preview uses their initial state.";
         const auto boundary = maps.boundary(key);
-        int node = u8(deployments[leader], 6);
+        const int rawStart = u8(deployments[leader], 6);
+        int node = rawStart >= 20 ? rawStart - 19 : rawStart;
         QSet<int> visited;
         QString stop;
+        if (rawStart >= 20)
+            stop = "Starts dormant until fewer than 15 active enemies remain.";
         while (node >= 4 && node < s.layout.nodes.size() + 4) {
             if (visited.contains(node)) { stop = "Route repeats from here."; break; }
             visited.insert(node);
             const auto &n = s.layout.nodes[node - 4];
             const int kind = u8(n, 1);
             if (kind != 1) {
-                stop = kind == 0 ? "Waits at this position until its orders change."
-                                 : "Waiting for a scripted condition.";
+                stop = kind == 0 ? "Holds at this position until its orders change."
+                                 : "Stays dormant until its trigger fires.";
                 break;
             }
             for (int at : {4,6,8}) {
@@ -149,7 +152,17 @@ RoutePreview RoutePreview::squad(const Rom &rom, const Scenarios &scenarios,
             node = u8(n, 17);
         }
         out.reachable = !out.points.isEmpty();
-        out.message = out.reachable ? "Terrain route shown" : "No fixed destination in the starting orders.";
+        if (out.reachable) {
+            out.message = "Terrain route shown";
+        } else if (node == 1) {
+            out.message = "Guards starting position (hold still)";
+        } else if (node == 2) {
+            out.message = "Defends starting position and faces approaching enemies";
+        } else if (node == 3) {
+            out.message = "Guards starting position and intercepts nearby enemies";
+        } else {
+            out.message = "No fixed destination in the starting orders.";
+        }
         if (!stop.isEmpty()) out.message += " · " + stop;
         const QStringList names{"None", "Sky", "Plain", "Forest", "Mountain", "Snow", "Marsh", "Immobile"};
         out.message += " · " + movementData.entries()[out.movementType].name + " movement";

@@ -9,14 +9,22 @@ void index(int row, qsizetype size, const QString &kind) {
         throw Error("Choose an existing " + kind);
 }
 bool nodeReference(int value, const Eset &e) {
-    return value == 0 || value == 1 || value == 255 || (value >= 4 && value < 4 + e.nodes.size());
+    if (value == 0 || value == 1 || value == 2 || value == 3 || value == 255)
+        return true;
+    if (value >= 4 && value < 4 + e.nodes.size())
+        return true;
+    if (value >= 20) {
+        const int wake = value - 19;
+        return wake == 1 || wake == 2 || wake == 3 || (wake >= 4 && wake < 4 + e.nodes.size());
+    }
+    return false;
 }
 bool conditionReference(int value, const Eset &e) {
     return value == 0 ||
            (value >= 1 && value <= e.conditions.size() && u8(e.conditions[value - 1], 1) != 0);
 }
 bool knownCondition(int kind) {
-    return kind == 1 || kind == 4 || kind == 8 || kind == 9 || kind == 12 || kind == 16;
+    return SquadRoute::isEditableConditionKind(kind);
 }
 bool isKind14Node(const QByteArray &n, const Eset &e) {
     const int id = u8(n, 10);
@@ -58,18 +66,15 @@ std::optional<SquadCommand> Scenarios::squadCommand(int key, int squadRow) const
     const auto &n = s.layout.nodes[row];
     // Multi-destination routes, gates and unknown forms remain in Advanced.
     if (n.mid(6) != QByteArray(12, 0)) return {};
-    const int kind = u8(n, 1), move = u8(n, 2), wait = u8(n, 3);
-    if (kind == 0 && !move && !u8(n, 4) && !u8(n, 5) && wait <= 1)
-        return SquadCommand{wait ? SquadBehavior::Intercept : SquadBehavior::Guard};
-    if (kind != 1 || !u8(n, 4)) return {};
-    std::optional<SquadBehavior> behavior;
-    if (move == 0 && wait == 0) behavior = SquadBehavior::Move;
-    if (move == 0 && wait == 1) behavior = SquadBehavior::MoveAndAttack;
-    if (move == 1 && wait == 1) behavior = SquadBehavior::HitAndRun;
-    if (move == 2 && wait == 0) behavior = SquadBehavior::Evade;
-    if (move == 0 && wait == 2) behavior = SquadBehavior::Retreat;
-    if (!behavior) return {};
-    return SquadCommand{*behavior, u8(n, 4), u8(n, 5)};
+    const int act = SquadRoute::action(n);
+    if (act < 0 || act == int(SquadBehavior::WaitDormant)) return {};
+    const auto behavior = SquadBehavior(act);
+    if (!isMovingBehavior(behavior)) {
+        if (u8(n, 4) || u8(n, 5)) return {};
+        return SquadCommand{behavior};
+    }
+    if (!u8(n, 4)) return {};
+    return SquadCommand{behavior, u8(n, 4), u8(n, 5)};
 }
 void Scenarios::setSquadCommand(int key, int squadRow, const SquadCommand &command,
                               const ClassData &classes) {
@@ -81,26 +86,25 @@ void Scenarios::setSquadCommand(int key, int squadRow, const SquadCommand &comma
         throw Error("This squad follows a movement group. Edit its group leader's command, or "
                     "make it independent in Advanced first.");
     const int action = int(command.behavior);
-    if (action < 0 || action > int(SquadBehavior::Retreat)) throw Error("Choose a squad command");
-    const bool moving = action >= int(SquadBehavior::Move);
+    quint8 kind = 0, move = 0, wait = 0;
+    if (action == int(SquadBehavior::WaitDormant) ||
+        !SquadRoute::encodeAction(action, kind, move, wait))
+        throw Error("Choose a squad command");
+    const bool moving = isMovingBehavior(command.behavior);
     if (moving && (command.x < 1 || command.x > 255 || command.z < 0 || command.z > 255))
-        throw Error("Choose a destination: X must be 1–255 and Z 0–255");
+        throw Error("Choose a destination: X must be 1 to 255 and Z 0 to 255");
     int row = u8(layout.deployments[squadRow], 6) - 4;
     bool reusable = squadCommand(key, squadRow).has_value();
     for (int i = 0; i < layout.deployments.size(); ++i)
         if (i != squadRow && u8(layout.deployments[i], 6) == row + 4) reusable = false;
     for (const auto &node : layout.nodes)
         if (nodeTargets(node, layout).contains(row + 4)) reusable = false;
-    if (!reusable) row = draft.addNode(key, moving ? 1 : 0, classes);
+    if (!reusable) row = draft.addNode(key, kind, classes);
     QByteArray node(18, 0);
     put8(node, 0, quint8(row + 4));
-    put8(node, 1, moving ? 1 : 0);
-    put8(node, 2, command.behavior == SquadBehavior::HitAndRun ? 1 :
-                     command.behavior == SquadBehavior::Evade ? 2 : 0);
-    put8(node, 3, command.behavior == SquadBehavior::Retreat ? 2 :
-                     command.behavior == SquadBehavior::Intercept ||
-                     command.behavior == SquadBehavior::MoveAndAttack ||
-                     command.behavior == SquadBehavior::HitAndRun ? 1 : 0);
+    put8(node, 1, kind);
+    put8(node, 2, move);
+    put8(node, 3, wait);
     if (moving) {
         put8(node, 4, quint8(command.x));
         put8(node, 5, quint8(command.z));
@@ -171,11 +175,14 @@ void Scenarios::validateRoutes(const Scenario &s) const {
                         "are preserved");
         if (kind == 0 && (before.isEmpty() || c != before) && c.mid(2) != QByteArray(8, 0))
             throw Error("Deleted condition tombstones must clear payload bytes");
-        if ((kind == 1 || kind == 8 || kind == 16) && (before.isEmpty() || c.mid(1, 5) != before.mid(1, 5)) &&
+        if (SquadRoute::isAreaConditionKind(kind) &&
+            (before.isEmpty() || c.mid(1, 5) != before.mid(1, 5)) &&
             (u8(c, 2) > u8(c, 4) || u8(c, 3) > u8(c, 5)))
             throw Error("Condition rectangle minimum must not exceed its maximum");
         if (kind == 9 && (before.isEmpty() || c[6] != before[6]) && (u8(c, 6) < 1 || u8(c, 6) > 30))
             throw Error("Active-squad threshold must be between 1 and 30");
+        if (kind == 22 && (before.isEmpty() || c[6] != before[6]) && u8(c, 6) > 23)
+            throw Error("Clock hour trigger must be between 0 and 23");
     }
     for (const auto &row : e.deployments) {
         QByteArray before;
@@ -241,14 +248,17 @@ void Scenarios::removeNode(int key, int row, const ClassData &classes) {
     const int id = row + 4, oldEnd = int(e.nodes.size()) + 3;
     if (e.nodes.size() == 1 && !e.deployments.isEmpty())
         throw Error("A deployed scenario needs at least one movement node");
-    for (const auto &d : e.deployments)
-        if (u8(d, 6) == id)
+    for (const auto &d : e.deployments) {
+        const int st = u8(d, 6);
+        if (st == id || (st >= 20 && st - 19 == id))
             throw Error("Change squad initial orders before removing their movement node");
+    }
     for (int i = 0; i < e.nodes.size(); ++i) {
         if (i == row)
             continue;
         const auto &n = e.nodes[i];
-        if (nodeTargets(n, e).contains(id))
+        const auto targets = nodeTargets(n, e);
+        if (targets.contains(id) || targets.contains(id + 19))
             throw Error("Change incoming routes before removing this movement node");
         const int target = u8(n, 17);
         if (target > id && target <= oldEnd && target <= e.conditions.size())
@@ -261,6 +271,8 @@ void Scenarios::removeNode(int key, int row, const ClassData &classes) {
     auto remap = [id, oldEnd](QByteArray &r, int at) {
         const int value = u8(r, at);
         if (value > id && value <= oldEnd)
+            put8(r, at, quint8(value - 1));
+        else if (value >= 20 && (value - 19) > id && (value - 19) <= oldEnd)
             put8(r, at, quint8(value - 1));
     };
     for (auto &d : e.deployments)
@@ -363,8 +375,11 @@ int Scenarios::addCondition(int key, int kind, const ClassData &classes) {
     QByteArray record(10, 0);
     put8(record, 0, quint8(id));
     put8(record, 1, quint8(kind));
-    if (kind == 9)
+    if (kind == 9 || kind == 6 || kind == 13 || kind == 15 ||
+        SquadRoute::isSiteConditionKind(kind))
         record[6] = 1;
+    else if (kind == 22)
+        record[6] = 12;
     if (row < next.layout.conditions.size())
         next.layout.conditions[row] = record;
     else

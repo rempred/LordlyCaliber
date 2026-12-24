@@ -204,6 +204,11 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
         hardwareTargetSwitch8mb_->setObjectName("hardwareTargetSwitch8mb");
         hardwareTargetSwitch8mb_->setVisible(false);
         hwLayout->addWidget(hardwareTargetSwitch8mb_, 0, Qt::AlignLeft);
+        hardwareTargetFeatures_ = new QLabel;
+        hardwareTargetFeatures_->setObjectName("hardwareTargetFeatures");
+        hardwareTargetFeatures_->setTextFormat(Qt::RichText);
+        hardwareTargetFeatures_->setWordWrap(true);
+        hwLayout->addWidget(hardwareTargetFeatures_);
         extras->addWidget(hwBox);
         connect(hardwareTarget_, &QComboBox::currentIndexChanged, this, [this] {
             setHardwareTarget(HardwareTarget(hardwareTarget_->currentData().toInt()));
@@ -400,6 +405,37 @@ void ToolsEditor::refresh() {
                       "keeping 100% of 4 MiB Arena 0 free and allowing all Expansion Pak features."
                     : QString("8 MiB Expansion Pak target active. Currently using Expansion Pak features: %1.")
                           .arg(reqs.join(", ")));
+        }
+        if (hardwareTargetFeatures_) {
+            struct ExpFeature {
+                const char *reqKey;
+                const char *label;
+                const char *where;
+            };
+            static constexpr ExpFeature kExpFeatures[] = {
+                {"Chaos Frame counter", "Chaos Frame counter", "Display and options (below)"},
+                {"Show Luck on character cards", "Show Luck on character cards", "Display and options (below)"},
+                {"Show average Alignment for visible squads", "Show average Alignment for visible squads", "Display and options (below)"},
+                {"Reserve XP", "Reserve XP", "Mission rewards tab"},
+                {"Expanded Army / Enemy Capacity", "Expanded Army / Enemy Capacity", "Scenarios with more than 98 enemy members or squad ID 50+"},
+                {"Animation Overrides", "Animation Overrides", "Combat Animations tab"},
+                {"User Expansion Pak code patches", "User Expansion Pak code patches", "Custom 8 MiB code patches"},
+            };
+            QString html = "<p style='margin:6px 0 3px 0;'><b>Features that require an 8 MiB Expansion Pak:</b></p>"
+                           "<ul style='margin:0 0 6px 18px; padding:0;'>";
+            for (const auto &f : kExpFeatures) {
+                const bool active = reqs.contains(QString::fromLatin1(f.reqKey));
+                const QString badge = active
+                    ? QString(" <span style='color:#982018; font-weight:600;'>[Active in this project]</span>")
+                    : QString();
+                html += QString("<li><b>%1</b> (%2)%3</li>")
+                            .arg(QString::fromUtf8(f.label), QString::fromUtf8(f.where), badge);
+            }
+            html += "</ul><p style='margin:0; color:#55391a;'><b>Works on Stock 4 MiB N64:</b> "
+                    "Bug Fixes, High Attack Counts (8x battle stream on 4 MiB, 30x automatically with an Expansion Pak), "
+                    "Portal Spawner, Custom Consumable Effects, Fatigue Tier HUD, Terrain and Map Edits, Classes, Attacks, "
+                    "Items, Shops, Audio, and Story Events (up to the 128 KiB 4 MiB shifted-code limit; if combined patches exceed 128 KiB, switch to 8 MiB).</p>";
+            hardwareTargetFeatures_->setText(html);
         }
     }
     const auto &high = settings.highAttack();

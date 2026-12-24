@@ -68,6 +68,7 @@
 #include "app/squad_route_steps.h"
 #include "app/table_transfer.h"
 #include "app/terrain_assignments.h"
+#include "app/theme.h"
 #include "app/testing_editor.h"
 #include "app/text_workspace.h"
 #include "app/theme.h"
@@ -11624,7 +11625,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             auto steps=static_cast<SquadRouteSteps *>(editor.findChild<QWidget *>("squadRouteSteps"));QVERIFY(steps && steps->isVisible());
             auto list=steps->findChild<QListWidget *>("squadSteps");QCOMPARE(list->count(),3);
             QCOMPARE(steps->route().rows,QVector<int>({first,second,third}));
-            QVERIFY(list->item(0)->text().contains("Next step: Step 2"));
+            QVERIFY(list->item(0)->text().contains("→ Step 2"));
             auto activate=[&](const char *name,int value) {
                 auto box=steps->findChild<QComboBox *>(name);QVERIFY(box);const int index=box->findData(value);QVERIFY(index>=0);
                 box->setCurrentIndex(index);QVERIFY(QMetaObject::invokeMethod(box,"activated",Q_ARG(int,index)));
@@ -11667,7 +11668,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             steps->selectNode(first);activate("squadStepWhen",4);activate("squadStepConditionA",ca);activate("squadStepConditionB",cb);
             activate("squadStepFork",second+4);activate("squadStepNext",third+4);
             const auto branch=project.scenarios()->json();
-            QVERIFY(list->item(0)->text().contains("A → Step 2; B → Step 3"));
+            QVERIFY(list->item(0)->text().contains("→ Step 2") && list->item(0)->text().contains("→ Step 3"));
             QCOMPARE(u8(project.scenarios()->scenario(key).layout.nodes[first],11),1);
             const auto nodesBefore=project.scenarios()->scenario(key).layout.nodes;
             // Other squads sharing this graph cannot be changed silently.
@@ -17194,6 +17195,162 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         window.grab().save("native/build/audio-workspace-scenarios.png");
 
         QThreadPool::globalInstance()->waitForDone();
+    }
+    void mapPaletteAndSquadAiClarity() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        applyEditorTheme(*qApp);
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadScenarios();
+        project.loadWorld();
+        project.loadMapEdits();
+        project.loadTools();
+
+        // 1. Verify Map Editor left palette has ROM-sourced icons & flat mode strip works.
+        QUndoStack undo;
+        ScenarioEditor editor(&project, &undo, [] {});
+        editor.resize(1380, 860);
+        editor.show();
+        QTest::qWait(60);
+        auto *scenarios = editor.findChild<QListWidget *>("scenarioList");
+        QVERIFY(scenarios);
+        for (int i = 0; i < scenarios->count(); ++i)
+            if (scenarios->item(i)->data(Qt::UserRole).toInt() == 1) {
+                scenarios->setCurrentRow(i);
+                break;
+            }
+        QTest::qWait(80);
+
+        auto *palette = editor.findChild<QWidget *>("mapLeftPalette");
+        auto *addSq = editor.findChild<QPushButton *>("mapSquadAdd");
+        auto *addTr = editor.findChild<QPushButton *>("mapTreasureAdd");
+        auto *addPt = editor.findChild<QPushButton *>("mapPortalAdd");
+        auto *addSi = editor.findChild<QPushButton *>("mapSiteAdd");
+        auto *quickPeak = editor.findChild<QPushButton *>("mapQuickPeak");
+        QVERIFY(palette && addSq && addTr && addPt && addSi && quickPeak);
+        QVERIFY(palette->isVisible());
+        QVERIFY2(!addSq->icon().isNull(), "Squad palette icon must be loaded from ROM");
+        QVERIFY2(!addTr->icon().isNull(), "Treasure palette icon must be loaded from ROM");
+        QVERIFY2(!addPt->icon().isNull(), "Portal palette icon must be loaded from ROM");
+        QVERIFY2(!addSi->icon().isNull(), "Site palette icon must be loaded from ROM");
+        QVERIFY2(!quickPeak->icon().isNull(), "Peak palette icon must be populated");
+
+        // One-click Peak placement activates Peaks mode + Add Peak directly.
+        quickPeak->click();
+        QTest::qWait(40);
+        auto *modePeaks = editor.findChild<QPushButton *>("mapModePeaks");
+        auto *addPeak = editor.findChild<QPushButton *>("mapPeakAdd");
+        auto *optsBar = editor.findChild<QWidget *>("mapToolOptions");
+        QVERIFY(modePeaks && addPeak && optsBar);
+        QVERIFY(modePeaks->isChecked());
+        QVERIFY(addPeak->isChecked());
+        QVERIFY(optsBar->isVisible());
+
+        // Switching back to Select hides contextual tool options.
+        auto *modeSelect = editor.findChild<QPushButton *>("mapModeSelect");
+        QVERIFY(modeSelect);
+        modeSelect->click();
+        QTest::qWait(40);
+        QVERIFY(modeSelect->isChecked());
+        QVERIFY(!optsBar->isVisible());
+        QVERIFY(!quickPeak->isChecked());
+
+        // 2. Verify a multi-step squad on Tenne Plains shows readable matching-C behavior & triggers.
+        int multiRow = -1;
+        const auto &tenne = project.scenarios()->scenario(1);
+        for (int i = 0; i < tenne.layout.deployments.size(); ++i)
+            if (SquadRoute::read(tenne, i).rows.size() >= 2) {
+                multiRow = i;
+                break;
+            }
+        QVERIFY(multiRow >= 0);
+        QVERIFY(selectMapObject(editor, MapObject::Squad, multiRow));
+        QTest::qWait(60);
+        auto *stepList = editor.findChild<QListWidget *>("squadSteps");
+        auto *summary = editor.findChild<QTextBrowser *>("behaviorSummary");
+        QVERIFY(stepList && summary);
+        QVERIFY(stepList->count() >= 2);
+        QString allSteps;
+        for (int i = 0; i < stepList->count(); ++i)
+            allSteps += stepList->item(i)->text() + "\n";
+        QVERIFY2(!allSteps.contains("Preserved action"), qPrintable(allSteps));
+        QVERIFY2(allSteps.contains("Advance & engage, then guard"), qPrintable(allSteps));
+        QVERIFY2(allSteps.contains("Mulsuk"), qPrintable(allSteps));
+        QVERIFY2(summary->toPlainText().contains("Mulsuk"), qPrintable(summary->toPlainText()));
+        QVERIFY2(summary->toPlainText().contains("Advance & engage, then guard"),
+                 qPrintable(summary->toPlainText()));
+        QVERIFY(editor.grab().save("native/build/verify-map-palette-and-ai.png"));
+
+        // 3. Verify Command dropdown height is never squished & Retreat/Heal AI policy is present.
+        auto *replaceRoute = editor.findChild<QCheckBox *>("mapReplaceRoute");
+        if (replaceRoute && !replaceRoute->isChecked())
+            replaceRoute->click();
+        QTest::qWait(30);
+        auto *cmdCombo = editor.findChild<QComboBox *>("squadCommand");
+        QVERIFY(cmdCombo && cmdCombo->isVisible());
+        QVERIFY2(cmdCombo->height() >= cmdCombo->fontMetrics().height() + 8,
+                 qPrintable(QString("squadCommand squished: height=%1, fontH=%2")
+                                .arg(cmdCombo->height())
+                                .arg(cmdCombo->fontMetrics().height())));
+
+        auto *squadTabs = editor.findChild<QTabWidget *>("mapSquadTabs");
+        QVERIFY(squadTabs);
+        squadTabs->setCurrentIndex(1);
+        QTest::qWait(40);
+        auto *retreatCombo = editor.findChild<QComboBox *>("mapSquadRetreatPolicy");
+        auto *dropCombo = editor.findChild<QComboBox *>("mapSquadDrop");
+        QVERIFY(retreatCombo && dropCombo);
+        QVERIFY(retreatCombo->count() >= 4);
+        QVERIFY(dropCombo->height() >= dropCombo->fontMetrics().height() + 8);
+        QVERIFY(editor.grab().save("native/build/verify-squad-panel.png"));
+
+        // 4. Verify FormationBoard snap-to-square catches bevel-gap points cleanly.
+        FormationBoard board(&project, "snapTest_");
+        board.setPixelScale(2);
+        board.resize(board.sizeHint());
+        const QPoint c0 = board.cell(0)->geometry().center();
+        const QPoint c1 = board.cell(1)->geometry().center();
+        const QPoint gap = (c0 + c1) / 2;
+        QVERIFY2(board.snapCellAt(gap) == 0 || board.snapCellAt(gap) == 1,
+                 "Bevel gap between cells 0 and 1 must snap cleanly to an adjacent cell");
+
+        // 5. Verify Expansion Pak feature list & plain-English Bugfix checkboxes (no _Name).
+        ToolsEditor tools(&project, &undo, [] {});
+        tools.resize(1100, 780);
+        tools.show();
+        QTest::qWait(40);
+        auto *toolsPages = tools.findChild<QTabWidget *>("toolsPages");
+        QVERIFY(toolsPages);
+        for (int i = 0; i < toolsPages->count(); ++i)
+            if (toolsPages->tabText(i).contains("Display"))
+                toolsPages->setCurrentIndex(i);
+        QTest::qWait(40);
+        auto *hwList = tools.findChild<QLabel *>("hardwareTargetFeatures");
+        QVERIFY(hwList && hwList->text().contains("Chaos Frame") &&
+                hwList->text().contains("Stock 4 MiB"));
+        QVERIFY(tools.grab().save("native/build/verify-hardware-features.png"));
+
+        for (int i = 0; i < toolsPages->count(); ++i)
+            if (toolsPages->tabText(i).contains("Bug Fixes"))
+                toolsPages->setCurrentIndex(i);
+        QTest::qWait(50);
+        int bfCount = 0;
+        for (auto *cb : tools.findChildren<QCheckBox *>()) {
+            if (!cb->objectName().startsWith("bugfix_"))
+                continue;
+            ++bfCount;
+            const QString t = cb->text();
+            for (int k = 0; k < t.size(); ++k) {
+                if (t[k] == '&') {
+                    QVERIFY2(k + 1 < t.size() && t[k + 1] == '&',
+                             qPrintable("Unescaped '&' mnemonic in bugfix checkbox: " + t));
+                    ++k;
+                }
+            }
+        }
+        QCOMPARE(bfCount, 88);
+        QVERIFY(tools.grab().save("native/build/verify-bugfixes.png"));
     }
 };
 QTEST_MAIN(UiTests)

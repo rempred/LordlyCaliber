@@ -300,8 +300,10 @@ int Scenarios::addSquad(int key, int templateRow, const ClassData &classes) {
     put8(row, 0, quint8(source));
     put16(row, 1, 0);
     put8(row, 6, 1); // Original built-in hold-position node.
-    if (templateRow < 0)
+    if (templateRow < 0) {
+        put8(row, 7, 2); // Balanced auto-heal & stronghold retreat policy (1..4).
         put8(row, 8, 1); // Autonomous; deployment tactics are one-based.
+    }
     row.replace(10, 8, QByteArray(8, 0));
     if (!next.layout.deployments.isEmpty())
         next.layout.deployments.last().replace(16, 2, QByteArray(2, 0));
@@ -323,9 +325,12 @@ void Scenarios::removeSquad(int key, int row, const ClassData &classes) {
     if (!newCampaign_ && !authoredKeys_.contains(key) && sourceRow(original(key), source) >= 0)
         throw Error(
             "Original squads may be referenced by game events; only added squads can be removed");
-    for (const auto &condition : next.layout.conditions)
-        if (u8(condition, 1) == 8 && u8(condition, 6) == source)
+    for (const auto &condition : next.layout.conditions) {
+        const int cKind = u8(condition, 1);
+        if ((cKind == 5 || cKind == 8 || cKind == 10 || cKind == 19 || cKind == 23) &&
+            u8(condition, 6) == source)
             throw Error("Change the condition watching this squad before removing it");
+    }
     // Route groups use each preceding row's final pair for the following row.
     const auto previousPair = row ? next.layout.deployments[row - 1].right(2) : next.layout.seed;
     if (previousPair != QByteArray(2, 0))

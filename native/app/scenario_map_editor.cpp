@@ -15,11 +15,13 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QScrollArea>
@@ -34,6 +36,168 @@
 #include <utility>
 
 namespace lordly {
+namespace {
+
+class MapPaletteButton final : public QPushButton {
+  public:
+    explicit MapPaletteButton(const QString &label, QWidget *parent = nullptr)
+        : QPushButton(label, parent) {
+        setCheckable(true);
+        setFixedSize(64, 58);
+        setCursor(Qt::PointingHandCursor);
+        setIconSize(QSize(34, 34));
+    }
+
+  protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        const QRectF box = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
+        const bool enabled = isEnabled();
+        const bool checked = isChecked();
+        const bool hover = underMouse() && enabled;
+        const QColor fill = !enabled   ? QColor("#eee3cb")
+                            : checked  ? QColor("#f5dca8")
+                            : hover    ? QColor("#fbf3df")
+                                       : QColor("#f6ecd6");
+        const QColor border = !enabled  ? QColor("#d1bf9c")
+                              : checked ? QColor("#7f2424")
+                              : hover   ? QColor("#a67d3d")
+                                        : QColor("#c8b187");
+        p.setPen(QPen(border, checked ? 2.0 : 1.1));
+        p.setBrush(fill);
+        p.drawRoundedRect(box, 6, 6);
+
+        const QRect iconRect((width() - 34) / 2, 5, 34, 34);
+        if (!icon().isNull()) {
+            const QPixmap pm = icon().pixmap(34, 34, QIcon::Normal);
+            p.save();
+            if (!enabled)
+                p.setOpacity(0.55);
+            p.drawPixmap(iconRect, pm);
+            p.restore();
+        } else {
+            p.setPen(QPen(border, 1));
+            p.setBrush(QColor("#e6d5b2"));
+            p.drawEllipse(iconRect.adjusted(3, 3, -3, -3));
+        }
+
+        // Small placement '+' badge in the top-right corner.
+        if (enabled) {
+            const QRectF plusRect(width() - 16, 4, 12, 12);
+            p.setPen(Qt::NoPen);
+            p.setBrush(checked ? QColor("#7f2424") : QColor("#5d4323"));
+            p.drawEllipse(plusRect);
+            p.setPen(QPen(QColor("#fff8e6"), 1.5, Qt::SolidLine, Qt::RoundCap));
+            const QPointF c = plusRect.center();
+            p.drawLine(QPointF(c.x() - 3, c.y()), QPointF(c.x() + 3, c.y()));
+            p.drawLine(QPointF(c.x(), c.y() - 3), QPointF(c.x(), c.y() + 3));
+        }
+
+        QFont f = font();
+        f.setPointSizeF(8.2);
+        f.setBold(checked);
+        p.setFont(f);
+        p.setPen(!enabled ? QColor("#8f7d60") : checked ? QColor("#6d1818") : QColor("#352616"));
+        p.drawText(QRect(2, 40, width() - 4, 16), Qt::AlignHCenter | Qt::AlignVCenter, text());
+    }
+};
+
+QIcon makePeakPaletteIcon() {
+    QImage img(34, 34, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(QColor("#d9a94e"), 1.6));
+    p.setBrush(QColor("#23201b"));
+    p.drawEllipse(QRectF(1.5, 1.5, 31.0, 31.0));
+
+    QPolygonF leftSlope, rightSlope;
+    leftSlope << QPointF(6, 26) << QPointF(17, 11) << QPointF(17, 26);
+    rightSlope << QPointF(17, 11) << QPointF(28, 26) << QPointF(17, 26);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#9c7848"));
+    p.drawPolygon(leftSlope);
+    p.setBrush(QColor("#694d2c"));
+    p.drawPolygon(rightSlope);
+
+    p.setPen(QPen(QColor("#e7d2a6"), 1.2));
+    p.drawLine(QPointF(17, 11), QPointF(12, 18));
+
+    QPolygonF diamond;
+    diamond << QPointF(17, 4) << QPointF(21, 8) << QPointF(17, 12) << QPointF(13, 8);
+    p.setPen(QPen(QColor("#3c260d"), 1.0));
+    p.setBrush(QColor("#ffe48c"));
+    p.drawPolygon(diamond);
+    return QIcon(QPixmap::fromImage(img));
+}
+
+} // namespace
+
+QWidget *ScenarioMapEditor::buildLeftPalette() {
+    auto *rail = new QFrame;
+    rail->setObjectName("mapLeftPalette");
+    rail->setFixedWidth(74);
+    rail->setStyleSheet(
+        "#mapLeftPalette {"
+        "  background: #efe3c8;"
+        "  border: 1px solid #cbb488;"
+        "  border-radius: 6px;"
+        "}");
+    auto *col = new QVBoxLayout(rail);
+    col->setContentsMargins(4, 6, 4, 6);
+    col->setSpacing(6);
+    col->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+
+    auto *heading = new QLabel("PLACE");
+    heading->setAlignment(Qt::AlignCenter);
+    QFont hf = heading->font();
+    hf.setPointSizeF(7.5);
+    hf.setBold(true);
+    hf.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+    heading->setFont(hf);
+    heading->setStyleSheet("color: #6b5231; border: none; background: transparent;");
+    col->addWidget(heading);
+
+    addSquad_ = new MapPaletteButton("Squad");
+    addSquad_->setObjectName("mapSquadAdd");
+    addSquad_->setToolTip(
+        "Click the map to place a squad with one Knight leader and no other members.");
+    col->addWidget(addSquad_);
+
+    addTreasure_ = new MapPaletteButton("Treasure");
+    addTreasure_->setObjectName("mapTreasureAdd");
+    addTreasure_->setToolTip("Click the map to place a buried treasure item.");
+    col->addWidget(addTreasure_);
+
+    addPortal_ = new MapPaletteButton("Portal");
+    addPortal_->setObjectName("mapPortalAdd");
+    addPortal_->setEnabled(false);
+    addPortal_->setToolTip("Click the map to place a Portal Spawner.");
+    col->addWidget(addPortal_);
+
+    addSite_ = new MapPaletteButton("Site");
+    addSite_->setObjectName("mapSiteAdd");
+    addSite_->setEnabled(false);
+    col->addWidget(addSite_);
+
+    auto *sep = new QFrame;
+    sep->setFrameShape(QFrame::HLine);
+    sep->setStyleSheet("color: #cbb488; background: #cbb488; max-height: 1px;");
+    col->addWidget(sep);
+
+    quickPeak_ = new MapPaletteButton("Peak");
+    quickPeak_->setObjectName("mapQuickPeak");
+    quickPeak_->setIcon(makePeakPaletteIcon());
+    quickPeak_->setEnabled(false);
+    quickPeak_->setToolTip(
+        "Switch to Peaks mode and click inside Highlands to add a new mountain peak.");
+    col->addWidget(quickPeak_);
+
+    col->addStretch();
+    return rail;
+}
 
 ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
                                      std::function<void(const Scenarios &, const QString &)> commit,
@@ -42,55 +206,19 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     : QWidget(parent), project_(project), undo_(undo), commit_(std::move(commit)),
       editFields_(std::move(editFields)) {
     auto layout = new QVBoxLayout(this);
-    auto toolbar = new QHBoxLayout;
-    auto fit = new QPushButton("Fit map");
-    fit->setObjectName("mapFit");
-    toolbar->addWidget(fit);
-    addSquad_ = new QPushButton("Add squad");
-    addSquad_->setObjectName("mapSquadAdd");
-    addSquad_->setCheckable(true);
-    addSquad_->setToolTip(
-        "Click the map to place a squad with one Knight leader and no other members.");
-    toolbar->addWidget(addSquad_);
-    auto addTreasure = new QPushButton("Add treasure on map");
-    addTreasure->setObjectName("mapTreasureAdd");
-    addTreasure->setCheckable(true);
-    toolbar->addWidget(addTreasure);
-    addSite_ = new QPushButton("+ Add site / POI…");
-    addSite_->setObjectName("mapSiteAdd");
-    addSite_->setCheckable(true);
-    addSite_->setEnabled(false);
-    toolbar->addWidget(addSite_);
-    addPortal_ = new QPushButton("+ Add portal");
-    addPortal_->setObjectName("mapPortalAdd");
-    addPortal_->setCheckable(true);
-    addPortal_->setEnabled(false);
-    toolbar->addWidget(addPortal_);
-    auto grid = new QCheckBox("Grid"), labels = new QCheckBox("Labels");
-    grid->setChecked(false);
-    labels->setChecked(true);
-    toolbar->addWidget(grid);
-    toolbar->addWidget(labels);
-    terrain_ = new QCheckBox("Battlefield");
-    terrain_->setObjectName("mapTerrain");
-    terrain_->setToolTip("Show the in-scenario terrain, roads and buildings from your ROM.");
-    terrain_->setChecked(true);
-    toolbar->addWidget(terrain_);
-    toolbar->addStretch();
-    auto boundaryToggle = new QCheckBox("Cursor boundary");
-    boundaryToggle->setObjectName("mapBoundary");
-    boundaryToggle->setToolTip(
-        "Gold: cursor limit. Blue: terrain edge. Drag the gold corner handles in Select / move; "
-        "terrain keeps a two-cell safety margin.");
-    boundaryToggle->setChecked(true);
-    toolbar->addWidget(boundaryToggle);
-    layout->addLayout(toolbar);
+    layout->setSpacing(6);
 
     buildToolbars(layout);
 
     auto split = new QSplitter;
+    auto *mapStage = new QWidget;
+    auto *stageLayout = new QHBoxLayout(mapStage);
+    stageLayout->setContentsMargins(0, 0, 0, 0);
+    stageLayout->setSpacing(6);
+    stageLayout->addWidget(buildLeftPalette());
     canvas_ = new MapCanvas;
-    split->addWidget(canvas_);
+    stageLayout->addWidget(canvas_, 1);
+    split->addWidget(mapStage);
 
     auto sidebar = new QWidget;
     auto side = new QVBoxLayout(sidebar);
@@ -168,7 +296,7 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     x_->setKeyboardTracking(false);
     z_->setKeyboardTracking(false);
 
-    buildSquadInspector(fields, addTreasure);
+    buildSquadInspector(fields);
     buildSceneryInspectors(fields);
     buildPortalInspector(fields);
 
@@ -238,63 +366,30 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     notice_->setWordWrap(true);
     layout->addWidget(notice_);
 
-    connect(boundaryToggle, &QCheckBox::toggled, this, [this](bool value) {
-        canvas_->cancelDrag();
-        canvas_->showBoundary = value;
-        canvas_->update();
-    });
-    canvas_->selected = [this](int row) {
-        if (row >= 0 && row < objects_->count() && objects_->item(row)->isHidden()) {
-            objectSearch_->clear();
-            objectType_->setCurrentIndex(0);
-        }
-        if (row >= 0 && row < canvas_->markers.size() &&
-            canvas_->markers[row].kind == MapObject::Squad)
-            squadTabs_->setCurrentIndex(0);
-        objects_->setCurrentRow(row);
-    };
-    canvas_->doubleClicked = [this](int row) {
-        if (row >= 0 && row < canvas_->markers.size() &&
-            canvas_->markers[row].kind == MapObject::Portal) {
-            objects_->setCurrentRow(row);
-            openPortalDialog(canvas_->markers[row].row);
-        }
-    };
-    canvas_->moved = [this](int row, QPointF position) {
-        if (row < 0 || row >= canvas_->markers.size() || !maps_.contains(key_))
-            return;
-        const auto &m = maps_[key_];
-        const QPointF world(m.bounds.left() + m.bounds.width() * position.x() / 256.,
-                            m.bounds.top() + m.bounds.height() * position.y() / 256.);
-        const auto kind = canvas_->markers[row].kind;
-        if (kind == MapObject::Peak) {
-            movePeak(row, position);
-            return;
-        }
-        if (kind == MapObject::City) {
-            const int index = canvas_->markers[row].row;
-            editCity(index, world, project_->mapEdits()->changes(key_).city[index].rotation);
-            return;
-        }
-        move(row, m.bytes(world, kind == MapObject::Squad || kind == MapObject::Waypoint ||
-                                     kind == MapObject::Portal));
-    };
+    connectPlacementActions();
 
-    connectPlacementActions(addTreasure);
-
-    connect(fit, &QPushButton::clicked, this, [this] { canvas_->resetView(); });
+    if (auto *fit = findChild<QPushButton *>("mapFit"))
+        connect(fit, &QPushButton::clicked, this, [this] { canvas_->resetView(); });
+    if (auto *boundaryToggle = findChild<QCheckBox *>("mapBoundary"))
+        connect(boundaryToggle, &QCheckBox::toggled, this, [this](bool value) {
+            canvas_->cancelDrag();
+            canvas_->showBoundary = value;
+            canvas_->update();
+        });
     connect(terrain_, &QCheckBox::toggled, this, [this](bool value) {
         canvas_->showTerrain = value;
         canvas_->update();
     });
-    connect(grid, &QCheckBox::toggled, this, [this](bool value) {
-        canvas_->grid = value;
-        canvas_->update();
-    });
-    connect(labels, &QCheckBox::toggled, this, [this](bool value) {
-        canvas_->labels = value;
-        canvas_->update();
-    });
+    if (auto *grid = findChild<QCheckBox *>("mapGrid"))
+        connect(grid, &QCheckBox::toggled, this, [this](bool value) {
+            canvas_->grid = value;
+            canvas_->update();
+        });
+    if (auto *labels = findChild<QCheckBox *>("mapLabels"))
+        connect(labels, &QCheckBox::toggled, this, [this](bool value) {
+            canvas_->labels = value;
+            canvas_->update();
+        });
     connect(objects_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (loading_)
             return;
@@ -344,14 +439,12 @@ ScenarioMapEditor::ScenarioMapEditor(Project *project, QUndoStack *undo,
     });
 }
 
-void ScenarioMapEditor::buildSquadInspector(QVBoxLayout *fields, QPushButton *addTreasure) {
+void ScenarioMapEditor::buildSquadInspector(QVBoxLayout *fields) {
     auto ordersPage = new QWidget;
     ordersPage->setObjectName("mapSquadOrders");
     auto ordersLayout = new QVBoxLayout(ordersPage);
     ordersLayout->setContentsMargins(0, 0, 0, 0);
     ordersLayout->setSpacing(6);
-    ordersPage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-    ordersLayout->setAlignment(Qt::AlignTop);
     routes_ = new ScenarioRouteEditor(project_, commit_, nullptr, true);
     ordersLayout->addWidget(routes_);
     routes_->squadSelected = [this](int sqRow) {
@@ -404,10 +497,10 @@ void ScenarioMapEditor::buildSquadInspector(QVBoxLayout *fields, QPushButton *ad
     routePreview_->hide();
     auto *orders = routes_->orderEditor();
     auto *steps = routes_->stepsEditor();
-    auto beginPicking = [this, addTreasure, steps](bool on) {
+    auto beginPicking = [this, steps](bool on) {
         if (on) {
             addSquad_->setChecked(false);
-            addTreasure->setChecked(false);
+            addTreasure_->setChecked(false);
             addSite_->setChecked(false);
             addPortal_->setChecked(false);
             tool_->setCurrentIndex(0);
@@ -448,8 +541,59 @@ void ScenarioMapEditor::buildSquadInspector(QVBoxLayout *fields, QPushButton *ad
     canvas_->stepSelected = [steps](int row) { steps->selectNode(row); };
 }
 
-void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
-    connect(addTreasure, &QPushButton::toggled, this, [this](bool on) {
+void ScenarioMapEditor::connectPlacementActions() {
+    canvas_->selected = [this](int row) {
+        if (row >= 0 && row < objects_->count() && objects_->item(row)->isHidden()) {
+            objectSearch_->clear();
+            objectType_->setCurrentIndex(0);
+        }
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Squad)
+            squadTabs_->setCurrentIndex(0);
+        objects_->setCurrentRow(row);
+    };
+    canvas_->doubleClicked = [this](int row) {
+        if (row >= 0 && row < canvas_->markers.size() &&
+            canvas_->markers[row].kind == MapObject::Portal) {
+            objects_->setCurrentRow(row);
+            openPortalDialog(canvas_->markers[row].row);
+        }
+    };
+    canvas_->moved = [this](int row, QPointF position) {
+        if (row < 0 || row >= canvas_->markers.size() || !maps_.contains(key_))
+            return;
+        const auto &m = maps_[key_];
+        const QPointF world(m.bounds.left() + m.bounds.width() * position.x() / 256.,
+                            m.bounds.top() + m.bounds.height() * position.y() / 256.);
+        const auto kind = canvas_->markers[row].kind;
+        if (kind == MapObject::Peak) {
+            movePeak(row, position);
+            return;
+        }
+        if (kind == MapObject::City) {
+            const int index = canvas_->markers[row].row;
+            editCity(index, world, project_->mapEdits()->changes(key_).city[index].rotation);
+            return;
+        }
+        move(row, m.bytes(world, kind == MapObject::Squad || kind == MapObject::Waypoint ||
+                                     kind == MapObject::Portal));
+    };
+    connect(quickPeak_, &QPushButton::toggled, this, [this](bool on) {
+        if (on) {
+            addSquad_->setChecked(false);
+            addTreasure_->setChecked(false);
+            addSite_->setChecked(false);
+            addPortal_->setChecked(false);
+            if (activeTool() != 6)
+                selectMode(2, 1);
+            if (!addPeak_->isChecked())
+                addPeak_->setChecked(true);
+            canvas_->setFocus();
+        } else if (addPeak_->isChecked()) {
+            addPeak_->setChecked(false);
+        }
+    });
+    connect(addTreasure_, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             addSquad_->setChecked(false);
             addSite_->setChecked(false);
@@ -463,13 +607,13 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
         canvas_->placing =
             on || addSquad_->isChecked() || addSite_->isChecked() || addPortal_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
-        notice_->setText(on ? "Click the map to place a new treasure. Click Add treasure again to "
-                              "cancel. Choose its item in the sidebar."
+        notice_->setText(on ? "Click the map to place a new treasure. Click Treasure again or "
+                              "press Escape to cancel. Choose its item in the sidebar."
                             : "");
     });
-    connect(addSquad_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
+    connect(addSquad_, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
-            addTreasure->setChecked(false);
+            addTreasure_->setChecked(false);
             addSite_->setChecked(false);
             addPortal_->setChecked(false);
             routes_->orderEditor()->cancelPick();
@@ -479,16 +623,16 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
             canvas_->setFocus();
         }
         canvas_->placing =
-            on || addTreasure->isChecked() || addSite_->isChecked() || addPortal_->isChecked();
+            on || addTreasure_->isChecked() || addSite_->isChecked() || addPortal_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(on ? "Click the map to place a Knight leader with no other members. "
-                              "Escape or Add squad cancels."
+                              "Escape or Squad cancels."
                             : "");
     });
-    connect(addSite_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
+    connect(addSite_, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             addSquad_->setChecked(false);
-            addTreasure->setChecked(false);
+            addTreasure_->setChecked(false);
             addPortal_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
@@ -497,17 +641,17 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
             canvas_->setFocus();
         }
         canvas_->placing =
-            on || addSquad_->isChecked() || addTreasure->isChecked() || addPortal_->isChecked();
+            on || addSquad_->isChecked() || addTreasure_->isChecked() || addPortal_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(
             on ? "Click the map to place a new site / POI marker (town, shop, or stronghold). "
-                 "Place visual buildings with Scenery → City pieces."
+                 "Place visual buildings using the City tool above."
                : "");
     });
-    connect(addPortal_, &QPushButton::toggled, this, [this, addTreasure](bool on) {
+    connect(addPortal_, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             addSquad_->setChecked(false);
-            addTreasure->setChecked(false);
+            addTreasure_->setChecked(false);
             addSite_->setChecked(false);
             routes_->orderEditor()->cancelPick();
             routes_->stepsEditor()->cancelPick();
@@ -516,11 +660,11 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
             canvas_->setFocus();
         }
         canvas_->placing =
-            on || addSquad_->isChecked() || addTreasure->isChecked() || addSite_->isChecked();
+            on || addSquad_->isChecked() || addTreasure_->isChecked() || addSite_->isChecked();
         canvas_->setCursor(canvas_->placing ? Qt::CrossCursor : Qt::ArrowCursor);
         notice_->setText(
             on ? "Click the map to place a new Portal Spawner (and optional 3D Danika portal visual). "
-                 "Escape or + Add portal cancels."
+                 "Escape or Portal cancels."
                : "");
     });
     connect(removeSite_, &QPushButton::clicked, this, [this] {
@@ -544,13 +688,13 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
             notice_->setText(QString::fromUtf8(e.what()));
         }
     });
-    canvas_->cancelPlacement = [this, addTreasure] {
+    canvas_->cancelPlacement = [this] {
         addSquad_->setChecked(false);
-        addTreasure->setChecked(false);
+        addTreasure_->setChecked(false);
         addSite_->setChecked(false);
         addPortal_->setChecked(false);
     };
-    canvas_->place = [this, addTreasure](QPointF position) {
+    canvas_->place = [this](QPointF position) {
         if (key_ < 1 || !maps_.contains(key_))
             return;
         if (addPortal_->isChecked()) {
@@ -671,7 +815,7 @@ void ScenarioMapEditor::connectPlacementActions(QPushButton *addTreasure) {
             put8(record, 1, quint8(std::round(position.x())));
             put8(record, 2, quint8(std::round(position.y())));
             next.setTreasure(key_, row, record);
-            addTreasure->setChecked(false);
+            addTreasure_->setChecked(false);
             undo_->push(new MapWorldCommand(project_, project_->world()->json(), next.json(),
                                             "Place new treasure on map"));
             refresh(key_);

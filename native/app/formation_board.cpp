@@ -5,6 +5,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
+#include <cmath>
 #include <algorithm>
 
 namespace lordly {
@@ -67,6 +68,24 @@ int FormationBoard::cellAt(QPoint p) const {
     for (int i = 0; i < 9; ++i)
         if (cellPolygon(i).containsPoint(p, Qt::OddEvenFill)) return i;
     return -1;
+}
+int FormationBoard::snapCellAt(QPoint p) const {
+    const int exact = cellAt(p);
+    if (exact >= 0)
+        return exact;
+    if (!rect().contains(p))
+        return -1;
+    int best = -1;
+    double bestDist = 24.0 * zoom_;
+    for (int i = 0; i < 9; ++i) {
+        const QPointF d = QPointF(p) - QPointF(cellCenter(i));
+        const double dist = std::hypot(d.x(), d.y());
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = i;
+        }
+    }
+    return best;
 }
 QRectF FormationBoard::spriteRect(int cell) const {
     const auto size = sprites_[cell].size() * zoom_;
@@ -179,9 +198,12 @@ void FormationBoard::paintEvent(QPaintEvent *) {
     p.setRenderHint(QPainter::Antialiasing);
     for (int i = 0; i < 9; ++i) {
         if (conflicts_[i] || cells_[i]->isChecked() || cells_[i]->hasFocus() || target_ == i) {
-            const auto color = conflicts_[i] ? QColor("#ff6040") : QColor("#fff291");
-            p.setPen(QPen(color, target_ == i ? 3 : 2));
-            p.setBrush(QColor(color.red(), color.green(), color.blue(), 35));
+            const bool isSnapTarget = dragging_ && target_ == i;
+            const auto color = conflicts_[i] ? QColor("#ff6040")
+                               : isSnapTarget ? QColor("#ffe36e")
+                                              : QColor("#fff291");
+            p.setPen(QPen(color, isSnapTarget ? 3 : (target_ == i ? 3 : 2)));
+            p.setBrush(QColor(color.red(), color.green(), color.blue(), isSnapTarget ? 85 : 35));
             p.drawPolygon(cellPolygon(i));
         }
         if (!hints_[i].isEmpty()) {
@@ -193,9 +215,24 @@ void FormationBoard::paintEvent(QPaintEvent *) {
     }
     std::array<int,9> order{0,1,2,3,4,5,6,7,8};
     std::sort(order.begin(), order.end(), [this](int a,int b){return foot(a).y()<foot(b).y();});
+    const bool showSwapGhost = dragging_ && pressed_ >= 0 && target_ >= 0 && target_ != pressed_ &&
+                               occupied_[target_] && !sprites_[target_].isNull();
     for (int i : order) {
-        if (dragging_ && i == pressed_) p.setOpacity(0.25);
-        else p.setOpacity(cells_[i]->isEnabled() ? 1 : 0.55);
+        if (dragging_ && i == pressed_) {
+            if (showSwapGhost) {
+                p.setOpacity(0.55);
+                const auto swapSize = sprites_[target_].size() * zoom_;
+                p.drawImage(QRectF(foot(pressed_) - QPointF(swapSize.width() / 2.0, swapSize.height()),
+                                   swapSize),
+                            sprites_[target_]);
+                continue;
+            }
+            p.setOpacity(0.25);
+        } else if (showSwapGhost && i == target_) {
+            p.setOpacity(0.25);
+        } else {
+            p.setOpacity(cells_[i]->isEnabled() ? 1 : 0.55);
+        }
         if (!sprites_[i].isNull()) p.drawImage(spriteRect(i), sprites_[i]);
         else if (occupied_[i]) {
             p.setPen(palette().color(QPalette::Text));
@@ -205,8 +242,19 @@ void FormationBoard::paintEvent(QPaintEvent *) {
     p.setOpacity(1);
     if (dragging_ && pressed_ >= 0 && !sprites_[pressed_].isNull()) {
         const auto size = sprites_[pressed_].size() * zoom_;
-        p.drawImage(QRectF(pointerPosition_ + dragBaseOffset_ - QPoint(size.width()/2,size.height()), size),
-                    sprites_[pressed_]);
+        if (target_ >= 0 && cells_[target_]->isEnabled()) {
+            // Snap dragged unit cleanly onto the highlighted square with a subtle lift.
+            const QPointF snapFoot = foot(target_) - QPointF(0, 2.0 * zoom_);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 75));
+            p.drawEllipse(QPointF(foot(target_).x(), foot(target_).y() - zoom_), 6.0 * zoom_,
+                          3.0 * zoom_);
+            p.drawImage(QRectF(snapFoot - QPointF(size.width() / 2.0, size.height()), size),
+                        sprites_[pressed_]);
+        } else {
+            p.drawImage(QRectF(pointerPosition_ + dragBaseOffset_ - QPoint(size.width()/2,size.height()), size),
+                        sprites_[pressed_]);
+        }
     }
     p.setPen(palette().color(QPalette::Text));
     if (!overview_)
@@ -233,12 +281,13 @@ bool FormationBoard::pointerEvent(QEvent *event, QWidget *source) {
         return true;
     }
     if (event->type() == QEvent::MouseMove) {
-        target_ = cellAt(pressed_>=0 ? point+dragBaseOffset_ : point);
+        const QPoint probe = pressed_ >= 0 ? point + dragBaseOffset_ : point;
+        target_ = pressed_ >= 0 ? snapCellAt(probe) : cellAt(probe);
         if (pressed_ >= 0 && (mouse->buttons() & Qt::LeftButton)) {
             if (!dragging_ && occupied_[pressed_] &&
                 (point-pressPosition_).manhattanLength() >= QApplication::startDragDistance()) {
                 dragging_ = true;
-                setCursor(Qt::BlankCursor);
+                setCursor(Qt::ClosedHandCursor);
                 emit cellDragStarted(pressed_);
             }
             pointerPosition_ = point;
@@ -248,11 +297,17 @@ bool FormationBoard::pointerEvent(QEvent *event, QWidget *source) {
                 emit cellDraggedOutside(from);
                 return true;
             }
+        } else if (pressed_ < 0) {
+            const int hoverUnit = memberAt(point);
+            if (hoverUnit >= 0 && cells_[hoverUnit]->isEnabled())
+                setCursor(Qt::OpenHandCursor);
+            else
+                unsetCursor();
         }
         update(); return true;
     }
     if (event->type() == QEvent::MouseButtonRelease && mouse->button() == Qt::LeftButton) {
-        const int from = pressed_, to = cellAt(point+dragBaseOffset_);
+        const int from = pressed_, to = snapCellAt(point+dragBaseOffset_);
         const bool dragged = dragging_;
         cancelDrag();
         if (from >= 0 && dragged && to >= 0 && cells_[to]->isEnabled()) emit cellMoved(from,to);

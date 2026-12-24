@@ -200,7 +200,8 @@ BugfixEditor::BugfixEditor(Project *project, QUndoStack *undo, std::function<voi
             rowLayout->setContentsMargins(0, 2, 0, 4);
             rowLayout->setSpacing(2);
 
-            auto *cb = new QCheckBox(QString("[%1] %2").arg(d.catalogNumber, d.title));
+            const QString cbLabel = QString("[%1] %2").arg(d.catalogNumber, d.title).replace('&', "&&");
+            auto *cb = new QCheckBox(cbLabel);
             cb->setObjectName("bugfix_" + d.id);
             rowLayout->addWidget(cb);
 

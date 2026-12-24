@@ -1,5 +1,6 @@
 #include "app/squad_order_editor.h"
 #include "app/pending_edits.h"
+#include "engine/squad_route.h"
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -18,52 +19,61 @@ SquadOrderEditor::SquadOrderEditor(Project *project,
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-    layout->setAlignment(Qt::AlignTop);
     current_ = new QLabel;
     current_->setWordWrap(true);
     layout->addWidget(current_);
-    auto form = new QFormLayout;
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setVerticalSpacing(6);
+    auto cmdLayout = new QVBoxLayout;
+    cmdLayout->setContentsMargins(0, 0, 0, 0);
+    cmdLayout->setSpacing(3);
+    cmdLayout->addWidget(new QLabel("Command"));
     command_ = new QComboBox;
     command_->setObjectName("squadCommand");
+    command_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    command_->setMinimumContentsLength(14);
     command_->addItem("Keep current scripted orders", -1);
-    for (const auto &label : {"Guard this position", "Intercept nearby enemies", "Move",
-                              "Move and attack", "Hit and run", "Evade", "Retreat"})
-        command_->addItem(label, command_->count() - 1);
-    form->addRow("Command", command_);
+    for (const int act : {int(SquadBehavior::Guard), int(SquadBehavior::Intercept),
+                          int(SquadBehavior::GuardAndFace), int(SquadBehavior::Move),
+                          int(SquadBehavior::MoveAndAttack), int(SquadBehavior::Retreat),
+                          int(SquadBehavior::AdvanceAndGuard), int(SquadBehavior::HitAndRun),
+                          int(SquadBehavior::AdvanceAndDefend), int(SquadBehavior::Evade),
+                          int(SquadBehavior::EvadeAndIntercept), int(SquadBehavior::EvadeAndDefend)})
+        command_->addItem(SquadRoute::actionLabel(act), act);
+    cmdLayout->addWidget(command_);
+    layout->addLayout(cmdLayout);
+
     destinations_ = new QWidget;
     destinations_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-    auto destinations = new QFormLayout(destinations_);
+    auto destinations = new QVBoxLayout(destinations_);
     destinations->setContentsMargins(0, 0, 0, 0);
-    destinations->setVerticalSpacing(6);
-    destinations->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    destinations->setSpacing(4);
+    destinations->addWidget(new QLabel("Destination"));
     destination_ = new QComboBox;
     destination_->setObjectName("squadCommandDestination");
-    destinations->addRow("Destination", destination_);
+    destination_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    destination_->setMinimumContentsLength(14);
+    destinations->addWidget(destination_);
     coordinates_ = new QWidget;
     auto coordinates = new QHBoxLayout(coordinates_);
     coordinates->setContentsMargins(0, 0, 0, 0);
+    coordinates->setSpacing(6);
     x_ = new QSpinBox;
     z_ = new QSpinBox;
     x_->setObjectName("squadCommandX");
     z_->setObjectName("squadCommandZ");
     x_->setRange(1, 255);
     z_->setRange(1, 255);
-    coordinates->addWidget(new QLabel("X"));
+    coordinates->addWidget(new QLabel("Map position  X"));
     coordinates->addWidget(x_);
     coordinates->addWidget(new QLabel("Z"));
     coordinates->addWidget(z_);
     coordinates->addStretch();
-    destinations->addRow("Map position", coordinates_);
+    destinations->addWidget(coordinates_);
     pick_ = new QPushButton("Choose destination on map");
     pick_->setObjectName("squadCommandPick");
     pick_->setCheckable(true);
     pick_->hide();
-    destinations->addRow(pick_);
-    form->addRow(destinations_);
-    layout->addLayout(form);
+    destinations->addWidget(pick_);
+    layout->addWidget(destinations_);
 
     auto actionBar = new QHBoxLayout;
     actionBar->setContentsMargins(0, 0, 0, 0);
@@ -79,7 +89,6 @@ SquadOrderEditor::SquadOrderEditor(Project *project,
     help_ = new QLabel;
     help_->setObjectName("squadCommandHelp");
     help_->setWordWrap(true);
-    help_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     layout->addWidget(help_);
 
     notice_ = new QLabel;
@@ -107,13 +116,16 @@ SquadOrderEditor::SquadOrderEditor(Project *project,
         if (loading_)
             return;
         cancelPick();
-        if (command_->currentData().toInt() < int(SquadBehavior::Move))
+        const int act = command_->currentData().toInt();
+        if (act < 0 || !isMovingBehavior(SquadBehavior(act)))
             ready_ = true;
-        else if (hasDraft() && shared_->drafts[identity_].command < int(SquadBehavior::Move))
+        else if (hasDraft() &&
+                 (shared_->drafts[identity_].command < 0 ||
+                  !isMovingBehavior(SquadBehavior(shared_->drafts[identity_].command))))
             ready_ = false;
         else if (!hasDraft()) {
             const auto old = project_->scenarios()->squadCommand(key_, squad_);
-            ready_ = old && int(old->behavior) >= int(SquadBehavior::Move);
+            ready_ = old && isMovingBehavior(old->behavior);
         }
         edited();
     });
@@ -130,7 +142,8 @@ SquadOrderEditor::SquadOrderEditor(Project *project,
             picking_(on);
     });
     connect(apply_, &QPushButton::clicked, this, [this] {
-        if (hasDraft() && !ready_ && command_->currentData().toInt() >= int(SquadBehavior::Move)) {
+        const int act = command_->currentData().toInt();
+        if (hasDraft() && !ready_ && act >= 0 && isMovingBehavior(SquadBehavior(act))) {
             ready_ = true;
             shared_->drafts[identity_].ready = true;
         }
@@ -352,18 +365,25 @@ void SquadOrderEditor::refresh(int key, int squad) {
             destination_->addItem(world.townName(u16(sites, 1 + i * 4)), i + 1);
     }
     auto command = project_->scenarios()->squadCommand(key, squad);
-    if (!command && u8(deployment, 6) == 1)
+    const int startCode = u8(deployment, 6);
+    if (!command && startCode == 1)
         command = SquadCommand{SquadBehavior::Guard};
+    else if (!command && startCode == 2)
+        command = SquadCommand{SquadBehavior::GuardAndFace};
+    else if (!command && startCode == 3)
+        command = SquadCommand{SquadBehavior::Intercept};
     complex_ = !command.has_value();
     int action = command ? int(command->behavior) : -1,
         x = command ? command->x : u8(deployment, 3),
         z = command ? command->z : u8(deployment, 4);
-    ready_ = command && action >= int(SquadBehavior::Move);
+    ready_ = command && isMovingBehavior(command->behavior);
     const bool staleDraft =
         shared_->drafts.contains(identity_) && shared_->drafts[identity_].basis != basis_;
     current_->setText(
-        command ? "Current order: " + command_->itemText(command_->findData(action))
-                : "Current order: scripted route. Original behavior is preserved until you replace it.");
+        command ? "Current order: " + SquadRoute::actionLabel(action)
+        : startCode >= 20
+            ? "Current order: " + SquadRoute::builtinNodeName(startCode, &scenario.layout)
+            : "Current order: multi-step scripted route (preserved until replaced).");
     int point = z ? 0 : x;
     if (shared_->drafts.contains(identity_)) {
         const auto d = shared_->drafts[identity_];
@@ -388,28 +408,19 @@ void SquadOrderEditor::refresh(int key, int squad) {
 }
 void SquadOrderEditor::controls() {
     const int action = command_->currentData().toInt();
-    const bool moving = action >= int(SquadBehavior::Move);
+    const bool moving = action >= 0 && isMovingBehavior(SquadBehavior(action));
     destinations_->setVisible(moving);
-    static_cast<QFormLayout *>(destinations_->layout())
-        ->setRowVisible(coordinates_, destination_->currentData().toInt() == 0);
-    const QStringList help{
-        "Stay at the starting position without seeking nearby enemies. Battles can still occur on contact.",
-        "Wait here and pursue nearby enemies when the game's target checks allow it.",
-        "Move to the destination without seeking nearby enemies. Battles can still occur on contact.",
-        "Move to the destination and pursue nearby enemies when the game's target checks allow it.",
-        "Move to the destination using Hit and Run movement and seek nearby enemies.",
-        "Move to the destination using Evasion movement without seeking nearby enemies.",
-        "Use the game's retreat movement toward the destination."};
-    QString text =
-        action < 0 ? "Choose a new order below, or edit the step list directly."
-                   : help.value(action);
+    coordinates_->setVisible(destination_->currentData().toInt() == 0);
+    QString text = action < 0
+                       ? "Choose a single order below to replace the route, or edit the steps above."
+                       : SquadRoute::actionDescription(action);
     const bool pendingCoordConfirm = hasDraft() && !ready_ && moving && !follower_;
     if (follower_)
         text = "This squad follows its movement-group leader. Select the leader to change the group's orders.";
     else if (pendingCoordConfirm)
-        text += " Choose a destination on the map / dropdown, or click Apply above to use these coordinates. This pending choice is retained when you select another object.";
+        text += " Choose a destination on the map or dropdown, or click Apply above to use these coordinates. This pending choice is retained when you select another object.";
     else if (hasDraft() && complex_)
-        text += " Destination/order selected — not applied. Replace scripted orders commits this change; Undo restores the original script.";
+        text += " Destination/order selected (not applied). Replace scripted orders commits this change; Undo restores the original script.";
     else if (action >= 0)
         text += " Changes apply automatically. Undo restores the previous order.";
     help_->setText(text);

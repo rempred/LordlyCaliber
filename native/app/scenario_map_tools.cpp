@@ -4,8 +4,10 @@
 #include "app/scenario_route_editor.h"
 #include "app/squad_order_editor.h"
 #include "app/squad_route_steps.h"
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -20,78 +22,168 @@
 
 namespace lordly {
 
+void ScenarioMapEditor::selectMode(int toolIndex, int subIndex) {
+    {
+        const QSignalBlocker b1(tool_), b2(terrainAction_), b3(sceneryAction_);
+        tool_->setCurrentIndex(toolIndex);
+        if (toolIndex == 1)
+            terrainAction_->setCurrentIndex(subIndex);
+        else if (toolIndex == 2)
+            sceneryAction_->setCurrentIndex(subIndex);
+    }
+    updateTool();
+}
+
 void ScenarioMapEditor::buildToolbars(QVBoxLayout *layout) {
-    paintTools_ = new QWidget;
-    auto painting = new QHBoxLayout(paintTools_);
-    painting->setContentsMargins(0, 0, 0, 0);
-    tool_ = new QComboBox;
+    // Hidden compatibility selectors kept synced with the visible mode strip for tests & scripts.
+    paintTools_ = new QWidget(this);
+    paintTools_->hide();
+    tool_ = new QComboBox(paintTools_);
     tool_->setObjectName("mapTool");
     tool_->addItems({"Select / move", "Terrain", "Scenery"});
-    painting->addWidget(tool_);
-    terrainAction_ = new QComboBox;
+    terrainAction_ = new QComboBox(paintTools_);
     terrainAction_->setObjectName("mapTerrainAction");
     terrainAction_->addItem("Paint terrain", 1);
     terrainAction_->addItem("Draw road", 2);
     terrainAction_->addItem("Erase painting", 3);
-    terrainAction_->hide();
-    painting->addWidget(terrainAction_);
-    sceneryAction_ = new QComboBox;
+    sceneryAction_ = new QComboBox(paintTools_);
     sceneryAction_->setObjectName("mapSceneryAction");
     sceneryAction_->addItem("City pieces", 5);
     sceneryAction_->addItem("Mountain peaks", 6);
-    sceneryAction_->hide();
-    painting->addWidget(sceneryAction_);
+
+    // Row 1: Classic map-editor mode strip + view toggles + restore.
+    auto *topBar = new QFrame;
+    topBar->setObjectName("mapModeBar");
+    topBar->setStyleSheet(
+        "#mapModeBar {"
+        "  background: #efe3c8;"
+        "  border: 1px solid #cbb488;"
+        "  border-radius: 6px;"
+        "}"
+        "#mapModeBar QPushButton[mapMode=\"true\"] {"
+        "  padding: 4px 10px;"
+        "  min-height: 22px;"
+        "  border-radius: 4px;"
+        "}"
+        "#mapModeBar QPushButton[mapMode=\"true\"]:checked {"
+        "  background: #7f2424;"
+        "  color: #fff7e6;"
+        "  border: 1px solid #591616;"
+        "  font-weight: 600;"
+        "}");
+    auto *topRow = new QHBoxLayout(topBar);
+    topRow->setContentsMargins(6, 4, 6, 4);
+    topRow->setSpacing(4);
+
+    auto makeModeBtn = [&](const QString &label, const char *name, const QString &tip,
+                           int toolIdx, int subIdx) {
+        auto *btn = new QPushButton(label);
+        btn->setObjectName(name);
+        btn->setCheckable(true);
+        btn->setProperty("mapMode", true);
+        btn->setToolTip(tip);
+        topRow->addWidget(btn);
+        connect(btn, &QPushButton::clicked, this,
+                [this, toolIdx, subIdx] { selectMode(toolIdx, subIdx); });
+        return btn;
+    };
+    modeSelect_ = makeModeBtn("Select", "mapModeSelect",
+                              "Select and drag squads, towns, treasures, portals, and the map border.",
+                              0, 0);
+    modePaint_ = makeModeBtn("Terrain", "mapModePaint",
+                             "Paint terrain types (Plain, Forest, Highlands, Snow, Marsh, Water).",
+                             1, 0);
+    modeRoad_ = makeModeBtn("Road", "mapModeRoad", "Draw roads directly on the map.", 1, 1);
+    modeErase_ = makeModeBtn("Erase", "mapModeErase",
+                             "Erase painted terrain and roads back to the opened ROM.", 1, 2);
+    modeCity_ = makeModeBtn("City", "mapModeCity",
+                            "Place 3D city buildings, walls, portals, or paint cobblestone roads.",
+                            2, 0);
+    modePeaks_ = makeModeBtn("Peaks", "mapModePeaks",
+                             "Add, move, remove, and adjust mountain peak heights inside Highlands.",
+                             2, 1);
+    modeSelect_->setChecked(true);
+
+    auto *sep1 = new QFrame;
+    sep1->setFrameShape(QFrame::VLine);
+    sep1->setStyleSheet("color: #cbb488;");
+    topRow->addWidget(sep1);
+
+    auto *fit = new QPushButton("Fit");
+    fit->setObjectName("mapFit");
+    fit->setToolTip("Reset zoom and fit the entire map in view.");
+    topRow->addWidget(fit);
+
+    auto *grid = new QCheckBox("Grid");
+    grid->setObjectName("mapGrid");
+    grid->setChecked(false);
+    auto *labels = new QCheckBox("Labels");
+    labels->setObjectName("mapLabels");
+    labels->setChecked(true);
+    terrain_ = new QCheckBox("Battlefield");
+    terrain_->setObjectName("mapTerrain");
+    terrain_->setToolTip("Show the in-scenario terrain, roads and buildings from your ROM.");
+    terrain_->setChecked(true);
+    auto *boundaryToggle = new QCheckBox("Boundary");
+    boundaryToggle->setObjectName("mapBoundary");
+    boundaryToggle->setToolTip(
+        "Gold: cursor limit. Blue: terrain edge. Drag the gold corner handles in Select mode; "
+        "terrain keeps a two-cell safety margin.");
+    boundaryToggle->setChecked(true);
+    topRow->addWidget(grid);
+    topRow->addWidget(labels);
+    topRow->addWidget(terrain_);
+    topRow->addWidget(boundaryToggle);
+    topRow->addStretch();
+
+    restoreMap_ = new QPushButton("Restore map");
+    restoreMap_->setObjectName("mapRestore");
+    restoreMap_->setToolTip(
+        "Restore all terrain, road, city scenery, and peak edits on this map from the opened ROM.");
+    topRow->addWidget(restoreMap_);
+    layout->addWidget(topBar);
+
+    // Row 2: Contextual tool options bar (only shown when Terrain, Road, Erase, City, or Peaks is active).
+    toolOptionsBar_ = new QFrame;
+    toolOptionsBar_->setObjectName("mapToolOptions");
+    toolOptionsBar_->setStyleSheet(
+        "#mapToolOptions {"
+        "  background: #f5ebd4;"
+        "  border: 1px solid #d4bf96;"
+        "  border-radius: 5px;"
+        "}");
+    auto *optRow = new QHBoxLayout(toolOptionsBar_);
+    optRow->setContentsMargins(8, 4, 8, 4);
+    optRow->setSpacing(8);
+
+    paintTypeLabel_ = new QLabel("Terrain");
     paintType_ = new QComboBox;
     paintType_->setObjectName("mapPaintType");
     for (int type = 1; type <= 14; ++type)
         paintType_->addItem(Encounters::mapTerrainName(type), type);
     paintType_->setCurrentIndex(2);
-    painting->addWidget(paintType_);
-    brushLabel_ = new QLabel("Brush radius");
-    painting->addWidget(brushLabel_);
-    brushSize_ = new QDoubleSpinBox;
-    brushSize_->setObjectName("mapBrushSize");
-    brushSize_->setRange(1, 16);
-    brushSize_->setDecimals(1);
-    brushSize_->setSingleStep(.5);
-    brushSize_->setValue(3);
-    painting->addWidget(brushSize_);
-    auto restore = new QPushButton("Restore map from opened ROM");
-    restore->setObjectName("mapRestore");
-    painting->addWidget(restore);
-    painting->addStretch();
-    layout->addWidget(paintTools_);
-
-    peakTools_ = new QWidget;
-    auto peakToolbar = new QHBoxLayout(peakTools_);
-    peakToolbar->setContentsMargins(0, 0, 0, 0);
-    peakToolbar->addWidget(new QLabel("Base: move · Diamond: height"));
-    addPeak_ = new QPushButton("Add peak on map");
-    addPeak_->setObjectName("mapPeakAdd");
-    addPeak_->setCheckable(true);
-    peakToolbar->addWidget(addPeak_);
-    restorePeaks_ = new QPushButton("Restore all peaks");
-    restorePeaks_->setObjectName("mapPeaksRestore");
-    peakToolbar->addWidget(restorePeaks_);
-    peakToolbar->addStretch();
-    layout->addWidget(peakTools_);
-    peakTools_->hide();
+    paintType_->setToolTip("Paint over existing roads with Plain or another terrain to remove "
+                           "them. Highlands raise the ground; forests add a canopy and edge. "
+                           "Existing landforms and fixed fortress walls remain.");
+    optRow->addWidget(paintTypeLabel_);
+    optRow->addWidget(paintType_);
 
     cityTools_ = new QWidget;
-    auto cityLayout = new QHBoxLayout(cityTools_);
+    auto *cityLayout = new QHBoxLayout(cityTools_);
     cityLayout->setContentsMargins(0, 0, 0, 0);
-    cityLayout->addWidget(new QLabel("City pieces"));
+    cityLayout->setSpacing(6);
+    cityLayout->addWidget(new QLabel("Piece"));
     cityType_ = new QComboBox;
     cityType_->setObjectName("mapCityType");
-    cityType_->setIconSize(QSize(48, 48));
-    cityType_->setMinimumWidth(280);
+    cityType_->setIconSize(QSize(44, 44));
+    cityType_->setMinimumWidth(260);
     cityType_->setMinimumHeight(42);
     cityType_->setMaxVisibleItems(12);
     cityType_->addItem("Cobblestone paving", 32);
     cityType_->addItem("Cobblestone road", 33);
     cityType_->addItem("Romulus road", 34);
     cityType_->addItem("Talpaea road", 35);
-    cityLayout->addWidget(cityType_, 1);
+    cityLayout->addWidget(cityType_);
     cityLayout->addWidget(new QLabel("Rotation"));
     cityAngle_ = new QSpinBox;
     cityAngle_->setObjectName("mapCityRotation");
@@ -100,27 +192,47 @@ void ScenarioMapEditor::buildToolbars(QVBoxLayout *layout) {
     cityAngle_->setSuffix("°");
     cityAngle_->setWrapping(true);
     cityLayout->addWidget(cityAngle_);
-    auto cityHelp = new QLabel("Drag paving and roads. Click to place a building or wall.");
-    cityHelp->setWordWrap(true);
-    cityLayout->addWidget(cityHelp, 1);
-    layout->addWidget(cityTools_);
-    cityTools_->hide();
+    optRow->addWidget(cityTools_);
+
+    brushLabel_ = new QLabel("Radius");
+    brushSize_ = new QDoubleSpinBox;
+    brushSize_->setObjectName("mapBrushSize");
+    brushSize_->setRange(1, 16);
+    brushSize_->setDecimals(1);
+    brushSize_->setSingleStep(.5);
+    brushSize_->setValue(3);
+    optRow->addWidget(brushLabel_);
+    optRow->addWidget(brushSize_);
+
+    peakTools_ = new QWidget;
+    auto *peakToolbar = new QHBoxLayout(peakTools_);
+    peakToolbar->setContentsMargins(0, 0, 0, 0);
+    peakToolbar->setSpacing(6);
+    addPeak_ = new QPushButton("+ Add peak on map");
+    addPeak_->setObjectName("mapPeakAdd");
+    addPeak_->setCheckable(true);
+    peakToolbar->addWidget(addPeak_);
+    restorePeaks_ = new QPushButton("Restore all peaks");
+    restorePeaks_->setObjectName("mapPeaksRestore");
+    peakToolbar->addWidget(restorePeaks_);
+    optRow->addWidget(peakTools_);
+
+    toolHint_ = new QLabel;
+    toolHint_->setStyleSheet("color: #5c4932;");
+    optRow->addWidget(toolHint_, 1);
+    layout->addWidget(toolOptionsBar_);
+    toolOptionsBar_->hide();
 
     mapScope_ = new QLabel;
     mapScope_->setObjectName("mapEditScope");
     mapScope_->setWordWrap(true);
     layout->addWidget(mapScope_);
 
-    paintType_->setToolTip("Paint over existing roads with Plain or another terrain to remove "
-                           "them. Highlands raise the ground; forests add a canopy and edge. "
-                           "Existing landforms and fixed fortress walls remain.");
-    tool_->setToolTip("Select / move edits objects and the map border. Terrain groups painting, "
-                      "roads and erasing. Scenery groups city pieces and mountain peaks.");
-    terrainAction_->setToolTip("Drag to paint. Erase painting restores the opened ROM in that area. "
-                               "Each stroke can be undone.");
-
+    paintTypeLabel_->hide();
     paintType_->setEnabled(false);
     paintType_->hide();
+    cityTools_->hide();
+    peakTools_->hide();
     brushLabel_->hide();
     brushSize_->hide();
     brushSize_->setEnabled(false);
@@ -139,7 +251,7 @@ void ScenarioMapEditor::buildToolbars(QVBoxLayout *layout) {
         canvas_->brushRadius = n;
         canvas_->update();
     });
-    connect(restore, &QPushButton::clicked, this, [this] {
+    connect(restoreMap_, &QPushButton::clicked, this, [this] {
         try {
             auto next = *project_->mapEdits();
             const auto before = next;
@@ -251,6 +363,10 @@ void ScenarioMapEditor::buildSceneryInspectors(QVBoxLayout *fields) {
         canvas_->cancelDrag();
         canvas_->addingPeak = on;
         canvas_->setCursor(Qt::CrossCursor);
+        if (quickPeak_) {
+            const QSignalBlocker b(quickPeak_);
+            quickPeak_->setChecked(on && activeTool() == 6);
+        }
         notice_->setText(on ? "Click inside Highlands to add a peak. Escape cancels."
                             : "Drag the base to move the peak, or the diamond to change height.");
         canvas_->update();
@@ -294,16 +410,39 @@ void ScenarioMapEditor::updateTool() {
     }
     canvas_->cancelDrag();
     canvas_->brushMode = mode < 4 ? mode : 0;
-    terrainAction_->setVisible(tool_->currentIndex() == 1);
-    sceneryAction_->setVisible(tool_->currentIndex() == 2);
+
+    if (modeSelect_) {
+        const QSignalBlocker b0(modeSelect_), b1(modePaint_), b2(modeRoad_), b3(modeErase_),
+            b4(modeCity_), b5(modePeaks_);
+        modeSelect_->setChecked(mode == 0);
+        modePaint_->setChecked(mode == 1);
+        modeRoad_->setChecked(mode == 2);
+        modeErase_->setChecked(mode == 3);
+        modeCity_->setChecked(mode == 5);
+        modePeaks_->setChecked(mode == 6);
+    }
+
+    toolOptionsBar_->setVisible(mode != 0);
     cityTools_->setVisible(mode == 5);
     peakTools_->setVisible(mode == 6);
     addPeak_->setChecked(false);
+    if (quickPeak_) {
+        const QSignalBlocker b(quickPeak_);
+        quickPeak_->setChecked(false);
+    }
+    paintTypeLabel_->setVisible(mode == 1);
     paintType_->setVisible(mode == 1);
     paintType_->setEnabled(mode == 1);
     brushLabel_->setVisible(mode > 0 && mode < 4);
     brushSize_->setVisible(mode > 0 && mode < 4);
     brushSize_->setEnabled(mode > 0 && mode < 4);
+    toolHint_->setText(
+        mode == 1   ? "Drag to paint terrain. Highlands raise mountains; forests add canopy."
+        : mode == 2 ? "Drag to draw roads. Paint Plain over roads to remove them."
+        : mode == 3 ? "Drag to restore terrain and roads back to the opened ROM."
+        : mode == 5 ? "Drag cobblestone/roads, or click to place a 3D building or wall."
+        : mode == 6 ? "Drag base to move a peak; drag diamond to change height."
+                    : QString());
     const int terrain = paintType_->currentData().toInt();
     canvas_->straightBrush = mode == 1 && (terrain == 2 || terrain == 10);
     canvas_->editBoundary = mode == 0 && key_ > 0 && key_ != 39;

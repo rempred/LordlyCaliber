@@ -15,6 +15,7 @@
 #include "engine/resource.h"
 #include "engine/scenario_resources.h"
 #include "engine/squad_members.h"
+#include "engine/squad_route.h"
 #include "engine/scenario_member_runtime.h"
 #include "engine/save_document.h"
 #include "engine/shop_runtime.h"
@@ -6463,6 +6464,95 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                      "Expected import warning for skipped incompatible animationSequences");
             QVERIFY(imported.importWarnings().join('\n').contains("private animation sequences"));
             QVERIFY(!imported.manifest().contains("animationSequences"));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+    void matchingCSquadAiDecoding() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            const auto classes = ClassData::load(rom);
+            auto model = Scenarios::load(rom);
+
+            // 1. Every single retail Section 2 node across all 63 scenarios must decode cleanly
+            //    with zero "Preserved action (Advanced)" fallbacks, and every Section 3 condition
+            //    must decode with zero "Original event (kind" fallbacks.
+            int totalNodes = 0, totalConditions = 0;
+            for (const auto &s : model.entries()) {
+                for (const auto &n : s.layout.nodes) {
+                    ++totalNodes;
+                    const int act = SquadRoute::action(n);
+                    const QString name = SquadRoute::actionName(n);
+                    QVERIFY2(act >= 0 && !name.contains("Preserved action"),
+                             qPrintable(QString("Key %1 Node %2 failed decode: kind=%3 move=%4 wait=%5 -> %6")
+                                            .arg(s.key).arg(u8(n, 0)).arg(u8(n, 1))
+                                            .arg(u8(n, 2)).arg(u8(n, 3)).arg(name)));
+                }
+                for (int i = 0; i < s.layout.conditions.size(); ++i) {
+                    ++totalConditions;
+                    const QString cname = SquadRoute::conditionName(s.layout, i + 1);
+                    QVERIFY2(!cname.contains("Original event (kind"),
+                             qPrintable(QString("Key %1 Cond %2 unknown: %3").arg(s.key).arg(i + 1).arg(cname)));
+                }
+                for (const auto &d : s.layout.deployments) {
+                    const int st = u8(d, 6);
+                    const QString stName = SquadRoute::builtinNodeName(st, &s.layout);
+                    QVERIFY2(!stName.contains("Unresolved order"),
+                             qPrintable(QString("Key %1 Sq %2 start %3 unresolved: %4")
+                                            .arg(s.key).arg(u8(d, 0) & 127).arg(st).arg(stName)));
+                }
+            }
+            QVERIFY(totalNodes >= 500);
+            QVERIFY(totalConditions >= 300);
+
+            // 2. Verify Tenne Plains (Key 1) Node 4 is Advance & engage, then guard (1,1,0).
+            const auto &tenne = model.scenario(1);
+            QVERIFY(!tenne.layout.nodes.isEmpty());
+            QCOMPARE(SquadRoute::action(tenne.layout.nodes[0]), int(SquadBehavior::AdvanceAndGuard));
+            QCOMPARE(SquadRoute::actionName(tenne.layout.nodes[0]),
+                     QString("Advance & engage, then guard"));
+
+            // 3. Verify built-in codes 2, 3, and delayed wake 22 decode cleanly.
+            QCOMPARE(SquadRoute::builtinNodeName(2), QString("Defend post & face enemies"));
+            QCOMPARE(SquadRoute::builtinNodeName(3), QString("Guard post & intercept nearby"));
+            QVERIFY(SquadRoute::builtinNodeName(22).contains("<15 active enemies"));
+            QVERIFY(SquadRoute::builtinNodeName(22).contains("Guard post & intercept nearby"));
+
+            // 4. Verify newly added squads default byte 7 = 2 (Balanced) and byte 8 = 1 (Autonomous).
+            const int added = model.addSquad(10, -1, classes);
+            QCOMPARE(u8(model.scenario(10).layout.deployments[added], 7), quint8(2));
+            QCOMPARE(u8(model.scenario(10).layout.deployments[added], 8), quint8(1));
+
+            // 5. Verify removeSquad protects watched-squad conditions across kinds 5, 8, 10, 19, 23.
+            const int addedSrc = u8(model.scenario(10).layout.deployments[added], 0) & 127;
+            for (const int watchKind : {5, 8, 10, 19, 23}) {
+                auto guarded = model;
+                const int cRow = guarded.addCondition(10, watchKind, classes);
+                auto cRec = guarded.scenario(10).layout.conditions[cRow];
+                put8(cRec, 6, quint8(addedSrc));
+                guarded.setCondition(10, cRow, cRec, classes);
+                QVERIFY_THROWS_EXCEPTION(Error, guarded.removeSquad(10, added, classes));
+            }
+
+            // 6. Verify all 88 bugfix descriptions are plain-English with no raw C symbols.
+            const QString bugfixPath =
+                QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir().filePath("../game/tools/bugfixes.json");
+            QFile bf(bugfixPath);
+            QVERIFY(bf.open(QIODevice::ReadOnly));
+            const auto doc = QJsonDocument::fromJson(bf.readAll());
+            const auto arr = doc.object().value("fixes").toArray();
+            QCOMPARE(arr.size(), 88);
+            for (const auto &v : arr) {
+                const auto o = v.toObject();
+                const QString text = o.value("title").toString() + "\n" + o.value("summary").toString();
+                QVERIFY2(!text.contains("func_00") && !text.contains("D_801") &&
+                             !text.contains("g_player_") && !text.contains("equipment_get_protect_flags") &&
+                             !text.contains("battle_roster_init_") && !text.contains(QChar(0x2014)),
+                         qPrintable("Raw C symbol or em-dash found in bugfix " + o.value("id").toString() + ": " + text));
+            }
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
