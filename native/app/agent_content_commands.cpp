@@ -308,9 +308,12 @@ QJsonValue create(AgentExecutionContext &ctx, const QJsonObject &o) {
         if (o.contains("template")) {
             const int from = agentBoundedInt(o["template"], "template", t == Table::Classes ? 1 : 0,
                                              int(p.records(t).size()) - 1);
-            // Default promotable=false when copying a class to match v0.6 GUI copyClass.
+            // Default promotable=false when copying a class to match GUI Copy Class.
             const bool promotable = o["promotable"].toBool(false);
-            id = t == Table::Classes ? p.appendClass(from, name, promotable)
+            const std::optional<bool> equipSetListed =
+                o.contains("equipmentSetListed") ? std::optional<bool>(o["equipmentSetListed"].toBool())
+                                                 : std::nullopt;
+            id = t == Table::Classes ? p.appendClass(from, name, promotable, equipSetListed)
                                      : p.appendItem(from, name);
         } else {
             id = t == Table::Classes ? p.createClass(name) : p.createItem(name);
@@ -453,13 +456,15 @@ void registerContentOperations(AgentRegistry &registry) {
          {"name", text()},
          {"template", intOrHex()},
          {"promotable", QJsonObject{{"type", "boolean"}, {"default", false}}},
+         {"equipmentSetListed", type("boolean")},
          {"blank", type("boolean")},
          {"targetKey", intOrHex()},
          {"mode", options({"exact", "mapOnly", "blank", "clone"})}},
         {}, either({number(), text()}),
         {{"table", "classes"}, {"name", "Custom Paladin"}, {"template", 1}},
-        "Create custom content. Copying a class defaults promotable:false (pass promotable:true "
-        "to place it in the template's promotion family).",
+        "Create custom content. Copying a class defaults promotable:false (clearing family, "
+        "compatibility mask, and Buy Equipment Set listing unless overridden with promotable:true "
+        "or equipmentSetListed:true).",
         {{"if", createsClass}, {"then", classTemplate}});
     registry.add(
         "rename", content, writesProject, noPage,

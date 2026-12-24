@@ -4155,6 +4155,129 @@ class AgentCliTests : public QObject {
             QFAIL(e.what());
         }
     }
+
+    void v081CliParityAndDomains() {
+        // Public schema check (runs with or without a ROM in GitHub Actions).
+        const auto schema = agentSchema();
+        const auto ops = schema["operations"].toObject();
+        const auto rulesSetProps = ops["rules.set"].toObject()["request"].toObject()["properties"].toObject();
+        QVERIFY(rulesSetProps.contains("hardwareTarget"));
+        QVERIFY(rulesSetProps.contains("fatigueTierHud"));
+        QVERIFY(rulesSetProps.contains("battleBgm"));
+        QVERIFY(rulesSetProps.contains("situationBgm"));
+        const auto scenSetProps = ops["scenario.set"].toObject()["request"].toObject()["properties"].toObject();
+        QVERIFY(scenSetProps.contains("bgmTrack"));
+        const auto sqProps = scenSetProps["squad"].toObject()["properties"].toObject();
+        QVERIFY(sqProps.contains("legionGroup"));
+        QVERIFY(sqProps.contains("legionPattern"));
+        const auto behaviors = sqProps["command"].toObject()["properties"].toObject()["behavior"]
+                                   .toObject()["enum"].toArray();
+        QVERIFY(behaviors.contains("AdvanceAndGuard"));
+        QVERIFY(behaviors.contains("GuardAndFace"));
+        QVERIFY(behaviors.contains("EvadeAndDefend"));
+        const auto createProps = ops["create"].toObject()["request"].toObject()["properties"].toObject();
+        QVERIFY(createProps.contains("equipmentSetListed"));
+
+        const QString romFile = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (romFile.isEmpty())
+            QSKIP("Private ROM not supplied");
+        try {
+            const auto masterRom = Rom::open(romFile);
+            const auto catalog = loadCatalog();
+            auto p = Project::fromRom(masterRom, catalog);
+            bool edited = false;
+
+            // 1. domains lists portalSpawner & customMusic and both read via domain.
+            const auto domRes = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{{"op", "domains"}},
+                           QJsonObject{{"op", "domain"}, {"name", "portalSpawner"}},
+                           QJsonObject{{"op", "domain"}, {"name", "customMusic"}}},
+                {}, {}, edited);
+            QVERIFY(!edited);
+            const auto domNames = domRes[0].toArray();
+            QVERIFY(domNames.contains("portalSpawner"));
+            QVERIFY(domNames.contains("customMusic"));
+            QVERIFY(domRes[1].isObject());
+            QVERIFY(domRes[2].isObject());
+
+            // 2. rules & rules.set support hardwareTarget, fatigueTierHud, battleBgm, situationBgm.
+            const auto rulesBefore = runAgentCommands(
+                p, QJsonArray{QJsonObject{{"op", "rules"}}}, {}, {}, edited)[0].toObject();
+            QCOMPARE(rulesBefore["hardwareTarget"].toString(), QString("4mb"));
+            QVERIFY(rulesBefore.contains("expansionPakRequirements"));
+            QVERIFY(rulesBefore["situationBgm"].isObject());
+
+            runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{{"op", "rules.set"},
+                                       {"hardwareTarget", "8mb"},
+                                       {"fatigueTierHud", true},
+                                       {"battleBgm", QJsonObject{{"normal", 28}}},
+                                       {"situationBgm", QJsonObject{{"worldMap", 10}}}}},
+                {}, {}, edited);
+            QVERIFY(edited);
+            const auto rulesAfter = runAgentCommands(
+                p, QJsonArray{QJsonObject{{"op", "rules"}}}, {}, {}, edited)[0].toObject();
+            QCOMPARE(rulesAfter["hardwareTarget"].toString(), QString("8mb"));
+            QCOMPARE(rulesAfter["fatigueTierHud"].toBool(), true);
+            QCOMPARE(rulesAfter["battleBgm"].toObject()["normal"].toInt(), 28);
+            QCOMPARE(rulesAfter["situationBgm"].toObject()["worldMap"].toInt(), 10);
+
+            // 3. scenario & scenario.set expose Legions, bgmTrack, and all 12 decoded AI behaviors.
+            const auto sc33 = runAgentCommands(
+                p, QJsonArray{QJsonObject{{"op", "scenario"}, {"key", 33}}}, {}, {}, edited)[0]
+                                  .toObject();
+            QCOMPARE(sc33["legions"].toArray().size(), 2);
+            QVERIFY(sc33["bgmTrack"].toInt() >= 0);
+            const auto sc33Squads = sc33["squads"].toArray();
+            QCOMPARE(sc33Squads[9].toObject()["legionGroup"].toInt(), 2);
+            QCOMPARE(sc33Squads[9].toObject()["legionPattern"].toInt(), 6);
+            QCOMPARE(sc33Squads[9].toObject()["isLegionFollower"].toBool(), false);
+            QCOMPARE(sc33Squads[10].toObject()["isLegionFollower"].toBool(), true);
+
+            const auto scUpdated = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{
+                    {"op", "scenario.set"},
+                    {"key", 33},
+                    {"bgmTrack", 14},
+                    {"squad", QJsonObject{{"row", 9},
+                                          {"legionGroup", 2},
+                                          {"legionPattern", 5},
+                                          {"command", QJsonObject{{"behavior", "AdvanceAndGuard"},
+                                                                  {"x", 6},
+                                                                  {"z", 0}}}}}}},
+                {}, {}, edited)[0].toObject();
+            QCOMPARE(scUpdated["bgmTrack"].toInt(), 14);
+            QCOMPARE(scUpdated["squads"].toArray()[9].toObject()["legionPattern"].toInt(), 5);
+
+            // 4. create (classes) supports equipmentSetListed override cleanly.
+            const auto created = runAgentCommands(
+                p,
+                QJsonArray{QJsonObject{{"op", "create"},
+                                       {"kind", "classes"},
+                                       {"name", "CLI Boss"},
+                                       {"template", 5},
+                                       {"promotable", false}},
+                           QJsonObject{{"op", "create"},
+                                       {"kind", "classes"},
+                                       {"name", "CLI Listed Boss"},
+                                       {"template", 5},
+                                       {"promotable", false},
+                                       {"equipmentSetListed", true}}},
+                {}, {}, edited);
+            p.loadPromotion();
+            const int bossId = created[0].toInt();
+            const int listedId = created[1].toInt();
+            QCOMPARE(u8(p.promotion()->masks, bossId), quint8(0));
+            QVERIFY((u8(p.promotion()->flags, bossId) & 0x80) == 0);
+            QCOMPARE(u8(p.promotion()->masks, listedId), quint8(0));
+            QVERIFY((u8(p.promotion()->flags, listedId) & 0x80) != 0);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 
 QTEST_MAIN(AgentCliTests)

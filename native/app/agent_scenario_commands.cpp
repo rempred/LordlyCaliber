@@ -160,6 +160,9 @@ QJsonValue handleScenario(AgentExecutionContext &ctx, const QJsonObject &o) {
             QJsonArray routeNodes;
             for (int r : route.rows)
                 routeNodes.append(r);
+            const int legionGroup = LegionLayout::groupAt(s.layout, row);
+            const int legionPattern = LegionLayout::patternAt(s.layout, row);
+            const int legionLeader = LegionLayout::leaderRow(s.layout, row);
             squads.append(
                 QJsonObject{{"row", row},
                             {"deploymentId", int(u8(dep, 0) & 127)},
@@ -168,16 +171,33 @@ QJsonValue handleScenario(AgentExecutionContext &ctx, const QJsonObject &o) {
                             {"z", u8(dep, 4)},
                             {"independent", independentSquad(sqBytes)},
                             {"carryingCapacity", Scenarios::carryingCapacity(sqBytes, classes)},
+                            {"legionGroup", legionGroup},
+                            {"legionPattern", legionPattern},
+                            {"legionLeaderRow", legionLeader},
+                            {"isLegionFollower", LegionLayout::isFollower(s.layout, row)},
                             {"members", serializeMembers(p, members)},
                             {"command", cmdObj},
                             {"routeRows", routeNodes}});
+        }
+        QJsonArray legions;
+        for (const auto &l : LegionLayout::legions(s.layout)) {
+            QJsonArray memberRows;
+            for (int mr : l.memberRows)
+                memberRows.append(mr);
+            legions.append(QJsonObject{{"groupId", l.groupId},
+                                       {"pattern", l.pattern},
+                                       {"patternName", LegionLayout::patternName(l.pattern)},
+                                       {"leaderRow", l.leaderRow},
+                                       {"memberRows", memberRows}});
         }
         return QJsonObject{{"key", s.key},
                            {"name", s.name},
                            {"startHour", s.layout.startHour()},
                            {"startMinute", s.layout.startMinute()},
                            {"baseLevel", s.layout.baseLevel()},
+                           {"bgmTrack", s.bgmTrack},
                            {"squadCount", s.squads.size()},
+                           {"legions", legions},
                            {"squads", squads}};
     }
 
@@ -203,6 +223,8 @@ QJsonValue handleScenario(AgentExecutionContext &ctx, const QJsonObject &o) {
             }
             if (o.contains("baseLevel"))
                 sc.setBaseLevel(key, agentBoundedInt(o["baseLevel"], "baseLevel", 1, 99), classes);
+            if (o.contains("bgmTrack"))
+                sc.setBgmTrack(key, agentBoundedInt(o["bgmTrack"], "bgmTrack", 0, 127));
             auto configureSquad = [&](int row, const QJsonObject &sq) {
                 if (sq.contains("members")) {
                     const auto members = parseMembers(p, sq["members"]);
@@ -238,6 +260,16 @@ QJsonValue handleScenario(AgentExecutionContext &ctx, const QJsonObject &o) {
                     const QJsonValue zv = c.contains("z") ? c["z"] : c["y"];
                     cmd.z = !zv.isUndefined() ? agentBoundedInt(zv, "z", 0, 255) : 128;
                     sc.setSquadCommand(key, row, cmd, classes);
+                }
+                if (sq.contains("legionGroup") || sq.contains("legionPattern")) {
+                    const auto &curLay = sc.scenario(key).layout;
+                    const int grp = sq.contains("legionGroup")
+                                        ? agentBoundedInt(sq["legionGroup"], "legionGroup", 0, 255)
+                                        : LegionLayout::groupAt(curLay, row);
+                    const int pat = sq.contains("legionPattern")
+                                        ? agentBoundedInt(sq["legionPattern"], "legionPattern", 0, 6)
+                                        : LegionLayout::patternAt(curLay, row);
+                    sc.setRouteGroup(key, row, grp, pat, classes);
                 }
             };
             if (o.contains("addSquadTemplateRow")) {
@@ -468,13 +500,14 @@ void registerScenarioOperations(AgentRegistry &registry) {
                                            {"levelOffset", intOrHex()},
                                            {"equipment", list(intOrHex())}},
                                           {"classId", "cell"});
-    const auto squadCmdSchema =
-        strictShape({{"behavior", options({"Guard", "Intercept", "Move", "MoveAndAttack",
-                                           "HitAndRun", "Evade", "Retreat"})},
-                     {"x", intOrHex()},
-                     {"z", intOrHex()},
-                     {"y", intOrHex()}},
-                    {"behavior"});
+    const auto squadCmdSchema = strictShape(
+        {{"behavior", options({"Guard", "Intercept", "GuardAndFace", "Move", "MoveAndAttack",
+                               "AdvanceAndGuard", "HitAndRun", "AdvanceAndDefend", "Evade",
+                               "EvadeAndIntercept", "EvadeAndDefend", "Retreat"})},
+         {"x", intOrHex()},
+         {"z", intOrHex()},
+         {"y", intOrHex()}},
+        {"behavior"});
     const auto squadEditSchema = strictShape({{"row", intOrHex()},
                                               {"members", list(memberSchema)},
                                               {"command", squadCmdSchema},
@@ -482,7 +515,9 @@ void registerScenarioOperations(AgentRegistry &registry) {
                                               {"z", intOrHex()},
                                               {"y", intOrHex()},
                                               {"allied", type("boolean")},
-                                              {"ally", type("boolean")}},
+                                              {"ally", type("boolean")},
+                                              {"legionGroup", boundedIntOrHex(0, 255)},
+                                              {"legionPattern", boundedIntOrHex(0, 6)}},
                                              {"row"});
     const auto addSquadSchema = strictShape({{"templateRow", intOrHex()},
                                              {"members", list(memberSchema)},
@@ -491,15 +526,18 @@ void registerScenarioOperations(AgentRegistry &registry) {
                                              {"z", intOrHex()},
                                              {"y", intOrHex()},
                                              {"allied", type("boolean")},
-                                             {"ally", type("boolean")}});
+                                             {"ally", type("boolean")},
+                                             {"legionGroup", boundedIntOrHex(0, 255)},
+                                             {"legionPattern", boundedIntOrHex(0, 6)}});
     registry.add(
         "scenario.set", handleScenario, writesProject, noPage,
-        "update scenario time/baseLevel or add/edit/remove squads, members and AI commands",
+        "update scenario time/baseLevel/bgmTrack or add/edit/remove squads, Legions, members and AI commands",
         {{"key", intOrHex()},
          {"id", intOrHex()},
          {"startHour", intOrHex()},
          {"startMinute", intOrHex()},
          {"baseLevel", intOrHex()},
+         {"bgmTrack", boundedIntOrHex(0, 127)},
          {"addSquadTemplateRow", intOrHex()},
          {"addSquad", addSquadSchema},
          {"addSquads", list(addSquadSchema)},

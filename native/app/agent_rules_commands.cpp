@@ -125,6 +125,10 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             bfDefs.append(entry);
         }
         raw["bugfixDefinitions"] = bfDefs;
+        raw["hardwareTarget"] =
+            tools.hardwareTarget() == HardwareTarget::ExpansionPak8MiB ? "8mb" : "4mb";
+        raw["situationBgm"] = tools.situationBgm().json();
+        raw["expansionPakRequirements"] = QJsonArray::fromStringList(p.expansionPakRequirements());
         raw["available"] = tools.available();
         if (!tools.unavailableReason().isEmpty())
             raw["unavailableReason"] = tools.unavailableReason();
@@ -135,12 +139,38 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
         p.loadTools();
         auto current = p.tools()->json();
         for (const char *boolKey : {"chaosFrameCounter", "characterCardLuck", "squadMenuAlignment",
-                                    "highAttackStreamSplit"}) {
+                                    "highAttackStreamSplit", "fatigueTierHud"}) {
             if (o.contains(boolKey)) {
                 if (!o[boolKey].isBool())
                     throw Error(QString("%1 must be a boolean").arg(boolKey));
                 current[boolKey] = o[boolKey];
             }
+        }
+        if (o.contains("hardwareTarget")) {
+            const QString target = o["hardwareTarget"].toString();
+            if (target != "4mb" && target != "8mb")
+                throw Error("hardwareTarget must be \"4mb\" or \"8mb\"");
+            current["hardwareTarget"] = target;
+        }
+        if (o.contains("battleBgm")) {
+            if (!o["battleBgm"].isObject())
+                throw Error("battleBgm must be an object mapping battle music slots to track IDs 0..127");
+            auto merged = p.tools()->battleBgm().json();
+            const auto patch = o["battleBgm"].toObject();
+            for (auto it = patch.begin(); it != patch.end(); ++it)
+                merged[it.key()] = agentBoundedInt(it.value(), "battleBgm." + it.key(), 0, 127);
+            BattleBgmSettings::fromJson(merged);
+            current["battleBgm"] = merged;
+        }
+        if (o.contains("situationBgm")) {
+            if (!o["situationBgm"].isObject())
+                throw Error("situationBgm must be an object mapping situation slots to track IDs 0..127");
+            auto merged = p.tools()->situationBgm().json();
+            const auto patch = o["situationBgm"].toObject();
+            for (auto it = patch.begin(); it != patch.end(); ++it)
+                merged[it.key()] = agentBoundedInt(it.value(), "situationBgm." + it.key(), 0, 127);
+            SituationBgmSettings::fromJson(merged);
+            current["situationBgm"] = merged;
         }
         if (o.contains("experienceScalePercent"))
             current["experienceScalePercent"] =
@@ -288,28 +318,49 @@ void registerRulesOperations(AgentRegistry &registry) {
                                  {"leaderAffinity", object()},
                                  {"bugfixes", list(text())},
                                  {"bugfixDefinitions", list(object())},
+                                 {"fatigueTierHud", type("boolean")},
+                                 {"hardwareTarget", options({"4mb", "8mb"})},
+                                 {"expansionPakRequirements", list(text())},
+                                 {"battleBgm", object()},
+                                 {"situationBgm", object()},
                                  {"available", type("boolean")},
                                  {"definitions", list(object())}},
                                 {"experienceScalePercent", "gameRules", "leaderAffinity"});
     registry.add(
         "rules", rules, readOnly, noPage,
-        "read experience scale, optional display tools, gameRules definitions/values and "
-        "affinity",
+        "read experience scale, hardware target, optional display/audio tools, bugfixes, gameRules and affinity",
         {}, {}, settings, {},
-        "Returns experienceScalePercent, UI toggles, gameRules with min/max/retail definitions, "
+        "Returns experienceScalePercent, hardwareTarget, expansionPakRequirements, UI/HUD toggles, "
+        "battleBgm, situationBgm, bugfixes/bugfixDefinitions, gameRules with min/max/retail definitions, "
         "and leaderAffinity.");
     const QJsonObject affinityRows{{"type", "object"},
                                    {"additionalProperties", list(boundedIntOrHex(-100, 100))}};
     const auto affinityGroup =
         strictShape({{"name", text()}, {"members", list(intOrHex())}}, {"name", "members"});
+    const auto trackId = boundedIntOrHex(0, 127);
+    const auto battleBgmSchema = strictShape(
+        {{"normal", trackId}, {"legion", trackId}, {"bossFallback", trackId},
+         {"bossGroupA", trackId}, {"bossGroupB", trackId}, {"finalBoss", trackId}},
+        {});
+    const auto situationBgmSchema = strictShape(
+        {{"introLogo", trackId}, {"titleScreen", trackId}, {"prologue", trackId},
+         {"newGameMenu", trackId}, {"saveLoadMenu", trackId}, {"worldMap", trackId},
+         {"organizeAndReport", trackId}, {"shopAndChurch", trackId}, {"classDemo", trackId},
+         {"chapterCard", trackId}, {"stageVictory", trackId}, {"stageDefeat", trackId},
+         {"battleVictory", trackId}, {"battleDefeat", trackId}},
+        {});
     registry.add(
         "rules.set", rules, writesProject, noPage,
-        "update experience scale, optional display tools, gameRules or leaderAffinity",
+        "update experience scale, hardware target, display/audio tools, bugfixes, gameRules or leaderAffinity",
         {{"experienceScalePercent", boundedIntOrHex(0, 300)},
          {"chaosFrameCounter", type("boolean")},
          {"characterCardLuck", type("boolean")},
          {"squadMenuAlignment", type("boolean")},
          {"highAttackStreamSplit", type("boolean")},
+         {"fatigueTierHud", type("boolean")},
+         {"hardwareTarget", options({"4mb", "8mb"})},
+         {"battleBgm", battleBgmSchema},
+         {"situationBgm", situationBgmSchema},
          {"gameRules", QJsonObject{{"type", "object"}, {"additionalProperties", intOrHex()}}},
          {"bugfixes", either({text(), list(text()),
                               strictShape({{"preset", text()},
