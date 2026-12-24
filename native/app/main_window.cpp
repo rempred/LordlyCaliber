@@ -75,7 +75,7 @@ class WorkspaceTabs final : public QTabWidget {
         int hostWidth() const {
             return parentWidget() ? parentWidget()->width() : width();
         }
-        int uniformTabWidth(bool minimum) const {
+        int uniformTabWidth(bool minimum, int index = -1) const {
             const int n = count();
             if (n <= 0)
                 return 80;
@@ -88,8 +88,13 @@ class WorkspaceTabs final : public QTabWidget {
             if (minimum)
                 return minW;
             const int hostW = hostWidth();
-            if (hostW > 0)
-                return std::max(minW, (hostW - 4) / n);
+            if (hostW > 0) {
+                if (hostW <= minW * n)
+                    return minW;
+                const int base = hostW / n;
+                const int rem = hostW % n;
+                return base + (index >= 0 && index < rem ? 1 : 0);
+            }
             return std::max(minW, medW);
         }
         LabelTier activeLabelTier(int tabWidth) const {
@@ -110,12 +115,12 @@ class WorkspaceTabs final : public QTabWidget {
         }
         QSize minimumTabSizeHint(int index) const override {
             auto size = QTabBar::tabSizeHint(index);
-            size.setWidth(uniformTabWidth(true));
+            size.setWidth(uniformTabWidth(true, index));
             return size;
         }
         QSize tabSizeHint(int index) const override {
             auto size = QTabBar::tabSizeHint(index);
-            size.setWidth(uniformTabWidth(false));
+            size.setWidth(uniformTabWidth(false, index));
             return size;
         }
         void initStyleOption(QStyleOptionTab *option, int index) const override {

@@ -175,7 +175,13 @@ QTabBar#workspaceNavigation::tab {
     color: #f6dfa1;
     border-color: #846236;
     padding: 7px 8px;
-    margin: 4px 3px 0 0;
+    margin: 4px 2px 0 2px;
+}
+QTabBar#workspaceNavigation::tab:first {
+    margin-left: 4px;
+}
+QTabBar#workspaceNavigation::tab:last {
+    margin-right: 4px;
 }
 QTabBar#workspaceNavigation::tab:selected {
     background: #852c24;
