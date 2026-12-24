@@ -2502,6 +2502,242 @@ class MapTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void allScenariosBorderForestAudit() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            const auto baseEdits = MapEdits::load(rom);
+            QSet<int> testedModels;
+            int modelsTested = 0, borderForestsTested = 0, edgeStrokesTested = 0;
+            int smallStrokesTested = 0, borderMountainsTested = 0;
+            QStringList failures;
+            for (int key = 1; key < ScenarioResources::keyCount; ++key) {
+                if (!MissionTables::hasScenario(rom, key) || key == 54)
+                    continue;
+                const int modelId = u8(MissionTables::row(rom, MissionTables::Scenario, key), 3);
+                if (modelId < 4 || testedModels.contains(modelId))
+                    continue;
+                testedModels.insert(modelId);
+                ++modelsTested;
+                const auto &s = baseEdits.source(key);
+                const auto &vt = s.visualTerrain;
+                const auto &ft = s.terrain[0].data;
+                // 1. Audit every border-touching Forest (5) and Snow Forest (13) component.
+                QByteArray seen(65536, 0);
+                for (int forestType : {5, 13}) {
+                    for (int idx = 0; idx < 65536; ++idx) {
+                        if (seen[idx] || u8(vt, idx) != forestType)
+                            continue;
+                        const int sx = idx % 256, sy = idx / 256;
+                        if (sx > 1 && sx < 254 && sy > 1 && sy < 254)
+                            continue;
+                        QVector<int> q{idx};
+                        seen[idx] = 1;
+                        int interiorSample = -1;
+                        int paintTarget = -1;
+                        for (int qi = 0; qi < q.size(); ++qi) {
+                            const int cur = q[qi];
+                            const int cx = cur % 256, cy = cur / 256;
+                            if (interiorSample < 0 && cx >= 6 && cx <= 249 && cy >= 6 && cy <= 249) {
+                                bool deep = true;
+                                for (int dy = -3; dy <= 3 && deep; ++dy)
+                                    for (int dx = -3; dx <= 3 && deep; ++dx)
+                                        if (u8(vt, (cy + dy) * 256 + (cx + dx)) != forestType)
+                                            deep = false;
+                                if (deep)
+                                    interiorSample = cur;
+                            }
+                            for (int off : {-1, 1, -256, 256}) {
+                                const int nb = cur + off;
+                                if (nb < 0 || nb >= 65536 || std::abs(nb % 256 - cx) > 1)
+                                    continue;
+                                if (u8(vt, nb) == forestType) {
+                                    if (!seen[nb]) {
+                                        seen[nb] = 1;
+                                        q << nb;
+                                    }
+                                } else if (paintTarget < 0 && u8(ft, nb) > 0 && u8(ft, nb) < 15 &&
+                                           u8(vt, nb) != 7 && u8(vt, nb) != 14 && u8(vt, nb) != 8) {
+                                    const int nx = nb % 256, ny = nb / 256;
+                                    if (nx >= 8 && nx <= 247 && ny >= 8 && ny <= 247)
+                                        paintTarget = nb;
+                                }
+                            }
+                        }
+                        if (q.size() < 40 || paintTarget < 0)
+                            continue;
+                        ++borderForestsTested;
+                        const int px = paintTarget % 256, py = paintTarget / 256;
+                        try {
+                            auto edits = baseEdits;
+                            const double baseH = surfaceHeight(s.field.surface(), s.map.world(px, py));
+                            edits.paint(key, {{double(px), double(py)}}, forestType, 6.0);
+                            const auto model = edits.model(key);
+                            const auto drawn = Battlefield::load(rom, key, {}, model);
+                            const auto tris = drawn.surface();
+                            const double newH = surfaceHeight(tris, s.map.world(px, py));
+                            if (newH <= baseH + 0.08)
+                                failures << QString("key %1 (model %2) border forest type %3 painted (%4,%5): h %6 -> %7")
+                                                .arg(key).arg(modelId).arg(forestType)
+                                                .arg(px).arg(py).arg(baseH).arg(newH);
+                            if (interiorSample >= 0) {
+                                const int ix = interiorSample % 256, iy = interiorSample / 256;
+                                const double origIntH = surfaceHeight(s.field.surface(), s.map.world(ix, iy));
+                                const double newIntH = surfaceHeight(tris, s.map.world(ix, iy));
+                                if (newIntH < origIntH - 0.35)
+                                    failures << QString("key %1 (model %2) border forest type %3 interior (%4,%5) dropped: %6 -> %7")
+                                                    .arg(key).arg(modelId).arg(forestType)
+                                                    .arg(ix).arg(iy).arg(origIntH).arg(newIntH);
+                            }
+                        } catch (const std::exception &e) {
+                            failures << QString("key %1 (model %2) border forest type %3 exception: %4")
+                                            .arg(key).arg(modelId).arg(forestType).arg(e.what());
+                        }
+                    }
+                }
+                // 2. Fresh Forest (5) stroke right against playable map edges.
+                const int edgeCandidates[][2] = {{4, 128}, {251, 128}, {128, 4}, {128, 251}};
+                for (const auto &ec : edgeCandidates) {
+                    const int ex = ec[0], ey = ec[1];
+                    if (u8(ft, ey * 256 + ex) != 3 || u8(vt, ey * 256 + ex) != 3)
+                        continue;
+                    ++edgeStrokesTested;
+                    try {
+                        auto edits = baseEdits;
+                        edits.paint(key, {{double(ex), double(ey)}}, 5, 6.0);
+                        // Pick the painted interior sample closest to (ex, ey) (e.g. when a wall clips one side).
+                        int sx = ex, sy = ey;
+                        int bestDist2 = INT_MAX;
+                        const auto &paint = edits.changes(key).paint;
+                        for (int dy = -5; dy <= 5; ++dy)
+                            for (int dx = -5; dx <= 5; ++dx) {
+                                const int x = ex + dx, y = ey + dy;
+                                if (x < 1 || x > 254 || y < 1 || y > 254)
+                                    continue;
+                                bool core = true;
+                                for (int ky = -1; ky <= 1 && core; ++ky)
+                                    for (int kx = -1; kx <= 1 && core; ++kx)
+                                        if (u8(paint, (y + ky) * 256 + (x + kx)) != 5)
+                                            core = false;
+                                if (core && dx * dx + dy * dy < bestDist2) {
+                                    bestDist2 = dx * dx + dy * dy;
+                                    sx = x;
+                                    sy = y;
+                                }
+                            }
+                        const double baseH = surfaceHeight(s.field.surface(), s.map.world(sx, sy));
+                        const auto model = edits.model(key);
+                        const auto drawn = Battlefield::load(rom, key, {}, model);
+                        const double newH = surfaceHeight(drawn.surface(), s.map.world(sx, sy));
+                        if (newH <= baseH + 0.08)
+                            failures << QString("key %1 (model %2) fresh edge (%3,%4) sample (%5,%6): h %7 -> %8")
+                                            .arg(key).arg(modelId).arg(ex).arg(ey).arg(sx).arg(sy)
+                                            .arg(baseH).arg(newH);
+                    } catch (const std::exception &e) {
+                        failures << QString("key %1 (model %2) fresh edge (%3,%4) exception: %5")
+                                        .arg(key).arg(modelId).arg(ex).arg(ey).arg(e.what());
+                    }
+                }
+                // 3. Default small-brush (radius 3.0) standalone Forest (5) stroke on open plain terrain.
+                int smallX = -1, smallY = -1;
+                for (int y = 32; y <= 224 && smallX < 0; y += 8)
+                    for (int x = 32; x <= 224 && smallX < 0; x += 8) {
+                        bool openPlain = true;
+                        for (int dy = -5; dy <= 5 && openPlain; ++dy)
+                            for (int dx = -5; dx <= 5 && openPlain; ++dx) {
+                                const int at = (y + dy) * 256 + (x + dx);
+                                if (u8(ft, at) != 3 || u8(vt, at) != 3)
+                                    openPlain = false;
+                            }
+                        if (openPlain) {
+                            smallX = x;
+                            smallY = y;
+                        }
+                    }
+                if (smallX >= 0) {
+                    ++smallStrokesTested;
+                    try {
+                        auto edits = baseEdits;
+                        const double baseH = surfaceHeight(s.field.surface(), s.map.world(smallX, smallY));
+                        edits.paint(key, {{double(smallX), double(smallY)}}, 5, 3.0);
+                        const auto model = edits.model(key);
+                        const auto drawn = Battlefield::load(rom, key, {}, model);
+                        const double newH = surfaceHeight(drawn.surface(), s.map.world(smallX, smallY));
+                        if (newH <= baseH + 0.08)
+                            failures << QString("key %1 (model %2) radius-3 forest (%3,%4): h %5 -> %6")
+                                            .arg(key).arg(modelId).arg(smallX).arg(smallY).arg(baseH).arg(newH);
+                    } catch (const std::exception &e) {
+                        failures << QString("key %1 (model %2) radius-3 forest exception: %3")
+                                        .arg(key).arg(modelId).arg(e.what());
+                    }
+                }
+                // 4. Spot-check border-touching Mountain (7) and Snow Mountain (14) preservation.
+                QByteArray mSeen(65536, 0);
+                for (int mType : {7, 14}) {
+                    bool checkedOne = false;
+                    for (int idx = 0; idx < 65536 && !checkedOne; ++idx) {
+                        if (mSeen[idx] || u8(vt, idx) != mType)
+                            continue;
+                        const int sx = idx % 256, sy = idx / 256;
+                        if (sx > 1 && sx < 254 && sy > 1 && sy < 254)
+                            continue;
+                        QVector<int> q{idx};
+                        mSeen[idx] = 1;
+                        int paintTarget = -1;
+                        for (int qi = 0; qi < q.size(); ++qi) {
+                            const int cur = q[qi];
+                            const int cx = cur % 256;
+                            for (int off : {-1, 1, -256, 256}) {
+                                const int nb = cur + off;
+                                if (nb < 0 || nb >= 65536 || std::abs(nb % 256 - cx) > 1)
+                                    continue;
+                                if (u8(vt, nb) == mType) {
+                                    if (!mSeen[nb]) {
+                                        mSeen[nb] = 1;
+                                        q << nb;
+                                    }
+                                } else if (paintTarget < 0 && u8(ft, nb) == 3 && u8(vt, nb) == 3) {
+                                    const int nx = nb % 256, ny = nb / 256;
+                                    if (nx >= 8 && nx <= 247 && ny >= 8 && ny <= 247)
+                                        paintTarget = nb;
+                                }
+                            }
+                        }
+                        if (q.size() < 40 || paintTarget < 0)
+                            continue;
+                        checkedOne = true;
+                        ++borderMountainsTested;
+                        const int px = paintTarget % 256, py = paintTarget / 256;
+                        try {
+                            auto edits = baseEdits;
+                            const double baseH = surfaceHeight(s.field.surface(), s.map.world(px, py));
+                            edits.paint(key, {{double(px), double(py)}}, mType, 6.0);
+                            const auto model = edits.model(key);
+                            const auto drawn = Battlefield::load(rom, key, {}, model);
+                            const double newH = surfaceHeight(drawn.surface(), s.map.world(px, py));
+                            if (newH <= baseH + 0.05)
+                                failures << QString("key %1 (model %2) border mountain type %3 painted (%4,%5): h %6 -> %7")
+                                                .arg(key).arg(modelId).arg(mType)
+                                                .arg(px).arg(py).arg(baseH).arg(newH);
+                        } catch (const std::exception &e) {
+                            failures << QString("key %1 (model %2) border mountain type %3 exception: %4")
+                                            .arg(key).arg(modelId).arg(mType).arg(e.what());
+                        }
+                    }
+                }
+            }
+            qInfo() << "Audited" << modelsTested << "unique battlefield models,"
+                    << borderForestsTested << "border-touching forests,"
+                    << edgeStrokesTested << "fresh map-edge forest strokes,"
+                    << smallStrokesTested << "radius-3 groves,"
+                    << borderMountainsTested << "border-touching mountains.";
+            QVERIFY2(failures.isEmpty(), qPrintable(failures.join("\n")));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(MapTests)
 #include "map_tests.moc"

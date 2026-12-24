@@ -34,14 +34,20 @@ class FieldMountain {
                     continue;
                 const int region = int(regions_.size());
                 QVector<int> cells{start}, candidates;
+                int bestCell = start;
                 labels_[start] = region;
                 for (int n = 0; n < cells.size(); ++n) {
                     const int at = cells[n];
+                    if (distance[at] > distance[bestCell])
+                        bestCell = at;
                     const int cx = at % 258, cy = at / 258;
                     bool summit = true;
                     for (int dy = -1; dy <= 1; ++dy)
-                        for (int dx = -1; dx <= 1; ++dx)
-                            summit &= distance[(cy + dy) * 258 + (cx + dx)] <= distance[at];
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int nx = cx + dx, ny = cy + dy;
+                            if (nx >= 1 && nx <= 256 && ny >= 1 && ny <= 256)
+                                summit &= distance[ny * 258 + nx] <= distance[at];
+                        }
                     if (summit)
                         candidates << at;
                     const int dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
@@ -114,6 +120,11 @@ class FieldMountain {
                             std::hypot(p.point.x() - q.point.x(), p.point.y() - q.point.y()) > 4.5;
                     if (separate)
                         peaks << p;
+                }
+                if (peaks.isEmpty() && spinePts.isEmpty()) {
+                    const int pick = !candidates.isEmpty() ? candidates[0] : bestCell;
+                    peaks << Peak{{double(pick % 258) - .5, double(pick / 258) - .5},
+                                  std::max(1.0f, distance[pick])};
                 }
                 regions_ << peaks;
                 spines_ << spinePts;
@@ -235,7 +246,8 @@ class FieldMountain {
             for (int dy = -1; dy <= 1 && label < 0; ++dy)
                 for (int dx = -1; dx <= 1 && label < 0; ++dx)
                     label = labels_[(y + dy) * 258 + x + dx];
-        if (label < 0 || regions_[label].isEmpty())
+        const bool hasSpines = label >= 0 && label < spines_.size() && !spines_[label].isEmpty();
+        if (label < 0 || (regions_[label].isEmpty() && !hasSpines))
             return {};
         if (label < ridges_.size() && !ridges_[label].isEmpty()) {
             double total = 0, u = 0, profile = 0, height = 0;
@@ -287,7 +299,8 @@ class FieldMountain {
             return {{u / total, profile / total}, height / total};
         }
         double total = 0, s = 0, c = 0, profile = 0, height = 0;
-        for (const auto &peak : regions_[label]) {
+        const auto &fallbackPeaks = !regions_[label].isEmpty() ? regions_[label] : spines_[label];
+        for (const auto &peak : fallbackPeaks) {
             const auto d = p - peak.point;
             const double r = std::hypot(d.x(), d.y());
             const double weight = 1 / std::pow(.25 + r * r, 2);

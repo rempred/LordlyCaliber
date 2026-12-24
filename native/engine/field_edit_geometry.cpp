@@ -676,6 +676,8 @@ bool pointInLoop(QPointF pt, const QVector<QPointF> &loop) {
     return inside;
 }
 QVector<QVector<QPointF>> extractIsoLoops(const FieldBrushShape &shape, double iso) {
+    if (shape.cells.isEmpty())
+        return {};
     const int gx0 = std::max(0, shape.cells.left() - 2) - 1;
     const int gz0 = std::max(0, shape.cells.top() - 2) - 1;
     const int gx1 = std::min(256, shape.cells.right() + 3) + 1;
@@ -683,6 +685,89 @@ QVector<QVector<QPointF>> extractIsoLoops(const FieldBrushShape &shape, double i
     if (gx1 <= gx0 || gz1 <= gz0)
         return {};
     const int w = gx1 - gx0 + 1, h = gz1 - gz0 + 1;
+    const double cell = std::max(0.01, shape.cellSize());
+    QVector<double> dist(w * h, -1e6);
+    QVector<double> distToWide(w * h, 1e6);
+    for (int z = 0; z < h; ++z) {
+        const int gz = gz0 + z;
+        for (int x = 0; x < w; ++x) {
+            const int gx = gx0 + x;
+            if (gx >= 0 && gx <= 256 && gz >= 0 && gz <= 256) {
+                const double d = shape.distance({double(gx), double(gz)});
+                dist[z * w + x] = d;
+                if (d >= iso)
+                    distToWide[z * w + x] = 0.0;
+            }
+        }
+    }
+    // Measure distance to the standard wide-forest canopy so narrow groves,
+    // thin native arms, and protruding brush lobes get a proportional skirt
+    // instead of vanishing when narrower than the map's retail skirt width.
+    constexpr double diag = 1.41421356;
+    for (int z = 1; z < h - 1; ++z)
+        for (int x = 1; x < w - 1; ++x) {
+            const int i = z * w + x;
+            distToWide[i] = std::min({distToWide[i], distToWide[i - 1] + 1.0,
+                                      distToWide[i - w] + 1.0, distToWide[i - w - 1] + diag,
+                                      distToWide[i - w + 1] + diag});
+        }
+    for (int z = h - 2; z > 0; --z)
+        for (int x = w - 2; x > 0; --x) {
+            const int i = z * w + x;
+            distToWide[i] = std::min({distToWide[i], distToWide[i + 1] + 1.0,
+                                      distToWide[i + w] + 1.0, distToWide[i + w - 1] + diag,
+                                      distToWide[i + w + 1] + diag});
+        }
+    QVector<quint8> narrow(w * h, 0);
+    for (int i = 0; i < w * h; ++i)
+        if (dist[i] > 0.0 && dist[i] < iso && distToWide[i] * cell + 1.42 * dist[i] > 1.45 * iso)
+            narrow[i] = 1;
+    // Measure local thickness within each narrow feature so thin arms, groves,
+    // and protruding brush lobes get a proportional skirt without being pulled
+    // upward by thicker regions elsewhere in the same forest.
+    const int rad = std::clamp(int(std::ceil(iso / cell * 0.5)), 2, 5);
+    QVector<double> horizMax(w * h, 0.0), localMax(w * h, 0.0);
+    for (int z = 0; z < h; ++z)
+        for (int x = 0; x < w; ++x) {
+            double best = 0.0;
+            const int x0 = std::max(0, x - rad), x1 = std::min(w - 1, x + rad);
+            for (int kx = x0; kx <= x1; ++kx) {
+                const int ki = z * w + kx;
+                if (narrow[ki])
+                    best = std::max(best, dist[ki]);
+            }
+            horizMax[z * w + x] = best;
+        }
+    for (int z = 0; z < h; ++z)
+        for (int x = 0; x < w; ++x) {
+            double best = 0.0;
+            const int z0 = std::max(0, z - rad), z1 = std::min(h - 1, z + rad);
+            for (int kz = z0; kz <= z1; ++kz)
+                best = std::max(best, horizMax[kz * w + x]);
+            localMax[z * w + x] = best;
+        }
+    QVector<double> cellEw(w * h, iso);
+    for (int i = 0; i < w * h; ++i)
+        if (narrow[i] && localMax[i] > 0.0)
+            cellEw[i] = std::min(iso, localMax[i] * 0.50);
+    // Smoothly taper skirt width across the neck where a narrow lobe meets a wide forest.
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto prev = cellEw;
+        for (int z = 1; z < h - 1; ++z)
+            for (int x = 1; x < w - 1; ++x) {
+                const int i = z * w + x;
+                if (dist[i] <= 0.0)
+                    continue;
+                double sum = prev[i] * 2.0, weight = 2.0;
+                for (int off : {-1, 1, -w, w}) {
+                    if (dist[i + off] > 0.0) {
+                        sum += prev[i + off];
+                        weight += 1.0;
+                    }
+                }
+                cellEw[i] = std::min(iso, sum / weight);
+            }
+    }
     QVector<double> field(w * h);
     for (int z = 0; z < h; ++z) {
         const int gz = gz0 + z;
@@ -693,7 +778,7 @@ QVector<QVector<QPointF>> extractIsoLoops(const FieldBrushShape &shape, double i
             if (gx < 0 || gx > 256 || gz < 0 || gz > 256)
                 field[z * w + x] = -1e6;
             else
-                field[z * w + x] = shape.distance({double(gx), double(gz)}) - iso;
+                field[z * w + x] = dist[z * w + x] - cellEw[z * w + x];
         }
     }
     auto edgePt = [&](int ex, int ez, double va, double vb, int dx, int dz) {
@@ -968,25 +1053,27 @@ QVector<std::array<QPointF, 3>> triangulatePolygonWithHoles(
     return tris;
 }
 QVector<ForestContour> buildForestContours(const FieldBrushShape &shape, const FieldBrush &) {
+    const FieldBrushShape &active = shape.activeShape();
     const double ew = shape.edgeWidth();
-    auto rawLoops = extractIsoLoops(shape, ew);
+    auto rawLoops = extractIsoLoops(active, ew);
     if (rawLoops.isEmpty())
         return {};
-    const double cell = std::max(0.01, shape.cellSize());
+    const double cell = std::max(0.01, active.cellSize());
     const double maxSegGrid = std::clamp(1.6 / cell, 6.0, 20.0);
     auto projectFoot = [&](QPointF rim) {
         QPointF p = rim;
-        const double maxMove = ew * 1.15 / cell;
+        const double rimD = std::max(active.distance(rim), cell * 0.5);
+        const double maxMove = std::min(ew, rimD) * 1.25 / cell;
         for (int step = 0; step < 5; ++step) {
-            const double d = shape.distance(p);
+            const double d = active.distance(p);
             if (d <= 1e-4)
                 break;
             const double eps = 0.35;
-            const double gx = (shape.distance({p.x() + eps, p.y()}) -
-                               shape.distance({p.x() - eps, p.y()})) /
+            const double gx = (active.distance({p.x() + eps, p.y()}) -
+                               active.distance({p.x() - eps, p.y()})) /
                               (2. * eps);
-            const double gz = (shape.distance({p.x(), p.y() + eps}) -
-                               shape.distance({p.x(), p.y() - eps})) /
+            const double gz = (active.distance({p.x(), p.y() + eps}) -
+                               active.distance({p.x(), p.y() - eps})) /
                               (2. * eps);
             const double gLen = std::hypot(gx, gz);
             if (gLen < 1e-6)
@@ -1038,12 +1125,13 @@ QVector<ForestContour> buildForestContours(const FieldBrushShape &shape, const F
 }
 QVector<PaintTriangle> forestMesh(const FieldBrushShape &shape, const FieldBrush &brush,
                                   const Surface &surface, bool border) {
+    const FieldBrushShape &active = shape.activeShape();
     const auto contours = buildForestContours(shape, brush);
     if (contours.isEmpty())
         return mesh(shape, brush, surface, border, {});
     const double rimH = brush.forestRimHeight;
     auto groundY = [&](QPointF gridPt) {
-        return surface.height(shape.world(gridPt));
+        return surface.height(active.world(gridPt));
     };
     auto orientUp = [](PaintTriangle t) {
         if (QVector3D::crossProduct(t[1].p - t[0].p, t[2].p - t[0].p).y() < 0)
@@ -1138,12 +1226,12 @@ QVector<PaintTriangle> forestMesh(const FieldBrushShape &shape, const FieldBrush
         for (const auto &r : c.rim)
             rimSet.insert(rimKey(r));
     auto canopyVertex = [&](QPointF gp) {
-        const auto w = shape.world(gp);
+        const auto w = active.world(gp);
         const bool onRim = rimSet.contains(rimKey(gp));
-        const double lift = onRim ? rimH : std::max(rimH, shape.profile(gp));
+        const double lift = onRim ? rimH : std::max(rimH, active.profile(gp));
         auto heightAtPt = [&](QPointF xy) {
-            const auto g = shape.grid(xy);
-            return surface.height(xy) + std::max(rimH, shape.profile(g));
+            const auto g = active.grid(xy);
+            return surface.height(xy) + std::max(rimH, active.profile(g));
         };
         constexpr double off = 0.25;
         QVector3D nrm(float(heightAtPt(w - QPointF(off, 0)) - heightAtPt(w + QPointF(off, 0))),
@@ -1155,32 +1243,37 @@ QVector<PaintTriangle> forestMesh(const FieldBrushShape &shape, const FieldBrush
                            {w.x() * brush.densityS, w.y() * brush.densityT},
                            255};
     };
-    const double cell = std::max(0.01, shape.cellSize());
+    const double cell = std::max(0.01, active.cellSize());
     const double maxEdgeGrid = std::clamp(2.2 / cell, 8.0, 28.0);
     for (int oi : outers) {
         auto tris = triangulatePolygonWithHoles(contours[oi].rim, ownedHoles.value(oi));
-        // Subdivide large interior triangles by inserting their centroid so the
-        // canopy rises smoothly to peakHeight without touching rim edges.
+        // Subdivide large interior spans for canopy doming, and also subdivide
+        // spans crossing ground elevation steps so the canopy never clips below hills.
         QVector<std::array<QPointF, 3>> refined;
         refined.reserve(tris.size() * 2);
         for (const auto &tri : tris) {
             QVector<std::array<QPointF, 3>> stack{tri};
-            for (int iter = 0; iter < 3 && !stack.isEmpty(); ++iter) {
+            for (int iter = 0; iter < 4 && !stack.isEmpty(); ++iter) {
                 QVector<std::array<QPointF, 3>> next;
                 bool splitAny = false;
                 for (const auto &t : stack) {
                     const double e0 = std::hypot(t[1].x() - t[0].x(), t[1].y() - t[0].y());
                     const double e1 = std::hypot(t[2].x() - t[1].x(), t[2].y() - t[1].y());
                     const double e2 = std::hypot(t[0].x() - t[2].x(), t[0].y() - t[2].y());
-                    if (std::max({e0, e1, e2}) > maxEdgeGrid) {
-                        const QPointF mid = (t[0] + t[1] + t[2]) / 3.0;
-                        if (shape.distance(mid) > shape.edgeWidth() * 0.95) {
-                            next << std::array<QPointF, 3>{t[0], t[1], mid};
-                            next << std::array<QPointF, 3>{t[1], t[2], mid};
-                            next << std::array<QPointF, 3>{t[2], t[0], mid};
-                            splitAny = true;
-                            continue;
-                        }
+                    const double maxE = std::max({e0, e1, e2});
+                    const QPointF mid = (t[0] + t[1] + t[2]) / 3.0;
+                    const double planeY =
+                        (groundY(t[0]) + groundY(t[1]) + groundY(t[2])) / 3.0;
+                    const double terrainGap = std::abs(groundY(mid) - planeY);
+                    const bool needDome = maxE > maxEdgeGrid && active.distance(mid) > 0.0;
+                    const bool needSlope =
+                        maxE > 2.5 && terrainGap > 0.08 && active.distance(mid) > 0.0;
+                    if (needDome || needSlope) {
+                        next << std::array<QPointF, 3>{t[0], t[1], mid};
+                        next << std::array<QPointF, 3>{t[1], t[2], mid};
+                        next << std::array<QPointF, 3>{t[2], t[0], mid};
+                        splitAny = true;
+                        continue;
                     }
                     next << t;
                 }

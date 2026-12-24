@@ -114,6 +114,20 @@ class FieldBrushShape {
                          raw[i - size - 1] + raw[i - size + 1] + raw[i + size - 1] + raw[i + size + 1]) / 16;
                     distance_[i] = (raw[i] + blurred) * .5f;
                 }
+            if (openBorder) {
+                for (int x = 1; x <= 256; ++x) {
+                    if (distance_[x] > 0)
+                        distance_[x] = distance_[size + x];
+                    if (distance_[257 * size + x] > 0)
+                        distance_[257 * size + x] = distance_[256 * size + x];
+                }
+                for (int y = 0; y < size; ++y) {
+                    if (distance_[y * size] > 0)
+                        distance_[y * size] = distance_[y * size + 1];
+                    if (distance_[y * size + 257] > 0)
+                        distance_[y * size + 257] = distance_[y * size + 256];
+                }
+            }
         }
         if (coverage_ && road())
             road_ = std::make_shared<FieldRoadUv>(region, type, distance_);
@@ -179,6 +193,9 @@ class FieldBrushShape {
     }
     double cellSize() const {
         return cell_;
+    }
+    const FieldBrushShape &activeShape() const {
+        return coverage_ ? *coverage_ : *this;
     }
     QPointF mountainUv(QPointF p) const {
         return mountain_->sample(p, std::max(0., distance(p)) / cell_, cell_).uv;
