@@ -51,6 +51,7 @@ namespace {
 // Keep full tabText values for shortcuts, automation and accessibility.
 class WorkspaceTabs final : public QTabWidget {
     class Bar final : public QTabBar {
+        enum class LabelTier { Full, Medium, Compact };
         QString mediumTitle(int index) const {
             static const QMap<QString, QString> titles{
                 {"Attacks and Effects", "Attacks"}, {"Items and Shops", "Items"},
@@ -71,6 +72,9 @@ class WorkspaceTabs final : public QTabWidget {
             const auto title = tabText(index);
             return titles.value(title, title);
         }
+        int hostWidth() const {
+            return parentWidget() ? parentWidget()->width() : width();
+        }
         int uniformTabWidth(bool minimum) const {
             const int n = count();
             if (n <= 0)
@@ -83,12 +87,26 @@ class WorkspaceTabs final : public QTabWidget {
             }
             if (minimum)
                 return minW;
-            const int hostW = parentWidget() ? parentWidget()->width() : width();
-            if (hostW > 0) {
-                const int perTab = std::max(minW, (hostW - 8) / n);
-                return std::min(perTab, 190);
-            }
+            const int hostW = hostWidth();
+            if (hostW > 0)
+                return std::max(minW, (hostW - 4) / n);
             return std::max(minW, medW);
+        }
+        LabelTier activeLabelTier(int tabWidth) const {
+            const int n = count();
+            bool allFull = true;
+            bool allMedium = true;
+            for (int i = 0; i < n; ++i) {
+                if (fontMetrics().horizontalAdvance(tabText(i)) + 18 > tabWidth)
+                    allFull = false;
+                if (fontMetrics().horizontalAdvance(mediumTitle(i)) + 18 > tabWidth)
+                    allMedium = false;
+            }
+            if (allFull)
+                return LabelTier::Full;
+            if (allMedium)
+                return LabelTier::Medium;
+            return LabelTier::Compact;
         }
         QSize minimumTabSizeHint(int index) const override {
             auto size = QTabBar::tabSizeHint(index);
@@ -102,15 +120,21 @@ class WorkspaceTabs final : public QTabWidget {
         }
         void initStyleOption(QStyleOptionTab *option, int index) const override {
             QTabBar::initStyleOption(option, index);
-            const auto full = tabText(index);
-            if (option->rect.width() >= fontMetrics().horizontalAdvance(full) + 18)
-                return;
-            const auto medium = mediumTitle(index);
-            if (option->rect.width() >= fontMetrics().horizontalAdvance(medium) + 18) {
-                option->text = medium;
-                return;
-            }
-            option->text = compactTitle(index);
+            const int tabW = option->rect.width() > 0 ? option->rect.width() : uniformTabWidth(false);
+            const auto tier = activeLabelTier(tabW);
+            if (tier == LabelTier::Medium)
+                option->text = mediumTitle(index);
+            else if (tier == LabelTier::Compact)
+                option->text = compactTitle(index);
+        }
+
+      public:
+        void invalidateTabLayout() {
+            // QTabBar caches tabSizeHint() until layoutDirty is set; toggling expanding forces
+            // immediate recomputation of all tab rects on host resize/maximize.
+            setExpanding(false);
+            setExpanding(true);
+            updateGeometry();
         }
     };
 
@@ -119,14 +143,34 @@ class WorkspaceTabs final : public QTabWidget {
         auto bar = new Bar;
         bar->setObjectName("workspaceNavigation");
         bar->setDrawBase(false);
+        bar->setExpanding(true);
         setTabBar(bar);
     }
 
   protected:
+    void relayoutTabs() {
+        if (auto *bar = static_cast<Bar *>(tabBar()))
+            bar->invalidateTabLayout();
+        QEvent ev(QEvent::LayoutRequest);
+        QCoreApplication::sendEvent(this, &ev);
+    }
     void resizeEvent(QResizeEvent *event) override {
+        if (auto *bar = static_cast<Bar *>(tabBar()))
+            bar->invalidateTabLayout();
         QTabWidget::resizeEvent(event);
-        if (auto *bar = tabBar())
-            bar->updateGeometry();
+    }
+    void showEvent(QShowEvent *event) override {
+        if (auto *bar = static_cast<Bar *>(tabBar()))
+            bar->invalidateTabLayout();
+        QTabWidget::showEvent(event);
+    }
+    void tabInserted(int index) override {
+        QTabWidget::tabInserted(index);
+        relayoutTabs();
+    }
+    void tabRemoved(int index) override {
+        QTabWidget::tabRemoved(index);
+        relayoutTabs();
     }
 };
 

@@ -251,19 +251,30 @@ class ShellNavigationTests : public QObject {
         watcher.allowed = &probe;
         qApp->installEventFilter(&watcher);
         auto removeGuard = qScopeGuard([&] { qApp->removeEventFilter(&watcher); });
+        probe.resize(int(2560 / probe.devicePixelRatioF()), int(1080 / probe.devicePixelRatioF()));
         probe.show();
         auto proj = Project::fromRom(Rom::open(path));
         proj.preloadAllDomains();
         probe.installProject(std::move(proj));
         QCoreApplication::processEvents();
         QVERIFY2(watcher.stray.isEmpty(), qPrintable("Stray top-level Show events: " + watcher.stray.join(", ")));
+        auto *probeTabs = probe.findChild<QTabBar *>("workspaceNavigation");
+        QVERIFY(probeTabs && probeTabs->count() == 11);
+        const int rightEdge = probeTabs->tabRect(probeTabs->count() - 1).right();
+        QVERIFY2(rightEdge >= probeTabs->parentWidget()->width() - 32,
+                 qPrintable(QString("Fresh wide ROM load tab bar did not span host: right=%1 host=%2")
+                                .arg(rightEdge)
+                                .arg(probeTabs->parentWidget()->width())));
+        const QString snap = qEnvironmentVariable("LORDLY_TAB_VERIFY_PNG");
+        if (!snap.isEmpty())
+            probe.grab(QRect(0, 0, probe.width(), 160)).save(snap);
     }
     void tabsUniformAndAppIcon() {
         auto *tabs = window->findChild<QTabBar *>("workspaceNavigation");
         QVERIFY(tabs);
         QCOMPARE(tabs->drawBase(), false);
         QCOMPARE(tabs->count(), 11);
-        for (const auto screen : {QSize(1280, 720), QSize(1440, 900), QSize(1920, 1080)}) {
+        for (const auto screen : {QSize(1280, 720), QSize(1440, 900), QSize(1920, 1080), QSize(2560, 1080)}) {
             window->resize(screen / window->devicePixelRatioF());
             QCoreApplication::processEvents();
             int minW = 100000, maxW = 0;
@@ -273,6 +284,11 @@ class ShellNavigationTests : public QObject {
                 maxW = std::max(maxW, w);
             }
             QVERIFY2(maxW - minW <= 2, qPrintable(QString("Tab widths diverged: %1..%2").arg(minW).arg(maxW)));
+            const int rightEdge = tabs->tabRect(tabs->count() - 1).right();
+            QVERIFY2(rightEdge >= tabs->parentWidget()->width() - 32,
+                     qPrintable(QString("Tab bar did not span host width: right=%1 host=%2")
+                                    .arg(rightEdge)
+                                    .arg(tabs->parentWidget()->width())));
         }
         const QIcon ico(":/app/assets/lordly_caliber.ico");
         QVERIFY(!ico.isNull());
