@@ -33,10 +33,13 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
     // Header row: #order, origin pill, target pill, title, quick buttons
     auto *hdr = new QHBoxLayout;
     hdr->setSpacing(5);
+    const bool isHelper = info.group < 0 && info.trigger == "Shared event logic";
     if (info.ruleIndex >= 0) {
         hdr->addWidget(pill(QString("#%1").arg(info.ruleIndex + 1), "#e5d7b8", "#3b2816", this));
     }
-    if (!info.isRetail) {
+    if (isHelper) {
+        hdr->addWidget(pill("Helper Subroutine", "#d8ccb4", "#5c4a35", this));
+    } else if (!info.isRetail) {
         hdr->addWidget(pill("Custom", "#7a2222", "#fffaf0", this));
     } else if (info.disabled) {
         hdr->addWidget(pill("Disabled", "#c9bfa8", "#5c5040", this));
@@ -71,11 +74,21 @@ EventRuleCard::EventRuleCard(const Info &info, QWidget *parent)
         connect(downBtn, &QPushButton::clicked, this, [this] { emit moveRequested(info_.eventIndex, 1); });
         hdr->addWidget(downBtn);
 
+        auto *copyBtn = mkMiniBtn("Copy", "Duplicate this rule here or copy it to another scenario");
+        copyBtn->setObjectName("eventRuleCopy");
+        connect(copyBtn, &QPushButton::clicked, this, [this] { emit copyRequested(info_.eventIndex); });
+        hdr->addWidget(copyBtn);
+
         auto *editBtn = mkMiniBtn("Edit", "Edit structured blocks");
         connect(editBtn, &QPushButton::clicked, this, [this] { emit editRequested(info_.eventIndex); });
         hdr->addWidget(editBtn);
-    } else {
+    } else if (!isHelper) {
         if (info.liftable && !info.disabled) {
+            auto *copyBtn = mkMiniBtn("Copy", "Copy this rule into editable blocks here or in another scenario");
+            copyBtn->setObjectName("eventRuleCopy");
+            connect(copyBtn, &QPushButton::clicked, this, [this] { emit copyRequested(info_.eventIndex); });
+            hdr->addWidget(copyBtn);
+
             auto *convBtn = mkMiniBtn("Convert", "Convert this retail rule into an editable block rule (non-destructive, undoable)");
             connect(convBtn, &QPushButton::clicked, this, [this] { emit convertRequested(info_.eventIndex); });
             hdr->addWidget(convBtn);

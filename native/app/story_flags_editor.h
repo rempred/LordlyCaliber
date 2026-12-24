@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/project.h"
 #include "engine/project_references.h"
+#include <QSet>
 #include <QWidget>
 #include <functional>
 class QCheckBox;
@@ -21,6 +22,7 @@ class StoryFlagsEditor : public QWidget {
                      QWidget *parent = nullptr);
     void selectFlag(int id);
     int selectedFlag() const;
+    void setScenarioFilter(int row, const QSet<int> &usedFlags, bool selectFilter = false);
     QTableWidget *catalog() const { return table_; }
 
   protected:
@@ -55,6 +57,8 @@ class StoryFlagsEditor : public QWidget {
     QListWidget *producers_ = nullptr, *consumers_ = nullptr;
     QPushButton *openProducerBtn_ = nullptr, *openConsumerBtn_ = nullptr;
     QPushButton *useInEventBtn_ = nullptr;
+    int scenarioFilterRow_ = -1;
+    QSet<int> scenarioFlags_;
     bool refreshing_ = false;
 };
 } // namespace lordly

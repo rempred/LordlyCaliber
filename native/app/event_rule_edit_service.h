@@ -1,6 +1,7 @@
 #pragma once
 #include "app/event_tree_dialog.h"
 #include "engine/event_flow.h"
+#include <QSet>
 #include <functional>
 
 class QUndoStack;
@@ -20,7 +21,7 @@ class EventRuleEditService {
     void toggleRetailRule(int row, StoryEvent event);
     void moveCustomRule(int row, const QVector<StoryEvent> &, StoryEvent event, int delta);
     void editWhen(int row, StoryEvent event);
-    void editFlags();
+    void editFlags(int row = -1, const QSet<int> &scenarioFlags = {});
     void removeRule(int row, QString id);
     void editTree(int row, StoryEvent selected, QString id, QVector<int> path, int offset, QJsonObject draft);
     void editTreeStep(int row, StoryEvent selected, QString id, QVector<int> path, ChartTreeEdit edit);

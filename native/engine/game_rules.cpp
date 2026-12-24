@@ -86,6 +86,8 @@ QVector<GameRule> GameRules::definitions() {
             {"gothHighDivisor", "goth", "Above 50 Chaos Frame: divisor", "Population bonus = (Chaos Frame − 50) × captured population ÷ this value, rounded down. At 50, only the base mission Goth is awarded.",1,1000,1,50},
             {"soldierPopulationScale", "soldierPopulation", "Population contribution", "Scale the population × morale contribution before applying the minimum per captured town.",0,400,25,100,true},
             {"soldierMinimum", "soldierMinimum", "Minimum per captured town", "Each captured town contributes at least this many Soldiers, including towns with zero population or morale.",0,20,1,1},
+            {"zombieChance", "fallenTransform", "Fallen-to-Zombie chance", "Chance (%) that an eligible non-leader fallen character becomes a Zombie at mission end. Retail is 30%. Set to 0% to disable Zombie transformations (Angel Knight rolls still run). Mastaba's Barrier still blocks Zombie rolls.",0,100,1,30,true},
+            {"angelKnightDivisor", "fallenTransform", "Angel Knight Luck divisor", "Random roll divisor for eligible female fallen characters: chance is roughly Luck divided by this value (retail is 400, so Luck 40 gives 10%). Lower values increase Angel Knight odds; set to 0 to disable Angel Knight transformations.",0,1000,1,400},
             {"elementAffinity", "elements", "Character elemental affinity", "Applies to elemental weapon hits and spells. Matching the character's element adds this many percentage points; an opposed element subtracts them. Also affects the defender's defense and elemental resistance.",0,25,1,4},
             {"weaponAffinity", "weapons", "Weapon bonus to spells", "Spellcasting bonus from any elemental weapon, including swords and staves. Matching the spell's element adds this many percentage points; opposed weapons subtract them. Normal weapon hits get no bonus from this setting.",0,25,1,2},
             {"resistanceStrength", "resistance", "Resistance strength", "Scale how strongly the final resistance reduces damage. 0% disables that reduction; 100% is retail. Applies to physical and elemental resistance. Fixed-damage and healing rules stay unchanged.",0,400,25,100,true},
@@ -260,6 +262,13 @@ GameRules GameRules::load(const Rom &input) {
        (knownGothC ? gothCallsReserve : rom.bytes().mid(0x139afc,4)!=QByteArray::fromHex("0c0771c8")))
         result.unavailable_["goth"]=result.unavailable("reserve");
     loadStatusRules(rom,result.values_,result.unavailable_,result.owners_);
+    try {
+        rom.requireSupported();
+        if (rom.revision())
+            throw Error("These game rules currently require US revision zero.");
+    } catch (const Error &e) {
+        result.unavailable_["fallenTransform"] = QString::fromUtf8(e.what());
+    }
     if (const auto manifest = ShiftableManifest::read(rom)) {
         const QSet<QString> shifted(manifest->shiftedScopes.begin(), manifest->shiftedScopes.end());
         for (const auto &rule : definitions()) {

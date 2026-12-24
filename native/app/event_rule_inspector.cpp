@@ -1,4 +1,5 @@
 #include "app/event_rule_inspector.h"
+#include "app/bugfix_note.h"
 #include "app/event_flag_links.h"
 #include "app/event_flow_editor.h"
 #include "app/event_rule_edit_service.h"
@@ -6,6 +7,7 @@
 #include "app/event_tree_dialog.h"
 #include "app/scenario_flowchart_model.h"
 #include "engine/event_authoring.h"
+#include "engine/event_helper_names.h"
 #include "engine/event_lifter.h"
 #include "engine/event_tree.h"
 #include "engine/retail_event_gate.h"
@@ -115,6 +117,57 @@ void addButtonsGrid(QFormLayout *form, const QVector<QPushButton *> &buttons) {
     for (int i = 0; i < buttons.size(); ++i)
         grid->addWidget(buttons[i], i / 2, i % 2);
     form->addRow(grid);
+}
+
+void addEventStepBugfixNotes(QFormLayout *form, const Project *project, const QString &text) {
+    if (!form || !project || !bugfixAvailable(project))
+        return;
+    const QString lower = text.toLower();
+    if (lower.contains("promote")) {
+        auto *note = new QLabel;
+        note->setObjectName("storyStepBugfix112Note");
+        note->setWordWrap(true);
+        const bool active = bugfixOn(project, "story_promotion_equipment_stock_fix");
+        const QString link = bugfixLink("story_promotion_equipment_stock_fix");
+        setBugfixNote(
+            note, active,
+            QString("Bugfix 1.12 active (%1): story class promotions accurately update equipment stock.")
+                .arg(link),
+            QString("Vanilla note: story class promotion can corrupt equipment stock counts if defaults overlap. Enable Bugfix 1.12 in %1 to fix.")
+                .arg(link));
+        form->addRow(note);
+    }
+    if ((lower.contains("remove") && (lower.contains("character") || lower.contains("army") || lower.contains("roster"))) ||
+        lower.contains("leaves the army") || lower.contains("dismiss")) {
+        auto *note = new QLabel;
+        note->setObjectName("storyStepBugfix55Note");
+        note->setWordWrap(true);
+        const bool active = bugfixOn(project, "story_remove_unassigned_character_squad0_guard");
+        const QString link = bugfixLink("story_remove_unassigned_character_squad0_guard");
+        setBugfixNote(
+            note, active,
+            QString("Bugfix 5.5 active (%1): removing an unassigned character safely skips Squad 0 / Legion cleanup.")
+                .arg(link),
+            QString("Vanilla note: removing a character who is unassigned in reserve can corrupt Squad 0 / Legion state. Enable Bugfix 5.5 in %1 to fix.")
+                .arg(link));
+        form->addRow(note);
+    }
+}
+
+EventHelperNames::Kind helperKindForEvent(const StoryEvent &event, const QByteArray &program) {
+    const auto &bodies = EventHelperNames::bodies();
+    for (int n = 0; n < int(bodies.size()); ++n) {
+        if (event.entry >= 0 && event.entry + bodies[n].size() <= program.size() &&
+            program.mid(event.entry, bodies[n].size()) == bodies[n])
+            return static_cast<EventHelperNames::Kind>(n + 1);
+    }
+    if (event.title == EventHelperNames::name(EventHelperNames::Kind::IdentityFamily))
+        return EventHelperNames::Kind::IdentityFamily;
+    if (event.title == EventHelperNames::name(EventHelperNames::Kind::AngelUndeadClass))
+        return EventHelperNames::Kind::AngelUndeadClass;
+    if (event.title == EventHelperNames::name(EventHelperNames::Kind::LichVampireClass))
+        return EventHelperNames::Kind::LichVampireClass;
+    return EventHelperNames::Kind::Unknown;
 }
 } // namespace
 
@@ -379,6 +432,104 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
     font.setPointSize(font.pointSize() + 1);
     heading->setFont(font);
     layout->addWidget(heading);
+
+    if (event.group < 0 && event.trigger == "Shared event logic") {
+        auto *infoBox = new QGroupBox("Internal Retail Helper Subroutine (read-only)");
+        infoBox->setObjectName("storyHelperInfoBox");
+        auto *infoLay = new QVBoxLayout(infoBox);
+        infoLay->setSpacing(6);
+        infoLay->addWidget(label(
+            "This is a shared read-only subroutine inside the retail event bytecode. "
+            "It does not fire on its own and cannot be disabled; other rules call it and read its "
+            "true/false return value in register R0."));
+        const auto kind = helperKindForEvent(event, program_);
+        if (kind != EventHelperNames::Kind::Unknown) {
+            infoLay->addWidget(label(EventHelperNames::detail(kind)));
+            auto classLabel = [&](int id) {
+                const auto &entries = project_->classData().entries();
+                return (id > 0 && id < entries.size())
+                    ? QString("%1 [%2]").arg(decodeText(entries[id].name)).arg(id)
+                    : QString("Class %1").arg(id);
+            };
+            QStringList decoded;
+            if (kind == EventHelperNames::Kind::IdentityFamily) {
+                decoded << ("• Family 1: " + classLabel(81) + ", " + classLabel(82) + ", " + classLabel(83))
+                        << ("• Family 2: " + classLabel(84) + ", " + classLabel(85))
+                        << ("• Family 3: " + classLabel(86) + ", " + classLabel(87))
+                        << ("• Family 4: " + classLabel(95) + ", " + classLabel(96))
+                        << ("• Family 5: " + classLabel(99) + ", " + classLabel(100));
+            } else if (kind == EventHelperNames::Kind::AngelUndeadClass) {
+                for (int id : {0x24, 0x25, 0x2D, 0x2E, 0x2F, 0x30})
+                    decoded << ("• " + classLabel(id));
+            } else if (kind == EventHelperNames::Kind::LichVampireClass) {
+                for (int id : {0x26, 0x2B, 0x2C})
+                    decoded << ("• " + classLabel(id));
+            }
+            if (!decoded.isEmpty()) {
+                auto *listLbl = label("Checked classes in this ROM:\n" + decoded.join("\n"));
+                listLbl->setTextFormat(Qt::PlainText);
+                infoLay->addWidget(listLbl);
+            }
+        }
+        layout->addWidget(infoBox);
+
+        // Scan other rules in this row to show every caller of this subroutine.
+        auto *callersBox = new QGroupBox("Called by rules in this scenario");
+        callersBox->setObjectName("storyHelperCallersBox");
+        auto *callersLay = new QVBoxLayout(callersBox);
+        callersLay->setSpacing(4);
+        int callerCount = 0;
+        const QString helperNeedle =
+            kind == EventHelperNames::Kind::IdentityFamily ? QStringLiteral("equivalent class variants")
+            : kind == EventHelperNames::Kind::AngelUndeadClass ? QStringLiteral("Angel Knight, Seraph, Zombie")
+            : kind == EventHelperNames::Kind::LichVampireClass ? QStringLiteral("Lich or Vampire")
+                                                               : QString{};
+        for (const auto &other : events_) {
+            if (other.entry == event.entry || other.group < 0)
+                continue;
+            bool calls = false;
+            for (const auto &step : other.requirements + other.actions) {
+                if (step.target == event.entry || step.otherwise == event.entry) {
+                    calls = true;
+                    break;
+                }
+                for (const auto &f : step.fields) {
+                    if (f.key == "destination" && f.value == event.entry) {
+                        calls = true;
+                        break;
+                    }
+                }
+                if (!calls && !helperNeedle.isEmpty() &&
+                    (step.title.contains(helperNeedle, Qt::CaseInsensitive) ||
+                     step.detail.contains(helperNeedle, Qt::CaseInsensitive) ||
+                     storyConditionText(step.condition).contains(helperNeedle, Qt::CaseInsensitive))) {
+                    calls = true;
+                }
+                if (calls) break;
+            }
+            if (!calls) continue;
+            ++callerCount;
+            auto *btn = new QPushButton(QString("%1 · %2").arg(other.trigger, other.title));
+            btn->setStyleSheet("QPushButton { text-align:left; padding:4px 8px; }");
+            connect(btn, &QPushButton::clicked, this, [this, at = other.entry] { host_.selectOffset(at); });
+            callersLay->addWidget(btn);
+        }
+        if (callerCount == 0) {
+            callersLay->addWidget(mutedNote(
+                "No active rule in this scenario currently calls this helper (it may remain in the retail "
+                "bytecode as an unused shared template routine)."));
+        }
+        layout->addWidget(callersBox);
+
+        auto *rawBtn = new QPushButton("View raw VM instructions…");
+        rawBtn->setObjectName("storyRawInstructionsAction");
+        connect(rawBtn, &QPushButton::clicked, this, [this, at = event.entry] {
+            if (host_.rawInstructions) host_.rawInstructions(at);
+        });
+        layout->addWidget(rawBtn, 0, Qt::AlignLeft);
+        layout->addStretch(1);
+        return;
+    }
 
     if (event.group == 5) showMissionEnd(layout);
 
@@ -973,6 +1124,7 @@ bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &ev
                     for (const auto &f : a.fields)
                         addField(form, f, gateInfo, fieldState);
                     if (!a.detail.isEmpty()) form->addRow(mutedNote(a.detail));
+                    addEventStepBugfixNotes(form, project_, a.title + " " + a.detail);
                     QVector<QPushButton *> btns = gateControls(a, event.group);
                     if (a.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
                         auto *edit = new QPushButton("Edit cutscene…");
@@ -1145,6 +1297,7 @@ void EventRuleInspector::showAuthored(QVBoxLayout *layout, const StoryEvent &eve
 
         stepBox->setTitle(info.boxTitle.isEmpty() ? "Selected Step" : info.boxTitle);
         form->addRow(stepSummaryLabel(info.description.isEmpty() ? outlineNode.label : info.description));
+        addEventStepBugfixNotes(form, project_, outlineNode.label + " " + info.description);
         if (!outlineNode.reachable)
             form->addRow(mutedNote("Note: Earlier steps end this rule before reaching this line."));
 
@@ -1490,6 +1643,7 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
                                                                    step.isRequirement, false, {})) {
             form->addRow(mutedNote(a.detail));
         }
+        addEventStepBugfixNotes(form, project_, a.title + " " + a.detail);
 
         auto controlButtons = gateControls(a, event.group);
         if (a.answerScene >= 0 && hasDecisions_) {

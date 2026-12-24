@@ -8,6 +8,7 @@
 #include "engine/body_visual_policy.h"
 #include "engine/class_data.h"
 #include "engine/class_text.h"
+#include "engine/consumable_tree.h"
 #include "engine/deleted_content.h"
 #include "engine/dialogue_resources.h"
 #include "engine/event_authoring.h"
@@ -1042,7 +1043,15 @@ void RebuildPipeline::prepareRuntime() {
     }
     sceneLogic = needsSceneLogic(p);
     const bool portalCustomFlags = p.portalSpawner() && p.portalSpawner()->usesCustomStoryFlags();
-    customStoryFlags = sceneLogic || portalCustomFlags ||
+    bool consumableCustomFlags = false;
+    if (p.consumableEffects()) {
+        for (const auto &v : p.consumableEffects()->trees())
+            if (ConsumableTree::usesCustomStoryFlags(v.toArray())) {
+                consumableCustomFlags = true;
+                break;
+            }
+    }
+    customStoryFlags = sceneLogic || portalCustomFlags || consumableCustomFlags ||
                        (p.sceneEvents() && p.sceneEvents()->hasCustomFlags()) ||
                        (priorClassPlacement && priorClassPlacement->layout.customFlags);
     // The battlefield panel has independent retail constants for Heal Leaf and Heal Seed.
@@ -1316,7 +1325,7 @@ void RebuildPipeline::addItemsAndPromotion() {
     }, exportOwners("promotion"));
     exportPlan.add("automatic-promotion", {"promotion"}, [this](QByteArray &image) {
         if (p.promotion() && p.promotion()->automatic.modified()) {
-            image = p.promotion()->automatic.rebuild(image);
+            image = p.promotion()->automatic.rebuild(image, waveAPlan.shiftedAngelPromotion);
             result.report << "Updated class requirements in the game's evolution, attack-transformation and mission-end consumers";
         }
     }, exportOwners("automatic-promotion"));

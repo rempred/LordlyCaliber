@@ -16,6 +16,8 @@
 #include "app/event_flag_links.h"
 #include "engine/event_script.h"
 #include "engine/event_authoring.h"
+#include "engine/event_lifter.h"
+#include "engine/event_templates.h"
 #include "engine/battlefield_clone.h"
 #include <QComboBox>
 #include <QCompleter>
@@ -509,7 +511,10 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
 
     auto branches = new QWidget;
     auto branchLayout = new QVBoxLayout(branches);
-    auto branchIntro = new QLabel("Controls which mission starts when you enter this World Map location.");
+    auto branchIntro = new QLabel(
+        "Controls which mission starts when you enter this World Map location. "
+        "Use Edit unlocks... below to control when this location first reveals with its battle-ready icon; "
+        "completing a mission runs its standard closing step to switch it back to the cleared Blue Flag.");
     branchIntro->setWordWrap(true);
     branchIntro->setStyleSheet("color: #6b5b45;");
     branchLayout->addWidget(branchIntro);
@@ -1420,8 +1425,38 @@ void CampaignEditor::createMission(int location) {
             }
         };
         connect(from,&QComboBox::currentIndexChanged,&dialog,fillUnlock);fillUnlock();
+        auto eventSource=new QComboBox;eventSource->setObjectName("newMissionEventSource");
+        eventSource->addItem("Standard templates","templates");
+        eventSource->addItem("Copy event logic from existing scenario","copy");
+        form->addRow("Event logic",eventSource);
+
+        auto copyEventsRow=new QComboBox;copyEventsRow->setObjectName("newMissionEventCopySource");
+        for(int r=4;r<SceneEvents::rowCapacity;++r){
+            if(!EventAuthoring::supported(r)||EventAuthoring::isWorldMapRow(r)||EventAuthoring::isCampaignGlobalRow(r))continue;
+            if(EventAuthoring::newMissionSlot(r)&&project_->sceneEvents()->missionName(r).isEmpty())continue;
+            copyEventsRow->addItem(QString("Row %1 · %2").arg(r).arg(eventName(r)),r);
+        }
+        form->addRow("Copy events from",copyEventsRow);
+        auto copyLanesWidget=new QWidget;
+        auto copyLanesLayout=new QGridLayout(copyLanesWidget);
+        copyLanesLayout->setContentsMargins(0,0,0,0);
+        const QStringList copyLaneLabels{"0. Entry","1. Liberation","2. Visits","3. Encounters","4. Defeats","5. Victory"};
+        QVector<QCheckBox *> copyLaneChecks;
+        for(int g=0;g<6;++g){
+            auto *cb=new QCheckBox(copyLaneLabels[g],copyLanesWidget);
+            cb->setChecked(true);
+            copyLanesLayout->addWidget(cb,g/3,g%3);
+            copyLaneChecks<<cb;
+        }
+        form->addRow("Lanes to copy",copyLanesWidget);
+
         auto opening=new QComboBox;opening->addItems({"Start battle","Play cutscene, then start battle"});form->addRow("Opening template",opening);
-        form->addRow("Victory template",new QLabel("Standard mission completion"));
+        auto victoryTpl=new QComboBox;victoryTpl->setObjectName("newMissionVictoryTemplate");
+        victoryTpl->addItem("Standard mission completion (Blue Flag)","victory-standard");
+        victoryTpl->addItem("Play cutscene, then complete mission","victory-cutscene");
+        victoryTpl->addItem("Multi-stage follow-up on same location","victory-followup");
+        victoryTpl->addItem("Chaos Frame branching victory","victory-chaos-branch");
+        form->addRow("Victory template",victoryTpl);
         auto scenePicker=[&](bool optional){
             auto box=new QComboBox;box->setEditable(true);box->setInsertPolicy(QComboBox::NoInsert);
             box->setMinimumContentsLength(25);box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -1430,9 +1465,25 @@ void CampaignEditor::createMission(int location) {
                 box->addItem(project_->scenePrograms()->displayName(id)+QString(" [%1]").arg(selector),selector);
             box->completer()->setFilterMode(Qt::MatchContains);box->completer()->setCaseSensitivity(Qt::CaseInsensitive);return box;
         };
-        auto intro=scenePicker(false),outro=scenePicker(true);form->insertRow(form->rowCount()-1,"Opening cutscene",intro);
-        form->setRowVisible(intro,false);connect(opening,&QComboBox::currentIndexChanged,&dialog,[&]{form->setRowVisible(intro,opening->currentIndex()==1);});
+        auto intro=scenePicker(false),outro=scenePicker(true),altOutro=scenePicker(false);
+        form->addRow("Opening cutscene",intro);
         form->addRow("Victory cutscene",outro);
+        form->addRow("Low-Chaos victory cutscene",altOutro);
+        auto syncEventUi=[&]{
+            const bool copyMode=eventSource->currentData()=="copy";
+            const QString vt=victoryTpl->currentData().toString();
+            form->setRowVisible(copyEventsRow,copyMode);
+            form->setRowVisible(copyLanesWidget,copyMode);
+            form->setRowVisible(opening,!copyMode);
+            form->setRowVisible(victoryTpl,!copyMode);
+            form->setRowVisible(intro,!copyMode&&opening->currentIndex()==1);
+            form->setRowVisible(outro,!copyMode&&vt!="victory-standard");
+            form->setRowVisible(altOutro,!copyMode&&vt=="victory-chaos-branch");
+        };
+        connect(eventSource,&QComboBox::currentIndexChanged,&dialog,syncEventUi);
+        connect(opening,&QComboBox::currentIndexChanged,&dialog,syncEventUi);
+        connect(victoryTpl,&QComboBox::currentIndexChanged,&dialog,syncEventUi);
+        syncEventUi();
         auto error=new QLabel;error->setWordWrap(true);form->addRow(error);
         auto buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);form->addRow(buttons);
         buttons->button(QDialogButtonBox::Ok)->setText("Create scenario");
@@ -1478,8 +1529,64 @@ void CampaignEditor::createMission(int location) {
                 }
                 events.setTrees(predecessor,priorTrees,*next.scenePrograms());
                 }
-                row=events.createMission(location,key,name->text(),opening->currentIndex()?intro->currentData().toInt():-1,
-                    outro->currentData().toInt(),*next.scenePrograms(),ready);
+                const bool copyEventMode=eventSource->currentData()=="copy";
+                const QString vt=victoryTpl->currentData().toString();
+                const int openScene=(!copyEventMode&&opening->currentIndex()==1)?intro->currentData().toInt():-1;
+                const int victScene=(!copyEventMode&&vt!="victory-standard")?outro->currentData().toInt():-1;
+                row=events.createMission(location,key,name->text(),openScene,victScene,*next.scenePrograms(),ready);
+                auto createdTrees=events.flagEdits()[QString::number(row)].toObject()["trees"].toArray();
+                const int newCompFlag=findCompletionFlagInTrees(createdTrees);
+                if(!copyEventMode&&(vt=="victory-followup"||vt=="victory-chaos-branch")){
+                    EventTemplateParams p;
+                    p.battlefield=key;
+                    p.location=location;
+                    p.completionFlag=newCompFlag>=0?newCompFlag:200;
+                    p.sceneId=victScene>=0?victScene:1078;
+                    p.altSceneId=altOutro->currentData().isValid()?altOutro->currentData().toInt():1078;
+                    QJsonObject replacement=instantiateEventTemplate(vt,p);
+                    replacement["id"]="mission-victory";
+                    for(int i=0;i<createdTrees.size();++i)
+                        if(createdTrees[i].toObject()["id"]=="mission-victory")createdTrees[i]=replacement;
+                    events.setTrees(row,createdTrees,*next.scenePrograms());
+                } else if(copyEventMode&&copyEventsRow->currentIndex()>=0){
+                    const int srcEventRow=copyEventsRow->currentData().toInt();
+                    const auto srcProg=events.program(srcEventRow);
+                    const auto srcTrees=events.flagEdits()[QString::number(srcEventRow)].toObject()["trees"].toArray();
+                    QMap<QString,QJsonObject> srcTreeById;
+                    for(const auto &v:srcTrees)srcTreeById[v.toObject()["id"].toString()]=v.toObject();
+                    const int srcCompFlag=findCompletionFlagInTrees(srcTrees);
+                    QJsonArray merged;
+                    QSet<QString> usedIds;
+                    bool hasOpening=false,hasVictory=false;
+                    const auto srcEvents=EventFlow::read(next.rom(),events,*next.scenePrograms(),srcEventRow,
+                        next.runtimeRom().isVanillaRetail(),false,&*next.campaignMap(),&*next.dialogues());
+                    for(const auto &e:srcEvents){
+                        if(e.group<0||e.group>5||e.disabled||!copyLaneChecks[e.group]->isChecked())continue;
+                        QJsonObject tree;
+                        if(!e.authoredId.isEmpty()&&srcTreeById.contains(e.authoredId))
+                            tree=srcTreeById.value(e.authoredId);
+                        else if(e.authoredId.isEmpty()){
+                            const auto lifted=EventLifter::lift(srcProg,srcEventRow,e.group,e.entry,e.title);
+                            if(!lifted.ok)continue;
+                            tree=lifted.tree;
+                        } else continue;
+                        QJsonObject remapped=remapCopiedRule(tree,key,location,newCompFlag,srcCompFlag,usedIds,true);
+                        usedIds.insert(remapped["id"].toString());
+                        if(e.group==0)hasOpening=true;
+                        if(e.group==5)hasVictory=true;
+                        merged.append(remapped);
+                    }
+                    for(const auto &v:createdTrees){
+                        const auto t=v.toObject();
+                        if((t["id"]=="mission-opening"&&!hasOpening)||(t["id"]=="mission-victory"&&!hasVictory)){
+                            QJsonObject keep=t;
+                            keep["id"]=uniqueEventRuleId(keep["id"].toString(),usedIds);
+                            usedIds.insert(keep["id"].toString());
+                            merged.append(keep);
+                        }
+                    }
+                    events.setTrees(row,merged,*next.scenePrograms());
+                }
                 if(!immediate)events.unlockNodeAfter(predecessor,location,true);
                 next.setSceneEvents(events.json());
                 if(immediate){auto config=NewCampaign::settings(events);auto visible=config["locations"].toArray();if(!visible.contains(location))visible.append(location);config["locations"]=visible;NewCampaign::configure(next,config);}

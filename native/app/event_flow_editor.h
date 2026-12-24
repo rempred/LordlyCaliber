@@ -47,6 +47,12 @@ class EventFlowEditor : public QWidget {
     void rebuildBoard(int row);
     void updateSharedRuleBar();
     void showDecisions();
+    void showTemplatesDialog();
+    void showCopyFromScenarioDialog();
+    void showCopyRuleMenu(int eventIndex);
+    int resolveScenarioBattlefield(int row) const;
+    int resolveScenarioLocation(int row) const;
+    QVector<QPair<int, QString>> supportedScenarioChoices() const;
     Project *project_;
     EventRuleEditService edits_;
     int returnMissionRow_ = -1;
@@ -67,6 +73,8 @@ class EventFlowEditor : public QWidget {
     EventTriggerBoard *triggerBoard_ = nullptr;
     WorldArrivalBoard *worldBoard_ = nullptr;
     QPushButton *boardModeBtn_ = nullptr;
+    QPushButton *templatesBtn_ = nullptr;
+    QPushButton *copyScenarioBtn_ = nullptr;
     bool listMode_ = false;
     QListWidget *list_;
     QComboBox *triggerFilter_;

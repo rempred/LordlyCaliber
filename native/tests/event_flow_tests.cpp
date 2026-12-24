@@ -20,6 +20,7 @@
 #include <QScrollArea>
 #include "engine/event_flag_links.h"
 #include "engine/event_authoring.h"
+#include "engine/event_templates.h"
 #include "engine/effect_machine.h"
 #include "engine/event_reaction.h"
 #include "engine/scene_actions.h"
@@ -662,6 +663,61 @@ class EventFlowTests:public QObject {
         auto bytes=project.rom().bytes();bytes[0x1b676b]=4;
         auto modified=Project::fromRom(Rom::fromBytes(bytes));
         const auto unknown=missionEndFlow(modified);QCOMPARE(unknown.steps.size(),1);QVERIFY(unknown.steps.first().title.contains("modified"));
+    }
+    void templatesCopyAndOptionBTeardown() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadSceneEvents();
+        project.loadTools();
+
+        // All 11 standard event templates instantiate and compile cleanly into valid VM bytecode.
+        const auto templates = standardEventTemplates();
+        QCOMPARE(templates.size(), 11);
+        EventTemplateParams params;
+        params.battlefield = 7;
+        params.location = 6;
+        params.completionFlag = 210;
+        params.flagId = 205;
+        params.sceneId = 1078;
+        params.altSceneId = 1078;
+        const auto baseProgram = project.sceneEvents()->program(4);
+        for (const auto &t : templates) {
+            const auto tree = instantiateEventTemplate(t.id, params);
+            QVERIFY2(!tree.isEmpty(), qPrintable(t.id));
+            const auto compiled = EventAuthoring::compile(baseProgram, 4, QJsonArray{tree}, {});
+            QVERIFY2(compiled.size() > baseProgram.size(), qPrintable(t.id));
+        }
+
+        // Cross-scenario remap updates battlefield, location, completion flag, and clears relativeTo.
+        auto opening = instantiateEventTemplate("opening-battle", params);
+        opening["relativeTo"] = 120;
+        opening["after"] = true;
+        const auto remappedOpen = remapCopiedRule(opening, 19, 12, 220, 210, {"mission-opening"}, true);
+        QVERIFY(!remappedOpen.contains("relativeTo"));
+        QCOMPARE(remappedOpen["id"].toString(), QString("mission-opening-2"));
+        QCOMPARE(remappedOpen["nodes"].toArray().first().toObject()["battlefield"].toInt(), 19);
+
+        auto victory = instantiateEventTemplate("victory-standard", params);
+        const auto remappedVict = remapCopiedRule(victory, 19, 12, 220, 210, {}, true);
+        QCOMPARE(remappedVict["nodes"].toArray().at(0).toObject()["flag"].toInt(), 220);
+        QCOMPARE(remappedVict["nodes"].toArray().at(1).toObject()["location"].toInt(), 12);
+
+        // Option B teardown knobs update missionEndFlow live.
+        auto toolsJson = project.tools()->json();
+        auto rulesJson = toolsJson["gameRules"].toObject();
+        rulesJson["zombieChance"] = 15;
+        rulesJson["angelKnightDivisor"] = 200;
+        toolsJson["gameRules"] = rulesJson;
+        project.setTools(toolsJson);
+        const auto flow = missionEndFlow(project);
+        bool sawZombie15 = false, sawAngel200 = false;
+        for (const auto &s : flow.steps) {
+            if (s.title.contains("15%")) sawZombie15 = true;
+            if (s.title.contains("0 to 199")) sawAngel200 = true;
+        }
+        QVERIFY(sawZombie15);
+        QVERIFY(sawAngel200);
     }
     void standardClosingReopened(){
         const auto path=qEnvironmentVariable("LORDLY_CLOSING_REOPEN_ROM");if(path.isEmpty())QSKIP("Exported campaign ROM required");

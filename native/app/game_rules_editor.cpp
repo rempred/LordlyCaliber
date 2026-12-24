@@ -1,4 +1,5 @@
 #include "app/game_rules_editor.h"
+#include "app/bugfix_note.h"
 #include "app/content_refresh.h"
 #include <QFormLayout>
 #include <QGroupBox>
@@ -31,6 +32,7 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
     const QMap<QString,QString> titles{{"deployment","Mission deployment"},{"reserve","Reserve experience — Expansion Pak required (8 MiB RAM)"},{"trainingXp","Training experience"},{"clock","Day and night length — all missions"},{"fatigue","Fatigue while moving"},
         {"recovery","Recovery while resting"},{"tactics","Battle tactic alignment"},
         {"goth","Mission completion — Goth"},{"soldierPopulation","Mission completion — Soldier rewards"},{"soldierMinimum","Soldier minimum"},
+        {"fallenTransform","Mission completion: Fallen unit transformations"},
         {"elements","Character elemental affinity"},{"weapons","Weapon bonus to spells"},{"resistance","Resistance effects"},
         {"statusPoison","Poison"},{"statusPowerUp","Power Up"},{"statusPowerDown","Power Down"},
         {"statusSleep","Sleep"},{"statusParalysis","Paralysis"},{"statusPetrification","Petrification"},
@@ -50,6 +52,7 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
             : group=="goth" ? "Base mission Goth + captured population × distance from 50 Chaos Frame ÷ divisor. Smaller divisors give larger bonuses. Wallet limit stays 9,999,999."
             : group=="soldierPopulation" ? "Each captured town contributes population × morale ÷ 10,000, scaled here, with the minimum below. Objective towns use morale 50. To disable these rewards, set both contribution and minimum to 0."
             : group=="soldierMinimum" ? "The game adds town contributions, wraps totals at 256, then fills the Soldier reserve up to 200. Keep large population and minimum settings in mind when tuning this formula."
+            : group=="fallenTransform" ? "Controls the automatic Angel Knight and Zombie rolls that run for eligible fallen non-leader characters when a mission ends. Angel Knight stat and alignment thresholds can be edited under Classes -> Angel Knight -> Promotion."
             : group=="elements" ? "Applies to elemental weapon hits and spells. Compares the attack's element with the character's own element: matching adds points; opposed subtracts them; other pairings add 0. Opposed pairs: Wind / Earth and Flame / Water. Virtue/Bane keep their alignment-based rules."
             : group=="weapons" ? "Applies when casting a spell with an elemental weapon equipped. Works with swords, spears and other weapons as well as staves. Compares the spell's element with the weapon's element: matching adds points to the magic attack factor; opposed subtracts them. Normal weapon hits get no bonus from this setting."
             : group=="recovery" ? "Rest recovery controls how often both fatigue and HP recover: 200% gives roughly twice as many cycles; 50% gives half as many. Each cycle removes up to 2 fatigue and restores the HP amount below. Night and Healing Censer bonuses remain. Living, non-petrified characters heal up to maximum HP; Soldier groups keep their native recovery stages."
@@ -67,6 +70,8 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
             if(rule.percent) spin->setSuffix(" %");
             if(rule.key=="sleepRecoveryChance" || rule.key=="paralysisRecoveryChance")
                 spin->setSpecialValueText("Luck-based (retail)");
+            else if(rule.key=="angelKnightDivisor")
+                spin->setSpecialValueText("Disabled (0)");
             else if(rule.key=="restHealing") spin->setSuffix(" HP");
             else if(rule.group=="elements" || rule.group=="weapons" || rule.group=="alignmentCap") spin->setSuffix(" points");
             horizontal->addWidget(spin,1);fields_[rule.key]=spin;
@@ -92,10 +97,15 @@ GameRulesEditor::GameRulesEditor(Project *p,QUndoStack *undo,std::function<void(
             });
         }
         if(group=="tactics" || group=="elements" || group=="weapons" || group=="recovery" || group=="resistance" ||
-            group=="bgmVolume" || (group.startsWith("status") && group!="statusPetrification")) {
+            group=="bgmVolume" || group=="fallenTransform" ||
+            (group.startsWith("status") && group!="statusPetrification")) {
             auto example=new QLabel;example->setObjectName("ruleExample_"+group);
             example->setWordWrap(true);example->setTextInteractionFlags(Qt::TextSelectableByMouse);
             form->addRow(example);
+        }
+        if(group=="fallenTransform") {
+            auto bfNote=new QLabel;bfNote->setObjectName("fallenTransformBugfixNote");bfNote->setWordWrap(true);
+            form->addRow(bfNote);
         }
         if(group=="deployment") {
             auto notice=new QLabel;notice->setObjectName("expandedArmyLimit");notice->setWordWrap(true);
@@ -169,6 +179,31 @@ void GameRulesEditor::refresh() {
     example("bgmVolume",bgm==0 ? "Music is muted (0%). Sound effects and Sound Test play at full volume."
         : bgm==100 ? "Retail music volume (100%)."
         : QString("Music plays at %1% of retail volume. Sound effects and Sound Test play at full volume.").arg(bgm));
+    const int zChance = rules.value("zombieChance");
+    const int akDiv = rules.value("angelKnightDivisor");
+    const QString akSummary = akDiv == 0
+        ? QString("Angel Knight transformations are disabled (0).")
+        : QString("At Luck 40, an eligible fallen female character has roughly a %1% chance to become an Angel Knight (Luck / %2).")
+              .arg(QString::number(std::min(100.0, 4000.0 / akDiv), 'f', 1))
+              .arg(akDiv);
+    const QString zSummary = zChance == 0
+        ? QString("Zombie transformations are disabled (0%).")
+        : QString("Eligible fallen non-leaders roll a %1% chance to become a Zombie (blocked by Mastaba's Barrier).")
+              .arg(zChance);
+    example("fallenTransform", akSummary + " " + zSummary);
+    if (auto *bf = findChild<QLabel *>("fallenTransformBugfixNote")) {
+        const bool barrierFix = bugfixOn(project_, "mastabas_barrier_bitmask_shift");
+        const bool rewardsFix = bugfixOn(project_, "victory_rewards_and_heal_preview");
+        const QString barrierLink = bugfixLink("mastabas_barrier_bitmask_shift", "Bugfix 1.13");
+        const QString rewardsLink = bugfixLink("victory_rewards_and_heal_preview", "Bugfix 1.15");
+        const QString akLink = appRouteLink("promotion:36", "Classes -> Angel Knight -> Promotion");
+        setBugfixNote(
+            bf, barrierFix && rewardsFix,
+            QString("Teardown notes: %1 (exact 64-bit Mastaba's Barrier mask) and %2 (mission rewards & Soldier heal fixes) are active. Edit Angel Knight stat thresholds in %3.")
+                .arg(barrierLink, rewardsLink, akLink),
+            QString("Vanilla note: Mastaba's Barrier aliases roster slots 32+ (%1), and Soldier reward display/healing has retail quirks (%2). Edit Angel Knight stat thresholds in %3.")
+                .arg(barrierLink, rewardsLink, akLink));
+    }
     if(!rules.unavailable("alignmentCap").isEmpty())
         example("tactics","The final cap is unavailable for this ROM: "+rules.unavailable("alignmentCap"));
     if(!rules.unavailable("restHealing").isEmpty())

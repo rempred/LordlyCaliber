@@ -25,6 +25,7 @@ class EventRuleCard final : public QFrame {
   signals:
     void clicked(int eventIndex);
     void editRequested(int eventIndex);
+    void copyRequested(int eventIndex);
     void convertRequested(int eventIndex);
     void toggleDisabledRequested(int eventIndex);
     void moveRequested(int eventIndex, int delta);

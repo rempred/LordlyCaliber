@@ -21,6 +21,7 @@ struct WaveACompositionPlan {
     bool shiftedDayNight = false;
     bool shiftedScenarioBgm = false;
     bool shiftedPoseRuntime = false;
+    bool shiftedAngelPromotion = false;
 };
 
 struct WaveAPoseOptions {

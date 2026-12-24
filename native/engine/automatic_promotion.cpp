@@ -1,5 +1,6 @@
 #include "engine/automatic_promotion.h"
 #include "engine/automatic_promotion_owner.h"
+#include "engine/shiftable_manifest.h"
 #include <array>
 #include <tuple>
 
@@ -47,6 +48,25 @@ AutomaticPromotion AutomaticPromotion::load(const Rom &rom) {
         p.angel_[2] = char(values[0]); p.angel_[3] = char(values[1]); p.angel_[5] = char(values[2]);
         p.angel_[6] = char(minimum); p.angel_[7] = char(maximum);
         p.originalAngel_ = p.angel_;
+    } else if (const auto manifest = ShiftableManifest::read(rom)) {
+        if (manifest->shiftedScopes.contains("slab:scenario-loader-001b2670")) {
+            const auto &o = manifest->angelPromotion;
+            const int minInt = o.contains("minInt") ? o["minInt"].toInt(60) : 60;
+            const int minMen = o.contains("minMen") ? o["minMen"].toInt(61) : 61;
+            const int minDex = o.contains("minDex") ? o["minDex"].toInt(57) : 57;
+            const int minAli = o.contains("minAli") ? o["minAli"].toInt(50) : 50;
+            const int maxAli = o.contains("maxAli") ? o["maxAli"].toInt(100) : 100;
+            if (minInt >= 0 && minInt <= 255 && minMen >= 0 && minMen <= 255 &&
+                minDex >= 0 && minDex <= 255 && minAli >= 0 && maxAli >= minAli && maxAli <= 255) {
+                p.angel_ = QByteArray(8, 0);
+                p.angel_[2] = char(minInt);
+                p.angel_[3] = char(minMen);
+                p.angel_[5] = char(minDex);
+                p.angel_[6] = char(minAli);
+                p.angel_[7] = char(maxAli);
+                p.originalAngel_ = p.angel_;
+            }
+        }
     }
     return p;
 }
@@ -120,7 +140,13 @@ void AutomaticPromotion::apply(const QJsonObject &json) {
 bool AutomaticPromotion::modified() const {
     return evolution_ != originalEvolution_ || attacks_ != originalAttacks_ || angel_ != originalAngel_;
 }
-QByteArray AutomaticPromotion::rebuild(const QByteArray &image) const {
+bool AutomaticPromotion::angelDiffersFromRetail() const {
+    if (angel_.size() < 8)
+        return false;
+    return u8(angel_, 2) != 60 || u8(angel_, 3) != 61 || u8(angel_, 5) != 57 ||
+           u8(angel_, 6) != 50 || u8(angel_, 7) != 100;
+}
+QByteArray AutomaticPromotion::rebuild(const QByteArray &image, bool skipAngel) const {
     auto result = image;
     for (const auto &entry : {std::tuple{evolutionOffset, evolution_, originalEvolution_},
                               std::tuple{attackOffset, attacks_, originalAttacks_}}) {
@@ -130,7 +156,7 @@ QByteArray AutomaticPromotion::rebuild(const QByteArray &image) const {
             throw Error("Automatic class-change table changed during export");
         result.replace(at, data.size(), data);
     }
-    if (angel_ != originalAngel_) {
+    if (!skipAngel && angel_ != originalAngel_) {
         for (int i = 0; i < int(angelSites.size()); ++i)
             if (result.mid(angelSites[i], 4) != angelInstructions_.mid(i * 4, 4))
                 throw Error("Angel Knight threshold instruction changed during export");

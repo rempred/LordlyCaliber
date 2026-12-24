@@ -8,14 +8,24 @@
 #include "app/scenario_flowchart_model.h"
 #include "app/world_arrival_board.h"
 #include "engine/event_authoring.h"
+#include "engine/event_context.h"
 #include "engine/event_lifter.h"
+#include "engine/event_script.h"
+#include "engine/event_templates.h"
+#include <QCheckBox>
 #include <QComboBox>
+#include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QSignalBlocker>
@@ -103,6 +113,7 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     compactLay->addWidget(list_, 1);
 
     triggerBoard_ = new EventTriggerBoard(this);
+    triggerBoard_->setProject(project_);
     worldBoard_ = new WorldArrivalBoard(project_, this);
 
     auto *modeBar = new QHBoxLayout;
@@ -112,8 +123,20 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     boardModeBtn_->setObjectName("storyToggleBoardList");
     boardModeBtn_->setCheckable(true);
     modeBar->addWidget(boardModeBtn_);
+    templatesBtn_ = new QPushButton("Templates…", this);
+    templatesBtn_->setObjectName("storyTemplatesButton");
+    templatesBtn_->setToolTip("Insert a standard Opening, Town, Encounter, Defeat, or Victory event template.");
+    templatesBtn_->setEnabled(false);
+    modeBar->addWidget(templatesBtn_);
+    copyScenarioBtn_ = new QPushButton("Copy from scenario…", this);
+    copyScenarioBtn_->setObjectName("storyCopyFromScenarioButton");
+    copyScenarioBtn_->setToolTip("Copy rules from another scenario into this one with automatic battlefield and location remapping.");
+    copyScenarioBtn_->setEnabled(false);
+    modeBar->addWidget(copyScenarioBtn_);
     modeBar->addStretch(1);
     leftLayout->addLayout(modeBar);
+    connect(templatesBtn_, &QPushButton::clicked, this, &EventFlowEditor::showTemplatesDialog);
+    connect(copyScenarioBtn_, &QPushButton::clicked, this, &EventFlowEditor::showCopyFromScenarioDialog);
 
     leftStack_ = new QStackedWidget(this);
     leftStack_->addWidget(triggerBoard_); // 0: 6-swimlane Trigger Board
@@ -139,6 +162,8 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
             editTree(id);
         }
     });
+    connect(triggerBoard_, &EventTriggerBoard::copyRuleRequested, this,
+            &EventFlowEditor::showCopyRuleMenu);
     connect(triggerBoard_, &EventTriggerBoard::convertRuleRequested, this, [this](int idx) {
         if (idx >= 0 && idx < events_.size()) {
             const auto event = events_[idx];
@@ -176,6 +201,15 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
             editCutsceneWithRule(sel, current.row, off, current.authoredId);
         else if (editCutscene)
             editCutscene(sel, current.row, off);
+    });
+    connect(triggerBoard_, &EventTriggerBoard::openSharedDefeatRequested, this, [this] {
+        if ((selection().row >= 4 && selection().row <= 61) || EventAuthoring::newMissionSlot(selection().row)) {
+            returnMissionRow_ = selection().row;
+            if (openEventProgram)
+                openEventProgram(65);
+            else
+                setRow(65);
+        }
     });
     connect(worldBoard_, &WorldArrivalBoard::ruleSelected, this, [this](int index) {
         for (const auto &event : events_)
@@ -238,7 +272,19 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     browser_->addWidget(flags);
     browser_->addWidget(sharedRuleBar_);
     browser_->addStretch();
-    connect(flags, &QPushButton::clicked, this, [this] { edits_.editFlags(); });
+    connect(flags, &QPushButton::clicked, this, [this] {
+        QSet<int> used;
+        for (int n = 0; n < model_.size(); ++n) {
+            const auto &s = model_.at(n).summary;
+            for (const auto &f : s.flagsRead) used.insert(f.first);
+            for (const auto &f : s.flagsWritten) used.insert(f.first);
+        }
+        edits_.editFlags(selection().row, used);
+    });
+    watchProjectChanges(undo, this, Domain::GameRules | Domain::Classes, [this](const ProjectChangeSet &) {
+        if (selection().row >= 0)
+            rebuildBoard(selection().row);
+    });
 
     inspector_ = new EventRuleInspector(*this, project_, edits_);
     inspector_->setMinimumWidth(285);
@@ -302,9 +348,13 @@ void EventFlowEditor::setRow(int row, int entryFilter, int worldLocation) {
     const auto oldProgram = std::exchange(program_, QByteArray{});
     notice_->clear();
     list_->clear();
+    const bool canAuthorScenario =
+        EventAuthoring::supported(row) && !EventAuthoring::isWorldMapRow(row);
     findChild<QPushButton *>("storyCreateEvent")->setEnabled(EventAuthoring::supported(row));
     if (auto quickCut = findChild<QPushButton *>("storyQuickCutsceneRule"))
         quickCut->setEnabled(EventAuthoring::supported(row));
+    if (templatesBtn_) templatesBtn_->setEnabled(canAuthorScenario);
+    if (copyScenarioBtn_) copyScenarioBtn_->setEnabled(canAuthorScenario);
     decisions_.clear();
     findChild<QPushButton *>("storyPlayerDecisions")->hide();
     try {
@@ -452,6 +502,419 @@ void EventFlowEditor::selectOffset(int offset) {
 }
 void EventFlowEditor::selectAuthoredRule(QString id, QVector<int> path) {
     selection_.selectAuthored(std::move(id), std::move(path));
+}
+
+int EventFlowEditor::resolveScenarioBattlefield(int row) const {
+    if (!project_ || !project_->sceneEvents())
+        return 1;
+    const EventContexts contexts(project_->rom(), *project_->sceneEvents());
+    const auto keys = contexts.scenarioKeys(row);
+    return keys.isEmpty() ? 1 : keys.first();
+}
+
+int EventFlowEditor::resolveScenarioLocation(int row) const {
+    if (!project_ || !project_->sceneEvents())
+        return 1;
+    const EventContexts contexts(project_->rom(), *project_->sceneEvents());
+    for (int loc = 1; loc <= 40; ++loc) {
+        for (const auto &phase : contexts.location(loc).phases[1]) {
+            if (phase.row == row)
+                return loc;
+        }
+    }
+    return 1;
+}
+
+QVector<QPair<int, QString>> EventFlowEditor::supportedScenarioChoices() const {
+    QVector<QPair<int, QString>> out;
+    if (!project_ || !project_->sceneEvents())
+        return out;
+    const auto &events = *project_->sceneEvents();
+    for (int r = 4; r < SceneEvents::rowCapacity; ++r) {
+        if (!EventAuthoring::supported(r) || EventAuthoring::isWorldMapRow(r) ||
+            EventAuthoring::isCampaignGlobalRow(r))
+            continue;
+        if (EventAuthoring::newMissionSlot(r) && events.missionName(r).isEmpty())
+            continue;
+        const QString customName = events.missionName(r);
+        const QString label = customName.isEmpty() ? EventScript::rowName(r) : customName;
+        out.append({r, QString("Row %1 · %2").arg(r).arg(label)});
+    }
+    return out;
+}
+
+void EventFlowEditor::showTemplatesDialog() {
+    const int row = selection().row;
+    if (!EventAuthoring::supported(row) || EventAuthoring::isWorldMapRow(row))
+        return;
+    QDialog dlg(this);
+    dlg.setObjectName("storyTemplatesDialog");
+    dlg.setWindowTitle("Insert Event Template");
+    dlg.resize(620, 440);
+    auto *lay = new QVBoxLayout(&dlg);
+    auto *intro = label(
+        "Choose a standard scenario rule template. Battlefield, World Map location, and completion flag "
+        "are pre-filled for this scenario.");
+    lay->addWidget(intro);
+
+    auto *filter = new QComboBox(&dlg);
+    filter->addItem("All categories", "");
+    filter->addItem("Opening (Lane 0)", "Opening");
+    filter->addItem("Town & Liberation (Lanes 1 & 2)", "Town & Liberation");
+    filter->addItem("Encounters (Lane 3)", "Encounters");
+    filter->addItem("Unit Defeats (Lane 4)", "Unit Defeats");
+    filter->addItem("Scenario Victory (Lane 5)", "Scenario Victory");
+    lay->addWidget(filter);
+
+    auto *list = new QListWidget(&dlg);
+    list->setObjectName("storyTemplatesList");
+    lay->addWidget(list, 1);
+
+    auto *desc = label({});
+    desc->setObjectName("storyTemplatesDescription");
+    desc->setStyleSheet("QLabel { color:#4a3721; padding:4px 2px; }");
+    lay->addWidget(desc);
+
+    const auto templates = standardEventTemplates();
+    auto populate = [&] {
+        list->clear();
+        const QString cat = filter->currentData().toString();
+        for (const auto &t : templates) {
+            if (!cat.isEmpty() && t.category != cat)
+                continue;
+            auto *item = new QListWidgetItem(
+                QString("[%1]  %2").arg(t.category, t.name), list);
+            item->setData(Qt::UserRole, t.id);
+            item->setData(Qt::UserRole + 1, t.description);
+            item->setData(Qt::UserRole + 2, t.group);
+        }
+        if (list->count() > 0)
+            list->setCurrentRow(0);
+    };
+    connect(filter, &QComboBox::currentIndexChanged, &dlg, populate);
+    connect(list, &QListWidget::currentItemChanged, &dlg, [desc](QListWidgetItem *cur) {
+        desc->setText(cur ? cur->data(Qt::UserRole + 1).toString() : QString{});
+    });
+    populate();
+
+    auto *btnRow = new QHBoxLayout;
+    auto *insertDirect = new QPushButton("Insert Rule", &dlg);
+    insertDirect->setObjectName("storyTemplatesInsert");
+    auto *insertCustomize = new QPushButton("Insert & Customize…", &dlg);
+    insertCustomize->setObjectName("storyTemplatesCustomize");
+    auto *cancel = new QPushButton("Cancel", &dlg);
+    btnRow->addStretch(1);
+    btnRow->addWidget(insertDirect);
+    btnRow->addWidget(insertCustomize);
+    btnRow->addWidget(cancel);
+    lay->addLayout(btnRow);
+
+    int actionChoice = 0; // 1 = direct, 2 = customize
+    connect(insertDirect, &QPushButton::clicked, &dlg, [&] {
+        if (list->currentItem()) {
+            actionChoice = 1;
+            dlg.accept();
+        }
+    });
+    connect(insertCustomize, &QPushButton::clicked, &dlg, [&] {
+        if (list->currentItem()) {
+            actionChoice = 2;
+            dlg.accept();
+        }
+    });
+    connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
+    connect(list, &QListWidget::itemDoubleClicked, &dlg, [&] {
+        actionChoice = 2;
+        dlg.accept();
+    });
+
+    if (dlg.exec() != QDialog::Accepted || !list->currentItem() || actionChoice == 0)
+        return;
+
+    const QString tplId = list->currentItem()->data(Qt::UserRole).toString();
+    const int grp = list->currentItem()->data(Qt::UserRole + 2).toInt();
+    const auto trees =
+        project_->sceneEvents()->flagEdits()[QString::number(row)].toObject()["trees"].toArray();
+    QSet<QString> existingIds;
+    for (const auto &v : trees)
+        existingIds.insert(v.toObject()["id"].toString());
+
+    EventTemplateParams params;
+    params.battlefield = resolveScenarioBattlefield(row);
+    params.location = resolveScenarioLocation(row);
+    const int compFlag = findCompletionFlagInTrees(trees);
+    params.completionFlag = compFlag >= 0 ? compFlag : 200;
+    params.flagId = 200;
+    params.sceneId = preferredEventSceneSelector(project_, row, grp);
+    params.altSceneId = params.sceneId;
+
+    const QJsonObject draft = instantiateEventTemplate(tplId, params, existingIds);
+    if (draft.isEmpty())
+        return;
+    if (actionChoice == 2) {
+        editTree({}, {}, -1, draft);
+        return;
+    }
+    try {
+        auto next = *project_->sceneEvents();
+        auto updated = trees;
+        updated.append(draft);
+        next.setTrees(row, updated, *project_->scenePrograms());
+        edits_.commit(next, "Insert event template");
+        selectAuthoredRule(draft["id"].toString());
+    } catch (const std::exception &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void EventFlowEditor::showCopyFromScenarioDialog() {
+    const int dstRow = selection().row;
+    if (!EventAuthoring::supported(dstRow) || EventAuthoring::isWorldMapRow(dstRow))
+        return;
+    const auto choices = supportedScenarioChoices();
+    if (choices.isEmpty())
+        return;
+
+    QDialog dlg(this);
+    dlg.setObjectName("storyCopyScenarioDialog");
+    dlg.setWindowTitle("Copy Event Logic from Scenario");
+    dlg.resize(540, 380);
+    auto *lay = new QVBoxLayout(&dlg);
+    auto *form = new QFormLayout;
+    auto *srcCombo = new QComboBox(&dlg);
+    srcCombo->setObjectName("storyCopyScenarioSource");
+    for (const auto &[r, name] : choices) {
+        if (r != dstRow)
+            srcCombo->addItem(name, r);
+    }
+    form->addRow("Source scenario", srcCombo);
+    lay->addLayout(form);
+
+    auto *lanesBox = new QGroupBox("Trigger lanes to copy", &dlg);
+    auto *lanesLay = new QVBoxLayout(lanesBox);
+    const QStringList laneNames{
+        "0. Scenario Entry & Setup", "1. Town Liberation", "2. Town Visits & Shops",
+        "3. Unit Encounters",        "4. Unit Defeats",    "5. Scenario Victory"};
+    QVector<QCheckBox *> checks;
+    for (int g = 0; g < 6; ++g) {
+        auto *cb = new QCheckBox(laneNames[g], lanesBox);
+        cb->setChecked(true);
+        lanesLay->addWidget(cb);
+        checks << cb;
+    }
+    lay->addWidget(lanesBox);
+
+    auto *remapCheck = new QCheckBox(
+        "Remap battlefield, World Map location, and completion flag to this scenario", &dlg);
+    remapCheck->setChecked(true);
+    lay->addWidget(remapCheck);
+
+    auto *summary = label({});
+    summary->setStyleSheet("QLabel { color:#5a4631; font-size:11px; }");
+    lay->addWidget(summary);
+
+    auto updateSummary = [&] {
+        const int srcRow = srcCombo->currentData().isValid() ? srcCombo->currentData().toInt() : -1;
+        if (srcRow < 0) {
+            summary->clear();
+            return;
+        }
+        try {
+            const auto srcProg = project_->sceneEvents()->program(srcRow);
+            const auto srcEvents = EventRowPresentationModel::readEvents(*project_, srcRow);
+            int copyable = 0, skipped = 0;
+            for (const auto &e : srcEvents) {
+                if (e.group < 0 || e.group > 5 || e.disabled)
+                    continue;
+                if (!checks[e.group]->isChecked())
+                    continue;
+                if (!e.authoredId.isEmpty()) {
+                    ++copyable;
+                } else if (EventLifter::lift(srcProg, srcRow, e.group, e.entry, e.title).ok) {
+                    ++copyable;
+                } else {
+                    ++skipped;
+                }
+            }
+            summary->setText(
+                QString("%1 rule(s) ready to copy%2.")
+                    .arg(copyable)
+                    .arg(skipped > 0
+                             ? QString(" (%1 specialized retail rule(s) cannot be lifted and will be skipped)")
+                                   .arg(skipped)
+                             : QString{}));
+        } catch (const std::exception &e) {
+            summary->setText(QString::fromUtf8(e.what()));
+        }
+    };
+    connect(srcCombo, &QComboBox::currentIndexChanged, &dlg, updateSummary);
+    for (auto *cb : checks)
+        connect(cb, &QCheckBox::toggled, &dlg, updateSummary);
+    updateSummary();
+
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    bb->button(QDialogButtonBox::Ok)->setText("Copy Selected Rules");
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(bb);
+
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+
+    const int srcRow = srcCombo->currentData().isValid() ? srcCombo->currentData().toInt() : -1;
+    if (srcRow < 0)
+        return;
+    try {
+        auto next = *project_->sceneEvents();
+        const auto srcProg = next.program(srcRow);
+        const auto srcTrees = next.flagEdits()[QString::number(srcRow)].toObject()["trees"].toArray();
+        QMap<QString, QJsonObject> srcTreeById;
+        for (const auto &v : srcTrees) {
+            const auto o = v.toObject();
+            srcTreeById[o["id"].toString()] = o;
+        }
+        auto dstTrees = next.flagEdits()[QString::number(dstRow)].toObject()["trees"].toArray();
+        QSet<QString> existingIds;
+        for (const auto &v : dstTrees)
+            existingIds.insert(v.toObject()["id"].toString());
+
+        const int dstBf = remapCheck->isChecked() ? resolveScenarioBattlefield(dstRow) : -1;
+        const int dstLoc = remapCheck->isChecked() ? resolveScenarioLocation(dstRow) : -1;
+        const int srcComp = remapCheck->isChecked() ? findCompletionFlagInTrees(srcTrees) : -1;
+        const int dstComp = remapCheck->isChecked() ? findCompletionFlagInTrees(dstTrees) : -1;
+
+        const auto srcEvents = EventRowPresentationModel::readEvents(*project_, srcRow);
+        int copied = 0;
+        QString lastId;
+        for (const auto &e : srcEvents) {
+            if (e.group < 0 || e.group > 5 || e.disabled)
+                continue;
+            if (!checks[e.group]->isChecked())
+                continue;
+            QJsonObject tree;
+            if (!e.authoredId.isEmpty() && srcTreeById.contains(e.authoredId)) {
+                tree = srcTreeById.value(e.authoredId);
+            } else if (e.authoredId.isEmpty()) {
+                const auto lifted = EventLifter::lift(srcProg, srcRow, e.group, e.entry, e.title);
+                if (!lifted.ok)
+                    continue;
+                tree = lifted.tree;
+            } else {
+                continue;
+            }
+            QJsonObject remapped =
+                remapCopiedRule(tree, dstBf, dstLoc, dstComp, srcComp, existingIds, true);
+            existingIds.insert(remapped["id"].toString());
+            dstTrees.append(remapped);
+            lastId = remapped["id"].toString();
+            ++copied;
+        }
+        if (copied == 0) {
+            notice_->setText("No liftable or custom rules matched the selected lanes.");
+            return;
+        }
+        next.setTrees(dstRow, dstTrees, *project_->scenePrograms());
+        edits_.commit(next, QString("Copy %1 rule(s) from Row %2").arg(copied).arg(srcRow));
+        if (!lastId.isEmpty())
+            selectAuthoredRule(lastId);
+    } catch (const std::exception &e) {
+        notice_->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void EventFlowEditor::showCopyRuleMenu(int eventIndex) {
+    if (eventIndex < 0 || eventIndex >= events_.size())
+        return;
+    const int srcRow = selection().row;
+    const auto &ev = events_[eventIndex];
+    if (ev.group < 0)
+        return;
+
+    // Resolve source tree (either existing authored rule or lifted retail rule).
+    QJsonObject srcTree;
+    if (!ev.authoredId.isEmpty()) {
+        srcTree = model_.at(eventIndex).tree;
+    } else {
+        const auto lifted = EventLifter::lift(program_, srcRow, ev.group, ev.entry, ev.title);
+        if (!lifted.ok) {
+            notice_->setText("This retail rule uses specialized VM logic and cannot be copied directly.");
+            return;
+        }
+        srcTree = lifted.tree;
+    }
+    if (srcTree.isEmpty())
+        return;
+
+    QMenu menu(this);
+    auto *dupHere = menu.addAction("Duplicate in this scenario");
+    auto *copyOther = menu.addAction("Copy to another scenario…");
+    QAction *chosen = menu.exec(QCursor::pos());
+    if (!chosen)
+        return;
+
+    if (chosen == dupHere) {
+        try {
+            auto next = *project_->sceneEvents();
+            auto trees = next.flagEdits()[QString::number(srcRow)].toObject()["trees"].toArray();
+            QSet<QString> existingIds;
+            for (const auto &v : trees)
+                existingIds.insert(v.toObject()["id"].toString());
+            QJsonObject copy = remapCopiedRule(srcTree, -1, -1, -1, -1, existingIds, false);
+            copy["name"] = copy["name"].toString("Copied rule") + " (copy)";
+            trees.append(copy);
+            next.setTrees(srcRow, trees, *project_->scenePrograms());
+            edits_.commit(next, "Duplicate story rule");
+            selectAuthoredRule(copy["id"].toString());
+        } catch (const std::exception &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+        }
+        return;
+    }
+
+    if (chosen == copyOther) {
+        const auto choices = supportedScenarioChoices();
+        QDialog dlg(this);
+        dlg.setWindowTitle("Copy Rule to Another Scenario");
+        dlg.resize(460, 180);
+        auto *lay = new QVBoxLayout(&dlg);
+        auto *form = new QFormLayout;
+        auto *dstCombo = new QComboBox(&dlg);
+        for (const auto &[r, name] : choices)
+            if (r != srcRow)
+                dstCombo->addItem(name, r);
+        form->addRow("Destination scenario", dstCombo);
+        lay->addLayout(form);
+        auto *remap = new QCheckBox("Remap battlefield, location, and completion flag automatically", &dlg);
+        remap->setChecked(true);
+        lay->addWidget(remap);
+        auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        bb->button(QDialogButtonBox::Ok)->setText("Copy Rule");
+        connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        lay->addWidget(bb);
+        if (dlg.exec() != QDialog::Accepted || dstCombo->currentIndex() < 0)
+            return;
+        const int dstRow = dstCombo->currentData().toInt();
+        try {
+            auto next = *project_->sceneEvents();
+            const auto srcTrees = next.flagEdits()[QString::number(srcRow)].toObject()["trees"].toArray();
+            auto dstTrees = next.flagEdits()[QString::number(dstRow)].toObject()["trees"].toArray();
+            QSet<QString> existingIds;
+            for (const auto &v : dstTrees)
+                existingIds.insert(v.toObject()["id"].toString());
+            const int dstBf = remap->isChecked() ? resolveScenarioBattlefield(dstRow) : -1;
+            const int dstLoc = remap->isChecked() ? resolveScenarioLocation(dstRow) : -1;
+            const int srcComp = remap->isChecked() ? findCompletionFlagInTrees(srcTrees) : -1;
+            const int dstComp = remap->isChecked() ? findCompletionFlagInTrees(dstTrees) : -1;
+            QJsonObject copy = remapCopiedRule(srcTree, dstBf, dstLoc, dstComp, srcComp, existingIds, true);
+            dstTrees.append(copy);
+            next.setTrees(dstRow, dstTrees, *project_->scenePrograms());
+            edits_.commit(next, QString("Copy rule to Row %1").arg(dstRow));
+            notice_->setText(QString("Copied \"%1\" to %2.").arg(copy["name"].toString(), dstCombo->currentText()));
+        } catch (const std::exception &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+        }
+    }
 }
 void EventFlowEditor::editChartStep(int row, int offset, QWidget *owner) {
     if (row != selection().row) setRow(row);

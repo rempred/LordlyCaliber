@@ -21,9 +21,11 @@ class AutomaticPromotion {
     QJsonObject json() const;
     void apply(const QJsonObject &json);
     bool modified() const;
+    bool angelModified() const { return angel_ != originalAngel_; }
+    bool angelDiffersFromRetail() const;
     bool available() const { return !evolution_.isEmpty(); }
     // Only data tables and the five proven Angel Knight threshold operands change.
-    QByteArray rebuild(const QByteArray &image) const;
+    QByteArray rebuild(const QByteArray &image, bool skipAngel = false) const;
 
   private:
     QByteArray evolution_, attacks_, angel_;

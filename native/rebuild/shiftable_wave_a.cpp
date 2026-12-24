@@ -1020,11 +1020,51 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                   "    return;"}});
         }
     }
+
+    // 5. Mission-end fallen transformation rules (Option B teardown knobs: Zombie % and Angel Knight Luck divisor).
+    {
+        const auto &rules = tools.gameRules();
+        const int zombieChance = rules.value("zombieChance");
+        const int akDiv = rules.value("angelKnightDivisor");
+        if (zombieChance != 30 || akDiv != 400) {
+            QVector<ShiftableAnchoredEdit> edits;
+            if (zombieChance != 30) {
+                edits.append(ShiftableAnchoredEdit{
+                    "#define ZOMBIE_ROLL_MOD       10\n"
+                    "#define ZOMBIE_ROLL_THRESHOLD 3 /* 30% chance (0..2 out of 0..9) */",
+                    QString("#define ZOMBIE_ROLL_MOD       100\n"
+                            "#define ZOMBIE_ROLL_THRESHOLD %1")
+                        .arg(zombieChance)
+                        .toLatin1()});
+                manifest.gameRules["zombieChance"] = zombieChance;
+            }
+            if (akDiv != 400) {
+                if (akDiv == 0) {
+                    edits.append(ShiftableAnchoredEdit{
+                        "if (rand() % ANGEL_KNIGHT_LUCK_ROLL_MOD >= PLAYER_RECORD(member).luck) {",
+                        "if (1) {"});
+                } else {
+                    edits.append(ShiftableAnchoredEdit{
+                        "#define ANGEL_KNIGHT_LUCK_ROLL_MOD    400",
+                        QString("#define ANGEL_KNIGHT_LUCK_ROLL_MOD    %1").arg(akDiv).toLatin1()});
+                }
+                manifest.gameRules["angelKnightDivisor"] = akDiv;
+            }
+            if (!edits.isEmpty()) {
+                addRuleTransform(
+                    composer, "builtin:rule:fallenTransform",
+                    "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c",
+                    {}, std::move(edits));
+            }
+        }
+    }
 }
 
 QString waveARuleScope(const QString &name) {
     if (name == "clock")
         return QStringLiteral("slab:cold-boot-loader-00040e80");
+    if (name == "fallenTransform")
+        return QStringLiteral("slab:scenario-loader-001b2670");
     if (name == "fatigue" || name == "recovery" || name == "restHealing" ||
         name == "goth" || name == "soldierPopulation" || name == "soldierMinimum" ||
         name.startsWith("deployment"))
@@ -1058,6 +1098,46 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
     const bool s087200Active = activeScopes.contains("slab:loader-dma-00087200");
     const bool s213b10Active = activeScopes.contains("slab:resource-loader-00213b10");
     const bool s22a280Active = activeScopes.contains("slab:resource-loader-0022a280");
+    const bool s1b2670Active = activeScopes.contains("slab:scenario-loader-001b2670");
+
+    // Compose AutomaticPromotion Angel Knight thresholds whenever slab:scenario-loader-001b2670 shifts
+    // (e.g. Bugfix 1.13, Bugfix 1.15, or Option B fallenTransform rules) so they never conflict.
+    if (s1b2670Active) {
+        const auto autoPromo =
+            project.promotion() ? project.promotion()->automatic : AutomaticPromotion::load(project.rom());
+        if (autoPromo.angelDiffersFromRetail()) {
+            const int minInt = autoPromo.value(AutomaticPromotion::angelRoute, 2);
+            const int minMen = autoPromo.value(AutomaticPromotion::angelRoute, 3);
+            const int minDex = autoPromo.value(AutomaticPromotion::angelRoute, 5);
+            const int minAli = autoPromo.value(AutomaticPromotion::angelRoute, 6);
+            const int maxAli = autoPromo.value(AutomaticPromotion::angelRoute, 7);
+            const int span = maxAli - minAli + 1;
+            addRuleTransform(
+                composer, "builtin:rule:angel_knight_thresholds",
+                "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", {},
+                {{"#define ANGEL_KNIGHT_MIN_INTELLIGENCE 60\n"
+                  "#define ANGEL_KNIGHT_MIN_MENTALITY    61\n"
+                  "#define ANGEL_KNIGHT_MIN_DEXTERITY    57\n"
+                  "#define ANGEL_KNIGHT_MIN_ALIGNMENT    50\n"
+                  "#define ANGEL_KNIGHT_ALIGNMENT_SPAN   51 /* Alignment 50..100 inclusive */",
+                  QString("#define ANGEL_KNIGHT_MIN_INTELLIGENCE %1\n"
+                          "#define ANGEL_KNIGHT_MIN_MENTALITY    %2\n"
+                          "#define ANGEL_KNIGHT_MIN_DEXTERITY    %3\n"
+                          "#define ANGEL_KNIGHT_MIN_ALIGNMENT    %4\n"
+                          "#define ANGEL_KNIGHT_ALIGNMENT_SPAN   %5")
+                      .arg(minInt)
+                      .arg(minMen)
+                      .arg(minDex)
+                      .arg(minAli)
+                      .arg(span)
+                      .toLatin1()}});
+            plan.shiftedAngelPromotion = true;
+            manifest.angelPromotion = QJsonObject{
+                {"minInt", minInt}, {"minMen", minMen}, {"minDex", minDex},
+                {"minAli", minAli}, {"maxAli", maxAli},
+            };
+        }
+    }
 
     // Helper: check if a rule differs from retail
     auto ruleChanged = [&](const QString &key, int retail) { return rules.value(key) != retail; };

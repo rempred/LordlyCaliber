@@ -1,17 +1,21 @@
 #include "app/main_window.h"
+#include "app/event_trigger_board.h"
 #include "app/theme.h"
 #include "engine/event_flag_links.h"
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
 #include <QFontDatabase>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QTabBar>
 #include <QTableView>
@@ -224,6 +228,140 @@ class ShellNavigationTests : public QObject {
             qInfo().noquote() << context << window->size();
         }
         QVERIFY2(failures.isEmpty(), qPrintable(failures.join('\n')));
+    }
+    void zeroStrayWindowsOnRomLoad() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("US Rev 0 ROM required");
+        struct ShowWatcher final : QObject {
+            QWidget *allowed = nullptr;
+            QStringList stray;
+            bool eventFilter(QObject *obj, QEvent *ev) override {
+                if (ev->type() == QEvent::Show) {
+                    if (auto *w = qobject_cast<QWidget *>(obj)) {
+                        if (w->isWindow() && w != allowed && !w->inherits("QToolTip") &&
+                            !w->inherits("QComboBoxPrivateContainer")) {
+                            stray << QString("%1 (%2)").arg(w->metaObject()->className(), w->objectName());
+                        }
+                    }
+                }
+                return false;
+            }
+        } watcher;
+        MainWindow probe;
+        watcher.allowed = &probe;
+        qApp->installEventFilter(&watcher);
+        auto removeGuard = qScopeGuard([&] { qApp->removeEventFilter(&watcher); });
+        probe.show();
+        auto proj = Project::fromRom(Rom::open(path));
+        proj.preloadAllDomains();
+        probe.installProject(std::move(proj));
+        QCoreApplication::processEvents();
+        QVERIFY2(watcher.stray.isEmpty(), qPrintable("Stray top-level Show events: " + watcher.stray.join(", ")));
+    }
+    void tabsUniformAndAppIcon() {
+        auto *tabs = window->findChild<QTabBar *>("workspaceNavigation");
+        QVERIFY(tabs);
+        QCOMPARE(tabs->drawBase(), false);
+        QCOMPARE(tabs->count(), 11);
+        for (const auto screen : {QSize(1280, 720), QSize(1440, 900), QSize(1920, 1080)}) {
+            window->resize(screen / window->devicePixelRatioF());
+            QCoreApplication::processEvents();
+            int minW = 100000, maxW = 0;
+            for (int i = 0; i < tabs->count(); ++i) {
+                const int w = tabs->tabRect(i).width();
+                minW = std::min(minW, w);
+                maxW = std::max(maxW, w);
+            }
+            QVERIFY2(maxW - minW <= 2, qPrintable(QString("Tab widths diverged: %1..%2").arg(minW).arg(maxW)));
+        }
+        const QIcon ico(":/app/assets/lordly_caliber.ico");
+        QVERIFY(!ico.isNull());
+        QVERIFY(!ico.pixmap(32, 32).isNull());
+        QVERIFY(!ico.pixmap(64, 64).isNull());
+    }
+    void clickableBugfixNotesAndLiveRefresh() {
+        window->navigateTo({"audio"});
+        QCoreApplication::processEvents();
+        auto *audioNote = window->findChild<QLabel *>("battleBgmBugfixNote");
+        QVERIFY(audioNote);
+        QVERIFY(audioNote->text().contains("bugfix:boss_bgm_table_pair_bounds"));
+        QVERIFY(!audioNote->text().contains("Tools ->"));
+        // Follow link directly to Bug Fixes workspace and verify focus.
+        QMetaObject::invokeMethod(audioNote, "linkActivated",
+                                  Q_ARG(QString, QString("bugfix:boss_bgm_table_pair_bounds")));
+        QCoreApplication::processEvents();
+        auto *fixCheck = window->findChild<QCheckBox *>("bugfix_boss_bgm_table_pair_bounds");
+        QVERIFY(fixCheck);
+        QVERIFY(fixCheck->isVisible());
+        const bool wasChecked = fixCheck->isChecked();
+        fixCheck->setChecked(!wasChecked);
+        QCoreApplication::processEvents();
+        window->navigateTo({"audio"});
+        QCoreApplication::processEvents();
+        QVERIFY(audioNote->text().contains(!wasChecked ? "active" : "Vanilla note"));
+        // Undo restores original state cleanly.
+        auto *undo = window->findChild<QUndoStack *>();
+        QVERIFY(undo);
+        undo->undo();
+        QCoreApplication::processEvents();
+        QCOMPARE(fixCheck->isChecked(), wasChecked);
+    }
+    void triggerBoardAccordionTeardownAndFlags() {
+        window->navigateTo({"story-event", 16});
+        QCoreApplication::processEvents();
+        EventTriggerBoard *board = nullptr;
+        for (auto *candidate : window->findChildren<EventTriggerBoard *>("eventTriggerBoard")) {
+            if (candidate->isVisible()) {
+                board = candidate;
+                break;
+            }
+        }
+        QVERIFY(board);
+        // Helper subroutines lane starts collapsed by default.
+        QVERIFY(board->isGroupCollapsed(-1));
+        auto *row65Card = board->findChild<QWidget *>("triggerBoardRow65Card");
+        QVERIFY(row65Card);
+        auto *teardownCard = board->findChild<QWidget *>("triggerBoardTeardownCard");
+        auto *teardownHdr = board->findChild<QWidget *>("triggerBoardTeardownHeader");
+        auto *teardownBody = board->findChild<QWidget *>("triggerBoardTeardownBody");
+        QVERIFY(teardownCard && teardownHdr && teardownBody);
+        auto *scroll = board->findChild<QScrollArea *>();
+        QVERIFY(scroll);
+        scroll->ensureWidgetVisible(teardownHdr);
+        QCoreApplication::processEvents();
+        QVERIFY(!teardownBody->isVisible());
+        QTest::mouseClick(teardownHdr, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        QVERIFY(teardownBody->isVisible());
+
+        // Collapse Lane 0 in place without scroll jump.
+        scroll->verticalScrollBar()->setValue(40);
+        const int beforeScroll = scroll->verticalScrollBar()->value();
+        auto *hdr0 = board->findChild<QWidget *>("triggerSwimlaneHeader_0");
+        auto *body0 = board->findChild<QWidget *>("triggerSwimlaneBody_0");
+        auto *chev0 = board->findChild<QLabel *>("triggerSwimlaneChevron_0");
+        QVERIFY(hdr0 && body0 && chev0);
+        QVERIFY(body0->isVisible());
+        QCOMPARE(chev0->text(), QString("▾"));
+        QTest::mouseClick(hdr0, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        QVERIFY(!body0->isVisible());
+        QCOMPARE(chev0->text(), QString("▸"));
+        QVERIFY(qAbs(scroll->verticalScrollBar()->value() - beforeScroll) <= 4);
+
+        // Open Flags... and verify unified StoryFlagsEditor dialog opens cleanly.
+        auto *flagsBtn = window->findChild<QPushButton *>("storyFlags");
+        QVERIFY(flagsBtn);
+        bool sawUnifiedFlags = false;
+        QTimer::singleShot(0, window, [&] {
+            auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (dlg && dlg->objectName() == "storyFlagsDialog") {
+                sawUnifiedFlags = dlg->findChild<QWidget *>("storyFlagsEditor") != nullptr;
+                dlg->reject();
+            }
+        });
+        flagsBtn->click();
+        QVERIFY(sawUnifiedFlags);
     }
     void cleanupTestCase() {
         delete window;

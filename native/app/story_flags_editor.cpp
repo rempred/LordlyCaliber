@@ -298,6 +298,30 @@ void StoryFlagsEditor::selectFlag(int id) {
     reloadCatalog(id);
 }
 
+void StoryFlagsEditor::setScenarioFilter(int row, const QSet<int> &usedFlags, bool selectFilter) {
+    scenarioFilterRow_ = row;
+    scenarioFlags_ = usedFlags;
+    const QSignalBlocker block(filter_);
+    int existing = filter_->findData(5);
+    if (row >= 0) {
+        const QString label = QString("Used in this scenario (%1)").arg(usedFlags.size());
+        if (existing < 0) {
+            filter_->insertItem(1, label, 5);
+            existing = 1;
+        } else {
+            filter_->setItemText(existing, label);
+        }
+        if (selectFilter && !usedFlags.isEmpty())
+            filter_->setCurrentIndex(existing);
+    } else if (existing >= 0) {
+        if (filter_->currentIndex() == existing)
+            filter_->setCurrentIndex(0);
+        filter_->removeItem(existing);
+    }
+    if (table_->rowCount() > 0)
+        applyFilter();
+}
+
 void StoryFlagsEditor::reloadCatalog(int preferredFlag) {
     if (!project_)
         return;
@@ -393,6 +417,8 @@ void StoryFlagsEditor::applyFilter() {
         else if (mode == 3 && (isCustom || isLocal))
             show = false;
         else if (mode == 4 && !isLocal)
+            show = false;
+        else if (mode == 5 && !scenarioFlags_.contains(id))
             show = false;
         if (show && !q.isEmpty()) {
             const auto combined = table_->item(r, 0)->text() + " " + table_->item(r, 1)->text() +

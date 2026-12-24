@@ -20,8 +20,8 @@ bool ShiftableManifest::empty() const {
            !poseBattleWide.has_value() && !poseBattleDuration.has_value() &&
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
            poseMappingsSha256.isEmpty() && battleBgm.isEmpty() && situationBgm.isEmpty() &&
-           customMusic.isEmpty() && portalSpawner.isEmpty() && scenarioBgmTracks.isEmpty() &&
-           shiftedScopes.isEmpty();
+           customMusic.isEmpty() && portalSpawner.isEmpty() && angelPromotion.isEmpty() &&
+           scenarioBgmTracks.isEmpty() && shiftedScopes.isEmpty();
 }
 
 QJsonObject ShiftableManifest::toJson() const {
@@ -66,6 +66,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["customMusic"] = customMusic;
     if (!portalSpawner.isEmpty())
         obj["portalSpawner"] = portalSpawner;
+    if (!angelPromotion.isEmpty())
+        obj["angelPromotion"] = angelPromotion;
     if (!scenarioBgmTracks.isEmpty()) {
         QJsonObject tracks;
         for (auto it = scenarioBgmTracks.cbegin(); it != scenarioBgmTracks.cend(); ++it)
@@ -137,6 +139,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.customMusic = json["customMusic"].toObject();
     if (json["portalSpawner"].isObject())
         out.portalSpawner = json["portalSpawner"].toObject();
+    if (json["angelPromotion"].isObject())
+        out.angelPromotion = json["angelPromotion"].toObject();
     if (json["scenarioBgmTracks"].isObject()) {
         const auto tracks = json["scenarioBgmTracks"].toObject();
         for (auto it = tracks.begin(); it != tracks.end(); ++it)

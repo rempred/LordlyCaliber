@@ -1,6 +1,8 @@
 #include "app/event_rule_edit_service.h"
 #include "app/event_tree_dialog.h"
+#include "app/main_window.h"
 #include "app/story_edit_command.h"
+#include "app/story_flags_editor.h"
 #include "engine/event_authoring.h"
 #include "engine/event_lifter.h"
 #include <QCheckBox>
@@ -348,114 +350,27 @@ void EventRuleEditService::removeRule(int row, QString id) {
     }
 }
 
-void EventRuleEditService::editFlags() {
-    auto state = *project_->sceneEvents();
+void EventRuleEditService::editFlags(int row, const QSet<int> &scenarioFlags) {
     QDialog dialog(owner_);
-    dialog.setWindowTitle("Custom flags");
-    dialog.resize(620, 450);
-    auto layout = new QVBoxLayout(&dialog);
-    auto list = new QListWidget;
-    list->setObjectName("customFlagsList");
-    layout->addWidget(list, 1);
-    auto startsOn = new QCheckBox("Selected flag starts ON at New Game");
-    startsOn->setObjectName("customFlagStartsOn");
-    startsOn->setToolTip(
-        "When checked, this custom flag begins ON on a New Game or fresh save instead of OFF.");
-    startsOn->setEnabled(false);
-    layout->addWidget(startsOn);
-    auto buttons = new QHBoxLayout;
-    layout->addLayout(buttons);
-    auto create = new QPushButton("Create flag…"), rename = new QPushButton("Rename…"),
-         remove = new QPushButton("Delete");
-    create->setObjectName("customFlagCreate");
-    rename->setObjectName("customFlagRename");
-    remove->setObjectName("customFlagDelete");
-    buttons->addWidget(create);
-    buttons->addWidget(rename);
-    buttons->addWidget(remove);
-    auto message = new QLabel;
-    message->setWordWrap(true);
-    layout->addWidget(message);
-    auto syncSelection = [&] {
-        const auto *cur = list->currentItem();
-        const bool has = cur != nullptr;
-        rename->setEnabled(has);
-        remove->setEnabled(has);
-        const QSignalBlocker block(startsOn);
-        startsOn->setEnabled(has);
-        startsOn->setChecked(has && state.flagInitialValue(cur->data(Qt::UserRole).toInt()));
+    dialog.setObjectName("storyFlagsDialog");
+    dialog.setWindowTitle("Story Flags");
+    dialog.resize(940, 620);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(8, 8, 8, 8);
+    auto navigate = [this, &dialog](const EditLocation &loc) {
+        if (loc.editor.isEmpty())
+            return;
+        dialog.accept();
+        if (auto *mw = qobject_cast<MainWindow *>(owner_->window()))
+            mw->navigateTo(loc);
     };
-    auto refresh = [&](int selected = -1) {
-        list->clear();
-        for (const auto &v : state.customFlags()) {
-            const auto flag = v.toObject();
-            if (flag["deleted"].toBool()) continue;
-            const int id = flag["id"].toInt();
-            const QString label =
-                state.flagName(id) +
-                (flag["initialValue"].toBool() ? QStringLiteral(" · Starts ON at New Game")
-                                               : QString{});
-            auto item = new QListWidgetItem(label, list);
-            item->setData(Qt::UserRole, id);
-            if (id == selected) list->setCurrentItem(item);
-        }
-        syncSelection();
-    };
-    refresh();
-    QObject::connect(list, &QListWidget::currentRowChanged, &dialog, [&] { syncSelection(); });
-    QObject::connect(startsOn, &QCheckBox::toggled, &dialog, [&](bool checked) {
-        if (!list->currentItem()) return;
-        const int id = list->currentItem()->data(Qt::UserRole).toInt();
-        try {
-            state.setFlagInitialValue(id, checked);
-            message->clear();
-            refresh(id);
-        } catch (const std::exception &e) {
-            message->setText(QString::fromUtf8(e.what()));
-        }
-    });
-    auto editName = [&](bool existing) {
-        try {
-            const int id = existing ? list->currentItem()->data(Qt::UserRole).toInt() : -1;
-            QString initial;
-            for (const auto &v : state.customFlags())
-                if (v.toObject()["id"].toInt() == id) initial = v.toObject()["name"].toString();
-            bool ok = false;
-            const auto name = QInputDialog::getText(&dialog, existing ? "Rename flag" : "Create flag", "Name",
-                                                    QLineEdit::Normal, initial, &ok);
-            if (!ok) return;
-            int selected = id;
-            if (existing)
-                state.renameFlag(id, name);
-            else
-                selected = state.createFlag(name);
-            message->clear();
-            refresh(selected);
-        } catch (const std::exception &e) {
-            message->setText(QString::fromUtf8(e.what()));
-        }
-    };
-    QObject::connect(create, &QPushButton::clicked, &dialog, [&] { editName(false); });
-    QObject::connect(rename, &QPushButton::clicked, &dialog, [&] {
-        if (list->currentItem()) editName(true);
-    });
-    QObject::connect(remove, &QPushButton::clicked, &dialog, [&] {
-        if (!list->currentItem()) return;
-        try {
-            state.removeFlag(list->currentItem()->data(Qt::UserRole).toInt(),
-                             project_->scenePrograms() ? &*project_->scenePrograms() : nullptr);
-            message->clear();
-            refresh();
-        } catch (const std::exception &e) {
-            message->setText(QString::fromUtf8(e.what()));
-        }
-    });
-    auto done = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    layout->addWidget(done);
-    QObject::connect(done, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    auto *editor = new StoryFlagsEditor(project_, undo_, changed_, navigate, &dialog);
+    if (row >= 0)
+        editor->setScenarioFilter(row, scenarioFlags, false);
+    layout->addWidget(editor, 1);
+    auto *done = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     QObject::connect(done, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() == QDialog::Accepted && state.json() != project_->sceneEvents()->json()) {
-        commit(state);
-    }
+    layout->addWidget(done);
+    dialog.exec();
 }
 } // namespace lordly

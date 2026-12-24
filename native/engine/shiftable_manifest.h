@@ -39,6 +39,7 @@ struct ShiftableManifest {
     QJsonObject situationBgm;
     QJsonObject customMusic;
     QJsonObject portalSpawner;
+    QJsonObject angelPromotion;
     QMap<int, int> scenarioBgmTracks;
     QStringList shiftedScopes;
     QByteArray structuralLayoutSha256; // 32 raw bytes (or empty if no shifted layout hash)
