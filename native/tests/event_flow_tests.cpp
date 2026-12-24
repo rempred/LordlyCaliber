@@ -25,6 +25,7 @@
 #include "engine/event_reaction.h"
 #include "engine/scene_actions.h"
 #include "rebuild/accepted_rom.h"
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QEvent>
 #include <QGraphicsView>
@@ -1783,6 +1784,161 @@ class EventFlowTests:public QObject {
                 QVERIFY2(!(d.code == "flag-read-never-written" && d.flag == 256),
                          "Starts ON custom flag must not trigger flag-read-never-written warning");
             }
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void storyWorldMapUxControlsAndCrossLinks() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        try {
+            auto project = Project::fromRom(Rom::open(path));
+            project.loadCampaignMap();
+            project.loadScenePrograms();
+            project.loadSceneEvents();
+            project.loadDialogues();
+
+            QUndoStack undo;
+            CampaignEditor campaign(&project, &undo, [] {});
+            campaign.resize(1400, 900);
+            campaign.show();
+
+            // 1. Track 5: World Map location list disambiguates Tremos Mountains (South) vs (North).
+            auto *nodeList = campaign.findChild<QListWidget *>("campaignNodes");
+            QVERIFY(nodeList);
+            bool sawSouth = false, sawNorth = false;
+            for (int i = 0; i < nodeList->count(); ++i) {
+                const QString t = nodeList->item(i)->text();
+                if (t == "14 · Tremos Mountains (South)") sawSouth = true;
+                if (t == "21 · Tremos Mountains (North)") sawNorth = true;
+            }
+            QVERIFY(sawSouth);
+            QVERIFY(sawNorth);
+
+            // 2. Track 3 & 7: Select 33 · Vert Plateau Entry Rules -> lockout summary lists both Row 35 and Row 31!
+            campaign.selectBranch(33);
+            QApplication::processEvents();
+            auto *lockout = campaign.findChild<QLabel *>("storylineLockoutSummary");
+            QVERIFY(lockout);
+            QVERIFY2(lockout->text().contains("Event row 35") || lockout->text().contains("Tremos Mountains"),
+                     qPrintable(lockout->text()));
+            QVERIFY2(lockout->text().contains("Event row 31") || lockout->text().contains("Celesis"),
+                     qPrintable(lockout->text()));
+
+            // 3. Track 4 & 7: Select 20 · Celesis -> On completion outcome box, Set ON by hint, wide flag dropdown!
+            campaign.selectBranch(20);
+            QApplication::processEvents();
+            auto *outcome = campaign.findChild<QGroupBox *>("storylineBranchOutcome");
+            QVERIFY2(outcome, "Expected 'On completion of this destination' outcome box on Celesis");
+            QComboBox *anyBranchFlag = nullptr;
+            for (auto *cb : campaign.findChildren<QComboBox *>()) {
+                if (cb->objectName().startsWith("branchFlag_")) {
+                    anyBranchFlag = cb;
+                    break;
+                }
+            }
+            QVERIFY2(anyBranchFlag, "Expected at least one branchFlag_* combobox on Celesis");
+            QVERIFY(anyBranchFlag->view() && anyBranchFlag->view()->minimumWidth() >= 560);
+            QCOMPARE(anyBranchFlag->view()->textElideMode(), Qt::ElideNone);
+            QVERIFY(!anyBranchFlag->toolTip().isEmpty());
+            // Producer hint appears for at least one checked flag on Celesis.
+            bool sawProducerHint = false;
+            for (auto *lbl : campaign.findChildren<QLabel *>()) {
+                if (lbl->objectName().startsWith("flagProducerHint_") && lbl->text().startsWith("Set ON by:")) {
+                    sawProducerHint = true;
+                    break;
+                }
+            }
+            QVERIFY2(sawProducerHint, "Expected inline 'Set ON by:' producer hint in Entry Rules");
+
+            // 4. Track 4: Click 'Copy built-in rules to custom' on a Chaos-Frame-branched retail node and verify undo!
+            int chaosNode = -1;
+            {
+                StoryRoutes sr(project.rom());
+                for (int n = 1; n <= 40; ++n) {
+                    if (!sr.nodes.contains(n)) continue;
+                    bool uc = false;
+                    sr.routes(n, 50, {}, &uc);
+                    if (uc) { chaosNode = n; break; }
+                }
+            }
+            QVERIFY2(chaosNode > 0, "Expected at least one Chaos-Frame-branched retail node");
+            campaign.selectBranch(chaosNode);
+            QApplication::processEvents();
+            auto *copyBtn = campaign.findChild<QPushButton *>("storylineCopyBuiltIn");
+            auto *replaceBox = campaign.findChild<QCheckBox *>("storylineReplaceBuiltIn");
+            QVERIFY(copyBtn && copyBtn->isEnabled());
+            QVERIFY(replaceBox && !replaceBox->isChecked());
+            copyBtn->click();
+            QApplication::processEvents();
+            QVERIFY(project.sceneEvents()->worldNodeReplaced(chaosNode));
+            QVERIFY(replaceBox->isChecked());
+            const auto copiedRules = project.sceneEvents()->flagEdits()["0"].toObject()[QString::number(chaosNode)].toArray();
+            QVERIFY(!copiedRules.isEmpty());
+            bool sawChaosField = false;
+            for (const auto &v : copiedRules)
+                if (v.toObject().contains("chaosMin") || v.toObject().contains("chaosMax"))
+                    sawChaosField = true;
+            QVERIFY2(sawChaosField, "Copying Chaos-Frame-branched built-in rules must preserve Chaos Frame ranges");
+            undo.undo();
+            QApplication::processEvents();
+            QVERIFY(!project.sceneEvents()->worldNodeReplaced(chaosNode));
+            QVERIFY(!replaceBox->isChecked());
+
+            // 5. Track 1, 2, 6: Open ScenarioEventEditor on Row 35 Group 5 -> Skip checkboxes, chain boxes, reverse entry-rules jump!
+            ScenarioEventEditor evEditor(&project, &undo, [] {});
+            int jumpedToNode = -1;
+            evEditor.openWorldEntryRules = [&](int node) { jumpedToNode = node; };
+            evEditor.resize(1360, 860);
+            evEditor.showAllRows();
+            evEditor.show();
+            const auto row35Flow = EventFlow::read(project.rom(), *project.sceneEvents(),
+                                                   *project.scenePrograms(), 35, true, true,
+                                                   &*project.campaignMap(), &*project.dialogues());
+            int group5Entry = -1;
+            for (const auto &e : row35Flow)
+                if (e.group == 5) { group5Entry = e.entry; break; }
+            QVERIFY(group5Entry >= 0);
+            evEditor.selectEventRow(35, group5Entry);
+            QApplication::processEvents();
+
+            auto *tree = evEditor.findChild<QTreeWidget *>("storyCompactTree");
+            QVERIFY(tree);
+            // Select Clear active scenario marker · Capitrium -> verify skip checkbox + Open entry rules button!
+            auto capItems = tree->findItems("Clear active scenario marker · Capitrium", Qt::MatchContains | Qt::MatchRecursive);
+            QVERIFY(!capItems.isEmpty());
+            tree->setCurrentItem(capItems.first());
+            QApplication::processEvents();
+            QCheckBox *skipStep = nullptr;
+            for (auto *cb : evEditor.findChildren<QCheckBox *>())
+                if (cb->objectName().startsWith("storySkipRetailStep_")) { skipStep = cb; break; }
+            QVERIFY2(skipStep, "Expected storySkipRetailStep_* checkbox on Clear active scenario marker");
+            auto *openCapBtn = evEditor.findChild<QPushButton *>("storyOpenWorldEntry_18");
+            QVERIFY2(openCapBtn, "Expected reverse navigation button storyOpenWorldEntry_18");
+            openCapBtn->click();
+            QCOMPARE(jumpedToNode, 18);
+
+            // Check 'Skip this step' and verify skips persisted + tree updates to [Skipped]!
+            skipStep->click();
+            QApplication::processEvents();
+            QVERIFY(!project.sceneEvents()->flagEdits()["35"].toObject()["skips"].toObject().isEmpty());
+            tree = evEditor.findChild<QTreeWidget *>("storyCompactTree");
+            QVERIFY(!tree->findItems("[Skipped] Clear active scenario marker · Capitrium",
+                                     Qt::MatchContains | Qt::MatchRecursive).isEmpty());
+
+            // Select Update world map -> verify per-chain groupboxes + Skip this update checkboxes!
+            auto mapItems = tree->findItems("Update world map", Qt::MatchContains | Qt::MatchRecursive);
+            QVERIFY(!mapItems.isEmpty());
+            tree->setCurrentItem(mapItems.first());
+            QApplication::processEvents();
+            int chainBoxCount = 0, chainSkipCount = 0;
+            for (auto *gb : evEditor.findChildren<QGroupBox *>())
+                if (gb->objectName().startsWith("storyWorldChainBox_")) ++chainBoxCount;
+            for (auto *cb : evEditor.findChildren<QCheckBox *>())
+                if (cb->objectName().startsWith("storySkipWorldChain_")) ++chainSkipCount;
+            QVERIFY2(chainBoxCount >= 3, qPrintable(QString("Expected >=3 chain boxes, got %1").arg(chainBoxCount)));
+            QCOMPARE(chainSkipCount, chainBoxCount);
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

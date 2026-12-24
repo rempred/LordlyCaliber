@@ -40,6 +40,7 @@ class EventFlowEditor : public QWidget {
     std::function<void(int selector, int row, int requestOffset, const QString &authoredId)> editCutsceneWithRule;
     std::function<void(int)> openEventProgram;
     std::function<void(int, int)> openEventInstruction;
+    std::function<void(int)> openWorldEntryRules;
 
   private:
     void renderSelection();

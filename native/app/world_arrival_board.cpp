@@ -2,7 +2,10 @@
 #include "engine/campaign_map.h"
 #include "engine/event_script.h"
 #include "engine/scene_events.h"
+#include <QAbstractItemView>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -12,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -81,7 +85,7 @@ void WorldArrivalBoard::rebuild() {
 
     project_->loadCampaignMap();
     const QString locName = project_->campaignMap()
-                                ? project_->campaignMap()->name(location_)
+                                ? project_->campaignMap()->displayName(location_)
                                 : QString("Location %1").arg(location_);
     headerLabel_->setText(QString("%1 · %2 (Row %3)")
                               .arg(locName, row_ == 70 ? "Area Investigation Arrival" : "Story Arrival")
@@ -109,6 +113,10 @@ void WorldArrivalBoard::rebuild() {
                              .arg(events.flagName(c["flag"].toInt(), 0),
                                   c["value"].toBool() ? "ON" : "OFF");
         }
+        const int chaosMin = rule.value("chaosMin").toInt(0);
+        const int chaosMax = rule.value("chaosMax").toInt(100);
+        if (chaosMin > 0 || chaosMax < 100)
+            condTexts << QString("Chaos Frame %1–%2").arg(chaosMin).arg(chaosMax);
 
         auto *card = new QFrame(container_);
         card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -199,7 +207,8 @@ void WorldArrivalBoard::rebuild() {
     fallback->setStyleSheet("QFrame { background:#efe4cc; border:1px dashed #a8936e; border-radius:6px; }");
     auto *fl = new QVBoxLayout(fallback);
     fl->setContentsMargins(10, 8, 10, 8);
-    const bool replaced = events.flagEdits()[QString::number(row_)].toObject()["replace"].toBool();
+    const bool replaced = events.flagEdits()[QString::number(row_)].toObject()["replace"].toBool() ||
+                          (row_ == 0 && events.worldNodeReplaced(location_));
     const QString fbText = replaced ? "If no rule matches, stay on the World Map."
                            : row_ == 70 ? "Use the original Area Investigation routing table."
                                         : "If no rule matches, use the original World Map arrival rules.";
@@ -212,7 +221,8 @@ void WorldArrivalBoard::rebuild() {
 }
 
 std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &events, int node,
-                                           int row, QComboBox *event) {
+                                           int row, QComboBox *event,
+                                           const QVector<int> &suggestedFlags) {
     QDialog dialog(parent);
     event->setParent(&dialog);
     const auto original = events.flagEdits()["0"].toObject()[QString::number(node)].toArray();
@@ -242,17 +252,48 @@ std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &e
     table->setObjectName("storyBranchConditions");
     table->setHorizontalHeaderLabels({"Flag", "Required value"});
     table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     layout->addWidget(table);
     const auto choices = events.flagChoices(0);
-    auto addCondition = [table, &choices](const QJsonObject &condition) {
+    auto addCondition = [table, &choices, &suggestedFlags](const QJsonObject &condition) {
         const int id = condition["flag"].toInt();
         int r = table->rowCount();
         table->insertRow(r);
         auto flag = new QComboBox;
+        flag->setEditable(true);
+        flag->setInsertPolicy(QComboBox::NoInsert);
+        flag->setMaxVisibleItems(18);
+        flag->setMinimumContentsLength(16);
+        flag->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        if (flag->view()) {
+            flag->view()->setMinimumWidth(560);
+            flag->view()->setTextElideMode(Qt::ElideNone);
+        }
+        QSet<int> addedSuggested;
+        for (int sid : suggestedFlags) {
+            if (choices.contains(sid) && !addedSuggested.contains(sid)) {
+                flag->addItem(choices.value(sid), sid);
+                addedSuggested.insert(sid);
+            }
+        }
+        if (!addedSuggested.isEmpty())
+            flag->insertSeparator(flag->count());
         for (auto [f, label] : choices.asKeyValueRange())
-            flag->addItem(label, f);
+            if (!addedSuggested.contains(f))
+                flag->addItem(label, f);
+        if (flag->findData(id) < 0)
+            flag->addItem(QString("Flag %1").arg(id), id);
         flag->setProperty("condition", condition);
         flag->setCurrentIndex(flag->findData(id));
+        if (flag->lineEdit())
+            flag->lineEdit()->setCursorPosition(0);
+        if (flag->completer()) {
+            flag->completer()->setFilterMode(Qt::MatchContains);
+            flag->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+        }
+        flag->setToolTip(flag->currentText());
+        QObject::connect(flag, &QComboBox::currentTextChanged, flag,
+                         [flag](const QString &t) { flag->setToolTip(t); });
         table->setCellWidget(r, 0, flag);
         auto value = new QComboBox;
         value->addItems({"OFF", "ON"});
@@ -269,16 +310,45 @@ std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &e
     actions->addWidget(add);
     actions->addWidget(remove);
     layout->addLayout(actions);
+    const int defaultNewFlag = suggestedFlags.isEmpty() ? 0 : suggestedFlags.first();
     QObject::connect(add, &QPushButton::clicked, &dialog, [=] {
         if (table->rowCount() < 16)
-            addCondition({{"flag", 0}, {"value", true}});
+            addCondition({{"flag", defaultNewFlag}, {"value", false}});
     });
     QObject::connect(remove, &QPushButton::clicked, &dialog, [=] {
         if (table->currentRow() >= 0)
             table->removeRow(table->currentRow());
     });
-    auto info = new QLabel("All listed conditions must match. With no conditions this branch always runs. "
-                           "If no custom branch matches, the existing arrival logic runs.");
+    const int initChaosMin = current.value("chaosMin").toInt(0);
+    const int initChaosMax = current.value("chaosMax").toInt(100);
+    const bool initChaos = initChaosMin > 0 || initChaosMax < 100;
+    auto *chaosRow = new QHBoxLayout;
+    auto *chaosEnabled = new QCheckBox("Require Chaos Frame range:");
+    chaosEnabled->setObjectName("storyBranchChaosEnabled");
+    chaosEnabled->setChecked(initChaos);
+    auto *chaosMinSpin = new QSpinBox;
+    chaosMinSpin->setObjectName("storyBranchChaosMin");
+    chaosMinSpin->setRange(0, 100);
+    chaosMinSpin->setValue(initChaosMin);
+    chaosMinSpin->setEnabled(initChaos);
+    auto *chaosMaxSpin = new QSpinBox;
+    chaosMaxSpin->setObjectName("storyBranchChaosMax");
+    chaosMaxSpin->setRange(0, 100);
+    chaosMaxSpin->setValue(initChaosMax);
+    chaosMaxSpin->setEnabled(initChaos);
+    chaosRow->addWidget(chaosEnabled);
+    chaosRow->addWidget(new QLabel("Min"));
+    chaosRow->addWidget(chaosMinSpin);
+    chaosRow->addWidget(new QLabel("Max"));
+    chaosRow->addWidget(chaosMaxSpin);
+    chaosRow->addStretch(1);
+    layout->addLayout(chaosRow);
+    QObject::connect(chaosEnabled, &QCheckBox::toggled, &dialog, [=](bool on) {
+        chaosMinSpin->setEnabled(on);
+        chaosMaxSpin->setEnabled(on);
+    });
+    auto info = new QLabel("All listed conditions (and optional Chaos Frame range) must match. With no conditions this branch always runs. "
+                           "Unless 'Replace built-in game rules' is enabled on this location, unmatched arrivals fall through to the original game rules.");
     info->setWordWrap(true);
     layout->addWidget(info);
     auto clearFrom = new QSpinBox, clearTo = new QSpinBox;
@@ -302,8 +372,14 @@ std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &e
             for (int r = 0; r < table->rowCount(); ++r) {
                 auto flag = qobject_cast<QComboBox *>(table->cellWidget(r, 0));
                 auto value = qobject_cast<QComboBox *>(table->cellWidget(r, 1));
+                const int chosenIdx = flag->currentIndex();
+                int chosenFlag = flag->currentData().toInt();
+                if (chosenIdx < 0 || flag->itemText(chosenIdx) != flag->currentText()) {
+                    const int matchIdx = flag->findText(flag->currentText(), Qt::MatchFixedString);
+                    if (matchIdx >= 0) chosenFlag = flag->itemData(matchIdx).toInt();
+                }
                 auto condition = flag->property("condition").toJsonObject();
-                condition["flag"] = flag->currentData().toInt();
+                condition["flag"] = chosenFlag;
                 condition["value"] = value->currentIndex() == 1;
                 tests.append(condition);
             }
@@ -312,6 +388,15 @@ std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &e
             rule["clearFrom"] = clearFrom->value();
             rule["clearTo"] = clearTo->value();
             rule["conditions"] = tests;
+            if (chaosEnabled->isChecked() && (chaosMinSpin->value() > 0 || chaosMaxSpin->value() < 100)) {
+                if (chaosMinSpin->value() > chaosMaxSpin->value())
+                    throw Error("Chaos Frame minimum must not exceed maximum");
+                rule["chaosMin"] = chaosMinSpin->value();
+                rule["chaosMax"] = chaosMaxSpin->value();
+            } else {
+                rule.remove("chaosMin");
+                rule.remove("chaosMax");
+            }
             auto candidate = rules;
             if (row >= 0)
                 candidate.removeAt(row);
@@ -324,7 +409,7 @@ std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &e
             error->setText(QString::fromUtf8(e.what()));
         }
     });
-    dialog.resize(660, 450);
+    dialog.resize(700, 490);
     if (dialog.exec() != QDialog::Accepted || rules == original)
         return {};
     return rules;

@@ -155,7 +155,23 @@ QJsonValue handleStory(AgentExecutionContext &ctx, const QJsonObject &o) {
             const auto wr = o["worldRules"].toObject();
             if (!wr["rules"].isArray())
                 throw Error("worldRules.rules must be an array");
-            ev.setWorldRules(agentBoundedInt(wr["node"], "node", 0, 48), wr["rules"].toArray());
+            const int node = agentBoundedInt(wr["node"], "node", 1, 40);
+            if (wr.contains("replace"))
+                ev.setWorldNodeReplace(node, wr["replace"].toBool());
+            ev.setWorldRules(node, wr["rules"].toArray());
+        }
+        if (o.contains("retailSkip")) {
+            const auto rs = o["retailSkip"].toObject();
+            const int row = agentBoundedInt(rs["row"], "retailSkip.row", 4, SceneEvents::retailRowCount - 1);
+            const int anchor = agentBoundedInt(rs["anchor"], "retailSkip.anchor", 12, 65534);
+            QVector<int> offsets;
+            if (rs.contains("offsets")) {
+                if (!rs["offsets"].isArray())
+                    throw Error("retailSkip.offsets must be an array");
+                for (const auto &v : rs["offsets"].toArray())
+                    offsets << agentBoundedInt(v, "retailSkip.offsets[]", 12, 65534);
+            }
+            ev.setRetailSkip(row, anchor, offsets, sp);
         }
         if (o.contains("createMission")) {
             const auto cm = o["createMission"].toObject();
@@ -361,7 +377,11 @@ void registerStoryOperations(AgentRegistry &registry) {
                                           {"enabled", type("boolean")}},
                                          {"row", "node"})},
          {"worldRules",
-          strictShape({{"node", intOrHex()}, {"rules", list(object())}}, {"node", "rules"})},
+          strictShape({{"node", intOrHex()}, {"rules", list(object())}, {"replace", type("boolean")}},
+                      {"node", "rules"})},
+         {"retailSkip",
+          strictShape({{"row", intOrHex()}, {"anchor", intOrHex()}, {"offsets", list(intOrHex())}},
+                      {"row", "anchor"})},
          {"createMission",
           strictShape({{"location", boundedIntOrHex(1, 40)},
                        {"scenarioKey", intOrHex()},

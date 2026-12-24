@@ -56,10 +56,13 @@ class SceneEvents {
     void editBranch(int row, int offset, int target);
     void editParameter(int row, int offset, const QString &key, int value, const ScenePrograms &);
     void setWorldRules(int node, const QJsonArray &rules);
+    bool worldNodeReplaced(int node) const;
+    void setWorldNodeReplace(int node, bool replace);
     int createMission(int location,int key,const QString &name,int openingScene,int victoryScene,
                       const ScenePrograms &scenes,int prerequisiteFlag=-1);
     QString missionName(int row) const;
     void setRetailGate(int row,int comparison,const QJsonObject &,const ScenePrograms &);
+    void setRetailSkip(int row,int anchorOffset,const QVector<int> &offsets,const ScenePrograms &);
     void setTrees(int row, const QJsonArray &, const ScenePrograms &);
     void setTrigger(int row, int entry, const QJsonObject &, const ScenePrograms &);
     static constexpr int firstCustomFlag = 256, customFlagCapacity = 512;

@@ -8,7 +8,9 @@ class QTabWidget;
 class QListWidget;
 class QComboBox;
 class QSpinBox;
+class QCheckBox;
 class QLabel;
+class QPushButton;
 class QTableWidget;
 class QTreeWidget;
 class QLineEdit;
@@ -47,6 +49,8 @@ class CampaignEditor : public QWidget {
     void openCutscene(int selector, int eventRow = -1, int requestOffset = -1,
                       bool fromScenarioTab = false, const QString &authoredId = {});
     void editRule(int row);
+    void copyBuiltInRules();
+    QVector<int> suggestedFlagsForNode(int node) const;
     void createNode();
     void createMission(int location = -1);
     void editUnlocks();
@@ -71,6 +75,9 @@ class CampaignEditor : public QWidget {
     QTableWidget *rules_;
     QScrollArea *branchDetails_;
     QLabel *unlockSummary_ = nullptr;
+    QLabel *lockoutSummary_ = nullptr;
+    QCheckBox *replaceBuiltIn_ = nullptr;
+    QPushButton *copyBuiltIn_ = nullptr;
     QMap<int,EntryConditions> branchEntries_;
     QMap<int,QString> branchEntryErrors_;
     int branchDetailsNode_=-1;

@@ -40,6 +40,7 @@ class ScenarioEventEditor : public QWidget {
     void setCreateScenario(std::function<void(int)>);
     std::function<void(int selector,int row,int requestOffset)> editCutscene;
     std::function<void(int selector,int row,int requestOffset,const QString &authoredId)> editCutsceneWithRule;
+    std::function<void(int)> openWorldEntryRules;
   protected:
     void showEvent(QShowEvent *) override;
   private:

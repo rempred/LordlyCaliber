@@ -26,6 +26,28 @@ QMap<int,QString> names(const QString &kind,const QString &scope="global") {
         for(const auto &v:catalog()["names"].toArray()){const auto a=v.toArray();out[a[0].toString()+"/"+a[1].toString()][a[2].toInt()]=a[3].toString();}return out;}();
     return entries.value(kind+"/"+scope);
 }
+QMap<int,QString> disambiguatedWorldLocations(const CampaignMap *locations=nullptr) {
+    QMap<int,QString> result=names("world-location");
+    if(locations){
+        for(int id=1;id<=CampaignMap::nodeCount;++id){
+            if(locations->position(id).x()!=0)result[id]=locations->displayName(id);
+        }
+        return result;
+    }
+    QMap<QString,QVector<int>> byName;
+    for(auto it=result.cbegin();it!=result.cend();++it)
+        if(it.key()>=1&&it.key()<=40)byName[it.value()]<<it.key();
+    for(auto it=byName.cbegin();it!=byName.cend();++it){
+        if(it.value().size()<=1)continue;
+        if(it.value()==QVector<int>{14,21}){
+            result[14]=it.key()+" (South)";
+            result[21]=it.key()+" (North)";
+        }else{
+            for(int id:it.value())result[id]=QString("%1 [#%2]").arg(it.key()).arg(id);
+        }
+    }
+    return result;
+}
 QString reference(const QString &kind,int id,const QString &scope="global") {
     const auto name=names(kind,scope).value(id);return name.isEmpty()?QString("%1 ID %2").arg(kind).arg(id):name;
 }
@@ -490,10 +512,11 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
     const auto keys=info["scenarioKeys"].toArray();
     const QString scenarioScope=keys.size()==1?QString("scenario:%1").arg(keys.first().toInt()):QString{};
     if(!scenarioScope.isEmpty())towns=names("scenario-site",scenarioScope);
+    const auto worldLocs=disambiguatedWorldLocations(locations);
     auto field=[&](int at,QString key,QString label,QString kind=QString{}) {
         for(const auto &p:EventScript::parameters(bytes,row,at))if(p.key==key){
             StoryField f{label,key,at,p.value,p.minimum,p.maximum,p.choices,kind.isEmpty()?p.kind:kind};
-            if(!kind.isEmpty()){f.choices=names(kind);for(auto i=f.choices.begin();i!=f.choices.end();)if(i.key()<f.minimum||i.key()>f.maximum)i=f.choices.erase(i);else ++i;}
+            if(!kind.isEmpty()){f.choices=kind=="world-location"?worldLocs:names(kind);for(auto i=f.choices.begin();i!=f.choices.end();)if(i.key()<f.minimum||i.key()>f.maximum)i=f.choices.erase(i);else ++i;}
             return f;
         }
         throw Error("Grouped event value is not editable at its source instruction");
@@ -536,8 +559,8 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                     const bool first=u8(bytes,at+pair.first+1)==0,second=u8(bytes,at+pair.second+1)==0;if(first!=second)return false;
                     for(int p:{pair.first,pair.second})if(u8(bytes,at+p+1)!=0&&bytes[at+p+1]!=visitingUnit[p+1])return false;
                 }return true;};
-            if(const auto stream=groupWorldStream(bytes,offsets,entrances,streamPhases,at,end);stream.count>0){
-                action.kind="action";action.title=stream.title;action.detail=stream.detail;action.fields=stream.fields;consume(stream.count);
+            if(const auto stream=groupWorldStream(bytes,offsets,entrances,streamPhases,at,end,worldLocs);stream.count>0){
+                action.kind="action";action.title=stream.title;action.detail=stream.detail;action.fields=stream.fields;action.worldChains=stream.chains;consume(stream.count);
             }else if(const auto quantity=groupQuantitySetup(bytes,offsets,incoming,at,end);quantity.count>0){
                 action=quantity.action;consume(quantity.count);
             }else if(visitorShape()){
@@ -645,7 +668,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                     u8(bytes,at+6)==(0x70+reg)&&u8(bytes,at+7)==0xf9&&
                     (u8(bytes,at+3)==0x80||u8(bytes,at+3)==0x00)){
                     const int loc=arg,flag=u8(bytes,at+3);action.kind="action";
-                    action.title="Set world return location · "+worldLocationName(loc|flag,true);
+                    action.title="Set world return location · "+worldLocationName(loc|flag,true,&worldLocs);
                     auto locField=field(at,"value","Map location","world-location");
                     locField.maximum=qMin(127,locField.maximum);
                     for(auto it=locField.choices.begin();it!=locField.choices.end();)
@@ -789,7 +812,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                         action.title=value.kind=="literal"?QString("%1 %2").arg(value.value==1?"Set":"Clear",flagName):QString("Set %1 if %2 = 1; otherwise clear it").arg(flagName,value.text);
                         if(index.direct&&index.fields.size()==1)for(auto &f:action.fields)if(f.offset==index.fields.first().offset){f.label="Flag";f.choices.clear();for(int n=0;n<256&&n<=f.maximum;++n)f.choices[n]=EventScript::flagName(n,row);}
                     }
-                    describeSetter(action,value,index,alternate,bank,scenarioScope);
+                    describeSetter(action,value,index,alternate,bank,worldLocs,scenarioScope);
                 }
             }
             if(action.advanced&&pure&&op==0x15&&inputs.contains(branch)){
@@ -842,7 +865,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                     action.detail="Restores default world-location snapshots for subsequent events.";
                 }else{
                     action.title=QString("Substitute world-location snapshots · %1 -> %2")
-                        .arg(reference("world-location",arg),reference("world-location",to));
+                        .arg(worldLocs.value(arg,reference("world-location",arg)),worldLocs.value(to,reference("world-location",to)));
                     action.detail="Replaces one world location's snapshot with another for subsequent events.";
                 }
                 auto fromField=field(branch,"operand","Source location","world-location");
@@ -851,7 +874,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 if(replacement.direct&&replacement.fields.size()==1&&replacement.fields.first().key=="value"){
                     auto toField=replacement.fields.first();
                     toField.label="Replacement location";toField.kind="world-location";
-                    toField.choices=names("world-location");toField.choices[0]="None (clear substitution)";
+                    toField.choices=worldLocs;toField.choices[0]="None (clear substitution)";
                     toField.mask=255;toField.value=to;toField.minimum=0;toField.maximum=qMin(255,toField.maximum);
                     action.fields<<toField;
                 }
@@ -938,20 +961,40 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
     // appended byte offsets are never persisted as ordinary retail operands.
     if(row==0){
         const auto edited=events.flagEdits()["0"].toObject();
+        const auto replaceNodes=edited["replaceNodes"].toObject();
+        QSet<int> customNodes;
         for(auto it=edited.begin();it!=edited.end();++it){bool ok=false;const int node=it.key().toInt(&ok);
-            if(!ok||node<1||node>40||!it.value().isArray())continue;
-            const auto rules=it.value().toArray();if(rules.isEmpty())continue;
+            if(ok&&node>=1&&node<=40&&it.value().isArray()&&!it.value().toArray().isEmpty())customNodes.insert(node);}
+        for(auto it=replaceNodes.begin();it!=replaceNodes.end();++it){bool ok=false;const int node=it.key().toInt(&ok);
+            if(ok&&node>=1&&node<=40&&it.value().toBool())customNodes.insert(node);}
+        auto sortedCustom=customNodes.values();std::sort(sortedCustom.begin(),sortedCustom.end());
+        for(int node:sortedCustom){
+            const auto rules=edited.value(QString::number(node)).toArray();
+            const bool nodeReplaced=replaceNodes.value(QString::number(node)).toBool();
             int at=u16(bytes,node*2);StoryEvent event;event.entry=at;event.trigger="Arrive at map location";
-            event.title="Arrival · "+(locations?locations->name(node):CampaignMap(rom).name(node));
+            event.title="Arrival · "+worldLocs.value(node,locations?locations->displayName(node):CampaignMap(rom).displayName(node));
             auto ruleField=[&](int rule,int condition,int offset,QString key,QString label,int value,int maximum=255){
                 StoryField f{label,key,offset,value,0,maximum};f.mode=StoryField::WorldRule;f.location=node;f.rule=rule;f.condition=condition;return f;
             };
             for(int n=0;n<rules.size();++n){const auto rule=rules[n].toObject();const auto conditions=rule["conditions"].toArray();
-                QVector<int> starts;int actionAt=at;
+                const int chaosMin=rule.value("chaosMin").toInt(0), chaosMax=rule.value("chaosMax").toInt(100);
+                const bool hasChaos=chaosMin>0||chaosMax<100;
+                const int chaosAt=at;
+                int actionAt=at;
+                if(hasChaos){actionAt+=2;if(chaosMin>0)actionAt+=4;if(chaosMax<100)actionAt+=4;}
+                const int chaosEnd=actionAt;
+                QVector<int> starts;
                 for(auto c:conditions){starts<<actionAt;actionAt+=c.toObject()["flag"].toInt()>255?8:6;}
                 const int next=actionAt+6;
-                if(!conditions.isEmpty()){
+                if(!conditions.isEmpty()||hasChaos){
                     StoryAction action;action.kind="condition";action.condition.operation="all";action.condition.title="All of these conditions";
+                    if(hasChaos){
+                        StoryCondition chaosTest{"test",QString("Chaos Frame %1–%2").arg(chaosMin).arg(chaosMax)};
+                        chaosTest.fields<<ruleField(n,-1,chaosAt,"chaosMin","Chaos Frame min",chaosMin,100);
+                        chaosTest.fields<<ruleField(n,-1,chaosAt,"chaosMax","Chaos Frame max",chaosMax,100);
+                        action.condition.children<<chaosTest;
+                        for(int pc=chaosAt;pc<chaosEnd;pc+=2)action.instructions<<pc;
+                    }
                     for(int c=0;c<conditions.size();++c){const auto condition=conditions[c].toObject();const int pc=starts[c],flag=condition["flag"].toInt();const bool on=condition["value"].toBool();
                         StoryCondition test{"test",QString("%1 is %2").arg(events.flagName(flag,row),on?"ON":"OFF")};
                         auto f=ruleField(n,c,pc,"flag","Flag",flag,767);f.kind="flag";f.choices=events.flagChoices(row);test.fields<<f;
@@ -972,7 +1015,7 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
                 load.fields<<ruleField(n,-1,actionAt+2,"clearTo","Clear flags before (exclusive)",rule["clearTo"].toInt());
                 event.actions<<load;at=next;
             }
-            StoryAction fallback;const int previous=replaced?0:u16(retail,node*2);
+            StoryAction fallback;const int previous=(replaced||nodeReplaced)?0:u16(retail,node*2);
             if(previous){fallback.kind="route";fallback.title="Continue with existing arrival events";fallback.target=previous;fallback.instructions={at,at+2};}
             else {fallback.kind="end";fallback.title="Stay on the world map";fallback.instructions={at};}
             event.actions<<fallback;result<<event;
@@ -984,6 +1027,55 @@ QVector<StoryEvent> EventFlow::read(const Rom &rom,const SceneEvents &events,con
         for(const auto &v:authored){const auto tree=v.toObject();StoryEvent e;e.entry=positions.value(tree["id"].toString());e.group=tree["group"].toInt();e.title=tree["name"].toString();e.trigger=row==1?"New Game":trigger(e.group);e.authoredId=tree["id"].toString();result<<e;}
     }
     EventHelperNames::summarize(result,bytes,offsets,incoming);
+    // Tag retail side-effecting steps that can be safely skipped in place with
+    // native no-ops (0x00 0x00) without disturbing register setup or control flow.
+    if(row>=4 && !EventAuthoring::newMissionSlot(row) && EventAuthoring::supported(row)){
+        auto canSkipSingleAction=[&](const StoryAction &a)->bool {
+            if(a.advanced||a.kind!="action"||!a.worldChains.isEmpty()||a.instructions.isEmpty()||
+               a.target>=0||a.otherwise>=0||a.answerScene>=0)return false;
+            const int last=a.instructions.last();
+            if(last<12||last+2>retail.size()||!offsets.contains(last))return false;
+            const int op=u8(bytes,last),arg=u8(bytes,last+1);
+            if(op>=0x70&&op<=0x77)return arg!=0xe7&&arg!=0xe8&&arg!=0xe9;
+            if(op>=0x80&&op<=0x87)return true;
+            if(op==0x10){
+                // Do not offer single-step skipping on a cutscene whose answer is branched on later.
+                for(const auto &ev:result)for(const auto &other:ev.actions)
+                    if(other.answerScene>=0&&other.answerScene==a.scene)return false;
+                return true;
+            }
+            return op==0x15||op==0x16||op==0x17||op==0x18||op==0x19||op==0x1a||
+                   op==0x1e||op==0x1f||op==0x22||op==0x2e;
+        };
+        const auto skips=events.flagEdits()[QString::number(row)].toObject()["skips"].toObject();
+        for(auto &event:result)for(auto &action:event.actions){
+            if(!action.worldChains.isEmpty()){
+                if(structural){
+                    int skippedChains=0;
+                    for(auto &chain:action.worldChains){
+                        if(skips.contains(QString::number(chain.anchorOffset))){
+                            chain.skipped=true;
+                            ++skippedChains;
+                        }
+                    }
+                    if(skippedChains==action.worldChains.size()){
+                        action.skipped=true;
+                        action.title="[Skipped] "+action.title;
+                    }else if(skippedChains>0){
+                        action.title+=QString(" (%1 skipped)").arg(skippedChains);
+                    }
+                }
+            }else if(canSkipSingleAction(action)){
+                action.skippable=true;
+                action.skipAnchor=action.instructions.last();
+                action.skipOffsets={action.skipAnchor};
+                if(structural && skips.contains(QString::number(action.skipAnchor))){
+                    action.skipped=true;
+                    action.title="[Skipped] "+action.title;
+                }
+            }
+        }
+    }
     if(structural){
         const auto gates=events.flagEdits()[QString::number(row)].toObject()["gates"].toObject();
         auto describe=[&](auto &&self,QJsonObject c)->StoryCondition{
@@ -1280,6 +1372,12 @@ void EventFlow::set(SceneEvents &events,const ScenePrograms &scenes,int row,cons
             if(field.key=="flag")condition["flag"]=value;else if(field.key=="state")condition["value"]=value!=0;else throw Error("Unknown arrival condition field");
             conditions[field.condition]=condition;rule["conditions"]=conditions;
         }else if(field.key=="event"||field.key=="clearFrom"||field.key=="clearTo")rule[field.key]=value;
+        else if(field.key=="chaosMin"||field.key=="chaosMax"){
+            rule[field.key]=value;
+            if(rule.value("chaosMin").toInt(0)<=0 && rule.value("chaosMax").toInt(100)>=100){
+                rule.remove("chaosMin");rule.remove("chaosMax");
+            }
+        }
         else throw Error("Unknown arrival rule field");
         rules[field.rule]=rule;events.setWorldRules(field.location,rules);return;
     }

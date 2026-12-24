@@ -81,6 +81,24 @@ int CampaignMap::label(int id) const {
 QString CampaignMap::name(int id) const {
     return names_.value(id,labels_.value(label(id), QString("Unused map location %1").arg(id)));
 }
+QString CampaignMap::displayName(int id) const {
+    const QString base = name(id);
+    if (id < 1 || id > nodeCount || position(id) == QPoint())
+        return base;
+    QVector<int> sameName;
+    for (int other = 1; other <= nodeCount; ++other)
+        if (position(other) != QPoint() && name(other) == base)
+            sameName << other;
+    if (sameName.size() <= 1)
+        return base;
+    if (sameName.size() == 2) {
+        const int other = sameName[0] == id ? sameName[1] : sameName[0];
+        const int dy = position(id).y() - position(other).y();
+        if (qAbs(dy) >= 20)
+            return base + (dy < 0 ? QStringLiteral(" (North)") : QStringLiteral(" (South)"));
+    }
+    return QString("%1 [#%2]").arg(base).arg(id);
+}
 void CampaignMap::setName(int id,const QString &text) {
     nodeId(id);const auto clean=text.trimmed();
     if(clean.isEmpty() || clean.size()>48)throw Error("Use 1–48 characters for a map location name");

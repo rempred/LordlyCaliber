@@ -342,15 +342,17 @@ QByteArray SceneEvents::flagRow(const QByteArray &retail, int row, const QJsonOb
     if(!flagNotes.isUndefined()&&(row!=0||!flagNotes.isObject()))throw Error("Invalid story flag notes");
     const auto trees=edits.take("trees"),triggers=edits.take("triggers");
     const auto gates=edits.take("gates");
+    const auto skips=edits.take("skips");
     if(!gates.isUndefined()&&(!gates.isObject()||(!gates.toObject().isEmpty()&&!EventAuthoring::supported(row))))throw Error("Invalid event condition edits");
+    if(!skips.isUndefined()&&(!skips.isObject()||(!skips.toObject().isEmpty()&&(row<4||customMissionRow(row)||!EventAuthoring::supported(row)))))throw Error("Invalid skipped event steps");
     if((!trees.isUndefined()&&!trees.isArray())||(!triggers.isUndefined()&&!triggers.isObject()))throw Error("Invalid event authoring data");
     const auto operands=edits.take("operands");
     if(!operands.isUndefined()&&!operands.isObject())throw Error("Invalid event operands");
     if(row==70 && replacement.toBool()) {
-        if(!edits.isEmpty()||!trees.isUndefined()||!triggers.isUndefined()||!operands.isUndefined()||!gates.isUndefined())throw Error("Investigation routing needs location entry rules");
+        if(!edits.isEmpty()||!trees.isUndefined()||!triggers.isUndefined()||!operands.isUndefined()||!gates.isUndefined()||!skips.isUndefined())throw Error("Investigation routing needs location entry rules");
         return base;
     }
-    if(row==0) {if(!trees.isUndefined()||!triggers.isUndefined())throw Error("Arrival events use location entry rules");return compileWorldEntries(operands.toObject().isEmpty()?base:EventScript::applyOperands(base,row,operands.toObject()),edits);}
+    if(row==0) {if(!trees.isUndefined()||!triggers.isUndefined()||!skips.isUndefined())throw Error("Arrival events use location entry rules");return compileWorldEntries(operands.toObject().isEmpty()?base:EventScript::applyOperands(base,row,operands.toObject()),edits);}
     const auto unlocks=edits.take("unlockNodes");
     if(!unlocks.isUndefined() && !unlocks.isObject())throw Error("Invalid world-node unlock data");
     const auto authoredTrees = trees.toArray();
@@ -361,7 +363,36 @@ QByteArray SceneEvents::flagRow(const QByteArray &retail, int row, const QJsonOb
     auto compiled = EventAuthoring::compile(source, row, authoredTrees, triggers.toObject(), enemies);
     if (completesMission)
         compiled = appendWorldUnlocks(compiled, unlocks.toObject());
-    return structural?RetailEventGate::compile(compiled,base,row,gates.toObject()):compiled;
+    if (!structural)
+        return compiled;
+    compiled = RetailEventGate::compile(compiled, base, row, gates.toObject());
+    const auto skipMap = skips.toObject();
+    if (!skipMap.isEmpty()) {
+        const auto validOffsets = EventScript::instructionOffsets(row);
+        auto isCmp = [](int op) {
+            return op >= 0xa0 && op <= 0xff && QSet<int>{1, 2, 3, 6, 7, 11, 12, 13, 14, 15}.contains(op & 15);
+        };
+        for (auto it = skipMap.begin(); it != skipMap.end(); ++it) {
+            bool anchorOk = false;
+            const int anchor = it.key().toInt(&anchorOk);
+            if (!anchorOk || QString::number(anchor) != it.key() || anchor < 12 || anchor % 2 ||
+                !it.value().isArray() || it.value().toArray().isEmpty())
+                throw Error("Invalid skipped event step entry");
+            for (const auto &v : it.value().toArray()) {
+                const int at = v.toInt(-1);
+                if (!v.isDouble() || v.toDouble() != at || at < 12 || at % 2 || at + 2 > base.size() ||
+                    at + 2 > compiled.size() || !validOffsets.contains(at))
+                    throw Error("Skipped event instruction offset is outside the retail script");
+                const int op = u8(compiled, at);
+                if (op == 1 || op == 2 || op == 3 || op == 4 || op == 5 || op == 6 || op == 8 ||
+                    op == 0x11 || op == 0x12 || op == 0x2d || op == 0x2f || isCmp(op))
+                    throw Error("Control-flow instructions cannot be skipped directly");
+                put8(compiled, at, 0);
+                put8(compiled, at + 1, 0);
+            }
+        }
+    }
+    return compiled;
 }
 QByteArray SceneEvents::program(int row,bool structural,const QByteArray *enemies) const {
     return bindRow(flagRow(retailRow(rom_, row), row, flags_,structural,enemies), row, bindings_);
@@ -372,6 +403,7 @@ QByteArray SceneEvents::authoredBase(int row) const {
     const auto trees = edits.take("trees").toArray();
     edits.remove("triggers");
     edits.remove("gates");
+    edits.remove("skips");
     if (unlockBeforeCompletion(edits.value("missionName"), edits.value("unlockNodes"), trees))
         edits.remove("unlockNodes");
     return flagRow(retailRow(rom_, row), row, {{rowKey, edits}}, false);
@@ -465,6 +497,10 @@ void SceneEvents::restoreRawOperands(int row, int offset) {
     const auto loaded = originalFlags_.value(key).toObject();
     if (offset < 0) {
         edits.insert("operands", loaded.value("operands"));
+        if (loaded.contains("skips"))
+            edits.insert("skips", loaded.value("skips"));
+        else
+            edits.remove("skips");
         // Numeric keys on row 0 are location rules, not instruction offsets.
         if (row != 0) {
             for (const auto &field : edits.keys() + loaded.keys()) {
@@ -547,6 +583,28 @@ void SceneEvents::setWorldRules(int node, const QJsonArray &rules) {
     auto test=flags_;test["0"]=entries;flagRow(retailRow(rom_,0),0,test);
     if(entries.isEmpty())flags_.remove("0");else flags_["0"]=entries;
 }
+bool SceneEvents::worldNodeReplaced(int node) const {
+    if (node < 1 || node > 40) return false;
+    return flags_["0"].toObject()["replaceNodes"].toObject()[QString::number(node)].toBool();
+}
+void SceneEvents::setWorldNodeReplace(int node, bool replace) {
+    if (node < 1 || node > 40)
+        throw Error("Choose a valid World Map location");
+    auto entries = flags_["0"].toObject();
+    auto rep = entries["replaceNodes"].toObject();
+    if (replace)
+        rep[QString::number(node)] = true;
+    else
+        rep.remove(QString::number(node));
+    if (rep.isEmpty())
+        entries.remove("replaceNodes");
+    else
+        entries["replaceNodes"] = rep;
+    auto test = flags_;
+    if (entries.isEmpty()) test.remove("0"); else test["0"] = entries;
+    flagRow(retailRow(rom_, 0), 0, test);
+    if (entries.isEmpty()) flags_.remove("0"); else flags_["0"] = entries;
+}
 QString SceneEvents::missionName(int row) const {
     return flags_[QString::number(row)].toObject()["missionName"].toString();
 }
@@ -596,6 +654,25 @@ void SceneEvents::setRetailGate(int row,int comparison,const QJsonObject &gate,c
     if(gates.isEmpty())edits.remove("gates");else edits["gates"]=gates;
     if(edits.isEmpty())next.flags_.remove(QString::number(row));else next.flags_[QString::number(row)]=edits;
     next.validate(scenes);*this=std::move(next);
+}
+void SceneEvents::setRetailSkip(int row, int anchorOffset, const QVector<int> &offsets, const ScenePrograms &scenes) {
+    auto next = *this;
+    auto edits = next.flags_[QString::number(row)].toObject();
+    auto skips = edits["skips"].toObject();
+    if (offsets.isEmpty()) {
+        skips.remove(QString::number(anchorOffset));
+    } else {
+        auto sorted = offsets;
+        std::sort(sorted.begin(), sorted.end());
+        sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+        QJsonArray arr;
+        for (int pc : sorted) arr.append(pc);
+        skips[QString::number(anchorOffset)] = arr;
+    }
+    if (skips.isEmpty()) edits.remove("skips"); else edits["skips"] = skips;
+    if (edits.isEmpty()) next.flags_.remove(QString::number(row)); else next.flags_[QString::number(row)] = edits;
+    next.validate(scenes);
+    *this = std::move(next);
 }
 void SceneEvents::setTrigger(int row,int entry,const QJsonObject &trigger,const ScenePrograms &scenes){
     auto next=*this;auto edits=next.flags_[QString::number(row)].toObject(),triggers=edits["triggers"].toObject();
@@ -685,7 +762,7 @@ void SceneEvents::renameFlag(int id,const QString &value){
 void SceneEvents::removeFlag(int id,const ScenePrograms *scenes){
     const auto arrivals=flags_["0"].toObject();
     for(auto it=arrivals.begin();it!=arrivals.end();++it){
-        if(it.key()=="customFlags"||it.key()=="flagNotes"||it.key()=="operands"||it.key()=="replace")continue;
+        if(it.key()=="customFlags"||it.key()=="flagNotes"||it.key()=="operands"||it.key()=="replace"||it.key()=="replaceNodes")continue;
         for(auto rule:it.value().toArray())for(auto condition:rule.toObject()["conditions"].toArray())
             if(condition.toObject()["flag"].toInt(-1)==id)throw Error("This flag is used by a map location entry rule");
     }
@@ -853,7 +930,7 @@ QJsonObject SceneEvents::json() const {
     if (flags_.isEmpty()) return {{"version", 1}, {"bindings", bindings}};
     bool parameters=false;for(auto r=flags_.begin();r!=flags_.end();++r)parameters|=r.value().toObject().contains("operands");
     bool authored=false;for(auto r=flags_.begin();r!=flags_.end();++r)authored|=r.value().toObject().contains("trees")||r.value().toObject().contains("triggers");
-    bool structural=false;for(auto row:flags_)structural|=row.toObject().contains("gates")||row.toObject().contains("missionName");
+    bool structural=false;for(auto row:flags_)structural|=row.toObject().contains("gates")||row.toObject().contains("missionName")||row.toObject().contains("skips");
     return {{"version", !NewCampaign::settings(*this).isEmpty() ? 9 : hasExpandedMissionRows(flags_) ? 8 : structural ? 7 : (hasCustomFlags() || hasFlagNotes()) ? 6 : authored ? 5 : parameters ? 4 : hasCampaignEdits(flags_) ? 3 : 2}, {"bindings", bindings}, {"flags", flags_}};
 }
 void SceneEvents::apply(const QJsonObject &value, const ScenePrograms &scenes) {

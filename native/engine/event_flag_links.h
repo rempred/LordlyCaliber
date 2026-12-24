@@ -12,6 +12,19 @@ struct EventFlagWriter {
     bool isCutscene = false;
     EditLocation location;
 };
+struct WorldLocationImpact {
+    int row = -1, entry = -1, offset = -1;
+    QString title, detail;
+    bool hidesLocation = false;
+    bool clearsMarker = false;
+    bool opensLocation = false;
+};
+struct RowCompletionSummary {
+    QVector<QPair<int, bool>> flags;     // (flagId, setOn)
+    QVector<int> opensLocations;         // node IDs 1..40 opened / revealed
+    QVector<int> hidesLocations;         // node IDs 1..40 hidden / closed
+    QVector<int> clearsOtherMarkers;     // node IDs 1..40 whose markers are cleared (excluding own node)
+};
 class EventFlagLinks {
   public:
     static QVector<EventFlagWriter> references(const Rom &,const SceneEvents &,const ScenePrograms &,int contextRow,int flag);
@@ -22,5 +35,9 @@ class EventFlagLinks {
                                            bool includeProgramResets = true);
     static QVector<EventFlagWriter> writersInProgram(const Rom &, const SceneEvents &,
                                                     const ScenePrograms &, int row);
+    static QVector<WorldLocationImpact> worldLocationImpacts(const Rom &, const SceneEvents &,
+                                                             const ScenePrograms &, int node);
+    static RowCompletionSummary completionSummary(const Rom &, const SceneEvents &,
+                                                  const ScenePrograms &, int row, int ownNode = -1);
 };
 }

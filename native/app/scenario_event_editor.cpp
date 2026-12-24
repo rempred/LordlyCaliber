@@ -162,6 +162,7 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     eventsView_->editCutsceneWithRule=[this](int selector,int row,int at,const QString &authoredId){if(editCutsceneWithRule)editCutsceneWithRule(selector,row,at,authoredId);else if(editCutscene)editCutscene(selector,row,at);};
     eventsView_->openEventProgram=[this](int row){selectEventRow(row);};
     eventsView_->openEventInstruction=[this](int row,int at){setRawInstructions(false);selectEventRow(row,at);};
+    eventsView_->openWorldEntryRules=[this](int node){if(openWorldEntryRules)openWorldEntryRules(node);};
     rawPage_=new QWidget(this);rawPage_->hide();auto layout = new QVBoxLayout(rawPage_);layout->setContentsMargins(0,0,0,0);
     chart_=new ScenarioFlowchart(project_,this);
     chart_->hide();
@@ -637,7 +638,7 @@ void ScenarioEventEditor::refreshContext(){
     std::sort(available.begin(), available.end(), [&](int a, int b) {
         return campaignOrderKey(a) < campaignOrderKey(b);
     });
-    for(int id:available)locations_->addItem(project_->campaignMap()->name(id),id);
+    for(int id:available)locations_->addItem(project_->campaignMap()->displayName(id),id);
     if(!available.contains(location_))location_=available.isEmpty()?-1:available.first();
     locations_->setCurrentIndex(locations_->findData(location_));
     const bool showPicker=!otherPrograms_->isChecked()&&(allRows_||locations_->count()>1);
@@ -983,6 +984,7 @@ void ScenarioEventEditor::resetProgram() {
         QStringList impact;
         const QMap<QString, QString> labels{
             {"trees", "authored rules"}, {"triggers", "triggers"}, {"gates", "condition gates"},
+            {"skips", "skipped built-in steps"}, {"replaceNodes", "replaced location entry rules"},
             {"missionName", "mission name"}, {"campaign", "campaign settings and starting armies"},
             {"unlockNodes", "location unlocks"}, {"customFlags", "custom flags"},
             {"flagNotes", "flag notes"}, {"replace", "program replacement"},

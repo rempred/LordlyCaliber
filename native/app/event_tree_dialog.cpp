@@ -1060,7 +1060,7 @@ class TreeDialog:public QDialog {
                 for(int r=1;r<=map.totalRoads();++r){
                     const auto edge=map.road(r);
                     if(edge.first&&edge.second)
-                        roads[r]=QString("%1 <-> %2").arg(map.name(edge.first),map.name(edge.second));
+                        roads[r]=QString("%1 <-> %2").arg(map.displayName(edge.first),map.displayName(edge.second));
                 }
             }
             const int curRoad=n["road"].toInt(roads.isEmpty()?1:roads.firstKey());
@@ -1074,7 +1074,7 @@ class TreeDialog:public QDialog {
             }
         }
         else if(type=="worldLocationState"){
-            project->loadCampaignMap();QMap<int,QString> places;for(int id=1;id<=40;++id)if(project->campaignMap()->position(id).x())places[id]=project->campaignMap()->name(id);
+            project->loadCampaignMap();QMap<int,QString> places;for(int id=1;id<=40;++id)if(project->campaignMap()->position(id).x())places[id]=project->campaignMap()->displayName(id);
             choice("location","Map location",places,6);
             choice("state","Location state",{{0,"Hidden (0)"},{1,"Cleared / normal (1)"},{2,"Active scenario (2)"},{3,"Special (3)"}},1,false);
             auto *marker=new QComboBox;

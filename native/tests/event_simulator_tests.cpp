@@ -1,16 +1,23 @@
+#include "engine/campaign_map.h"
+#include "engine/change_report.h"
 #include "engine/effect_machine.h"
 #include "engine/event_authoring.h"
+#include "engine/event_flag_links.h"
+#include "engine/event_flow.h"
 #include "engine/event_lifter.h"
 #include "engine/event_script.h"
 #include "engine/event_simulator.h"
 #include "engine/project.h"
 #include "engine/retail_event_gate.h"
 #include "engine/scene_events.h"
+#include "engine/story_routes.h"
 #include "rebuild/accepted_rom.h"
+#include "rebuild/compiler.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace lordly;
@@ -529,6 +536,377 @@ class EventSimulatorTests : public QObject {
             QCOMPARE(nodes[4].toObject()["otherwise"].toArray().size(), 1);
             QCOMPARE(nodes[5].toObject()["type"].toString(), QString("transitionRequest"));
             QCOMPARE(nodes[5].toObject()["token"].toInt(), 27);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void retailSkipReplaceNodesChaosFrameAndChapter3Workflow() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto proj = Project::fromRom(rom);
+            proj.loadCampaignMap();
+            proj.loadScenePrograms();
+            proj.loadSceneEvents();
+            proj.loadDialogues();
+
+            // 1. Track 5: Duplicate World Map name disambiguation without mutating ROM-persisted name().
+            auto map = *proj.campaignMap();
+            QCOMPARE(map.displayName(14), QString("Tremos Mountains (South)"));
+            QCOMPARE(map.displayName(21), QString("Tremos Mountains (North)"));
+            QCOMPARE(map.name(14), QString("Tremos Mountains"));
+            QCOMPARE(map.name(21), QString("Tremos Mountains"));
+            map.setName(7, map.name(6)); // Create a custom duplicate name at different latitude
+            QVERIFY(map.displayName(6) != map.displayName(7));
+            QCOMPARE(map.name(6), map.name(7));
+            map = *proj.campaignMap();
+
+            auto ev = *proj.sceneEvents();
+            const auto &sp = *proj.scenePrograms();
+            const auto &dlg = *proj.dialogues();
+
+            // 2. Track 3: Vanilla reverse World Map impact queries surface real lockouts (including Row 31 -> Vert Plateau!).
+            auto hasLockoutRow = [&](int node, int row) {
+                for (const auto &imp : EventFlagLinks::worldLocationImpacts(rom, ev, sp, node))
+                    if (imp.row == row && (imp.hidesLocation || imp.clearsMarker))
+                        return true;
+                return false;
+            };
+            QVERIFY(hasLockoutRow(14, 28));
+            QVERIFY(hasLockoutRow(14, 29));
+            QVERIFY(hasLockoutRow(18, 35));
+            QVERIFY(hasLockoutRow(33, 35));
+            QVERIFY(hasLockoutRow(33, 31));
+
+            // 3. Track 1 & 2: Inspect Row 35 Group 5, skip Capitrium marker clear + Road 2 (Capitrium) & Road 3 (Vert Plateau) 0x1b chains.
+            const auto row35Flow = EventFlow::read(rom, ev, sp, 35, true, true, &map, &dlg);
+            StoryAction clearCapAct, worldStreamAct;
+            int tailStartOffset = -1;
+            for (const auto &e : row35Flow) {
+                if (e.group != 5) continue;
+                for (const auto &a : e.actions) {
+                    if (a.title.startsWith("Save world-map scroll") && tailStartOffset < 0)
+                        tailStartOffset = a.instructions.first();
+                    if (a.title.contains("Clear active scenario marker") && a.title.contains("Capitrium"))
+                        clearCapAct = a;
+                    if (a.title.startsWith("Update world map") && !a.worldChains.isEmpty())
+                        worldStreamAct = a;
+                }
+            }
+            QVERIFY2(clearCapAct.skippable && clearCapAct.skipOffsets.size() == 1,
+                     qPrintable("Expected skippable Clear active scenario marker on Capitrium: " + clearCapAct.title));
+            QVERIFY2(tailStartOffset >= 0, "Expected Save world-map scroll offset in Row 35 Group 5");
+            QVERIFY2(!worldStreamAct.worldChains.isEmpty(), "Expected grouped worldChains in Row 35 Update world map");
+
+            // Track 2: Mode 3 label is renamed cleanly to "Keep icon unchanged (road only)".
+            bool sawMode3Label = false;
+            for (const auto &f : worldStreamAct.fields)
+                if (f.kind == "named-state" && f.choices.value(3) == "Keep icon unchanged (road only)")
+                    sawMode3Label = true;
+            QVERIFY(sawMode3Label);
+
+            StoryWorldChain hideCapChain, hideVertChain;
+            for (const auto &ch : worldStreamAct.worldChains) {
+                if (ch.locationIds.contains(18) && ch.title.contains("Hide")) hideCapChain = ch;
+                if (ch.locationIds.contains(33) && ch.title.contains("Hide")) hideVertChain = ch;
+            }
+            QVERIFY2(hideCapChain.anchorOffset >= 0 && !hideCapChain.offsets.isEmpty(), "Missing hide-Capitrium chain");
+            QVERIFY2(hideVertChain.anchorOffset >= 0 && !hideVertChain.offsets.isEmpty(), "Missing hide-Vert-Plateau chain");
+
+            const auto origRow35 = ev.program(35, true);
+            ev.setRetailSkip(35, clearCapAct.skipAnchor, clearCapAct.skipOffsets, sp);
+            ev.setRetailSkip(35, hideCapChain.anchorOffset, hideCapChain.offsets, sp);
+            ev.setRetailSkip(35, hideVertChain.anchorOffset, hideVertChain.offsets, sp);
+
+            const auto patchedRow35 = ev.program(35, true);
+            QCOMPARE(patchedRow35.size(), origRow35.size());
+            // Skipped offsets are patched to native 0x00 0x00; preceding register loads remain untouched!
+            for (int off : clearCapAct.skipOffsets)
+                QCOMPARE(u16(patchedRow35, off), quint16(0x0000));
+            QCOMPARE(u16(patchedRow35, clearCapAct.instructions.first()), u16(origRow35, clearCapAct.instructions.first()));
+            for (int off : hideCapChain.offsets)
+                QCOMPARE(u16(patchedRow35, off), quint16(0x0000));
+            for (int off : hideVertChain.offsets)
+                QCOMPARE(u16(patchedRow35, off), quint16(0x0000));
+            // Final stream-end 0x1B 0xFF must NOT be NOP'd!
+            const int lastStreamInstr = worldStreamAct.instructions.last();
+            QCOMPARE(u16(patchedRow35, lastStreamInstr), quint16(0x1bff));
+
+            // EventFlow::read projects [Skipped] cleanly!
+            const auto row35After = EventFlow::read(rom, ev, sp, 35, true, true, &map, &dlg);
+            bool sawSkippedClear = false, sawSkippedChains = false;
+            for (const auto &e : row35After) {
+                if (e.group != 5) continue;
+                for (const auto &a : e.actions) {
+                    if (a.skipAnchor == clearCapAct.skipAnchor && a.skipped && a.title.startsWith("[Skipped] "))
+                        sawSkippedClear = true;
+                    if (!a.worldChains.isEmpty()) {
+                        int skippedCount = 0;
+                        for (const auto &ch : a.worldChains)
+                            if (ch.skipped) ++skippedCount;
+                        if (skippedCount == 2) sawSkippedChains = true;
+                    }
+                }
+            }
+            QVERIFY(sawSkippedClear);
+            QVERIFY(sawSkippedChains);
+
+            // Execute patched Row 35 Group 5 tail on the ACTUAL retail OB64 MIPS event interpreter!
+            {
+                MipsEventHarness mips;
+                mips.init(rom, patchedRow35, 35, 5);
+                mips.m.mount(0x80193A80, QByteArray(0x20, 0)); // D_80193A8C world-stream pointer
+                constexpr quint32 svcMapLocW = 0x80005120, svcMarkerW = 0x80005124;
+                mips.m.word(0x8018F220 + 22 * 4, svcMapLocW);
+                mips.m.word(0x8018F2C0 + 10 * 4, svcMarkerW);
+                QMap<int, int> mapStates, markerStates;
+                mips.m.service(svcMapLocW, [&] {
+                    mapStates[qint16(mips.m.registers[4])] = int(mips.m.registers[6]);
+                });
+                mips.m.service(svcMarkerW, [&] {
+                    markerStates[qint16(mips.m.registers[4])] = int(mips.m.registers[6]);
+                });
+                QCOMPARE(mips.runToEnd(tailStartOffset), 1); // 68 00; 11 00 Return to gameplay returns 1
+                // Capitrium (18) marker must NOT have been cleared, while Tremos South (14) WAS cleared!
+                QVERIFY(!markerStates.contains(18));
+                QCOMPARE(markerStates.value(14, -1), 0);
+                QCOMPARE(mapStates.value(14, -1), 1);
+                QVERIFY(mips.flags.value(132, false));
+                // Verify D_80197B20 world-reveal stream is contiguously packed with Road 2 & Road 3 completely absent!
+                QVector<int> streamBytes;
+                for (int i = 0; i < 16; ++i) {
+                    const int b = int(mips.m.byte(0x80197B20 + quint32(i)));
+                    streamBytes << b;
+                    if (i > 0 && streamBytes[i - 1] == 0xff && b == 0xff) break;
+                }
+                const QVector<int> expectedStream{21, 6, 255, 14, 3, 21, 2, 255, 255};
+                QCOMPARE(streamBytes, expectedStream);
+            }
+
+            // Unchecking a skip restores original bytes identically.
+            ev.setRetailSkip(35, clearCapAct.skipAnchor, {}, sp);
+            QCOMPARE(u16(ev.program(35, true), clearCapAct.skipOffsets.first()),
+                     u16(origRow35, clearCapAct.skipOffsets.first()));
+            // Re-apply Row 35 clear skip, then also skip Row 28 / Row 29 / Row 31 lockouts!
+            ev.setRetailSkip(35, clearCapAct.skipAnchor, clearCapAct.skipOffsets, sp);
+            auto skipHidesInRow = [&](int row, int targetNode) {
+                const auto flow = EventFlow::read(rom, ev, sp, row, true, true, &map, &dlg);
+                for (const auto &e : flow) {
+                    if (e.group != 5) continue;
+                    for (const auto &a : e.actions) {
+                        if (a.skippable && a.title.contains("Clear active scenario marker")) {
+                            bool hitsNode = false;
+                            for (const auto &f : a.fields)
+                                if (f.kind == "world-location" && f.value == targetNode) hitsNode = true;
+                            if (hitsNode) ev.setRetailSkip(row, a.skipAnchor, a.skipOffsets, sp);
+                        }
+                        for (const auto &ch : a.worldChains) {
+                            if (ch.locationIds.contains(targetNode) && ch.title.contains("Hide"))
+                                ev.setRetailSkip(row, ch.anchorOffset, ch.offsets, sp);
+                        }
+                    }
+                }
+            };
+            skipHidesInRow(28, 14);
+            skipHidesInRow(29, 14);
+            skipHidesInRow(31, 33);
+            // Reverse lockout lists on Nodes 14, 18, 33 are now completely clear!
+            QVERIFY(!hasLockoutRow(14, 28));
+            QVERIFY(!hasLockoutRow(14, 29));
+            QVERIFY(!hasLockoutRow(18, 35));
+            QVERIFY(!hasLockoutRow(33, 35));
+            QVERIFY(!hasLockoutRow(33, 31));
+
+            // 4. Track 4 Case 5: Empty replaced node stays on World Map (0x2f 0x00).
+            ev.setWorldNodeReplace(6, true);
+            QVERIFY(ev.worldNodeReplaced(6));
+            {
+                StoryRoutes sr(rom);
+                sr.scripts[0] = ev.program(0, true);
+                QVERIFY(sr.routes(6, 50).isEmpty());
+                const auto sim6 = EventSimulator::simulateWorldLocation(rom, ev, 0, 6, {});
+                QCOMPARE(sim6.status, QString("completed"));
+                QCOMPARE(sim6.switchedToRow, -1);
+                const int ptr6 = u16(sr.scripts[0], 6 * 2);
+                QCOMPARE(u16(sr.scripts[0], ptr6), quint16(0x2f00));
+            }
+            ev.setWorldNodeReplace(6, false);
+
+            // 5. Track 4 Case 4A: Custom Chaos Frame range checks on a real Chaos-Frame-branched retail node match vanilla 1:1 across CF 0..100!
+            int chaosNode = -1;
+            {
+                StoryRoutes vanillaRoutes(rom);
+                for (int n = 1; n <= 40; ++n) {
+                    if (!vanillaRoutes.nodes.contains(n)) continue;
+                    bool usedChaos = false;
+                    vanillaRoutes.routes(n, 50, {}, &usedChaos);
+                    if (usedChaos) {
+                        chaosNode = n;
+                        break;
+                    }
+                }
+                QVERIFY2(chaosNode > 0, "Expected at least one Chaos-Frame-branched retail World Map node");
+                QVector<StoryRoute> origCf;
+                QVector<QVector<int>> cfVals;
+                for (int cf = 0; cf <= 100; ++cf) {
+                    for (const auto &rt : vanillaRoutes.routes(chaosNode, cf)) {
+                        int idx = origCf.indexOf(rt);
+                        if (idx < 0) { idx = origCf.size(); origCf << rt; cfVals.append(QVector<int>{}); }
+                        cfVals[idx] << cf;
+                    }
+                }
+                QVERIFY(!origCf.isEmpty());
+                QJsonArray copiedCf;
+                bool sawChaosSplit = false;
+                for (int i = 0; i < origCf.size(); ++i) {
+                    QJsonArray conds;
+                    for (auto it = origCf[i].requirements.cbegin(); it != origCf[i].requirements.cend(); ++it)
+                        conds.append(QJsonObject{{"flag", it.key()}, {"value", it.value() != 0}});
+                    const auto &vals = cfVals[i];
+                    if (vals.size() == 101) {
+                        copiedCf.append(QJsonObject{{"event", origCf[i].event},
+                                                    {"clearFrom", origCf[i].clearFrom},
+                                                    {"clearTo", origCf[i].clearTo},
+                                                    {"conditions", conds}});
+                    } else {
+                        sawChaosSplit = true;
+                        for (int k = 0; k < vals.size();) {
+                            const int lo = vals[k];
+                            int hi = lo;
+                            while (++k < vals.size() && vals[k] == hi + 1) hi = vals[k];
+                            copiedCf.append(QJsonObject{{"event", origCf[i].event},
+                                                        {"clearFrom", origCf[i].clearFrom},
+                                                        {"clearTo", origCf[i].clearTo},
+                                                        {"conditions", conds},
+                                                        {"chaosMin", lo},
+                                                        {"chaosMax", hi}});
+                        }
+                    }
+                }
+                QVERIFY2(sawChaosSplit, qPrintable(QString("Expected node %1 to have Chaos Frame ranges").arg(chaosNode)));
+                ev.setWorldRules(chaosNode, copiedCf);
+                ev.setWorldNodeReplace(chaosNode, true);
+
+                StoryRoutes customRoutes(rom);
+                customRoutes.scripts[0] = ev.program(0, true);
+                for (int cf = 0; cf <= 100; ++cf) {
+                    const auto vr = vanillaRoutes.routes(chaosNode, cf);
+                    const auto cr = customRoutes.routes(chaosNode, cf);
+                    QVERIFY(!cr.isEmpty());
+                    // Every vanilla route's required flag state must dispatch to the exact same event row in customRoutes!
+                    for (const auto &r : vr) {
+                        const auto matched = customRoutes.routes(chaosNode, cf, r.requirements);
+                        QVERIFY2(!matched.isEmpty(), qPrintable(QString("No custom match at CF %1").arg(cf)));
+                        for (const auto &m : matched)
+                            QCOMPARE(m.event, r.event);
+                    }
+                    // And every custom route must correspond to a valid vanilla route at the same Chaos Frame!
+                    for (const auto &r : cr) {
+                        const auto matched = vanillaRoutes.routes(chaosNode, cf, r.requirements);
+                        QVERIFY2(!matched.isEmpty(), qPrintable(QString("Extra custom route at CF %1").arg(cf)));
+                        for (const auto &m : matched)
+                            QCOMPARE(m.event, r.event);
+                    }
+                }
+                // Verify EventSimulator::simulateWorldLocation matches Chaos Frame boundaries AND diagnostics has ZERO false shadowed-world-rule!
+                const auto diagsCf = EventSimulator::diagnostics(rom, ev, sp, 556, 0);
+                for (const auto &d : diagsCf)
+                    QVERIFY2(!(d.code == "shadowed-world-rule" && d.location.id == chaosNode), qPrintable(d.message));
+                for (int cf : {10, 50, 90}) {
+                    const auto vr = vanillaRoutes.routes(chaosNode, cf);
+                    QVERIFY(!vr.isEmpty());
+                    EventSimulationState st;
+                    st.chaosFrame = cf;
+                    for (auto it = vr.first().requirements.cbegin(); it != vr.first().requirements.cend(); ++it)
+                        st.flags[it.key()] = (it.value() != 0);
+                    const auto simCf = EventSimulator::simulateWorldLocation(rom, ev, 0, chaosNode, st);
+                    QCOMPARE(simCf.switchedToRow, vr.first().event);
+                    QVERIFY(simCf.matchedArrivalRule >= 0);
+                }
+            }
+
+            // 6. Track 4 Case 4B: Chapter 3 Celesis (Node 20) & Tremos North (Node 21) replaced custom rules work in BOTH play orders without re-entry!
+            ev.setWorldRules(20, QJsonArray{
+                QJsonObject{{"event", 30}, {"clearFrom", 200}, {"clearTo", 255},
+                            {"conditions", QJsonArray{
+                                QJsonObject{{"flag", 126}, {"value", true}},
+                                QJsonObject{{"flag", 127}, {"value", false}},
+                                QJsonObject{{"flag", 128}, {"value", false}}}}},
+                QJsonObject{{"event", 31}, {"clearFrom", 200}, {"clearTo", 255},
+                            {"conditions", QJsonArray{
+                                QJsonObject{{"flag", 126}, {"value", false}},
+                                QJsonObject{{"flag", 127}, {"value", false}},
+                                QJsonObject{{"flag", 128}, {"value", false}}}}}});
+            ev.setWorldNodeReplace(20, true);
+            ev.setWorldRules(21, QJsonArray{
+                QJsonObject{{"event", 32}, {"clearFrom", 200}, {"clearTo", 255},
+                            {"conditions", QJsonArray{
+                                QJsonObject{{"flag", 129}, {"value", false}},
+                                QJsonObject{{"flag", 133}, {"value", false}},
+                                QJsonObject{{"flag", 127}, {"value", false}}}}},
+                QJsonObject{{"event", 36}, {"clearFrom", 200}, {"clearTo", 255},
+                            {"conditions", QJsonArray{
+                                QJsonObject{{"flag", 129}, {"value", false}},
+                                QJsonObject{{"flag", 133}, {"value", false}},
+                                QJsonObject{{"flag", 127}, {"value", true}}}}}});
+            ev.setWorldNodeReplace(21, true);
+            {
+                // Order A: Vert Plateau cleared (126=ON) -> Celesis (Row 30) -> sets 127 -> Celesis no re-entry -> Tremos North (Row 36) -> sets 133 -> Tremos North no re-entry.
+                EventSimulationState st;
+                st.flags[126] = true;
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 20, st).switchedToRow, 30);
+                st.flags[127] = true;
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 20, st).switchedToRow, -1);
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 21, st).switchedToRow, 36);
+                st.flags[133] = true;
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 21, st).switchedToRow, -1);
+                // Order B: Tremos South cleared (132=ON, 126=OFF) -> Tremos North (Row 32) -> sets 129 -> Tremos North no re-entry -> Celesis (Row 31) -> sets 128 -> Celesis no re-entry.
+                EventSimulationState stB;
+                stB.flags[132] = true;
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 21, stB).switchedToRow, 32);
+                stB.flags[129] = true;
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 21, stB).switchedToRow, -1);
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 20, stB).switchedToRow, 31);
+                stB.flags[128] = true;
+                QCOMPARE(EventSimulator::simulateWorldLocation(rom, ev, 0, 20, stB).switchedToRow, -1);
+            }
+
+            // 7. Case 8: Project save/load round-trip, ChangeReport, and full ROM rebuild (4 MiB compatible + exact reopened bytecode!).
+            proj.setSceneEvents(ev.json());
+            const auto reportText = proj.changeReport().text();
+            QVERIFY2(reportText.contains("Skipped", Qt::CaseInsensitive), qPrintable(reportText));
+            QVERIFY2(reportText.contains("Replaced built-in", Qt::CaseInsensitive), qPrintable(reportText));
+
+            QTemporaryDir tmp;
+            const QString projPath = tmp.filePath("chapter3.lcproject");
+            proj.saveFolder(projPath);
+            auto reloaded = Project::fromRom(rom);
+            reloaded.applyManifest(Project::readProject(projPath));
+            reloaded.loadSceneEvents();
+            QCOMPARE(reloaded.sceneEvents()->json(), proj.sceneEvents()->json());
+            QVERIFY(reloaded.sceneEvents()->worldNodeReplaced(20));
+            QVERIFY(reloaded.sceneEvents()->worldNodeReplaced(chaosNode));
+            QVERIFY2(reloaded.expansionPakRequirements().isEmpty(),
+                     qPrintable("Native skips/replaceNodes/Chaos Frame rules must stay 4 MiB compatible: " +
+                                reloaded.expansionPakRequirements().join(", ")));
+
+            const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+            if (!tools.isEmpty()) {
+                const auto built = rebuild(reloaded, tools, tmp.path());
+                auto crc = built.image;
+                Rom::updateChecksum(crc);
+                QCOMPARE(crc, built.image);
+                const auto builtRom = Rom::fromBytes(built.image);
+                QCOMPARE(SceneEvents::readRow(builtRom, 0), reloaded.sceneEvents()->program(0, true));
+                QCOMPARE(SceneEvents::readRow(builtRom, 35), reloaded.sceneEvents()->program(35, true));
+                // Reopening the exported ROM in StoryRoutes confirms Row 0 Chaos Frame & replaceNodes survive!
+                StoryRoutes builtSr(builtRom);
+                QVERIFY(!builtSr.routes(chaosNode, 10).isEmpty());
+                QVERIFY(!builtSr.routes(chaosNode, 90).isEmpty());
+            }
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

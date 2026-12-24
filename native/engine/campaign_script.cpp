@@ -6,6 +6,7 @@
 #include <QJsonValue>
 #include <QVector>
 #include <QSet>
+#include <algorithm>
 namespace lordly {
 namespace {
 int integer(const QJsonValue &v, int low, int high) {
@@ -19,20 +20,45 @@ void word(QByteArray &b, int op, int value) {
     b += char(value);
 }
 } // namespace
-QByteArray compileWorldEntries(const QByteArray &source, const QJsonObject &edits) {
-    if (edits.isEmpty())
+QByteArray compileWorldEntries(const QByteArray &source, const QJsonObject &rawEdits) {
+    if (rawEdits.isEmpty())
         return source;
-    auto result = source;
+    auto edits = rawEdits;
+    const auto replaceNodesVal = edits.take("replaceNodes");
+    if (!replaceNodesVal.isUndefined() && !replaceNodesVal.isObject())
+        throw Error("Invalid replaced world-node entry rules");
+    const auto replaceNodes = replaceNodesVal.toObject();
+    QSet<int> nodesToCompile;
     for (auto it = edits.begin(); it != edits.end(); ++it) {
-        bool ok;
+        bool ok = false;
         const int node = it.key().toInt(&ok);
         if (!ok || QString::number(node) != it.key() || node < 1 || node > 40 ||
-            !it.value().isArray() || it.value().toArray().isEmpty())
+            !it.value().isArray())
             throw Error("Invalid world-node entry rules");
+        if (it.value().toArray().isEmpty() && !replaceNodes.value(it.key()).toBool())
+            throw Error("Invalid world-node entry rules");
+        nodesToCompile.insert(node);
+    }
+    for (auto it = replaceNodes.begin(); it != replaceNodes.end(); ++it) {
+        bool ok = false;
+        const int node = it.key().toInt(&ok);
+        if (!ok || QString::number(node) != it.key() || node < 1 || node > 40 || !it.value().isBool())
+            throw Error("Invalid replaced world-node entry rules");
+        if (it.value().toBool())
+            nodesToCompile.insert(node);
+    }
+    if (nodesToCompile.isEmpty())
+        return source;
+    auto sortedNodes = nodesToCompile.values();
+    std::sort(sortedNodes.begin(), sortedNodes.end());
+    auto result = source;
+    for (int node : sortedNodes) {
+        const QString nodeKey = QString::number(node);
+        const bool replaceBuiltIn = replaceNodes.value(nodeKey).toBool();
+        const auto rules = edits.value(nodeKey).toArray();
         if (result.size() > 65535)
             throw Error("World-entry script exceeds its native pointer range");
         put16(result, node * 2, quint16(result.size()));
-        const auto rules = it.value().toArray();
         if (rules.size() > SceneEvents::customRowCapacity)
             throw Error(QString("A node supports up to %1 entry rules").arg(SceneEvents::customRowCapacity));
         for (const auto &v : rules) {
@@ -44,12 +70,30 @@ QByteArray compileWorldEntries(const QByteArray &source, const QJsonObject &edit
                       to = integer(rule["clearTo"], 0, 255);
             if (from > to)
                 throw Error("Flag-clear range must be in ascending order");
+            const int chaosMin = rule.contains("chaosMin") ? integer(rule["chaosMin"], 0, 100) : 0;
+            const int chaosMax = rule.contains("chaosMax") ? integer(rule["chaosMax"], 0, 100) : 100;
+            if (chaosMin > chaosMax)
+                throw Error("Chaos Frame minimum must not exceed maximum");
             const auto conditions = rule["conditions"].toArray();
             if (conditions.size() > 16)
                 throw Error("A rule supports up to 16 flag conditions");
             QByteArray body;
             QSet<int> flags;
             QVector<int> skipOperands;
+            // Check Chaos Frame before flags so non-matching Chaos Frame brackets short-circuit immediately.
+            if (chaosMin > 0 || chaosMax < 100) {
+                word(body, 0x60, 0xff);
+                if (chaosMin > 0) {
+                    word(body, 0x69, chaosMin);
+                    word(body, 0xd1, 0);
+                    skipOperands.append(int(body.size() - 1));
+                }
+                if (chaosMax < 100) {
+                    word(body, 0x69, chaosMax);
+                    word(body, 0xc1, 0);
+                    skipOperands.append(int(body.size() - 1));
+                }
+            }
             for (int n = 0; n < conditions.size(); ++n) {
                 const auto condition = conditions[n].toObject();
                 if (!condition["value"].isBool())
@@ -70,7 +114,7 @@ QByteArray compileWorldEntries(const QByteArray &source, const QJsonObject &edit
             for(int operand:skipOperands)body[operand]=char((body.size()-operand-1)/2);
             result += body;
         }
-        const int previous = u16(source, node * 2);
+        const int previous = replaceBuiltIn ? 0 : u16(source, node * 2);
         if (previous) {
             // Native long relative jump: prepare its low byte in r0, then
             // opcode02 carries the upper byte (also used by scene launch stubs).

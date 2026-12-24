@@ -13,6 +13,7 @@ class CampaignMap {
     explicit CampaignMap(const Rom &, const StoryRoutes *cachedRoutes = nullptr);
     QPoint position(int node) const;
     QString name(int node) const;
+    QString displayName(int node) const;
     void setName(int location, const QString &);
     QMap<int,QString> relocatedNames() const;
     int label(int node) const;

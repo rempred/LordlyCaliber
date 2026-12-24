@@ -871,7 +871,19 @@ ChangeReport Project::changeReport(const Project *reference) const {
                             add("Story flags",QString("Flag %1 note").arg(k),{QString("Note: %1 → %2").arg(oNotes[k].toString("(none)"),nNotes[k].toString("(none)"))},{"story-flag",k.toInt()});
                         continue;
                     }
-                    add("Storyline",QString("Map location %1 entry rules").arg(id),{"Updated custom branches; unmatched conditions retain the original rules."},{"campaignNode",id.toInt()});
+                    if(id=="replaceNodes") {
+                        const auto oRep=before[id].toObject(),nRep=after[id].toObject();
+                        auto nids=oRep.keys();for(const auto &k:nRep.keys())if(!nids.contains(k))nids<<k;
+                        for(const auto &k:nids)if(oRep[k].toBool()!=nRep[k].toBool())
+                            add("Storyline",QString("Map location %1 entry rules").arg(k),
+                                {nRep[k].toBool()?"Replaced built-in arrival rules with custom branches only.":"Restored built-in arrival rule fallback."},
+                                {"campaignNode",k.toInt()});
+                        continue;
+                    }
+                    const bool replaced = after["replaceNodes"].toObject()[id].toBool();
+                    add("Storyline",QString("Map location %1 entry rules").arg(id),
+                        {replaced?"Updated custom branches (built-in fallback disabled).":"Updated custom branches; unmatched conditions retain the original rules."},
+                        {"campaignNode",id.toInt()});
                 }
                 continue;
             }
@@ -883,6 +895,14 @@ ChangeReport Project::changeReport(const Project *reference) const {
             for (const auto &offset : offsets)
                 if (offset!="operands"&&offset!="trees"&&offset!="triggers"&&before[offset] != after[offset]) {
                     if(offset=="unlockNodes") {add("Storyline",QString("Event row %1 · map location unlocks").arg(row),{"Updated map locations unlocked on mission completion."},{"scenario-event",row});continue;}
+                    if(offset=="skips") {
+                        const int beforeCount = before[offset].toObject().size();
+                        const int afterCount = after[offset].toObject().size();
+                        add("Scenario events",QString("Event row %1 · skipped steps").arg(row),
+                            {QString("Skipped built-in steps: %1 → %2").arg(beforeCount).arg(afterCount)},
+                            {"scenario-event",row});
+                        continue;
+                    }
                     const auto step = controls.value(offset.toInt());
                     auto describe = [&](const QJsonObject &edits) {
                         const auto edit = edits[offset].toObject();

@@ -13,7 +13,8 @@ class QVBoxLayout;
 namespace lordly {
 
 std::optional<QJsonArray> editArrivalRules(QWidget *parent, const SceneEvents &, int node,
-                                           int row, QComboBox *destination);
+                                           int row, QComboBox *destination,
+                                           const QVector<int> &suggestedFlags = {});
 
 // Priority Rule Stack for Arrival Routing (Row 0 Story Arrival & Row 70 Area Investigation).
 class WorldArrivalBoard final : public QWidget {

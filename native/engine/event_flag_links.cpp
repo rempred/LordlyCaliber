@@ -377,4 +377,391 @@ QVector<EventFlagWriter> EventFlagLinks::writersInProgram(const Rom &rom,const S
                                                        const ScenePrograms &scenes,int row) {
     return scan(rom,events,scenes,row,-1,false,row);
 }
+namespace {
+// Scan a single compiled (structural=true) event program for world-map updates
+// (0x1b reveal streams, bank 22 Set map location, bank 10 Set/Clear active
+// scenario marker) and persistent flag writes (bank 12). NOPed (0x00 0x00)
+// skipped instructions are naturally ignored while preserving stream phase.
+struct WorldProgramFacts {
+    struct NodeEffect {
+        int entry = -1, offset = -1, node = -1;
+        QString title;
+        bool hides = false, clearsMarker = false, opens = false;
+    };
+    QVector<NodeEffect> nodeEffects;
+    QVector<QPair<int, bool>> flags;
+};
+
+WorldProgramFacts scanWorldAndCompletion(const Rom &rom, const SceneEvents &events, int row,
+                                         bool group5Only) {
+    WorldProgramFacts facts;
+    const auto allRows = catalog()["rows"].toObject();
+    const QString rowKey = QString::number(row);
+    const bool customRow = SceneEvents::customMissionRow(row);
+    if (customRow && events.missionName(row).isEmpty())
+        return facts;
+    if (!customRow && !allRows.contains(rowKey))
+        return facts;
+    const auto retail = SceneEvents::retailRow(rom, row);
+    const auto bytes = events.program(row, /*structural=*/true);
+    const bool replaced = events.flagEdits()[rowKey].toObject()["replace"].toBool();
+    // Byte-keyed cache keeps World Map location switching instant while invalidating immediately on any edit.
+    static QHash<QByteArray, WorldProgramFacts> cache;
+    QByteArray cacheKey;
+    cacheKey.reserve(bytes.size() + 8);
+    cacheKey.append(char(row & 0xff)).append(char((row >> 8) & 0xff))
+        .append(char(group5Only ? 1 : 0)).append(char(replaced ? 1 : 0))
+        .append(char(retail.size() & 0xff)).append(char((retail.size() >> 8) & 0xff));
+    cacheKey.append(bytes);
+    if (const auto hit = cache.constFind(cacheKey); hit != cache.cend())
+        return *hit;
+    auto remember = [&](const WorldProgramFacts &val) -> WorldProgramFacts {
+        if (cache.size() >= 512) cache.clear();
+        cache.insert(cacheKey, val);
+        return val;
+    };
+    // Fast pre-check when only scanning for world-location impacts across all rows.
+    if (!group5Only) {
+        bool hasWorldOp = false;
+        for (int i = 0; i + 1 < bytes.size(); i += 2) {
+            const int op = u8(bytes, i), arg = u8(bytes, i + 1);
+            if (op == 0x1b || (op >= 0x70 && op <= 0x77 && (arg >> 3) == 22) ||
+                (op >= 0x80 && op <= 0x87 && (arg >> 3) == 10)) {
+                hasWorldOp = true;
+                break;
+            }
+        }
+        if (!hasWorldOp) return remember(facts);
+    }
+    const auto info = replaced ? QJsonObject{} : allRows[rowKey].toObject();
+    QSet<int> tables;
+    QVector<Root> handlers;
+    try {
+        handlers = roots(bytes, retail, row, info, events, !replaced && bytes == retail, tables);
+    } catch (const Error &) {
+        return facts;
+    }
+    auto allowed = replaced ? QSet<int>{} : EventScript::instructionOffsets(row);
+    for (int at = replaced ? 0 : retail.size(); at + 1 < bytes.size(); at += 2)
+        if (!tables.contains(at)) allowed.insert(at);
+    for (int at : tables) allowed.remove(at);
+
+    auto addNodeEffect = [&](int entry, int offset, const QString &title, int node,
+                             bool hides, bool clearsMarker, bool opens) {
+        if (node < 1 || node > 40) return;
+        for (auto &e : facts.nodeEffects) {
+            if (e.node == node && e.entry == entry && e.hides == hides &&
+                e.clearsMarker == clearsMarker && e.opens == opens)
+                return;
+        }
+        facts.nodeEffects.append({entry, offset, node, title, hides, clearsMarker, opens});
+    };
+
+    for (const auto &root : handlers) {
+        if (group5Only && root.group != 5)
+            continue;
+        QMap<QString, Frame> inputs;
+        QVector<QString> pending;
+        QSet<QString> queued;
+        Frame initial;
+        initial.pc = root.entry;
+        const auto initialKey = key(initial);
+        inputs[initialKey] = initial;
+        pending << initialKey;
+        queued.insert(initialKey);
+        int iterations = 0;
+        const int budget = qMax(4096, allowed.size() * 64);
+        while (!pending.isEmpty() && ++iterations <= budget) {
+            const auto id = pending.takeLast();
+            queued.remove(id);
+            auto frame = inputs[id];
+            const int at = frame.pc;
+            if (!allowed.contains(at) || at < 0 || at + 1 >= bytes.size()) continue;
+            const int op = u8(bytes, at), arg = u8(bytes, at + 1);
+            const auto before = frame.registers;
+            transfer(frame, bytes);
+            QVector<int> next;
+            if (op == 8 && RetailEventGate::destination(bytes, at))
+                next << *RetailEventGate::destination(bytes, at);
+            else if (op == 1)
+                next << at + 2 + qint8(arg) * 2;
+            else if (comparison(op)) {
+                const auto taken = branch(before, op);
+                if (!taken || *taken) next << at + 2 + qint8(arg) * 2;
+                if (!taken || !*taken) next << at + 2;
+            } else if (op == 0x2d)
+                next << at + 2 << at + 2 + qint8(arg) * 2;
+            else if (op == 2 || op == 3) {
+                if (before[0]) {
+                    if (op == 3) {
+                        if (frame.stack.size() >= 32) continue;
+                        frame.stack << Constant{at / 2};
+                        frame.returns << true;
+                    }
+                    next << int(quint16((at + 2) / 2 + (arg << 8) + (*before[0] & 255))) * 2;
+                }
+            } else if (op == 4) {
+                if (!frame.stack.isEmpty()) {
+                    const auto cursor = frame.stack.takeLast();
+                    frame.returns.removeLast();
+                    if (cursor) next << (*cursor + 1) * 2;
+                }
+            } else if (op == 5) {
+                if (frame.stack.size() >= 32) continue;
+                frame.stack << before[arg & 7];
+                frame.returns << false;
+                next << at + 2;
+            } else if (op != 0x11 && op != 0x12 && op != 0x2f)
+                next << at + 2;
+            for (int destination : next) {
+                if (!allowed.contains(destination)) continue;
+                auto after = frame;
+                after.pc = destination;
+                const auto target = key(after);
+                bool changed = false;
+                if (!inputs.contains(target)) {
+                    if (inputs.size() >= 16384) continue;
+                    inputs[target] = after;
+                    changed = true;
+                } else {
+                    for (int r = 0; r < 8; ++r)
+                        if (inputs[target].registers[r] && inputs[target].registers[r] != after.registers[r]) {
+                            inputs[target].registers[r] = {};
+                            changed = true;
+                        }
+                    if (after.gateSaved)
+                        for (int r = 0; r < 8; ++r)
+                            if (inputs[target].gateRegisters[r] &&
+                                inputs[target].gateRegisters[r] != after.gateRegisters[r]) {
+                                inputs[target].gateRegisters[r] = {};
+                                changed = true;
+                            }
+                    for (int n = 0; n < after.stack.size(); ++n)
+                        if (inputs[target].stack[n] && inputs[target].stack[n] != after.stack[n]) {
+                            inputs[target].stack[n] = {};
+                            changed = true;
+                        }
+                }
+                if (changed && !queued.contains(target)) {
+                    pending << target;
+                    queued.insert(target);
+                }
+            }
+        }
+        // Inspect converged register writes (flags, Set map location, Set/Clear scenario marker).
+        QSet<int> reachableOffsets;
+        for (const auto &frame : inputs) {
+            const int at = frame.pc;
+            if (!allowed.contains(at)) continue;
+            reachableOffsets.insert(at);
+            const int op = u8(bytes, at), arg = u8(bytes, at + 1);
+            const auto &before = frame.registers;
+            // Bank 12: persistent story flags.
+            if (op >= 0x70 && op <= 0x77 && (arg >> 3) == 12 && before[arg & 7] && before[op & 7]) {
+                const int fid = *before[arg & 7];
+                const bool on = (*before[op & 7] == 1);
+                if (fid >= 0 && fid < 768 && !EventFlagLinks::programScoped(fid)) {
+                    const QPair<int, bool> pair{fid, on};
+                    if (!facts.flags.contains(pair)) facts.flags << pair;
+                }
+            }
+            // Bank 22: Set map location state (0=Hidden, 1=Cleared, 2=Open for scenario).
+            if (op >= 0x70 && op <= 0x77 && (arg >> 3) == 22 && before[arg & 7] && before[op & 7]) {
+                const int loc = *before[arg & 7] & 255;
+                const int val = *before[op & 7] & 255;
+                if (val == 0) addNodeEffect(root.entry, at, root.title, loc, true, false, false);
+                else if (val == 2) addNodeEffect(root.entry, at, root.title, loc, false, false, true);
+            }
+            // Alternate bank 10: Set/Clear active scenario marker (0=Clear, 1=Set).
+            if (op >= 0x80 && op <= 0x87 && (arg >> 3) == 10 && before[arg & 7] && before[op & 7]) {
+                const int loc = *before[arg & 7] & 255;
+                const int val = *before[op & 7] & 255;
+                if (val == 0) addNodeEffect(root.entry, at, root.title, loc, false, true, false);
+                else if (val == 1) addNodeEffect(root.entry, at, root.title, loc, false, false, true);
+            }
+        }
+        // Track 0x1b world-map reveal stream phases over reachable instructions (preserving phase across 0x00 NOPs).
+        enum { PhaseLoc = 0, PhaseAct = 1, PhaseNext = 2, PhaseEnd = 3, PhaseUnk = 4 };
+        auto advancePhase = [](int p, int v) -> int {
+            if (p == PhaseLoc) return v == 255 ? PhaseEnd : PhaseAct;
+            if (p == PhaseAct) return PhaseNext;
+            if (p == PhaseNext) return v == 255 ? PhaseLoc : PhaseAct;
+            return p;
+        };
+        QMap<int, QPair<int, int>> phaseAt; // pc -> (phaseMask, lastLoc if unique else -1)
+        QVector<int> wPending{root.entry};
+        QSet<int> wQueued{root.entry};
+        phaseAt[root.entry] = {1 << PhaseUnk, -1};
+        int wIter = 0;
+        while (!wPending.isEmpty() && ++wIter <= budget) {
+            const int at = wPending.takeLast();
+            wQueued.remove(at);
+            if (!reachableOffsets.contains(at) || at + 1 >= bytes.size()) continue;
+            const int op = u8(bytes, at), arg = u8(bytes, at + 1);
+            int mask = phaseAt[at].first;
+            int loc = phaseAt[at].second;
+            int nextMask = mask, nextLoc = loc;
+            if (op == 0x6f) {
+                nextMask = 1 << (arg == 0 ? PhaseLoc : PhaseUnk);
+                nextLoc = -1;
+            } else if (op == 0x1b) {
+                if (mask == (1 << PhaseLoc) && arg >= 1 && arg <= 40) {
+                    nextLoc = arg;
+                } else if (mask == (1 << PhaseNext) && arg >= 1 && arg <= 40) {
+                    nextLoc = arg;
+                } else if (mask == (1 << PhaseAct) && loc >= 1 && loc <= 40) {
+                    if (arg == 0) addNodeEffect(root.entry, at, root.title, loc, true, false, false);
+                    else if (arg == 5) addNodeEffect(root.entry, at, root.title, loc, false, true, false);
+                    else if (arg == 2 || arg == 6) addNodeEffect(root.entry, at, root.title, loc, false, false, true);
+                    nextLoc = -1;
+                } else {
+                    nextLoc = -1;
+                }
+                nextMask = 0;
+                for (int p = 0; p <= PhaseUnk; ++p)
+                    if (mask & (1 << p)) nextMask |= 1 << advancePhase(p, arg);
+            } else if (op == 0x00) {
+                // Skipped (NOPed) instruction preserves phase and pending loc unchanged.
+            } else if (op == 0x67 || op == 0x7f || op == 0x8f || op == 0x97 || op == 0x9f ||
+                       op == 0x28 || (op == 6 && (arg & 7) == 7) || op == 0x10 || op == 0x13) {
+                nextMask = 1 << PhaseUnk;
+                nextLoc = -1;
+            }
+            QVector<int> succ;
+            if (op == 8 && RetailEventGate::destination(bytes, at))
+                succ << *RetailEventGate::destination(bytes, at);
+            else if (op == 1)
+                succ << at + 2 + qint8(arg) * 2;
+            else if (comparison(op) || op == 0x2d)
+                succ << at + 2 << at + 2 + qint8(arg) * 2;
+            else if (op == 2 || op == 3) {
+                if (op == 3) succ << at + 2;
+            } else if (op != 4 && op != 0x11 && op != 0x12 && op != 0x2f)
+                succ << at + 2;
+            for (int to : succ) {
+                if (!reachableOffsets.contains(to)) continue;
+                if (!phaseAt.contains(to)) {
+                    phaseAt[to] = {nextMask, nextLoc};
+                    if (!wQueued.contains(to)) { wPending << to; wQueued.insert(to); }
+                } else {
+                    auto &cur = phaseAt[to];
+                    const int mergedMask = cur.first | nextMask;
+                    const int mergedLoc = (cur.second == nextLoc) ? cur.second : -1;
+                    if (mergedMask != cur.first || mergedLoc != cur.second) {
+                        cur = {mergedMask, mergedLoc};
+                        if (!wQueued.contains(to)) { wPending << to; wQueued.insert(to); }
+                    }
+                }
+            }
+        }
+    }
+    return remember(facts);
+}
+} // namespace
+
+QVector<WorldLocationImpact> EventFlagLinks::worldLocationImpacts(const Rom &rom,
+                                                                  const SceneEvents &events,
+                                                                  const ScenePrograms &,
+                                                                  int node) {
+    QVector<WorldLocationImpact> result;
+    if (node < 1 || node > 40) return result;
+    // Identify which event rows belong to `node` itself so normal self-completion
+    // marker clearing (e.g. Row 28 clearing Capitrium's own marker) is not listed
+    // as an external lockout.
+    QSet<int> ownRows;
+    const auto row0Bytes = events.program(0, /*structural=*/true);
+    if (row0Bytes.size() >= node * 2 + 2) {
+        const int entry = u16(row0Bytes, node * 2);
+        QVector<int> pStack{entry};
+        QSet<int> pSeen;
+        while (!pStack.isEmpty()) {
+            const int pc = pStack.takeLast();
+            if (pSeen.contains(pc) || pc < 110 || pc + 2 > row0Bytes.size()) continue;
+            pSeen.insert(pc);
+            const int op = u8(row0Bytes, pc), arg = u8(row0Bytes, pc + 1);
+            if (op == 0x12) { ownRows.insert(arg); continue; }
+            if (op == 0x2f) continue;
+            if (op == 1) { pStack << pc + 2 + qint8(arg) * 2; continue; }
+            if (op == 2 && pc >= 2 && u8(row0Bytes, pc - 2) == 0x68) {
+                pStack << int(quint16((pc + 2) / 2 + (arg << 8) + u8(row0Bytes, pc - 1))) * 2;
+                continue;
+            }
+            if (comparison(op)) pStack << pc + 2 + qint8(arg) * 2;
+            pStack << pc + 2;
+        }
+    }
+
+    const QString nodeKey = QString::number(node);
+    const auto allRows = catalog()["rows"].toObject();
+    QVector<int> rowsToScan;
+    for (int row = 2; row < SceneEvents::rowCapacity; ++row) {
+        if (row == 67 || row == 70) continue;
+        const bool custom = SceneEvents::customMissionRow(row);
+        if (custom && events.missionName(row).isEmpty()) continue;
+        if (!custom && !allRows.contains(QString::number(row))) continue;
+        rowsToScan << row;
+    }
+    for (int row : rowsToScan) {
+        const auto rowEdits = events.flagEdits()[QString::number(row)].toObject();
+        const bool customUnlock = rowEdits["unlockNodes"].toObject()[nodeKey].toBool();
+        const auto facts = scanWorldAndCompletion(rom, events, row, /*group5Only=*/false);
+        bool hides = false, clearsMarker = false, opens = customUnlock;
+        int bestOffset = -1, bestEntry = -1;
+        QString bestTitle;
+        for (const auto &ef : facts.nodeEffects) {
+            if (ef.node != node) continue;
+            const bool externalMarkerClear = ef.clearsMarker && !ownRows.contains(row);
+            const bool wasHides = hides;
+            if (ef.hides) hides = true;
+            if (externalMarkerClear) clearsMarker = true;
+            if (ef.opens) opens = true;
+            if ((ef.hides || externalMarkerClear || ef.opens) &&
+                (bestOffset < 0 || (ef.hides && !wasHides))) {
+                bestOffset = ef.offset;
+                bestEntry = ef.entry;
+                bestTitle = ef.title;
+            }
+        }
+        if (!hides && !clearsMarker && !opens)
+            continue;
+        if (bestTitle.isEmpty())
+            bestTitle = events.missionName(row).isEmpty() ? EventScript::rowName(row) : events.missionName(row);
+        QStringList parts;
+        if (hides) parts << "hides location";
+        if (clearsMarker) parts << "clears active marker";
+        if (opens) parts << "opens location";
+        result.append({row, bestEntry, bestOffset, bestTitle, parts.join(", "),
+                       hides, clearsMarker, opens});
+    }
+    return result;
+}
+
+RowCompletionSummary EventFlagLinks::completionSummary(const Rom &rom, const SceneEvents &events,
+                                                       const ScenePrograms &, int row, int ownNode) {
+    RowCompletionSummary out;
+    if (row < 2 || row >= SceneEvents::rowCapacity || row == 67 || row == 70)
+        return out;
+    const auto facts = scanWorldAndCompletion(rom, events, row, /*group5Only=*/true);
+    out.flags = facts.flags;
+    for (const auto &ef : facts.nodeEffects) {
+        if (ef.opens && !out.opensLocations.contains(ef.node))
+            out.opensLocations << ef.node;
+        if (ef.hides && !out.hidesLocations.contains(ef.node))
+            out.hidesLocations << ef.node;
+        if (ef.clearsMarker && ef.node != ownNode && !out.clearsOtherMarkers.contains(ef.node))
+            out.clearsOtherMarkers << ef.node;
+    }
+    const auto unlocks = events.flagEdits()[QString::number(row)].toObject()["unlockNodes"].toObject();
+    for (auto it = unlocks.begin(); it != unlocks.end(); ++it) {
+        if (!it.value().toBool()) continue;
+        bool ok = false;
+        const int loc = it.key().toInt(&ok);
+        if (ok && loc >= 1 && loc <= 40 && !out.opensLocations.contains(loc))
+            out.opensLocations << loc;
+    }
+    std::sort(out.opensLocations.begin(), out.opensLocations.end());
+    std::sort(out.hidesLocations.begin(), out.hidesLocations.end());
+    std::sort(out.clearsOtherMarkers.begin(), out.clearsOtherMarkers.end());
+    return out;
+}
 }

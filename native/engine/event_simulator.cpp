@@ -941,7 +941,12 @@ EventSimulationResult EventSimulator::simulateWorldLocation(const Rom &rom, cons
     if (row == 0 && res.switchedToRow >= 0) {
         const auto rules = events.flagEdits()["0"].toObject()[QString::number(location)].toArray();
         for (int i = 0; i < rules.size(); ++i) {
-            const auto conditions = rules[i].toObject()["conditions"].toArray();
+            const auto ruleObj = rules[i].toObject();
+            const int cMin = ruleObj.value("chaosMin").toInt(0);
+            const int cMax = ruleObj.value("chaosMax").toInt(100);
+            if (initial.chaosFrame < cMin || initial.chaosFrame > cMax)
+                continue;
+            const auto conditions = ruleObj["conditions"].toArray();
             if (std::all_of(conditions.begin(), conditions.end(), [&](const QJsonValue &value) {
                     const auto c = value.toObject();
                     return initial.flags.value(c["flag"].toInt()) == c["value"].toBool();
@@ -992,7 +997,9 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                         QString("Map location %1 arrival rule #%2 is unreachable because an earlier rule has no conditions.").arg(loc).arg(i + 1),
                         EditLocation{"story-branch", loc}};
                 }
-                if (rule["conditions"].toArray().isEmpty()) sawUnconditional = true;
+                const bool hasChaosConstraint =
+                    rule.value("chaosMin").toInt(0) > 0 || rule.value("chaosMax").toInt(100) < 100;
+                if (rule["conditions"].toArray().isEmpty() && !hasChaosConstraint) sawUnconditional = true;
             }
         }
     }

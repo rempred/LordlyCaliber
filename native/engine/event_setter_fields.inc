@@ -56,14 +56,8 @@ QString inventory(const Expression &index,bool consumable) {
         return indexed(index.children.first(),consumable?"consumable":"equipment",consumable?"consumable":"equipment");
     return QString("%1 inventory slot %2").arg(consumable?"consumable":"equipment",number(index));
 }
-QMap<int,QString> worldLocations() {
-    auto result=names("world-location");
-    for(auto it=result.begin();it!=result.end();)
-        if(it.key()<1 || it.key()>40)it=result.erase(it);else ++it;
-    return result;
-}
-QString location(const Expression &index) {
-    return index.kind=="literal"?worldLocations().value(index.value&255,
+QString location(const Expression &index, const QMap<int,QString> &worldLocs) {
+    return index.kind=="literal"?worldLocs.value(index.value&255,
         QString("native location selector %1").arg(index.value&255)):number(index,true);
 }
 void squadFlags(StoryAction &action,const Expression &value) {
@@ -86,7 +80,7 @@ void squadFlags(StoryAction &action,const Expression &value) {
 } // namespace setter_fields
 
 void describeSetter(StoryAction &action,const Expression &value,const Expression &index,
-                    bool alternate,int bank,const QString &scenarioScope={}) {
+                    bool alternate,int bank,const QMap<int,QString> &worldLocs,const QString &scenarioScope={}) {
     using namespace setter_fields;
     const bool same=shared(value,index);
     const auto sharedLabel=[&](const QString &label){
@@ -123,11 +117,11 @@ void describeSetter(StoryAction &action,const Expression &value,const Expression
         return;
     }
     if(!alternate && bank==22){
-        const auto destination=location(index);
+        const auto destination=location(index,worldLocs);
         const QMap<int,QString> states{{0,"Hidden"},{1,"Cleared / normal"},{2,"Open for a scenario"}};
         const auto state=value.kind=="literal"?states.value(value.value&255,QString("native state value %1").arg(value.value&255)):number(value,true);
         action.title="Set map location · "+destination+" · "+state;
-        selectIndex("Map location","world-location",worldLocations(),true);
+        selectIndex("Map location","world-location",worldLocs,true);
         // Native code truncates to a byte, clears two destination bits and ORs
         // the ENTIRE shifted byte. Masking this source to two bits would change
         // existing nonstandard writes and their effects on adjacent entries.
@@ -137,12 +131,12 @@ void describeSetter(StoryAction &action,const Expression &value,const Expression
     }
     if((!alternate && bank==23) || (alternate && bank==10)){
         const bool road=!alternate;
-        const auto target=road?indexed(index,"world-road","world road",true):location(index);
+        const auto target=road?indexed(index,"world-road","world road",true):location(index,worldLocs);
         const int raw=value.kind=="literal"?value.value&255:-1;
         action.title=raw==0?(road?"Close world road · ":"Clear active scenario marker · ")+target:
             raw==1?(road?"Open world road · ":"Set active scenario marker · ")+target:
                 QString("Write %1 value %2 · %3").arg(road?"world-road":"scenario-marker",number(value,true),target);
-        selectIndex(road?"World road":"Map location",road?"world-road":"world-location",road?names("world-road"):worldLocations(),true);
+        selectIndex(road?"World road":"Map location",road?"world-road":"world-location",road?names("world-road"):worldLocs,true);
         // As above, this consumer does not clamp the supplied byte to one bit.
         // Canonical OFF/ON choices replace the full low byte; preserve a current
         // nonstandard byte as its own choice instead of hiding its extra bits.

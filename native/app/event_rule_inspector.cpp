@@ -11,8 +11,10 @@
 #include "engine/event_lifter.h"
 #include "engine/event_tree.h"
 #include "engine/retail_event_gate.h"
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
@@ -211,7 +213,7 @@ QString EventRuleInspector::destination(int offset) const {
 }
 
 void EventRuleInspector::addField(QFormLayout *form, StoryField field, const RetailGateInfo &gate,
-                                  int flagStateValue) {
+                                  int flagStateValue, bool disabled) {
     if (field.kind == "scenario-site" || field.kind == "scenario-squad") {
         field.choices = eventTargets(project_, selection_.row, field.kind == "scenario-site" ? 2 : 3);
         field.choices.remove(-1);
@@ -283,6 +285,7 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field, const Ret
         spin->setRange(field.minimum, field.maximum);
         spin->setValue(field.value);
         spin->setKeyboardTracking(false);
+        spin->setEnabled(!disabled);
         form->addRow(field.label, spin);
         connect(spin, &QSpinBox::valueChanged, this, [this, field](int value) { change(field, value); });
     } else {
@@ -307,6 +310,16 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field, const Ret
         combo->lineEdit()->setCursorPosition(0);
         combo->completer()->setFilterMode(Qt::MatchContains);
         combo->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+        combo->setEnabled(!disabled);
+        if (isFlagField || field.kind == "world-location" || field.kind == "named-state") {
+            if (combo->view()) {
+                combo->view()->setMinimumWidth(isFlagField ? 560 : 380);
+                combo->view()->setTextElideMode(Qt::ElideNone);
+            }
+            combo->setToolTip(combo->currentText());
+            connect(combo, &QComboBox::currentTextChanged, combo,
+                    [combo](const QString &t) { combo->setToolTip(t); });
+        }
         form->addRow(field.label, combo);
         connect(combo, &QComboBox::activated, this,
                 [this, field, combo, allowCustomFlagsViaGate, gate, flagStateValue](int index) {
@@ -1002,6 +1015,13 @@ bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &ev
                 flagBox->lineEdit()->setCursorPosition(0);
                 flagBox->completer()->setFilterMode(Qt::MatchContains);
                 flagBox->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+                if (flagBox->view()) {
+                    flagBox->view()->setMinimumWidth(560);
+                    flagBox->view()->setTextElideMode(Qt::ElideNone);
+                }
+                flagBox->setToolTip(flagBox->currentText());
+                connect(flagBox, &QComboBox::currentTextChanged, flagBox,
+                        [flagBox](const QString &t) { flagBox->setToolTip(t); });
                 form->addRow("Flag", flagBox);
 
                 auto *stateBox = new QComboBox;
@@ -1117,15 +1137,30 @@ bool EventRuleInspector::showGatedRule(QVBoxLayout *layout, const StoryEvent &ev
                         describeRetailStep(a, a.condition, step.decision, a.kind == "requirement", false, {})));
                     if (gateInfo.pc >= 0)
                         addRetailModeControl(form, gateInfo.pc, gateInfo.reversed, existingGate);
+                    const bool stepSkipped = addRetailSkipControl(form, a);
                     if (!a.condition.operation.isEmpty()) addCondition(form, a.condition, gateInfo);
-                    int fieldState = -1;
-                    for (const auto &f : a.fields)
-                        if (f.label == "State") fieldState = f.value;
-                    for (const auto &f : a.fields)
-                        addField(form, f, gateInfo, fieldState);
+                    if (!a.worldChains.isEmpty()) {
+                        addWorldChainsUi(form, a);
+                    } else {
+                        int fieldState = -1;
+                        for (const auto &f : a.fields)
+                            if (f.label == "State") fieldState = f.value;
+                        bool battleReadyWarn = false;
+                        for (const auto &f : a.fields) {
+                            addField(form, f, gateInfo, fieldState, stepSkipped);
+                            if (!stepSkipped &&
+                                ((f.label == "Location state" && f.value == 2) ||
+                                 (f.label == "Scenario marker" && f.value == 1)))
+                                battleReadyWarn = true;
+                        }
+                        if (battleReadyWarn)
+                            form->addRow(mutedNote(
+                                "Note: Sets this location's icon or marker to battle-ready even if it was already cleared."));
+                    }
                     if (!a.detail.isEmpty()) form->addRow(mutedNote(a.detail));
                     addEventStepBugfixNotes(form, project_, a.title + " " + a.detail);
                     QVector<QPushButton *> btns = gateControls(a, event.group);
+                    btns += worldEntryButtons(a);
                     if (a.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
                         auto *edit = new QPushButton("Edit cutscene…");
                         edit->setObjectName("storyEditCutscene");
@@ -1356,6 +1391,19 @@ void EventRuleInspector::showAuthored(QVBoxLayout *layout, const StoryEvent &eve
             form->addRow(changeAction);
 
             QVector<QPushButton *> secondary;
+            if (info.node["type"] == "worldLocationState" && host_.openWorldEntryRules) {
+                const int loc = info.node["location"].toInt(-1);
+                if (loc >= 1 && loc <= 40) {
+                    const QString locName =
+                        project_->campaignMap() ? project_->campaignMap()->displayName(loc)
+                                                : QString("Location %1").arg(loc);
+                    auto *openEntry = new QPushButton(QString("Open %1 entry rules →").arg(locName));
+                    openEntry->setObjectName(QString("storyOpenWorldEntry_%1").arg(loc));
+                    connect(openEntry, &QPushButton::clicked, this,
+                            [this, loc] { host_.openWorldEntryRules(loc); });
+                    secondary << openEntry;
+                }
+            }
             if (outlineNode.scene >= 0 && (host_.editCutscene || host_.editCutsceneWithRule)) {
                 auto *editScene = new QPushButton("Edit cutscene…");
                 editScene->setObjectName("storyEditCutscene");
@@ -1539,6 +1587,7 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
                              (decision || req ? "IF  " : "") +
                                  (condition.operation.isEmpty() ? a.title : storyConditionText(condition)),
                              std::move(step));
+            if (a.skipped) item->setForeground(0, QColor(0x7a, 0x67, 0x52));
             if (decision) {
                 for (auto branch :
                      {qMakePair(QString("THEN"), &n.thenBranch), qMakePair(QString("ELSE"), &n.elseBranch)}) {
@@ -1625,19 +1674,33 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
         if (gateInfo.pc >= 0)
             addRetailModeControl(form, gateInfo.pc, gateInfo.reversed, existingGate);
 
+        const bool stepSkipped = addRetailSkipControl(form, a);
+
         if (!step.predicate.operation.isEmpty()) addCondition(form, step.predicate, gateInfo);
-        int fieldState = -1;
-        for (const auto &f : a.fields)
-            if (f.label == "State") fieldState = f.value;
-        for (const auto &f : a.fields) {
-            addField(form, f, gateInfo, fieldState);
-            if (f.kind == "flag" || f.label == "Flag")
-                form->addRow(eventFlagLinks(project_, selection_.row, f.value, [this](int row, int at) {
-                    if (host_.openEventInstruction)
-                        host_.openEventInstruction(row, at);
-                    else if (row == selection_.row)
-                        host_.selectOffset(at);
-                }));
+        if (!a.worldChains.isEmpty()) {
+            addWorldChainsUi(form, a);
+        } else {
+            int fieldState = -1;
+            for (const auto &f : a.fields)
+                if (f.label == "State") fieldState = f.value;
+            bool battleReadyWarn = false;
+            for (const auto &f : a.fields) {
+                addField(form, f, gateInfo, fieldState, stepSkipped);
+                if (!stepSkipped &&
+                    ((f.label == "Location state" && f.value == 2) ||
+                     (f.label == "Scenario marker" && f.value == 1)))
+                    battleReadyWarn = true;
+                if (f.kind == "flag" || f.label == "Flag")
+                    form->addRow(eventFlagLinks(project_, selection_.row, f.value, [this](int row, int at) {
+                        if (host_.openEventInstruction)
+                            host_.openEventInstruction(row, at);
+                        else if (row == selection_.row)
+                            host_.selectOffset(at);
+                    }));
+            }
+            if (battleReadyWarn)
+                form->addRow(mutedNote(
+                    "Note: Sets this location's icon or marker to battle-ready even if it was already cleared."));
         }
         if (!a.detail.isEmpty() && a.detail != describeRetailStep(a, step.predicate, step.isDecision,
                                                                    step.isRequirement, false, {})) {
@@ -1646,6 +1709,7 @@ void EventRuleInspector::showRetail(QVBoxLayout *layout, const StoryEvent &event
         addEventStepBugfixNotes(form, project_, a.title + " " + a.detail);
 
         auto controlButtons = gateControls(a, event.group);
+        controlButtons += worldEntryButtons(a);
         if (a.answerScene >= 0 && hasDecisions_) {
             auto *decide = new QPushButton("Swap / inspect answers…");
             decide->setObjectName("storyInspectDecision");
@@ -1813,6 +1877,117 @@ void EventRuleInspector::addRetailModeControl(QFormLayout *form, int gatePc, boo
             }
         });
     });
+}
+
+bool EventRuleInspector::addRetailSkipControl(QFormLayout *form, const StoryAction &a) {
+    if (!a.skippable || a.skipAnchor < 0 || a.skipOffsets.isEmpty() || chartDraft_ ||
+        !project_->sceneEvents())
+        return false;
+    const int row = selection_.row;
+    const auto skips =
+        project_->sceneEvents()->flagEdits()[QString::number(row)].toObject()["skips"].toObject();
+    const bool isSkipped = skips.contains(QString::number(a.skipAnchor));
+    auto *box = new QCheckBox("Skip this step (do not run)");
+    box->setObjectName(QString("storySkipRetailStep_%1").arg(a.skipAnchor));
+    box->setChecked(isSkipped);
+    box->setToolTip(
+        "Replaces this built-in action with a safe no-op without changing surrounding steps or registers. Uncheck to restore.");
+    form->addRow(box);
+    connect(box, &QCheckBox::toggled, this,
+            [this, row, anchor = a.skipAnchor, offsets = a.skipOffsets](bool checked) {
+                QTimer::singleShot(0, this, [this, row, anchor, offsets, checked] {
+                    try {
+                        auto next = *project_->sceneEvents();
+                        next.setRetailSkip(row, anchor, checked ? offsets : QVector<int>{},
+                                           *project_->scenePrograms());
+                        edits_.commit(next, checked ? "Skip built-in event step"
+                                                    : "Restore built-in event step");
+                    } catch (const std::exception &e) {
+                        edits_.error(QString::fromUtf8(e.what()));
+                    }
+                });
+            });
+    return isSkipped;
+}
+
+void EventRuleInspector::addWorldChainsUi(QFormLayout *form, const StoryAction &a) {
+    const int row = selection_.row;
+    const bool canSkip = row >= 4 && !EventAuthoring::newMissionSlot(row) &&
+                         EventAuthoring::supported(row) && !chartDraft_ && project_->sceneEvents();
+    const auto skips = project_->sceneEvents()
+                           ? project_->sceneEvents()->flagEdits()[QString::number(row)].toObject()["skips"].toObject()
+                           : QJsonObject{};
+    QSet<int> coveredFields;
+    for (const auto &chain : a.worldChains) {
+        const bool chainSkipped = canSkip && skips.contains(QString::number(chain.anchorOffset));
+        auto *group = new QGroupBox(chainSkipped ? "[Skipped] " + chain.title : chain.title);
+        group->setObjectName(QString("storyWorldChainBox_%1").arg(chain.anchorOffset));
+        auto *chainForm = new QFormLayout(group);
+        chainForm->setContentsMargins(6, 4, 6, 4);
+        chainForm->setVerticalSpacing(3);
+        if (canSkip && chain.anchorOffset >= 0 && !chain.offsets.isEmpty()) {
+            auto *skipBox = new QCheckBox("Skip this update");
+            skipBox->setObjectName(QString("storySkipWorldChain_%1").arg(chain.anchorOffset));
+            skipBox->setChecked(chainSkipped);
+            skipBox->setToolTip(
+                "Removes this world-map reveal or hide entry cleanly without affecting other roads in this list.");
+            chainForm->addRow(skipBox);
+            connect(skipBox, &QCheckBox::toggled, this,
+                    [this, row, anchor = chain.anchorOffset, offsets = chain.offsets](bool checked) {
+                        QTimer::singleShot(0, this, [this, row, anchor, offsets, checked] {
+                            try {
+                                auto next = *project_->sceneEvents();
+                                next.setRetailSkip(row, anchor, checked ? offsets : QVector<int>{},
+                                                   *project_->scenePrograms());
+                                edits_.commit(next, checked ? "Skip world map update"
+                                                            : "Restore world map update");
+                            } catch (const std::exception &e) {
+                                edits_.error(QString::fromUtf8(e.what()));
+                            }
+                        });
+                    });
+        }
+        bool setsBattleReady = false;
+        for (int idx : chain.fieldIndices) {
+            if (idx < 0 || idx >= a.fields.size()) continue;
+            coveredFields.insert(idx);
+            const auto &f = a.fields[idx];
+            addField(chainForm, f, {}, -1, chainSkipped);
+            if (!chainSkipped && f.kind == "named-state" && (f.value == 2 || f.value == 6))
+                setsBattleReady = true;
+        }
+        if (setsBattleReady) {
+            chainForm->addRow(mutedNote(
+                "Note: Sets this location's icon or marker to battle-ready even if it was already cleared."));
+        }
+        form->addRow(group);
+    }
+    for (int i = 0; i < a.fields.size(); ++i)
+        if (!coveredFields.contains(i)) addField(form, a.fields[i]);
+}
+
+QVector<QPushButton *> EventRuleInspector::worldEntryButtons(const StoryAction &a) {
+    QVector<QPushButton *> buttons;
+    if (!host_.openWorldEntryRules) return buttons;
+    QVector<int> locs;
+    auto addLoc = [&](int id) {
+        if (id >= 1 && id <= 40 && !locs.contains(id)) locs << id;
+    };
+    for (const auto &c : a.worldChains)
+        for (int id : c.locationIds) addLoc(id);
+    for (const auto &f : a.fields)
+        if (f.kind == "world-location") addLoc(f.value);
+    const int limit = qMin(4, int(locs.size()));
+    for (int i = 0; i < limit; ++i) {
+        const int node = locs[i];
+        const QString name = project_->campaignMap() ? project_->campaignMap()->displayName(node)
+                                                     : QString("Location %1").arg(node);
+        auto *btn = new QPushButton(QString("Open %1 entry rules →").arg(name));
+        btn->setObjectName(QString("storyOpenWorldEntry_%1").arg(node));
+        connect(btn, &QPushButton::clicked, this, [this, node] { host_.openWorldEntryRules(node); });
+        buttons << btn;
+    }
+    return buttons;
 }
 
 QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, int group) {

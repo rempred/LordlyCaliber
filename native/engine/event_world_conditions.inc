@@ -52,9 +52,10 @@ bool worldMaskedProperty(const Expression &e,int property,
     return false;
 }
 
-QString worldLocationName(int token,bool raw) {
+QString worldLocationName(int token,bool raw,const QMap<int,QString> *overrideNames=nullptr) {
     const int id=raw?(token&127):token;
-    auto text=names("world-location").value(id,QString("Map location ID %1").arg(id));
+    const auto &table=overrideNames?*overrideNames:disambiguatedWorldLocations();
+    auto text=table.value(id,QString("Map location ID %1").arg(id));
     if(raw)text+=token&128?" · re-entry requested":" · no re-entry request";
     return text;
 }
@@ -86,7 +87,7 @@ bool describeWorldCondition(StoryCondition &c,const Expression &left,
 
     if(worldMaskedProperty(*subject,0xf9,mask) && mask->value==127 && numeric){
         worldLabelLiteral(c,*mask,"Map location mask");
-        worldLabelLiteral(c,*literal,"Map location","world-location",names("world-location"));
+        worldLabelLiteral(c,*literal,"Map location","world-location",disambiguatedWorldLocations());
         c.title=compared("Map location",literal->value<=127?worldLocationName(literal->value,false):number());
         return true;
     }

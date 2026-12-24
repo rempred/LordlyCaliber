@@ -21,6 +21,14 @@ struct StoryCondition {
     QVector<StoryCondition> children;
     QVector<StoryField> fields;
 };
+struct StoryWorldChain {
+    int anchorOffset = -1;
+    QVector<int> offsets;
+    QString title;
+    QVector<int> fieldIndices;
+    QVector<int> locationIds;
+    bool skipped = false;
+};
 struct StoryAction {
     QString kind, title, detail;
     QVector<int> instructions;
@@ -30,6 +38,11 @@ struct StoryAction {
     StoryCondition condition;
     int answerScene = -1;
     int requestOffset = -1; // Event opcode that launches scene, including in a folded visit.
+    bool skippable = false;
+    int skipAnchor = -1;
+    QVector<int> skipOffsets;
+    bool skipped = false;
+    QVector<StoryWorldChain> worldChains;
 };
 struct PlayerAnswer {
     int value = -1, destination = -1;

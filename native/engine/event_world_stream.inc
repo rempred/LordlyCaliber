@@ -55,11 +55,12 @@ struct WorldStreamGroup {
     int count=0;
     QString title,detail;
     QVector<StoryField> fields;
+    QVector<StoryWorldChain> chains;
 };
 
 WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offsets,
                                   const QSet<int> &entrances,const QMap<int,int> &phases,
-                                  int at,int end) {
+                                  int at,int end,const QMap<int,QString> &locations) {
     WorldStreamGroup group;int first=at;
     const auto valid=[&](int pc){return pc>=at && pc<end && pc+1<bytes.size() && offsets.contains(pc) &&
                                      (pc==at || !entrances.contains(pc));};
@@ -73,15 +74,16 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
     int stop=first;
     while(valid(stop) && u8(bytes,stop)==0x1b){++group.count;stop+=2;}
     const QMap<int,QString> actions{{0,"Hide location"},{1,"Mark location cleared / normal"},
-        {2,"Open location for a scenario"},{3,"Animate road from here to next location"},
+        {2,"Open location for a scenario"},{3,"Keep icon unchanged (road only)"},
         {4,"Close road from here to next location"},{5,"Clear active scenario marker"},
         {6,"Set active scenario marker"}};
-    QMap<int,QString> locations;
-    const auto known=names("world-location");
-    for(auto it=known.begin();it!=known.end();++it)if(it.key()>=1 && it.key()<=40)locations[it.key()]=it.value();
     QStringList changes,namedLocations;QString currentLocation;
     bool fragment=phase==WorldUnknown || phase==WorldAction || phase==WorldEnded,roads=false;
     int chainIndex=0,pairInChain=0,chainPairs=0;
+    int chainStart=-1;
+    bool chainFragment=false;
+    QVector<int> chainFieldIndices,chainLocIds,chainActs;
+    QStringList chainLocNames;
     auto countChainPairs=[&](int startPc,int startPhase){
         int p=startPhase,count=0;
         for(int scan=startPc;scan<stop;scan+=2){
@@ -92,6 +94,18 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
             p=advanceWorldStreamPhase(p,v);
         }
         return count;
+    };
+    auto buildChainTitle=[&](int idx,const QStringList &locs,const QVector<int> &acts){
+        if(locs.size()==1 && acts.size()==1)
+            return QString("Update %1 · %2 · %3").arg(idx).arg(actions.value(acts[0]),locs[0]);
+        if(locs.size()==2 && acts.size()==2){
+            if(acts[0]==0)return QString("Road %1 · Hide %2 & close road to %3").arg(idx).arg(locs[0],locs[1]);
+            if(acts[0]==4)return QString("Road %1 · Close road %2 → %3").arg(idx).arg(locs[0],locs[1]);
+            if(acts[1]==2)return QString("Road %1 · Open %2 & draw road from %3").arg(idx).arg(locs[1],locs[0]);
+            if(acts[1]==0)return QString("Road %1 · Hide %2 & close road from %3").arg(idx).arg(locs[1],locs[0]);
+            return QString("Road %1 · %2 → %3").arg(idx).arg(locs[0],locs[1]);
+        }
+        return QString("Road %1 · %2").arg(idx).arg(locs.join(" → "));
     };
     for(int pc=first;pc<stop;pc+=2){
         const int value=u8(bytes,pc+1);
@@ -109,14 +123,23 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
                     else if(chainPairs==2)field.label=QString("Road %1 · Destination state").arg(chainIndex);
                     else field.label=QString("Road %1 · Step %2 action").arg(chainIndex).arg(pairInChain+1);
                 }else field.label=QString("Update %1 · Action").arg(chainIndex);
-                field.kind="named-state";field.choices=actions;group.fields<<field;
+                field.kind="named-state";field.choices=actions;
+                chainFieldIndices<<group.fields.size();
+                chainActs<<value;
+                group.fields<<field;
                 ++pairInChain;
-            }else fragment=true;
+            }else {fragment=true;chainFragment=true;}
         }else if(value!=255){
             if(phase==WorldLocation||pairInChain==0){
                 ++chainIndex;
                 pairInChain=0;
                 chainPairs=countChainPairs(pc,phase);
+                chainStart=(phase==WorldLocation)?pc:-1;
+                chainFragment=(phase!=WorldLocation);
+                chainFieldIndices.clear();
+                chainLocIds.clear();
+                chainActs.clear();
+                chainLocNames.clear();
             }
             const auto name=locations.value(value,QString("Map location ID %1 (unclassified)").arg(value));
             currentLocation=locations.contains(value) && pc+2<stop && u8(bytes,pc+3)<=6?name:QString{};
@@ -126,8 +149,12 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
                     else if(chainPairs==2)field.label=QString("Road %1 · To destination").arg(chainIndex);
                     else field.label=QString("Road %1 · Step %2 location").arg(chainIndex).arg(pairInChain+1);
                 }else field.label=QString("Update %1 · Location").arg(chainIndex);
-                field.kind="world-location";field.choices=locations;group.fields<<field;
-            }else fragment=true;
+                field.kind="world-location";field.choices=locations;
+                chainFieldIndices<<group.fields.size();
+                if(!chainLocIds.contains(value))chainLocIds<<value;
+                chainLocNames<<name;
+                group.fields<<field;
+            }else {fragment=true;chainFragment=true;}
             if(!namedLocations.contains(name))namedLocations<<name;
             if(pc+2<stop){
                 const int action=u8(bytes,pc+3);
@@ -140,9 +167,21 @@ WorldStreamGroup groupWorldStream(const QByteArray &bytes,const QSet<int> &offse
                         .arg(action==0 || action==4?"Close":"Open",name,targetName);roads=true;
                 }else if((action==3 || action==4) && pc+4<stop && u8(bytes,pc+5)==255)
                     changes<<"Finish road chain at "+name;
-            }else {changes<<"Begin location update · "+name;fragment=true;}
+            }else {changes<<"Begin location update · "+name;fragment=true;chainFragment=true;}
         }
-        if(value==255 && phase!=WorldAction){currentLocation.clear();pairInChain=0;chainPairs=0;}
+        if(value==255 && phase==WorldNext && chainStart>=0 && !chainFragment && !chainFieldIndices.isEmpty()){
+            StoryWorldChain chain;
+            chain.anchorOffset=chainStart;
+            for(int p=chainStart;p<=pc;p+=2)chain.offsets<<p;
+            chain.title=buildChainTitle(chainIndex,chainLocNames,chainActs);
+            chain.fieldIndices=chainFieldIndices;
+            chain.locationIds=chainLocIds;
+            group.chains<<std::move(chain);
+        }
+        if(value==255 && phase!=WorldAction){
+            currentLocation.clear();pairInChain=0;chainPairs=0;
+            chainStart=-1;chainFragment=false;chainFieldIndices.clear();chainLocIds.clear();chainActs.clear();chainLocNames.clear();
+        }
         phase=advanceWorldStreamPhase(phase,value);
     }
     if(namedLocations.isEmpty())group.title=fragment?"World map update fragment":"Finish world map update list";
