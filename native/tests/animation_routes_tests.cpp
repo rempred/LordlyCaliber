@@ -152,7 +152,8 @@ class AnimationRoutesTests : public QObject {
                 auto bad = Project::fromRom(Rom::fromBytes(corrupt));
                 QVERIFY_THROWS_EXCEPTION(Error, bad.loadAnimationRoutes());
             }
-            const auto machine = [&](const QString &file, const QJsonArray &sources, const QString &name) {
+            const auto machine = [&](const QString &file, const QJsonArray &sources, const QString &name,
+                                     const std::optional<LinkedLayout> &layout = std::nullopt) {
                 const auto current = Rom::open(file);
                 QJsonObject input{{"sources", sources}, {"items", QJsonArray{0,1,20,63,277}},
                     {"prepare", true}, {"warm", false}, {"key", double(AnimationRoutes::resourceKey(current))}};
@@ -160,6 +161,25 @@ class AnimationRoutesTests : public QObject {
                     input["classAddress"] = double(placement->layout.indexBase);
                     input["classOffset"] = double(placement->dataRomOffset);
                     input["classSize"] = double(placement->layout.end - placement->layout.indexBase);
+                }
+                if (layout) {
+                    if (layout->scopes.contains("ovl_10")) {
+                        const auto &s = layout->scopes.value("ovl_10");
+                        input["ovl10"] = QJsonObject{{"vram", double(s.start)},
+                                                     {"romStart", double(s.romStart)},
+                                                     {"romEnd", double(s.romEnd)}};
+                    }
+                    if (layout->overflow.romStart && layout->overflow.romEnd > layout->overflow.romStart) {
+                        input["overflow"] = QJsonObject{{"ramBase", double(layout->overflow.ramBase)},
+                                                        {"romStart", double(layout->overflow.romStart)},
+                                                        {"romEnd", double(layout->overflow.romEnd)}};
+                    }
+                    QJsonObject syms;
+                    for (const auto &sym : layout->symbols) {
+                        if (sym.retailVram && (sym.scope == "ovl_10" || sym.vram != sym.retailVram))
+                            syms[QString::number(sym.retailVram)] = double(sym.vram);
+                    }
+                    input["symbols"] = syms;
                 }
                 const auto config = work.filePath(name + "-input.json"), result = work.filePath(name + ".json");
                 atomicWrite(config, QJsonDocument(input).toJson());
@@ -191,7 +211,7 @@ class AnimationRoutesTests : public QObject {
             QVERIFY(QDir(candidates.path()).mkpath("mapped"));
             const auto mapped = candidates.filePath("mapped/" + QFileInfo(path).fileName());
             exportRom(reopened, coexist, mapped);
-            QCOMPARE(machine(mapped, clones, "mapped"), expected);
+            QCOMPARE(machine(mapped, clones, "mapped", coexist.linkedLayout), expected);
             auto last = Project::fromRom(Rom::open(mapped));
             QCOMPARE(rebuild(last, tools, work.path()).image, coexist.image);
             qInfo().noquote() << "Visual policy candidate:" << output;

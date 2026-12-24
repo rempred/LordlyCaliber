@@ -110,7 +110,7 @@ QStringList Project::deletionUses(const QString &kind,int id) {
             uses<<record(Table::Classes,cls).name.simplified();
         for(int linked:promotion_->linkedFamilies(id))uses<<QString("Linked family %1").arg(linked);
     } else if(kind=="pools") {
-        loadEncounters();for(int terrain=0;terrain<32;++terrain)if(encounters_->lookup(terrain)==id+1)
+        loadEncounters();for(int terrain=0;terrain<Encounters::terrainCount;++terrain)if(encounters_->lookup(terrain)==id+1)
             uses<<Encounters::mapTerrainName(terrain);
     } else if(kind=="storyFlags") {
         loadSceneEvents();loadScenePrograms();

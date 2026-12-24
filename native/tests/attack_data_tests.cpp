@@ -778,7 +778,10 @@ class AttackDataTests : public QObject {
             if (tools.isEmpty()) QSKIP("Private compiler required");
             auto project = Project::fromRom(source()); project.loadAttacks();
             project.loadTools();auto settings=project.tools()->json();
-            settings["highAttackStreamSplit"]=highAttack;project.setTools(settings);
+            settings["highAttackStreamSplit"]=highAttack;
+            if (highAttack && expandedArmy)
+                settings["hardwareTarget"]="8mb";
+            project.setTools(settings);
             if (expandedArmy) {
                 project.loadScenarios(); auto scenarios = *project.scenarios();
                 const auto classes = project.classData();

@@ -1,6 +1,7 @@
 #include "engine/icon_artwork.h"
 #include "engine/artwork_dither.h"
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QSet>
 #include <algorithm>
@@ -37,6 +38,23 @@ QByteArray storedWords(const QJsonValue &value) {
     if (bytes.size() != 512 || bytes.toBase64() != text)
         throw Error("Icon needs exactly 256 RGBA5551 words");
     return bytes;
+}
+bool iconSiteShifted(const std::optional<ShiftableManifest> &manifest, quint32 hi) {
+    if (!manifest)
+        return false;
+    if (hi == 0xaee94U || hi == 0xaeeacU)
+        return manifest->shiftedScopes.contains("slab:loader-dma-00087200");
+    if (hi == 0x102ac4U || hi == 0x132bc0U)
+        return manifest->shiftedScopes.contains("ovl_07");
+    if (hi == 0x19bb80U)
+        return manifest->shiftedScopes.contains("slab:scenario-loader-001977e0");
+    if (hi == 0x1ab730U)
+        return manifest->shiftedScopes.contains("slab:scenario-loader-001a9290");
+    if (hi == 0x1b5e30U)
+        return manifest->shiftedScopes.contains("slab:scenario-loader-001b2670");
+    if (hi == 0x216aa4U)
+        return manifest->shiftedScopes.contains("slab:resource-loader-00213b10");
+    return false;
 }
 } // namespace
 const std::array<IconPackSpec, 2> &IconArtwork::specs() {
@@ -96,23 +114,30 @@ QByteArray IconArtwork::canonicalOwner(QByteArray code, qsizetype start) {
 void IconArtwork::validateRelocations(const Rom &rom) {
     if (rom.revision())
         return;
+    const auto manifest = ShiftableManifest::read(rom);
     for (const auto &spec : specs())
-        for (const auto &[hi, lo] : spec.sites)
+        for (const auto &[hi, lo] : spec.sites) {
+            if (iconSiteShifted(manifest, hi))
+                continue;
             if ((((u32(rom.bytes(), hi) & 65535) << 16) | (u32(rom.bytes(), lo) & 65535)) !=
                 spec.retailKey) {
                 load(rom);
                 return; // Validate all links, both resources and any native ownership metadata.
             }
+        }
 }
 IconArtwork IconArtwork::load(const Rom &rom) {
     rom.requireSupported();
     if (rom.revision())
         throw Error("Icon artwork currently requires US revision zero");
+    const auto manifest = ShiftableManifest::read(rom);
     IconArtwork result;
     for (int index = 0; index < 2; ++index) {
         const auto &spec = specs()[index];
         auto &pack = result.packs_[index];
         for (const auto &[hi, lo] : spec.sites) {
+            if (iconSiteShifted(manifest, hi))
+                continue;
             const auto high = u32(rom.bytes(), hi), low = u32(rom.bytes(), lo),
                        reg = (high >> 16) & 31;
             if ((high & 0xffe00000U) != 0x3c000000U || !reg || (low >> 26) != 13 ||
