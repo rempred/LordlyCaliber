@@ -2801,6 +2801,37 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         plan.shiftedCustomCardText = true;
     }
 
+    if (enc.relocateShops) {
+        const QString shopMenuUnit = "src/lib/shop_update_purchase_menu.c";
+        if (composer.touchesUnit(shopMenuUnit)) {
+            addRuleTransform(
+                composer, "builtin:shops:purchase_menu_decls", shopMenuUnit, {},
+                {{"    u32 consumables[15];",
+                  "    u16 consumables[30];"},
+                 {"extern u32 D_8021A0D8[15];",
+                  "extern u16 D_8021A0D8[30];\nextern unsigned int lc_shop_can_buy(unsigned int, unsigned int);"}});
+            addRuleTransform(
+                composer, "builtin:shops:purchase_menu_body", shopMenuUnit, "func_001977E0",
+                {{"        u32 *consumable_base = D_8021A0D8;",
+                  "        u16 *consumable_base = D_8021A0D8;"},
+                 {"        u32 *consumable_cursor;",
+                  "        u16 *consumable_cursor;"},
+                 {"        if (D_8021A0D8[0] != 0) {",
+                  "        /* Keep the final consumable category even when empty. */\n        {"},
+                 {"        if (input_mask & input_words[0]) {",
+                  "        if (lc_shop_can_buy(input_mask & input_words[0], category)) {"}});
+            plan.shiftedShopPurchase = true;
+        }
+        const QString shopTotalsUnit = "src/lib/shop_draw_purchase_totals.c";
+        if (composer.touchesUnit(shopTotalsUnit)) {
+            addRuleTransform(
+                composer, "builtin:shops:purchase_totals_decls", shopTotalsUnit, {},
+                {{"extern u32 D_8021A0D8[], D_8021A010[];",
+                  "extern u16 D_8021A0D8[];\nextern u32 D_8021A010[];"}});
+            plan.shiftedShopTotals = true;
+        }
+    }
+
     return plan;
 }
 

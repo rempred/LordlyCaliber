@@ -4274,6 +4274,55 @@ class AgentCliTests : public QObject {
             QVERIFY((u8(p.promotion()->flags, bossId) & 0x80) == 0);
             QCOMPARE(u8(p.promotion()->masks, listedId), quint8(0));
             QVERIFY((u8(p.promotion()->flags, listedId) & 0x80) != 0);
+
+            // 5. Bugfix 3.3 <-> LeaderAffinity sync works regardless of edit order, and
+            //    Project Changes reports custom consumable effect trees.
+            Project pSync = Project::fromRom(Rom::open(testRomPath()), loadCatalog());
+            pSync.loadTools();
+            pSync.loadConsumableEffects();
+            auto la = pSync.tools()->leaderAffinity();
+            la.addGroup("Undead", {45, 46, 47, 48}, int(pSync.records(Table::Classes).size()));
+            la.set(38, 4, 25); // Lich +25 to Undead
+            la.set(9, 0, 22);  // User-customized Beast Tamer row (must NOT be overwritten!)
+            auto toolsBefore = pSync.tools()->json();
+            toolsBefore["leaderAffinity"] = la.json();
+            pSync.setTools(toolsBefore);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(10, 2), 10); // Doll Master still has retail fallthrough
+
+            bool syncEdited = false;
+            runAgentCommands(
+                pSync,
+                QJsonArray{QJsonObject{{"op", "rules.set"},
+                                       {"bugfixes", QJsonArray{"fix_leader_affinity_fallthrough_and_petrify"}}}},
+                {}, {}, syncEdited);
+            QVERIFY(syncEdited);
+            // Untouched Doll Master (10) & Dragon Tamer (14) strip fallthrough; custom Lich (38) & edited Beast Tamer (9) preserved.
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(10, 1), 10);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(10, 2), 0);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(10, 3), 0);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(14, 3), 0);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(38, 4), 25);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(9, 0), 22);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(9, 1), 10);
+
+            // Toggling Bugfix 3.3 back OFF restores untouched rows back to vanilla fallthrough cleanly.
+            runAgentCommands(
+                pSync,
+                QJsonArray{QJsonObject{{"op", "rules.set"}, {"bugfixes", "none"}}},
+                {}, {}, syncEdited);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(10, 2), 10);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(38, 4), 25);
+            QCOMPARE(pSync.tools()->leaderAffinity().strength(9, 0), 22);
+
+            // Custom consumable trees appear in Project Changes.
+            auto ce = *pSync.consumableEffects();
+            ce.setTree(5, {QJsonObject{{"type", "fatigue"}, {"minimum", 50}, {"maximum", 50}},
+                           QJsonObject{{"type", "changeUnity"}, {"minimum", 10}, {"maximum", 10}}});
+            pSync.setConsumableEffects(ce.json());
+            const auto changesText =
+                runAgentCommands(pSync, QJsonArray{QJsonObject{{"op", "changes"}}}, {}, {}, syncEdited)[0].toString();
+            QVERIFY2(changesText.contains("Angel Fruit") && changesText.contains("Change squad Unity by 10"),
+                     qPrintable(changesText));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

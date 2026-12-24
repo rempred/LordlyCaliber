@@ -4,6 +4,8 @@
 #include "engine/rom.h"
 #include "engine/scenario_seeder.h"
 #include "engine/shiftable_manifest.h"
+#include "engine/shop_runtime.h"
+#include "engine/shops.h"
 #include "rebuild/elf_linker.h"
 #include "rebuild/rebuild_pipeline.h"
 #include "rebuild/shiftable_composer.h"
@@ -808,6 +810,147 @@ class ShiftableComposerTests final : public QObject {
                 QCOMPARE(reopened.encounters()->persuasion().classBehavior(77).counterattackPct, 45);
 
                 // Pass 2 must be byte-identical.
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+        });
+    }
+
+    void relocatedShopsWithBugfixes121And410() {
+        checked([&] {
+            const QJsonArray shopFixes{"shop_equip_bit80_dup_and_sell_underflow",
+                                       "army_org_and_shop_display_polish"};
+
+            // 1. Unmodified shops + Bugfixes 1.21 & 4.10: Shops::load must still verify cleanly on reopen.
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                p.loadTools();
+                auto t = p.tools()->json();
+                t["bugfixes"] = shopFixes;
+                p.setTools(t);
+
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                const auto built = rebuild(p, tools, wk.path());
+                QVERIFY(built.linkedLayout.has_value());
+                QVERIFY(!ShopPlacement::read(Rom::fromBytes(built.image)).has_value());
+
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadShops();
+                reopened.loadTools();
+                QVERIFY(reopened.tools()->bugfixes().isEnabled("shop_equip_bit80_dup_and_sell_underflow"));
+                QVERIFY(reopened.tools()->bugfixes().isEnabled("army_org_and_shop_display_polish"));
+
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+
+            // 2. Relocated shops + relocated equipment + Bugfixes 1.21 & 4.10 compose in-place/overflow,
+            //    retain halfword consumable IDs + lc_shop_can_buy + both bugfixes, and round-trip identically.
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                p.loadShops();
+                p.loadTools();
+
+                auto sh = *p.shops();
+                auto stock1 = sh.stock(1);
+                stock1.consumables.append(9); // Add extra consumable (relocates shops -> LC05SHOP v5)
+                sh.setStock(1, stock1);
+                p.setShops(sh.json());
+
+                // Also add a custom equipment item so ClassPlacement relocates g_equipment_table.
+                p.appendItem(1, "Relocated Blade");
+
+                auto t = p.tools()->json();
+                t["bugfixes"] = shopFixes;
+                p.setTools(t);
+
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                const auto built = rebuild(p, tools, wk.path());
+                QVERIFY(built.linkedLayout.has_value());
+                validateShiftedRomImage(built.image, *built.linkedLayout);
+
+                const auto shopPlacement = ShopPlacement::read(Rom::fromBytes(built.image));
+                QVERIFY(shopPlacement.has_value());
+                QCOMPARE(shopPlacement->version, 5);
+
+                const auto manifest = ShiftableManifest::read(Rom::fromBytes(built.image));
+                QVERIFY(manifest.has_value());
+                QVERIFY(manifest->shiftedScopes.contains("slab:scenario-loader-001977e0"));
+                QVERIFY(manifest->bugfixes.contains("shop_equip_bit80_dup_and_sell_underflow"));
+                QVERIFY(manifest->bugfixes.contains("army_org_and_shop_display_polish"));
+
+                // Verify compiled func_001977E0 and func_0019A294 are NOT raw consumers.json (fixes applied!)
+                // and func_001977E0 calls lc_shop_can_buy (jal 0x80219700 = 0x0C0865C0).
+                QByteArray jalGuard(4, 0);
+                put32(jalGuard, 0, 0x0C000000U | (((ShopPlacement::guardOffset + ShopPlacement::slabDelta) >> 2) & 0x03FFFFFFU));
+                const QByteArray menuSlot = built.image.mid(0x1977e0, 4580);
+                const QByteArray ovfBlob = built.linkedLayout->overflow.romStart
+                    ? built.image.mid(qsizetype(built.linkedLayout->overflow.romStart),
+                                      qsizetype(built.linkedLayout->overflow.romEnd - built.linkedLayout->overflow.romStart))
+                    : QByteArray{};
+                QVERIFY2(menuSlot.contains(jalGuard) || ovfBlob.contains(jalGuard),
+                         "Shifted func_001977E0 missing jal lc_shop_can_buy");
+                for (const auto &v : shopConsumerOwners()) {
+                    const auto o = v.toObject();
+                    const int start = o["start"].toInt();
+                    const int size = o["size"].toInt();
+                    if (start == 0x1977e0 || start == 0x19a294) {
+                        QVERIFY(sha256(built.image.mid(start, size)) != o["sha256"].toString().toLatin1());
+                    }
+                }
+
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadShops();
+                reopened.loadTools();
+                QCOMPARE(reopened.shops()->json(), p.shops()->json());
+                QVERIFY(reopened.tools()->bugfixes().isEnabled("shop_equip_bit80_dup_and_sell_underflow"));
+                QVERIFY(reopened.tools()->bugfixes().isEnabled("army_org_and_shop_display_polish"));
+
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+
+            // 3. Relocated shops + Expanded Armies (LC07CAPA) + Bugfixes 1.21 & 4.10 compose cleanly
+            //    and round-trip byte-identically.
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                p.loadShops();
+                p.loadScenarios();
+                p.loadTools();
+
+                auto sh = *p.shops();
+                auto stock1 = sh.stock(1);
+                stock1.consumables.append(9);
+                sh.setStock(1, stock1);
+                p.setShops(sh.json());
+
+                auto sc = *p.scenarios();
+                const auto classes = p.classData();
+                while (sc.scenario(1).squads.size() < 21)
+                    sc.addSquad(1, 0, classes);
+                p.setScenarios(sc.json());
+
+                auto t = p.tools()->json();
+                t["bugfixes"] = shopFixes;
+                p.setTools(t);
+
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                const auto built = rebuild(p, tools, wk.path());
+                QVERIFY(built.linkedLayout.has_value());
+                QVERIFY(ShopPlacement::read(Rom::fromBytes(built.image)).has_value());
+
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadShops();
+                reopened.loadScenarios();
+                reopened.loadTools();
+                QVERIFY(reopened.expandedArmies());
+                QCOMPARE(reopened.shops()->json(), p.shops()->json());
+                QVERIFY(reopened.tools()->bugfixes().isEnabled("shop_equip_bit80_dup_and_sell_underflow"));
+                QVERIFY(reopened.tools()->bugfixes().isEnabled("army_org_and_shop_display_polish"));
+
                 const auto built2 = rebuild(reopened, tools, wk.path());
                 QCOMPARE(built2.image, built.image);
             }

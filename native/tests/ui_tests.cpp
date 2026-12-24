@@ -33,6 +33,7 @@
 #include "app/custom_squad_editor.h"
 #include "app/encounter_editor.h"
 #include "app/formation_board.h"
+#include "app/bugfix_editor.h"
 #include "app/leader_affinity_editor.h"
 #include "app/main_window.h"
 #include "app/movement_types_editor.h"
@@ -17719,6 +17720,48 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             p.setTools(toolsJson);
             const auto badge8 = exportHardwareBadge(p);
             QVERIFY(badge8.first.contains("8 MiB Expansion Pak"));
+        }
+
+        // 11. Bugfix 3.3 <-> LeaderAffinity order-independent sync & stale-project button.
+        {
+            Project p = project;
+            p.loadTools();
+            auto la = p.tools()->leaderAffinity();
+            la.addGroup("Undead", {45, 46, 47, 48}, int(p.records(Table::Classes).size()));
+            la.set(38, 4, 25); // Lich +25
+            la.set(9, 0, 22);  // User-customized Beast Tamer
+            auto t = p.tools()->json();
+            t["leaderAffinity"] = la.json();
+            p.setTools(t);
+            QUndoStack undo;
+            BugfixEditor bf(&p, &undo, [] {});
+            LeaderAffinityEditor laEd(&p, &undo, [] {});
+            laEd.selectClass(10); // Doll Master
+            auto *cb = bf.findChild<QCheckBox *>("bugfix_fix_leader_affinity_fallthrough_and_petrify");
+            QVERIFY(cb && !cb->isChecked());
+            cb->setChecked(true);
+            QCOMPARE(p.tools()->leaderAffinity().strength(10, 1), 10);
+            QCOMPARE(p.tools()->leaderAffinity().strength(10, 2), 0);
+            QCOMPARE(p.tools()->leaderAffinity().strength(10, 3), 0);
+            QCOMPARE(p.tools()->leaderAffinity().strength(38, 4), 25);
+            QCOMPARE(p.tools()->leaderAffinity().strength(9, 0), 22);
+            QVERIFY(laEd.findChild<QPushButton *>("leaderAffinityApplyBugfix33")->isHidden());
+            // Undo restores both Bugfix 3.3 and untouched tamer rows atomically.
+            undo.undo();
+            QVERIFY(!p.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify"));
+            QCOMPARE(p.tools()->leaderAffinity().strength(10, 2), 10);
+
+            // Simulate a pre-existing project with Bugfix 3.3 ON and stale retail fallthrough rows.
+            auto stale = p.tools()->json();
+            stale["bugfixes"] = QJsonArray{"fix_leader_affinity_fallthrough_and_petrify"};
+            p.setTools(stale);
+            laEd.selectClass(10);
+            auto *applyBtn = laEd.findChild<QPushButton *>("leaderAffinityApplyBugfix33");
+            QVERIFY(applyBtn && !applyBtn->isHidden());
+            applyBtn->click();
+            QCOMPARE(p.tools()->leaderAffinity().strength(10, 2), 0);
+            QCOMPARE(p.tools()->leaderAffinity().strength(38, 4), 25);
+            QVERIFY(applyBtn->isHidden());
         }
     }
 };

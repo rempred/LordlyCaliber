@@ -56,6 +56,7 @@ const QMap<QString, QVector<BugfixTransformSpec>> &transformCatalog() {
 void addBugfixContributions(const Project &project, ShiftableComposer &composer,
                             ShiftableManifest &manifest, bool relocateAffinity,
                             bool relocateShops, bool relocatePersuasion, bool expandedArmies) {
+    (void)relocateShops;
     if (project.rom().revision() != 0)
         return;
     const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
@@ -86,10 +87,6 @@ void addBugfixContributions(const Project &project, ShiftableComposer &composer,
         for (const auto &t : *it) {
             if (relocateAffinity && id == "fix_leader_affinity_fallthrough_and_petrify" &&
                 t.symbol == "battle_compute_leader_class_bonus") {
-                continue;
-            }
-            if (relocateShops &&
-                (t.symbol == "func_001977E0" || t.symbol == "func_0019A294")) {
                 continue;
             }
             if (relocatePersuasion && id == "wild_monster_talk_table_and_target_fixes" &&

@@ -576,8 +576,10 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
             replacePair(0x21642c, 0x216434, 0x2163e4, 0x2163ec, 0x3c018019, 0xa0247207, "sources", 23);
         }
     }
-    if (const auto shop = ShopPlacement::read(input); shop && shop->version >= 5)
-        linkShopCapacity(selected);
+    if (selected.words.contains(0x197bc8)) {
+        if (const auto shop = ShopPlacement::read(input); shop && shop->version >= 5)
+            linkShopCapacity(selected);
+    }
     if (const auto goth = GothRuntime::read(input)) {
         // Only reference locations changed in the complete C settlement owner.
         for (auto at = GothRuntime::offset; at < GothRuntime::offset + GothRuntime::size; at += 4) {

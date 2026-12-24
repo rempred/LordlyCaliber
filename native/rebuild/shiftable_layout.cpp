@@ -488,7 +488,11 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
             return s.mode != "retail" && s.romStart <= i.key() && quint64(i.key()) + 4 <= s.romEnd;
         });
         if (owner == layout.scopes.end() || i.key() % 4 || u32(image, i.key()) != i.value())
-            throw Error("Relocation readback failed");
+            throw Error(QString("Relocation readback failed at 0x%1 (expected 0x%2, actual 0x%3, owner=%4)")
+                            .arg(i.key(), 0, 16)
+                            .arg(i.value(), 8, 16, QChar('0'))
+                            .arg(i.key() + 4 <= quint64(image.size()) ? u32(image, i.key()) : 0U, 8, 16, QChar('0'))
+                            .arg(owner != layout.scopes.end() ? owner->id : QString("none")));
     }
     if (sha256(image) != layout.candidateSha256) throw Error("Candidate ROM SHA-256 readback failed");
 }

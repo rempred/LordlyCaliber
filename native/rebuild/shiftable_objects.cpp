@@ -382,17 +382,23 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
             // unrelated fixed hooks, and bytes already matching liveImage via Wave C overrides
             // are not redundantly rewritten.
             if (i.key() == ".text" && !(slot.romStart % 4) && !(slot.bytes % 4)) {
+                auto wordUnchanged = [&](quint32 off) {
+                    const auto w = u32(block, off);
+                    if (w == u32(liveSlice, off)) return true;
+                    if (w != u32(retailSlice, off)) return false;
+                    for (quint32 b = 0; b < 4; ++b)
+                        if (inSupersedable(slot.romStart + off + b))
+                            return false;
+                    return true;
+                };
                 quint32 off = 0;
                 while (off < slot.bytes) {
-                    const auto w = u32(block, off);
-                    if (w == u32(retailSlice, off) || w == u32(liveSlice, off)) {
+                    if (wordUnchanged(off)) {
                         off += 4;
                         continue;
                     }
                     const quint32 runStart = off;
-                    while (off < slot.bytes) {
-                        const auto rw = u32(block, off);
-                        if (rw == u32(retailSlice, off) || rw == u32(liveSlice, off)) break;
+                    while (off < slot.bytes && !wordUnchanged(off)) {
                         for (quint32 b = 0; b < 4; ++b) {
                             const qsizetype romPos = slot.romStart + off + b;
                             if ((liveSlice.at(off + b) != retailSlice.at(off + b) || inFixedRomWrite(romPos)) &&
@@ -404,15 +410,19 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
                     unitWrites.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
                 }
             } else {
+                auto byteUnchanged = [&](quint32 off) {
+                    if (block.at(off) == liveSlice.at(off)) return true;
+                    if (block.at(off) != retailSlice.at(off)) return false;
+                    return !inSupersedable(slot.romStart + off);
+                };
                 quint32 off = 0;
                 while (off < slot.bytes) {
-                    if (block.at(off) == retailSlice.at(off) || block.at(off) == liveSlice.at(off)) {
+                    if (byteUnchanged(off)) {
                         ++off;
                         continue;
                     }
                     const quint32 runStart = off;
-                    while (off < slot.bytes &&
-                           block.at(off) != retailSlice.at(off) && block.at(off) != liveSlice.at(off))
+                    while (off < slot.bytes && !byteUnchanged(off))
                         ++off;
                     unitWrites.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
                 }
@@ -698,21 +708,30 @@ void Build::linkUnitOverflow(Output &out, const QString &unit, const Addresses &
     if (hasRodata && rodataInOverflow) writeOverflowPayload(".rodata");
     if (hasData && dataInOverflow) writeOverflowPayload(".data");
 
+    auto inSupersedablePos = [&](qsizetype pos) {
+        for (const auto &r : std::as_const(supersedableRanges))
+            if (pos >= r.begin && pos < r.end) return true;
+        return false;
+    };
     auto emitRetailDiff = [&](const QString &secName) {
         const auto slot = unitSlots.value(secName);
         auto block = linked.payload(secName);
         block.resize(slot.bytes, 0);
         const auto retailSlice = retail.mid(slot.romStart, slot.bytes);
         const auto liveSlice = liveImage ? liveImage->mid(slot.romStart, slot.bytes) : retailSlice;
+        auto byteUnchanged = [&](quint32 off) {
+            if (block.at(off) == liveSlice.at(off)) return true;
+            if (block.at(off) != retailSlice.at(off)) return false;
+            return !inSupersedablePos(slot.romStart + off);
+        };
         quint32 off = 0;
         while (off < slot.bytes) {
-            if (block.at(off) == retailSlice.at(off) || block.at(off) == liveSlice.at(off)) {
+            if (byteUnchanged(off)) {
                 ++off;
                 continue;
             }
             const quint32 runStart = off;
-            while (off < slot.bytes &&
-                   block.at(off) != retailSlice.at(off) && block.at(off) != liveSlice.at(off))
+            while (off < slot.bytes && !byteUnchanged(off))
                 ++off;
             out.writes.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
         }

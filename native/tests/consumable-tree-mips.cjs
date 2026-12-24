@@ -116,3 +116,62 @@ for(const [key,hex] of Object.entries(retailPrograms)){
  }
 }
 console.log('All 18 base retail item trees match native outcomes and random/growth calls.');
+
+// Squad-wide (targetMode == 2) items must apply per-member effects to every member
+// while firing squad/campaign-global effects (Unity, Goth, Chaos, etc.) strictly ONCE per item use.
+{
+ const m=cpu();
+ let squadRecs=0x801971f0;
+ for(let at=rom.indexOf('LC07CAPA',0x2800000);at>=0;at=rom.indexOf('LC07CAPA',at+8))
+  if(at%16===0&&rom.readUInt32BE(at+12)===at){squadRecs=rom.readUInt32BE(at+24)+0x3800;break;}
+ // Angel Fruit (item 5, targetMode == 2):
+ // pc=0: IF retail(5) (jump=5)
+ // pc=1: fatigue 50..50 (per-member)
+ // pc=2: changeUnity 10..10 (once per use!)
+ // pc=3: changeGoth 500..500 (once per use!)
+ // pc=4: jump 5
+ // pc=5: END
+ const prog=Buffer.alloc(6*16,0);
+ prog[0]=128;prog.writeUInt16BE(5,2);prog.writeUInt16BE(5,4);
+ prog[16]=2;prog.writeInt16BE(50,18);prog.writeInt16BE(50,20);
+ prog[32]=31;prog.writeInt16BE(10,34);prog.writeInt16BE(10,36);
+ prog[48]=25;prog.writeInt16BE(500,50);prog.writeInt16BE(500,52);
+ prog[64]=127;prog.writeUInt16BE(5,68);
+ m.load(0x80380000,prog);
+ m.w32(address+32+5*4,0x80380000);
+ // Build a 5-member squad: 3 characters (ids 1, 2, 3) + 2 soldier groups (ids 100, 101).
+ const members=[1,2,3,100,101];
+ for(let i=0;i<5;i++)m.w8(squadRecs+2+i,members[i]);
+ m.w8(squadRecs+0x0c,40); // initial Unity = 40
+ m.w32(0x80196a6c,1000); // initial Goth = 1000
+ for(const id of [1,2,3]){
+  const b=characters+id*56;
+  m.w8(b+0x12,5);m.w16(b+0x16,200);m.w16(b+0x18,200);m.w8(b+0x32,80);
+ }
+ m.w16(0x80190f82,300);m.w16(0x80190ebc+200,300);m.w16(0x80190ebc+202,300);
+ // Stage Map context (1): prepare all 5 members (including Soldiers), then apply all 5.
+ m.set('a0',5);m.set('a1',0);m.set('a2',0);m.call(0x802195bc); // sets CONTEXT=1
+ assert.equal(m.get('v0'),1);
+ const qs=members.map(id=>run(m,5,id,0));
+ members.forEach((id,idx)=>run(m,5,id,1,qs[idx]));
+ for(const id of [1,2,3])assert.equal(m.r8(characters+id*56+0x32),30,'per-member fatigue must apply to all 3 characters');
+ assert.equal(m.r8(squadRecs+0x0c),50,'changeUnity must fire ONCE (+10, not +50) on a 5-member squad');
+ assert.equal(m.r32(0x80196a6c),1500,'changeGoth must fire ONCE (+500, not +2500) on a 5-member squad');
+ // Consecutive second Angel Fruit on the same squad must fire ONCE again (+10 Unity, +500 Goth).
+ const qs2=members.map(id=>run(m,5,id,0));
+ members.forEach((id,idx)=>run(m,5,id,1,qs2[idx]));
+ for(const id of [1,2,3])assert.equal(m.r8(characters+id*56+0x32),0,'second Angel Fruit drains remaining fatigue');
+ assert.equal(m.r8(squadRecs+0x0c),60,'second Angel Fruit adds +10 Unity once');
+ assert.equal(m.r32(0x80196a6c),2000,'second Angel Fruit adds +500 Goth once');
+ // If the first member is excluded by IF alive, the first eligible member (id=2) must still fire global op ONCE.
+ const progAlive=Buffer.alloc(4*16,0);
+ progAlive[0]=128+1;progAlive.writeUInt16BE(1,2);progAlive.writeUInt16BE(3,4); // IF alive -> jump 3
+ progAlive[16]=31;progAlive.writeInt16BE(10,18);progAlive.writeInt16BE(10,20); // changeUnity +10
+ progAlive[32]=127;progAlive.writeUInt16BE(3,36);
+ m.load(0x80380000,progAlive);
+ m.w16(characters+1*56+0x18,0); // member 1 dead
+ const qs3=[1,2,3].map(id=>run(m,5,id,0));
+ [1,2,3].forEach((id,idx)=>run(m,5,id,1,qs3[idx]));
+ assert.equal(m.r8(squadRecs+0x0c),70,'first living member claims once-per-use Unity (+10) cleanly');
+ console.log('Squad-wide once-per-use deduplication (Unity, Goth, consecutive uses, dead-leader fallback) passed.');
+}

@@ -37,6 +37,8 @@ struct WaveACompositionPlan {
     bool shiftedCapacityMaterializer = false;
     bool shiftedCustomCardMessage = false;
     bool shiftedCustomCardText = false;
+    bool shiftedShopPurchase = false;
+    bool shiftedShopTotals = false;
 };
 
 struct WaveAEncounterOptions {
@@ -45,6 +47,7 @@ struct WaveAEncounterOptions {
     bool relocatePersuasion = false;
     bool persuasionTable2Modified = false;
     bool relocateAttacks = false;
+    bool relocateShops = false;
 };
 
 struct WaveAPoseOptions {

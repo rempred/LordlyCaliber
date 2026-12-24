@@ -184,48 +184,9 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
                 rulesObj[it.key()] = agentBoundedInt(it.value(), it.key(), -100000, 1000000);
             current["gameRules"] = rulesObj;
         }
-        if (o.contains("leaderAffinity")) {
-            if (!o["leaderAffinity"].isObject())
-                throw Error("leaderAffinity must be an object");
-            const auto la = o["leaderAffinity"].toObject();
-            if (la.contains("leader") && la.contains("group") && la.contains("strength")) {
-                auto affinity = p.tools()->leaderAffinity();
-                affinity.set(agentBoundedInt(la["leader"], "leader", 1, 255),
-                             agentBoundedInt(la["group"], "group", 0, 255),
-                             agentBoundedInt(la["strength"], "strength", -100, 100));
-                current["leaderAffinity"] = affinity.json();
-            } else if (!la.contains("version") && (la.contains("rows") || la.contains("values"))) {
-                auto affinity = p.tools()->leaderAffinity();
-                const auto rowsVal = la.contains("rows") ? la["rows"] : la["values"];
-                if (!rowsVal.isObject())
-                    throw Error(
-                        "leaderAffinity.rows (or values) must be an object mapping class IDs to bonus arrays");
-                const auto rowsObj = rowsVal.toObject();
-                const int groupCount = int(affinity.groups().size());
-                for (auto it = rowsObj.begin(); it != rowsObj.end(); ++it) {
-                    bool ok = false;
-                    const int leader = it.key().toInt(&ok);
-                    if (!ok || leader < 1 || leader > 255)
-                        throw Error("Invalid leaderAffinity class ID: " + it.key());
-                    if (!it.value().isArray())
-                        throw Error("leaderAffinity row for class " + it.key() +
-                                    " must be an array");
-                    const auto arr = it.value().toArray();
-                    if (arr.size() > groupCount)
-                        throw Error(
-                            QString(
-                                "leaderAffinity row for class %1 has %2 entries (max %3 groups)")
-                                .arg(leader)
-                                .arg(arr.size())
-                                .arg(groupCount));
-                    for (int g = 0; g < arr.size(); ++g)
-                        affinity.set(leader, g, agentBoundedInt(arr[g], "strength", -100, 100));
-                }
-                current["leaderAffinity"] = affinity.json();
-            } else {
-                current["leaderAffinity"] = la;
-            }
-        }
+        const bool hadFix33 =
+            p.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+        bool hasFix33 = hadFix33;
         if (o.contains("bugfixes")) {
             QSet<QString> next = p.tools()->bugfixes().enabled();
             if (o["bugfixes"].isString()) {
@@ -265,12 +226,66 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             } else {
                 throw Error("bugfixes must be a preset string, array of IDs, or {preset, enable, disable} object");
             }
+            hasFix33 = next.contains("fix_leader_affinity_fallthrough_and_petrify");
             QStringList sorted = next.values();
             std::sort(sorted.begin(), sorted.end());
             QJsonArray arr;
             for (const auto &id : sorted)
                 arr.append(id);
             current["bugfixes"] = arr;
+            if (!o.contains("leaderAffinity") && hadFix33 != hasFix33) {
+                auto affinity = p.tools()->leaderAffinity();
+                if ((affinity.modified() || affinity.extended()) &&
+                    affinity.syncUntouchedFallthroughBaseline(hasFix33)) {
+                    current["leaderAffinity"] = affinity.json();
+                }
+            }
+        }
+        if (o.contains("leaderAffinity")) {
+            if (!o["leaderAffinity"].isObject())
+                throw Error("leaderAffinity must be an object");
+            const auto la = o["leaderAffinity"].toObject();
+            if (la.contains("leader") && la.contains("group") && la.contains("strength")) {
+                auto affinity = p.tools()->leaderAffinity();
+                if (hasFix33 && !affinity.modified() && !affinity.extended())
+                    affinity.applyFixedFallthroughBaseline();
+                affinity.set(agentBoundedInt(la["leader"], "leader", 1, 255),
+                             agentBoundedInt(la["group"], "group", 0, 255),
+                             agentBoundedInt(la["strength"], "strength", -100, 100));
+                current["leaderAffinity"] = affinity.json();
+            } else if (!la.contains("version") && (la.contains("rows") || la.contains("values"))) {
+                auto affinity = p.tools()->leaderAffinity();
+                if (hasFix33 && !affinity.modified() && !affinity.extended())
+                    affinity.applyFixedFallthroughBaseline();
+                const auto rowsVal = la.contains("rows") ? la["rows"] : la["values"];
+                if (!rowsVal.isObject())
+                    throw Error(
+                        "leaderAffinity.rows (or values) must be an object mapping class IDs to bonus arrays");
+                const auto rowsObj = rowsVal.toObject();
+                const int groupCount = int(affinity.groups().size());
+                for (auto it = rowsObj.begin(); it != rowsObj.end(); ++it) {
+                    bool ok = false;
+                    const int leader = it.key().toInt(&ok);
+                    if (!ok || leader < 1 || leader > 255)
+                        throw Error("Invalid leaderAffinity class ID: " + it.key());
+                    if (!it.value().isArray())
+                        throw Error("leaderAffinity row for class " + it.key() +
+                                    " must be an array");
+                    const auto arr = it.value().toArray();
+                    if (arr.size() > groupCount)
+                        throw Error(
+                            QString(
+                                "leaderAffinity row for class %1 has %2 entries (max %3 groups)")
+                                .arg(leader)
+                                .arg(arr.size())
+                                .arg(groupCount));
+                    for (int g = 0; g < arr.size(); ++g)
+                        affinity.set(leader, g, agentBoundedInt(arr[g], "strength", -100, 100));
+                }
+                current["leaderAffinity"] = affinity.json();
+            } else {
+                current["leaderAffinity"] = la;
+            }
         }
         p.setTools(current);
         edited = true;

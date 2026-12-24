@@ -24,6 +24,8 @@ class LeaderAffinity {
     static LeaderAffinity load(const Rom &);
     static Bonuses retail(int leader, bool fixedFallthrough = false);
     void applyFixedFallthroughBaseline();
+    bool hasUntouchedFallthroughRows(bool targetFixed = true) const;
+    bool syncUntouchedFallthroughBaseline(bool enableFix);
     static QVector<int> members(int group);
     static QString groupName(int group);
     static int capacity();

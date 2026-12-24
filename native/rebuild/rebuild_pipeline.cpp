@@ -296,6 +296,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             encOpts.relocatePersuasion = relocatePersuasion;
             encOpts.persuasionTable2Modified = relocatePersuasionTable2;
             encOpts.relocateAttacks = relocateAttacks;
+            encOpts.relocateShops = relocateShops;
             waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies,
                                              poseOpts, encOpts);
             composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
@@ -334,7 +335,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     if (!overrides.isEmpty()) {
         QStringList dependencies{"scene-logic", "mission-runtime", "persuasion", "movement",
                                  "encounters", "custom-rewards", "custom-encounters",
-                                 "army-capacity"};
+                                 "shops", "army-capacity"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies, [this, overrides, activeFeatures](QByteArray &image) {
             auto features = featureConstraints(image);
@@ -437,10 +438,21 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         if (waveAPlan.shiftedMissionVictory) {
             exportPlan.compose("shiftable-scopes", "mission-runtime", {{0x1390f0, 0x139c10}});
         }
+        if (waveAPlan.shiftedShopPurchase) {
+            ExportPlan::Ranges shopPurchaseRanges{{0x1977e0, 0x1977e0 + 4580}, {0x19c5c0, 0x19c5c0 + 64}};
+            exportPlan.compose("shiftable-scopes", "shops", shopPurchaseRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", shopPurchaseRanges);
+            exportPlan.compose("shiftable-scopes", "army-capacity", shopPurchaseRanges);
+        }
+        if (waveAPlan.shiftedShopTotals) {
+            ExportPlan::Ranges shopTotalsRanges{{0x19a294, 0x19a294 + 1904}};
+            exportPlan.compose("shiftable-scopes", "shops", shopTotalsRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", shopTotalsRanges);
+        }
     } else if (!shiftableManifest.empty()) {
         QStringList dependencies{"scene-logic", "mission-runtime", "persuasion", "movement",
                                  "encounters", "custom-rewards", "custom-encounters",
-                                 "army-capacity"};
+                                 "shops", "army-capacity"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-manifest", dependencies, [this](QByteArray &image) {
             ShiftableManifest::write(image, shiftableManifest);
@@ -581,6 +593,16 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         features.supersedableFixedWrites.append({0xe5968, 0xe5968 + 3124});
         features.externalSymbols.append(
             {"lc_card_text", custom->code.entries.value("lc_card_text"), "ovl_02"});
+    }
+    if (waveAPlan.shiftedShopPurchase) {
+        features.supersedableFixedWrites.append({0x1977e0, 0x1977e0 + 4580});
+        features.supersedableFixedWrites.append({0x19c5c0, 0x19c5c0 + 64});
+        features.externalSymbols.append(
+            {"lc_shop_can_buy", ShopPlacement::guardOffset + ShopPlacement::slabDelta,
+             "slab:scenario-loader-001977e0"});
+    }
+    if (waveAPlan.shiftedShopTotals) {
+        features.supersedableFixedWrites.append({0x19a294, 0x19a294 + 1904});
     }
     if (classPlacement)
         features.supersedableFixedWrites.append({0x25A8, 0x25AC});
@@ -958,7 +980,7 @@ void RebuildPipeline::prepareProject() {
             for (const auto *later : {"remove-weapon-types", "remove-item-trees", "remove-attack-references",
                                       "remove-high-attack", "remove-user-extension", "remove-custom-encounters",
                                       "encounters", "custom-rewards", "custom-encounters", "persuasion",
-                                      "class-runtime", "army-capacity",
+                                      "shops", "class-runtime", "army-capacity",
                                       "animation-overrides", "body-markers", "body-selection",
                                       "pose-runtime", "body-visual-policy", "game-rules"})
                 exportPlan.compose(later, "remove-shiftable-manifest", restoredRanges);
@@ -1539,7 +1561,7 @@ void RebuildPipeline::addItemsAndPromotion() {
             result.report << "Compiled consumable effects from accepted-derived C with all ten authored models; retained the original resident allocation";
         }
     }, exportOwners("consumable-effects"));
-    exportPlan.add("shops", {"descriptions"}, [this](QByteArray &image) {
+    exportPlan.add("shops", {"remove-shiftable-manifest", "descriptions"}, [this](QByteArray &image) {
         if (p.shops() &&
             (p.shops()->modified() || priorShopPlacement)) {
             // Recompile owned shop code even when stock is unchanged. Reopening an

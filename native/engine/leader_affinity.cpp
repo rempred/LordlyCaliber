@@ -44,6 +44,69 @@ void LeaderAffinity::applyFixedFallthroughBaseline() {
                     set(id, group, values[orig]);
     }
 }
+bool LeaderAffinity::hasUntouchedFallthroughRows(bool targetFixed) const {
+    if (!unavailable_.isEmpty())
+        return false;
+    std::array<int, 4> groupIdx{-1, -1, -1, -1};
+    for (int g = 0; g < groups_.size(); ++g)
+        for (int orig = 0; orig < 4; ++orig)
+            if (groups_[g].members == members(orig))
+                groupIdx[orig] = g;
+    for (const int id : {0x09, 0x0a, 0x0e, 0x18, 0x5a, 0x19, 0x7b, 0x1d}) {
+        const auto fromValues = retail(id, !targetFixed);
+        const auto toValues = retail(id, targetFixed);
+        bool anyDelta = false;
+        bool matchesFrom = true;
+        for (int orig = 0; orig < 4; ++orig) {
+            if (groupIdx[orig] < 0)
+                continue;
+            if (fromValues[orig] != toValues[orig])
+                anyDelta = true;
+            if (strength(id, groupIdx[orig]) != fromValues[orig]) {
+                matchesFrom = false;
+                break;
+            }
+        }
+        if (anyDelta && matchesFrom)
+            return true;
+    }
+    return false;
+}
+bool LeaderAffinity::syncUntouchedFallthroughBaseline(bool enableFix) {
+    if (!unavailable_.isEmpty())
+        return false;
+    std::array<int, 4> groupIdx{-1, -1, -1, -1};
+    for (int g = 0; g < groups_.size(); ++g)
+        for (int orig = 0; orig < 4; ++orig)
+            if (groups_[g].members == members(orig))
+                groupIdx[orig] = g;
+    bool changed = false;
+    for (const int id : {0x09, 0x0a, 0x0e, 0x18, 0x5a, 0x19, 0x7b, 0x1d}) {
+        const auto fromValues = retail(id, !enableFix);
+        const auto toValues = retail(id, enableFix);
+        bool anyDelta = false;
+        bool matchesFrom = true;
+        for (int orig = 0; orig < 4; ++orig) {
+            if (groupIdx[orig] < 0)
+                continue;
+            if (fromValues[orig] != toValues[orig])
+                anyDelta = true;
+            if (strength(id, groupIdx[orig]) != fromValues[orig]) {
+                matchesFrom = false;
+                break;
+            }
+        }
+        if (!anyDelta || !matchesFrom)
+            continue;
+        for (int orig = 0; orig < 4; ++orig) {
+            if (groupIdx[orig] >= 0 && fromValues[orig] != toValues[orig]) {
+                set(id, groupIdx[orig], toValues[orig]);
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
 QVector<int> LeaderAffinity::members(int group) {
     QVector<int> out;
     if (group == 3) return {0x31, 0x34, 0x35, 0x37};

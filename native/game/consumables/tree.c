@@ -30,11 +30,12 @@ extern void event_flag_set(s32 flag, s32 value);
 extern LcEquipInv g_equipment_inventory[];
 extern s32 inventory_find_equipment_index(s32 equipment_id);
 extern u8 equipment_get_rank(u16 equipment_id);
+extern u8 item_get_target_mode(s32 item_id);
 extern u8 *g_army_org_workspace;
 
 typedef struct {
     s32 amount;
-    u8 op, flags, pad[2];
+    u8 op, flags, step_pc, pad;
 } Step;
 typedef struct {
     u16 item;
@@ -43,6 +44,39 @@ typedef struct {
 } Plan;
 #define PLANS ((Plan *)lc_tree_state)
 #define CONTEXT (*(s32 *)(lc_tree_state + 30000))
+/* Squad-wide (targetMode == 2) once-per-use deduplication for squad/campaign-level opcodes.
+ * State: 0 = idle, 1 = preparing squad batch, 2 = applying squad batch.
+ * Masks cover 160 compiled tree nodes (5 x 32 bits), well above the 140-step execution cap. */
+#define BATCH_STATE (*(u32 *)(lc_tree_state + 30004))
+#define BATCH_ITEM (*(u32 *)(lc_tree_state + 30008))
+#define BATCH_PREP_MASK ((u32 *)(lc_tree_state + 30016))
+#define BATCH_DONE_MASK ((u32 *)(lc_tree_state + 30036))
+
+static void batch_clear(void) {
+    int i;
+    BATCH_STATE = 0;
+    BATCH_ITEM = 0;
+    for (i = 0; i < 5; i++) {
+        BATCH_PREP_MASK[i] = 0;
+        BATCH_DONE_MASK[i] = 0;
+    }
+}
+
+static int is_squad_once_op(int op) {
+    return (op >= 25 && op <= 29) || op == 31 || op == 32;
+}
+
+static int mask_test_and_set(u32 *mask, int bit) {
+    u32 word, flag;
+    if (bit < 0 || bit >= 160)
+        return 0;
+    word = (u32)bit >> 5;
+    flag = 1U << ((u32)bit & 31U);
+    if (mask[word] & flag)
+        return 1;
+    mask[word] |= flag;
+    return 0;
+}
 
 static s32 hp(s32 id) {
     return id < 100 ? g_player_character_records[id].record.hp : g_player_soldier_pool.hp[id - 100];
@@ -91,6 +125,7 @@ void lc_tree_context(int context) {
 void lc_item_visual_select(int item, u8 *pixels, u8 *palettes) {
     const u8 *custom = 0;
     int i;
+    batch_clear();
     if (!pixels || !palettes)
         return;
     if (item > 0 && item < 45)
@@ -534,17 +569,25 @@ int lc_tree_prepare(int item, int id, int context, int query) {
     const u8 *code;
     const u8 *n;
     int pc = 0, steps = 0, count = 0, op, lo, hi, value, first = 0, shown = 0;
+    int squad_mode;
     Plan *plan;
     if (id <= 0 || id >= 220 || !lc_tree_has(item))
         return 0;
     code = (const u8 *)lc_tree_index[item];
     if (!query)
         return tree_can_apply(code, 0, id, context, 0);
+    squad_mode = (item_get_target_mode(item) == 2);
+    if (!squad_mode || BATCH_STATE != 1 || BATCH_ITEM != (u32)item) {
+        batch_clear();
+        BATCH_STATE = 1;
+        BATCH_ITEM = (u32)item;
+    }
     plan = &PLANS[id];
     plan->item = item;
     plan->count = 0;
     plan->valid = 1;
     while (steps++ < 140) {
+        int node_pc = pc;
         n = code + pc * 16;
         op = n[0];
         if (!op)
@@ -565,6 +608,8 @@ int lc_tree_prepare(int item, int id, int context, int query) {
         pc++;
         if (id >= 100 && !supports_soldier(op))
             continue;
+        if (squad_mode && is_squad_once_op(op) && mask_test_and_set(BATCH_PREP_MASK, node_pc))
+            continue;
         if (count >= 16) {
             plan->valid = 0;
             return 0;
@@ -576,6 +621,8 @@ int lc_tree_prepare(int item, int id, int context, int query) {
             rand(); /* Retail level-up preparation advances RNG. */
         plan->steps[count].op = (u8)op;
         plan->steps[count].flags = n[1];
+        plan->steps[count].step_pc = (u8)node_pc;
+        plan->steps[count].pad = 0;
         plan->steps[count].amount = value;
         if (!shown && possible(op, lo, hi, id, n[1])) {
             first = value;
@@ -876,7 +923,7 @@ static void apply_step(int id, Step *s) {
 
 s32 lc_tree_effect(u8 apply, s32 value, u16 item, u8 id) {
     Plan *p;
-    int i;
+    int i, squad_mode;
     if (!lc_tree_has(item))
         return lc_base_effect(apply, value, item, id);
     if (id == 0 || id >= 220)
@@ -887,7 +934,14 @@ s32 lc_tree_effect(u8 apply, s32 value, u16 item, u8 id) {
     if (!p->valid || p->item != item)
         return 0;
     p->valid = 0;
-    for (i = 0; i < p->count; i++)
+    squad_mode = (item_get_target_mode(item) == 2);
+    if (BATCH_ITEM == (u32)item)
+        BATCH_STATE = 2;
+    for (i = 0; i < p->count; i++) {
+        if (squad_mode && is_squad_once_op(p->steps[i].op) &&
+            mask_test_and_set(BATCH_DONE_MASK, (int)p->steps[i].step_pc))
+            continue;
         apply_step(id, &p->steps[i]);
+    }
     return value;
 }

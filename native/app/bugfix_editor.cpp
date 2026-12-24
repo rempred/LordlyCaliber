@@ -24,29 +24,42 @@ class BugfixSetCommand final : public GameRuleUndoCommand {
     BugfixSetCommand(Project *project, const QString &label, QSet<QString> next,
                      std::function<void()> afterApply)
         : GameRuleUndoCommand(label), project_(project),
-          before_(project->tools()->bugfixes().enabled()), after_(std::move(next)),
-          afterApply_(std::move(afterApply)) {}
-
-    void undo() override { apply(before_); }
-    void redo() override { apply(after_); }
-
-  private:
-    void apply(const QSet<QString> &ids) {
-        auto settings = project_->tools()->json();
-        QStringList sorted = ids.values();
+          beforeTools_(project->tools()->json()), afterTools_(beforeTools_),
+          afterApply_(std::move(afterApply)) {
+        const bool hadFix33 =
+            project->tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+        const bool hasFix33 = next.contains("fix_leader_affinity_fallthrough_and_petrify");
+        QStringList sorted = next.values();
         std::sort(sorted.begin(), sorted.end());
         QJsonArray arr;
         for (const auto &id : sorted)
             arr.append(id);
-        settings["bugfixes"] = arr;
+        afterTools_["bugfixes"] = arr;
+        // Keep a custom leader-affinity table consistent with Bugfix 3.3 regardless of the
+        // order in which the user edited Leader Affinity vs. checked the bugfix. Untouched
+        // vanilla tamer rows track the toggle; user-customized rows are never overwritten.
+        if (hadFix33 != hasFix33) {
+            auto affinity = project->tools()->leaderAffinity();
+            if ((affinity.modified() || affinity.extended()) &&
+                affinity.syncUntouchedFallthroughBaseline(hasFix33)) {
+                afterTools_["leaderAffinity"] = affinity.json();
+            }
+        }
+    }
+
+    void undo() override { apply(beforeTools_); }
+    void redo() override { apply(afterTools_); }
+
+  private:
+    void apply(const QJsonObject &settings) {
         project_->setTools(settings);
         if (afterApply_)
             afterApply_();
     }
 
     Project *project_;
-    QSet<QString> before_;
-    QSet<QString> after_;
+    QJsonObject beforeTools_;
+    QJsonObject afterTools_;
     std::function<void()> afterApply_;
 };
 

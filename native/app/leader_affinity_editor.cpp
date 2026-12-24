@@ -202,6 +202,11 @@ LeaderAffinityEditor::LeaderAffinityEditor(Project *project, QUndoStack *undo,
     manage_=new QPushButton("Manage groups…");manage_->setObjectName("leaderAffinityManageGroups");actions->addWidget(manage_);
     retail_=new QPushButton("Restore retail strengths");retail_->setObjectName("leaderAffinityRetail");actions->addWidget(retail_);
     retail_->setToolTip("Restores strengths for groups whose membership still matches an original group.");
+    applyFix33Btn_=new QPushButton("Apply Bugfix 3.3 to untouched tamers");
+    applyFix33Btn_->setObjectName("leaderAffinityApplyBugfix33");
+    applyFix33Btn_->setToolTip("Strips vanilla switch-fallthrough bonuses from untouched tamer classes while preserving all custom groups and edited rows.");
+    applyFix33Btn_->hide();
+    actions->addWidget(applyFix33Btn_);
     notice_=wrapped();notice_->setObjectName("leaderAffinityNotice");body->addWidget(notice_);
     connect(manage_,&QPushButton::clicked,this,[this] {
         auto seed = project_->tools()->leaderAffinity();
@@ -219,6 +224,11 @@ LeaderAffinityEditor::LeaderAffinityEditor(Project *project, QUndoStack *undo,
             if(next.groups()[group].members==LeaderAffinity::members(original))next.set(leader_,group,values[original]);
         write(next);
     });
+    connect(applyFix33Btn_,&QPushButton::clicked,this,[this] {
+        auto next=project_->tools()->leaderAffinity();
+        if (next.syncUntouchedFallthroughBaseline(true))
+            write(next);
+    });
     connect(undo_,&QUndoStack::indexChanged,this,[this]{refresh();});refresh();
 }
 void LeaderAffinityEditor::selectClass(int id) {selected_=id;refresh();}
@@ -232,6 +242,9 @@ void LeaderAffinityEditor::refresh() {
     const bool fix33 = project_->tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
     const bool usesNativeSwitch = !affinity.modified() && !affinity.extended();
     const bool showFixedBaseline = fix33 && usesNativeSwitch;
+    const bool staleFallthrough = fix33 && !usesNativeSwitch && affinity.hasUntouchedFallthroughRows(true);
+    if (applyFix33Btn_)
+        applyFix33Btn_->setVisible(available && staleFallthrough);
     if (bugfixNote_) {
         if (showFixedBaseline) {
             setBugfixNote(
@@ -241,12 +254,22 @@ void LeaderAffinityEditor::refresh() {
                     .arg(bugfixLink("fix_leader_affinity_fallthrough_and_petrify", "Bugfix 3.3")),
                 {});
             bugfixNote_->show();
-        } else if (fix33) {
+        } else if (staleFallthrough) {
             setBugfixNote(
                 bugfixNote_, false, {},
-                QString("Custom leader affinity table is active (replaces the retail switch). "
-                        "%1 still blocks affinity bonuses while the leader is petrified.")
+                QString("%1 is enabled, but untouched vanilla tamer rows in this custom table "
+                        "still carry retail switch-fallthrough bonuses. Petrified leaders are "
+                        "blocked; click 'Apply Bugfix 3.3 to untouched tamers' to strip the "
+                        "fallthrough bonuses without changing your custom rows.")
                     .arg(bugfixLink("fix_leader_affinity_fallthrough_and_petrify", "Bugfix 3.3")));
+            bugfixNote_->show();
+        } else if (fix33) {
+            setBugfixNote(
+                bugfixNote_, true,
+                QString("%1 active: custom leader affinity table is active, untouched vanilla "
+                        "tamer rows follow the fixed baseline, and petrified leaders grant no bonus.")
+                    .arg(bugfixLink("fix_leader_affinity_fallthrough_and_petrify", "Bugfix 3.3")),
+                {});
             bugfixNote_->show();
         } else {
             setBugfixNote(

@@ -25,6 +25,6 @@ class LeaderAffinityEditor : public QWidget {
     QTableWidget *table_;
     QVector<QLabel *> effects_;
     QVector<QSpinBox *> strength_;
-    QPushButton *retail_, *manage_;
+    QPushButton *retail_, *manage_, *applyFix33Btn_ = nullptr;
 };
 }

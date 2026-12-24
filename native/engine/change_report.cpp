@@ -1,5 +1,6 @@
 #include "engine/mission_tables.h"
 #include "engine/agent_activity.h"
+#include "engine/consumable_tree.h"
 #include "engine/project.h"
 #include "rebuild/user_patches.h"
 #include "engine/weapon_status.h"
@@ -426,12 +427,75 @@ ChangeReport Project::changeReport(const Project *reference) const {
         }
     }
     if (consumableEffects_ && (reference || consumableEffects_->modified())) {
-        const auto original = ConsumableEffects::load(baseRom).models();
+        const auto originalEffects = ConsumableEffects::load(baseRom);
+        const auto original = originalEffects.models();
         for (auto it = consumableEffects_->models().begin();
              it != consumableEffects_->models().end(); ++it) {
             QStringList lines;
             settings(lines, original[it.key()], it.value());
             add("Consumable effects", friendly(it.key()), lines);
+        }
+        auto summarizeTree = [](const QJsonArray &nodes) {
+            QStringList parts;
+            std::function<void(const QJsonArray &)> walk = [&](const QJsonArray &arr) {
+                for (const auto &v : arr) {
+                    const auto o = v.toObject();
+                    if (o["type"].toString() == "if") {
+                        parts << ConsumableTree::label(o);
+                        walk(o["then"].toArray());
+                        const auto el = o["else"].toArray();
+                        if (!el.isEmpty()) {
+                            parts << "ELSE";
+                            walk(el);
+                        }
+                    } else {
+                        parts << ConsumableTree::label(o);
+                    }
+                }
+            };
+            walk(nodes);
+            return parts.isEmpty() ? QString("No steps") : parts.join("; ");
+        };
+        const auto oldTrees = originalEffects.trees();
+        const auto newTrees = consumableEffects_->trees();
+        QList<int> treeIds;
+        for (const auto &k : oldTrees.keys())
+            treeIds << k.toInt();
+        for (const auto &k : newTrees.keys())
+            if (!treeIds.contains(k.toInt()))
+                treeIds << k.toInt();
+        std::sort(treeIds.begin(), treeIds.end());
+        for (int id : treeIds) {
+            const auto key = QString::number(id);
+            if (oldTrees[key] == newTrees[key])
+                continue;
+            const QString beforeText =
+                oldTrees.contains(key) ? summarizeTree(oldTrees[key].toArray()) : QString("Retail effect");
+            const QString afterText =
+                newTrees.contains(key) ? summarizeTree(newTrees[key].toArray()) : QString("Retail effect");
+            add("Consumable effects", itemName(id, true) + " / Custom effect tree",
+                {transition("Effect tree", beforeText, afterText)}, {"consumables", id});
+        }
+        const auto oldVisuals = originalEffects.visuals();
+        const auto newVisuals = consumableEffects_->visuals();
+        QList<int> visualIds;
+        for (const auto &k : oldVisuals.keys())
+            visualIds << k.toInt();
+        for (const auto &k : newVisuals.keys())
+            if (!visualIds.contains(k.toInt()))
+                visualIds << k.toInt();
+        std::sort(visualIds.begin(), visualIds.end());
+        for (int id : visualIds) {
+            const auto key = QString::number(id);
+            if (oldVisuals[key] == newVisuals[key])
+                continue;
+            const QString beforeText = oldVisuals.contains(key) ? QString("Custom visual") : QString("Retail visual");
+            const QString afterText = newVisuals.contains(key) ? QString("Custom visual") : QString("Retail visual");
+            add("Consumable effects", itemName(id, true) + " / Custom item visual",
+                {oldVisuals.contains(key) && newVisuals.contains(key)
+                     ? QString("Updated custom item visual.")
+                     : transition("Item visual", beforeText, afterText)},
+                {"consumables", id});
         }
     }
     if (tools_ && (reference || tools_->modified())) {

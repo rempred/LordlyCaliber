@@ -4,6 +4,7 @@
 #include "engine/weapon_types.h"
 #include "engine/class_data.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,12 +64,21 @@ void verifyShopRuntime(const Rom &rom, int version) {
     rom.requireSupported();
     if (rom.revision() != 0)
         throw Error("Shop rebuilding currently supports US Rev 0");
-    const auto classes = ClassPlacement::read(rom);
-    const auto capacity = CapacityPlacement::read(rom);
+    QByteArray restoredBytes;
+    std::optional<Rom> restoredRom;
+    if (const auto shift = ShiftableManifest::read(rom);
+        shift && shift->shiftedScopes.contains("slab:scenario-loader-001977e0")) {
+        restoredBytes = rom.bytes();
+        ShiftableManifest::restoreShiftedWrites(restoredBytes, *shift);
+        restoredRom.emplace(Rom::fromBytes(restoredBytes));
+    }
+    const Rom &targetRom = restoredRom ? *restoredRom : rom;
+    const auto classes = ClassPlacement::read(targetRom);
+    const auto capacity = CapacityPlacement::read(targetRom);
     for (const auto &value : shopRuntimeCatalog()["owners"].toArray()) {
         const auto owner = value.toObject();
         const auto start = owner["start"].toInt(), size = owner["size"].toInt();
-        auto bytes = MissionTables::canonicalCode(rom, start, size);
+        auto bytes = MissionTables::canonicalCode(targetRom, start, size);
         if (capacity) {
             for (const auto &patch : capacity->patches) {
                 const auto first = std::max<qsizetype>(start, patch.site);
@@ -78,13 +88,13 @@ void verifyShopRuntime(const Rom &rom, int version) {
                                   patch.before.mid(first - patch.site, last - first));
             }
         }
-        bytes = canonicalWeaponTypeText(rom, bytes, start);
+        bytes = canonicalWeaponTypeText(targetRom, bytes, start);
         if (bytes.size() != size)
             throw Error("Truncated shop runtime owner");
         // Version 4 owns the complete accepted-C stock function; its descriptor
         // checks that body separately, including the selection guard.
         if (version >= 4 && start == ShopPlacement::stockOffset) {
-            if (crc32(bytes) != u32(rom.bytes(), ShopPlacement::descriptorOffset + 32))
+            if (crc32(bytes) != u32(targetRom.bytes(), ShopPlacement::descriptorOffset + 32))
                 throw Error("Shop stock function differs from its rebuild");
             continue;
         }
@@ -98,7 +108,7 @@ void verifyShopRuntime(const Rom &rom, int version) {
                 recognized = sha256(bytes) == variant["sha256"].toString().toLatin1();
                 for (const auto &t : variant["tables"].toArray()) {
                     const auto table = t.toObject();
-                    recognized &= sha256(rom.bytes().mid(table["start"].toInt(), table["size"].toInt())) ==
+                    recognized &= sha256(targetRom.bytes().mid(table["start"].toInt(), table["size"].toInt())) ==
                         table["sha256"].toString().toLatin1();
                 }
             }
@@ -120,7 +130,7 @@ void verifyShopRuntime(const Rom &rom, int version) {
         for (const auto &v : shopConsumerOwners())
             for (const auto &t : v.toObject()["tables"].toArray()) {
                 const auto table = t.toObject();
-                if (sha256(rom.bytes().mid(table["start"].toInt(), table["size"].toInt())) !=
+                if (sha256(targetRom.bytes().mid(table["start"].toInt(), table["size"].toInt())) !=
                     table["retailSha256"].toString().toLatin1())
                     throw Error("Shop switch table changed outside its rebuild");
             }
