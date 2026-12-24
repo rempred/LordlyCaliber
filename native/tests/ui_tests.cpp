@@ -19,6 +19,7 @@
 #include "app/category_icon_editor.h"
 #include "app/campaign_editor.h"
 #include "app/change_report_dialog.h"
+#include "app/class_day_night_widget.h"
 #include "app/class_setup.h"
 #include "app/combat_editor.h"
 #include "app/combat_animation_editor.h"
@@ -17506,6 +17507,219 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         }
         QCOMPARE(bfCount, 88);
         QVERIFY(tools.grab().save("native/build/verify-bugfixes.png"));
+    }
+    void communityModSafeguards() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM not supplied");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadPromotion();
+        project.loadTools();
+
+        // 1. Copy Class: non-promotable copy clears family, compatibility mask, and Buy Equipment Set flag.
+        {
+            Project p = project;
+            const int bossId = p.appendClass(5, "Enemy Knight", false);
+            QCOMPARE(p.promotion()->families["assignments"].toArray()[bossId].toInt(), 0);
+            QCOMPARE(u8(p.promotion()->masks, bossId), quint8(0));
+            QVERIFY((u8(p.promotion()->flags, bossId) & 0x80) == 0);
+            const int listedBoss = p.appendClass(5, "Listed Enemy", false, true);
+            QCOMPARE(p.promotion()->families["assignments"].toArray()[listedBoss].toInt(), 0);
+            QCOMPARE(u8(p.promotion()->masks, listedBoss), quint8(0));
+            QVERIFY((u8(p.promotion()->flags, listedBoss) & 0x80) != 0);
+            const int promoCopy = p.appendClass(5, "Promotable Knight", true);
+            QVERIFY(p.promotion()->families["assignments"].toArray()[promoCopy].toInt() > 0);
+            QVERIFY(u8(p.promotion()->masks, promoCopy) != 0);
+            QVERIFY((u8(p.promotion()->flags, promoCopy) & 0x80) != 0);
+        }
+
+        // 2, 3, 4. Attack Editor: status chance seeding, Healing cure guard, list role tags,
+        // fixed-template warning, and redundant splash pattern override warning.
+        {
+            Project p = project;
+            QUndoStack undo;
+            AttackEditor editor(&p, &undo, [] {});
+            editor.show();
+            QCoreApplication::processEvents();
+            auto *list = editor.findChild<QListWidget *>("attackList");
+            QVERIFY(list);
+            auto listText = [&](int id) -> QString {
+                for (int i = 0; i < list->count(); ++i)
+                    if (list->item(i)->data(Qt::UserRole).toInt() == id)
+                        return list->item(i)->text();
+                return {};
+            };
+            QVERIFY(listText(45).contains("[by weapon/book"));
+            QVERIFY(listText(51).contains("[fixed · Lightning · ignores gear]"));
+            QVERIFY(listText(63).contains("[1-caster · Single]"));
+            QVERIFY(listText(64).contains("[Combined · Cross]"));
+            QVERIFY(listText(88).contains("[Combined · Cross + Cure]"));
+
+            // Fixed template warning on Attack 51.
+            editor.selectAttack(51);
+            auto *rel = editor.findChild<QLabel *>("attackRelationship");
+            QVERIFY(rel && rel->text().contains("Fixed spell template") && rel->text().contains("ignores"));
+
+            // Vanilla 25% (ATK 104 Ionosphere) and 50% (ATK 105 Atmosphere) status chance seeding.
+            auto *statusBox = editor.findChild<QComboBox *>("attackStatus");
+            auto *condBox = editor.findChild<QComboBox *>("attackCondition");
+            auto *nativeStatus = editor.findChild<QLabel *>("attackNativeStatus");
+            QVERIFY(statusBox && condBox && nativeStatus);
+            editor.selectAttack(104);
+            statusBox->setCurrentIndex(statusBox->findData(10)); // Poison
+            emit statusBox->activated(statusBox->currentIndex());
+            QCoreApplication::processEvents();
+            QCOMPARE(p.attacks()->entry(104).chance, 25);
+            QVERIFY(nativeStatus->text().contains("25% of hit chance"));
+
+            editor.selectAttack(105);
+            statusBox->setCurrentIndex(statusBox->findData(4)); // Sleep
+            emit statusBox->activated(statusBox->currentIndex());
+            QCoreApplication::processEvents();
+            QCOMPARE(p.attacks()->entry(105).chance, 50);
+            QVERIFY(nativeStatus->text().contains("50% of hit chance"));
+
+            // Healing + Remove ailments auto-switches condition to 0, and manual condition=1 warns.
+            editor.selectAttack(87);
+            statusBox->setCurrentIndex(statusBox->findData(11)); // Remove ailments
+            emit statusBox->activated(statusBox->currentIndex());
+            QCoreApplication::processEvents();
+            QCOMPARE(p.attacks()->entry(87).condition, 0);
+            QVERIFY(!nativeStatus->text().contains("Warning: Healing"));
+            condBox->setCurrentIndex(condBox->findData(1)); // After a successful hit
+            emit condBox->activated(condBox->currentIndex());
+            QCoreApplication::processEvents();
+            QVERIFY(nativeStatus->text().contains("Warning: Healing"));
+
+            // Redundant Cross pattern override warning on ATK 64 Fireball (combined Cross).
+            editor.selectAttack(64);
+            auto *patBox = editor.findChild<QComboBox *>("attackPattern");
+            auto *targetHelp = editor.findChild<QLabel *>("attackTargetHelp");
+            QVERIFY(patBox && targetHelp);
+            patBox->setCurrentIndex(patBox->findData(8)); // Cross through target
+            emit patBox->activated(patBox->currentIndex());
+            QCoreApplication::processEvents();
+            QVERIFY(targetHelp->text().contains("already uses this area natively"));
+            QVERIFY(targetHelp->text().contains("multi-caster power scaling is preserved"));
+        }
+
+        // 5. Class default equipment reachability warning (Angel's Brooch 264 on Seraph 24).
+        {
+            Project p = project;
+            QVERIFY(unreachableClassDefaultEquipment(&p, 5).isEmpty()); // Knight gear is in shops.
+            auto seraph = p.record(Table::Classes, 24).bytes;
+            put16(seraph, 52, 264); // equipment3 = Angel's Brooch
+            p.replaceBytes(Table::Classes, 24, seraph);
+            const auto unreachable = unreachableClassDefaultEquipment(&p, 24);
+            QVERIFY(!unreachable.isEmpty());
+            QVERIFY(unreachable.join(", ").contains("264"));
+            ClassSetup setup(&p, [](const EditLocation &) {});
+            setup.selectClass(24);
+            auto *checklist = setup.findChild<QLabel *>("classSetupChecklist");
+            QVERIFY(checklist && checklist->text().contains("264"));
+        }
+
+        // 6. Day/Night widget: Daytime sleep conflict warning when Day form has movable moveType.
+        {
+            Project p = project;
+            QUndoStack undo;
+            ClassDayNightWidget widget(&p, &undo, [] {}, [](int) {});
+            widget.selectClass(44); // Vampire Coffin (daytimeSleep=true, moveType=7 Immobile)
+            auto *status = widget.findChild<QLabel *>("classDayNightStatus");
+            QVERIFY(status && status->isHidden());
+            auto coffin = p.record(Table::Classes, 44).bytes;
+            put8(coffin, 44, 3); // Forest (movable)
+            p.replaceBytes(Table::Classes, 44, coffin);
+            widget.refresh();
+            QVERIFY(!status->isHidden());
+            QVERIFY(status->text().contains("Daytime sleep overrides movement"));
+        }
+
+        // 7. Leader Affinity Manage Groups: counts, checked-first sort, and Show checked only toggle.
+        {
+            Project p = project;
+            QUndoStack undo;
+            LeaderAffinityEditor editor(&p, &undo, [] {});
+            editor.selectClass(5);
+            auto *manage = editor.findChild<QPushButton *>("leaderAffinityManageGroups");
+            QVERIFY(manage);
+            bool verifiedDialog = false;
+            QTimer::singleShot(0, [&] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                auto *groups = dialog->findChild<QListWidget *>("combatAffinityGroupsList");
+                auto *members = dialog->findChild<QListWidget *>("combatAffinityMembers");
+                auto *checkedOnly = dialog->findChild<QCheckBox *>("combatAffinityCheckedOnly");
+                auto *header = dialog->findChild<QLabel *>("combatAffinityMemberHeader");
+                QVERIFY(groups && members && checkedOnly && header);
+                QVERIFY(groups->item(0)->text().contains("("));
+                QVERIFY(header->text().contains("selected"));
+                // Checked members are sorted to the top.
+                const int expectedCount = p.tools()->leaderAffinity().groups()[0].members.size();
+                QVERIFY(expectedCount > 0);
+                QCOMPARE(members->item(0)->checkState(), Qt::Checked);
+                checkedOnly->setChecked(true);
+                int visible = 0;
+                for (int r = 0; r < members->count(); ++r)
+                    if (!members->item(r)->isHidden()) ++visible;
+                QCOMPARE(visible, expectedCount);
+                verifiedDialog = true;
+                dialog->reject();
+            });
+            manage->click();
+            QVERIFY(verifiedDialog);
+        }
+
+        // 8. Item elemental resistance cue & inverted-sign warning.
+        {
+            MainWindow win;
+            win.installProject(project);
+            win.navigateTo({"items", 11, -1, "section:Resistance"}); // Stone Sword (Earth: +4 Wind, -1 Earth)
+            QCoreApplication::processEvents();
+            auto *cue = win.findChild<QLabel *>("itemElementResCue");
+            QVERIFY(cue && !cue->isHidden());
+            QVERIFY(cue->text().contains("Earth item") && !cue->text().contains("inverted"));
+            // Invert Stone Sword to +4 Earth, -1 Wind.
+            Project inv = project;
+            auto rec = inv.record(Table::Items, 11).bytes;
+            rec[18] = char(-1); // Wind
+            rec[20] = char(4);  // Earth
+            inv.replaceBytes(Table::Items, 11, rec);
+            win.installProject(inv);
+            win.navigateTo({"items", 11, -1, "section:Resistance"});
+            QCoreApplication::processEvents();
+            cue = win.findChild<QLabel *>("itemElementResCue");
+            QVERIFY(cue && !cue->isHidden() && cue->text().contains("inverted elemental resistances"));
+        }
+
+        // 9. Movement Types live fatigue summary readout.
+        {
+            Project p = project;
+            QUndoStack undo;
+            MovementTypesEditor editor(&p, &undo, [] {});
+            auto *summary = editor.findChild<QLabel *>("movementFatigueSummary");
+            QVERIFY(summary && summary->text().contains("Effective totals per tick:"));
+            QVERIFY(summary->text().contains("Marching") && summary->text().contains("night"));
+        }
+
+        // 10. Export Review & RomBuildDialog Hardware Target badges.
+        {
+            Project p = project;
+            const auto badge4 = exportHardwareBadge(p);
+            QVERIFY(badge4.first.contains("Stock 4 MiB N64"));
+            ProjectReviewDialog review(p);
+            auto *reviewBadge = review.findChild<QLabel *>("exportHardwareBadge");
+            QVERIFY(reviewBadge && reviewBadge->text().contains("Stock 4 MiB N64"));
+            RomBuildDialog buildDlg("C:/exports/test.v64");
+            buildDlg.setHardwareTargetSummary(badge4.first, badge4.second);
+            auto *buildBadge = buildDlg.findChild<QLabel *>("romBuildHardwareBadge");
+            QVERIFY(buildBadge && !buildBadge->isHidden() && buildBadge->text().contains("Stock 4 MiB N64"));
+
+            auto toolsJson = p.tools()->json();
+            toolsJson["hardwareTarget"] = "8mb";
+            p.setTools(toolsJson);
+            const auto badge8 = exportHardwareBadge(p);
+            QVERIFY(badge8.first.contains("8 MiB Expansion Pak"));
+        }
     }
 };
 QTEST_MAIN(UiTests)

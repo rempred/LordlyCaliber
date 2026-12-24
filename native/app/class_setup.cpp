@@ -1,10 +1,139 @@
 #include "app/class_setup.h"
+#include "engine/squad_members.h"
 #include <QGroupBox>
 #include <QJsonArray>
 #include <QLabel>
 #include <QPushButton>
+#include <QSet>
 #include <QVBoxLayout>
 namespace lordly {
+QStringList unreachableClassDefaultEquipment(Project *project, int classId) {
+    if (!project || project->rom().revision() != 0 || classId < 1 ||
+        classId >= project->records(Table::Classes).size() ||
+        project->contentDeleted("classes", classId))
+        return {};
+    const auto classes = project->classData();
+    int current = classId;
+    try {
+        current = classes.initialCurrentClass(classId);
+    } catch (const Error &) {
+        return {};
+    }
+    try {
+        project->loadPromotion();
+    } catch (const std::exception &) {
+        return {};
+    }
+    if (!project->promotion())
+        return {};
+    const auto &promo = *project->promotion();
+    const int promoClass = classes.defaultPromotionClass(classId);
+    const int family = (promoClass > 0 && promoClass < promo.classCount())
+                           ? promo.families["assignments"].toArray()[promoClass].toInt()
+                           : 0;
+    const auto autoRoutes = promo.automatic.routes(classId);
+    // Only warn for classes the player can actually promote or auto-evolve into.
+    if (family <= 0 && autoRoutes.isEmpty())
+        return {};
+    QVector<int> remaining;
+    const int itemCount = int(project->records(Table::Items).size());
+    for (int slot = 0; slot < 4; ++slot) {
+        const int item = classes.defaultEquipment(classId, current, slot);
+        if (item > 0 && item < itemCount && !remaining.contains(item))
+            remaining << item;
+    }
+    if (remaining.isEmpty())
+        return {};
+    auto markObtainable = [&](int itemId) {
+        if (itemId > 0)
+            remaining.removeAll(itemId);
+    };
+    // 1. Fast path: items sold in any non-deleted shop cover the vast majority of classes.
+    try {
+        project->loadShops();
+        if (project->shops()) {
+            for (int shop = 1; shop < project->shops()->size() && !remaining.isEmpty(); ++shop) {
+                if (project->contentDeleted("shops", shop))
+                    continue;
+                for (int item : project->shops()->stock(shop).equipment)
+                    markObtainable(item);
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    if (remaining.isEmpty())
+        return {};
+    // 2. Items inherited from automatic-evolution source classes' default equipment.
+    for (const auto &route : autoRoutes) {
+        if (route.source < 1 || route.source >= project->records(Table::Classes).size())
+            continue;
+        try {
+            const int srcCurrent = classes.initialCurrentClass(route.source);
+            for (int slot = 0; slot < 4; ++slot)
+                markObtainable(classes.defaultEquipment(route.source, srcCurrent, slot));
+        } catch (const Error &) {
+        }
+    }
+    if (remaining.isEmpty())
+        return {};
+    // 3. Buried treasures across scenarios.
+    try {
+        project->loadWorld();
+        if (project->world()) {
+            for (int key = 1; key < ScenarioResources::keyCount && !remaining.isEmpty(); ++key) {
+                if (!ScenarioResources::hasScenario(project->rom(), key))
+                    continue;
+                const auto &data = project->world()->scenario(key).treasures;
+                for (int row = 0; row < ScenarioWorld::treasureCount(data); ++row) {
+                    const auto rec = ScenarioWorld::treasureRecord(data, row);
+                    if (u8(rec, 3) == 1)
+                        markObtainable(u16(rec, 4));
+                }
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    if (remaining.isEmpty())
+        return {};
+    // 4. Scenario enemy squad defeat drops.
+    try {
+        project->loadScenarios();
+        if (project->scenarios()) {
+            for (const auto &scenario : project->scenarios()->entries()) {
+                for (int squad = 0; squad < scenario.squads.size() && !remaining.isEmpty(); ++squad) {
+                    const auto &dep = scenario.layout.deployments[squad];
+                    if (u8(dep, 10) != 0)
+                        markObtainable(u16(dep, 11));
+                }
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    if (remaining.isEmpty())
+        return {};
+    // 5. Neutral encounter creature and custom squad rewards.
+    try {
+        project->loadEncounters();
+        if (project->encounters()) {
+            for (int cls = 0; cls < CreatureRewards::count && !remaining.isEmpty(); ++cls) {
+                const auto &row = project->encounters()->rewards().row(cls);
+                for (int slot = 0; slot < 3; ++slot)
+                    if (row.weights[slot] && (row.outcomes[slot] & 0x8000))
+                        markObtainable(row.outcomes[slot] & 0x7fff);
+            }
+            for (const auto &squad : project->encounters()->customSquads().profiles()) {
+                for (int slot = 0; slot < 3; ++slot)
+                    if (squad.rewards.weights[slot] && (squad.rewards.outcomes[slot] & 0x8000))
+                        markObtainable(squad.rewards.outcomes[slot] & 0x7fff);
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    QStringList names;
+    for (int itemId : remaining)
+        names << QString("%1 (ID %2)").arg(project->record(Table::Items, itemId).name.simplified()).arg(itemId);
+    return names;
+}
 ClassSetup::ClassSetup(Project *project, std::function<void(const EditLocation &)> navigate, QWidget *parent)
     : QWidget(parent), project_(project) {
     setObjectName("classSetup");
@@ -107,6 +236,11 @@ void ClassSetup::selectClass(int id) {
     } catch (const std::exception &) { portrait_->setText("Portrait preview unavailable"); }
     if (!activeActions) needs << "No active combat actions";
     if (!equipped) needs << "No starting equipment";
+    const auto unreachable = unreachableClassDefaultEquipment(project_, id);
+    if (!unreachable.isEmpty())
+        needs << QString("Default equipment not found in shops, treasures, drops, or encounter rewards: %1 "
+                         "(verify obtainable or granted by a story event)")
+                     .arg(unreachable.join(", "));
     if (hasHighAttackCount && (!project_->tools() || !project_->tools()->highAttack().enabled()))
         needs << "Attack count >= 4 without High Attack enabled (enable in Rules and Balance -> Display and options)";
     checklist_->setText(needs.isEmpty() ? "Family, equipment and combat actions are assigned. Review their values and artwork before testing."

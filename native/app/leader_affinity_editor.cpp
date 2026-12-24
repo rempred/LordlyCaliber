@@ -2,6 +2,7 @@
 #include "app/bugfix_note.h"
 #include "app/notice_banner.h"
 #include "app/content_refresh.h"
+#include <QCheckBox>
 #include <QGridLayout>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -48,8 +49,17 @@ std::optional<LeaderAffinity> manageGroups(Project *project,const LeaderAffinity
     auto add=new QPushButton("Add…"),rename=new QPushButton("Rename…"),remove=new QPushButton("Delete");
     add->setObjectName("combatAffinityAddGroup");rename->setObjectName("combatAffinityRenameGroup");remove->setObjectName("combatAffinityDeleteGroup");
     for(auto button:{add,rename,remove})groupActions->addWidget(button);
-    auto memberPanel=new QVBoxLayout;body->addLayout(memberPanel,2);memberPanel->addWidget(new QLabel("Member classes"));
-    auto memberSearch=new QLineEdit;memberSearch->setPlaceholderText("Find a member class…");memberPanel->addWidget(memberSearch);
+    auto memberPanel=new QVBoxLayout;body->addLayout(memberPanel,2);
+    auto memberHeader=new QLabel("Member classes");
+    memberHeader->setObjectName("combatAffinityMemberHeader");
+    memberPanel->addWidget(memberHeader);
+    auto memberFilterRow=new QHBoxLayout;
+    auto memberSearch=new QLineEdit;memberSearch->setPlaceholderText("Find a member class…");
+    memberFilterRow->addWidget(memberSearch,1);
+    auto checkedOnly=new QCheckBox("Show checked only");
+    checkedOnly->setObjectName("combatAffinityCheckedOnly");
+    memberFilterRow->addWidget(checkedOnly);
+    memberPanel->addLayout(memberFilterRow);
     auto members=new QListWidget;members->setObjectName("combatAffinityMembers");memberPanel->addWidget(members,1);
     members->setToolTip("Checking a class moves it from its previous combat-affinity group.");
     auto leaderPanel=new QVBoxLayout;body->addLayout(leaderPanel,2);leaderPanel->addWidget(new QLabel("Leader classes and strengths"));
@@ -67,47 +77,80 @@ std::optional<LeaderAffinity> manageGroups(Project *project,const LeaderAffinity
     for(int id=1;id<classes.size();++id)if(!project->contentDeleted("classes",id))ids.append(id);
     auto label=[&](int id){return QString("%1 · %2").arg(id,2,16,QChar('0')).arg(classes[id].name.simplified());};
     bool loading=false;
+    auto groupLabel=[&](int g){
+        const auto &grp=next.groups()[g];
+        return QString("%1 (%2)").arg(grp.name).arg(grp.members.size());
+    };
+    auto updateMemberHeader=[&] {
+        const int g=groups->currentRow();
+        if(g>=0 && g<next.groups().size())
+            memberHeader->setText(QString("Member classes (%1 selected)").arg(next.groups()[g].members.size()));
+        else
+            memberHeader->setText("Member classes");
+    };
     auto filter=[&] {
-        for(int row=0;row<members->count();++row)members->item(row)->setHidden(!members->item(row)->text().contains(memberSearch->text(),Qt::CaseInsensitive));
+        const bool onlyChecked=checkedOnly->isChecked();
+        for(int row=0;row<members->count();++row) {
+            auto *item=members->item(row);
+            const bool textMatch=item->text().contains(memberSearch->text(),Qt::CaseInsensitive);
+            const bool checkMatch=!onlyChecked || item->checkState()==Qt::Checked;
+            item->setHidden(!(textMatch && checkMatch));
+        }
         for(int row=0;row<leaders->rowCount();++row)leaders->setRowHidden(row,!leaders->item(row,0)->text().contains(leaderSearch->text(),Qt::CaseInsensitive));
     };
     std::function<void()> refresh=[&] {
         loading=true;const int group=groups->currentRow();const bool valid=group>=0 && group<next.groups().size();
         members->clear();leaders->setRowCount(0);members->setEnabled(valid);leaders->setEnabled(valid);
         rename->setEnabled(valid);remove->setEnabled(valid);add->setEnabled(next.groups().size()<255);
-        if(valid)for(int id:ids) {
-            const int current=next.groupFor(id);auto text=label(id);
-            if(current>=0 && current!=group)text+=" — "+next.groups()[current].name;
-            auto item=new QListWidgetItem(text,members);item->setData(Qt::UserRole,id);item->setFlags(item->flags()|Qt::ItemIsUserCheckable);
-            item->setCheckState(current==group?Qt::Checked:Qt::Unchecked);
-            const int row=leaders->rowCount();leaders->insertRow(row);auto lead=new QTableWidgetItem(label(id));lead->setData(Qt::UserRole,id);
-            lead->setFlags((lead->flags()&~Qt::ItemIsEditable)|Qt::ItemIsUserCheckable);
-            lead->setCheckState(next.strength(id,group)?Qt::Checked:Qt::Unchecked);leaders->setItem(row,0,lead);
-            auto spin=new QSpinBox;spin->setObjectName(QString("combatAffinityLeaderStrength%1").arg(id));spin->setRange(-100,100);
-            spin->setKeyboardTracking(false);spin->setValue(next.strength(id,group));spin->setEnabled(lead->checkState()==Qt::Checked);
-            spin->setToolTip("0 removes this leader's bonus for the group.");leaders->setCellWidget(row,1,spin);
-            QObject::connect(spin,&QSpinBox::valueChanged,&dialog,[&,id,group,row](int strength) {
-                if(loading)return;
-                try {next.set(id,group,strength);loading=true;leaders->item(row,0)->setCheckState(strength?Qt::Checked:Qt::Unchecked);
-                    static_cast<QSpinBox *>(leaders->cellWidget(row,1))->setEnabled(strength!=0);loading=false;notice->clear();}
-                catch(const Error &e){loading=false;notice->setText(QString::fromUtf8(e.what()));}
-            });
+        updateMemberHeader();
+        if(valid) {
+            QVector<int> orderedMembers;
+            orderedMembers.reserve(ids.size());
+            for(int id:ids)if(next.groupFor(id)==group)orderedMembers.append(id);
+            for(int id:ids)if(next.groupFor(id)!=group)orderedMembers.append(id);
+            for(int id:orderedMembers) {
+                const int current=next.groupFor(id);auto text=label(id);
+                if(current>=0 && current!=group)text+=" — "+next.groups()[current].name;
+                auto item=new QListWidgetItem(text,members);item->setData(Qt::UserRole,id);item->setFlags(item->flags()|Qt::ItemIsUserCheckable);
+                item->setCheckState(current==group?Qt::Checked:Qt::Unchecked);
+            }
+            for(int id:ids) {
+                const int row=leaders->rowCount();leaders->insertRow(row);auto lead=new QTableWidgetItem(label(id));lead->setData(Qt::UserRole,id);
+                lead->setFlags((lead->flags()&~Qt::ItemIsEditable)|Qt::ItemIsUserCheckable);
+                lead->setCheckState(next.strength(id,group)?Qt::Checked:Qt::Unchecked);leaders->setItem(row,0,lead);
+                auto spin=new QSpinBox;spin->setObjectName(QString("combatAffinityLeaderStrength%1").arg(id));spin->setRange(-100,100);
+                spin->setKeyboardTracking(false);spin->setValue(next.strength(id,group));spin->setEnabled(lead->checkState()==Qt::Checked);
+                spin->setToolTip("0 removes this leader's bonus for the group.");leaders->setCellWidget(row,1,spin);
+                QObject::connect(spin,&QSpinBox::valueChanged,&dialog,[&,id,group,row](int strength) {
+                    if(loading)return;
+                    try {next.set(id,group,strength);loading=true;leaders->item(row,0)->setCheckState(strength?Qt::Checked:Qt::Unchecked);
+                        static_cast<QSpinBox *>(leaders->cellWidget(row,1))->setEnabled(strength!=0);loading=false;notice->clear();}
+                    catch(const Error &e){loading=false;notice->setText(QString::fromUtf8(e.what()));}
+                });
+            }
         }
         loading=false;filter();
     };
     auto reloadGroups=[&](int selected) {
-        const QSignalBlocker blocked(groups);groups->clear();for(const auto &group:next.groups())groups->addItem(group.name);
+        const QSignalBlocker blocked(groups);groups->clear();
+        for(int g=0;g<next.groups().size();++g)groups->addItem(groupLabel(g));
         groups->setCurrentRow(qMin(selected,int(next.groups().size())-1));refresh();
     };
     QObject::connect(groups,&QListWidget::currentRowChanged,&dialog,[&]{refresh();});
     QObject::connect(memberSearch,&QLineEdit::textChanged,&dialog,[&]{filter();});
+    QObject::connect(checkedOnly,&QCheckBox::toggled,&dialog,[&]{filter();});
     QObject::connect(leaderSearch,&QLineEdit::textChanged,&dialog,[&]{filter();});
     QObject::connect(members,&QListWidget::itemChanged,&dialog,[&](QListWidgetItem *item) {
         if(loading)return;const int group=groups->currentRow(),id=item->data(Qt::UserRole).toInt();
         auto selected=next.groups()[group].members;
         if(item->checkState()==Qt::Checked) {if(!selected.contains(id))selected.append(id);}else selected.removeAll(id);
         try {next.editGroup(group,next.groups()[group].name,selected,int(classes.size()));
-            const QSignalBlocker blocked(members);item->setText(label(id));notice->clear();}
+            const QSignalBlocker blocked(members);item->setText(label(id));
+            const QSignalBlocker gBlock(groups);
+            for(int g=0;g<next.groups().size();++g)groups->item(g)->setText(groupLabel(g));
+            updateMemberHeader();
+            filter();
+            notice->clear();}
         catch(const Error &e){notice->setText(QString::fromUtf8(e.what()));refresh();}
     });
     QObject::connect(leaders,&QTableWidget::itemChanged,&dialog,[&](QTableWidgetItem *item) {

@@ -13,6 +13,33 @@
 #include <QtConcurrent>
 
 namespace lordly {
+QPair<QString, QString> exportHardwareBadge(const Project &project) {
+    if (project.rom().revision() != 0)
+        return {};
+    const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
+    const auto reqs = project.expansionPakRequirements();
+    if (tools.hardwareTarget() == HardwareTarget::Stock4MiB) {
+        if (reqs.isEmpty()) {
+            return {
+                "Hardware target: Stock 4 MiB N64 (no Expansion Pak required)",
+                "QLabel { background:#edf6ed; border:1px solid #8ab88a; color:#1f571f; "
+                "padding:6px 10px; border-radius:4px; font-weight:600; }"};
+        }
+        return {
+            QString("Hardware target conflict: 4 MiB Stock N64 selected, but enabled features "
+                    "require an 8 MiB Expansion Pak (%1)")
+                .arg(reqs.join(", ")),
+            "QLabel { background:#fdecec; border:1px solid #c97272; color:#8b1e1e; "
+            "padding:6px 10px; border-radius:4px; font-weight:600; }"};
+    }
+    return {
+        reqs.isEmpty()
+            ? QString("Hardware target: 8 MiB Expansion Pak required (no 8 MiB-only features active; "
+                      "switch to 4 MiB in Rules and Balance -> Display and options for stock hardware)")
+            : QString("Hardware target: 8 MiB Expansion Pak required (%1)").arg(reqs.join(", ")),
+        "QLabel { background:#fff5e0; border:1px solid #cc9638; color:#6b4100; "
+        "padding:6px 10px; border-radius:4px; font-weight:600; }"};
+}
 ProjectReviewDialog::ProjectReviewDialog(Project snapshot, const EditLocation &query, QWidget *parent)
     : QDialog(parent) {
     const bool exporting = query.editor.isEmpty();
@@ -23,6 +50,16 @@ ProjectReviewDialog::ProjectReviewDialog(Project snapshot, const EditLocation &q
     auto status = new QLabel(exporting ? "Checking project changes and references…" : "Finding uses…");
     status->setObjectName("projectReviewStatus"); status->setWordWrap(true);
     layout->addWidget(status);
+    if (exporting) {
+        const auto badgeInfo = exportHardwareBadge(snapshot);
+        if (!badgeInfo.first.isEmpty()) {
+            auto hwBadge = new QLabel(badgeInfo.first);
+            hwBadge->setObjectName("exportHardwareBadge");
+            hwBadge->setWordWrap(true);
+            hwBadge->setStyleSheet(badgeInfo.second);
+            layout->addWidget(hwBadge);
+        }
+    }
     auto search = new QLineEdit;
     search->setPlaceholderText("Filter results…"); search->setClearButtonEnabled(true);
     search->setObjectName("projectReviewSearch");

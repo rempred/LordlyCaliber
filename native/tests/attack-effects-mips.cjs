@@ -659,6 +659,35 @@ if(shiftedState){
  for(let offset=0x810;offset<0x910;offset++)assert.equal(m.r8(stream+offset),0xa5,'producer must not overwrite expanded packet bytes');
  console.log('All producers used the relocated state trailer and preserved the expanded packet range PASS.');
 }
+// Retargeting a combined spell with a custom pattern must preserve its native
+// 2-caster (selector 4) or 3-caster (selector 6) power scaling instead of wiping bytes to 0.
+for (const [nativeMode, expectedWeight] of [[1, 0], [2, 4], [5, 4], [3, 6], [6, 6], [8, 6], [11, 0]]) {
+ const rule = settings + 159 * 32;
+ m.w8(rule + 2, 8); m.w8(rule + 3, 1); m.w16(rule + 4, 0);
+ for (let i = 0; i < 18; i++) m.w32(actor(i) + 0x40, i < 9 ? 0x100 : 0);
+ m.w32(source + 0x68, 13);
+ // Expanded AttackPacket path (bytes at offset 156)
+ for (let i = 0; i < 240; i++) m.w8(packet + i, 0);
+ m.w8(packet + 8, nativeMode);
+ call('lc_attack_retarget', [packet, 159, source]);
+ const cnt = m.r32(packet + 12);
+ assert(cnt > 0, `retarget mode ${nativeMode} produced targets`);
+ for (let i = 0; i < cnt; i++)
+  assert.equal(m.r8(packet + 156 + i), expectedWeight, `expanded mode ${nativeMode} slot ${i} weight`);
+ // Non-expanded BattleDispatchDescriptor path (bytes at offset 86)
+ m.trap(e.lc_original_targets, c => {
+  const p = c.get('a0');
+  for (let i = 0; i < 128; i++) c.w8(p + i, 0);
+  c.w8(p + 8, nativeMode); c.w32(p + 12, 1); c.w32(p + 16, 13); c.w32(c.get('a2') + 0x68, 13);
+ });
+ call('lc_attack_targets', [packet, 159, source]);
+ const nCnt = m.r32(packet + 12);
+ assert(nCnt > 0);
+ for (let i = 0; i < nCnt; i++)
+  assert.equal(m.r8(packet + 86 + i), expectedWeight, `native mode ${nativeMode} slot ${i} weight`);
+}
+m.w8(settings + 159 * 32 + 2, 0); m.w8(settings + 159 * 32 + 3, 0);
+console.log('Combined-spell retarget weight preservation (2-caster=4, 3-caster=6, 1-caster=0, expanded & native packets) PASS.');
 
 if(process.env.LORDLY_ATTACK_PATTERN_AUDIT){
  m.trap(romSymbols.battle_roster_find_actor_at_position,c=>{let found=0;for(let i=0;i<18;i++)if(c.r32(actor(i)+0x54)===c.get('a0')&&c.r32(actor(i)+0x58)===c.get('a1'))found=actor(i);c.set('v0',found);});

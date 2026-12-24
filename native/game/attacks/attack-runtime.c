@@ -593,9 +593,20 @@ void lc_attack_retarget_packet(void *storage, int action, BattleRosterRecord *so
     const u8 *data;
     AttackPacket *packet = storage;
     int i, n, ids[18], anchor;
+    u8 nativeMode, baseWeight;
     rules = &lc_attack_settings[action];
     if (!rules->pattern && !rules->side)
         return;
+    /* Preserve native combined-caster power scaling when retargeting multi-caster
+     * spells: patterns 2 and 5 combine 2 casters (selector 4), and patterns 3, 6,
+     * and 8 combine 3 casters (selector 6). Single-caster spells have middle and
+     * lowest equal to 0, so selectors 0, 4, and 6 all evaluate identically. */
+    nativeMode = packet->header[8];
+    baseWeight = 0;
+    if (nativeMode == 2 || nativeMode == 5)
+        baseWeight = 4;
+    else if (nativeMode == 3 || nativeMode == 6 || nativeMode == 8)
+        baseWeight = 6;
     /* Native anchor preference is retained when it is on the chosen side. */
     anchor = (*attack_target(source));
     n = lc_attack_target_list(source, ids, anchor);
@@ -608,8 +619,13 @@ void lc_attack_retarget_packet(void *storage, int action, BattleRosterRecord *so
         packet->header[i] = data[i];
     packet->header[8] = 10;
     packet->count = n;
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n; i++) {
         packet->ids[i] = ids[i];
+        if (expanded)
+            packet->bytes[i] = baseWeight;
+        else
+            ((BattleDispatchDescriptor *)storage)->bytes[i] = baseWeight;
+    }
     (*attack_target(source)) = n ? ids[0] : -1;
 }
 void lc_attack_retarget(void *packet, int action, BattleRosterRecord *source) {

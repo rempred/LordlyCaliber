@@ -12,6 +12,7 @@ class RomBuildDialog final : public QDialog {
     Q_OBJECT
   public:
     explicit RomBuildDialog(const QString &path, QWidget *parent = nullptr);
+    void setHardwareTargetSummary(const QString &text, const QString &styleSheet = {});
     BuildProgressCallback progressCallback();
     void updateProgress(const BuildProgress &progress);
     void finish(const QString &error = {}, bool canTest = false, bool canReview = false);
@@ -26,7 +27,7 @@ class RomBuildDialog final : public QDialog {
     void appendMessage(const QString &message);
     bool running_ = true;
     QString path_;
-    QLabel *heading_, *stage_, *activity_, *elapsed_;
+    QLabel *heading_, *hardwareBadge_, *stage_, *activity_, *elapsed_;
     QProgressBar *overall_, *current_;
     QPlainTextEdit *log_;
     QPushButton *close_, *test_, *review_;

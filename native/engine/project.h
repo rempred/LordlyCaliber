@@ -265,7 +265,8 @@ class Project {
     const std::optional<NameTables> &nameTables() const {return nameTables_;}
     void setNameTables(const QJsonObject &);
     bool personalNamesModified() const { return personalNames_.has_value(); }
-    int appendClass(int templateId, const QString &name, bool promotable = true);
+    int appendClass(int templateId, const QString &name, bool promotable = true,
+                    std::optional<bool> equipmentSetListed = std::nullopt);
     int createClass(const QString &name);
     int appendItem(int templateId, const QString &name);
     int createItem(const QString &name);

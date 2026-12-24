@@ -329,6 +329,8 @@ void MainWindow::compileRom(const QString &path, int testChoice) {
     workspaces_->setEnabled(false);
     statusBar()->showMessage("Compiling and validating the ROM…");
     auto progress = new RomBuildDialog(path, this);
+    if (const auto badge = exportHardwareBadge(*project_); !badge.first.isEmpty())
+        progress->setHardwareTargetSummary(badge.first, badge.second);
     progress->setAttribute(Qt::WA_DeleteOnClose);
     connect(progress, &RomBuildDialog::reviewRequested, this, [this] {
         ProjectReviewDialog review(*project_, {}, this);

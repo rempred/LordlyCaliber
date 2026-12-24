@@ -160,8 +160,13 @@ MovementTypesEditor::MovementTypesEditor(Project *p, QUndoStack *u, std::functio
         rateGrid->addWidget(spin,rateIndex/2,(rateIndex%2)*2+1);++rateIndex;
         connect(spin,&QSpinBox::valueChanged,this,[this,rule](int v){edit("Change movement cycle rate",[=](MovementType &t){t.rules.*(rule.member)=v;});});
     }
+    fatigueSummary_ = new QLabel;
+    fatigueSummary_->setObjectName("movementFatigueSummary");
+    fatigueSummary_->setWordWrap(true);
+    fatigueSummary_->setStyleSheet("color: #4a3518; font-weight: 600;");
+    rateGrid->addWidget(fatigueSummary_, 3, 0, 1, 4);
     auto rateHelp=new QLabel("Rates are counter points per update. Higher fatigue values tire squads sooner; higher recovery values restore them sooner. Cycle lengths use Rules and Balance global fatigue and recovery settings.");
-    rateHelp->setWordWrap(true);rateGrid->addWidget(rateHelp,3,0,1,4);
+    rateHelp->setWordWrap(true);rateGrid->addWidget(rateHelp,4,0,1,4);
     r->addWidget(rateBox);
     formula_=new QLabel;formula_->setObjectName("movementFormula");formula_->setWordWrap(true);r->addWidget(formula_);
     bugfixNote_ = new QLabel;
@@ -295,6 +300,20 @@ void MovementTypesEditor::refresh() {
     speed_->setValue(t.baseSpeed);
     for(const auto &rule:switchRules){auto check=switches_[rule.key];QSignalBlocker block(check);check->setChecked(t.rules.*(rule.member));}
     for(const auto &rule:rateRules){auto spin=rates_[rule.key];QSignalBlocker block(spin);spin->setValue(t.rules.*(rule.member));}
+    if (fatigueSummary_) {
+        const int dayMarch = t.rules.fatigue;
+        const int nightMarch = t.rules.fatigue + t.rules.nightFatigue;
+        const int dayLegion = t.rules.groupFatigue;
+        const int nightLegion = t.rules.groupFatigue + t.rules.nightFatigue;
+        const int dayRest = t.rules.recovery;
+        const int nightRest = t.rules.recovery + t.rules.nightRecovery;
+        fatigueSummary_->setText(
+            QString("Effective totals per tick: Marching %1 day / %2 night (%1 + %3) · "
+                    "Legion %4 day / %5 night (%4 + %3) · Rest %6 day / %7 night (%6 + %8)")
+                .arg(dayMarch).arg(nightMarch).arg(t.rules.nightFatigue)
+                .arg(dayLegion).arg(nightLegion)
+                .arg(dayRest).arg(nightRest).arg(t.rules.nightRecovery));
+    }
     profile_->setCurrentIndex(t.rules.flightProfile);profile_->setEnabled(t.rules.airborne);
     bool linear=true;for(int c=1;c<16;++c)linear &= m.curve()[c]==float(c);
     formula_->setText(linear

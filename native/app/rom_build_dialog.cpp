@@ -32,6 +32,11 @@ RomBuildDialog::RomBuildDialog(const QString &path, QWidget *parent)
     destination->setToolTip(path);
     destination->setWordWrap(true);
     layout->addWidget(destination);
+    hardwareBadge_ = new QLabel;
+    hardwareBadge_->setObjectName("romBuildHardwareBadge");
+    hardwareBadge_->setWordWrap(true);
+    hardwareBadge_->hide();
+    layout->addWidget(hardwareBadge_);
     layout->addWidget(new QLabel("Overall progress"));
     overall_ = new QProgressBar;
     overall_->setObjectName("romBuildOverall");
@@ -102,6 +107,11 @@ RomBuildDialog::RomBuildDialog(const QString &path, QWidget *parent)
     connect(timer_, &QTimer::timeout, this, &RomBuildDialog::updateElapsed);
     timer_->start(1000);
     updateElapsed();
+}
+void RomBuildDialog::setHardwareTargetSummary(const QString &text, const QString &styleSheet) {
+    hardwareBadge_->setText(text);
+    hardwareBadge_->setStyleSheet(styleSheet);
+    hardwareBadge_->setVisible(!text.isEmpty());
 }
 BuildProgressCallback RomBuildDialog::progressCallback() {
     // The window remains alive until the worker finishes. Queued updates never

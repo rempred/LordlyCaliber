@@ -100,8 +100,11 @@ ClassDayNightWidget::ClassDayNightWidget(Project *project, QUndoStack *undo,
 
     body->addLayout(form);
 
-    daytimeSleep_ = new QCheckBox("Daytime sleep (Vampire / Coffin)");
+    daytimeSleep_ = new QCheckBox("Daytime sleep (halts squad & Legion at 06:00, like Vampire / Coffin)");
     daytimeSleep_->setObjectName("classDayNightSleep");
+    daytimeSleep_->setToolTip(
+        "Forces the unit's squad (and any Legion it belongs to) to halt and sleep from 06:00 to 17:59, "
+        "even if the Day form's Movement Type can normally move.");
     body->addWidget(daytimeSleep_);
 
     swapPortrait_ = new QCheckBox("Swap generic portrait");
@@ -393,6 +396,31 @@ void ClassDayNightWidget::refresh() {
         statusLabel_->show();
     } else if (!paired) {
         statusLabel_->hide();
+    } else if (rules[ruleIdx].daytimeSleep) {
+        const int dayCls = rules[ruleIdx].dayClass;
+        bool movableDayForm = false;
+        QString dayClassName, moveName;
+        if (dayCls >= 1 && dayCls < project_->records(Table::Classes).size()) {
+            const auto &rec = project_->record(Table::Classes, dayCls);
+            dayClassName = rec.name.simplified();
+            const int moveType = u8(rec.bytes, 44);
+            const auto &moves = project_->movementTypes().entries();
+            if (moves.contains(moveType) && moves[moveType].rules.canMove) {
+                movableDayForm = true;
+                moveName = moves[moveType].name;
+            }
+        }
+        if (movableDayForm) {
+            statusLabel_->setStyleSheet("color: #8c5300; font-weight: 600;");
+            statusLabel_->setText(
+                QString("Warning: Daytime sleep is enabled while Day form (%1) uses movable Movement Type '%2'. "
+                        "Daytime sleep overrides movement and halts the squad (and its Legion) from 06:00 to 17:59. "
+                        "Uncheck Daytime sleep if you want the Day form to move.")
+                    .arg(dayClassName, moveName));
+            statusLabel_->show();
+        } else {
+            statusLabel_->hide();
+        }
     } else {
         statusLabel_->hide();
     }

@@ -377,7 +377,8 @@ int Project::appendClassAsset(const ClassAsset &asset, const QByteArray &descrip
     catalog_["CLASS_NAMES"] = names;
     return id;
 }
-int Project::appendClass(int templateId, const QString &name, bool promotable) {
+int Project::appendClass(int templateId, const QString &name, bool promotable,
+                         std::optional<bool> equipmentSetListed) {
     if (templateId < 1 || templateId >= records(Table::Classes).size() || contentDeleted("classes", templateId))
         throw Error("Choose an existing nonempty class as the template");
     auto candidate = *this;
@@ -391,8 +392,13 @@ int Project::appendClass(int templateId, const QString &name, bool promotable) {
     if (sourceText >= bank.entries.size())
         throw Error("The template class description is missing");
     candidate.appendClassAsset(asset, bank.entries[sourceText].bytes, templateId);
-    if (!promotable)
+    if (!promotable) {
         candidate.promotion_->assign(id, 0);
+        candidate.promotion_->setMask(id, 0);
+        candidate.promotion_->setEquipmentSetListed(id, equipmentSetListed.value_or(false));
+    } else if (equipmentSetListed.has_value()) {
+        candidate.promotion_->setEquipmentSetListed(id, *equipmentSetListed);
+    }
     candidate.copyClassVisuals(templateId, id);
     auto names = candidate.personalNames();
     names.assign(id, names.assignment(templateId));

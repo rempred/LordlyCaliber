@@ -251,6 +251,7 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
     targetingRow->addSpacing(16);
     targetingRow->addLayout(grid);
     targetHelp_ = note({}, targetLayout);
+    targetHelp_->setObjectName("attackTargetHelp");
     playbackMode_ = choices(
         {{0, "Strike each target separately"}, {1, "One strike · hit all targets together"}},
         "attackPlaybackMode");
@@ -374,11 +375,25 @@ void AttackEditor::buildRules(QVBoxLayout *right) {
     connect(status_, &QComboBox::activated, this, [this] {
         const int value = status_->currentData().toInt();
         edit("Change additional effect", [=](Attack &a) {
-            if (a.status == 7 && value != 7)
+            const int prevStatus = a.status;
+            if (prevStatus == 7 && value != 7)
                 a.condition = 1;
             a.status = value;
-            if (value == 7)
+            if (value == 7) {
                 a.condition = 2;
+            } else if (value == 11 && u8(a.data, 3) == 2) {
+                // Healing attacks roll caster accuracy vs. ally evasion for On-hit effects,
+                // which can let agile Poisoned allies dodge the cure.
+                a.condition = 0;
+            }
+            if (prevStatus < 0 && value > 0 && value != 11 && a.chance == 100 &&
+                u8(a.data, 6) == 8) {
+                const int activation = u8(a.data, 9);
+                if (activation == 4)
+                    a.chance = 50;
+                else if (activation == 11)
+                    a.chance = 25;
+            }
         });
     });
     choice(scaling_, &Attack::scaling, "Change stat scaling");
@@ -548,7 +563,7 @@ void AttackEditor::showRules(const Attack &a) {
         cells_[i]->setChecked(mask & (1 << i));
         cells_[i]->setEnabled(!templ && a.targetPattern == 12);
     }
-    targetHelp_->setText(
+    QString targetText =
         templ ? "Select a resolved spell above to see its targets and effects."
         : a.targetPattern == 0 && !a.targetSide
             ? nativePatternDetail(originalPattern) +
@@ -570,7 +585,29 @@ void AttackEditor::showRules(const Attack &a) {
         : a.targetPattern == 12 ? "Checked positions are fixed in the chosen side's formation. "
                                   "Empty cells are skipped. Front is nearest the opposing squad."
                                 : "Diagram uses a center target. Row, column and cross patterns "
-                                  "follow the selected target. Empty positions are skipped.");
+                                  "follow the selected target. Empty positions are skipped.";
+    bool redundantSplashOverride = false;
+    if (!templ && a.targetPattern != 0 && (originalPattern >= 2 && originalPattern <= 7)) {
+        const bool sameCross = (originalPattern == 2 || originalPattern == 3 ||
+                                originalPattern == 4 || originalPattern == 7) &&
+                               a.targetPattern == 8;
+        const bool sameArea = (originalPattern == 5 || originalPattern == 6) &&
+                              (a.targetPattern == 2 || a.targetPattern == 10);
+        if (sameCross || sameArea) {
+            redundantSplashOverride = true;
+            targetText += "\nWarning: This attack already uses this area natively. Overriding "
+                          "with a custom pattern removes the original center-vs-outer splash "
+                          "falloff (all hit cells get full power; multi-caster power scaling is "
+                          "preserved). Select 'Original target pattern' to keep native splash falloff.";
+        } else {
+            targetText += "\nNote: Custom target patterns apply uniform power to every hit cell "
+                          "instead of the native pattern's center-vs-outer falloff (multi-caster "
+                          "combined power scaling is preserved).";
+        }
+    }
+    targetHelp_->setText(targetText);
+    targetHelp_->setStyleSheet(redundantSplashOverride ? "color: #8c5300; font-weight: 600;"
+                                                       : QString());
     const bool physical = !templ && u8(a.data, 0) < 2;
     playbackMode_->setEnabled(physical);
     playbackMode_->setItemText(0, physical                ? "Strike each target separately"
@@ -612,7 +649,7 @@ void AttackEditor::showRules(const Attack &a) {
     chance_->setValue(a.chance);
     conditionPanel_->setVisible(a.status > 0);
     status_->setEnabled(!templ);
-    nativeStatus_->setText(
+    QString statusNoteText =
         templ           ? "The resolved spell supplies its additional effect and activation rule."
         : a.status == 7 ? "Permanently removes an eligible Zombie, Skeleton or Ghost after a "
                           "successful killing blow. "
@@ -624,7 +661,27 @@ void AttackEditor::showRules(const Attack &a) {
               "eligible target. Immunity and existing ailment "
               "restrictions still apply. Status strength and natural recovery use Rules and "
               "Balance → Status "
-              "effects; effects without a recovery timer keep that behavior.");
+              "effects; effects without a recovery timer keep that behavior.";
+    const bool healingOnHitWarn = !templ && effect == 2 && a.status > 0 && a.condition == 1;
+    if (healingOnHitWarn) {
+        statusNoteText +=
+            "\nWarning: Healing attacks with 'After a successful hit' roll caster accuracy "
+            "against ally evasion, so agile allies can dodge this effect. Switch Condition to "
+            "'After each target attempt' for guaranteed curing or buffs.";
+    }
+    if (!templ && a.status > 0 && u8(a.data, 6) == 8) {
+        const int activation = u8(a.data, 9);
+        if (activation == 4 || activation == 11) {
+            statusNoteText +=
+                QString("\nNote: This replaces the attack's original %1 of hit chance roll with "
+                        "a flat %2% chance.")
+                    .arg(activation == 4 ? "50%" : "25%")
+                    .arg(a.chance);
+        }
+    }
+    nativeStatus_->setText(statusNoteText);
+    nativeStatus_->setStyleSheet(healingOnHitWarn ? "color: #8c5300; font-weight: 600;"
+                                                  : QString());
     const auto originalAfter = nativeAfterRule(a);
     after_->setItemText(after_->findData(-1),
                         templ ? "From resolved spell" : originalAfter.first + " (game rule)");

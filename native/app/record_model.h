@@ -20,7 +20,8 @@ class RecordModel : public QAbstractTableModel {
     void applyByte(int row, int offset, quint8 value);
     void applyName(int row, const QByteArray &value);
     bool renameItem(int row, const QString &name, ItemNameFont font);
-    int appendClass(int templateId, const QString &name, bool promotable = true);
+    int appendClass(int templateId, const QString &name, bool promotable = true,
+                    std::optional<bool> equipmentSetListed = std::nullopt);
     int createClass(const QString &name);
     int appendItem(int source, const QString &name);
     int createWeaponType(const QString &name, int item = -1);

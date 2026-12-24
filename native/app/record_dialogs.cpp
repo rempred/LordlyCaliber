@@ -89,7 +89,7 @@ int showCopyClassDialog(QWidget *parent, const Project &project, RecordModel &mo
     QDialog dialog(parent);
     dialog.setObjectName("copyClassDialog");
     dialog.setWindowTitle("Copy class");
-    dialog.resize(440, 210);
+    dialog.resize(460, 240);
     auto body = new QVBoxLayout(&dialog);
     auto nameLabel = new QLabel("New class name");
     auto nameEdit = new QLineEdit(
@@ -103,9 +103,17 @@ int showCopyClassDialog(QWidget *parent, const Project &project, RecordModel &mo
     promotable->setObjectName("copyClassPromotable");
     promotable->setChecked(false);
     body->addWidget(promotable);
+    auto equipmentSet = new QCheckBox(
+        "Show in Buy Equipment Set menu");
+    equipmentSet->setObjectName("copyClassEquipmentSet");
+    equipmentSet->setChecked(false);
+    body->addWidget(equipmentSet);
+    QObject::connect(promotable, &QCheckBox::toggled, &dialog, [equipmentSet](bool checked) {
+        equipmentSet->setChecked(checked);
+    });
     auto hint = new QLabel(
-        "Leave unchecked for unique characters, bosses, or enemy-only variants so "
-        "generic soldiers cannot promote into them.");
+        "Leave both unchecked for unique characters, bosses, or enemy-only variants so "
+        "generic soldiers cannot promote into them and they stay out of the Buy Equipment Set menu.");
     hint->setWordWrap(true);
     hint->setStyleSheet("color: #6a5233;");
     body->addWidget(hint);
@@ -117,7 +125,8 @@ int showCopyClassDialog(QWidget *parent, const Project &project, RecordModel &mo
     nameEdit->setFocus();
     if (dialog.exec() != QDialog::Accepted)
         return -1;
-    return model.appendClass(sourceId, nameEdit->text(), promotable->isChecked());
+    return model.appendClass(sourceId, nameEdit->text(), promotable->isChecked(),
+                             equipmentSet->isChecked());
 }
 
 bool showRenameItemDialog(QWidget *parent, const Project &project, RecordModel &model, int id) {

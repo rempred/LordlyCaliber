@@ -36,6 +36,7 @@ class MovementTypesEditor : public QWidget {
     QComboBox *profile_;
     QMap<QString,QCheckBox *> switches_;
     QMap<QString,QSpinBox *> rates_;
+    QLabel *fatigueSummary_ = nullptr;
     QLabel *formula_;
     QLabel *bugfixNote_ = nullptr;
     QTableWidget *terrain_;

@@ -6,6 +6,7 @@
 #include "app/attack_controls.h"
 #include "app/attack_effect_assignment.h"
 #include "app/attack_effect_editor.h"
+#include "app/attack_targeting_presenter.h"
 #include "app/attack_usage_model.h"
 #include "app/content_refresh.h"
 #include "app/custom_content.h"
@@ -57,6 +58,78 @@ class AttackChange final : public DomainUndoCommand {
 QString attackName(const AttackData &attacks, int id) {
     return id > 0 && id < attacks.entries().size() ? AttackData::displayName(attacks.entry(id))
                                                    : QString("ID %1").arg(id);
+}
+bool isCombinedSpellOutput(int id) {
+    switch (id) {
+    case 56: case 57: case 58: case 64: case 65: case 66: case 72: case 73: case 74:
+    case 80: case 81: case 82: case 88: case 90: case 92: case 93: case 94:
+    case 104: case 105: case 106: case 108: case 109:
+    case 111: case 112: case 113: case 115: case 116:
+    case 118: case 119: case 120: case 122: case 123:
+    case 125: case 126: case 127: case 129: case 130:
+    case 132: case 133: case 134: case 136: case 137:
+    case 139: case 140: case 141: case 143: case 144:
+        return true;
+    default:
+        return false;
+    }
+}
+QString attackRoleTag(const Rom &rom, const AttackData &attacks, int id, const Attack &a,
+                      const QMap<QString, int> &nameCounts) {
+    if (AttackData::isTemplate(a.behavior)) {
+        switch (a.behavior) {
+        case 45: return "  [by weapon/book · Tier 1]";
+        case 46: return "  [by weapon/book · Tier 2]";
+        case 47: return "  [by spellbook · Tier 3]";
+        case 48: return "  [by spellbook · Tier 4]";
+        case 49:
+        case 50: return "  [best elemental spell]";
+        case 51:
+        case 52:
+        case 53:
+        case 54: {
+            const int target = attacks.resolvedTargets(id).value(-1, 0);
+            return QString("  [fixed · %1 · ignores gear]").arg(attackName(attacks, target));
+        }
+        case 145: return "  [Pedra · by element]";
+        default: return "  [template]";
+        }
+    }
+    if (nameCounts.value(AttackData::displayName(a)) <= 1)
+        return {};
+    const int pat = retailTargetPattern(rom, a);
+    const QString area = pat == 1 || pat == 8 || pat == 14 ? "Single"
+                       : pat == 2 || pat == 3 || pat == 4 || pat == 7 ? "Cross"
+                       : pat == 5 || pat == 6 || pat == 11 ? "3x3"
+                       : pat == 9 || pat == 10 ? "6 strikes"
+                                               : QString();
+    // Distinguish summon variants (base vs extra slots).
+    if (id == 60 || id == 68 || id == 76 || id == 84 || id == 96 || id == 154)
+        return "  [Tier 4 · 6 strikes]";
+    if (id == 61 || id == 69 || id == 77 || id == 85 || id == 97 || id == 155)
+        return "  [Variant 2 · 6 strikes]";
+    if (id == 62 || id == 70 || id == 78 || id == 86 || id == 98 || id == 156)
+        return "  [Variant 3 · 6 strikes]";
+    if (id == 88)
+        return "  [Combined · Cross + Cure]";
+    if (id == 90)
+        return "  [Combined · Cross/3x3 + Cure]";
+    if (id == 89)
+        return "  [1-caster · Cross]";
+    if (isCombinedSpellOutput(id)) {
+        // Tier 2 elemental spells (57, 65, 73, 81, 93) are both 1-caster Tier 2 and combined outputs.
+        const bool alsoSoloTier2 = id == 57 || id == 65 || id == 73 || id == 81 || id == 93;
+        if (alsoSoloTier2)
+            return "  [1-caster / Combined · Cross]";
+        return area.isEmpty() ? "  [Combined]" : QString("  [Combined · %1]").arg(area);
+    }
+    if (id == 55 || id == 63 || id == 71 || id == 79 || id == 87 || id == 91)
+        return "  [1-caster · Single]";
+    if (id == 23)
+        return "  [Allies]";
+    if (id == 24)
+        return "  [Opponents]";
+    return area.isEmpty() ? QString() : QString("  [%1]").arg(area);
 }
 int attackCategory(const Attack &a) {
     if (AttackData::isTemplate(a.behavior))
@@ -132,6 +205,7 @@ AttackEditor::AttackEditor(Project *p, QUndoStack *undo, std::function<void()> c
     right->addLayout(titleRow);
     shared_ = note({}, right);
     relationship_ = note({}, right);
+    relationship_->setObjectName("attackRelationship");
     relationship_->setTextFormat(Qt::RichText);
     spellPanel_ = new QGroupBox("Spell array");
     auto spellLayout = new QVBoxLayout(spellPanel_);
@@ -249,16 +323,21 @@ void AttackEditor::refresh() {
     const auto &attacks = *project_->attacks();
     list_->clear();
 
-    for (int i : AttackCatalogModel(*project_).ids(AttackCatalogModel::All)) {
+    const auto ids = AttackCatalogModel(*project_).ids(AttackCatalogModel::All);
+    QMap<QString, int> nameCounts;
+    for (int i : ids)
+        ++nameCounts[AttackData::displayName(attacks.entry(i))];
+    for (int i : ids) {
         const auto &a = attacks.entry(i);
+        const QString roleTag = attackRoleTag(project_->rom(), attacks, i, a, nameCounts);
         auto item =
             new QListWidgetItem(QString("%1 · %2%3")
                                     .arg(i)
-                                    .arg(AttackData::displayName(a),
-                                         AttackData::isTemplate(a.behavior) ? "  [template]" : ""),
+                                    .arg(AttackData::displayName(a), roleTag),
                                 list_);
         item->setData(Qt::UserRole, i);
         item->setData(Qt::UserRole + 1, item->text() + " " +
+                                            (AttackData::isTemplate(a.behavior) ? "template " : "") +
                                             AttackData::effects().value(u8(a.data, 3)) + " " +
                                             AttackData::elements().value(u8(a.data, 1)));
         item->setData(Qt::UserRole + 2, attackCategory(a));
@@ -352,13 +431,27 @@ void AttackEditor::showAttack() {
         }
         spellLinks_->resizeRowsToContents();
         spellLinks_->setMinimumHeight(qMin(390, 34 + targets.size() * 36));
+        const bool fixedTemplate = a.behavior >= 51 && a.behavior <= 54;
+        const QString fixedWarning =
+            fixedTemplate
+                ? "<div style='margin-top:6px; padding:6px 8px; background:#fff3d6; "
+                  "border:1px solid #c9912e; border-radius:4px; color:#5c3a00;'>"
+                  "<b>Fixed spell template:</b> Always casts the single Default spell below and "
+                  "<b>ignores</b> the unit's equipped weapon or spellbook element (only the 4 unique "
+                  "endgame spellbooks override it). To vary spells by equipped element, duplicate "
+                  "Attack <b>45</b> (Tier 1) or <b>46</b> (Tier 2) instead.</div>"
+                : QString();
         relationship_->setText(
-            "<b>Spell array.</b> This command chooses an attack from its element / equipment. "
+            "<b>Spell array.</b> " +
+            (fixedTemplate
+                 ? QString("This fixed command always casts its Default spell below unless a unique "
+                           "endgame spellbook is equipped. ")
+                 : QString("This command chooses an attack from its element / equipment. ")) +
             "Edit the links below, or open a linked attack to change its effect. " +
             (a.behavior == 49 || a.behavior == 50
                  ? QString("Uses the strongest estimated result among these spells. ")
                  : QString()) +
-            links.join(" · "));
+            links.join(" · ") + fixedWarning);
     } else {
         for (int n : AttackCatalogModel(*project_).ids(AttackCatalogModel::SpellArrays))
             if (attacks.resolvedTargets(n).values().contains(id))

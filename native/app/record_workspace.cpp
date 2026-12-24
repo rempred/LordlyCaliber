@@ -356,8 +356,10 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     QLabel *itemGrowthStrLabel = nullptr;
     QLabel *itemGrowthNote = nullptr;
     QLabel *virtueBaneNote = nullptr;
+    QLabel *itemElementResCue = nullptr;
     QLabel *defaultClassHelp = nullptr;
     QLabel *classAttacksNote = nullptr;
+    QLabel *classEquipmentReachNote = nullptr;
     QComboBox *equipmentLocks = nullptr;
     int equipmentLocksField = -1;
     QMap<QString, QFormLayout *> groups;
@@ -546,9 +548,21 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             virtueBaneNote->setWordWrap(true);
             virtueBaneNote->hide();
             groups["Resistance"]->insertRow(0, virtueBaneNote);
+            itemElementResCue = new QLabel;
+            itemElementResCue->setObjectName("itemElementResCue");
+            itemElementResCue->setWordWrap(true);
+            itemElementResCue->hide();
+            groups["Resistance"]->insertRow(1, itemElementResCue);
         }
     }
     QLabel *classIdentityBugfixNote = nullptr;
+    if (table == Table::Classes && groups.contains("Equipment")) {
+        classEquipmentReachNote = new QLabel;
+        classEquipmentReachNote->setObjectName("classEquipmentReachNote");
+        classEquipmentReachNote->setWordWrap(true);
+        classEquipmentReachNote->hide();
+        groups["Equipment"]->addRow(classEquipmentReachNote);
+    }
     if (table == Table::Classes && groups.contains("Attacks")) {
         classAttacksNote = new QLabel;
         classAttacksNote->setObjectName("classAttacksBugfixNote");
@@ -634,7 +648,8 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     }
     auto refresh = [this, table, selected, editors, datedPriceNote, zeroPriceNote, equipTypeImpactNote,
                     multiWeaponNote, unitSizeNote, itemGrowthHpLabel, itemGrowthStrLabel, itemGrowthNote,
-                    virtueBaneNote, defaultClassHelp, classAttacksNote, classIdentityBugfixNote, promotion,
+                    virtueBaneNote, itemElementResCue, defaultClassHelp, classAttacksNote,
+                    classEquipmentReachNote, classIdentityBugfixNote, promotion,
                     effects, model, addClass, newClass, addItem, newItem, renameClass, renameItem,
                     renameConsumable, description, actionDescriptions, actionId, setup, weaponStatus,
                     weaponStatusHelp, equipmentLocks, equipmentLocksField, leaderAffinity, classDayNight,
@@ -698,6 +713,59 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             } else {
                 virtueBaneNote->clear();
                 virtueBaneNote->hide();
+            }
+        }
+        if (itemElementResCue) {
+            if (table == Table::Items && *selected >= 1 &&
+                *selected < project_->records(Table::Items).size()) {
+                const auto &rec = project_->record(Table::Items, *selected);
+                const int elem = u8(rec.bytes, 5);
+                if (elem >= 1 && elem <= 6) {
+                    static const char *const elemNames[] = {"", "Wind", "Fire", "Earth", "Water", "Virtue", "Bane"};
+                    static const int oppElem[] = {0, 3, 4, 1, 2, 6, 5};
+                    const int opp = oppElem[elem];
+                    const int sameRes = static_cast<qint8>(rec.bytes[17 + elem]);
+                    const int oppRes = static_cast<qint8>(rec.bytes[17 + opp]);
+                    const QString eName = QString::fromLatin1(elemNames[elem]);
+                    const QString oName = QString::fromLatin1(elemNames[opp]);
+                    const bool inverted = (sameRes > 0 && oppRes <= 0) || (sameRes >= 0 && oppRes < 0);
+                    if (inverted) {
+                        const auto fmt = [](int v) { return v > 0 ? QString("+%1").arg(v) : QString::number(v); };
+                        itemElementResCue->setStyleSheet("color: #8c5300; font-weight: 600;");
+                        itemElementResCue->setText(
+                            QString("Notice: %1 item has inverted elemental resistances (%1 %2 / %3 %4). "
+                                    "Standard OB64 convention for %1 items is -%1 / +%3 (resists the opposing element).")
+                                .arg(eName, fmt(sameRes), oName, fmt(oppRes)));
+                    } else {
+                        itemElementResCue->setStyleSheet("color: #6a5233;");
+                        itemElementResCue->setText(
+                            QString("%1 item · Standard OB64 convention: -%1 / +%2 (resists the opposing element).")
+                                .arg(eName, oName));
+                    }
+                    itemElementResCue->show();
+                } else {
+                    itemElementResCue->clear();
+                    itemElementResCue->hide();
+                }
+            } else {
+                itemElementResCue->clear();
+                itemElementResCue->hide();
+            }
+        }
+        if (classEquipmentReachNote) {
+            const auto unreachable = unreachableClassDefaultEquipment(project_.get(), *selected);
+            if (!unreachable.isEmpty()) {
+                classEquipmentReachNote->setStyleSheet("color: #8c5300; font-weight: 600;");
+                classEquipmentReachNote->setText(
+                    QString("Reachability notice: default equipment %1 is not found in any shop, "
+                            "buried treasure, enemy drop, or neutral encounter reward. Make sure "
+                            "players can obtain it (or grant it via a story event), or Class Change "
+                            "auto-purchase may be blocked.")
+                        .arg(unreachable.join(", ")));
+                classEquipmentReachNote->show();
+            } else {
+                classEquipmentReachNote->clear();
+                classEquipmentReachNote->hide();
             }
         }
         if (defaultClassHelp) {
