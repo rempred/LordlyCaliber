@@ -3,6 +3,7 @@
 #include "engine/mission_tables.h"
 #include "engine/custom_runtime.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -62,17 +63,22 @@ std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
     if (rom.revision() != 0)
         throw Error("Creature reward rebuilding currently supports US Rev0");
     const auto spec = catalog();
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool shiftedOvl07 = manifest && manifest->shiftedScopes.contains("ovl_07");
     for (const auto &key : {"dma", "overlay"}) {
+        if (QString(key) == "overlay" && manifest && manifest->retailOverlayDescriptors.contains(7))
+            continue;
         const auto part = spec[key].toObject();
         if (sha256(rom.bytes().mid(part["start"].toInt(), part["size"].toInt())) !=
             part["sha256"].toString().toLatin1())
             throw Error("Creature reward runtime dependency differs from its supported source");
     }
-    validateArtOwnerLinks(rom, ownerOffset, ownerSize);
-    auto code = canonicalArtOwner(MissionTables::canonicalCode(rom,ownerOffset,ownerSize), ownerOffset);
-    const auto custom = CustomPlacement::read(rom);
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (!header.startsWith("LC05REWD")) {
+        if (shiftedOvl07)
+            return std::nullopt;
+        validateArtOwnerLinks(rom, ownerOffset, ownerSize);
+        auto code = canonicalArtOwner(MissionTables::canonicalCode(rom,ownerOffset,ownerSize), ownerOffset);
         if (sha256(code) != spec["retailSha256"].toString().toLatin1())
             throw Error("Creature reward selection has an unsupported runtime modification");
         return std::nullopt;
@@ -81,13 +87,19 @@ std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
         u32(header, 20) != count || u32(header, 24) != rowSize ||
         header.mid(36, 24) != QByteArray(24, 0) || u32(header, 60) != crc32(header.first(60)))
         throw Error("Damaged creature reward descriptor");
-    code = verifiedCode(code, custom ? custom->entries : QMap<QString, quint32>{});
     const auto offset = u32(header, 12);
     if (offset < 0x2800000 || offset % 16 || quint64(offset) + dataSize > 0x4000000 ||
         quint64(offset) + dataSize > quint64(rom.bytes().size()) ||
-        crc32(rom.bytes().mid(offset, dataSize)) != u32(header, 28) ||
-        crc32(code) != u32(header, 32))
-        throw Error("Creature reward data or source differs from its declared allocation");
+        crc32(rom.bytes().mid(offset, dataSize)) != u32(header, 28))
+        throw Error("Creature reward data differs from its declared allocation");
+    if (shiftedOvl07)
+        return offset;
+    validateArtOwnerLinks(rom, ownerOffset, ownerSize);
+    auto code = canonicalArtOwner(MissionTables::canonicalCode(rom,ownerOffset,ownerSize), ownerOffset);
+    const auto custom = CustomPlacement::read(rom);
+    code = verifiedCode(code, custom ? custom->entries : QMap<QString, quint32>{});
+    if (crc32(code) != u32(header, 32))
+        throw Error("Creature reward source differs from its declared allocation");
     if (u32(code, 0x10245c - ownerOffset) != (0x3c040000U | ((offset + 0x8000U) >> 16)) ||
         u32(code, 0x102460 - ownerOffset) != (0x24840000U | (offset & 65535)))
         throw Error("Creature reward selector references a different allocation");

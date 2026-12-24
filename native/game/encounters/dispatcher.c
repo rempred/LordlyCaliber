@@ -37,7 +37,6 @@ void func_0013C060(void)
     const EncounterRoll *roll;
     s32 index, remaining, selected, weight;
     MapUnit *unit;
-    u8 *lookup;
     u32 row;
 
     row = D_801E7E10[D_8018F481].encounter_index;
@@ -82,20 +81,25 @@ void func_0013C060(void)
                             MAP_UNIT_FLAG_ACTIVE | MAP_UNIT_FLAG_WAKEABLE)) ==
             (MAP_UNIT_FLAG_MOVING | MAP_UNIT_FLAG_ACTIVE | MAP_UNIT_FLAG_WAKEABLE) &&
             !unit->word_78 && !func_0012DA9C(unit) && func_0012DA10(unit)) {
-            lookup = g_scenario_resource_containers[D_800E7AC3];
-            weight = D_801ED740[lookup[unit->map_cell]];
+            u8 terrain = g_scenario_resource_containers[D_800E7AC3][unit->map_cell];
+            weight = D_801ED740[terrain];
             if (map_unit_squad_has_equipment(unit, 0xF2)) weight *= 2;
             if (func_00022e60() % 100 < (u32)weight) {
-                u32 pool = row - 3;
-                u32 pair = D_801ED760.kind[lookup[unit->map_cell]] * 2 + (func_00022e60() & 1);
-                u32 value = pair < 20 ? D_801ED760.choices[pool][pair] : 0;
-                if (lc_rates.select) value = lc_rates.select(value, pool, pair);
-                if (value) {
-                    D_801F0E04 = value + 0x100;
-                    D_801F0E00 = selected;
-                    stage_map_begin_camera_action(unit->pos[0], unit->pos[1], unit->pos[2],
-                                                  D_8018F58C, 0x2E);
-                    return;
+                u32 kind = D_801ED760.kind[terrain];
+                if (kind) {
+                    u32 pool = row - 3;
+                    u32 pair = (kind - 1) * 2 + (func_00022e60() & 1);
+                    u32 value = pair < 20
+                        ? ((const u8 *)D_801ED760.choices + 2)[pool * 20 + pair]
+                        : 0;
+                    if (lc_rates.select) value = lc_rates.select(value, pool, pair);
+                    if (value) {
+                        D_801F0E04 = value + 0x100;
+                        D_801F0E00 = selected;
+                        stage_map_begin_camera_action(unit->pos[0], unit->pos[1], unit->pos[2],
+                                                      D_8018F58C, 0x2E);
+                        return;
+                    }
                 }
             }
         }

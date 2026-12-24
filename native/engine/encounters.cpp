@@ -1,5 +1,6 @@
 #include "engine/encounters.h"
 #include "engine/custom_runtime.h"
+#include "engine/mission_tables.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -39,11 +40,11 @@ QString Encounters::poolSlotLabel(int slot) const {
     QStringList terrain;
     for (int t = 0; t < terrainCount; ++t)
         if (lookup(t) == slot + 1) terrain << mapTerrainName(t) + QString(" [%1]").arg(t);
-    return QString("Pool %1 — %2").arg(slot + 1).arg(terrain.isEmpty() ? "Unassigned" : terrain.join(", "));
+    return QString("Pool %1 · %2").arg(slot + 1).arg(terrain.isEmpty() ? "Unassigned" : terrain.join(", "));
 }
 int Encounters::addPool() {
     const int count = slotsPerPool();
-    if (count >= terrainCount) throw Error("All 32 encounter pools already exist");
+    if (count >= maxPoolSlots) throw Error("All 32 encounter pools already exist");
     QByteArray next;
     for (int pool = 0; pool < poolCount; ++pool)
         next += pools_.mid(pool * count * 2, count * 2) + QByteArray(2, 0);
@@ -74,8 +75,12 @@ Encounters Encounters::load(const Rom &rom, int classCount) {
     result.originalRates_ = result.rates_;
     result.originalSlots_ = result.slots_;
     result.keys_.resize(poolCount + 1);
-    for (int key = 1; key <= 66; ++key) {
-        const int pool = u8(rom.bytes(), 0x13c558 + key * 12) - 3;
+    for (int key = 1; key < MissionTables::keyCount; ++key) {
+        if (key > 66 && !MissionTables::hasScenario(rom, key))
+            continue;
+        const int encIdx = u8(MissionTables::row(rom, MissionTables::World, key), 8);
+        result.encounterIndex_[key] = encIdx;
+        const int pool = encIdx - 3;
         if (pool >= 1 && pool <= poolCount)
             result.keys_[pool].push_back(key);
     }
@@ -126,6 +131,20 @@ QString Encounters::label(int pool) const {
     const auto identity = keys.size() == 1 ? "Runtime key %1" : "Runtime keys %1";
     return QString(identity).arg(keys.join(", ")) +
            (names.isEmpty() ? QString() : " · " + names.join(" / "));
+}
+QString Encounters::cleanLabel(int pool) const {
+    QStringList keys, names;
+    for (const auto key : scenarioKeys(pool)) {
+        keys << QString::number(key);
+        const auto name = names_.value(key);
+        if (!name.isEmpty() && !names.contains(name))
+            names << name;
+    }
+    if (keys.isEmpty())
+        return QString("Unassigned encounter set %1").arg(pool);
+    if (!names.isEmpty())
+        return names.join(" / ");
+    return QString("Scenario %1").arg(keys.join(", "));
 }
 void Encounters::setPair(int pool, int slot, int first, int second, int classCount) {
     const auto at = pairOffset(pool, slot);
@@ -185,12 +204,13 @@ QJsonObject Encounters::json() const {
             {"customSquads", customSquads_.json()}, {"persuasion", persuasion_.json()}};
 }
 void Encounters::apply(const QJsonObject &object, int classCount) {
+    const int rateLen = object["terrainRates"].toArray().size();
+    const int slotLen = object["terrainSlots"].toArray().size();
     if ((object["version"] != 1 && object["version"] != 2) || !object["pools"].isArray() ||
         object["pools"].toArray().size() != poolCount || !object["terrainRates"].isArray() ||
-        object["terrainRates"].toArray().size() != terrainCount ||
-        !object["terrainSlots"].isArray() ||
-        object["terrainSlots"].toArray().size() != terrainCount)
-        throw Error("Encounter project requires 45 pools and 32 terrain entries");
+        (rateLen != terrainCount && rateLen != 32) || !object["terrainSlots"].isArray() ||
+        (slotLen != terrainCount && slotLen != 32))
+        throw Error("Encounter project requires 45 pools and 30 terrain entries");
     auto next = *this;
     if (object.contains("persuasion")) {
         if (!object["persuasion"].isObject()) throw Error("Invalid saved persuasion table");
@@ -198,7 +218,7 @@ void Encounters::apply(const QJsonObject &object, int classCount) {
     }
     const int count = object["slotCount"].toInt(10);
     if (count < 10 || count > 32 || (object["version"] == 1 && count != 10))
-        throw Error("Encounter pools require 10–32 slots");
+        throw Error("Encounter pools require 10 to 32 slots");
     next.pools_ = QByteArray(poolCount * count * 2, 0);
     if (object.contains("customSquads")) {
         if (!object["customSquads"].isObject())
@@ -262,16 +282,19 @@ void Encounters::importLegacy(const QJsonObject &object, int classCount) {
         }
     }
     for (auto it = rates.begin(); it != rates.end(); ++it) {
-        const auto terrain = index(it.key(), terrainCount - 1);
+        const auto terrain = index(it.key(), 31);
         if (!it.value().isObject())
             throw Error("Invalid imported terrain rate");
         const auto row = it.value().toObject();
         for (auto field = row.begin(); field != row.end(); ++field)
             if (field.key() != "rate" && field.key() != "rawLookup")
                 throw Error("Unknown imported terrain field");
-        next.setTerrain(
-            terrain, row.contains("rate") ? number(row["rate"], 100) : next.rate(terrain),
-            row.contains("rawLookup") ? number(row["rawLookup"], slotCount) : next.lookup(terrain));
+        if (terrain < terrainCount) {
+            next.setTerrain(
+                terrain, row.contains("rate") ? number(row["rate"], 100) : next.rate(terrain),
+                row.contains("rawLookup") ? number(row["rawLookup"], slotCount)
+                                          : next.lookup(terrain));
+        }
     }
     *this = std::move(next);
 }

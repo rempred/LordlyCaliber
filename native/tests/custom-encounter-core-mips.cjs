@@ -27,6 +27,7 @@ function spec(key=33,slot=9){
 }
 function reset(p=spec()){
  m.ram.fill(0xa5,m.phys(state-16),m.phys(state+160));m.load(state,Buffer.alloc(144));m.load(profile,p);
+ m.w8(0x801976d8,0x40);
 }
 function guard(){for(let i=-16;i<160;i++)if(i<0||i>=144)assert.equal(m.r8(state+i),0xa5);}
 let selections=0,materializations=0,rewards=0;
@@ -67,8 +68,11 @@ for(const available of [0,1,2,3,4,5])for(const base of [0,1,10,99,250,255]){
  assert.equal(calls.length,available===5?5:0);assert.equal(m.r32(state),0);assert.equal(m.r32(state+4),available===5?1:0);
  if(available===5){
   for(let i=0;i<5;i++){const at=8+i*8;
-   assert.deepEqual(calls[i],[characters+free[i]*52,p[at],(base+p[at+1])&255,p.readUInt16BE(at+4),p.readUInt16BE(at+6)]);
+   const signedOff=p[at+1]<128?p[at+1]:p[at+1]-256;
+   const expectedLvl=Math.min(255,Math.max(1,base+signedOff));
+   assert.deepEqual(calls[i],[characters+free[i]*52,p[at],expectedLvl,p.readUInt16BE(at+4),p.readUInt16BE(at+6)]);
    assert.equal(m.r8(source+2+i),free[i]);assert.equal(m.r8(source+7+i),p[at+2]);original[free[i]*52+17]=1;
+   if(i===0)original[free[0]*52+51]|=2;
    before[8+2+i]=free[i];before[8+7+i]=p[at+2];
   }
  }

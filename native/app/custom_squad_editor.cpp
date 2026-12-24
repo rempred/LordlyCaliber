@@ -1,31 +1,34 @@
 #include "app/content_refresh.h"
 #include "app/custom_squad_editor.h"
+#include "app/encounter_labels.h"
+#include "app/item_picker.h"
 #include "app/notice_banner.h"
 #include "app/squad_members_editor.h"
-#include "app/encounter_labels.h"
 #include "app/view_position.h"
+#include "engine/mission_tables.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QGroupBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPushButton>
-#include <QSignalBlocker>
 #include <QScrollArea>
-#include <QStandardItemModel>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
-#include <QTabWidget>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <algorithm>
 namespace lordly {
 static QComboBox *choice(const QString &name, bool searchable = true) {
     auto box = new QComboBox;
@@ -43,7 +46,7 @@ static QComboBox *choice(const QString &name, bool searchable = true) {
 }
 static int selected(QComboBox *box) {
     const auto index = box->currentIndex();
-    if (index < 0 || box->currentText() != box->itemText(index))
+    if (index < 0 || (box->isEditable() && box->currentText() != box->itemText(index)))
         throw Error("Choose a matching entry from each search list");
     return box->currentData().toInt();
 }
@@ -59,10 +62,15 @@ CustomSquadEditor::CustomSquadEditor(
     : QWidget(parent), project_(project), commit_(std::move(commit)) {
     setObjectName("customSquadsPage");
     project_->loadEncounters();
+    try {
+        if (!project_->scenarios())
+            project_->loadScenarios();
+    } catch (...) {
+    }
     auto layout = new QVBoxLayout(this);
     auto intro = new QLabel(
-        "Replace both creature choices for one scenario and terrain slot with a squad. "
-        "The scenario and terrain encounter rolls still apply. The first member is the leader.");
+        "Replace both creature choices for one scenario and encounter pool with a multi-member squad. "
+        "The scenario and terrain encounter rolls still apply. Member 1 is the squad leader.");
     intro->setWordWrap(true);
     layout->addWidget(intro);
     auto split = new QSplitter;
@@ -72,12 +80,13 @@ CustomSquadEditor::CustomSquadEditor(
     left->setContentsMargins(0, 0, 8, 0);
     search_ = new QLineEdit;
     search_->setObjectName("customSearch");
-    search_->setPlaceholderText("Find a squad, scenario or key…");
+    search_->setPlaceholderText("Find a squad, scenario or key...");
     search_->setClearButtonEnabled(true);
     left->addWidget(search_);
     list_ = new QListWidget;
     list_->setObjectName("customSquadList");
     list_->setWordWrap(true);
+    list_->setIconSize(QSize(28, 28));
     list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     left->addWidget(list_, 1);
     auto create = new QPushButton("New squad");
@@ -89,21 +98,34 @@ CustomSquadEditor::CustomSquadEditor(
     actions->addWidget(copy_);
     left->addLayout(actions);
     split->addWidget(browser);
+
     details_ = new QWidget;
     auto detail = new QVBoxLayout(details_);
     detail->setContentsMargins(8, 0, 0, 0);
+    detail->setSpacing(8);
+
     auto identity = new QGridLayout;
     identity->setColumnStretch(1, 2);
     identity->setColumnStretch(3, 1);
     scenario_ = choice("customScenario");
     terrain_ = choice("customTerrain", false);
     {
-        auto *model = new QStandardItemModel(256, 1, scenario_);
-        for (int key = 0; key < 256; ++key) {
+        // Order playable scenarios (1..66 + authored >= 67) first, then unused keys.
+        QVector<int> orderedKeys;
+        orderedKeys.reserve(256);
+        for (int key = 1; key < 256; ++key)
+            if (MissionTables::hasScenario(project_->rom(), key))
+                orderedKeys.append(key);
+        for (int key = 0; key < 256; ++key)
+            if (!orderedKeys.contains(key))
+                orderedKeys.append(key);
+        auto *model = new QStandardItemModel(int(orderedKeys.size()), 1, scenario_);
+        for (int row = 0; row < orderedKeys.size(); ++row) {
+            const int key = orderedKeys[row];
             auto *item = new QStandardItem(
                 QString("%1 · %2").arg(key).arg(project_->encounters()->scenarioLabel(key)));
             item->setData(key, Qt::UserRole);
-            model->setItem(key, 0, item);
+            model->setItem(row, 0, item);
         }
         scenario_->setModel(model);
     }
@@ -119,37 +141,56 @@ CustomSquadEditor::CustomSquadEditor(
     enabled_ = new QCheckBox("Use this squad for encounters");
     enabled_->setObjectName("customEnabled");
     enabled_->setToolTip("When checked, this squad replaces the normal creature choices for its "
-                         "scenario and terrain slot. When unchecked, the normal pool applies "
+                         "scenario and encounter pool. When unchecked, the normal pool applies "
                          "and this squad remains saved for later use.");
     identity->addWidget(new QLabel("Encounter card"), 1, 0);
     identity->addWidget(label_, 1, 1, 1, 2);
     identity->addWidget(enabled_, 1, 3);
     detail->addLayout(identity);
-    auto tabs = detailsTabs_ = new QTabWidget;
-    tabs->setObjectName("customDetailsTabs");
-    detail->addWidget(tabs, 1);
+
+    reachabilityBanner_ = new QLabel;
+    reachabilityBanner_->setObjectName("customReachabilityBanner");
+    reachabilityBanner_->setWordWrap(true);
+    reachabilityBanner_->setContentsMargins(8, 6, 8, 6);
+    detail->addWidget(reachabilityBanner_);
+
+    // Clean vertical splitter (full-width Formation + Members on top; Talk/Retreat + Drops side by side below).
+    detailsSplit_ = new QSplitter(Qt::Vertical);
+    detailsSplit_->setObjectName("customDetailsSplit");
+    detail->addWidget(detailsSplit_, 1);
+
     auto memberPage = new QWidget;
     auto memberLayout = new QVBoxLayout(memberPage);
+    memberLayout->setContentsMargins(0, 0, 0, 4);
+    auto memberGroup = new QGroupBox("Formation and members");
+    auto memberGroupLayout = new QVBoxLayout(memberGroup);
     memberEditor_ = new SquadMembersEditor(project_, "custom", 2, 2);
-    memberLayout->addWidget(memberEditor_);
+    memberGroupLayout->addWidget(memberEditor_);
     connect(memberEditor_, &SquadMembersEditor::edited, this, [this] { preview(); });
-    auto levels = new QLabel("Level offsets are added to the encounter level. Results outside "
-                             "0–255 wrap, matching the game.");
+    auto levels = new QLabel(
+        "Member 1 is flagged as squad leader. Level offsets (-128 to +127) are added to the "
+        "scenario base level and clamped to 1-255.");
     levels->setWordWrap(true);
-    memberLayout->addWidget(levels);
+    memberGroupLayout->addWidget(levels);
+    memberLayout->addWidget(memberGroup);
     memberLayout->addStretch();
     auto memberScroll = new QScrollArea;
     memberScroll->setWidgetResizable(true);
     memberScroll->setFrameShape(QFrame::NoFrame);
-    memberLayout->setSizeConstraint(QLayout::SetMinimumSize);
     memberScroll->setWidget(memberPage);
-    tabs->addTab(memberScroll, "Members and formation");
-    auto behavior = new QWidget;
-    auto behaviorLayout = new QVBoxLayout(behavior);
+    detailsSplit_->addWidget(memberScroll);
+
+    auto behaviorPage = new QWidget;
+    auto behaviorLayout = new QHBoxLayout(behaviorPage);
+    behaviorLayout->setContentsMargins(0, 4, 0, 0);
+    behaviorLayout->setSpacing(10);
+
+    auto talkGroup = new QGroupBox("Talk, persuasion and retreat");
+    auto talkLayout = new QVBoxLayout(talkGroup);
     auto form = new QFormLayout;
     persuasion_ = choice("customPersuasion", false);
-    persuasion_->addItem("Use configured chance — last eligible target", 1);
-    persuasion_->addItem("Original game calculation", 0);
+    persuasion_->addItem("Fixed chance (last living target only)", 1);
+    persuasion_->addItem("Original game persuasion table", 0);
     chance_ = spin("customChance", 0, 100);
     chance_->setSuffix("%");
     retreat_ = spin("customRetreat", 0, 100);
@@ -158,15 +199,18 @@ CustomSquadEditor::CustomSquadEditor(
     form->addRow("Talk behavior", persuasion_);
     form->addRow("Base chance", chance_);
     form->addRow("Retreat at or below HP", retreat_);
-    behaviorLayout->addLayout(form);
-    auto affinityTitle = new QLabel("Talk / Persuade — player leader affinity bonuses");
+    talkLayout->addLayout(form);
+
+    auto affinityTitle = new QLabel("Player leader class bonuses (matches primary class)");
     affinityTitle->setObjectName("customAffinityLabel");
-    behaviorLayout->addWidget(affinityTitle);
+    talkLayout->addWidget(affinityTitle);
     auto bonusTable = new QTableWidget(3, 2);
     bonusTable->setHorizontalHeaderLabels({"Player leader class", "Chance bonus"});
     bonusTable->verticalHeader()->hide();
     bonusTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    bonusTable->setMaximumHeight(146);
+    bonusTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    bonusTable->setMinimumHeight(142);
+    bonusTable->setMaximumHeight(156);
     bonusTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     for (int i = 0; i < 3; ++i) {
         bonusTable->setRowHeight(i, 36);
@@ -180,23 +224,30 @@ CustomSquadEditor::CustomSquadEditor(
         connect(cl, &QComboBox::currentIndexChanged, this, [this] { preview(); });
         connect(bonus, &QSpinBox::valueChanged, this, [this] { preview(); });
     }
-    behaviorLayout->addWidget(bonusTable);
-    auto talkHint =
-        new QLabel("Configured chance uses the Base chance plus one matching leader-class bonus, "
-                   "capped at 100%. Talk fails while another eligible "
-                   "target remains. Failed Talk does not force retreat. Fight and Talk "
-                   "remain available until the encounter resolves.");
+    talkLayout->addWidget(bonusTable);
+    auto talkHint = new QLabel(
+        "Fixed chance adds the Base chance plus one matching player leader primary class bonus, "
+        "capped at 100%. Talk succeeds only on the last eligible survivor and does not force "
+        "retreat on failure. Fight and Talk remain available across rounds.");
     talkHint->setWordWrap(true);
-    behaviorLayout->addWidget(talkHint);
+    talkLayout->addWidget(talkHint);
+    behaviorLayout->addWidget(talkGroup, 1);
+
+    auto rewardGroup = new QGroupBox("Victory drops");
+    auto rewardLayout = new QVBoxLayout(rewardGroup);
     auto rewards = new QTableWidget(3, 3);
     rewards->setHorizontalHeaderLabels({"Victory reward", "Weight", "Share"});
     rewards->verticalHeader()->hide();
-    rewards->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    rewards->setMaximumHeight(150);
+    rewards->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    rewards->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    rewards->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    rewards->setMinimumHeight(144);
+    rewards->setMaximumHeight(160);
     rewards->setEditTriggers(QAbstractItemView::NoEditTriggers);
     for (int i = 0; i < 3; ++i) {
         rewards->setRowHeight(i, 36);
-        auto item = choice(QString("customReward_%1").arg(i));
+        auto item = new RewardItemPicker(project_);
+        item->setObjectName(QString("customReward_%1").arg(i));
         rewards_ << item;
         auto weight = spin(QString("customWeight_%1").arg(i), 0, 65535);
         weights_ << weight;
@@ -209,18 +260,22 @@ CustomSquadEditor::CustomSquadEditor(
         connect(item, &QComboBox::currentIndexChanged, this, [this] { preview(); });
         connect(weight, &QSpinBox::valueChanged, this, [this] { preview(); });
     }
-    behaviorLayout->addWidget(rewards);
-    auto rewardHint = new QLabel("Zero weight excludes an outcome. None with positive weight can "
-                                 "give no reward. Persuasion gives no victory reward.");
+    rewardLayout->addWidget(rewards);
+    auto rewardHint = new QLabel(
+        "Zero weight excludes an outcome. None with positive weight can grant no drop. "
+        "Persuading the squad grants no victory drop.");
     rewardHint->setWordWrap(true);
-    behaviorLayout->addWidget(rewardHint);
-    behaviorLayout->addStretch();
+    rewardLayout->addWidget(rewardHint);
+    rewardLayout->addStretch();
+    behaviorLayout->addWidget(rewardGroup, 1);
+
     auto behaviorScroll = new QScrollArea;
     behaviorScroll->setWidgetResizable(true);
     behaviorScroll->setFrameShape(QFrame::NoFrame);
-    behaviorLayout->setSizeConstraint(QLayout::SetMinimumSize);
-    behaviorScroll->setWidget(behavior);
-    tabs->addTab(behaviorScroll, "Battle and rewards");
+    behaviorScroll->setWidget(behaviorPage);
+    detailsSplit_->addWidget(behaviorScroll);
+    detailsSplit_->setSizes({360, 290});
+
     notice_ = new QLabel;
     notice_->setObjectName("customNotice");
     notice_->setWordWrap(true);
@@ -238,7 +293,8 @@ CustomSquadEditor::CustomSquadEditor(
     buttons->addWidget(remove_);
     detail->addLayout(buttons);
     split->addWidget(details_);
-    split->setSizes({245, 900});
+    split->setSizes({245, 960});
+
     connect(create, &QPushButton::clicked, this, [this] { newDraft(false); });
     connect(copy_, &QPushButton::clicked, this, [this] { newDraft(true); });
     connect(applyButton, &QPushButton::clicked, this, [this] { apply(); });
@@ -255,10 +311,80 @@ CustomSquadEditor::CustomSquadEditor(
     connect(retreat_, &QSpinBox::valueChanged, this, [this] { preview(); });
     watchProjectChanges(
         undo, this,
-        Domain::Encounters | Domain::Classes | Domain::Items | Domain::Consumables | Domain::Names,
+        Domain::Encounters | Domain::Classes | Domain::Items | Domain::Consumables | Domain::Names |
+            Domain::Scenarios,
         [this](const ProjectChangeSet &) { refresh(); });
     loading_ = false;
     refresh();
+}
+int CustomSquadEditor::scenarioBaseLevel(int scenarioKey) const {
+    if (project_->scenarios() && project_->scenarios()->entries().contains(scenarioKey))
+        return project_->scenarios()->scenario(scenarioKey).layout.baseLevel();
+    return 0;
+}
+void CustomSquadEditor::updateReachability(const CustomSquad &squad) {
+    const auto &enc = *project_->encounters();
+    const int baseLevel = scenarioBaseLevel(squad.scenarioKey);
+    memberEditor_->setBaseLevel(baseLevel);
+
+    const int encIdx = enc.encounterIndex(squad.scenarioKey);
+    QStringList activeTerrains;
+    QStringList zeroTerrains;
+    for (int t = 0; t < Encounters::terrainCount; ++t) {
+        if (enc.lookup(t) == squad.terrainSlot + 1) {
+            if (enc.rate(t) > 0)
+                activeTerrains << QString("%1 (%2%)").arg(Encounters::mapTerrainName(t)).arg(enc.rate(t));
+            else
+                zeroTerrains << Encounters::mapTerrainName(t);
+        }
+    }
+
+    QString levelSummary;
+    if (baseLevel > 0 && !squad.members.isEmpty()) {
+        int lo = 255, hi = 1;
+        for (const auto &m : squad.members) {
+            const int eff = std::clamp(baseLevel + m.levelOffset, 1, 255);
+            lo = std::min(lo, eff);
+            hi = std::max(hi, eff);
+        }
+        levelSummary = (lo == hi)
+                           ? QString("Base Lv. %1 -> Squad Lv. %2").arg(baseLevel).arg(lo)
+                           : QString("Base Lv. %1 -> Squad Lv. %2-%3").arg(baseLevel).arg(lo).arg(hi);
+    }
+
+    if (encIdx < 3) {
+        reachabilityBanner_->setStyleSheet(
+            "QLabel { background: #f8e2df; color: #7a1c17; border: 1px solid #c9857d; border-radius: 4px; }");
+        reachabilityBanner_->setText(
+            QString("Unreachable: %1 does not run neutral encounters in the game (no encounter table assigned).")
+                .arg(enc.scenarioLabel(squad.scenarioKey)));
+    } else if (activeTerrains.isEmpty()) {
+        reachabilityBanner_->setStyleSheet(
+            "QLabel { background: #fbf0d9; color: #6e4500; border: 1px solid #d4b06a; border-radius: 4px; }");
+        QString msg = QString("Unreachable: Pool %1 has no terrain with a chance above 0%.")
+                          .arg(squad.terrainSlot + 1);
+        if (!zeroTerrains.isEmpty())
+            msg += QString(" Assigned terrains at 0%: %1.").arg(zeroTerrains.join(", "));
+        if (!levelSummary.isEmpty())
+            msg += " · " + levelSummary;
+        reachabilityBanner_->setText(msg);
+    } else if (!squad.enabled) {
+        reachabilityBanner_->setStyleSheet(
+            "QLabel { background: #eee8da; color: #544634; border: 1px solid #c5b699; border-radius: 4px; }");
+        QString msg = QString("Saved but disabled: would spawn on %1 (%2).")
+                          .arg(enc.scenarioLabel(squad.scenarioKey), activeTerrains.join(", "));
+        if (!levelSummary.isEmpty())
+            msg += " · " + levelSummary;
+        reachabilityBanner_->setText(msg);
+    } else {
+        reachabilityBanner_->setStyleSheet(
+            "QLabel { background: #e3f0e0; color: #1f4d1e; border: 1px solid #96bd8f; border-radius: 4px; }");
+        QString msg = QString("Spawns on %1 · %2")
+                          .arg(enc.scenarioLabel(squad.scenarioKey), activeTerrains.join(", "));
+        if (!levelSummary.isEmpty())
+            msg += " · " + levelSummary;
+        reachabilityBanner_->setText(msg);
+    }
 }
 void CustomSquadEditor::refresh() {
     ++refreshCount_;
@@ -277,28 +403,35 @@ void CustomSquadEditor::refresh() {
     for (auto it = profiles.begin(); it != profiles.end(); ++it) {
         const auto &s = it.value();
         auto item =
-            new QListWidgetItem(QString("%1%2 · %3\n%4 · %5")
+            new QListWidgetItem(QString("%1%2\n%3 · %4")
                                     .arg(s.enabled ? "" : "[Disabled] ")
-                                    .arg(s.scenarioKey)
                                     .arg(encounterSquadName(*project_, it.key()))
                                     .arg(project_->encounters()->scenarioLabel(s.scenarioKey))
                                     .arg(project_->encounters()->poolSlotLabel(s.terrainSlot)),
                                 list_);
         item->setData(Qt::UserRole, it.key());
-        item->setToolTip(item->text());
+        if (!s.members.isEmpty())
+            item->setIcon(QIcon(encounterClassPixmap(project_, s.members.first().classId, 28)));
+        item->setToolTip(QString("Scenario key %1 · %2").arg(s.scenarioKey).arg(item->text()));
         if (it.key() == editing_)
             selectedRow = list_->count() - 1;
     }
     QVector<QPair<int, QString>> rewardChoices;
     rewardChoices.reserve(350);
     rewardChoices.append({0, QStringLiteral("None")});
-    for (const auto kind : {Table::Items, Table::Consumables})
-        for (int id = 1; id < project_->records(kind).size(); ++id)
+    for (const auto kind : {Table::Items, Table::Consumables}) {
+        const QString delDomain = kind == Table::Items ? QStringLiteral("items")
+                                                       : QStringLiteral("consumables");
+        for (int id = 1; id < project_->records(kind).size(); ++id) {
+            if (project_->contentDeleted(delDomain, id))
+                continue;
             rewardChoices.append({(kind == Table::Items ? 0x8000 : 0) | id,
                                   QString("%1 %2 · %3")
                                       .arg(kind == Table::Items ? "Equipment" : "Consumable")
                                       .arg(id)
                                       .arg(project_->record(kind, id).name.simplified())});
+        }
+    }
     if (rewardChoices != rewardChoices_) {
         rewardChoices_ = std::move(rewardChoices);
         for (auto box : rewards_) {
@@ -344,7 +477,8 @@ void CustomSquadEditor::filter() {
     int first = -1;
     for (int i = 0; i < list_->count(); ++i) {
         auto item = list_->item(i);
-        item->setHidden(!item->text().contains(text, Qt::CaseInsensitive));
+        const QString searchable = item->text() + " " + item->toolTip();
+        item->setHidden(!searchable.contains(text, Qt::CaseInsensitive));
         if (first < 0 && !item->isHidden())
             first = i;
     }
@@ -363,10 +497,13 @@ void CustomSquadEditor::showSelected() {
     remove_->setEnabled(valid);
     restore_->setEnabled(valid);
     editing_ = valid ? item->data(Qt::UserRole).toInt() : -1;
-    if (valid)
+    if (valid) {
         display(project_->encounters()->customSquads().profiles().value(editing_));
-    else
+    } else {
+        reachabilityBanner_->setStyleSheet("");
+        reachabilityBanner_->setText("Create a custom squad, or select an existing squad from the list.");
         setNotice(notice_, NoticeSeverity::Info, "Create a squad, or select one from the list.");
+    }
 }
 void CustomSquadEditor::editAssignment(int scenarioKey, int slot) {
     flushPendingProjectRefresh(this);
@@ -398,6 +535,7 @@ void CustomSquadEditor::display(const CustomSquad &s) {
     terrain_->setCurrentIndex(terrain_->findData(s.terrainSlot));
     label_->setText(s.label);
     enabled_->setChecked(s.enabled);
+    memberEditor_->setBaseLevel(scenarioBaseLevel(s.scenarioKey));
     memberEditor_->setMembers(s.members);
     persuasion_->setCurrentIndex(persuasion_->findData(s.fixedPersuasion ? 1 : 0));
     chance_->setValue(s.chance);
@@ -406,7 +544,8 @@ void CustomSquadEditor::display(const CustomSquad &s) {
         bonusClasses_[i]->setCurrentIndex(
             bonusClasses_[i]->findData(i < s.bonuses.size() ? s.bonuses[i].first : 0));
         bonuses_[i]->setValue(i < s.bonuses.size() ? s.bonuses[i].second : 10);
-        rewards_[i]->setCurrentIndex(rewards_[i]->findData(s.rewards.outcomes[i]));
+        const int rIdx = rewards_[i]->findData(s.rewards.outcomes[i]);
+        rewards_[i]->setCurrentIndex(rIdx >= 0 ? rIdx : 0);
         weights_[i]->setValue(s.rewards.weights[i]);
     }
     clearNotice(notice_);
@@ -471,20 +610,14 @@ void CustomSquadEditor::apply() {
         if (msg.contains("label", Qt::CaseInsensitive) || msg.contains("ASCII", Qt::CaseInsensitive) ||
             msg.contains("card", Qt::CaseInsensitive))
             return label_;
-        if (msg.contains("reward", Qt::CaseInsensitive) || msg.contains("weight", Qt::CaseInsensitive)) {
-            if (detailsTabs_) detailsTabs_->setCurrentIndex(1);
+        if (msg.contains("reward", Qt::CaseInsensitive) || msg.contains("weight", Qt::CaseInsensitive))
             return rewards_.value(0, nullptr);
-        }
         if (msg.contains("bonus", Qt::CaseInsensitive) || msg.contains("affinity", Qt::CaseInsensitive) ||
-            msg.contains("persuasion", Qt::CaseInsensitive)) {
-            if (detailsTabs_) detailsTabs_->setCurrentIndex(1);
+            msg.contains("persuasion", Qt::CaseInsensitive))
             return bonusClasses_.value(0, nullptr);
-        }
         if (msg.contains("formation", Qt::CaseInsensitive) || msg.contains("adjacent", Qt::CaseInsensitive) ||
-            msg.contains("member", Qt::CaseInsensitive) || msg.contains("class", Qt::CaseInsensitive)) {
-            if (detailsTabs_) detailsTabs_->setCurrentIndex(0);
+            msg.contains("member", Qt::CaseInsensitive) || msg.contains("class", Qt::CaseInsensitive))
             return memberEditor_;
-        }
         return nullptr;
     };
     try {
@@ -548,9 +681,10 @@ void CustomSquadEditor::preview() {
     const auto total = weights_[0]->value() + weights_[1]->value() + weights_[2]->value();
     for (int i = 0; i < 3; ++i)
         odds_[i]->setText(
-            total ? QString::number(100.0 * weights_[i]->value() / total, 'f', 1) + "%" : "—");
+            total ? QString::number(100.0 * weights_[i]->value() / total, 'f', 1) + "%" : "-");
     try {
         const auto s = collect();
+        updateReachability(s);
         if (editing_ < 0 ||
             project_->encounters()->customSquads().profiles().value(editing_).json() != s.json())
             setNotice(notice_, NoticeSeverity::Warning,

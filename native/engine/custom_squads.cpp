@@ -12,7 +12,7 @@ static int integer(const QJsonValue &v, int minimum, int maximum) {
 }
 int CustomSquads::key(int scenario, int slot) {
     if (scenario < 0 || scenario > 255 || slot < 0 || slot > 31)
-        throw Error("Custom squad requires a scenario key 0–255 and terrain slot 0–31");
+        throw Error("Custom squad requires a scenario key 0-255 and terrain slot 0-31");
     return scenario * 32 + slot;
 }
 QJsonObject CustomSquad::json() const {
@@ -46,7 +46,7 @@ CustomSquad CustomSquad::parse(const QJsonObject &o, int classCount) {
     s.enabled = o["enabled"].toBool();
     s.label = o["label"].toString().trimmed();
     if (s.label.isEmpty() || s.label.size() > 24)
-        throw Error("Encounter card text needs 1–24 characters");
+        throw Error("Encounter card text needs 1-24 characters");
     for (const auto ch : s.label)
         if (ch.unicode() < 32 || ch.unicode() > 126 || ch == '@' || ch == '"' || ch == '\\')
             throw Error(
@@ -185,7 +185,7 @@ void CustomSquads::validateFormations(const ClassData &classes) const {
     }
 }
 QByteArray CustomSquads::bytes(quint32 offset, int poolSlots) const {
-    if (poolSlots < 10 || poolSlots > 32) throw Error("Encounter library requires 10–32 pools");
+    if (poolSlots < 10 || poolSlots > 32) throw Error("Encounter library requires 10-32 pools");
     if (profiles_.isEmpty() && poolSlots == 10)
         return {};
     const auto size =

@@ -2,6 +2,7 @@
 #include "engine/mission_tables.h"
 #include "engine/custom_runtime.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 #include <cmath>
 namespace lordly {
 static quint32 integer(const QJsonValue &value) {
@@ -136,15 +137,23 @@ std::optional<ScenarioRatePlacement> ScenarioRates::placement(const Rom &rom) {
     if (offset < 0x2800000 || offset % 16 || quint64(offset) + dataSize > 0x4000000 ||
         quint64(offset) + dataSize > quint64(rom.bytes().size()))
         throw Error("Scenario-rate allocation exceeds the cartridge range");
-    auto code = MissionTables::canonicalCode(rom,EncounterRate::romOffset,EncounterRate::codeSize);
-    if (const auto custom = CustomPlacement::read(rom))
-        code = custom->canonicalReferences(code, EncounterRate::romOffset);
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool shiftedOvl07 = manifest && manifest->shiftedScopes.contains("ovl_07");
     const auto data = rom.bytes().mid(offset, dataSize);
-    if (crc32(code) != u32(header, 32) || crc32(data) != u32(header, 28))
+    if (crc32(data) != u32(header, 28))
         throw Error("Scenario rates differ from their declared allocation");
-    EncounterRate::verifyCode(code, offset);
+    if (!shiftedOvl07) {
+        auto code = MissionTables::canonicalCode(rom,EncounterRate::romOffset,EncounterRate::codeSize);
+        if (const auto custom = CustomPlacement::read(rom))
+            code = custom->canonicalReferences(code, EncounterRate::romOffset);
+        if (crc32(code) != u32(header, 32))
+            throw Error("Scenario rates differ from their declared allocation");
+        EncounterRate::verifyCode(code, offset);
+    }
     const auto spec = EncounterRate::catalog();
     for (const auto &name : {"dma", "overlay"}) {
+        if (QString(name) == "overlay" && manifest && manifest->retailOverlayDescriptors.contains(7))
+            continue;
         const auto dependency = spec[name].toObject();
         if (sha256(rom.bytes().mid(dependency["start"].toInt(), dependency["size"].toInt())) !=
             dependency["sha256"].toString().toLatin1())

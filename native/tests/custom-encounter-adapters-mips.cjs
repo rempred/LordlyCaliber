@@ -12,8 +12,8 @@ for(const f of fixtures) {
  m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
  const S=f.symbols,E=f.entries,state=f.state,p=state+16,sp=0x803ffe00,STOP=0x80000100;
  const clobber=c=>{for(const r of ['v0','v1','a0','a1','a2','a3','t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'])c.set(r,0xdeadbeef);};
- function reset(active=0) {
-  m.load(state,Buffer.alloc(144));m.w32(state+4,active);m.set('sp',sp);
+ function reset(active=0,pending=active,clash=0x40) {
+  m.load(state,Buffer.alloc(144));m.w32(state,pending);m.w32(state+4,active);m.w8(0x801976d8,clash);m.set('sp',sp);
   for(const [i,r] of ['s0','s1','s2','s3','s4','s5','s6','s7','fp'].entries())m.set(r,0xcafe1000+i);
   m.load(sp-0x400,Buffer.alloc(32,0xa6));m.load(sp,Buffer.alloc(32,0xb7));
  }
@@ -50,6 +50,7 @@ for(const f of fixtures) {
   if(active) {
    assert.deepEqual(calls,[[S.g_scenario_character_records+52,165,9,277,0],[S.g_scenario_character_records+98*52,255,137,0,1]]);
    assert.equal(m.r8(source+2),1);assert.equal(m.r8(source+3),98);assert.equal(m.r8(source+7),8);assert.equal(m.r8(source+8),6);
+   assert.equal(m.r8(S.g_scenario_character_records+52+51)&2,2);
   } else {assert.deepEqual(calls,[]);assert.equal(m.r8(0x801976e8),cl);}
  }
  const actor=0x80260000,leader=0x80260200;
@@ -82,13 +83,20 @@ for(const f of fixtures) {
   for(const value of [0,1,2,0xffffffff])for(const cost of [1,2]) {
    reset(active);m.w32(actor+0x1b0,value);m.writeFloat(actor+0x1ac,260);
    m.set('a0',actor);m.set('a1',cost);call('lc_action_budget');
-   assert.equal(m.r32(actor+0x1b0),active?2:(value-cost)>>>0);assert.equal(m.readFloat(actor+0x1ac),0);
+   const expectedBudget=active?((value|0)>0?2:value):(value-cost)>>>0;
+   assert.equal(m.r32(actor+0x1b0),expectedBudget);assert.equal(m.readFloat(actor+0x1ac),0);
   }
   for(const value of [0,1,7,0xffffffff]) {
    reset(active);let original=0;m.trap(S.battle_get_session_flags,c=>{original++;clobber(c);c.set('v0',value);});
    call('lc_round_mode');assert.equal(original,1);assert.equal(m.get('v0'),value||active);
   }
  }
+ // Sticky active leak guard: non-neutral battle (clash flag 0x40 clear) auto-clears lc_custom_state.
+ reset(1,0,0);m.trap(S.battle_get_session_flags,c=>c.set('v0',0));
+ call('lc_round_mode');assert.equal(m.get('v0'),0);assert.equal(m.r32(state+4),0);
+ // Encounter card text does not hijack dialog after materialization (pending == 0).
+ reset(1,0,0x40);m.w32(0x80280000+15*4,0x567);m.set('a0',0x80280000);m.set('a1',15);
+ call('lc_card_text');assert.equal(m.get('v0'),0x80280567);
  for(const original of [0,1,5,0xffffffff])for(const padding of [0,1,20])for(const missing of [false,true]) {
   reset();m.set('a0',0);m.w32(S.g_battle_command_stream,missing?0:actor);m.w32(actor+0x814,20);
   const stream=Buffer.alloc(20,0x41);for(let i=0;i<padding;i++)stream[i]=i%2?255:0;m.load(actor+16,stream);

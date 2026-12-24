@@ -119,6 +119,7 @@ QByteArray rebuildCustomCallers(const Rom &rom, const Compiler &compiler, const 
 }
 QMap<QString, quint32> customEncounterServices() {
     return {{"lc_staged_scenario", 0x8018f481},
+            {"g_battle_clash_descriptor", 0x801976d8},
             {"g_scenario_character_records", 0x80195560},
             {"g_player_character_records", 0x80193bc0},
             {"g_squad_records", 0x801971f0},
@@ -170,8 +171,9 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
     }
     symbols["lc_custom_state"] = address + capacity - CustomRuntimeBuild::stateSize;
     symbols["lc_custom_index"] = indexRomOffset;
-    auto headers = gameHeaders({"common/types.h", "game/battle_scene.h", "game/battle_roster_record.h",
-                                "game/battle_roster_types.h", "game/army_records.h", "game/character_record.h"});
+    auto headers = gameHeaders({"common/types.h", "game/battle_clash.h", "game/battle_scene.h",
+                                "game/battle_roster_record.h", "game/battle_roster_types.h",
+                                "game/army_records.h", "game/character_record.h"});
     if (zeroSmcHighAttack)
         headers["game/battle_scene.h"] = HighAttack::zeroSmcBattleSceneHeader();
     headers["custom.h"] = read("custom.h");

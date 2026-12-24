@@ -185,6 +185,10 @@ class RebuildPipeline {
     std::optional<ClassPlacement> priorClassPlacement;
     std::optional<ShopPlacement> priorShopPlacement;
     std::optional<CustomPlacement> priorCustom;
+    std::optional<Persuasion> priorPersuasion;
+    PersuasionBuildInfo persuasionInfo;
+    std::optional<quint32> priorRewards;
+    bool relocatePersuasion = false, relocatePersuasionTable2 = false;
     bool priorEventGates = false, priorCampaign = false, priorSceneLogic = false;
 
     ShiftableComposer shiftableComposer;
@@ -244,7 +248,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         zeroSmcHighAttack = currentTools.highAttack().enabled();
         hasAnimationOverrides = p.animationOverrides() && !p.animationOverrides()->entries().isEmpty();
         const bool relocateShops = p.shops() && (p.shops()->modified() || priorShopPlacement.has_value());
-        addBugfixContributions(p, shiftableComposer, shiftableManifest, relocateAffinity, relocateShops);
+        addBugfixContributions(p, shiftableComposer, shiftableManifest, relocateAffinity,
+                               relocateShops, relocatePersuasion, expandedArmies);
         bool fortressSiteRemap = priorShiftableManifest &&
                                  priorShiftableManifest->fortressSiteRemap.value_or(false);
         if (!fortressSiteRemap) {
@@ -263,7 +268,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         }
         composeBuiltinShiftableFeatures(
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
-            {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap, expandedArmies});
+            {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap,
+             expandedArmies, relocatePersuasionTable2});
         if (!shiftableComposer.empty()) {
             WaveAPoseOptions poseOpts;
             if (p.animationSequences()) {
@@ -283,7 +289,15 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                 }
             }
             needsBattleDuration = poseOpts.duration || poseOpts.wide;
-            waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies, poseOpts);
+            WaveAEncounterOptions encOpts;
+            encOpts.customSquads = customSquads;
+            encOpts.rewardsActive =
+                (p.encounters() && p.encounters()->rewards().modified()) || priorRewards.has_value();
+            encOpts.relocatePersuasion = relocatePersuasion;
+            encOpts.persuasionTable2Modified = relocatePersuasionTable2;
+            encOpts.relocateAttacks = relocateAttacks;
+            waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies,
+                                             poseOpts, encOpts);
             composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
         } else {
             if (p.animationSequences())
@@ -318,7 +332,9 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     configureComposition();
     const auto extension = addUserExpansionPak(exportPlan, p.codePatches(), compiler, directory, result.report);
     if (!overrides.isEmpty()) {
-        QStringList dependencies{"scene-logic", "mission-runtime"};
+        QStringList dependencies{"scene-logic", "mission-runtime", "persuasion", "movement",
+                                 "encounters", "custom-rewards", "custom-encounters",
+                                 "army-capacity"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies, [this, overrides, activeFeatures](QByteArray &image) {
             auto features = featureConstraints(image);
@@ -365,21 +381,66 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             }
             return ranges;
         });
-        if (zeroSmcHighAttack && customSquads) {
-            ExportPlan::Ranges customRanges{{0x2159d0, 0x2159d0 + 800}, {0x219a14, 0x219a14 + 1272}};
-            if (!relocateAttacks)
-                customRanges.append({0x21ebbc, 0x21ebbc + 10272});
-            exportPlan.compose("shiftable-scopes", "custom-encounters", customRanges);
-            exportPlan.compose("shiftable-scopes", "army-capacity",
-                               {{0x219a14, 0x219a14 + 1272}, {0x2226d4, 0x2226d4 + 1492}});
-            exportPlan.compose("shiftable-scopes", "class-runtime", {{0x219a14, 0x219a14 + 1272}});
+        if (zeroSmcHighAttack) {
+            exportPlan.compose("shiftable-scopes", "army-capacity", {{0x2226d4, 0x2226d4 + 1492}});
             exportPlan.compose("shiftable-scopes", "attack-references", {{0x2226d4, 0x2226d4 + 1492}});
+        }
+        if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
+            exportPlan.compose("shiftable-scopes", "persuasion",
+                               {{Persuasion::ownerOffset, Persuasion::ownerOffset + Persuasion::ownerSize}});
+        }
+        if (waveAPlan.shiftedCustomBattlePhases || waveAPlan.shiftedCapacityBattlePhases) {
+            ExportPlan::Ranges phasesRanges{
+                {0x2142c4, 0x2142c4 + 668},
+                {0x21495c, 0x21495c + 640},
+                {0x214bdc, 0x214bdc + 340},
+                {0x2159d0, 0x2159d0 + 800},
+                {0x215cf0, 0x215cf0 + 3400}};
+            exportPlan.compose("shiftable-scopes", "custom-encounters", phasesRanges);
+            exportPlan.compose("shiftable-scopes", "army-capacity", phasesRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", phasesRanges);
+        }
+        if (waveAPlan.shiftedCustomTalkSeq || waveAPlan.shiftedCapacityTalkSeq) {
+            ExportPlan::Ranges talkRanges{{0x219a14, 0x219a14 + 1272}};
+            exportPlan.compose("shiftable-scopes", "custom-encounters", talkRanges);
+            exportPlan.compose("shiftable-scopes", "army-capacity", talkRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", talkRanges);
+        }
+        if (waveAPlan.shiftedCustomRound) {
+            ExportPlan::Ranges roundRanges{{0x21ebbc, 0x21ebbc + 10272}};
+            exportPlan.compose("shiftable-scopes", "custom-encounters", roundRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", roundRanges);
+        }
+        if (waveAPlan.shiftedCustomMaterializer || waveAPlan.shiftedCapacityMaterializer) {
+            ExportPlan::Ranges matRanges{{0x23b048, 0x23b048 + 456}};
+            exportPlan.compose("shiftable-scopes", "custom-encounters", matRanges);
+            exportPlan.compose("shiftable-scopes", "army-capacity", matRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", matRanges);
+        }
+        if (waveAPlan.shiftedCustomCardMessage) {
+            ExportPlan::Ranges msgRanges{{0x10ddb4, 0x10ddb4 + 9128}};
+            exportPlan.compose("shiftable-scopes", "custom-encounters", msgRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", msgRanges);
+        }
+        if (waveAPlan.shiftedEncounterRewards) {
+            ExportPlan::Ranges rewRanges{
+                {CreatureRewards::ownerOffset, CreatureRewards::ownerOffset + CreatureRewards::ownerSize}};
+            for (const auto *earlier : {"encounters", "custom-rewards", "custom-encounters",
+                                        "class-runtime", "army-capacity", "mission-tables", "movement"})
+                exportPlan.compose("shiftable-scopes", earlier, rewRanges);
+        }
+        if (waveAPlan.shiftedCustomCardText) {
+            ExportPlan::Ranges txtRanges{{0xe5968, 0xe5968 + 3124}};
+            exportPlan.compose("shiftable-scopes", "custom-encounters", txtRanges);
+            exportPlan.compose("shiftable-scopes", "class-runtime", txtRanges);
         }
         if (waveAPlan.shiftedMissionVictory) {
             exportPlan.compose("shiftable-scopes", "mission-runtime", {{0x1390f0, 0x139c10}});
         }
     } else if (!shiftableManifest.empty()) {
-        QStringList dependencies{"scene-logic", "mission-runtime"};
+        QStringList dependencies{"scene-logic", "mission-runtime", "persuasion", "movement",
+                                 "encounters", "custom-rewards", "custom-encounters",
+                                 "army-capacity"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-manifest", dependencies, [this](QByteArray &image) {
             ShiftableManifest::write(image, shiftableManifest);
@@ -420,15 +481,106 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto liveRom = Rom::fromBytes(image);
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.headerOverrides = shiftableHeaderOverrides;
-    if (zeroSmcHighAttack && customSquads && custom) {
-        features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
-        features.supersedableFixedWrites.append({0x219a14, 0x219a14 + 1272});
+    if (zeroSmcHighAttack) {
         features.supersedableFixedWrites.append({0x2226d4, 0x2226d4 + 1492});
-        features.externalSymbols.append({"lc_menu_iterator", custom->code.entries.value("lc_menu_iterator"), {}});
-        if (!relocateAttacks) {
-            features.supersedableFixedWrites.append({0x21ebbc, 0x21ebbc + 10272});
-            features.externalSymbols.append({"lc_round_mode", custom->code.entries.value("lc_round_mode"), {}});
+    }
+    if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
+        features.supersedableFixedWrites.append(
+            {Persuasion::ownerOffset, Persuasion::ownerOffset + Persuasion::ownerSize});
+        if (waveAPlan.shiftedPersuasion && persuasionInfo.offset) {
+            features.externalSymbols.append(
+                {"lc_persuasion_key", persuasionInfo.offset - 0x594280U, "slab:resource-loader-00213b10"});
         }
+        if (waveAPlan.shiftedPersuasionTable2 && persuasionInfo.table2Offset) {
+            features.externalSymbols.append(
+                {"lc_persuasion_table2_key", persuasionInfo.table2Offset - 0x594280U,
+                 "slab:resource-loader-00213b10"});
+        }
+    }
+    if (waveAPlan.shiftedCustomBattlePhases || waveAPlan.shiftedCapacityBattlePhases) {
+        features.supersedableFixedWrites.append({0x2142c4, 0x2142c4 + 668});
+        features.supersedableFixedWrites.append({0x21495c, 0x21495c + 640});
+        features.supersedableFixedWrites.append({0x214bdc, 0x214bdc + 340});
+        features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
+        features.supersedableFixedWrites.append({0x215cf0, 0x215cf0 + 3400});
+        if (waveAPlan.shiftedCustomBattlePhases && custom) {
+            for (const auto *sym : {"lc_talk_target", "lc_free_player_slot", "lc_custom_persuade",
+                                    "lc_talk_result", "lc_custom_retreat", "lc_action_budget",
+                                    "lc_menu_iterator"}) {
+                features.externalSymbols.append(
+                    {QString::fromLatin1(sym), custom->code.entries.value(QString::fromLatin1(sym)),
+                     "slab:resource-loader-00213b10"});
+            }
+        }
+        if (waveAPlan.shiftedCapacityBattlePhases && capacityRuntime) {
+            features.externalSymbols.append(
+                {"lc_capacity_talk_target", capacityRuntime->entries.value("lc_capacity_talk_target"),
+                 "slab:resource-loader-00213b10"});
+            features.externalSymbols.append(
+                {"lc_enemy_types", capacityRuntime->symbols.value("lc_enemy_types"),
+                 "slab:resource-loader-00213b10"});
+        }
+    }
+    if (waveAPlan.shiftedCustomTalkSeq || waveAPlan.shiftedCapacityTalkSeq) {
+        features.supersedableFixedWrites.append({0x219a14, 0x219a14 + 1272});
+        if (waveAPlan.shiftedCustomTalkSeq && custom && !waveAPlan.shiftedCustomBattlePhases) {
+            features.externalSymbols.append(
+                {"lc_talk_target", custom->code.entries.value("lc_talk_target"),
+                 "slab:resource-loader-00213b10"});
+        }
+        if (waveAPlan.shiftedCapacityTalkSeq && capacityRuntime) {
+            features.externalSymbols.append(
+                {"lc_capacity_persuasion", capacityRuntime->entries.value("lc_capacity_persuasion"),
+                 "slab:resource-loader-00213b10"});
+            if (!waveAPlan.shiftedCapacityBattlePhases) {
+                features.externalSymbols.append(
+                    {"lc_capacity_talk_target", capacityRuntime->entries.value("lc_capacity_talk_target"),
+                     "slab:resource-loader-00213b10"});
+            }
+        }
+    }
+    if (waveAPlan.shiftedCustomRound && custom) {
+        features.supersedableFixedWrites.append({0x21ebbc, 0x21ebbc + 10272});
+        features.externalSymbols.append(
+            {"lc_round_mode", custom->code.entries.value("lc_round_mode"),
+             "slab:resource-loader-00213b10"});
+    }
+    if (waveAPlan.shiftedCustomMaterializer || waveAPlan.shiftedCapacityMaterializer) {
+        features.supersedableFixedWrites.append({0x23b048, 0x23b048 + 456});
+        if (waveAPlan.shiftedCapacityMaterializer && capacityRuntime) {
+            features.externalSymbols.append(
+                {"lc_capacity_neutral_construct",
+                 capacityRuntime->entries.value("lc_capacity_neutral_construct"),
+                 "slab:cold-boot-loader-0023a3a0"});
+        } else if (waveAPlan.shiftedCustomMaterializer && custom) {
+            features.externalSymbols.append(
+                {"lc_custom_materialize", custom->code.entries.value("lc_custom_materialize"),
+                 "slab:cold-boot-loader-0023a3a0"});
+        }
+    }
+    if (waveAPlan.shiftedCustomCardMessage && custom) {
+        features.supersedableFixedWrites.append({0x10ddb4, 0x10ddb4 + 9128});
+        features.externalSymbols.append(
+            {"lc_card_message", custom->code.entries.value("lc_card_message"), "ovl_07"});
+    }
+    if (waveAPlan.shiftedEncounterRewards) {
+        features.supersedableFixedWrites.append(
+            {CreatureRewards::ownerOffset, CreatureRewards::ownerOffset + CreatureRewards::ownerSize});
+        if (image.mid(CreatureRewards::descriptorOffset, 8) == "LC05REWD") {
+            const quint32 rewOff = u32(image, CreatureRewards::descriptorOffset + 12);
+            features.externalSymbols.append({"lc_reward_rows", rewOff, "ovl_07"});
+        }
+        features.externalSymbols.append(
+            {"lc_read_rewards", custom ? custom->code.entries.value("lc_read_rewards") : 0x8009da50U,
+             "ovl_07"});
+        features.externalSymbols.append(
+            {"lc_roll_reward", custom ? custom->code.entries.value("lc_roll_reward") : 0x80092a60U,
+             "ovl_07"});
+    }
+    if (waveAPlan.shiftedCustomCardText && custom) {
+        features.supersedableFixedWrites.append({0xe5968, 0xe5968 + 3124});
+        features.externalSymbols.append(
+            {"lc_card_text", custom->code.entries.value("lc_card_text"), "ovl_02"});
     }
     if (classPlacement)
         features.supersedableFixedWrites.append({0x25A8, 0x25AC});
@@ -479,7 +631,8 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         }
     }
     features.expandedArenaDirectory = classPlacement.has_value();
-    features.allowOverflowArena = !shiftableManifest.empty();
+    features.allowOverflowArena =
+        !shiftableManifest.empty() || persuasionInfo.offset != 0 || persuasionInfo.table2Offset != 0;
     if (features.allowOverflowArena) {
         for (const auto &[hi, lo] : AnimationRoutes::sites()) {
             const auto s = cat.scopeForRom(quint32(hi));
@@ -574,6 +727,7 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         injectRangeSymbols(0x801971f0U, 0x801971f0U + 1250U, b + 0x3800U);
         injectRangeSymbols(0x801977d8U, 0x801977d8U + 50U, b + 0x3e00U);
         injectRangeSymbols(0x801936b8U, 0x801936b8U + 40U, b + 0x6e80U);
+        features.externalSymbols.append({"D_8019367C", b + 0x6e80U - 60U, "ovl_07"});
         injectRangeSymbols(0x801910f0U, 0x801910f0U + 50U * 192U, b + 0x6f00U);
         // Stage-map BSS arrays in 0x801Fxxxx share address space with mutually exclusive battle overlays;
         // bind only their exact named stage-map symbols and restrict to scopes coexisting with ovl_07.
@@ -695,6 +849,12 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
     }
 
     // Write authoritative LCBF0001 manifest (structural layout hash excludes candidateSha256).
+    if (persuasionInfo.offset || persuasionInfo.table2Offset) {
+        shiftableManifest.persuasionOffset = persuasionInfo.offset;
+        shiftableManifest.persuasionSize = persuasionInfo.size;
+        shiftableManifest.persuasionTable2Offset = persuasionInfo.table2Offset;
+        shiftableManifest.persuasionTable2Size = persuasionInfo.table2Size;
+    }
     const bool hasBuiltinShift = !shiftableManifest.empty();
     if (hasBuiltinShift) {
         if (p.rom().revision() == 0) {
@@ -772,8 +932,15 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
 void RebuildPipeline::prepareProject() {
     priorShiftableManifest = ShiftableManifest::read(p.rom());
     exportPlan.restore("remove-shiftable-manifest", [this](QByteArray &image) {
-        if (priorShiftableManifest)
+        if (priorShiftableManifest) {
             ShiftableManifest::restoreShiftedWrites(image, *priorShiftableManifest);
+            if (const auto priorCap = CapacityPlacement::read(p.runtimeRom())) {
+                for (const auto &patch : priorCap->patches) {
+                    if (image.mid(patch.site, patch.after.size()) == patch.after)
+                        image.replace(patch.site, patch.before.size(), patch.before);
+                }
+            }
+        }
     });
     if (priorShiftableManifest) {
         ExportPlan::Ranges restoredRanges;
@@ -786,6 +953,8 @@ void RebuildPipeline::prepareProject() {
         if (!restoredRanges.isEmpty()) {
             for (const auto *later : {"remove-weapon-types", "remove-item-trees", "remove-attack-references",
                                       "remove-high-attack", "remove-user-extension", "remove-custom-encounters",
+                                      "encounters", "custom-rewards", "custom-encounters", "persuasion",
+                                      "class-runtime", "army-capacity",
                                       "animation-overrides", "body-selection", "pose-runtime", "game-rules"})
                 exportPlan.compose(later, "remove-shiftable-manifest", restoredRanges);
         }
@@ -1011,6 +1180,20 @@ void RebuildPipeline::prepareClasses() {
         (p.animationSequences() && p.animationSequences()->requiresBodyHeightRuntime());
     priorShopPlacement = ShopPlacement::read(p.rom());
     priorCustom = CustomPlacement::read(p.rom());
+    if (p.rom().revision() == 0) {
+        priorRewards = CreatureRewards::placement(p.rom());
+        priorPersuasion = Persuasion::load(p.rom());
+        if (priorPersuasion && priorPersuasion->unavailable().isEmpty()) {
+            persuasionInfo = {priorPersuasion->installedOffset(), priorPersuasion->installedSize(),
+                              priorPersuasion->installedTable2Offset(),
+                              priorPersuasion->installedTable2Size()};
+        }
+        const bool persModified = p.encounters() && p.encounters()->persuasion().modified();
+        relocatePersuasion = persModified || persuasionInfo.offset != 0;
+        relocatePersuasionTable2 =
+            persModified ? p.encounters()->persuasion().table2Modified()
+                         : (persuasionInfo.table2Offset != 0);
+    }
     if (priorCustom)
         p.loadEncounters();
     customSquads = p.encounters() && (p.encounters()->customSquads().hasProfiles() ||
@@ -1226,7 +1409,7 @@ void RebuildPipeline::addRecordsAndDescriptions() {
 }
 
 void RebuildPipeline::addEncountersAndExperience() {
-    exportPlan.add("encounters", {"records"}, [this](QByteArray &image) {
+    exportPlan.add("encounters", {"remove-shiftable-manifest", "records"}, [this](QByteArray &image) {
         if (p.encounters() && p.encounters()->modified()) {
             if (p.encounters()->rewards().modified()) {
                 image = rebuildCreatureRewards(Rom::fromBytes(image),
@@ -1263,7 +1446,7 @@ void RebuildPipeline::addEncountersAndExperience() {
                 result.report << "Rebuilt the encounter dispatcher with independent 32-bit pass counts "
                                  "in its original instruction space";
             }
-            result.report << "Compiled the original 45 scenario groups and 32 terrain rates/assignments into their "
+            result.report << "Compiled the original 45 scenario groups and 30 terrain rates/assignments into their "
                              "original allocations";
         }
     }, exportOwners("encounters"));
@@ -1405,9 +1588,20 @@ void RebuildPipeline::addClassRuntime() {
                 dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize)).size() +
                             AttackPlacement::codeCapacity;
             // Capacity authenticates the whole member panel. Its attack table
-            // reference may already be relocated on a repeat export.
-            const auto armySource = expandedArmies && AttackPlacement::read(p.rom())
-                ? Rom::fromBytes(removeAttackReferences(p.rom())) : p.rom();
+            // reference and any prior shiftable writes may be present on a repeat export.
+            QByteArray armyBytes = p.rom().bytes();
+            if (priorShiftableManifest) {
+                ShiftableManifest::restoreShiftedWrites(armyBytes, *priorShiftableManifest);
+                if (const auto priorCap = CapacityPlacement::read(p.runtimeRom())) {
+                    for (const auto &patch : priorCap->patches) {
+                        if (armyBytes.mid(patch.site, patch.after.size()) == patch.after)
+                            armyBytes.replace(patch.site, patch.before.size(), patch.before);
+                    }
+                }
+            }
+            if (expandedArmies && AttackPlacement::read(Rom::fromBytes(armyBytes)))
+                armyBytes = removeAttackReferences(Rom::fromBytes(armyBytes));
+            const auto armySource = Rom::fromBytes(armyBytes);
             const auto prepareArmy = [&](quint32 base) {
                 auto army = prepareCapacityRuntime(base, armySource);
                 const auto descriptions = Rom::fromBytes(image);
@@ -1984,10 +2178,16 @@ void RebuildPipeline::addGameRules() {
         if (relocateAffinity)
             result.report << "Compiled combat-affinity groups and leader strengths into permanent storage";
         if (p.encounters() && p.encounters()->persuasion().modified()) {
-            if (image.mid(Persuasion::ownerOffset,Persuasion::ownerSize) !=
-                p.rom().bytes().mid(Persuasion::ownerOffset,Persuasion::ownerSize))
+            const bool priorShiftedBattle =
+                priorShiftableManifest &&
+                priorShiftableManifest->shiftedScopes.contains("slab:resource-loader-00213b10");
+            if (!priorShiftedBattle &&
+                image.mid(Persuasion::ownerOffset, Persuasion::ownerSize) !=
+                    p.rom().bytes().mid(Persuasion::ownerOffset, Persuasion::ownerSize))
                 throw Error("Another export owner overlaps persuasion affinity");
-            image = rebuildPersuasion(Rom::fromBytes(image), p.encounters()->persuasion(), compiler, directory);
+            image = rebuildPersuasion(Rom::fromBytes(image), p.encounters()->persuasion(), compiler,
+                                      directory, &persuasionInfo,
+                                      priorPersuasion ? &*priorPersuasion : nullptr);
             result.report << "Compiled the persuasion starting-score table and preserved health, temperament and custom squad overrides";
         }
     }, exportOwners("persuasion"));
@@ -2118,6 +2318,12 @@ void RebuildPipeline::addCapacityAndAttacks() {
                     dropOwner(DayNightTransforms::ownerOffset, DayNightTransforms::ownerSize);
                     dropOwner(DayNightTransforms::worldCleanupOffset, DayNightTransforms::worldCleanupSize);
                 }
+                if (waveAPlan.shiftedCapacityBattlePhases)
+                    dropOwner(0x2142c4, 668);
+                if (waveAPlan.shiftedCapacityTalkSeq)
+                    dropOwner(0x219a14, 1272);
+                if (waveAPlan.shiftedCapacityMaterializer)
+                    dropOwner(0x23b048, 456);
                 for (const auto &r : std::as_const(composerOwnedRanges)) {
                     for (auto at = quint32(r.begin); at < quint32(r.end); at += 4) {
                         if (runtime.entryGuards.contains(at))

@@ -682,6 +682,137 @@ class ShiftableComposerTests final : public QObject {
             }
         });
     }
+
+    void encountersBugfixesHighAttackCapacityComposition() {
+        checked([&] {
+            auto configureEncounterFeatures = [&](Project &p, bool withCapacity, bool use8mb,
+                                                  bool allRecommended) {
+                p.loadTools();
+                p.loadEncounters();
+                p.loadScenarios();
+
+                auto toolJson = p.tools()->json();
+                toolJson["hardwareTarget"] = use8mb ? "8mb" : "4mb";
+                toolJson["highAttackStreamSplit"] = true;
+                QSet<QString> fixSet;
+                if (allRecommended)
+                    fixSet = BugfixPack::recommendedPresetIds();
+                for (const auto *id : {"wild_monster_full_roster_slot0_overwrite",
+                                       "negative_enemy_level_offset_wrap",
+                                       "wild_monster_talk_zero_ap_underflow",
+                                       "wild_monster_talk_table_and_target_fixes",
+                                       "camp_legion_and_terrain_fixes",
+                                       "stage_and_world_map_rule_leaks",
+                                       "dialogue_box_sizing_and_panel_case4",
+                                       "pool_exhaustion_guards"}) {
+                    fixSet.insert(QString::fromLatin1(id));
+                }
+                QStringList sortedFixes(fixSet.begin(), fixSet.end());
+                sortedFixes.sort();
+                QJsonArray fixes;
+                for (const auto &id : sortedFixes)
+                    fixes.append(id);
+                toolJson["bugfixes"] = fixes;
+                p.setTools(toolJson);
+
+                if (withCapacity) {
+                    auto scenarios = *p.scenarios();
+                    while (scenarios.scenario(1).squads.size() < 22)
+                        scenarios.addSquad(1, 0, p.classData());
+                    p.setScenarios(scenarios.json());
+                    QVERIFY(p.expandedArmies());
+                }
+
+                // Configure Added Pool (11 slots), Custom Squad, Class Reward,
+                // Persuasion Table 1 & Table 2 (Giant / Ogre 77).
+                auto enc = *p.encounters();
+                const int addedSlot = enc.addPool();
+                QCOMPARE(addedSlot, 10);
+                enc.setTerrain(24, 35, 11);
+                enc.setPair(1, 10, 77, 77, int(p.records(Table::Classes).size()));
+                CustomSquad sq;
+                sq.scenarioKey = 1;
+                sq.terrainSlot = 0;
+                sq.enabled = true;
+                sq.label = "Frost Guard";
+                sq.members[0].classId = 77;
+                sq.members[0].levelOffset = -2;
+                sq.members[1].classId = 52;
+                sq.members[1].levelOffset = 1;
+                sq.rewards.outcomes = {44, 0, 0};
+                sq.rewards.weights = {1, 0, 0};
+                enc.setCustomSquad(sq, int(p.records(Table::Classes).size()));
+                CreatureReward ogreReward;
+                ogreReward.outcomes = {44, 0x8002, 0};
+                ogreReward.weights = {3, 2, 1};
+                enc.setReward(77, ogreReward);
+                auto pers = enc.persuasion();
+                pers.setScore(-1, 0, 30); // Fix vanilla Other x Other 80% -> 30%
+                pers.setClassBehavior(77, PersuasionClassBehavior{1, 25, 45});
+                enc.setPersuasion(pers.json(), int(p.records(Table::Classes).size()));
+                p.setEncounters(enc.json());
+            };
+
+            // 1. Stock 4 MiB: All 8 encounter-overlapping bugfixes + Zero-SMC High Attack
+            //    + Added Pool + Custom Squad + Class Rewards + Persuasion Table 1 & Table 2 (Ogre 77).
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                configureEncounterFeatures(p, /*withCapacity=*/false, /*use8mb=*/false,
+                                           /*allRecommended=*/false);
+                QVERIFY(p.expansionPakRequirements().isEmpty());
+
+                ShiftableFeatureConstraints constraints;
+                const auto built = rebuild(p, tools, wk.path(), {}, nullptr, nullptr, &constraints);
+                QVERIFY(built.linkedLayout.has_value());
+                QVERIFY(built.linkedLayout->overflow.ramBase >= 0x80240000U &&
+                        built.linkedLayout->overflow.ramBase < 0x80400000U);
+                QVERIFY(constraints.permanentRamEnd + 0x150000U <= built.linkedLayout->overflow.ramBase);
+
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadTools();
+                reopened.loadEncounters();
+                QCOMPARE(reopened.encounters()->json(), p.encounters()->json());
+                QVERIFY(reopened.encounters()->persuasion().hasClassBehavior(77));
+                const auto ogreBeh = reopened.encounters()->persuasion().classBehavior(77);
+                QCOMPARE(ogreBeh.hpTarget, 1);
+                QCOMPARE(ogreBeh.fleeHpPct, 25);
+                QCOMPARE(ogreBeh.counterattackPct, 45);
+                QCOMPARE(reopened.encounters()->persuasion().score(-1, 0), 30);
+
+                // Pass 2 must be byte-identical.
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+
+            // 2. 8 MiB Expansion Pak: ALL Recommended Bugfixes + all 8 encounter bugfixes + Zero-SMC High Attack
+            //    + Expanded Army/Enemy Capacity + Added Pool + Custom Squad + Class Rewards
+            //    + Persuasion Table 1 & Table 2 (Ogre 77).
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                configureEncounterFeatures(p, /*withCapacity=*/true, /*use8mb=*/true,
+                                           /*allRecommended=*/true);
+
+                const auto built = rebuild(p, tools, wk.path());
+                QVERIFY(built.linkedLayout.has_value());
+
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadTools();
+                reopened.loadEncounters();
+                QVERIFY(reopened.expandedArmies());
+                QCOMPARE(reopened.encounters()->json(), p.encounters()->json());
+                QVERIFY(reopened.encounters()->persuasion().hasClassBehavior(77));
+                QCOMPARE(reopened.encounters()->persuasion().classBehavior(77).counterattackPct, 45);
+
+                // Pass 2 must be byte-identical.
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+        });
+    }
 };
 
 QTEST_GUILESS_MAIN(ShiftableComposerTests)

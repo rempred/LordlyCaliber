@@ -223,12 +223,12 @@ QLabel[noticeSeverity="info"] {
     padding: 2px 4px;
 }
 QLabel#terrainMapContext {
-    font-family: "Palatino Linotype", Georgia, serif;
-    font-size: 17pt; font-weight: bold;
-    color: #f3cc78;
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #5a3a1c, stop:1 #2a1d0f);
-    border: 1px solid #a07b2a; border-left: 4px solid #982018;
-    padding: 10px 14px;
+    font-size: 10pt; font-weight: 600;
+    color: #4e3b1f;
+    background: #f5ebd4;
+    border: 1px solid #d5c199; border-left: 3px solid #982018;
+    border-radius: 4px;
+    padding: 5px 10px;
 }
 /* Shared tab shape and states at every navigation level. */
 QTabWidget::pane { border: 1px solid #b69a64; background: #ecdcb8; }

@@ -1,4 +1,5 @@
 #include "engine/persuasion.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -43,6 +44,53 @@ int Persuasion::groupFor(int member) const {
         if (groups_[g].members.contains(member)) return g;
     return 0;
 }
+PersuasionClassBehavior Persuasion::classBehavior(int classId) const {
+    if (classBehaviors_.contains(classId))
+        return classBehaviors_.value(classId);
+    // Unlisted classes fall back to safe defaults matching Bugfix 2.11 / Table 2 sentinel.
+    return PersuasionClassBehavior{1, 30, 30};
+}
+void Persuasion::setClassBehavior(int classId, const PersuasionClassBehavior &value) {
+    if (!unavailable_.isEmpty()) throw Error(unavailable_);
+    if (classId < 1 || classId > 254 || (value.hpTarget != 0 && value.hpTarget != 1) ||
+        value.fleeHpPct < 0 || value.fleeHpPct > 100 || value.counterattackPct < 0 ||
+        value.counterattackPct > 100)
+        throw Error("Persuasion class behavior requires class 1-254, HP target 0 or 1, and percentages 0-100.");
+    classBehaviors_[classId] = value;
+}
+void Persuasion::removeClassBehavior(int classId) {
+    if (!unavailable_.isEmpty()) throw Error(unavailable_);
+    classBehaviors_.remove(classId);
+}
+QByteArray Persuasion::table2Resource() const {
+    if (!unavailable_.isEmpty()) throw Error(unavailable_);
+    // Resource format read by resource_dma_read(0, key):
+    //   [u32 bodySize][u32 table1Off=8][u32 table2Off=8][4-byte rows...][0xFF,0xFF,0xFF,0xFF]
+    QByteArray body(8, 0);
+    put32(body, 0, 8);
+    put32(body, 4, 8);
+    for (auto it = classBehaviors_.cbegin(); it != classBehaviors_.cend(); ++it) {
+        QByteArray row(4, 0);
+        put8(row, 0, quint8(it.key()));
+        put8(row, 1, quint8(it.value().hpTarget));
+        put8(row, 2, quint8(it.value().fleeHpPct));
+        put8(row, 3, quint8(it.value().counterattackPct));
+        body += row;
+    }
+    // Sentinel row: 0xFF terminates the scan; bytes 1..3 supply safe {1, 30, 30} fallback defaults.
+    QByteArray sentinel(4, 0);
+    put8(sentinel, 0, 0xFF);
+    put8(sentinel, 1, 1);
+    put8(sentinel, 2, 30);
+    put8(sentinel, 3, 30);
+    body += sentinel;
+    while (body.size() % 4) body.append(char(0));
+    QByteArray out(4, 0);
+    put32(out, 0, quint32(body.size()));
+    out += body;
+    while (out.size() % 4) out.append(char(0));
+    return out;
+}
 void Persuasion::copyClass(int source, int target) {
     // A user-added leader with no target membership has its own derived leader
     // group. Retain that group when a second class joins it.
@@ -51,6 +99,8 @@ void Persuasion::copyClass(int source, int target) {
         leaderGroups_ = leaderGroups();
     if (rows_.contains(source)) rows_[target] = rows_.value(source);
     else rows_.remove(target);
+    if (classBehaviors_.contains(source)) classBehaviors_[target] = classBehaviors_.value(source);
+    else classBehaviors_.remove(target);
     // An empty explicit leader list uses the groups derived from rows and
     // target memberships. Preserve that representation for ordinary copies.
     for (auto *list : {&groups_, &leaderGroups_}) {
@@ -163,15 +213,25 @@ QJsonObject Persuasion::json() const {
         for (const auto &g : leaderGroups_) leaders << QJsonObject{{"name",g.name},{"members",array(g.members)}};
         out["leaderGroups"] = leaders;
     }
+    if (classBehaviors_ != originalClassBehaviors_) {
+        QJsonObject behaviors;
+        for (auto it = classBehaviors_.cbegin(); it != classBehaviors_.cend(); ++it)
+            behaviors[QString::number(it.key())] =
+                QJsonArray{it.value().hpTarget, it.value().fleeHpPct, it.value().counterattackPct};
+        out["classBehavior"] = behaviors;
+    }
     return out;
 }
 void Persuasion::apply(const QJsonObject &value, int classCount) {
     if (value == json()) return;
     if (!unavailable_.isEmpty()) throw Error(unavailable_);
     const bool namedLeaders = value.contains("leaderGroups");
-    if (value.size() != (namedLeaders ? 5 : 4) || value["version"] != 1 || !value["groups"].isArray() ||
+    const bool hasBehavior = value.contains("classBehavior");
+    const int expectedSize = 4 + (namedLeaders ? 1 : 0) + (hasBehavior ? 1 : 0);
+    if (value.size() != expectedSize || value["version"] != 1 || !value["groups"].isArray() ||
         !value["fallback"].isArray() || !value["leaders"].isObject()) throw Error("Invalid persuasion table.");
     auto next = *this; next.groups_.clear(); next.rows_.clear(); next.fallback_.clear(); next.leaderGroups_.clear();
+    next.classBehaviors_ = next.originalClassBehaviors_;
     const auto groups = value["groups"].toArray();
     if (groups.size() < 1 || groups.size() > 32) throw Error("Persuasion requires 1-32 groups.");
     QSet<int> used;
@@ -219,6 +279,21 @@ void Persuasion::apply(const QJsonObject &value, int classCount) {
         }
         if (assigned.size() != next.rows_.size()) throw Error("Every explicit leader needs a leader group.");
     }
+    if (hasBehavior) {
+        if (!value["classBehavior"].isObject()) throw Error("Invalid persuasion class behavior table.");
+        next.classBehaviors_.clear();
+        const auto behaviors = value["classBehavior"].toObject();
+        for (auto it = behaviors.begin(); it != behaviors.end(); ++it) {
+            bool ok = false;
+            const int id = it.key().toInt(&ok);
+            const auto arr = it.value().toArray();
+            if (!ok || QString::number(id) != it.key() || id < 1 || id >= classCount || id > 254 ||
+                !it.value().isArray() || arr.size() != 3)
+                throw Error("Invalid persuasion class behavior row.");
+            next.classBehaviors_[id] = PersuasionClassBehavior{
+                integer(arr[0], 0, 1), integer(arr[1], 0, 100), integer(arr[2], 0, 100)};
+        }
+    }
     *this = next;
 }
 QByteArray Persuasion::runtime() const {
@@ -262,28 +337,60 @@ Persuasion Persuasion::load(const Rom &rom) {
     Persuasion out;
     try {
         rom.requireSupported(); if(rom.revision()) throw Error("Persuasion editing requires US revision 0.");
+        // Always load vanilla Table 2 (0x31D32C at z64 0x8B15AC) as the baseline.
+        const auto resource=rom.bytes().mid(0x8b15ac,0x158);
+        if (sha256(resource) == "48ea22f24f56ea0a475370c75a88596482c1635a413ba75f765642be624979f2") {
+            const auto resData = resource.mid(4);
+            const int t2Start = int(u32(resData, 4));
+            for (int at = t2Start; at + 4 <= resData.size() && u8(resData, at) != 255; at += 4) {
+                out.originalClassBehaviors_[u8(resData, at)] = PersuasionClassBehavior{
+                    int(u8(resData, at + 1)), int(u8(resData, at + 2)), int(u8(resData, at + 3))};
+            }
+            out.classBehaviors_ = out.originalClassBehaviors_;
+        }
+        const auto manifest = ShiftableManifest::read(rom);
+        const bool shiftedBattleScope =
+            manifest && manifest->shiftedScopes.contains("slab:resource-loader-00213b10");
         const auto code=rom.bytes().mid(ownerOffset,ownerSize);
-        if (code.mid(descriptor, 8) == "LCPERS02") {
-            out.installedOffset_=u32(code,descriptor+8); out.installedSize_=u32(code,descriptor+12);
-            const quint64 at=out.installedOffset_, allocation=out.installedSize_;
-            if(at<0x2800000 || allocation>131072 || at+allocation>quint64(rom.bytes().size())) throw Error("Invalid persuasion allocation.");
-            const auto stored=rom.bytes().mid(at,allocation);
-            const quint32 size=u32(stored,0);
-            if(size<784 || size>8976 || quint64(size)+8>allocation) throw Error("Invalid persuasion runtime table.");
-            const quint32 jsonSize=u32(stored,size+4);
-            if(((quint64(size)+8+jsonSize+3)&~quint64(3))!=allocation) throw Error("Invalid persuasion metadata length.");
-            QJsonParseError error; const auto doc=QJsonDocument::fromJson(stored.mid(size+8,jsonSize),&error);
-            if(error.error!=QJsonParseError::NoError || !doc.isObject()) throw Error("Invalid persuasion metadata.");
-            out.apply(doc.object(),256);
-            if(out.storage()!=stored) throw Error("Persuasion data failed readback.");
-            if (sha256(code.first(descriptor)) != compiledCodeSha256() ||
-                u32(code, descriptor + 16) != quint32(at - resourceBase) ||
-                code.mid(descriptor + 20, 12) != QByteArray(12, 0))
+        auto loadFromStorage = [&](quint32 at, quint32 allocation, bool checkCode) {
+            out.installedOffset_ = at;
+            out.installedSize_ = allocation;
+            if (at < 0x2800000 || allocation > 131072 || quint64(at) + allocation > quint64(rom.bytes().size()))
+                throw Error("Invalid persuasion allocation.");
+            const auto stored = rom.bytes().mid(at, allocation);
+            const quint32 size = u32(stored, 0);
+            if (size < 784 || size > 8976 || quint64(size) + 8 > allocation)
+                throw Error("Invalid persuasion runtime table.");
+            const quint32 jsonSize = u32(stored, size + 4);
+            if (((quint64(size) + 8 + jsonSize + 3) & ~quint64(3)) != allocation)
+                throw Error("Invalid persuasion metadata length.");
+            QJsonParseError error;
+            const auto doc = QJsonDocument::fromJson(stored.mid(size + 8, jsonSize), &error);
+            if (error.error != QJsonParseError::NoError || !doc.isObject())
+                throw Error("Invalid persuasion metadata.");
+            out.apply(doc.object(), 256);
+            if (out.storage() != stored) throw Error("Persuasion data failed readback.");
+            if (checkCode && (sha256(code.first(descriptor)) != compiledCodeSha256() ||
+                              u32(code, descriptor + 16) != quint32(at - resourceBase) ||
+                              code.mid(descriptor + 20, 12) != QByteArray(12, 0)))
                 throw Error("Persuasion code failed readback.");
+            if (manifest && manifest->persuasionTable2Offset && manifest->persuasionTable2Size) {
+                out.installedTable2Offset_ = manifest->persuasionTable2Offset;
+                out.installedTable2Size_ = manifest->persuasionTable2Size;
+                if (out.installedTable2Offset_ < 0x2800000 ||
+                    quint64(out.installedTable2Offset_) + out.installedTable2Size_ > quint64(rom.bytes().size()) ||
+                    rom.bytes().mid(out.installedTable2Offset_, out.installedTable2Size_) != out.table2Resource())
+                    throw Error("Persuasion Table 2 resource failed readback.");
+            }
+        };
+        if (code.mid(descriptor, 8) == "LCPERS02") {
+            loadFromStorage(u32(code, descriptor + 8), u32(code, descriptor + 12), true);
+        } else if (manifest && manifest->persuasionOffset && manifest->persuasionSize) {
+            loadFromStorage(manifest->persuasionOffset, manifest->persuasionSize, false);
         } else {
-            const auto resource=rom.bytes().mid(0x8b15ac,0x158);
-            if(sha256(code)!="4cf7b4f85c52f6b5d27e22cc88c29713a0d6a51110f7598e339b3367ee577ebb" ||
-               sha256(resource)!="48ea22f24f56ea0a475370c75a88596482c1635a413ba75f765642be624979f2")
+            if ((!shiftedBattleScope &&
+                 sha256(code)!="4cf7b4f85c52f6b5d27e22cc88c29713a0d6a51110f7598e339b3367ee577ebb") ||
+                sha256(resource)!="48ea22f24f56ea0a475370c75a88596482c1635a413ba75f765642be624979f2")
                 throw Error("Unrecognized persuasion code or data; existing ROM bytes will be preserved.");
             const auto data=resource.mid(4); QMap<int,int> ranks; QMap<int,QVector<int>> members;
             for(int at=u32(data,0);u8(data,at)!=255;at+=2) { const int id=u8(data,at),rank=u8(data,at+1); ranks[id]=rank; members[rank]<<id; }
@@ -298,7 +405,7 @@ Persuasion Persuasion::load(const Rom &rom) {
                 out.rows_[leader.key()]=row;
             }
         }
-    } catch(const Error &e) { out.groups_.clear(); out.leaderGroups_.clear(); out.rows_.clear(); out.fallback_.clear(); out.unavailable_=QString::fromUtf8(e.what()); }
+    } catch(const Error &e) { out.groups_.clear(); out.leaderGroups_.clear(); out.rows_.clear(); out.fallback_.clear(); out.classBehaviors_.clear(); out.originalClassBehaviors_.clear(); out.unavailable_=QString::fromUtf8(e.what()); }
     out.original_=out.json(); return out;
 }
 }

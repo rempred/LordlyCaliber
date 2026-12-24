@@ -1,5 +1,6 @@
 #pragma once
 #include "app/view_drop.h"
+#include "engine/encounters.h"
 #include <QApplication>
 #include <QDrag>
 #include <QDragEnterEvent>
@@ -20,9 +21,10 @@ inline void dragPool(QWidget *source, int pool, int row, const QString &label) {
     auto drag = new QDrag(source);
     drag->setMimeData(poolDragData(pool, row));
     const auto bounds = source->fontMetrics().boundingRect(QRect(0, 0, 240, 300), Qt::TextWordWrap, label);
-    QPixmap image(256, qMax(40, bounds.height() + 16)); image.fill(source->palette().color(QPalette::Highlight));
+    QPixmap image(256, qMax(40, bounds.height() + 16)); image.fill(QColor("#efe2c4"));
     QPainter painter(&image); painter.setFont(source->font());
-    painter.setPen(source->palette().color(QPalette::HighlightedText));
+    painter.setPen(QColor("#3b2d18"));
+    painter.drawRect(image.rect().adjusted(0, 0, -1, -1));
     painter.drawText(image.rect().adjusted(8, 8, -8, -8), Qt::AlignLeft | Qt::TextWordWrap, label); painter.end();
     drag->setPixmap(image); drag->setHotSpot(QPoint(16, 16));
     drag->exec(Qt::MoveAction | Qt::CopyAction, row < 0 ? Qt::CopyAction : Qt::MoveAction);
@@ -43,7 +45,7 @@ class PoolTiles : public QListWidget {
 class TerrainAssignments : public DroppableView<QTableWidget> {
   public:
     std::function<void(int, int, int)> assign;
-    TerrainAssignments() : DroppableView<QTableWidget>(32, 3) {
+    TerrainAssignments() : DroppableView<QTableWidget>(Encounters::terrainCount, 4) {
         setDragEnabled(true); setAcceptDrops(true); setDragDropMode(QAbstractItemView::DragDrop);
         setDropIndicatorShown(false); setSortingEnabled(false);
         setEditTriggers(QAbstractItemView::NoEditTriggers);

@@ -55,7 +55,7 @@ const QMap<QString, QVector<BugfixTransformSpec>> &transformCatalog() {
 
 void addBugfixContributions(const Project &project, ShiftableComposer &composer,
                             ShiftableManifest &manifest, bool relocateAffinity,
-                            bool relocateShops) {
+                            bool relocateShops, bool relocatePersuasion, bool expandedArmies) {
     if (project.rom().revision() != 0)
         return;
     const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
@@ -90,6 +90,14 @@ void addBugfixContributions(const Project &project, ShiftableComposer &composer,
             }
             if (relocateShops &&
                 (t.symbol == "func_001977E0" || t.symbol == "func_0019A294")) {
+                continue;
+            }
+            if (relocatePersuasion && id == "wild_monster_talk_table_and_target_fixes" &&
+                t.symbol == "func_00214750") {
+                continue;
+            }
+            if (expandedArmies && id == "pool_exhaustion_guards" &&
+                t.symbol == "func_0023B048") {
                 continue;
             }
             grouped[{t.unitPath, t.symbol}].append({t.anchor, t.replacement, t.allOccurrences});

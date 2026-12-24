@@ -2715,8 +2715,9 @@ class EngineTests : public QObject {
             auto symbols = customEncounterServices();
             symbols["lc_custom_state"] = 0x8018a9e0;
             symbols["lc_custom_index"] = 0x2800000;
-            auto headers = gameHeaders({"common/types.h", "game/battle_scene.h", "game/battle_roster_record.h",
-                                        "game/battle_roster_types.h", "game/army_records.h", "game/character_record.h"});
+            auto headers = gameHeaders({"common/types.h", "game/battle_clash.h", "game/battle_scene.h",
+                                        "game/battle_roster_record.h", "game/battle_roster_types.h",
+                                        "game/army_records.h", "game/character_record.h"});
             QFile rewards(":/game/encounters/rewards.h");
             QVERIFY(rewards.open(QIODevice::ReadOnly));
             headers["custom.h"] = header.readAll();
@@ -3315,7 +3316,7 @@ class EngineTests : public QObject {
                     put8(expected, 0x141ed4 + (p - 1) * 20 + s * 2, quint8(first));
                     put8(expected, 0x141ed4 + (p - 1) * 20 + s * 2 + 1, quint8(second));
                 }
-            for (int t = 0; t < 32; ++t) {
+            for (int t = 0; t < Encounters::terrainCount; ++t) {
                 const int slot = t % 11, rate = slot ? (t * 17) % 101 : 0;
                 model.setTerrain(t, rate, slot);
                 put8(expected, 0x141e80 + t, quint8(rate));
@@ -3326,8 +3327,9 @@ class EngineTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error, model.setPair(46, 0, 1, 2, 165));
             QVERIFY_THROWS_EXCEPTION(Error, model.setPair(45, 10, 1, 2, 165));
             QVERIFY_THROWS_EXCEPTION(Error, model.setPair(45, 0, 165, 2, 165));
-            QVERIFY_THROWS_EXCEPTION(Error, model.setTerrain(31, 101, 1));
-            QVERIFY_THROWS_EXCEPTION(Error, model.setTerrain(31, 1, 0));
+            QVERIFY_THROWS_EXCEPTION(Error, model.setTerrain(29, 101, 1));
+            QVERIFY_THROWS_EXCEPTION(Error, model.setTerrain(29, 1, 0));
+            QVERIFY_THROWS_EXCEPTION(Error, model.setTerrain(30, 10, 1));
             QCOMPARE(model.json(), project.encounters()->json());
             auto bad = model.json();
             auto pools = bad["pools"].toArray();

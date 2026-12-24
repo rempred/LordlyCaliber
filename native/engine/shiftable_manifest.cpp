@@ -22,7 +22,8 @@ bool ShiftableManifest::empty() const {
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
            poseMappingsSha256.isEmpty() && battleBgm.isEmpty() && situationBgm.isEmpty() &&
            customMusic.isEmpty() && portalSpawner.isEmpty() && angelPromotion.isEmpty() &&
-           scenarioBgmTracks.isEmpty() && shiftedScopes.isEmpty();
+           scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
+           shiftedScopes.isEmpty();
 }
 
 QJsonObject ShiftableManifest::toJson() const {
@@ -80,6 +81,14 @@ QJsonObject ShiftableManifest::toJson() const {
         for (auto it = scenarioBgmTracks.cbegin(); it != scenarioBgmTracks.cend(); ++it)
             tracks[QString::number(it.key())] = it.value();
         obj["scenarioBgmTracks"] = tracks;
+    }
+    if (persuasionOffset && persuasionSize) {
+        obj["persuasionOffset"] = qint64(persuasionOffset);
+        obj["persuasionSize"] = qint64(persuasionSize);
+    }
+    if (persuasionTable2Offset && persuasionTable2Size) {
+        obj["persuasionTable2Offset"] = qint64(persuasionTable2Offset);
+        obj["persuasionTable2Size"] = qint64(persuasionTable2Size);
     }
     if (!sortedScopes.isEmpty())
         obj["shiftedScopes"] = QJsonArray::fromStringList(sortedScopes);
@@ -160,6 +169,14 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         for (auto it = tracks.begin(); it != tracks.end(); ++it)
             out.scenarioBgmTracks.insert(it.key().toInt(), it.value().toInt());
     }
+    if (json.contains("persuasionOffset"))
+        out.persuasionOffset = quint32(json["persuasionOffset"].toInteger());
+    if (json.contains("persuasionSize"))
+        out.persuasionSize = quint32(json["persuasionSize"].toInteger());
+    if (json.contains("persuasionTable2Offset"))
+        out.persuasionTable2Offset = quint32(json["persuasionTable2Offset"].toInteger());
+    if (json.contains("persuasionTable2Size"))
+        out.persuasionTable2Size = quint32(json["persuasionTable2Size"].toInteger());
     for (const auto &v : json["shiftedScopes"].toArray())
         out.shiftedScopes.append(v.toString());
     for (const auto &v : json["shiftedWriteSpans"].toArray()) {

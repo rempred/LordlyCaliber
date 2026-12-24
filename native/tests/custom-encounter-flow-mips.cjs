@@ -21,7 +21,8 @@ for(const f of fixtures) for(const alignment of [0,8]) for(const result of ['vic
  const key=result==='retail'?32:33,unit=0x80260000;
  m.w8(S.lc_staged_scenario,key);m.w8(0x801e7e18+key*12,44);
  m.w32(0x801f0cb0,unit);m.w32(unit,0x40011);m.w32(0x800e7a90,0x80270000);
- m.w8(0x801ed740,100);m.w8(0x801ed760,9);m.w8(0x801ed77e+41*20+18,5);
+ m.w8(0x801ed740,100);m.w8(0x801ed760,10);m.w8(0x801ed77e+41*20+20,5);
+ m.w8(0x801976d8,0x40);
  for(const service of [0x801dc054,0x801d935c,0x801dcd90])m.trap(service,c=>c.set('v0',0));
  for(const service of [0x80186210,0x801d92d0])m.trap(service,c=>c.set('v0',1));
  let camera=0;m.trap(0x801b8d44,()=>camera++);
@@ -47,6 +48,7 @@ for(const f of fixtures) for(const alignment of [0,8]) for(const result of ['vic
   assert.deepEqual(created,[[S.g_scenario_character_records+52,5,10,277,0],[S.g_scenario_character_records+98*52,71,9,0,0]]);
   assert.equal(m.r8(source+1),0x81);assert.equal(m.r8(source+2),1);assert.equal(m.r8(source+3),98);
   assert.equal(m.r8(source+7),8);assert.equal(m.r8(source+8),6);assert.equal(m.r32(state),0);
+  assert.equal(m.r8(S.g_scenario_character_records+52+51)&2,2);
   if(result==='persuaded') {
    const owner=owners.find(o=>o.name==='persuasion');m.load(owner.address,rom.subarray(owner.start,owner.start+owner.size));
    m.trap(0x801c9380,c=>c.set('v0',0));
@@ -80,7 +82,7 @@ for(const f of fixtures) for(const free of [0,99]) {
  const persuade=install('persuasion'),recruit=install('recruit');
  for(let id=1;id<100;id++)m.w8(base+id*56+17,id===free?0:5);
  m.load(base,Buffer.alloc(56,0x77));m.w8(0x801936e0,1);
- m.w32(f.state+4,1);m.w32(f.state+8,1);m.w32(f.state+12,actor);
+ m.w32(f.state+4,1);m.w32(f.state+8,1);m.w32(f.state+12,actor);m.w8(0x801976d8,0x40);
  m.call(persuade);assert.equal(m.get('v0'),free?0:2);assert.equal(m.r32(f.state+8),free?1:0);
  const calls=[];m.w8(actor+246,3);
  m.trap(0x80093380,c=>calls.push(['clear',c.get('a0'),c.get('a1')]));

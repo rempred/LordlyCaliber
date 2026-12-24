@@ -25,6 +25,26 @@ struct WaveACompositionPlan {
     bool shiftedPoseRuntime = false;
     bool shiftedAngelPromotion = false;
     bool shiftedMissionVictory = false;
+    bool shiftedPersuasion = false;
+    bool shiftedPersuasionTable2 = false;
+    bool shiftedEncounterRewards = false;
+    bool shiftedCustomBattlePhases = false;
+    bool shiftedCapacityBattlePhases = false;
+    bool shiftedCustomTalkSeq = false;
+    bool shiftedCapacityTalkSeq = false;
+    bool shiftedCustomRound = false;
+    bool shiftedCustomMaterializer = false;
+    bool shiftedCapacityMaterializer = false;
+    bool shiftedCustomCardMessage = false;
+    bool shiftedCustomCardText = false;
+};
+
+struct WaveAEncounterOptions {
+    bool customSquads = false;
+    bool rewardsActive = false;
+    bool relocatePersuasion = false;
+    bool persuasionTable2Modified = false;
+    bool relocateAttacks = false;
 };
 
 struct WaveAPoseOptions {
@@ -43,6 +63,7 @@ struct BuiltinShiftableOptions {
     bool customSquads = false;
     bool fortressSiteRemap = false;
     bool expandedArmies = false;
+    bool persuasionTable2Modified = false;
 };
 
 void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,
@@ -56,7 +77,8 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
 // their authoritative state into manifest.
 WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableComposer &composer,
                                           ShiftableManifest &manifest, bool expandedArmies,
-                                          const WaveAPoseOptions &pose = {});
+                                          const WaveAPoseOptions &pose = {},
+                                          const WaveAEncounterOptions &encounters = {});
 
 // Returns the retail shiftable scope ID owning a given Wave A GameRules build name (or empty).
 QString waveARuleScope(const QString &ruleBuildName);

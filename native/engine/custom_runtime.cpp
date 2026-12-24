@@ -159,20 +159,36 @@ void verifyCustomCallers(const Rom &rom, const std::optional<CustomPlacement> &p
     const auto attacks = AttackPlacement::read(rom);
     const auto highAttack = HighAttack::load(rom);
     const auto manifest = ShiftableManifest::read(rom);
-    const bool shiftedBattleHighAttack =
-        manifest && manifest->highAttack.value_or(false) &&
-        manifest->shiftedScopes.contains("slab:resource-loader-00213b10");
+    const auto isOwnerShifted = [&](int at) -> bool {
+        if (!manifest)
+            return false;
+        if (at == 0xe5968)
+            return manifest->shiftedScopes.contains("ovl_02");
+        if (at == 0x10ddb4)
+            return manifest->shiftedScopes.contains("ovl_07");
+        if (at == 0x23b048)
+            return manifest->shiftedScopes.contains("slab:cold-boot-loader-0023a3a0");
+        if (at >= 0x213b10 && at < 0x22a280)
+            return manifest->shiftedScopes.contains("slab:resource-loader-00213b10");
+        return false;
+    };
     const auto catalog = customCallerCatalog();
     for (const auto &v : catalog["dependencies"].toArray()) {
         const auto d = v.toObject();
-        if (sha256(rom.bytes().mid(d["start"].toInt(), d["size"].toInt())) !=
+        const int depStart = d["start"].toInt();
+        const int ovlId = (depStart >= 0x387c0 && ((depStart - 0x387c0) % 40) == 0)
+                              ? (depStart - 0x387c0) / 40
+                              : -1;
+        if (ovlId >= 0 && manifest && manifest->retailOverlayDescriptors.contains(ovlId))
+            continue;
+        if (sha256(rom.bytes().mid(depStart, d["size"].toInt())) !=
             d["sha256"].toString().toLatin1())
             throw Error("Custom encounter overlay dependency changed");
     }
     for (const auto &v : catalog["owners"].toArray()) {
         const auto owner = v.toObject();
         const auto at = owner["start"].toInt(), size = owner["size"].toInt();
-        if (shiftedBattleHighAttack && (at == 0x2159d0 || at == 0x219a14 || (at == 0x21ebbc && !attacks)))
+        if (isOwnerShifted(at) && !(at == 0x21ebbc && attacks))
             continue;
         auto code = rom.bytes().mid(at, size);
         if (attacks) code = attacks->canonicalOwner(rom,code,at);

@@ -547,31 +547,34 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         }
         pair(selected, high, low, highWord, lowWord, groupBase(b, group) + addend);
     };
-    if (PoseRuntimeImage::battleTransferMode(input) == 1)
+    if (selected.words.contains(0x1f160c) && PoseRuntimeImage::battleTransferMode(input) == 1)
         replacePair(0x1f160c, 0x1f1614, 0x1f1608, 0x1f1610,
                     u32(rom, 0x1f1608), u32(rom, 0x1f1610), "characters", 0x14);
-    if (u32(rom, 0x159fd4) != selected.expected.value(0x159fd4) ||
-        u32(rom, 0x159fd8) != selected.expected.value(0x159fd8)) {
+    if (selected.words.contains(0x159fd4) &&
+        (u32(rom, 0x159fd4) != selected.expected.value(0x159fd4) ||
+         u32(rom, 0x159fd8) != selected.expected.value(0x159fd8))) {
         const auto alignment = DisplayTool::load(input, ToolLabel::Alignment);
         if (alignment.installation() == DisplayTool::Installation::Native &&
             alignment.enabled() == b.selectionAlignment) {
             for (const auto at : {0x159fd4, 0x159fd8}) selected.expected[at] = u32(rom, at);
         }
     }
-    if (EncounterRate::hasPolicy(rom)) {
+    if (selected.words.contains(0x13c114) && EncounterRate::hasPolicy(rom)) {
         EncounterRate::load(input);
         replacePair(0x13c114, 0x13c11c, 0x13c114, 0x13c11c, 0x3c03801f, 0x8c630cb0, "pointers");
         replacePair(0x13c2b8, 0x13c2c0, 0x13c2ac, 0x13c2b0, 0x3c08801f, 0x25080cb0, "pointers");
     }
-    if (CreatureRewards::placement(input)) {
+    if (selected.words.contains(0x101e78) && CreatureRewards::placement(input)) {
         replacePair(0x101e78, 0x101e7c, 0x101e78, 0x101e7c, 0x3c118019, 0x263171f0, "sources");
         selected.expected[0x101eac] = 0x2a420032;
         selected.words[0x101eac] = (selected.words.value(0x101eac) & 0xffffU) | 0x2a420000U;
     }
-    if (const auto custom = CustomPlacement::read(input)) {
-        verifyCustomCallers(input, custom);
-        replacePair(0x216418, 0x216420, 0x2163d0, 0x2163d8, 0x3c028019, 0x90427207, "sources", 23);
-        replacePair(0x21642c, 0x216434, 0x2163e4, 0x2163ec, 0x3c018019, 0xa0247207, "sources", 23);
+    if (selected.words.contains(0x216418)) {
+        if (const auto custom = CustomPlacement::read(input)) {
+            verifyCustomCallers(input, custom);
+            replacePair(0x216418, 0x216420, 0x2163d0, 0x2163d8, 0x3c028019, 0x90427207, "sources", 23);
+            replacePair(0x21642c, 0x216434, 0x2163e4, 0x2163ec, 0x3c018019, 0xa0247207, "sources", 23);
+        }
     }
     if (const auto shop = ShopPlacement::read(input); shop && shop->version >= 5)
         linkShopCapacity(selected);

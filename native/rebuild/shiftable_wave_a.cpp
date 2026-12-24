@@ -127,16 +127,6 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                  "command = g_battle_command_stream->commands + g_battle_command_stream->cursor;"},
                 {"if (((u8 *)g_battle_command_stream + g_battle_command_stream->cursor)[0x12] == g_battle_command_stream->elapsed)",
                  "if (command[2] == g_battle_command_stream->elapsed)"}};
-            if (options.customSquads) {
-                addRuleTransform(
-                    composer, "builtin:high_attack:playback_custom_proto",
-                    "src/battle/battle_command_playback.c", {},
-                    {{"extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void);",
-                      "extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void), lc_round_mode(void);"}});
-                playbackEdits.append(ShiftableAnchoredEdit{
-                    "if ((battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0)",
-                    "if ((battle_get_clash_flag_08() != 0 || lc_round_mode() != 0)"});
-            }
             addRuleTransform(composer, "builtin:high_attack:playback",
                              "src/battle/battle_command_playback.c", "func_0021EBBC",
                              std::move(playbackEdits));
@@ -256,24 +246,9 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"((u8 *)g_battle_command_stream + slot)[0x836]",
               "g_battle_command_stream->field_830[6 + slot]"},
              {"((u8 *)g_battle_command_stream + slot)[0x84F]",
-              "((u8 *)g_battle_command_stream->field_848)[7 + slot]"}});
-        QVector<ShiftableAnchoredEdit> interruptEdits{
-            {"((s32 *)g_battle_command_stream)[0x205] = 0;",
-             "g_battle_command_stream->length = 0;"}};
-        if (options.customSquads) {
-            addRuleTransform(
-                composer, "builtin:high_attack:interrupt_custom_proto",
-                "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", {},
-                {{"static void func_002159D0(void)",
-                  "extern u32 lc_menu_iterator(u32);\nstatic void func_002159D0(void)"}});
-            interruptEdits.append(ShiftableAnchoredEdit{
-                "cmd_offset = (s32)battle_command_next_offset((u32)cmd_offset))",
-                "cmd_offset = (s32)lc_menu_iterator((u32)cmd_offset))"});
-        }
-        addRuleTransform(
-            composer, "builtin:high_attack:interrupt",
-            "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c",
-            "func_002159D0", std::move(interruptEdits));
+              "((u8 *)g_battle_command_stream->field_848)[7 + slot]"},
+             {"((s32 *)g_battle_command_stream)[0x205] = 0;",
+              "g_battle_command_stream->length = 0;", true}});
 
         // 1g. battle_strike_contact.c & battle_update_flee_sequence.c (00213b10): recompile with reordered header.
         addUnitAppendix(composer, "builtin:high_attack:strike_recompile",
@@ -290,6 +265,51 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "battle_build_command_stream",
             {{"bzero(clearContext->commands, sizeof(clearContext->commands));",
               "lc_clear_battle_stream(clearContext);"}});
+    }
+
+    // 1i. Relocated Persuasion Table 2 (0x31D32C class behavior: hp_target, flee_hp_pct, counterattack_pct).
+    if (options.persuasionTable2Modified) {
+        const QString phasesUnit = "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c";
+        const bool bugfix211 = tools.bugfixes().isEnabled("wild_monster_talk_table_and_target_fixes");
+        addRuleTransform(
+            composer, "builtin:persuasion:table2_decl", phasesUnit, {},
+            {{"extern const double D_801E6658;",
+              "extern const double D_801E6658;\nextern u8 lc_persuasion_table2_key[];"}});
+        addRuleTransform(
+            composer, "builtin:persuasion:table2_lookup", phasesUnit,
+            "battle_get_class_persuasion_values",
+            {{"u8 *resource = resource_dma_read(0, 0x31D32C);",
+              "u8 *resource = resource_dma_read(0, (u32)lc_persuasion_table2_key);"}});
+        if (!bugfix211) {
+            addRuleTransform(
+                composer, "builtin:persuasion:table2_inline_forward", phasesUnit, {},
+                {{"static inline void lookup_class_values(u8 class_id, u8 *first, u8 *second, u8 *third)\n"
+                  "{\n"
+                  "    u8 *resource = resource_dma_read(0, 0x31D32C);\n"
+                  "    u8 *table = resource + ((s32 *)resource)[1];\n"
+                  "    int offset;\n"
+                  "\n"
+                  "    for (offset = 0; table[offset] != 0xFF; offset += 4) {\n"
+                  "        if (table[offset] == class_id) {\n"
+                  "            break;\n"
+                  "        }\n"
+                  "    }\n"
+                  "    if (first) {\n"
+                  "        *first = table[offset + 1];\n"
+                  "    }\n"
+                  "    if (second) {\n"
+                  "        *second = table[offset + 2];\n"
+                  "    }\n"
+                  "    if (third) {\n"
+                  "        *third = table[offset + 3];\n"
+                  "    }\n"
+                  "    resource_free(resource);\n"
+                  "}",
+                  "static inline void lookup_class_values(u8 class_id, u8 *first, u8 *second, u8 *third)\n"
+                  "{\n"
+                  "    battle_get_class_persuasion_values(class_id, first, second, third);\n"
+                  "}"}});
+        }
     }
 
     // 2. Battle BGM overrides in battle_play_bgm (slab:resource-loader-00213b10).
@@ -1669,8 +1689,9 @@ QString waveARuleScope(const QString &name) {
 }
 
 WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableComposer &composer,
-                                          ShiftableManifest &manifest, bool /*expandedArmies*/,
-                                          const WaveAPoseOptions &pose) {
+                                          ShiftableManifest &manifest, bool expandedArmies,
+                                          const WaveAPoseOptions &pose,
+                                          const WaveAEncounterOptions &enc) {
     WaveACompositionPlan plan;
     if (composer.empty() || project.rom().revision() != 0)
         return plan;
@@ -2450,6 +2471,333 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                          "        }"}});
             }
         }
+    }
+
+    // 4. Neutral Encounters composition across all 7 encounter owner TUs whenever any bugfix,
+    //    High Attack, Battle BGM, Table 2 Persuasion, or user patch touches that TU.
+    const bool bugfix211 = tools.bugfixes().isEnabled("wild_monster_talk_table_and_target_fixes");
+
+    const QString phasesUnit = "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c";
+    if (composer.touchesUnit(phasesUnit)) {
+        if (enc.relocatePersuasion) {
+            ShiftableSourceContribution c;
+            c.sourceId = "builtin:encounters:persuasion_table1";
+            c.unitPath = phasesUnit;
+            c.symbol = "func_00214750";
+            c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+            c.kind = ShiftableSourceContribution::Kind::BodyReplace;
+            c.replacement =
+                "{\n"
+                "    extern u8 lc_persuasion_key[];\n"
+                "    u8 *data;\n"
+                "    int group;\n"
+                "    int row;\n"
+                "    int score;\n"
+                "\n"
+                "    if (!first_class || (u32)first_class >= 256U || (u32)second_class >= 256U) {\n"
+                "        return 0;\n"
+                "    }\n"
+                "    data = (u8 *)resource_dma_read(0, (u32)lc_persuasion_key);\n"
+                "    if (!data) {\n"
+                "        return 0;\n"
+                "    }\n"
+                "    group = data[16 + second_class];\n"
+                "    row = ((const u16 *)(data + 272))[first_class];\n"
+                "    score = data[row + group];\n"
+                "    resource_free(data);\n"
+                "    return score;\n"
+                "}\n";
+            composer.add(std::move(c));
+            plan.shiftedPersuasion = true;
+        }
+        if (enc.persuasionTable2Modified)
+            plan.shiftedPersuasionTable2 = true;
+        if (enc.customSquads || expandedArmies) {
+            QByteArray decls;
+            if (enc.customSquads) {
+                decls += "extern void *lc_talk_target(void);\n";
+                decls += "extern int lc_free_player_slot(void);\n";
+                decls += "extern int lc_custom_persuade(BattleRosterRecord *, u32, const BattleRosterRecord *);\n";
+                decls += "extern int lc_talk_result(int);\n";
+                decls += "extern int lc_custom_retreat(const BattleRosterRecord *);\n";
+                decls += "extern void lc_action_budget(BattleSceneContext *, int);\n";
+                decls += "extern u32 lc_menu_iterator(u32);\n";
+            }
+            if (expandedArmies) {
+                decls += "extern void *lc_capacity_talk_target(void);\n";
+                decls += "extern u8 lc_enemy_types[];\n";
+            }
+            addRuleTransform(composer, "builtin:encounters:phases_decls", phasesUnit, {},
+                             {{"int battle_is_special_encounter(void)",
+                               decls + "int battle_is_special_encounter(void)"}});
+
+            QVector<ShiftableAnchoredEdit> recruitEdits;
+            if (enc.customSquads) {
+                recruitEdits.append(ShiftableAnchoredEdit{
+                    "    destination_index = find_empty_player_character_slot();",
+                    "    destination_index = lc_free_player_slot();\n    if (!destination_index) return;"});
+            }
+            QByteArray actorGuard;
+            if (enc.customSquads && expandedArmies) {
+                if (bugfix211) {
+                    actorGuard =
+                        "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
+                        "      if (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) actor = lc_t; }\n"
+                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
+                        "    destination = &g_player_character_records[destination_index];";
+                } else {
+                    actorGuard =
+                        "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
+                        "      actor = (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one())\n"
+                        "          ? lc_t : (BattleRosterRecord *)lc_capacity_talk_target(); }\n"
+                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
+                        "    destination = &g_player_character_records[destination_index];";
+                }
+            } else if (enc.customSquads) {
+                if (bugfix211) {
+                    actorGuard =
+                        "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
+                        "      if (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) actor = lc_t; }\n"
+                        "    destination = &g_player_character_records[destination_index];";
+                } else {
+                    actorGuard =
+                        "    actor = (BattleRosterRecord *)lc_talk_target();\n"
+                        "    destination = &g_player_character_records[destination_index];";
+                }
+            } else {
+                if (bugfix211) {
+                    actorGuard =
+                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
+                        "    destination = &g_player_character_records[destination_index];";
+                } else {
+                    actorGuard =
+                        "    actor = (BattleRosterRecord *)lc_capacity_talk_target();\n"
+                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
+                        "    destination = &g_player_character_records[destination_index];";
+                }
+            }
+            recruitEdits.append(ShiftableAnchoredEdit{
+                "    destination = &g_player_character_records[destination_index];",
+                actorGuard});
+            addRuleTransform(composer, "builtin:encounters:recruit", phasesUnit,
+                             "battle_recruit_side_one_member", std::move(recruitEdits));
+
+            if (enc.customSquads) {
+                addRuleTransform(
+                    composer, "builtin:encounters:persuade", phasesUnit,
+                    "battle_roll_persuasion_outcome",
+                    {{"    u8 hp_target, chance;", "    u8 hp_target, chance;\n    int result;"},
+                     {"        /* A missing leader",
+                      "        result = lc_custom_persuade(actor, index, leader);\n"
+                      "        if (result >= 0) return lc_talk_result(result);\n"
+                      "        /* A missing leader"},
+                     {"return 0;", "return lc_talk_result(0);", true}});
+                addRuleTransform(
+                    composer, "builtin:encounters:retreat", phasesUnit,
+                    "battle_actor_can_trigger_persuasion",
+                    {{"    u8 threshold;", "    u8 threshold;\n    int result;"},
+                     {"    lookup_class_values(actor->primary_class_id.bytes.low, 0, &threshold, 0);",
+                      "    result = lc_custom_retreat(actor);\n"
+                      "    if (result >= 0) return result;\n"
+                      "    lookup_class_values(actor->primary_class_id.bytes.low, 0, &threshold, 0);"}});
+                addRuleTransform(
+                    composer, "builtin:encounters:menu_iterator", phasesUnit, "func_002159D0",
+                    {{"cmd_offset = (s32)battle_command_next_offset((u32)cmd_offset))",
+                      "cmd_offset = (s32)lc_menu_iterator((u32)cmd_offset))"}});
+                addRuleTransform(
+                    composer, "builtin:encounters:action_budget", phasesUnit, "func_00215CF0",
+                    {{"                    g_battle_scene_context->field_01B0--;\n"
+                      "                    if ((f64)g_battle_scene_context->field_01AC == D_801E66A8) {\n"
+                      "                        g_battle_scene_context->field_01AC = 0.0f;\n"
+                      "                    }",
+                      "                    lc_action_budget(g_battle_scene_context, 1);"},
+                     {"                    g_battle_scene_context->field_01B0 -= 2;\n"
+                      "                    if ((f64)g_battle_scene_context->field_01AC == D_801E66B0) {\n"
+                      "                        g_battle_scene_context->field_01AC = 0.0f;\n"
+                      "                    }",
+                      "                    lc_action_budget(g_battle_scene_context, 2);"},
+                     {"                g_battle_scene_context->field_01B0--;\n"
+                      "                if ((f64)g_battle_scene_context->field_01AC == D_801E66B8) {\n"
+                      "                    g_battle_scene_context->field_01AC = 0.0f;\n"
+                      "                }",
+                      "                lc_action_budget(g_battle_scene_context, 1);"}});
+            }
+            plan.shiftedCustomBattlePhases = enc.customSquads;
+            plan.shiftedCapacityBattlePhases = expandedArmies;
+        }
+    }
+
+    const QString talkSeqUnit = "src/battle/battle_update_persuasion_sequence.c";
+    if (composer.touchesUnit(talkSeqUnit) && (enc.customSquads || expandedArmies)) {
+        QByteArray decls;
+        if (enc.customSquads)
+            decls += "extern void *lc_talk_target(void);\n";
+        if (expandedArmies) {
+            decls += "extern s32 lc_capacity_persuasion(void);\n";
+            decls += "extern void *lc_capacity_talk_target(void);\n";
+        }
+        addRuleTransform(composer, "builtin:encounters:talk_seq_decls", talkSeqUnit, {},
+                         {{"extern s32 battle_roll_persuasion_outcome(void);",
+                           "extern s32 battle_roll_persuasion_outcome(void);\n" + decls}});
+        QVector<ShiftableAnchoredEdit> talkEdits;
+        if (expandedArmies) {
+            talkEdits.append(ShiftableAnchoredEdit{"battle_roll_persuasion_outcome()", "lc_capacity_persuasion()"});
+        }
+        if (bugfix211) {
+            if (expandedArmies) {
+                talkEdits.append(ShiftableAnchoredEdit{
+                    "persuasion_actor = (BattleRosterRecord *)battle_roster_find_first_side_one();",
+                    "persuasion_actor = (BattleRosterRecord *)lc_capacity_talk_target();"});
+            }
+            if (enc.customSquads) {
+                talkEdits.append(ShiftableAnchoredEdit{
+                    "    switch (g_battle_scene_context->phase_timer) {",
+                    "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
+                    "      if (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) persuasion_actor = lc_t; }\n"
+                    "    switch (g_battle_scene_context->phase_timer) {"});
+            }
+        } else {
+            if (enc.customSquads && expandedArmies) {
+                talkEdits.append(ShiftableAnchoredEdit{
+                    "(BattleRosterRecord *)battle_roster_find_first_side_one()",
+                    "({ BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target(); (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) ? lc_t : (BattleRosterRecord *)lc_capacity_talk_target(); })",
+                    true});
+            } else if (enc.customSquads) {
+                talkEdits.append(ShiftableAnchoredEdit{
+                    "(BattleRosterRecord *)battle_roster_find_first_side_one()",
+                    "(BattleRosterRecord *)lc_talk_target()", true});
+            } else {
+                talkEdits.append(ShiftableAnchoredEdit{
+                    "(BattleRosterRecord *)battle_roster_find_first_side_one()",
+                    "(BattleRosterRecord *)lc_capacity_talk_target()", true});
+            }
+        }
+        addRuleTransform(composer, "builtin:encounters:talk_seq", talkSeqUnit,
+                         "battle_update_persuasion_sequence", std::move(talkEdits));
+        plan.shiftedCustomTalkSeq = enc.customSquads;
+        plan.shiftedCapacityTalkSeq = expandedArmies;
+    }
+
+    const QString playbackUnit = "src/battle/battle_command_playback.c";
+    if (composer.touchesUnit(playbackUnit) && enc.customSquads && !enc.relocateAttacks) {
+        addRuleTransform(
+            composer, "builtin:encounters:playback_custom_proto", playbackUnit, {},
+            {{"extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void);",
+              "extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void), lc_round_mode(void);"}});
+        addRuleTransform(
+            composer, "builtin:encounters:playback_round", playbackUnit, "func_0021EBBC",
+            {{"if ((battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0)",
+              "if ((battle_get_clash_flag_08() != 0 || lc_round_mode() != 0)"}});
+        plan.shiftedCustomRound = true;
+    }
+
+    const QString matUnit = "src/lib/loader_0023a3a0/battle_scenario_squad_setup.c";
+    if (composer.touchesUnit(matUnit) && (enc.customSquads || expandedArmies)) {
+        if (expandedArmies) {
+            ShiftableSourceContribution c;
+            c.sourceId = "builtin:encounters:capacity_materializer";
+            c.unitPath = matUnit;
+            c.symbol = "func_0023B048";
+            c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+            c.kind = ShiftableSourceContribution::Kind::BodyReplace;
+            c.replacement =
+                "{\n"
+                "    extern void lc_capacity_neutral_construct(void);\n"
+                "    lc_capacity_neutral_construct();\n"
+                "}\n";
+            composer.add(std::move(c));
+            plan.shiftedCapacityMaterializer = true;
+            plan.shiftedCustomMaterializer = enc.customSquads;
+        } else {
+            addRuleTransform(
+                composer, "builtin:encounters:custom_materializer", matUnit, "func_0023B048",
+                {{"    squad->flags = 0x81;",
+                  "    squad->flags = 0x81;\n"
+                  "    { extern int lc_custom_materialize(SquadRecord *, int); if (lc_custom_materialize(squad, level)) return; }"}});
+            plan.shiftedCustomMaterializer = true;
+        }
+    }
+
+    const QString camUnit = "src/overlays/descriptor_07/stage_map_camera_actions.c";
+    if (composer.touchesUnit(camUnit) && enc.customSquads) {
+        addRuleTransform(
+            composer, "builtin:encounters:card_message_decl", camUnit, {},
+            {{"s32 func_0010DDB4(",
+              "extern void lc_card_message(int, int, int, int, int, int, int, int, int);\ns32 func_0010DDB4("}});
+        addRuleTransform(
+            composer, "builtin:encounters:card_message", camUnit, "func_0010DDB4",
+            {{"                D_801F36D0 = 0x1B9U;\n"
+              "                stage_map_clear_all_unit_paths();\n"
+              "                func_000ec838(",
+              "                D_801F36D0 = 0x1B9U;\n"
+              "                stage_map_clear_all_unit_paths();\n"
+              "                lc_card_message("}});
+        plan.shiftedCustomCardMessage = true;
+    }
+
+    const QString rewardUnit = "src/lib/stage_map_initialize_and_resume.c";
+    if (composer.touchesUnit(rewardUnit) && (enc.rewardsActive || enc.customSquads)) {
+        addRuleTransform(
+            composer, "builtin:encounters:rewards_decl", rewardUnit, {},
+            {{"void func_00101DDC(void)",
+              "typedef struct { u16 item[3], weight[3]; u32 reserved; } LcRewardRow;\n"
+              "extern u8 lc_reward_rows[];\n"
+              "extern void lc_read_rewards(u32, LcRewardRow *, u32);\n"
+              "extern u32 lc_roll_reward(void);\n"
+              "void func_00101DDC(void)"}});
+        addRuleTransform(
+            composer, "builtin:encounters:rewards_roll", rewardUnit, "func_00101DDC",
+            {{"                const u16 *row = D_801EDB18[0];\n"
+              "                u16 value;\n"
+              "                index = 0;\n"
+              "                if (*row != 0) {\n"
+              "                    /* KMC barrier: preserves loop weighting and read/compare backedge codegen. */\n"
+              "                    /* The original has a separate first comparison read. */\n"
+              "                    value = *(volatile u16 *)row;\n"
+              "                    do {\n"
+              "                        if (value != source_index) {\n"
+              "                            row += 4;\n"
+              "                            value = *row;\n"
+              "                            ++index;\n"
+              "                        } else {\n"
+              "                            break;\n"
+              "                        }\n"
+              "                    } while (value != 0);\n"
+              "                }\n"
+              "                code = ((const u16 *)D_801EDB18 + 1)[index * 4 + (s32)func_00022e60() % 3];",
+              "                LcRewardRow lc_reward;\n"
+              "                u32 lc_first, lc_second, lc_total, lc_roll;\n"
+              "                lc_read_rewards((u32)lc_reward_rows + (u32)source_index * 16U, &lc_reward, 16U);\n"
+              "                lc_roll = lc_roll_reward();\n"
+              "                lc_first = lc_reward.weight[0];\n"
+              "                lc_second = lc_first + lc_reward.weight[1];\n"
+              "                lc_total = lc_second + lc_reward.weight[2];\n"
+              "                lc_roll %= lc_total;\n"
+              "                code = lc_reward.item[lc_roll < lc_first ? 0 : lc_roll < lc_second ? 1 : 2];"}});
+        plan.shiftedEncounterRewards = true;
+    }
+    if (composer.touchesUnit(rewardUnit) && expandedArmies) {
+        addRuleTransform(
+            composer, "builtin:encounters:rewards_capacity_limit", rewardUnit, "func_00101DDC",
+            {{"    for (index = 0; index < 50; ++index) {\n"
+              "        if (D_801971F1[index][0] & 1)",
+              "    for (index = 0; index < 60; ++index) {\n"
+              "        if (D_801971F1[index][0] & 1)"}});
+    }
+
+    const QString dlgUnit = "src/overlays/descriptor_02/dialogue_window_and_text_playback.c";
+    if (composer.touchesUnit(dlgUnit) && enc.customSquads) {
+        addRuleTransform(
+            composer, "builtin:encounters:card_text_decl", dlgUnit, {},
+            {{"void func_000E5968(s16 windowId)",
+              "extern u8 *lc_card_text(u8 *archive, u32 index);\nvoid func_000E5968(s16 windowId)"}});
+        addRuleTransform(
+            composer, "builtin:encounters:card_text", dlgUnit, "func_000E5968",
+            {{"        u8 *text = archive + ((u32 *)archive)[\n"
+              "            ((D_800E7A58.command & 0x3F) << 8) | D_800E7A58.textIndex];",
+              "        u8 *text = lc_card_text(archive,\n"
+              "            ((D_800E7A58.command & 0x3F) << 8) | D_800E7A58.textIndex);"}});
+        plan.shiftedCustomCardText = true;
     }
 
     return plan;

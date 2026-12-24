@@ -11,7 +11,7 @@ class QListWidget;
 class QLabel;
 class QPushButton;
 class QTableWidget;
-class QTabWidget;
+class QSplitter;
 namespace lordly {
 class SquadMembersEditor;
 class CustomSquadEditor : public QWidget {
@@ -32,6 +32,8 @@ class CustomSquadEditor : public QWidget {
     void apply();
     void remove(bool restore);
     void preview();
+    void updateReachability(const CustomSquad &squad);
+    int scenarioBaseLevel(int scenarioKey) const;
     CustomSquad collect() const;
     SquadMembersEditor *memberEditor_;
     Project *project_;
@@ -39,6 +41,8 @@ class CustomSquadEditor : public QWidget {
     QListWidget *list_;
     QLineEdit *search_, *label_;
     QWidget *details_;
+    QSplitter *detailsSplit_ = nullptr;
+    QLabel *reachabilityBanner_ = nullptr;
     QComboBox *scenario_, *terrain_, *persuasion_;
     QCheckBox *enabled_;
     QSpinBox *chance_, *retreat_;
@@ -47,7 +51,6 @@ class CustomSquadEditor : public QWidget {
     QVector<QSpinBox *> bonuses_, weights_;
     QVector<QLabel *> odds_;
     QLabel *notice_;
-    QTabWidget *detailsTabs_ = nullptr;
     QPushButton *copy_, *remove_, *restore_;
     int editing_ = -1;
     int refreshCount_ = 0;

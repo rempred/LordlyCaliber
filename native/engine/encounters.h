@@ -12,7 +12,7 @@
 namespace lordly {
 class Encounters {
   public:
-    static constexpr int poolCount = 45, slotCount = 10, terrainCount = 32;
+    static constexpr int poolCount = 45, slotCount = 10, maxPoolSlots = 32, terrainCount = 30;
     static constexpr int poolOffset = 0x141ed4, rateOffset = 0x141e80, slotOffset = 0x141ea0;
     static Encounters load(const Rom &rom, int classCount);
     static void verifyReader(const Rom &rom);
@@ -26,7 +26,9 @@ class Encounters {
     int rate(int terrain) const;
     int lookup(int terrain) const;
     QVector<int> scenarioKeys(int pool) const;
+    int encounterIndex(int key) const { return encounterIndex_.value(key, 0); }
     QString label(int pool) const;
+    QString cleanLabel(int pool) const;
     QString scenarioLabel(int key) const {
         return names_.value(key, QString("Scenario key %1").arg(key));
     }
@@ -94,6 +96,7 @@ class Encounters {
     static void terrainIndex(int terrain);
     QByteArray pools_, rates_, slots_, originalPools_, originalRates_, originalSlots_;
     QVector<QVector<int>> keys_;
+    QMap<int, int> encounterIndex_;
     QMap<int, QString> names_;
     EncounterRate globalRate_;
     CreatureRewards rewards_;

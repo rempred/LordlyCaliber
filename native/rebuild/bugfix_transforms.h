@@ -12,6 +12,7 @@ class Project;
 // buildLeaderAffinity instead of rewriting battle_roster_rules_and_modifiers.c.
 void addBugfixContributions(const Project &project, ShiftableComposer &composer,
                             ShiftableManifest &manifest, bool relocateAffinity,
-                            bool relocateShops = false);
+                            bool relocateShops = false, bool relocatePersuasion = false,
+                            bool expandedArmies = false);
 
 } // namespace lordly

@@ -2,6 +2,7 @@
 #include "engine/mission_tables.h"
 #include "engine/custom_runtime.h"
 #include "engine/scenario_rates.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -72,11 +73,17 @@ EncounterRate EncounterRate::load(const Rom &rom) {
     if (const auto custom = CustomPlacement::read(rom))
         source = custom->canonicalReferences(source, romOffset);
     EncounterRate result;
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool shiftedOvl07 = manifest && manifest->shiftedScopes.contains("ovl_07");
     if (sha256(source) != spec["retailSha256"].toString().toLatin1()) {
-        verifyCode(source, 0);
-        result.apply({{"divisor", double(u32(source, policyOffset))},
-                      {"normalPassCount", double(u32(source, policyOffset + 12))},
-                      {"alternatePassCount", double(u32(source, policyOffset + 4))}});
+        if (hasPolicy(rom.bytes())) {
+            verifyCode(source, 0);
+            result.apply({{"divisor", double(u32(source, policyOffset))},
+                          {"normalPassCount", double(u32(source, policyOffset + 12))},
+                          {"alternatePassCount", double(u32(source, policyOffset + 4))}});
+        } else if (!shiftedOvl07) {
+            verifyCode(source, 0);
+        }
     }
     result.original_ = result.json();
     return result;

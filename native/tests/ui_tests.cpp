@@ -2605,7 +2605,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QUndoStack undo; EncounterEditor editor(&project,&undo,[]{});
         editor.resize(1440,950); editor.show();
         auto tabs=editor.findChild<QTabWidget *>("encounterTabs"); QVERIFY(tabs);
-        for(int tab=0;tab<tabs->count();++tab) if(tabs->tabText(tab)=="Persuasion") tabs->setCurrentIndex(tab);
+        for(int tab=0;tab<tabs->count();++tab) if(tabs->tabText(tab).replace("&&", "&")=="Persuasion & Rewards") tabs->setCurrentIndex(tab);
+        QCOMPARE(tabs->tabText(tabs->currentIndex()).replace("&&", "&"), QString("Persuasion & Rewards"));
         auto table=editor.findChild<QTableWidget *>("persuasionTable"); QVERIFY(table);
         auto rowFor=[&](int id) {
             const auto groups=project.encounters()->persuasion().leaderGroups();
@@ -2701,6 +2702,41 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(rowFor(24)!=rowFor(custom));
         QCOMPARE(project.encounters()->persuasion().score(24,beasts),91);
         QCOMPARE(project.encounters()->persuasion().score(custom,beasts),91);
+
+        // Verify decimal IDs (no hex brackets), Table 1 vanilla fallback fix, Table 2 editor, and live simulator.
+        const QString memberText = editor.findChild<QPlainTextEdit *>("persuasionMembers")->toPlainText();
+        QVERIFY(!memberText.contains("[4d]") && !memberText.contains("[18]"));
+        auto fixBtn = editor.findChild<QPushButton *>("persuasionFixVanillaFallback");
+        QVERIFY(fixBtn);
+        if (fixBtn->isEnabled()) {
+            fixBtn->click();
+            QCOMPARE(project.encounters()->persuasion().score(0, 0), 30);
+            undo.undo();
+        }
+        auto t2Table = editor.findChild<QTableWidget *>("persuasionTable2");
+        auto addOgre = editor.findChild<QPushButton *>("persuasionT2AddOgre");
+        QVERIFY(t2Table && addOgre);
+        QVERIFY(addOgre->isEnabled());
+        const int beforeT2 = t2Table->rowCount();
+        addOgre->click();
+        QCOMPARE(t2Table->rowCount(), beforeT2 + 1);
+        QVERIFY(project.encounters()->persuasion().hasClassBehavior(77));
+        auto ogreFlee = editor.findChild<QSpinBox *>("persuasionT2Flee_77");
+        QVERIFY(ogreFlee);
+        ogreFlee->setValue(45);
+        QCOMPARE(project.encounters()->persuasion().classBehavior(77).fleeHpPct, 45);
+        auto simHp = editor.findChild<QSlider *>("persuasionSimHp");
+        auto simResult = editor.findChild<QLabel *>("persuasionSimResult");
+        auto simTarget = editor.findChild<QComboBox *>("persuasionSimTarget");
+        QVERIFY(simHp && simResult && simTarget);
+        simTarget->setCurrentIndex(simTarget->findData(77));
+        simHp->setValue(20);
+        QVERIFY(simResult->text().contains("Auto-Flee"));
+        QVERIFY(simResult->text().contains("45%"));
+        QTest::qWait(40);
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab4-persuasion.png"));
+        undo.undo();
+        undo.undo();
     }
     void pendingConsumableAndRouteEdits() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -13955,10 +13991,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         // At a small window size the board scrolls intact; its angled targets retain identity.
         for (int i = 0; i < 9; ++i) QCOMPARE(board->cellAt(board->cellCenter(i)), i);
         QVERIFY(board->grab().save(QCoreApplication::applicationDirPath()+"/army-board-custom.png"));
+        QVERIFY(editor.findChild<QSplitter *>("customDetailsSplit"));
+        auto reachBanner = editor.findChild<QLabel *>("customReachabilityBanner");
+        QVERIFY(reachBanner && !reachBanner->text().isEmpty());
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab2-custom.png"));
         QVERIFY(editor.grab().save(QCoreApplication::applicationDirPath() +
                                    "/custom-squad-members.png"));
-        editor.findChild<QTabWidget *>("customDetailsTabs")->setCurrentIndex(1);
-        QApplication::processEvents();
         QVERIFY(editor.grab().save(QCoreApplication::applicationDirPath() +
                                    "/custom-squad-battle.png"));
         button("customCopy")->click();
@@ -14032,9 +14070,18 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(!project.encounters()->scenarioRates().branch(65, true));
         undo.undo();
         QCOMPARE(project.encounters()->scenarioRates().branch(65, true)->passCount, quint32(100));
-        editor.findChild<QTabWidget *>()->setCurrentWidget(
-            editor.findChild<QWidget *>("scenarioRatesPage"));
+        editor.findChild<QTabWidget *>("encounterTabs")->setCurrentWidget(
+            editor.findChild<QWidget *>("ratesTerrainsPage"));
+        editor.findChild<QPushButton *>("ratesSubScenarios")->click();
+        auto showUnused = editor.findChild<QCheckBox *>("scenarioShowUnused");
+        QVERIFY(showUnused && !showUnused->isChecked());
+        QVERIFY(keys->item(200)->isHidden());
+        showUnused->setChecked(true);
+        QVERIFY(!keys->item(200)->isHidden());
+        showUnused->setChecked(false);
+        QApplication::processEvents();
         QVERIFY(editor.grab().save(QCoreApplication::applicationDirPath() + "/scenario-rates.png"));
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab3-scenarios.png"));
         editor.findChild<QLineEdit *>("scenarioRateSearch")->setText("No matching scenario");
         QVERIFY(!keys->currentItem());
         QVERIFY(!apply->isEnabled());
@@ -14134,10 +14181,39 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         editor.findChild<QPushButton *>("rewardClear")->click();
         QCOMPARE(project.encounters()->rewards().row(165).json(), CreatureReward{}.json());
         undo.undo();
-        editor.findChild<QTabWidget *>()->setCurrentWidget(
-            editor.findChild<QWidget *>("creatureRewardsPage"));
+        editor.findChild<QTabWidget *>("encounterTabs")->setCurrentWidget(
+            editor.findChild<QWidget *>("persuasionRewardsPage"));
+        editor.findChild<QPushButton *>("persuasionSubRewards")->click();
+        auto usedOnly = editor.findChild<QCheckBox *>("rewardUsedOnly");
+        QVERIFY(usedOnly && !usedOnly->isChecked());
+        usedOnly->setChecked(true);
+        int hiddenCount = 0;
+        for (int row = 0; row < classes->count(); ++row)
+            if (classes->item(row)->isHidden()) ++hiddenCount;
+        QVERIFY(hiddenCount > 0);
+        usedOnly->setChecked(false);
+        // Select any class whose secondary_class_id (byte 69) differs from its primary ID and check warning.
+        int aliasId = -1;
+        const auto &classRows = project.records(Table::Classes);
+        for (int id = 1; id < classRows.size(); ++id) {
+            if (classRows[id].bytes.size() > 69 && u8(classRows[id].bytes, 69) && u8(classRows[id].bytes, 69) != id) {
+                aliasId = id;
+                break;
+            }
+        }
+        if (aliasId > 0) {
+            for (int row = 0; row < classes->count(); ++row)
+                if (classes->item(row)->data(Qt::UserRole).toInt() == aliasId) {
+                    classes->setCurrentRow(row);
+                    break;
+                }
+            auto secWarn = editor.findChild<QLabel *>("rewardSecondaryWarning");
+            QVERIFY(secWarn && secWarn->isVisible());
+        }
+        QApplication::processEvents();
         QVERIFY(
             editor.grab().save(QCoreApplication::applicationDirPath() + "/creature-rewards.png"));
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab4-rewards.png"));
         editor.findChild<QLineEdit *>("rewardSearch")->setText("No class with this name");
         QVERIFY(!classes->currentItem());
         QVERIFY(!apply->isEnabled());
@@ -14199,10 +14275,22 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(!linked->isChecked());
         undo.undo();
         QCOMPARE(project.encounters()->globalRate().normalPassCount(), quint32(700));
-        auto tabs = editor.findChild<QTabWidget *>();
-        tabs->setCurrentIndex(1);
+        auto tabs = editor.findChild<QTabWidget *>("encounterTabs");
+        tabs->setCurrentIndex(2);
+        auto exactToggle = editor.findChild<QCheckBox *>("encounterExactRatioToggle");
+        auto exactBox = editor.findChild<QWidget *>("encounterExactRatioBox");
+        QVERIFY(exactToggle && exactBox && !exactBox->isVisible());
+        exactToggle->click();
+        QVERIFY(exactBox->isVisible());
+        editor.findChild<QPushButton *>("ratesSubWaits")->click();
+        auto decoy = editor.findChild<QCheckBox *>("encounterDecoyCap");
+        QVERIFY(decoy && !decoy->isChecked());
+        const double beforeDecoy = waits->item(3, 1)->data(Qt::UserRole).toDouble();
+        decoy->setChecked(true);
+        QVERIFY(waits->item(3, 1)->data(Qt::UserRole).toDouble() < beforeDecoy);
         QApplication::processEvents();
         QVERIFY(editor.grab().save(QCoreApplication::applicationDirPath() + "/global-rates.png"));
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab3-waits.png"));
     }
     void encounterEditing() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -14219,7 +14307,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto assignments = static_cast<TerrainAssignments *>(editor.findChild<QTableWidget *>("terrainAssignments"));
         auto tiles = editor.findChild<QListWidget *>("encounterPoolTiles");
         auto mapKey = editor.findChild<QComboBox *>("encounterMapKey");
-        QCOMPARE(list->count(), 45); QCOMPARE(rows->rowCount(), 32);
+        QCOMPARE(list->count(), 45); QCOMPARE(rows->rowCount(), 30);
+        QVERIFY(!list->item(0)->text().startsWith("Runtime key"));
+        QVERIFY(editor.findChild<QLabel *>("encounterMapRateSummary"));
         auto selectMap = [&](int key) {
             for (int row = 0; row < list->count(); ++row)
                 if (project.encounters()->scenarioKeys(list->item(row)->data(Qt::UserRole).toInt()).contains(key)) list->setCurrentRow(row);
@@ -14235,6 +14325,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
                 auto dialog = editor.findChild<QDialog *>("encounterCreatureDialog"); QVERIFY(dialog);
                 for (int side = 0; side < 2; ++side) {
                     auto choice = dialog->findChild<QComboBox *>(QString("encounterCreature_%1").arg(side));
+                    QCOMPARE(choice->findData(1), -1); // Class 1 Soldier must be guarded out.
                     choice->setCurrentIndex(choice->findData(side ? second : first));
                 }
                 if (accept) dialog->accept(); else dialog->reject();
@@ -14321,12 +14412,13 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         undo.undo(); QCOMPARE(project.encounters()->json(), beforeCopy);
         undo.redo();
         const auto retail = Encounters::load(project.rom(), 166);
-        for (int t = 0; t < 32; ++t) {
+        for (int t = 0; t < 30; ++t) {
             QCOMPARE(project.encounters()->lookup(t), retail.lookup(t));
             QCOMPARE(project.encounters()->rate(t), retail.rate(t));
         }
         rows->setCurrentCell(1, 0); QApplication::processEvents();
         QVERIFY(editor.grab().save("native/build/map-encounter-workflow.png"));
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab1-maps.png"));
         // Map versions can share creature choices, but must retain separate squad assignments.
         QVector<int> sharedKeys;
         for (int row = 0; row < list->count() && sharedKeys.isEmpty(); ++row) {
@@ -14346,18 +14438,24 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(!rows->item(1, 2)->text().startsWith("Squad:"));
         QVERIFY(!project.encounters()->customSquads().profiles().contains(CustomSquads::key(sharedKeys[1], 0)));
         while (undo.index()) undo.undo(); QCOMPARE(project.encounters()->json(), original);
-        // Advanced retains shared assignments, rates, new pools, DnD and Undo.
+        // Terrain rules live inline on Tab 2 (Rates & Terrains) with dropdown + DnD + Undo.
         editor.findChild<QPushButton *>("encounterAdvancedTerrain")->click();
-        auto advanced = editor.findChild<QDialog *>("encounterTerrainDialog"); QVERIFY(advanced->isVisible());
-        auto rate = editor.findChild<QSpinBox *>("encounterRate_31"); QVERIFY(!rate->isEnabled());
-        assignments->assign(-1, 31, 10); rate->setValue(100);
-        QCOMPARE(project.encounters()->rate(31), 100);
-        assignments->assign(31, 2, 10);
-        QCOMPARE(project.encounters()->lookup(2), 10); QCOMPARE(project.encounters()->lookup(31), 0);
+        QCOMPARE(tabs->currentWidget(), editor.findChild<QWidget *>("ratesTerrainsPage"));
+        auto rate = editor.findChild<QSpinBox *>("encounterRate_29"); QVERIFY(rate && !rate->isEnabled());
+        auto poolCombo = editor.findChild<QComboBox *>("encounterTerrainPool_29"); QVERIFY(poolCombo);
+        poolCombo->setCurrentIndex(poolCombo->findData(10));
+        QCOMPARE(project.encounters()->lookup(29), 10);
+        QVERIFY(rate->isEnabled());
+        rate->setValue(100);
+        QCOMPARE(project.encounters()->rate(29), 100);
+        assignments->assign(29, 2, 10);
+        QCOMPARE(project.encounters()->lookup(2), 10); QCOMPARE(project.encounters()->lookup(29), 0);
         undo.undo(); QCOMPARE(rate->value(), 100);
         assignments->setCurrentCell(24, 2); editor.findChild<QPushButton *>("encounterAddPool")->click();
         QCOMPARE(project.encounters()->slotsPerPool(), 11); QCOMPARE(project.encounters()->lookup(24), 11);
-        QApplication::processEvents(); assignments->scrollToItem(assignments->item(2, 2));
+        QApplication::processEvents();
+        QVERIFY(editor.grab().save("native/build/verify-enc-tab3-terrains.png"));
+        assignments->scrollToItem(assignments->item(2, 2));
         const QPoint target = assignments->visualItemRect(assignments->item(2, 2)).center();
         QMimeData mime; mime.setData(poolMime, "11:24");
         QDragEnterEvent enter(QPointF(target), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
@@ -14366,7 +14464,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QApplication::sendEvent(assignments->viewport(), &move);
         QDropEvent drop(target, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(assignments->viewport(), &drop); QCOMPARE(project.encounters()->lookup(2), 11);
-        editor.findChild<QPushButton *>("encounterBackToMap")->click(); QVERIFY(!advanced->isVisible());
+        tabs->setCurrentIndex(0);
         while (undo.index()) undo.undo(); QCOMPARE(project.encounters()->json(), original);
     }
     void consumableEffectEditing() {
@@ -15935,7 +16033,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(encounters);
         campaignTabs->setCurrentWidget(encounters);
         auto encTabs = encounters->findChild<QTabWidget *>("encounterTabs");
-        encTabs->setCurrentIndex(1); // Global rates
+        encTabs->setCurrentIndex(2); // Rates & Terrains
         auto doubleBtn = encounters->findChild<QPushButton *>("encounterPresetDouble");
         auto retailBtn = encounters->findChild<QPushButton *>("encounterPresetRetail");
         auto normalPass = encounters->findChild<QDoubleSpinBox *>("encounterNormalPass");

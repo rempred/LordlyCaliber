@@ -58,7 +58,8 @@ inline QVector<quint16> chooseRomItems(Project *project, QWidget *parent, bool e
     const auto records = project->records(equipment ? Table::Items : Table::Consumables);
     QMap<int, int> representatives;
     for (const auto &record : records)
-        if (record.id && !(equipment && project->contentDeleted("items",record.id)) &&
+        if (record.id &&
+            !project->contentDeleted(equipment ? "items" : "consumables", record.id) &&
             !representatives.contains(equipment ? u8(record.bytes, 4) : u16(record.bytes, 4)))
             representatives[equipment ? u8(record.bytes, 4) : u16(record.bytes, 4)] = record.id;
     const auto names = project->catalog()["EQUIP_TYPES"].toObject();
@@ -93,7 +94,7 @@ inline QVector<quint16> chooseRomItems(Project *project, QWidget *parent, bool e
     for (const auto &record : project->records(equipment ? Table::Items : Table::Consumables)) {
         if (!record.id || existing.contains(record.id) ||
             (options.allowed && !options.allowed(record.id)) ||
-            (equipment && project->contentDeleted("items",record.id)))
+            project->contentDeleted(equipment ? "items" : "consumables", record.id))
             continue;
         auto row = new QListWidgetItem(
             QString("%1 · %2").arg(record.id).arg(record.name), list);

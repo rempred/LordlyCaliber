@@ -7,7 +7,9 @@
 #include "game/battle_roster_types.h"
 
 typedef struct {
-    u8 class_id, level_offset, cell, reserved;
+    u8 class_id;
+    s8 level_offset;
+    u8 cell, reserved;
     u16 equipment_a, equipment_b;
 } LcCustomMember;
 typedef struct { u8 class_id, bonus; } LcLeaderBonus;

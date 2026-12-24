@@ -44,6 +44,10 @@ struct ShiftableManifest {
     QJsonObject portalSpawner;
     QJsonObject angelPromotion;
     QMap<int, int> scenarioBgmTracks;
+    quint32 persuasionOffset = 0;
+    quint32 persuasionSize = 0;
+    quint32 persuasionTable2Offset = 0;
+    quint32 persuasionTable2Size = 0;
     QStringList shiftedScopes;
     QByteArray structuralLayoutSha256; // 32 raw bytes (or empty if no shifted layout hash)
     QVector<QPair<quint32, quint32>> shiftedWriteSpans;
