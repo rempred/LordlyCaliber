@@ -576,7 +576,9 @@ ScenarioEditor::ScenarioEditor(Project *project, QUndoStack *undo, std::function
     auto panelScroll = new QScrollArea;panelScroll->setWidgetResizable(true);panelScroll->setFrameShape(QFrame::NoFrame);
     squadPanel_=new ScenarioSquadPanel(project_,[this](const Scenarios &next,const QString &label){commit(next,label);},"scenario");
     panelScroll->setWidget(squadPanel_);squad->addWidget(panelScroll,1);
-    body->addWidget(squadDetails_);body->setSizes({220,700});
+    body->addWidget(squadDetails_);
+    body->setChildrenCollapsible(false);
+    body->setSizes({230, 960});
     notice_ = new QLabel;
     notice_->setObjectName("scenarioEditNotice");
     notice_->setWordWrap(true);

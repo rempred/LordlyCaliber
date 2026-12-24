@@ -165,8 +165,6 @@ void ScenarioMapEditor::refresh(int key) {
     addSquad_->setEnabled(false);
     addSite_->setEnabled(false);
     addPortal_->setEnabled(false);
-    if (quickPeak_)
-        quickPeak_->setEnabled(false);
     mapEditable_ = false;
     routes_->orderEditor()->cancelPick();
     routes_->stepsEditor()->cancelPick();
@@ -175,7 +173,8 @@ void ScenarioMapEditor::refresh(int key) {
     if (key < 1) {
         paintTools_->setEnabled(false);
         toolOptionsBar_->setEnabled(false);
-        for (auto *btn : {modePaint_, modeRoad_, modeErase_, modeCity_, modePeaks_, restoreMap_})
+        for (auto *btn :
+             {modePaint_, modeRoad_, modeErase_, modeCity_, modePeaks_, terrainSubPaint_, restoreMap_})
             if (btn)
                 btn->setEnabled(false);
         tool_->setCurrentIndex(0);
@@ -202,10 +201,6 @@ void ScenarioMapEditor::refresh(int key) {
         canvas_->resetView();
         addTreasure_->setChecked(false);
         addPeak_->setChecked(false);
-        if (quickPeak_) {
-            const QSignalBlocker b(quickPeak_);
-            quickPeak_->setChecked(false);
-        }
     }
     key_ = key;
     canvas_->cancelDrag();
@@ -303,11 +298,10 @@ void ScenarioMapEditor::refresh(int key) {
         }
         paintTools_->setEnabled(editable);
         toolOptionsBar_->setEnabled(editable);
-        for (auto *btn : {modePaint_, modeRoad_, modeErase_, modeCity_, modePeaks_, restoreMap_})
+        for (auto *btn :
+             {modePaint_, modeRoad_, modeErase_, modeCity_, modePeaks_, terrainSubPaint_, restoreMap_})
             if (btn)
                 btn->setEnabled(editable);
-        if (quickPeak_)
-            quickPeak_->setEnabled(editable);
         cityTools_->setEnabled(editable);
         peakTools_->setEnabled(editable);
         mapEditable_ = editable;

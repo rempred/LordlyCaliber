@@ -1,4 +1,5 @@
 #include "app/attack_caption_editor.h"
+#include <QSplitter>
 #include "app/actor_pose_editor.h"
 #include "app/animation_editor.h"
 #include "app/animation_override_editor.h"
@@ -17227,25 +17228,37 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto *addTr = editor.findChild<QPushButton *>("mapTreasureAdd");
         auto *addPt = editor.findChild<QPushButton *>("mapPortalAdd");
         auto *addSi = editor.findChild<QPushButton *>("mapSiteAdd");
-        auto *quickPeak = editor.findChild<QPushButton *>("mapQuickPeak");
-        QVERIFY(palette && addSq && addTr && addPt && addSi && quickPeak);
+        QVERIFY(palette && addSq && addTr && addPt && addSi);
+        QVERIFY2(editor.findChild<QPushButton *>("mapQuickPeak") == nullptr,
+                 "Peak button should not sit on the left placement rail");
         QVERIFY(palette->isVisible());
         QVERIFY2(!addSq->icon().isNull(), "Squad palette icon must be loaded from ROM");
         QVERIFY2(!addTr->icon().isNull(), "Treasure palette icon must be loaded from ROM");
         QVERIFY2(!addPt->icon().isNull(), "Portal palette icon must be loaded from ROM");
         QVERIFY2(!addSi->icon().isNull(), "Site palette icon must be loaded from ROM");
-        QVERIFY2(!quickPeak->icon().isNull(), "Peak palette icon must be populated");
 
-        // One-click Peak placement activates Peaks mode + Add Peak directly.
-        quickPeak->click();
-        QTest::qWait(40);
+        // Peaks lives under the Terrain mode options bar.
+        auto *modePaint = editor.findChild<QPushButton *>("mapModePaint");
+        auto *subPaint = editor.findChild<QPushButton *>("mapTerrainSubPaint");
         auto *modePeaks = editor.findChild<QPushButton *>("mapModePeaks");
         auto *addPeak = editor.findChild<QPushButton *>("mapPeakAdd");
         auto *optsBar = editor.findChild<QWidget *>("mapToolOptions");
-        QVERIFY(modePeaks && addPeak && optsBar);
-        QVERIFY(modePeaks->isChecked());
-        QVERIFY(addPeak->isChecked());
+        QVERIFY(modePaint && subPaint && modePeaks && addPeak && optsBar);
+        QVERIFY(optsBar->isAncestorOf(modePeaks));
+        modePaint->click();
+        QTest::qWait(40);
+        QVERIFY(modePaint->isChecked());
+        QVERIFY(subPaint->isChecked());
+        QVERIFY(!modePeaks->isChecked());
         QVERIFY(optsBar->isVisible());
+        modePeaks->click();
+        QTest::qWait(40);
+        QVERIFY(modePaint->isChecked());
+        QVERIFY(modePeaks->isChecked());
+        QVERIFY(addPeak->isVisible());
+        addPeak->click();
+        QTest::qWait(20);
+        QVERIFY(addPeak->isChecked());
 
         // Switching back to Select hides contextual tool options.
         auto *modeSelect = editor.findChild<QPushButton *>("mapModeSelect");
@@ -17254,7 +17267,26 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QTest::qWait(40);
         QVERIFY(modeSelect->isChecked());
         QVERIFY(!optsBar->isVisible());
-        QVERIFY(!quickPeak->isChecked());
+
+        // Verify Scenarios -> Squads middle and right columns resize via QSplitter.
+        auto *innerSplit = editor.findChild<QSplitter *>("scenarioSquadInnerSplit");
+        QVERIFY(innerSplit);
+        QCOMPARE(innerSplit->count(), 2);
+        QVERIFY(!innerSplit->childrenCollapsible());
+        if (auto *tabs = editor.findChild<QTabWidget *>("scenarioPages")) {
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).contains("Squad")) {
+                    tabs->setCurrentIndex(i);
+                    break;
+                }
+            QTest::qWait(40);
+            QVERIFY(editor.grab().save("native/build/verify-squads-splitter.png"));
+            innerSplit->setSizes({400, 560});
+            QVERIFY(innerSplit->sizes().at(0) >= 285);
+            QVERIFY(innerSplit->sizes().at(1) >= 360);
+            tabs->setCurrentIndex(0);
+            QTest::qWait(40);
+        }
 
         // 2. Verify a multi-step squad on Tenne Plains shows readable matching-C behavior & triggers.
         int multiRow = -1;

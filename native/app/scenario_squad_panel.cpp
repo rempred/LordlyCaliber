@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSplitter>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -52,16 +53,32 @@ ScenarioSquadPanel::ScenarioSquadPanel(
     scope->setWordWrap(true);
     rootLayout->addWidget(scope);
 
-    auto columns = new QHBoxLayout;
-    columns->setContentsMargins(0, 0, 0, 0);
-    columns->setSpacing(14);
-    rootLayout->addLayout(columns);
-
-    auto leftCol = new QVBoxLayout;
-    leftCol->setContentsMargins(0, 0, 0, 0);
-    leftCol->setSpacing(6);
-    leftCol->setAlignment(Qt::AlignTop);
-    columns->addLayout(leftCol, inlineWorkstation ? 0 : 1);
+    QSplitter *innerSplit = nullptr;
+    QWidget *leftPane = nullptr;
+    QVBoxLayout *leftCol = nullptr;
+    if (inlineWorkstation) {
+        innerSplit = new QSplitter(Qt::Horizontal);
+        innerSplit->setObjectName("scenarioSquadInnerSplit");
+        innerSplit->setChildrenCollapsible(false);
+        leftPane = new QWidget;
+        leftPane->setMinimumWidth(285);
+        leftCol = new QVBoxLayout(leftPane);
+        leftCol->setContentsMargins(0, 0, 8, 0);
+        leftCol->setSpacing(6);
+        leftCol->setAlignment(Qt::AlignTop);
+        innerSplit->addWidget(leftPane);
+        rootLayout->addWidget(innerSplit, 1);
+    } else {
+        auto columns = new QHBoxLayout;
+        columns->setContentsMargins(0, 0, 0, 0);
+        columns->setSpacing(14);
+        rootLayout->addLayout(columns);
+        leftCol = new QVBoxLayout;
+        leftCol->setContentsMargins(0, 0, 0, 0);
+        leftCol->setSpacing(6);
+        leftCol->setAlignment(Qt::AlignTop);
+        columns->addLayout(leftCol, 1);
+    }
 
     board_ = new FormationBoard(project, prefix + "Cell_");
     board_->setPixelScale(2);
@@ -171,11 +188,15 @@ ScenarioSquadPanel::ScenarioSquadPanel(
     if (inlineWorkstation) {
         auto membersBox = new QGroupBox("Squad members, levels && equipment");
         membersBox->setObjectName("scenarioInlineMembersGroup");
+        membersBox->setMinimumWidth(360);
         auto boxLayout = new QVBoxLayout(membersBox);
         inlineMembers_ = new SquadMembersEditor(project_, "scenarioInline", 1, 1);
         inlineMembers_->setExternalBoard(board_);
         boxLayout->addWidget(inlineMembers_);
-        columns->addWidget(membersBox, 1);
+        innerSplit->addWidget(membersBox);
+        innerSplit->setStretchFactor(0, 0);
+        innerSplit->setStretchFactor(1, 1);
+        innerSplit->setSizes({340, 620});
         connect(inlineMembers_, &SquadMembersEditor::edited, this,
                 &ScenarioSquadPanel::applyInlineMembers);
         for (int cell = 0; cell < 9; ++cell) {

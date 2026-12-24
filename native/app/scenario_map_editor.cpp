@@ -104,35 +104,6 @@ class MapPaletteButton final : public QPushButton {
     }
 };
 
-QIcon makePeakPaletteIcon() {
-    QImage img(34, 34, QImage::Format_ARGB32_Premultiplied);
-    img.fill(Qt::transparent);
-    QPainter p(&img);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(QPen(QColor("#d9a94e"), 1.6));
-    p.setBrush(QColor("#23201b"));
-    p.drawEllipse(QRectF(1.5, 1.5, 31.0, 31.0));
-
-    QPolygonF leftSlope, rightSlope;
-    leftSlope << QPointF(6, 26) << QPointF(17, 11) << QPointF(17, 26);
-    rightSlope << QPointF(17, 11) << QPointF(28, 26) << QPointF(17, 26);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#9c7848"));
-    p.drawPolygon(leftSlope);
-    p.setBrush(QColor("#694d2c"));
-    p.drawPolygon(rightSlope);
-
-    p.setPen(QPen(QColor("#e7d2a6"), 1.2));
-    p.drawLine(QPointF(17, 11), QPointF(12, 18));
-
-    QPolygonF diamond;
-    diamond << QPointF(17, 4) << QPointF(21, 8) << QPointF(17, 12) << QPointF(13, 8);
-    p.setPen(QPen(QColor("#3c260d"), 1.0));
-    p.setBrush(QColor("#ffe48c"));
-    p.drawPolygon(diamond);
-    return QIcon(QPixmap::fromImage(img));
-}
-
 } // namespace
 
 QWidget *ScenarioMapEditor::buildLeftPalette() {
@@ -181,19 +152,6 @@ QWidget *ScenarioMapEditor::buildLeftPalette() {
     addSite_->setObjectName("mapSiteAdd");
     addSite_->setEnabled(false);
     col->addWidget(addSite_);
-
-    auto *sep = new QFrame;
-    sep->setFrameShape(QFrame::HLine);
-    sep->setStyleSheet("color: #cbb488; background: #cbb488; max-height: 1px;");
-    col->addWidget(sep);
-
-    quickPeak_ = new MapPaletteButton("Peak");
-    quickPeak_->setObjectName("mapQuickPeak");
-    quickPeak_->setIcon(makePeakPaletteIcon());
-    quickPeak_->setEnabled(false);
-    quickPeak_->setToolTip(
-        "Switch to Peaks mode and click inside Highlands to add a new mountain peak.");
-    col->addWidget(quickPeak_);
 
     col->addStretch();
     return rail;
@@ -578,21 +536,6 @@ void ScenarioMapEditor::connectPlacementActions() {
         move(row, m.bytes(world, kind == MapObject::Squad || kind == MapObject::Waypoint ||
                                      kind == MapObject::Portal));
     };
-    connect(quickPeak_, &QPushButton::toggled, this, [this](bool on) {
-        if (on) {
-            addSquad_->setChecked(false);
-            addTreasure_->setChecked(false);
-            addSite_->setChecked(false);
-            addPortal_->setChecked(false);
-            if (activeTool() != 6)
-                selectMode(2, 1);
-            if (!addPeak_->isChecked())
-                addPeak_->setChecked(true);
-            canvas_->setFocus();
-        } else if (addPeak_->isChecked()) {
-            addPeak_->setChecked(false);
-        }
-    });
     connect(addTreasure_, &QPushButton::toggled, this, [this](bool on) {
         if (on) {
             addSquad_->setChecked(false);

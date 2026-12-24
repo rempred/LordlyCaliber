@@ -91,7 +91,7 @@ void ScenarioMapEditor::buildToolbars(QVBoxLayout *layout) {
                               "Select and drag squads, towns, treasures, portals, and the map border.",
                               0, 0);
     modePaint_ = makeModeBtn("Terrain", "mapModePaint",
-                             "Paint terrain types (Plain, Forest, Highlands, Snow, Marsh, Water).",
+                             "Paint terrain types and edit mountain peaks inside Highlands.",
                              1, 0);
     modeRoad_ = makeModeBtn("Road", "mapModeRoad", "Draw roads directly on the map.", 1, 1);
     modeErase_ = makeModeBtn("Erase", "mapModeErase",
@@ -99,9 +99,6 @@ void ScenarioMapEditor::buildToolbars(QVBoxLayout *layout) {
     modeCity_ = makeModeBtn("City", "mapModeCity",
                             "Place 3D city buildings, walls, portals, or paint cobblestone roads.",
                             2, 0);
-    modePeaks_ = makeModeBtn("Peaks", "mapModePeaks",
-                             "Add, move, remove, and adjust mountain peak heights inside Highlands.",
-                             2, 1);
     modeSelect_->setChecked(true);
 
     auto *sep1 = new QFrame;
@@ -156,7 +153,37 @@ void ScenarioMapEditor::buildToolbars(QVBoxLayout *layout) {
     optRow->setContentsMargins(8, 4, 8, 4);
     optRow->setSpacing(8);
 
-    paintTypeLabel_ = new QLabel("Terrain");
+    terrainSubToggle_ = new QWidget;
+    terrainSubToggle_->setObjectName("mapTerrainSubToggle");
+    auto *subRow = new QHBoxLayout(terrainSubToggle_);
+    subRow->setContentsMargins(0, 0, 0, 0);
+    subRow->setSpacing(3);
+    auto makeSubBtn = [&](const QString &label, const char *name, const QString &tip,
+                          int toolIdx, int subIdx) {
+        auto *btn = new QPushButton(label);
+        btn->setObjectName(name);
+        btn->setCheckable(true);
+        btn->setProperty("mapMode", true);
+        btn->setToolTip(tip);
+        subRow->addWidget(btn);
+        connect(btn, &QPushButton::clicked, this,
+                [this, toolIdx, subIdx] { selectMode(toolIdx, subIdx); });
+        return btn;
+    };
+    terrainSubPaint_ = makeSubBtn(
+        "Paint", "mapTerrainSubPaint",
+        "Paint terrain types (Plain, Forest, Highlands, Snow, Marsh, Water).", 1, 0);
+    modePeaks_ = makeSubBtn(
+        "Peaks", "mapModePeaks",
+        "Add, move, remove, and adjust mountain peak heights inside Highlands.", 2, 1);
+    auto *subSep = new QFrame;
+    subSep->setFrameShape(QFrame::VLine);
+    subSep->setStyleSheet("color: #cbb488;");
+    subRow->addWidget(subSep);
+    optRow->addWidget(terrainSubToggle_);
+    terrainSubToggle_->hide();
+
+    paintTypeLabel_ = new QLabel("Type");
     paintType_ = new QComboBox;
     paintType_->setObjectName("mapPaintType");
     for (int type = 1; type <= 14; ++type)
@@ -363,10 +390,6 @@ void ScenarioMapEditor::buildSceneryInspectors(QVBoxLayout *fields) {
         canvas_->cancelDrag();
         canvas_->addingPeak = on;
         canvas_->setCursor(Qt::CrossCursor);
-        if (quickPeak_) {
-            const QSignalBlocker b(quickPeak_);
-            quickPeak_->setChecked(on && activeTool() == 6);
-        }
         notice_->setText(on ? "Click inside Highlands to add a peak. Escape cancels."
                             : "Drag the base to move the peak, or the diamond to change height.");
         canvas_->update();
@@ -413,23 +436,24 @@ void ScenarioMapEditor::updateTool() {
 
     if (modeSelect_) {
         const QSignalBlocker b0(modeSelect_), b1(modePaint_), b2(modeRoad_), b3(modeErase_),
-            b4(modeCity_), b5(modePeaks_);
+            b4(modeCity_), b5(modePeaks_), b6(terrainSubPaint_);
         modeSelect_->setChecked(mode == 0);
-        modePaint_->setChecked(mode == 1);
+        modePaint_->setChecked(mode == 1 || mode == 6);
         modeRoad_->setChecked(mode == 2);
         modeErase_->setChecked(mode == 3);
         modeCity_->setChecked(mode == 5);
-        modePeaks_->setChecked(mode == 6);
+        if (terrainSubPaint_)
+            terrainSubPaint_->setChecked(mode == 1);
+        if (modePeaks_)
+            modePeaks_->setChecked(mode == 6);
     }
 
     toolOptionsBar_->setVisible(mode != 0);
+    if (terrainSubToggle_)
+        terrainSubToggle_->setVisible(mode == 1 || mode == 6);
     cityTools_->setVisible(mode == 5);
     peakTools_->setVisible(mode == 6);
     addPeak_->setChecked(false);
-    if (quickPeak_) {
-        const QSignalBlocker b(quickPeak_);
-        quickPeak_->setChecked(false);
-    }
     paintTypeLabel_->setVisible(mode == 1);
     paintType_->setVisible(mode == 1);
     paintType_->setEnabled(mode == 1);

@@ -79,7 +79,6 @@ class ScenarioMapEditor : public QWidget {
     QPushButton *addTreasure_ = nullptr;
     QPushButton *addSite_ = nullptr;
     QPushButton *addPortal_ = nullptr;
-    QPushButton *quickPeak_ = nullptr;
     QPushButton *removeSite_ = nullptr;
     QPushButton *modeSelect_ = nullptr;
     QPushButton *modePaint_ = nullptr;
@@ -87,6 +86,8 @@ class ScenarioMapEditor : public QWidget {
     QPushButton *modeErase_ = nullptr;
     QPushButton *modeCity_ = nullptr;
     QPushButton *modePeaks_ = nullptr;
+    QWidget *terrainSubToggle_ = nullptr;
+    QPushButton *terrainSubPaint_ = nullptr;
     QPushButton *restoreMap_ = nullptr;
     QWidget *toolOptionsBar_ = nullptr;
     QLabel *paintTypeLabel_ = nullptr;
