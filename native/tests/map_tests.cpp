@@ -2472,6 +2472,36 @@ class MapTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void borderTouchingForestPaint() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto edits = MapEdits::load(rom);
+            const auto &s = edits.source(1); // Tenne Plains: NW forest touches X=0, East touches X=255
+            const auto groundBase = [&](QPointF gridPt) {
+                const auto w = s.map.world(gridPt.x(), gridPt.y());
+                return surfaceHeight(s.field.surface(), w);
+            };
+            const double plainBefore = groundBase({65, 50});
+            const double eastPlainBefore = groundBase({235, 110});
+            edits.paint(1, {{60, 30}, {65, 50}, {65, 70}, {35, 85}, {15, 85}}, 5, 6.0);
+            edits.paint(1, {{235, 110}, {248, 110}}, 5, 6.0);
+            const auto model = edits.model(1);
+            const auto drawn = Battlefield::load(rom, 1, {}, model);
+            const auto tris = drawn.surface();
+            // Both the existing X=0 border forest AND the painted expansion must keep raised canopy.
+            QVERIFY2(surfaceHeight(tris, s.map.world(20, 45)) > plainBefore + 0.20,
+                     "Existing X=0 border forest canopy vanished after adjacent forest paint");
+            QVERIFY2(surfaceHeight(tris, s.map.world(65, 50)) > plainBefore + 0.20,
+                     "Painted expansion onto X=0 border forest missing canopy");
+            QVERIFY2(surfaceHeight(tris, s.map.world(238, 110)) > eastPlainBefore + 0.20,
+                     "Painted expansion onto X=255 border forest missing canopy");
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(MapTests)
 #include "map_tests.moc"

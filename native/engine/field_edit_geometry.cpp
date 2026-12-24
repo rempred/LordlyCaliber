@@ -676,21 +676,31 @@ bool pointInLoop(QPointF pt, const QVector<QPointF> &loop) {
     return inside;
 }
 QVector<QVector<QPointF>> extractIsoLoops(const FieldBrushShape &shape, double iso) {
-    const int x0 = std::max(0, shape.cells.left() - 2);
-    const int z0 = std::max(0, shape.cells.top() - 2);
-    const int x1 = std::min(255, shape.cells.right() + 2);
-    const int z1 = std::min(255, shape.cells.bottom() + 2);
-    if (x1 < x0 || z1 < z0)
+    const int gx0 = std::max(0, shape.cells.left() - 2) - 1;
+    const int gz0 = std::max(0, shape.cells.top() - 2) - 1;
+    const int gx1 = std::min(256, shape.cells.right() + 3) + 1;
+    const int gz1 = std::min(256, shape.cells.bottom() + 3) + 1;
+    if (gx1 <= gx0 || gz1 <= gz0)
         return {};
-    const int w = x1 - x0 + 2, h = z1 - z0 + 2;
+    const int w = gx1 - gx0 + 1, h = gz1 - gz0 + 1;
     QVector<double> field(w * h);
-    for (int z = 0; z < h; ++z)
-        for (int x = 0; x < w; ++x)
-            field[z * w + x] = shape.distance({double(x0 + x), double(z0 + z)}) - iso;
+    for (int z = 0; z < h; ++z) {
+        const int gz = gz0 + z;
+        for (int x = 0; x < w; ++x) {
+            const int gx = gx0 + x;
+            // Pad outside [0, 256] with a strong negative sentinel so open-border
+            // forests touching any map edge or corner close cleanly along the grid rim.
+            if (gx < 0 || gx > 256 || gz < 0 || gz > 256)
+                field[z * w + x] = -1e6;
+            else
+                field[z * w + x] = shape.distance({double(gx), double(gz)}) - iso;
+        }
+    }
     auto edgePt = [&](int ex, int ez, double va, double vb, int dx, int dz) {
         const double denom = vb - va;
         const double t = std::abs(denom) > 1e-9 ? std::clamp(-va / denom, 0.01, 0.99) : 0.5;
-        return QPointF(x0 + ex + dx * t, z0 + ez + dz * t);
+        return QPointF(std::clamp(gx0 + ex + dx * t, 0.0, 256.0),
+                       std::clamp(gz0 + ez + dz * t, 0.0, 256.0));
     };
     auto pkey = [](QPointF p) {
         return std::pair<int, int>{int(std::lround(p.x() * 1024.)),
@@ -1070,10 +1080,22 @@ QVector<PaintTriangle> forestMesh(const FieldBrushShape &shape, const FieldBrush
                 // Retail forest skirts carry crisp outward-tilted directional normals.
                 edgeNormals[i] = (nrm + QVector3D(0, 0.35f, 0)).normalized();
             }
+            auto onSameMapBorder = [](QPointF a, QPointF b) {
+                return (a.x() <= 0.02 && b.x() <= 0.02) ||
+                       (a.x() >= 255.98 && b.x() >= 255.98) ||
+                       (a.y() <= 0.02 && b.y() <= 0.02) ||
+                       (a.y() >= 255.98 && b.y() >= 255.98);
+            };
             for (int i = 0; i < n; ++i) {
-                const int prev = (i + n - 1) % n, next = (i + 1) % n;
-                const auto ni = (edgeNormals[prev] + edgeNormals[i]).normalized();
-                const auto nj = (edgeNormals[i] + edgeNormals[next]).normalized();
+                const int prev = (i + n - 1) % n, next = (i + 1) % n, next2 = (i + 2) % n;
+                if (onSameMapBorder(c.rim[i], c.rim[next]))
+                    continue;
+                const auto ni = onSameMapBorder(c.rim[prev], c.rim[i])
+                                    ? edgeNormals[i]
+                                    : (edgeNormals[prev] + edgeNormals[i]).normalized();
+                const auto nj = onSameMapBorder(c.rim[next], c.rim[next2])
+                                    ? edgeNormals[i]
+                                    : (edgeNormals[i] + edgeNormals[next]).normalized();
                 const PaintVertex r0{rimPos[i], ni, {arcU[i], rimV}, 255};
                 const PaintVertex r1{rimPos[next], nj, {arcU[i + 1], rimV}, 255};
                 const PaintVertex f0{footPos[i], ni, {arcU[i], footV}, 255};
