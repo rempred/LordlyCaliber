@@ -1,4 +1,5 @@
 #include "app/consumable_editor.h"
+#include "app/bugfix_note.h"
 #include "app/notice_banner.h"
 #include "app/consumable_amount_editor.h"
 #include "app/consumable_animation_panel.h"
@@ -7,11 +8,17 @@
 #include "app/consumable_tree_edit_service.h"
 #include "app/content_refresh.h"
 #include "engine/consumable_tree.h"
+#include <QBrush>
+#include <QColor>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFont>
+#include <QGroupBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
@@ -52,6 +59,11 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
     target_->setWordWrap(true);
     layout->addWidget(heading_);
     layout->addWidget(target_);
+    bugfixNote_ = new QLabel;
+    bugfixNote_->setObjectName("consumableBugfixNote");
+    bugfixNote_->setWordWrap(true);
+    bugfixNote_->hide();
+    layout->addWidget(bugfixNote_);
 
     notice_ = new QLabel;
     notice_->setObjectName("effectNotice");
@@ -107,6 +119,10 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
     moveUpBtn_ = makeBtn(barRow2, "Move Up", "itemMoveUp");
     moveDownBtn_ = makeBtn(barRow2, "Move Down", "itemMoveDown");
     removeStepBtn_ = makeBtn(barRow2, "Remove Step", "itemRemove");
+    templatesBtn_ = makeBtn(barRow2, "Templates…", "itemTemplatesButton",
+                            "Apply a curated consumable effect preset to this item.");
+    copyItemBtn_ = makeBtn(barRow2, "Copy from item…", "itemCopyFromButton",
+                           "Copy another consumable's effect tree onto this item.");
     barRow2->addStretch();
     restoreTree_ = makeBtn(barRow2, "Restore Default", "restoreConsumableTree",
                            "Reset this item's effects and conditions to the loaded ROM rules.");
@@ -133,6 +149,41 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
         editTree([&](auto &edit) { return edit.replace(selection_, requested); }, true);
     });
     layout->addWidget(inspector_);
+
+    previewBox_ = new QGroupBox("Live Outcome Preview");
+    previewBox_->setObjectName("consumableLivePreview");
+    auto *previewLay = new QVBoxLayout(previewBox_);
+    previewLay->setSpacing(4);
+    auto *previewHdr = new QHBoxLayout;
+    previewHdr->addWidget(new QLabel("Simulate in:"));
+    previewContext_ = new QComboBox;
+    previewContext_->setObjectName("consumablePreviewContext");
+    previewContext_->addItem("Army Management", false);
+    previewContext_->addItem("Battlefield Map", true);
+    previewHdr->addWidget(previewContext_);
+    previewHdr->addStretch(1);
+    previewLay->addLayout(previewHdr);
+    previewRows_ = new QLabel;
+    previewRows_->setObjectName("consumablePreviewRows");
+    previewRows_->setWordWrap(true);
+    previewRows_->setTextFormat(Qt::RichText);
+    previewRows_->setStyleSheet("QLabel { font-size:11px; color:#2c1d10; }");
+    previewLay->addWidget(previewRows_);
+    layout->addWidget(previewBox_);
+    connect(previewContext_, &QComboBox::currentIndexChanged, this, [this] { updateLivePreview(); });
+
+    nonTreeCard_ = new QGroupBox("Built-In Item Behavior");
+    nonTreeCard_->setObjectName("consumableNonTreeCard");
+    auto *nonTreeLay = new QVBoxLayout(nonTreeCard_);
+    nonTreeBody_ = new QLabel;
+    nonTreeBody_->setObjectName("consumableNonTreeBody");
+    nonTreeBody_->setWordWrap(true);
+    nonTreeBody_->setTextFormat(Qt::RichText);
+    nonTreeBody_->setStyleSheet("QLabel { font-size:11px; color:#2c1d10; }");
+    nonTreeLay->addWidget(nonTreeBody_);
+    nonTreeCard_->hide();
+    layout->addWidget(nonTreeCard_);
+
     amounts_ = new ConsumableAmountEditor(session_, notice_);
     layout->addWidget(amounts_);
     layout->addWidget(notice_);
@@ -160,6 +211,8 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
     connect(removeStepBtn_, &QPushButton::clicked, this, [this] {
         editTree([this](auto &edit) { return edit.remove(selection_); });
     });
+    connect(templatesBtn_, &QPushButton::clicked, this, &ConsumableEditor::showTemplatesDialog);
+    connect(copyItemBtn_, &QPushButton::clicked, this, &ConsumableEditor::showCopyFromItemDialog);
     connect(restoreTree_, &QPushButton::clicked, this, [this] {
         try {
             session_.restoreTree(selected_);
@@ -169,7 +222,7 @@ ConsumableEditor::ConsumableEditor(Project *project, QUndoStack *undo,
             setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(error.what()));
         }
     });
-    watchProjectChanges(undo, this, Domain::Consumables | Domain::Items | Domain::Names,
+    watchProjectChanges(undo, this, Domain::Consumables | Domain::Items | Domain::Names | Domain::GameRules,
                         [this, changed = std::move(changed)](const ProjectChangeSet &) {
         refresh();
         changed();
@@ -351,11 +404,250 @@ void ConsumableEditor::refresh() {
     } else {
         target_->setText(selected_ > 0 ? "Original game behavior" : QString());
     }
+    if (bugfixNote_) {
+        QStringList notes;
+        if (bugfixAvailable(project_)) {
+            if (selected_ == 28) {
+                const bool fix36 = bugfixOn(project_, "allow_sleipnir_on_any_legion_squad");
+                notes << (fix36
+                              ? QString("%1 active: Figurine of Sleipnir works on any squad in a Legion.")
+                                    .arg(bugfixLink("allow_sleipnir_on_any_legion_squad", "Bugfix 3.6"))
+                              : QString("Vanilla note: Figurine of Sleipnir only checks the Legion's lead squad unless %1 is enabled.")
+                                    .arg(bugfixLink("allow_sleipnir_on_any_legion_squad", "Bugfix 3.6")));
+            }
+            if (selected_ == 22 || (selected_ >= 9 && selected_ <= 19)) {
+                const bool fix225 = bugfixOn(project_, "consumable_caps_and_dowsing_rod_rng");
+                notes << (fix225
+                              ? QString("%1 active: consumable eligibility/cap checks and Dowsing Rod RNG work cleanly.")
+                                    .arg(bugfixLink("consumable_caps_and_dowsing_rod_rng", "Bugfix 2.25"))
+                              : QString("Vanilla note: %1 fixes consumable eligibility/cap gaps and Dowsing Rod item RNG.")
+                                    .arg(bugfixLink("consumable_caps_and_dowsing_rod_rng", "Bugfix 2.25")));
+            }
+            if (selected_ >= 39 || (selected_ >= 1 && selected_ <= 3)) {
+                const bool fix53 = bugfixOn(project_, "pedra_and_single_heal_secondary_guards");
+                notes << (fix53
+                              ? QString("%1 active: Pedras and single-source heals clear failed secondary effect bytes safely.")
+                                    .arg(bugfixLink("pedra_and_single_heal_secondary_guards", "Bugfix 5.3"))
+                              : QString("Vanilla note: %1 clears stale secondary effect bytes on Pedras and single-source heals.")
+                                    .arg(bugfixLink("pedra_and_single_heal_secondary_guards", "Bugfix 5.3")));
+            }
+        }
+        if (!notes.isEmpty()) {
+            const bool allOn = std::all_of(notes.cbegin(), notes.cend(), [](const QString &s) {
+                return s.contains("active:");
+            });
+            setBugfixNote(bugfixNote_, allOn, notes.join("<br>"), notes.join("<br>"));
+            bugfixNote_->show();
+        } else {
+            bugfixNote_->clear();
+            bugfixNote_->hide();
+        }
+    }
 
     treeHint_->setVisible(treeEditable);
     treeToolbar_->setVisible(treeEditable);
     inspector_->setVisible(treeEditable);
+    if (previewBox_)
+        previewBox_->setVisible(treeEditable);
+    if (nonTreeCard_)
+        nonTreeCard_->setVisible(!treeEditable && selected_ > 0);
+    if (treeEditable) {
+        const auto record = project_->record(Table::Consumables, selected_).bytes;
+        const bool armyAllowed = (u8(record, 9) & 1) != 0;
+        if (!armyAllowed && previewContext_ && !previewContext_->currentData().toBool()) {
+            const QSignalBlocker block(previewContext_);
+            previewContext_->setCurrentIndex(1);
+        }
+        updateLivePreview();
+    } else if (selected_ > 0 && nonTreeBody_) {
+        struct NonTreeDetail {
+            const char *category;
+            const char *trigger;
+            const char *behavior;
+        };
+        static const QMap<int, NonTreeDetail> details{
+            {8, {"Map Tactical", "Used on the battlefield map (single squad)",
+                 "Returns the target squad immediately back to the player's headquarters stronghold."}},
+            {20, {"Squad Support", "Used in Army Management or on the battlefield map",
+                  "Raises the selected squad's Unity (cohesion) by a random 1 to 5 points, capped at 100. Use animation can be customized above."}},
+            {21, {"Map Tactical", "Used on the battlefield map",
+                  "Freezes enemy movement and mission clock flow temporarily (Silver Hourglass effect)."}},
+            {22, {"Map Tactical", "Used on the battlefield map",
+                  "Searches the battlefield for a remaining buried treasure and awards it to the army (see Bugfix 2.25 for vanilla RNG quirk)."}},
+            {23, {"Battle / Map Recruitment", "Available in the Battle Action Bar when carried by the squad",
+                  "Persuades a non-leader enemy or neutral character during battle to join your army."}},
+            {24, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Doubles Soldier graduation progress for the squad leader (Cup of Life)."}},
+            {25, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Alters the class promotion path when Soldiers in the squad graduate (Urn of Chaos)."}},
+            {26, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Slows down fatigue accumulation while the squad marches on the battlefield (Mirror of Souls / Stone of Quickness)."}},
+            {27, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Accelerates HP and fatigue recovery while the squad is resting (Healing Censer)."}},
+            {28, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Increases squad movement speed across the battlefield map (Figurine of Sleipnir; see Bugfix 3.6 for Legion squads)."}},
+            {29, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Doubles battle and training XP earned by members of the carrying squad (Manual of Warfare)."}},
+            {30, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Blocks fallen non-leader squad members from converting into Zombies at mission end (Mastaba's Barrier; see Bugfix 1.13)."}},
+            {31, {"Carried Passive", "Active while carried in a squad's item pouch",
+                  "Starts battles with extra tactical action charges for the carrying squad (Champion Statuette)."}},
+        };
+        QString cat, trig, beh;
+        if (details.contains(selected_)) {
+            cat = details[selected_].category;
+            trig = details[selected_].trigger;
+            beh = details[selected_].behavior;
+        } else if (selected_ >= 39) {
+            cat = "Pedra Summon";
+            trig = "Invoked in battle via the Battle Action Bar (when carried by the squad)";
+            beh = "Unleashes this Pedra's elemental summon attack across the opposing squad. Edit the Pedra attack power and visuals in Attacks and Effects.";
+        } else {
+            cat = "Key / Story Item";
+            trig = "Checked or granted by Scenario Event Rows and Cutscenes";
+            beh = "Reserved for story triggers, town rewards, and campaign progression checks. Cannot be consumed directly from the item pouch.";
+        }
+        nonTreeBody_->setText(
+            QString("<b>Category:</b> %1<br><b>Trigger:</b> %2<br><b>Behavior:</b> %3")
+                .arg(cat.toHtmlEscaped(), trig.toHtmlEscaped(), beh.toHtmlEscaped()));
+    }
     syncSelection();
+}
+
+void ConsumableEditor::updateLivePreview() {
+    if (!previewRows_ || !ConsumableTree::supported(selected_))
+        return;
+    const auto steps = project_->consumableEffects()->tree(selected_);
+    const auto record = project_->record(Table::Consumables, selected_).bytes;
+    const bool armyAllowed = (u8(record, 9) & 1) != 0;
+    const bool mapCtx = previewContext_ ? previewContext_->currentData().toBool() : false;
+    if (!mapCtx && !armyAllowed) {
+        previewRows_->setText(
+            "<span style='color:#7a6750; font-style:italic;'>Army Management use is disabled on this "
+            "item's target flags (Battlefield Map only). Switch to Battlefield Map above to preview outcomes.</span>");
+        return;
+    }
+
+    static const QVector<ConsumablePreviewTarget> archetypes{
+        {"Healthy Character", false, 200, 200, 200, 0, false, 15, 1, 2, false, false, false, 55, 50, 50, false},
+        {"Injured & Fatigued", false, 80, 200, 200, 65, false, 15, 1, 2, false, true, false, 55, 50, 50, false},
+        {"Fallen (0 HP)", false, 0, 200, 200, 20, false, 15, 1, 2, true, false, false, 55, 50, 50, false},
+        {"Petrified", false, 160, 200, 200, 10, true, 15, 1, 2, false, false, false, 55, 50, 50, false},
+        {"Soldier Group (2/3)", true, 100, 150, 100, 0, false, 10, 1, 0, false, false, false, 50, 50, 50, false},
+    };
+    QStringList lines;
+    for (const auto &target : archetypes) {
+        const auto out = ConsumableTree::simulate(steps, mapCtx, target);
+        const QString badge = out.usable
+            ? QString("<span style='color:#166534; font-weight:700;'>Usable</span>")
+            : QString("<span style='color:#7a6750;'>Blocked</span>");
+        lines << QString("<b>%1:</b> %2 · %3")
+                     .arg(target.name.toHtmlEscaped(), badge, out.summary.toHtmlEscaped());
+    }
+    previewRows_->setText(lines.join("<br>"));
+}
+
+void ConsumableEditor::showTemplatesDialog() {
+    if (!ConsumableTree::supported(selected_))
+        return;
+    QDialog dlg(this);
+    dlg.setObjectName("consumableTemplatesDialog");
+    dlg.setWindowTitle("Consumable Effect Templates");
+    dlg.resize(560, 380);
+    auto *lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(
+        "Choose a preset effect template to replace this item's current effect tree (undoable):"));
+    auto *list = new QListWidget(&dlg);
+    list->setObjectName("consumableTemplatesList");
+    const auto templates = ConsumableTree::templates();
+    for (int i = 0; i < templates.size(); ++i) {
+        auto *item = new QListWidgetItem(
+            QString("[%1]  %2").arg(templates[i].category, templates[i].name), list);
+        item->setData(Qt::UserRole, i);
+    }
+    lay->addWidget(list, 1);
+    auto *desc = new QLabel(&dlg);
+    desc->setWordWrap(true);
+    desc->setStyleSheet("QLabel { color:#4a3721; padding:4px 2px; }");
+    lay->addWidget(desc);
+    connect(list, &QListWidget::currentRowChanged, &dlg, [desc, templates](int row) {
+        desc->setText(row >= 0 && row < templates.size() ? templates[row].description : QString{});
+    });
+    if (list->count() > 0)
+        list->setCurrentRow(0);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    bb->button(QDialogButtonBox::Ok)->setText("Apply Template");
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(list, &QListWidget::itemDoubleClicked, &dlg, &QDialog::accept);
+    lay->addWidget(bb);
+    if (dlg.exec() != QDialog::Accepted || list->currentRow() < 0)
+        return;
+    const auto &chosen = templates[list->currentRow()];
+    try {
+        auto effects = *project_->consumableEffects();
+        effects.setTree(selected_, chosen.steps);
+        auto next = *project_;
+        next.setConsumableEffects(effects.json());
+        model_ = ConsumableTreeModel(chosen.steps);
+        selection_ = model_.initialSelection();
+        session_.commit(std::move(next), selected_, -1);
+    } catch (const std::exception &e) {
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+    }
+}
+
+void ConsumableEditor::showCopyFromItemDialog() {
+    if (!ConsumableTree::supported(selected_))
+        return;
+    QDialog dlg(this);
+    dlg.setObjectName("consumableCopyDialog");
+    dlg.setWindowTitle("Copy Effect Tree from Another Consumable");
+    dlg.resize(520, 360);
+    auto *lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel("Select a consumable to copy its effect tree onto this item (undoable):"));
+    auto *list = new QListWidget(&dlg);
+    list->setObjectName("consumableCopyList");
+    const auto &effects = *project_->consumableEffects();
+    for (const auto &rec : project_->records(Table::Consumables)) {
+        if (!ConsumableTree::supported(rec.id) || rec.id == selected_)
+            continue;
+        const bool isCustom = effects.trees().contains(QString::number(rec.id));
+        const auto tree = effects.tree(rec.id);
+        const QString firstStep =
+            tree.isEmpty() ? QString("Empty") : consumableStepLabel(*project_, tree.first().toObject());
+        auto *item = new QListWidgetItem(
+            QString("%1 · %2  [%3]  (%4)")
+                .arg(rec.id)
+                .arg(rec.name.simplified())
+                .arg(isCustom ? "Custom" : "Default", firstStep),
+            list);
+        item->setData(Qt::UserRole, rec.id);
+    }
+    lay->addWidget(list, 1);
+    if (list->count() > 0)
+        list->setCurrentRow(0);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    bb->button(QDialogButtonBox::Ok)->setText("Copy Effects");
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(list, &QListWidget::itemDoubleClicked, &dlg, &QDialog::accept);
+    lay->addWidget(bb);
+    if (dlg.exec() != QDialog::Accepted || !list->currentItem())
+        return;
+    const int srcId = list->currentItem()->data(Qt::UserRole).toInt();
+    try {
+        const auto copiedSteps = effects.tree(srcId);
+        auto updated = effects;
+        updated.setTree(selected_, copiedSteps);
+        auto next = *project_;
+        next.setConsumableEffects(updated.json());
+        model_ = ConsumableTreeModel(copiedSteps);
+        selection_ = model_.initialSelection();
+        session_.commit(std::move(next), selected_, -1);
+    } catch (const std::exception &e) {
+        setNotice(notice_, NoticeSeverity::Error, QString::fromUtf8(e.what()));
+    }
 }
 
 void ConsumableEditor::renderTree(bool editable) {
@@ -399,6 +691,12 @@ void ConsumableEditor::renderTree(bool editable) {
     if (model_.node(0).children.isEmpty())
         trigger += " (no effects, item cannot be used yet)";
     auto root = new QTreeWidgetItem(tree_, {trigger});
+    {
+        QFont rf = root->font(0);
+        rf.setBold(true);
+        root->setFont(0, rf);
+        root->setForeground(0, QBrush(QColor("#3b2816")));
+    }
     renderBranch(root, 0);
     tree_->expandAll();
     if (tree_->currentItem())
@@ -418,14 +716,30 @@ void ConsumableEditor::renderBranch(QTreeWidgetItem *parent, int branch) {
         row->setData(0, ConsumableNodeRole, step.fields);
         row->setData(0, ConsumableIdentityRole, id);
         row->setToolTip(0, text);
+        if (step.condition()) {
+            QFont f = row->font(0);
+            f.setBold(true);
+            row->setFont(0, f);
+            row->setForeground(0, QBrush(QColor("#1e3a8a")));
+            row->setBackground(0, QBrush(QColor("#e8f0fa")));
+        } else {
+            row->setForeground(0, QBrush(QColor("#2c1d10")));
+        }
         if (selection_ == id)
             tree_->setCurrentItem(row);
         if (step.condition()) {
             for (int arm : step.children) {
-                QString label = arm == step.children.first() ? "THEN" : "ELSE";
+                const bool isThen = (arm == step.children.first());
+                QString label = isThen ? "THEN" : "ELSE";
                 if (model_.node(arm).children.isEmpty())
                     label += " (empty)";
-                renderBranch(new QTreeWidgetItem(row, {label}), arm);
+                auto *armItem = new QTreeWidgetItem(row, {label});
+                QFont af = armItem->font(0);
+                af.setBold(true);
+                armItem->setFont(0, af);
+                armItem->setForeground(0, QBrush(QColor(isThen ? "#166534" : "#92400e")));
+                armItem->setBackground(0, QBrush(QColor(isThen ? "#e4f3e8" : "#f7ead6")));
+                renderBranch(armItem, arm);
             }
         }
     }

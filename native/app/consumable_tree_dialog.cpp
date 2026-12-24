@@ -2,6 +2,7 @@
 #include "app/consumable_tree_model.h"
 #include "app/view_drop.h"
 #include "engine/consumable_tree.h"
+#include "engine/event_script.h"
 #include <QDrag>
 #include <QDragMoveEvent>
 #include <QHeaderView>
@@ -162,13 +163,45 @@ QTreeWidget *createConsumableTreeView(const ConsumableTreeModel &model, MoveCons
 }
 
 QString consumableStepLabel(const Project &project, const QJsonObject &node) {
-    const auto condition = node["condition"].toObject();
-    if (node["type"] == "if" && condition["type"] == "class") {
+    const auto type = node["type"].toString();
+    auto flagLabel = [&](int id) {
+        if (project.sceneEvents())
+            return project.sceneEvents()->flagName(id);
+        return EventScript::flagName(id);
+    };
+    if (type == "if") {
+        const auto condition = node["condition"].toObject();
+        const auto ct = condition["type"].toString();
         const int id = condition["value"].toInt(1);
-        if (id >= 0 && id < project.records(Table::Classes).size())
-            return QString("IF Current class %1 %2")
-                .arg(condition["not"].toBool() ? "differs from" : "is",
-                     project.record(Table::Classes, id).name.simplified());
+        if (ct == "class") {
+            if (id >= 0 && id < project.records(Table::Classes).size())
+                return QString("IF Current class %1 %2")
+                    .arg(condition["not"].toBool() ? "differs from" : "is",
+                         project.record(Table::Classes, id).name.simplified());
+        } else if (ct == "storyFlag") {
+            const QString fname = flagLabel(id);
+            return condition["not"].toBool()
+                ? QString("IF NOT (%1 is ON)").arg(fname)
+                : QString("IF %1 is ON").arg(fname);
+        }
+        return ConsumableTree::label(node);
+    }
+    const int low = node["minimum"].toInt(1);
+    if (type == "changeClass") {
+        if (low >= 0 && low < project.records(Table::Classes).size())
+            return QString("Change class to %1 [%2]")
+                .arg(project.record(Table::Classes, low).name.simplified())
+                .arg(low);
+    } else if (type == "grantItem") {
+        const int qty = node["count"].toInt(1);
+        if (low >= 0 && low < project.records(Table::Consumables).size())
+            return QString("Grant %1x %2 [%3]")
+                .arg(qty)
+                .arg(project.record(Table::Consumables, low).name.simplified())
+                .arg(low);
+    } else if (type == "setStoryFlag") {
+        const bool on = node.contains("flagValue") ? node["flagValue"].toInt(1) != 0 : true;
+        return QString("%1 %2").arg(on ? "Set ON" : "Clear OFF", flagLabel(low));
     }
     return ConsumableTree::label(node);
 }

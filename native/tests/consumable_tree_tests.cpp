@@ -801,6 +801,65 @@ class ConsumableTreeTests : public QObject {
         const auto second = rebuild(reopened, tools, work.filePath("again"));
         QCOMPARE(second.image, built.image);
     }
+    void newEffectsConditionsAndPreview() {
+        QCOMPARE(ConsumableTree::amountRange("alignment", false), qMakePair(-100, 100));
+        QCOMPARE(ConsumableTree::amountRange("luck", false), qMakePair(-100, 100));
+        QCOMPARE(ConsumableTree::amountRange("heal", false), qMakePair(-999, 999));
+        QCOMPARE(ConsumableTree::amountRange("fatigue", false), qMakePair(-100, 100));
+
+        // Verify all 18 new effects validate and compile cleanly.
+        const QStringList newEffects{
+            "fullRestore", "drainHp", "addFatigue", "grantXp", "levelDown",
+            "setElement", "changeClass", "allStats", "setAlignment", "setLuck",
+            "changeGoth", "changeChaos", "setStoryFlag", "grantItem",
+            "recruitSoldiers", "refillSoldiers", "changeUnity", "changeTime",
+        };
+        for (const auto &ef : newEffects) {
+            const auto node = ConsumableTree::action(ef);
+            const auto bytes = ConsumableTree::compile({node});
+            QVERIFY2(bytes.size() == 32, qPrintable(ef));
+            QVERIFY2(!ConsumableTree::label(node).isEmpty(), qPrintable(ef));
+        }
+        // Verify all 9 new IF conditions validate and compile cleanly.
+        const QStringList newConds{
+            "randomChance", "level", "element", "gender", "leader",
+            "undead", "storyFlag", "chaosFrame", "isNight",
+        };
+        for (const auto &ct : newConds) {
+            const QJsonObject branch{
+                {"type", "if"},
+                {"condition", ConsumableTree::condition(ct)},
+                {"then", QJsonArray{ConsumableTree::action("fullRestore")}},
+                {"else", QJsonArray{}},
+            };
+            const auto bytes = ConsumableTree::compile({branch});
+            QVERIFY2(bytes.size() >= 48, qPrintable(ct));
+            QVERIFY2(!ConsumableTree::label(branch).isEmpty(), qPrintable(ct));
+        }
+
+        // Verify custom story flag detection.
+        QVERIFY(!ConsumableTree::usesCustomStoryFlags(
+            {QJsonObject{{"type", "setStoryFlag"}, {"minimum", 200}, {"maximum", 200}, {"flagValue", 1}}}));
+        QVERIFY(ConsumableTree::usesCustomStoryFlags(
+            {QJsonObject{{"type", "setStoryFlag"}, {"minimum", 260}, {"maximum", 260}, {"flagValue", 1}}}));
+
+        // Verify all built-in templates validate and simulate accurately.
+        const auto templates = ConsumableTree::templates();
+        QVERIFY(templates.size() >= 8);
+        ConsumablePreviewTarget injured{"Injured", false, 80, 200, 200, 65, false, 15, 1, 2, false, true, false, 55, 50, 50, false};
+        ConsumablePreviewTarget fallen{"Fallen", false, 0, 200, 200, 0, false, 15, 1, 2, true, false, false, 55, 50, 50, false};
+        ConsumablePreviewTarget soldier{"Soldier", true, 100, 150, 100, 0, false, 10, 1, 0, false, false, false, 50, 50, 50, false};
+        for (const auto &tpl : templates) {
+            ConsumableTree::validate(tpl.steps);
+            if (tpl.id == "phoenix-revive") {
+                QVERIFY(ConsumableTree::simulate(tpl.steps, false, fallen).summary.contains("Revive"));
+                QVERIFY(ConsumableTree::simulate(tpl.steps, false, injured).summary.contains("Full Restore"));
+            } else if (tpl.id == "reinforce-horn") {
+                QVERIFY(ConsumableTree::simulate(tpl.steps, false, soldier).summary.contains("Refill Soldier"));
+                QVERIFY(ConsumableTree::simulate(tpl.steps, false, injured).summary.contains("reserve Soldiers"));
+            }
+        }
+    }
 };
 QTEST_MAIN(ConsumableTreeTests)
 #include "consumable_tree_tests.moc"

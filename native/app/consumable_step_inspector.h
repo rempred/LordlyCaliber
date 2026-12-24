@@ -25,7 +25,8 @@ class ConsumableStepInspector : public QGroupBox {
     QWidget *stepFormWidget_;
     QFormLayout *stepForm_;
     QComboBox *stepKind_, *stepChoice_;
-    QSpinBox *stepLow_, *stepHigh_, *stepValue_;
+    QComboBox *stepFlagState_, *stepTimeMode_;
+    QSpinBox *stepLow_, *stepHigh_, *stepValue_, *stepItemCount_;
     QCheckBox *stepRandomRange_, *stepPercent_, *stepInvert_;
 };
 } // namespace lordly
