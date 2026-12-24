@@ -1,4 +1,5 @@
 #include "app/movement_types_editor.h"
+#include "app/bugfix_note.h"
 #include "engine/encounters.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -159,10 +160,14 @@ MovementTypesEditor::MovementTypesEditor(Project *p, QUndoStack *u, std::functio
         rateGrid->addWidget(spin,rateIndex/2,(rateIndex%2)*2+1);++rateIndex;
         connect(spin,&QSpinBox::valueChanged,this,[this,rule](int v){edit("Change movement cycle rate",[=](MovementType &t){t.rules.*(rule.member)=v;});});
     }
-    auto rateHelp=new QLabel("Rates are counter points per update. Higher fatigue values tire squads sooner; higher recovery values restore them sooner. Cycle lengths use Tools' global fatigue and recovery settings.");
+    auto rateHelp=new QLabel("Rates are counter points per update. Higher fatigue values tire squads sooner; higher recovery values restore them sooner. Cycle lengths use Rules and Balance global fatigue and recovery settings.");
     rateHelp->setWordWrap(true);rateGrid->addWidget(rateHelp,3,0,1,4);
     r->addWidget(rateBox);
     formula_=new QLabel;formula_->setObjectName("movementFormula");formula_->setWordWrap(true);r->addWidget(formula_);
+    bugfixNote_ = new QLabel;
+    bugfixNote_->setObjectName("movementBugfixNote");
+    bugfixNote_->setWordWrap(true);
+    r->addWidget(bugfixNote_);
     terrain_ = new QTableWidget(32, 4);
     terrain_->setObjectName("movementTerrainCosts");
     terrain_->setHorizontalHeaderLabels({"Terrain", "Passable", "Cost", "Speed factor"});
@@ -295,6 +300,22 @@ void MovementTypesEditor::refresh() {
     formula_->setText(linear
         ? QString("Ordinary speed factor = %1 − 2 × terrain cost. Cost 1 gives %2; cost 4 gives %3. For example, base 35/cost 4 gives 27; base 70/cost 8 gives 54 (double). Turning and Legion size also affect travel.").arg(t.baseSpeed).arg(qMax(1,t.baseSpeed-2)).arg(qMax(1,t.baseSpeed-8))
         : QString("Ordinary speed factor = %1 − 2 × the ROM's terrain-cost curve. The table shows the result for this ROM. Turning and Legion size also affect travel.").arg(t.baseSpeed));
+    if (bugfixNote_) {
+        const bool avail = bugfixAvailable(project_);
+        bugfixNote_->setVisible(avail);
+        if (avail) {
+            const bool fix37 = bugfixOn(project_, "fix_dijkstra_diagonal_corner_cutting");
+            const bool fix219 = bugfixOn(project_, "dijkstra_resume_cost_table");
+            QStringList lines;
+            lines << (fix37 ? QString("Bugfix 3.7 active: diagonal pathfinding respects impassable terrain corners.")
+                            : QString("Vanilla note: pathfinding cuts diagonally across impassable corners unless %1 is enabled.")
+                                  .arg(bugfixLink("fix_dijkstra_diagonal_corner_cutting", "Bugfix 3.7")));
+            lines << (fix219 ? QString("Bugfix 2.19 active: multi-frame pathfinding restores each unit's own terrain cost table.")
+                             : QString("Multi-frame note: resumed pathfinding can read another unit's terrain costs unless %1 is enabled.")
+                                   .arg(bugfixLink("dijkstra_resume_cost_table", "Bugfix 2.19")));
+            setBugfixNote(bugfixNote_, fix37 && fix219, lines.join("<br>"), lines.join("<br>"));
+        }
+    }
     for (int i = 0; i < 32; i++) {
         auto pass = static_cast<QCheckBox *>(terrain_->cellWidget(i, 1));
         auto cost = static_cast<QSpinBox *>(terrain_->cellWidget(i, 2));

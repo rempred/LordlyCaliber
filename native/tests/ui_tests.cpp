@@ -15667,7 +15667,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const QStringList expected{
             "Classes", "Attacks and Effects", "Items and Shops", "Combat Animations",
             "Sprites and Portraits", "World and Scenarios", "Story and Cutscenes",
-            "Names and Descriptions", "Rules and Balance", "Playtest and Saves"};
+            "Names and Descriptions", "Audio", "Rules and Balance", "Playtest and Saves"};
         QCOMPARE(titles, expected);
         QVERIFY(window.findChild<QAction *>("showAgentsDialog") != nullptr);
         QVERIFY(window.findChild<QPushButton *>("consumablesRename") != nullptr);

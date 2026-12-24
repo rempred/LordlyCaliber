@@ -1,4 +1,5 @@
 #include "app/bugfix_editor.h"
+#include "app/content_refresh.h"
 #include "app/notice_banner.h"
 #include "app/view_position.h"
 #include "engine/bugfix_pack.h"
@@ -18,11 +19,11 @@
 namespace lordly {
 namespace {
 
-class BugfixSetCommand final : public QUndoCommand {
+class BugfixSetCommand final : public GameRuleUndoCommand {
   public:
     BugfixSetCommand(Project *project, const QString &label, QSet<QString> next,
                      std::function<void()> afterApply)
-        : QUndoCommand(label), project_(project),
+        : GameRuleUndoCommand(label), project_(project),
           before_(project->tools()->bugfixes().enabled()), after_(std::move(next)),
           afterApply_(std::move(afterApply)) {}
 
@@ -88,12 +89,12 @@ BugfixEditor::BugfixEditor(Project *project, QUndoStack *undo, std::function<voi
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
 
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    scroll_ = new QScrollArea;
+    scroll_->setWidgetResizable(true);
+    scroll_->setFrameShape(QFrame::NoFrame);
     auto *content = new QWidget;
-    scroll->setWidget(content);
-    outer->addWidget(scroll);
+    scroll_->setWidget(content);
+    outer->addWidget(scroll_);
 
     auto *layout = new QVBoxLayout(content);
     layout->setSpacing(10);
@@ -177,8 +178,7 @@ BugfixEditor::BugfixEditor(Project *project, QUndoStack *undo, std::function<voi
         desc->setWordWrap(true);
         gl->addWidget(desc);
 
-        sec.listContainer = new QWidget;
-        sec.listContainer->setVisible(meta.alwaysExpanded);
+        sec.listContainer = new QWidget(group);
         auto *listLayout = new QVBoxLayout(sec.listContainer);
         listLayout->setContentsMargins(meta.alwaysExpanded ? 4 : 16, 4, 4, 4);
         listLayout->setSpacing(6);
@@ -211,11 +211,11 @@ BugfixEditor::BugfixEditor(Project *project, QUndoStack *undo, std::function<voi
                 rowLayout->addWidget(sum);
             }
             if (!d.balanceWarning.isEmpty()) {
-                auto *warn = new QLabel;
+                auto *warn = new QLabel(rowWidget);
                 warn->setWordWrap(true);
                 warn->setContentsMargins(22, 2, 0, 2);
-                setNotice(warn, NoticeSeverity::Warning, "Balance note: " + d.balanceWarning);
                 rowLayout->addWidget(warn);
+                setNotice(warn, NoticeSeverity::Warning, "Balance note: " + d.balanceWarning);
             }
 
             listLayout->addWidget(rowWidget);
@@ -247,6 +247,7 @@ BugfixEditor::BugfixEditor(Project *project, QUndoStack *undo, std::function<voi
         }
 
         gl->addWidget(sec.listContainer);
+        sec.listContainer->setVisible(meta.alwaysExpanded);
         layout->addWidget(group);
 
         const int tierNum = meta.tier;
@@ -397,6 +398,30 @@ void BugfixEditor::refresh() {
                 sec.master->setCheckState(Qt::PartiallyChecked);
         }
     }
+}
+
+bool BugfixEditor::focusBugfix(const QString &id) {
+    if (id.isEmpty())
+        return false;
+    for (const auto &row : std::as_const(rows_)) {
+        if (row.id != id)
+            continue;
+        if (search_ && !search_->text().trimmed().isEmpty() && !row.container->isVisible())
+            search_->clear();
+        if (tiers_.contains(row.tier)) {
+            auto &sec = tiers_[row.tier];
+            if (sec.expandButton && !sec.expandButton->isChecked())
+                sec.expandButton->setChecked(true);
+            if (sec.listContainer)
+                sec.listContainer->setVisible(true);
+        }
+        if (scroll_ && row.container)
+            scroll_->ensureWidgetVisible(row.container, 16, 48);
+        if (row.checkbox)
+            row.checkbox->setFocus(Qt::OtherFocusReason);
+        return true;
+    }
+    return false;
 }
 
 } // namespace lordly

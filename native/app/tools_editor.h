@@ -22,6 +22,7 @@ class ToolsEditor : public QWidget {
     ~ToolsEditor() override = default;
 
     QWidget *ruleField(const QString &key) const;
+    QWidget *settingWidget(const QString &key) const;
     TrainingEditor *training() const { return training_; }
     MovementTypesEditor *movementTypes() const { return movement_; }
     NamesTextEditor *names() const { return names_; }
@@ -63,5 +64,7 @@ class ToolsEditor : public QWidget {
     QCheckBox *fatigueTierHud_ = nullptr;
     QPushButton *fatigueTierRestore_ = nullptr;
     QLabel *fatigueTierNotice_ = nullptr;
+    QLabel *fatigueBugfixNote_ = nullptr;
+    QWidget *missionRewardsPage_ = nullptr;
 };
 } // namespace lordly

@@ -37,6 +37,7 @@ class MovementTypesEditor : public QWidget {
     QMap<QString,QCheckBox *> switches_;
     QMap<QString,QSpinBox *> rates_;
     QLabel *formula_;
+    QLabel *bugfixNote_ = nullptr;
     QTableWidget *terrain_;
 };
 } // namespace lordly

@@ -1,4 +1,5 @@
 #include "app/squad_trigger_editor.h"
+#include "app/bugfix_note.h"
 #include "engine/squad_route.h"
 #include <QComboBox>
 #include <QFormLayout>
@@ -97,6 +98,11 @@ SquadTriggerEditor::SquadTriggerEditor(const QString &suffix, QWidget *parent) :
 
     help_ = text("Help");
     scope_ = text("Scope");
+    bugfixNote_ = new QLabel(this);
+    bugfixNote_->setObjectName("squadTrigger" + suffix + "BugfixNote");
+    bugfixNote_->setWordWrap(true);
+    bugfixNote_->hide();
+    layout->addWidget(bugfixNote_);
 
     connect(existing_, &QComboBox::activated, this, [this] {
         const int id = existing_->currentData().toInt();
@@ -249,6 +255,21 @@ void SquadTriggerEditor::refresh(const Eset &e, int id, bool privateTrigger, int
             ? "Used only by this step. Edits apply directly to this trigger; Undo restores the previous setting."
             : QString("Shared by %1 route steps. Editing creates a separate trigger for this step to protect the other steps. Squads sharing this step still share its trigger.")
                   .arg(std::max(2, referenceCount)));
+    if (bugfixNote_) {
+        const bool affects54 = (kind == 11 || kind == 15 || (id > 0 && id < 4));
+        if (affects54) {
+            setBugfixNote(
+                bugfixNote_, false, {},
+                QString("Vanilla note: ESET conditions 11/15 and follower node IDs below 4 have "
+                        "width/underflow bugs unless %1 is enabled.")
+                    .arg(bugfixLink("eset_conditions_11_15_and_node_underflow",
+                                    "Bugfix 5.4 in Rules and Balance -> Bug Fixes")));
+            bugfixNote_->show();
+        } else {
+            bugfixNote_->clear();
+            bugfixNote_->hide();
+        }
+    }
     updateGeometry();
 }
 

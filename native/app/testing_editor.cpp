@@ -97,9 +97,8 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent, bool compa
     freshness_->setWordWrap(true);
     controls->addWidget(freshness_);
 
-    auto setupDrawer = new QGroupBox("Paths && Complete Save Assignment");
+    auto setupDrawer = new QGroupBox("Paths && Complete Save Assignment", this);
     setupDrawer->setObjectName("testingSetupDrawer");
-    setupDrawer->setVisible(!compactMode);
     connect(setupToggle, &QPushButton::toggled, setupDrawer, &QWidget::setVisible);
     auto setupLayout = new QVBoxLayout(setupDrawer);
     auto note = new QLabel(
@@ -168,6 +167,7 @@ TestingEditor::TestingEditor(const QString &romPath, QWidget *parent, bool compa
     savedLayout->addWidget(saveStatus_);
     setupLayout->addWidget(savedGame);
     controls->addWidget(setupDrawer);
+    setupDrawer->setVisible(!compactMode);
     connect(chooseSave, &QPushButton::clicked, this, &TestingEditor::useSave);
     connect(chooseRom, &QPushButton::clicked, this, [this] {
         const auto path = QFileDialog::getOpenFileName(this, "Select the ROM for this saved game",

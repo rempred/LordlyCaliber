@@ -1,4 +1,5 @@
 #include "app/main_window.h"
+#include "app/bugfix_note.h"
 #include "app/class_day_night_widget.h"
 #include "app/class_setup.h"
 #include "app/consumable_editor.h"
@@ -547,11 +548,19 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             groups["Resistance"]->insertRow(0, virtueBaneNote);
         }
     }
+    QLabel *classIdentityBugfixNote = nullptr;
     if (table == Table::Classes && groups.contains("Attacks")) {
         classAttacksNote = new QLabel;
         classAttacksNote->setObjectName("classAttacksBugfixNote");
         classAttacksNote->setWordWrap(true);
         groups["Attacks"]->addRow(classAttacksNote);
+    }
+    if (table == Table::Classes && groups.contains("Identity")) {
+        classIdentityBugfixNote = new QLabel;
+        classIdentityBugfixNote->setObjectName("classIdentityBugfixNote");
+        classIdentityBugfixNote->setWordWrap(true);
+        classIdentityBugfixNote->hide();
+        groups["Identity"]->addRow(classIdentityBugfixNote);
     }
     LeaderAffinityEditor *leaderAffinity = nullptr;
     if (table == Table::Classes && groups.contains("Combat")) {
@@ -625,63 +634,65 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     }
     auto refresh = [this, table, selected, editors, datedPriceNote, zeroPriceNote, equipTypeImpactNote,
                     multiWeaponNote, unitSizeNote, itemGrowthHpLabel, itemGrowthStrLabel, itemGrowthNote,
-                    virtueBaneNote, defaultClassHelp, classAttacksNote, promotion, effects, model,
-                    addClass, newClass, addItem, newItem, renameClass, renameItem, renameConsumable,
-                    description, actionDescriptions, actionId, setup, weaponStatus, weaponStatusHelp,
-                    equipmentLocks, equipmentLocksField, leaderAffinity, classDayNight, uniqueName,
-                    choosePersonalName, deleteRecord, editIcon] {
+                    virtueBaneNote, defaultClassHelp, classAttacksNote, classIdentityBugfixNote, promotion,
+                    effects, model, addClass, newClass, addItem, newItem, renameClass, renameItem,
+                    renameConsumable, description, actionDescriptions, actionId, setup, weaponStatus,
+                    weaponStatusHelp, equipmentLocks, equipmentLocksField, leaderAffinity, classDayNight,
+                    uniqueName, choosePersonalName, deleteRecord, editIcon] {
         if (itemGrowthHpLabel && itemGrowthStrLabel) {
-            const bool fix21 =
-                project_->tools() && project_->tools()->bugfixes().isEnabled("equipment_str_growth_bonus");
+            const bool fix21 = bugfixOn(project_.get(), "equipment_str_growth_bonus");
             itemGrowthHpLabel->setText(fix21 ? "HP growth" : "HP and STR growth (vanilla bug)");
             itemGrowthStrLabel->setText(fix21 ? "STR growth" : "STR growth (unused in vanilla)");
             if (itemGrowthNote) {
-                itemGrowthNote->setStyleSheet(fix21 ? "QLabel { color: #2f6b2f; }" : QString{});
-                itemGrowthNote->setText(
-                    fix21 ? "Bugfix 2.1 active: HP growth (byte 0x10) and STR growth (byte 0x11) "
-                            "apply independently on level-up."
-                          : "Vanilla bug: byte 0x10 (HP growth) adds to BOTH HP and STR on level-up, "
-                            "while byte 0x11 (STR growth) is ignored. Enable Bugfix 2.1 in Tools -> "
-                            "Bugfixes to split them cleanly.");
+                setBugfixNote(
+                    itemGrowthNote, fix21,
+                    QString("%1 active: HP growth (byte 0x10) and STR growth (byte 0x11) apply independently on level-up.")
+                        .arg(bugfixLink("equipment_str_growth_bonus", "Bugfix 2.1")),
+                    QString("Vanilla bug: byte 0x10 (HP growth) adds to BOTH HP and STR on level-up, "
+                            "while byte 0x11 (STR growth) is ignored. Enable Bugfix 2.1 in %1 to split them cleanly.")
+                        .arg(bugfixLink("equipment_str_growth_bonus")));
             }
         }
         if (virtueBaneNote) {
             const bool affectedItem = (*selected == 268 || *selected == 270 || *selected == 271) &&
                                       *selected < project_->records(Table::Items).size();
             if (affectedItem) {
-                const bool fix35 =
-                    project_->tools() &&
-                    project_->tools()->bugfixes().isEnabled("fix_class_accessory_virtue_bane_resists");
+                const bool fix35 = bugfixOn(project_.get(), "fix_class_accessory_virtue_bane_resists");
                 const auto &rec = project_->record(Table::Items, *selected);
                 const int curV = u8(rec.bytes, 17), curB = u8(rec.bytes, 18);
                 const bool editedVB =
                     rec.original.size() > 18 &&
                     (curV != u8(rec.original, 17) || curB != u8(rec.original, 18));
                 if (fix35 && editedVB) {
-                    virtueBaneNote->setStyleSheet("QLabel { color: #c62828; font-weight: 600; }");
-                    virtueBaneNote->setText(
-                        QString("Warning: Bugfix 3.5 is ON and automatically swaps Virtue and Bane "
-                                "resistance at export for this item (ID %1). Because you also edited "
-                                "Virtue/Bane here (%2 / %3), disable Bugfix 3.5 or verify you are not "
+                    setBugfixNote(
+                        virtueBaneNote, false, {},
+                        QString("Warning: %1 is ON and automatically swaps Virtue and Bane "
+                                "resistance at export for this item (ID %2). Because you also edited "
+                                "Virtue/Bane here (%3 / %4), disable Bugfix 3.5 or verify you are not "
                                 "double-swapping.")
+                            .arg(bugfixLink("fix_class_accessory_virtue_bane_resists", "Bugfix 3.5"))
                             .arg(*selected)
                             .arg(curV)
-                            .arg(curB));
+                            .arg(curB),
+                        true);
                 } else if (fix35) {
-                    virtueBaneNote->setStyleSheet("QLabel { color: #2f6b2f; font-weight: 600; }");
-                    virtueBaneNote->setText(
-                        QString("Bugfix 3.5 active: at export, Virtue (%1) and Bane (%2) resistances "
-                                "swap to Virtue %2 / Bane %1 to correct the vanilla inversion.")
+                    setBugfixNote(
+                        virtueBaneNote, true,
+                        QString("%1: at export, Virtue (%2) and Bane (%3) resistances "
+                                "swap to Virtue %3 / Bane %2 to correct the vanilla inversion.")
+                            .arg(bugfixLink("fix_class_accessory_virtue_bane_resists", "Bugfix 3.5 active"))
                             .arg(curV)
-                            .arg(curB));
+                            .arg(curB),
+                        {});
                 } else {
-                    virtueBaneNote->setStyleSheet("QLabel { color: #54370e; }");
-                    virtueBaneNote->setText(
+                    setBugfixNote(
+                        virtueBaneNote, false, {},
                         QString("Vanilla inversion: this item's Virtue (%1) and Bane (%2) resistances "
-                                "are swapped in the retail ROM. Enable Bugfix 3.5 in Tools -> Bugfixes "
+                                "are swapped in the retail ROM. Enable Bugfix 3.5 in %3 "
                                 "or edit them directly here.")
                             .arg(curV)
-                            .arg(curB));
+                            .arg(curB)
+                            .arg(bugfixLink("fix_class_accessory_virtue_bane_resists")));
                 }
                 virtueBaneNote->show();
             } else {
@@ -690,12 +701,14 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             }
         }
         if (defaultClassHelp) {
-            const bool fix22 =
-                project_->tools() && project_->tools()->bugfixes().isEnabled("vad_unique_class_level_up_growth");
+            installBugfixLinkHandler(defaultClassHelp);
+            const bool fix22 = bugfixOn(project_.get(), "vad_unique_class_level_up_growth");
             const QString growthLine =
-                fix22 ? "<b>Bugfix 2.2 active:</b> ordinary level-up growth reads from the primary "
-                        "identity class record rather than vanilla's secondary-class lookup."
-                      : "Ordinary level-up growth comes directly from the current class.";
+                fix22 ? QString("<b>%1 active:</b> ordinary level-up growth reads from the primary "
+                                "identity class record rather than vanilla's secondary-class lookup.")
+                            .arg(bugfixLink("vad_unique_class_level_up_growth", "Bugfix 2.2"))
+                      : QString("Ordinary level-up growth comes directly from the current class (see %1 for unique primary-class growths).")
+                            .arg(bugfixLink("vad_unique_class_level_up_growth", "Bugfix 2.2"));
             defaultClassHelp->setText(
                 "<p><b>Default class and identity anchor</b><br>"
                 "Sets the current class used when a character is created.</p>"
@@ -713,10 +726,57 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
                 growthLine +
                 "</p><p>Changing this default does not rewrite existing characters' stored class IDs.</p>");
         }
+        if (classIdentityBugfixNote) {
+            QStringList idNotes;
+            if (table == Table::Classes && bugfixAvailable(project_.get()) && *selected >= 1 &&
+                *selected < project_->records(Table::Classes).size()) {
+                const auto &rec = project_->record(Table::Classes, *selected);
+                const QString cname = rec.name.simplified();
+                if (*selected == 38 || cname.compare("Princess", Qt::CaseInsensitive) == 0) {
+                    const bool fix23 = bugfixOn(project_.get(), "princess_bonus_action_persistence");
+                    idNotes << (fix23
+                                    ? QString("%1 active: Princess +1 action aura persists cleanly in Round 2+ and mid-battle class changes.")
+                                          .arg(bugfixLink("princess_bonus_action_persistence", "Bugfix 2.3"))
+                                    : QString("Vanilla note: Princess +1 action aura has Round 2+ and mid-battle class-change quirks unless %1 is enabled.")
+                                          .arg(bugfixLink("princess_bonus_action_persistence", "Bugfix 2.3")));
+                }
+                if (*selected == 60 || cname.contains("Cockatrice", Qt::CaseInsensitive) ||
+                    cname.contains("Golem", Qt::CaseInsensitive)) {
+                    const bool fix29 = bugfixOn(project_.get(), "cockatrice_petrify_and_melee_golem_transform");
+                    idNotes << (fix29
+                                    ? QString("%1 active: Cockatrice petrify and melee petrify-weapon Golem transforms apply cleanly.")
+                                          .arg(bugfixLink("cockatrice_petrify_and_melee_golem_transform", "Bugfix 2.9"))
+                                    : QString("Vanilla note: Cockatrice petrification and melee petrify Golem transforms have bugs unless %1 is enabled.")
+                                          .arg(bugfixLink("cockatrice_petrify_and_melee_golem_transform", "Bugfix 2.9")));
+                }
+                const int eq0 = rec.bytes.size() >= 48 ? u16(rec.bytes, 46) : 1;
+                if (eq0 == 0 && (cname.contains("Wizard", Qt::CaseInsensitive) ||
+                                 cname.contains("Witch", Qt::CaseInsensitive) ||
+                                 cname.contains("Sorceress", Qt::CaseInsensitive) ||
+                                 cname.contains("Siren", Qt::CaseInsensitive) ||
+                                 cname.contains("Lich", Qt::CaseInsensitive) ||
+                                 cname.contains("Cleric", Qt::CaseInsensitive) ||
+                                 cname.contains("Priest", Qt::CaseInsensitive) ||
+                                 cname.contains("Enchanter", Qt::CaseInsensitive))) {
+                    const bool fix32 = bugfixOn(project_.get(), "fix_unarmed_spellcaster_oob_weapon_synergy");
+                    idNotes << (fix32
+                                    ? QString("%1 active: unarmed spellcasters no longer read out-of-bounds weapon synergy.")
+                                          .arg(bugfixLink("fix_unarmed_spellcaster_oob_weapon_synergy", "Bugfix 3.2"))
+                                    : QString("Vanilla note: unarmed spellcasters read out-of-bounds weapon synergy unless %1 is enabled.")
+                                          .arg(bugfixLink("fix_unarmed_spellcaster_oob_weapon_synergy", "Bugfix 3.2")));
+                }
+            }
+            if (!idNotes.isEmpty()) {
+                setBugfixNote(classIdentityBugfixNote, false, {}, idNotes.join("<br>"));
+                classIdentityBugfixNote->show();
+            } else {
+                classIdentityBugfixNote->clear();
+                classIdentityBugfixNote->hide();
+            }
+        }
         if (classAttacksNote) {
-            const bool fix51 =
-                project_->tools() &&
-                project_->tools()->bugfixes().isEnabled("middle_row_attack_primary_class_lookup");
+            const bool fix51 = bugfixOn(project_.get(), "middle_row_attack_primary_class_lookup");
+            const bool fix418 = bugfixOn(project_.get(), "attack_label_all_equipment_slots");
             const bool highAtk = project_->tools() && project_->tools()->highAttack().enabled();
             bool hasHighCount = false;
             if (*selected >= 1 && *selected < project_->records(Table::Classes).size()) {
@@ -729,19 +789,23 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             }
             QStringList parts;
             parts << (fix51
-                          ? "Bugfix 5.1 active: Middle-row attack lookup and UI display cleanly use "
-                            "the Middle attack and count."
-                          : "Vanilla note: Middle-row attacks have lookup/display quirks unless "
-                            "Bugfix 5.1 is enabled in Tools -> Bugfixes.");
-            if (hasHighCount && !highAtk) {
-                parts << "Warning: An attack count of 4 or higher can overflow the vanilla 2 KiB "
-                         "battle command stream and freeze battles. Enable High Attack in Tools -> "
-                         "General to expand the battle stream safely (works in 4 MiB and 8 MiB).";
-                classAttacksNote->setStyleSheet("QLabel { color: #b45309; font-weight: 600; }");
-            } else {
-                classAttacksNote->setStyleSheet(fix51 ? "QLabel { color: #2f6b2f; }" : QString{});
+                          ? QString("%1 active: Middle-row attack lookup and UI display cleanly use the Middle attack and count.")
+                                .arg(bugfixLink("middle_row_attack_primary_class_lookup", "Bugfix 5.1"))
+                          : QString("Vanilla note: Middle-row attacks have lookup/display quirks unless Bugfix 5.1 is enabled in %1.")
+                                .arg(bugfixLink("middle_row_attack_primary_class_lookup")));
+            if (!fix418 && bugfixAvailable(project_.get())) {
+                parts << QString("Banner palette note: Battle name banners only check equipment slot 0 unless %1 is enabled.")
+                             .arg(bugfixLink("attack_label_all_equipment_slots", "Bugfix 4.18"));
             }
-            classAttacksNote->setText(parts.join("\n"));
+            if (hasHighCount && !highAtk) {
+                parts << QString("Warning: An attack count of 4 or higher can overflow the vanilla 2 KiB "
+                                 "battle command stream and freeze battles. Enable High Attack in %1 "
+                                 "to expand the battle stream safely (works in 4 MiB and 8 MiB).")
+                             .arg(toolLink("highAttack"));
+                setBugfixNote(classAttacksNote, false, {}, parts.join("<br>"), true);
+            } else {
+                setBugfixNote(classAttacksNote, fix51 && fix418, parts.join("<br>"), parts.join("<br>"));
+            }
         }
         if (datedPriceNote)
             datedPriceNote->setVisible(*selected == 250);

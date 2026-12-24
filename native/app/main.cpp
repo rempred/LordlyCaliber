@@ -5,6 +5,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#include <QIcon>
 #include <QSettings>
 
 int main(int argc, char **argv) {
@@ -28,6 +29,10 @@ int main(int argc, char **argv) {
     }
     lordly::Diagnostics diagnostics;
     lordly::applyEditorTheme(app);
+    QIcon appIcon(":/app/assets/lordly_caliber.ico");
+    if (appIcon.isNull())
+        appIcon.addFile(":/app/assets/lordly_caliber_256.png");
+    app.setWindowIcon(appIcon);
     lordly::MainWindow window;
     window.show();
     if (!parser.positionalArguments().isEmpty())

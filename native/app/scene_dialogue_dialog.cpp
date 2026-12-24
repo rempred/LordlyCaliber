@@ -353,8 +353,8 @@ SceneDialogueResult SceneDialogueDialog::run(Project *project_, const DirectorPr
         inlineRawEdit->setObjectName("sceneDialogueInlineRawEdit");
         inlineRawEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         inlineRawEdit->setMinimumSize(420, 95);
-        inlineRawEdit->setVisible(startInInlineRaw);
         form->addRow("Raw source", inlineRawEdit);
+        inlineRawEdit->setVisible(startInInlineRaw);
 
         auto syncRawMode = [&, textContainer, sanitizeAsciiBtn](bool rawMode) {
             textContainer->setVisible(!rawMode);

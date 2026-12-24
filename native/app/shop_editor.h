@@ -48,6 +48,7 @@ class ShopEditor : public QWidget {
     QWidget *details_;
     QLabel *heading_, *notice_;
     QLabel *priceWarning_ = nullptr;
+    QLabel *bugfixNote_ = nullptr;
     QComboBox *copyFrom_, *town_;
     QComboBox *scope_;
     QLabel *scopeNotice_;

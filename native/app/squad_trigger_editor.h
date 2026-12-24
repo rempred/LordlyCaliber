@@ -27,7 +27,7 @@ class SquadTriggerEditor : public QWidget {
     QWidget *area_, *threshold_, *targetRow_;
     QLabel *targetLabel_;
     QPushButton *pick_;
-    QLabel *help_, *scope_;
+    QLabel *help_, *scope_, *bugfixNote_ = nullptr;
     QMap<int, QString> sites_, squads_;
     QByteArray record_;
     bool loading_ = false;

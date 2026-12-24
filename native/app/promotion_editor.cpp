@@ -248,12 +248,12 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
     manageFamiliesToggle->setCheckable(true);
     manageFamiliesToggle->setChecked(!compactMode);
     layout->addWidget(manageFamiliesToggle, 0, Qt::AlignLeft);
-    auto familyAdminBox = new QGroupBox("Class Families && Cross-Family Links");
+    auto familyAdminBox = new QGroupBox("Class Families && Cross-Family Links", this);
     familyAdminBox->setObjectName("promotionFamilyAdminBox");
-    familyAdminBox->setVisible(!compactMode);
     connect(manageFamiliesToggle, &QPushButton::toggled, familyAdminBox, &QWidget::setVisible);
     auto adminLayout = new QVBoxLayout(familyAdminBox);
     layout->addWidget(familyAdminBox);
+    familyAdminBox->setVisible(!compactMode);
     auto heading = new QLabel("<b>Create a family</b>");
     adminLayout->addWidget(heading);
     auto familyForm = new QFormLayout;

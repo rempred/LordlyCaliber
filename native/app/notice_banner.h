@@ -53,7 +53,8 @@ inline void setNotice(QLabel *label, NoticeSeverity severity, const QString &tex
     }
     label->setText(text);
     if (effective == NoticeSeverity::Error || effective == NoticeSeverity::Warning) {
-        label->show();
+        if (label->parentWidget())
+            label->show();
         ensureLabelVisibleInScrollArea(label);
     }
     if (focusTarget && effective == NoticeSeverity::Error) {

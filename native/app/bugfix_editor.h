@@ -10,6 +10,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
 class QToolButton;
 
 namespace lordly {
@@ -21,6 +22,7 @@ class BugfixEditor : public QWidget {
                  QWidget *parent = nullptr);
 
     void refresh();
+    bool focusBugfix(const QString &id);
 
   private:
     struct ItemRow {
@@ -48,6 +50,7 @@ class BugfixEditor : public QWidget {
     Project *project_;
     QUndoStack *undo_;
     std::function<void()> changed_;
+    QScrollArea *scroll_ = nullptr;
     QLineEdit *search_ = nullptr;
     QLabel *summary_ = nullptr;
     QLabel *notice_ = nullptr;

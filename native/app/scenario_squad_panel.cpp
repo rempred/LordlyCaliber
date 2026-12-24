@@ -1,4 +1,5 @@
 #include "app/scenario_squad_panel.h"
+#include "app/bugfix_note.h"
 #include "app/notice_banner.h"
 #include <QStandardItemModel>
 #include "app/formation_board.h"
@@ -195,6 +196,12 @@ ScenarioSquadPanel::ScenarioSquadPanel(
     notice_->setWordWrap(true);
     notice_->setObjectName(prefix + "SquadNotice");
     rootLayout->addWidget(notice_);
+
+    bugfixNote_ = new QLabel;
+    bugfixNote_->setWordWrap(true);
+    bugfixNote_->setObjectName(prefix + "SquadBugfixNote");
+    bugfixNote_->hide();
+    rootLayout->addWidget(bugfixNote_);
 }
 
 void ScenarioSquadPanel::applyInlineMembers() {
@@ -247,8 +254,11 @@ void ScenarioSquadPanel::refresh(int key, int row) {
         }
         const auto members = squadMembers(s.squads[row]);
         QStringList names;
+        bool hasNegativeOffset = false;
         for (int i = 0; i < members.size(); ++i) {
             const auto &m = members[i];
+            if (m.levelOffset < 0)
+                hasNegativeOffset = true;
             const auto name = QString(project_->record(Table::Classes, m.classId).name).replace('\n', ' ');
             QStringList gear;
             for (int eqId : m.equipment) {
@@ -264,6 +274,23 @@ void ScenarioSquadPanel::refresh(int key, int row) {
                          .arg(gearSuffix);
         }
         summary_->setText(names.join('\n'));
+        if (bugfixNote_) {
+            if (hasNegativeOffset && bugfixAvailable(project_)) {
+                const bool fix17 = bugfixOn(project_, "negative_enemy_level_offset_wrap");
+                setBugfixNote(
+                    bugfixNote_, fix17,
+                    QString("%1 active: negative enemy level offsets clamp safely instead of wrapping to Level 255.")
+                        .arg(bugfixLink("negative_enemy_level_offset_wrap", "Bugfix 1.7")),
+                    QString("Vanilla bug: a negative enemy level offset wraps unsigned to Level 255 (Lv 99 stats). "
+                            "Enable Bugfix 1.7 in %1 to fix.")
+                        .arg(bugfixLink("negative_enemy_level_offset_wrap")),
+                    !fix17);
+                bugfixNote_->show();
+            } else {
+                bugfixNote_->clear();
+                bugfixNote_->hide();
+            }
+        }
         const bool canEditFormation = members.size() <= 5;
         edit_->setEnabled(canEditFormation);
         if (inlineMembers_) {

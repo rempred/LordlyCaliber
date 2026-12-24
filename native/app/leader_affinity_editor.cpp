@@ -1,4 +1,5 @@
 #include "app/leader_affinity_editor.h"
+#include "app/bugfix_note.h"
 #include "app/notice_banner.h"
 #include "app/content_refresh.h"
 #include <QGridLayout>
@@ -190,20 +191,27 @@ void LeaderAffinityEditor::refresh() {
     const bool showFixedBaseline = fix33 && usesNativeSwitch;
     if (bugfixNote_) {
         if (showFixedBaseline) {
-            bugfixNote_->setStyleSheet("QLabel { color: #2f6b2f; font-weight: 600; }");
-            bugfixNote_->setText(
-                "Bugfix 3.3 active: retail switch fallthrough is fixed so each tamer class buffs "
-                "only its own monster family (and petrified leaders grant no bonus).");
+            setBugfixNote(
+                bugfixNote_, true,
+                QString("%1 active: retail switch fallthrough is fixed so each tamer class buffs "
+                        "only its own monster family (and petrified leaders grant no bonus).")
+                    .arg(bugfixLink("fix_leader_affinity_fallthrough_and_petrify", "Bugfix 3.3")),
+                {});
             bugfixNote_->show();
         } else if (fix33) {
-            bugfixNote_->setStyleSheet("QLabel { color: #54370e; }");
-            bugfixNote_->setText(
-                "Custom leader affinity table is active (replaces the retail switch). "
-                "Bugfix 3.3 still blocks affinity bonuses while the leader is petrified.");
+            setBugfixNote(
+                bugfixNote_, false, {},
+                QString("Custom leader affinity table is active (replaces the retail switch). "
+                        "%1 still blocks affinity bonuses while the leader is petrified.")
+                    .arg(bugfixLink("fix_leader_affinity_fallthrough_and_petrify", "Bugfix 3.3")));
             bugfixNote_->show();
         } else {
-            bugfixNote_->clear();
-            bugfixNote_->hide();
+            setBugfixNote(
+                bugfixNote_, false, {},
+                QString("Vanilla note: retail tamer leader affinity has switch fallthrough and "
+                        "petrified-leader aura bugs. Enable Bugfix 3.3 in %1 to fix.")
+                    .arg(bugfixLink("fix_leader_affinity_fallthrough_and_petrify")));
+            bugfixNote_->show();
         }
     }
     retail_->setText(fix33 ? "Restore fixed baseline" : "Restore retail strengths");

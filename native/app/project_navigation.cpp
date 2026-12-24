@@ -25,6 +25,7 @@
 #include "app/story_flags_editor.h"
 #include "app/testing_editor.h"
 #include "app/audio_editor.h"
+#include "app/bugfix_editor.h"
 #include "app/tools_editor.h"
 #include "app/scenario_editor.h"
 #include "app/scenario_event_editor.h"
@@ -581,7 +582,24 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         });
     add("tools", "Rules & Balance", {"Optional tools", "Game rules", "Rules and Balance", "Leader affinity"},
         e.tools, "navRulesBalance", "Rules and Balance",
-        "formulas damage affinity status clock");
+        "formulas damage affinity status clock",
+        [tools = e.tools](const EditLocation &where) {
+            if (tools && !where.key.isEmpty())
+                if (auto *w = tools->settingWidget(where.key))
+                    WorkspaceRegistry::reveal(w);
+            return true;
+        });
+    if (e.tools && e.tools->bugfixes()) {
+        add("bugfix", "Bug Fixes", {"Bug Fixes", "Bugfixes", "bugfixes"},
+            e.tools->bugfixes(), {}, "Rules and Balance → Bug Fixes",
+            "bugfixes vanilla patches fixes",
+            [bugfixes = e.tools->bugfixes()](const EditLocation &where) {
+                WorkspaceRegistry::reveal(bugfixes);
+                if (!where.key.isEmpty())
+                    bugfixes->focusBugfix(where.key);
+                return true;
+            });
+    }
     add("playtest", "Quick Playtest", {"Quick Playtest"}, e.testing,
         "navQuickPlaytest", "Playtest and Saves → Quick Playtest", "project64 emulator test",
         [testing = e.testing](const EditLocation &where) {

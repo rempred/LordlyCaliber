@@ -108,7 +108,7 @@ void ClassSetup::selectClass(int id) {
     if (!activeActions) needs << "No active combat actions";
     if (!equipped) needs << "No starting equipment";
     if (hasHighAttackCount && (!project_->tools() || !project_->tools()->highAttack().enabled()))
-        needs << "Attack count >= 4 without High Attack enabled (enable in Tools -> General)";
+        needs << "Attack count >= 4 without High Attack enabled (enable in Rules and Balance -> Display and options)";
     checklist_->setText(needs.isEmpty() ? "Family, equipment and combat actions are assigned. Review their values and artwork before testing."
                                      : "Setup to review:\n• " + needs.join("\n• ") + "\nThese choices may be intentional.");
 }

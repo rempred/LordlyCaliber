@@ -69,6 +69,7 @@ class EncounterEditor : public QWidget {
     int scenario_ = -1;
     void applyScope();
     QLabel *selection_, *scope_;
+    QLabel *bugfixNote_ = nullptr;
     QDialog *terrainDialog_;
     QTableWidget *pairTable_, *terrainTable_, *estimates_ = nullptr;
     QListWidget *poolTiles_;

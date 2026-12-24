@@ -1,4 +1,5 @@
 #include "app/audio_editor.h"
+#include "app/bugfix_note.h"
 #include "app/content_refresh.h"
 #include "app/game_rules_editor.h"
 #include "app/sound_output.h"
@@ -919,11 +920,12 @@ void AudioEditor::refreshSituations() {
 
     const bool fix415 = avail && settings.bugfixes().isEnabled("boss_bgm_table_pair_bounds");
     battleBugfixNote_->setVisible(avail);
-    battleBugfixNote_->setStyleSheet(fix415 ? "QLabel { color: #2f6b2f; }" : QString{});
-    battleBugfixNote_->setText(
-        fix415 ? "Bugfix 4.15 active: Boss Group B plays for all intended mid-boss classes."
-               : "Vanilla note: Boss Group B omits several intended boss classes due to a retail "
-                 "dispatch bug. Enable Bugfix 4.15 in Rules and Balance -> Bugfixes to fix.");
+    setBugfixNote(
+        battleBugfixNote_, fix415,
+        "Bugfix 4.15 active: Boss Group B plays for all intended mid-boss classes.",
+        QString("Vanilla note: Boss Group B omits several intended boss classes due to a retail "
+                "dispatch bug. Enable Bugfix 4.15 in %1 to fix.")
+            .arg(bugfixLink("boss_bgm_table_pair_bounds")));
 }
 
 void AudioEditor::refreshScenarios() {

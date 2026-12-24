@@ -51,7 +51,17 @@ namespace {
 // Keep full tabText values for shortcuts, automation and accessibility.
 class WorkspaceTabs final : public QTabWidget {
     class Bar final : public QTabBar {
-        QString shortTitle(int index) const {
+        QString mediumTitle(int index) const {
+            static const QMap<QString, QString> titles{
+                {"Attacks and Effects", "Attacks"}, {"Items and Shops", "Items"},
+                {"Combat Animations", "Animations"}, {"Sprites and Portraits", "Art"},
+                {"World and Scenarios", "World"}, {"Story and Cutscenes", "Story"},
+                {"Names and Descriptions", "Text"}, {"Audio", "Audio"},
+                {"Rules and Balance", "Rules"}, {"Playtest and Saves", "Playtest"}};
+            const auto title = tabText(index);
+            return titles.value(title, title);
+        }
+        QString compactTitle(int index) const {
             static const QMap<QString, QString> titles{
                 {"Attacks and Effects", "Attacks"}, {"Items and Shops", "Items"},
                 {"Combat Animations", "Anim"}, {"Sprites and Portraits", "Art"},
@@ -61,15 +71,46 @@ class WorkspaceTabs final : public QTabWidget {
             const auto title = tabText(index);
             return titles.value(title, title);
         }
+        int uniformTabWidth(bool minimum) const {
+            const int n = count();
+            if (n <= 0)
+                return 80;
+            int minW = 0;
+            int medW = 0;
+            for (int i = 0; i < n; ++i) {
+                minW = std::max(minW, fontMetrics().horizontalAdvance(compactTitle(i)) + 18);
+                medW = std::max(medW, fontMetrics().horizontalAdvance(mediumTitle(i)) + 18);
+            }
+            if (minimum)
+                return minW;
+            const int hostW = parentWidget() ? parentWidget()->width() : width();
+            if (hostW > 0) {
+                const int perTab = std::max(minW, (hostW - 8) / n);
+                return std::min(perTab, 190);
+            }
+            return std::max(minW, medW);
+        }
         QSize minimumTabSizeHint(int index) const override {
             auto size = QTabBar::tabSizeHint(index);
-            size.setWidth(fontMetrics().horizontalAdvance(shortTitle(index)) + 24);
+            size.setWidth(uniformTabWidth(true));
+            return size;
+        }
+        QSize tabSizeHint(int index) const override {
+            auto size = QTabBar::tabSizeHint(index);
+            size.setWidth(uniformTabWidth(false));
             return size;
         }
         void initStyleOption(QStyleOptionTab *option, int index) const override {
             QTabBar::initStyleOption(option, index);
-            if (option->rect.width() < fontMetrics().horizontalAdvance(tabText(index)) + 24)
-                option->text = shortTitle(index);
+            const auto full = tabText(index);
+            if (option->rect.width() >= fontMetrics().horizontalAdvance(full) + 18)
+                return;
+            const auto medium = mediumTitle(index);
+            if (option->rect.width() >= fontMetrics().horizontalAdvance(medium) + 18) {
+                option->text = medium;
+                return;
+            }
+            option->text = compactTitle(index);
         }
     };
 
@@ -77,7 +118,15 @@ class WorkspaceTabs final : public QTabWidget {
     explicit WorkspaceTabs(QWidget *parent) : QTabWidget(parent) {
         auto bar = new Bar;
         bar->setObjectName("workspaceNavigation");
+        bar->setDrawBase(false);
         setTabBar(bar);
+    }
+
+  protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QTabWidget::resizeEvent(event);
+        if (auto *bar = tabBar())
+            bar->updateGeometry();
     }
 };
 

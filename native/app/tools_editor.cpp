@@ -2,6 +2,7 @@
 #include "app/tools_editor.h"
 #include "app/agents_page.h"
 #include "app/bugfix_editor.h"
+#include "app/bugfix_note.h"
 #include "app/movement_types_editor.h"
 #include "app/game_rules_editor.h"
 #include "app/training_editor.h"
@@ -180,7 +181,8 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     rules_.append(training_->rules());
     pages->addTab(training_, "Training");
     auto rewards=page("Mission rewards");
-    rewards->addWidget(rules({"goth","soldierPopulation","soldierMinimum","reserve"}));
+    missionRewardsPage_ = rewards->parentWidget();
+    rewards->addWidget(rules({"goth","soldierPopulation","soldierMinimum","fallenTransform","reserve"}));
     rewards->addStretch();
     auto extras=page("Display and options");
     {
@@ -309,10 +311,14 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     fatigueTierNotice_ = new QLabel;
     fatigueTierNotice_->setObjectName("fatigueTierNotice");
     fatigueTierNotice_->setWordWrap(true);
+    fatigueBugfixNote_ = new QLabel;
+    fatigueBugfixNote_->setObjectName("fatigueBugfixNote");
+    fatigueBugfixNote_->setWordWrap(true);
     fatigueTierRestore_ = new QPushButton("Restore loaded setting");
     fatigueTierRestore_->setObjectName("fatigueTierRestore");
     fatigueLayout->addWidget(fatigueTierHud_);
     fatigueLayout->addWidget(fatigueTierNotice_);
+    fatigueLayout->addWidget(fatigueBugfixNote_);
     fatigueLayout->addWidget(fatigueTierRestore_, 0, Qt::AlignLeft);
     extras->addWidget(fatigueBox);
     connect(fatigueTierHud_, &QCheckBox::toggled, this, &ToolsEditor::setFatigueTierHud);
@@ -344,6 +350,19 @@ QWidget *ToolsEditor::ruleField(const QString &key) const {
         if (auto field = group->field(key))
             return field;
     return nullptr;
+}
+QWidget *ToolsEditor::settingWidget(const QString &key) const {
+    if (key == "highAttack")
+        return highAttack_;
+    if (key == "fatigueTierHud")
+        return fatigueTierHud_;
+    if (key == "hardwareTarget")
+        return hardwareTarget_;
+    if (key == "missionRewards")
+        return missionRewardsPage_;
+    if (key == "chaosCounter")
+        return chaos_;
+    return ruleField(key);
 }
 
 void ToolsEditor::refresh() {
@@ -406,6 +425,21 @@ void ToolsEditor::refresh() {
                     "80 to 89 (-18% penalty), and Red at 90 to 100 (-40% penalty) across the "
                     "squad bar, info panel, and unit window."
                   : "Requires US revision zero.");
+        if (fatigueBugfixNote_) {
+            fatigueBugfixNote_->setVisible(avail);
+            if (avail) {
+                const bool fix41 = settings.bugfixes().isEnabled("stage_map_fatigue_preview_scale");
+                const bool fix15 = settings.bugfixes().isEnabled("manual_camp_petrified_wakeup_lock");
+                QStringList parts;
+                parts << (fix41 ? QString("Bugfix 4.1 active: Stage-map fatigue preview matches combat scaling.")
+                                : QString("Vanilla note: Stage-map fatigue preview scale differs from combat. Enable %1.")
+                                      .arg(bugfixLink("stage_map_fatigue_preview_scale", "Bugfix 4.1 in Rules and Balance -> Bug Fixes")));
+                parts << (fix15 ? QString("Bugfix 1.5 active: Petrified members at 90+ fatigue cannot lock manual camp wake-up.")
+                                : QString("Camp lock note: A petrified member at 90+ fatigue can lock manual camp wake-up unless %1 is enabled.")
+                                      .arg(bugfixLink("manual_camp_petrified_wakeup_lock", "Bugfix 1.5")));
+                setBugfixNote(fatigueBugfixNote_, fix41 && fix15, parts.join("<br>"), parts.join("<br>"));
+            }
+        }
     }
     const QSignalBlocker block(percent_);
     percent_->setValue(settings.experiencePercent());

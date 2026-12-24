@@ -2,6 +2,7 @@
 #include "app/custom_content.h"
 #include "app/view_position.h"
 #include "app/shop_editor.h"
+#include "app/bugfix_note.h"
 #include "app/notice_banner.h"
 #include "engine/game_calendar.h"
 #include <QSpinBox>
@@ -254,6 +255,10 @@ ShopEditor::ShopEditor(Project *project, QUndoStack *undo, std::function<void()>
     notice_ = new QLabel;
     notice_->setWordWrap(true);
     detail->addWidget(notice_);
+    bugfixNote_ = new QLabel;
+    bugfixNote_->setObjectName("shopBugfixNote");
+    bugfixNote_->setWordWrap(true);
+    detail->addWidget(bugfixNote_);
     split->addWidget(details_);
     split->setStretchFactor(1, 1);
     split->setSizes({300, 950});
@@ -422,6 +427,26 @@ void ShopEditor::refresh() {
     const auto id = selected();
     findChild<QPushButton *>("deleteShop")->setEnabled(id>=36 && !project_->contentDeleted("shops",id));
     details_->setEnabled(id > 0);
+    if (bugfixNote_) {
+        const bool avail = bugfixAvailable(project_);
+        bugfixNote_->setVisible(avail);
+        if (avail) {
+            const bool fix121 = bugfixOn(project_, "shop_equip_bit80_dup_and_sell_underflow");
+            const bool fix124 = bugfixOn(project_, "shop_quantity_16bit_truncation");
+            QStringList lines;
+            lines << (fix121
+                          ? QString("%1 active: shop equip-to-unit consumable duplication and sell-underflow exploits are fixed.")
+                                .arg(bugfixLink("shop_equip_bit80_dup_and_sell_underflow", "Bugfix 1.21"))
+                          : QString("Vanilla exploit: shop equip-to-unit duplication and 65,535-item sell underflow remain unless %1 is enabled.")
+                                .arg(bugfixLink("shop_equip_bit80_dup_and_sell_underflow", "Bugfix 1.21")));
+            lines << (fix124
+                          ? QString("%1 active: wealthy buyers are no longer blocked by 16-bit quantity/price truncation.")
+                                .arg(bugfixLink("shop_quantity_16bit_truncation", "Bugfix 1.24"))
+                          : QString("High-Goth note: 16-bit truncation of player Goth / price can block wealthy buyers unless %1 is enabled.")
+                                .arg(bugfixLink("shop_quantity_16bit_truncation", "Bugfix 1.24")));
+            setBugfixNote(bugfixNote_, fix121 && fix124, lines.join("<br>"), lines.join("<br>"));
+        }
+    }
     if (id < 1)
         return;
     heading_->setText(QString("Shop %1 · %2").arg(id).arg(locations(id).join(", ")));

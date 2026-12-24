@@ -1,6 +1,7 @@
 #include "app/pending_edits.h"
 #include "app/content_refresh.h"
 #include "app/dialogue_inspector.h"
+#include "app/bugfix_note.h"
 #include "app/dialogue_preview.h"
 #include <QComboBox>
 #include <QDateTime>
@@ -130,6 +131,20 @@ DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
     watchContentChanges(undo_, this, [this] {
         if (!editing_ && !property("invalidEdits").toBool())
             loadArchive(entries_->currentRow());
+        if (bugfixNote_) {
+            const bool avail = bugfixAvailable(project_);
+            bugfixNote_->setVisible(avail);
+            if (avail) {
+                const bool fix411 = bugfixOn(project_, "dialogue_box_sizing_and_panel_case4");
+                setBugfixNote(
+                    bugfixNote_, fix411,
+                    QString("%1 active: dialogue box sizing handles @& and @z control tags cleanly.")
+                        .arg(bugfixLink("dialogue_box_sizing_and_panel_case4", "Bugfix 4.11")),
+                    QString("Vanilla note: dialogue box sizing can mismeasure lines using @& or @z tags. "
+                            "Enable Bugfix 4.11 in %1 to fix.")
+                        .arg(bugfixLink("dialogue_box_sizing_and_panel_case4")));
+            }
+        }
         if (changed_)
             changed_();
     });
@@ -160,6 +175,20 @@ DialogueInspector::DialogueInspector(Project *project, QUndoStack *undo,
             changed_();
     });
     loadArchive();
+    if (bugfixNote_) {
+        const bool avail = bugfixAvailable(project_);
+        bugfixNote_->setVisible(avail);
+        if (avail) {
+            const bool fix411 = bugfixOn(project_, "dialogue_box_sizing_and_panel_case4");
+            setBugfixNote(
+                bugfixNote_, fix411,
+                QString("%1 active: dialogue box sizing handles @& and @z control tags cleanly.")
+                    .arg(bugfixLink("dialogue_box_sizing_and_panel_case4", "Bugfix 4.11")),
+                QString("Vanilla note: dialogue box sizing can mismeasure lines using @& or @z tags. "
+                        "Enable Bugfix 4.11 in %1 to fix.")
+                    .arg(bugfixLink("dialogue_box_sizing_and_panel_case4")));
+        }
+    }
 }
 
 DialogueInspector::DialogueInspector(const Rom &rom, QWidget *parent)
@@ -187,6 +216,11 @@ DialogueInspector::DialogueInspector(const Rom &rom, bool initialLoad, QWidget *
     note->setObjectName("dialogueNote");
     note->setWordWrap(true);
     layout->addWidget(note);
+    bugfixNote_ = new QLabel;
+    bugfixNote_->setObjectName("dialogueBugfixNote");
+    bugfixNote_->setWordWrap(true);
+    bugfixNote_->hide();
+    layout->addWidget(bugfixNote_);
     archives_ = new QComboBox;
     archives_->setObjectName("dialogueArchives");
     archives_->setAccessibleName("Dialogue archive");
@@ -322,6 +356,20 @@ DialogueInspector::DialogueInspector(const Rom &rom, bool initialLoad, QWidget *
     }
     if (initialLoad)
         loadArchive();
+    if (bugfixNote_) {
+        const bool avail = bugfixAvailable(project_);
+        bugfixNote_->setVisible(avail);
+        if (avail) {
+            const bool fix411 = bugfixOn(project_, "dialogue_box_sizing_and_panel_case4");
+            setBugfixNote(
+                bugfixNote_, fix411,
+                QString("%1 active: dialogue box sizing handles @& and @z control tags cleanly.")
+                    .arg(bugfixLink("dialogue_box_sizing_and_panel_case4", "Bugfix 4.11")),
+                QString("Vanilla note: dialogue box sizing can mismeasure lines using @& or @z tags. "
+                        "Enable Bugfix 4.11 in %1 to fix.")
+                    .arg(bugfixLink("dialogue_box_sizing_and_panel_case4")));
+        }
+    }
 }
 void DialogueInspector::loadArchive(int row) {
     const QSignalBlocker sourceBlock(source_);

@@ -4,6 +4,7 @@
 #include "app/notice_banner.h"
 #include "app/view_position.h"
 #include "app/encounter_editor.h"
+#include "app/bugfix_note.h"
 #include "app/persuasion_editor.h"
 #include "app/encounter_labels.h"
 #include "app/custom_squad_editor.h"
@@ -128,6 +129,10 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
     selection_->setObjectName("encounterSelection");
     selection_->setWordWrap(true);
     detail->addWidget(selection_);
+    bugfixNote_ = new QLabel;
+    bugfixNote_->setObjectName("encounterBugfixNote");
+    bugfixNote_->setWordWrap(true);
+    detail->addWidget(bugfixNote_);
     scope_ = new QLabel;
     scope_->setWordWrap(true);
     detail->addWidget(scope_);
@@ -441,7 +446,8 @@ EncounterEditor::EncounterEditor(Project *project, QUndoStack *undo, std::functi
     });
     watchProjectChanges(
         undo_, this,
-        Domain::Encounters | Domain::Classes | Domain::Items | Domain::Consumables | Domain::Names,
+        Domain::Encounters | Domain::Classes | Domain::Items | Domain::Consumables | Domain::Names |
+            Domain::GameRules,
         [this](const ProjectChangeSet &) {
             refresh();
             filter();
@@ -587,6 +593,31 @@ void EncounterEditor::refresh() {
                                       : "Select a map in Map encounters to preview creatures.");
     clearNotice(notice_);
     clearNotice(terrainNotice_);
+    if (bugfixNote_) {
+        const bool avail = bugfixAvailable(project_);
+        bugfixNote_->setVisible(avail);
+        if (avail) {
+            const bool fix16 = bugfixOn(project_, "wild_monster_full_roster_slot0_overwrite");
+            const bool fix211 = bugfixOn(project_, "wild_monster_talk_table_and_target_fixes");
+            const bool fix59 = bugfixOn(project_, "pool_exhaustion_guards");
+            QStringList lines;
+            lines << (fix16
+                          ? QString("%1 active: recruiting wild monsters at 99/99 roster no longer overwrites the global Soldier template.")
+                                .arg(bugfixLink("wild_monster_full_roster_slot0_overwrite", "Bugfix 1.6"))
+                          : QString("Vanilla bug: recruiting a wild monster at 99/99 roster corrupts Soldier slot 0 unless %1 is enabled.")
+                                .arg(bugfixLink("wild_monster_full_roster_slot0_overwrite", "Bugfix 1.6")));
+            lines << (fix211
+                          ? QString("%1 active: Ogre Talk row, 0xFF affinity, and conscious-target checks are fixed.")
+                                .arg(bugfixLink("wild_monster_talk_table_and_target_fixes", "Bugfix 2.11"))
+                          : QString("Persuasion note: wild monster Talk misses the Ogre row and 0xFF affinity guards unless %1 is enabled.")
+                                .arg(bugfixLink("wild_monster_talk_table_and_target_fixes", "Bugfix 2.11")));
+            if (!fix59) {
+                lines << QString("Expanded pool safeguard: enable %1 to guard encounter squad/pool exhaustion.")
+                             .arg(bugfixLink("pool_exhaustion_guards", "Bugfix 5.9"));
+            }
+            setBugfixNote(bugfixNote_, fix16 && fix211 && fix59, lines.join("<br>"), lines.join("<br>"));
+        }
+    }
     const auto &global = encounters.globalRate();
     QSignalBlocker divisorBlock(divisor_), normalBlock(normalPass_), alternateBlock(alternatePass_),
         linkedBlock(linkedRates_);

@@ -150,7 +150,7 @@ QLabel#terrainMapContext {
 }
 /* Shared tab shape and states at every navigation level. */
 QTabWidget::pane { border: 1px solid #b69a64; background: #ecdcb8; }
-QTabBar { background: #dcc286; font-weight: 600; }
+QTabBar { background: #dcc286; font-weight: 600; qproperty-drawBase: 0; }
 QTabBar::tab {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f0d58e, stop:1 #d6af55);
     color: #3b260f;

@@ -301,9 +301,8 @@ void SceneActionInspector::inspect(SceneId key, const SceneAction &action, bool 
             advToggle->setObjectName("sceneToggleDialogueAdvanced");
             advToggle->setCheckable(true);
             advToggle->setChecked(dialogueAdvancedExpanded_);
-            auto *advBox = new QWidget;
+            auto *advBox = new QWidget(this);
             advBox->setObjectName("sceneAdvancedDialogueFields");
-            advBox->setVisible(dialogueAdvancedExpanded_);
             auto *advForm = new QFormLayout(advBox);
             advForm->setContentsMargins(0, 4, 0, 0);
             connect(advToggle, &QPushButton::toggled, this, [this, advToggle, advBox](bool open) {
@@ -314,6 +313,7 @@ void SceneActionInspector::inspect(SceneId key, const SceneAction &action, bool 
             });
             fields_->addRow(advToggle);
             fields_->addRow(advBox);
+            advBox->setVisible(dialogueAdvancedExpanded_);
             targetForm = advForm;
         }
     }

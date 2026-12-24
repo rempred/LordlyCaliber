@@ -1,6 +1,7 @@
 #include "app/attack_controls.h"
 #include "app/attack_editor.h"
 #include "app/attack_targeting_presenter.h"
+#include "app/bugfix_note.h"
 #include <QCheckBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -439,16 +440,66 @@ void AttackEditor::showRules(const Attack &a) {
     const int effect = u8(a.data, 3);
     amountPanel_->setVisible(effect == 1 || effect == 2);
     if (healingBugfixNote_) {
-        if (effect == 2) {
-            const bool fix31 =
-                project_->tools() &&
-                project_->tools()->bugfixes().isEnabled("fix_healing_defense_and_luck_subtraction");
-            healingBugfixNote_->setStyleSheet(fix31 ? "QLabel { color: #2f6b2f; }" : QString{});
-            healingBugfixNote_->setText(
-                fix31 ? "Bugfix 3.1 active: Healing spells no longer subtract target MDef or Luck "
-                        "from the heal amount."
-                      : "Vanilla note: Healing spells mistakenly subtract target defense and Luck "
-                        "from healing. Enable Bugfix 3.1 in Tools -> Bugfixes to fix.");
+        QStringList notes;
+        const bool avail = bugfixAvailable(project_);
+        if (avail) {
+            if (effect == 2) {
+                const bool fix31 = bugfixOn(project_, "fix_healing_defense_and_luck_subtraction");
+                notes << (fix31
+                              ? QString("%1 active: Healing spells no longer subtract target MDef or Luck from the heal amount.")
+                                    .arg(bugfixLink("fix_healing_defense_and_luck_subtraction", "Bugfix 3.1"))
+                              : QString("Vanilla note: Healing spells mistakenly subtract target defense and Luck from healing. Enable Bugfix 3.1 in %1 to fix.")
+                                    .arg(bugfixLink("fix_healing_defense_and_luck_subtraction")));
+            }
+            const int elem = u8(a.data, 1);
+            if (elem >= 9 && elem <= 14) {
+                const bool fix24 = bugfixOn(project_, "combined_magic_power_sort_and_pair_reduction");
+                notes << (fix24
+                              ? QString("%1 active: 3-caster unity magic power sort and pair reduction work cleanly.")
+                                    .arg(bugfixLink("combined_magic_power_sort_and_pair_reduction", "Bugfix 2.4"))
+                              : QString("Vanilla note: 3-caster combined magic has power-sort and pair-reduction bugs unless %1 is enabled.")
+                                    .arg(bugfixLink("combined_magic_power_sort_and_pair_reduction", "Bugfix 2.4")));
+            }
+            const int secKind = u8(a.data, 6), secEff = u8(a.data, 7);
+            if (effect == 3 || (secKind == 8 && secEff == 1) || a.status == 1) {
+                const bool fix26 = bugfixOn(project_, "combined_poison_stat_penalty");
+                notes << (fix26
+                              ? QString("%1 active: combined poison spells immediately apply the -10% stat penalty.")
+                                    .arg(bugfixLink("combined_poison_stat_penalty", "Bugfix 2.6"))
+                              : QString("Vanilla note: combined poison spells skip the immediate -10% stat penalty unless %1 is enabled.")
+                                    .arg(bugfixLink("combined_poison_stat_penalty", "Bugfix 2.6")));
+            }
+            if (secKind == 12) {
+                const bool fix27 = bugfixOn(project_, "status_weapon_poison_overwrite_refresh");
+                notes << (fix27
+                              ? QString("%1 active: status weapons overwriting Poison refresh stats cleanly.")
+                                    .arg(bugfixLink("status_weapon_poison_overwrite_refresh", "Bugfix 2.7"))
+                              : QString("Vanilla note: status weapons overwriting Poison leave stale stat penalties unless %1 is enabled.")
+                                    .arg(bugfixLink("status_weapon_poison_overwrite_refresh", "Bugfix 2.7")));
+            }
+            const int pat = a.targetPattern ? a.targetPattern : retailTargetPattern(project_->rom(), a);
+            if (effect == 1 && (pat == 2 || pat == 3 || pat == 4 || pat == 7)) {
+                const bool fix213 = bugfixOn(project_, "single_caster_splash_minimum_damage");
+                notes << (fix213
+                              ? QString("%1 active: single-caster 5-tile splash attacks enforce the minimum 1 HP damage floor.")
+                                    .arg(bugfixLink("single_caster_splash_minimum_damage", "Bugfix 2.13"))
+                              : QString("Vanilla note: single-caster 5-tile splash spells can deal 0 damage instead of 1 HP minimum unless %1 is enabled.")
+                                    .arg(bugfixLink("single_caster_splash_minimum_damage", "Bugfix 2.13")));
+            }
+            if (effect == 1 && a.powerPercent >= 150) {
+                const bool fix214 = bugfixOn(project_, "critical_hit_damage_cap_and_digit_clamp");
+                notes << (fix214
+                              ? QString("%1 active: high critical damage clamps safely to 9,999 with clean popup digits.")
+                                    .arg(bugfixLink("critical_hit_damage_cap_and_digit_clamp", "Bugfix 2.14"))
+                              : QString("Vanilla note: critical hits above 9,999 can corrupt popup digits unless %1 is enabled.")
+                                    .arg(bugfixLink("critical_hit_damage_cap_and_digit_clamp", "Bugfix 2.14")));
+            }
+        }
+        if (!notes.isEmpty()) {
+            const bool allActive = std::all_of(notes.cbegin(), notes.cend(), [](const QString &s) {
+                return s.contains("active:");
+            });
+            setBugfixNote(healingBugfixNote_, allActive, notes.join("<br>"), notes.join("<br>"));
             healingBugfixNote_->show();
         } else {
             healingBugfixNote_->clear();

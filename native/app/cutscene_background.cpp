@@ -10,7 +10,7 @@
 #include <QVBoxLayout>
 namespace lordly {
 QWidget *CutsceneEditor::createBackgroundControls() {
-    auto panel = new QWidget;
+    auto panel = new QWidget(this);
     auto layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     auto row = new QHBoxLayout;

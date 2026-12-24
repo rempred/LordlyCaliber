@@ -49,6 +49,7 @@ class DialogueInspector : public QWidget {
     QListWidget *entries_;
     QPlainTextEdit *source_;
     QLabel *status_;
+    QLabel *bugfixNote_ = nullptr;
     DialoguePreview *preview_;
 };
 } // namespace lordly
