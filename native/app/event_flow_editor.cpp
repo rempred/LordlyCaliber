@@ -575,7 +575,31 @@ void EventFlowEditor::showTemplatesDialog() {
     desc->setStyleSheet("QLabel { color:#4a3721; padding:4px 2px; }");
     lay->addWidget(desc);
 
+    auto *optionsRow = new QHBoxLayout;
+    optionsRow->setContentsMargins(0, 0, 0, 0);
+    auto *giftTypeLabel = new QLabel("Gift inventory:", &dlg);
+    auto *giftTypeCombo = new QComboBox(&dlg);
+    giftTypeCombo->setObjectName("storyTemplatesGiftInventory");
+    giftTypeCombo->addItem("Consumable item", "consumable");
+    giftTypeCombo->addItem("Equipment (weapon / armor / accessory)", "equipment");
+    auto *saveMenuCheck = new QCheckBox("Open post-mission / chapter-end Save Menu (token 27)", &dlg);
+    saveMenuCheck->setObjectName("storyTemplatesSaveMenu");
+    optionsRow->addWidget(giftTypeLabel);
+    optionsRow->addWidget(giftTypeCombo);
+    optionsRow->addWidget(saveMenuCheck);
+    optionsRow->addStretch(1);
+    lay->addLayout(optionsRow);
+
     const auto templates = standardEventTemplates();
+    auto updateOptionVisibility = [list, giftTypeLabel, giftTypeCombo, saveMenuCheck] {
+        const QString id = list->currentItem() ? list->currentItem()->data(Qt::UserRole).toString() : QString{};
+        const int g = list->currentItem() ? list->currentItem()->data(Qt::UserRole + 2).toInt() : -1;
+        const bool isGift = (id == "town-gift");
+        const bool isVictoryOpt = (g == 5 && id != "victory-chapter-save");
+        giftTypeLabel->setVisible(isGift);
+        giftTypeCombo->setVisible(isGift);
+        saveMenuCheck->setVisible(isVictoryOpt);
+    };
     auto populate = [&] {
         list->clear();
         const QString cat = filter->currentData().toString();
@@ -590,10 +614,12 @@ void EventFlowEditor::showTemplatesDialog() {
         }
         if (list->count() > 0)
             list->setCurrentRow(0);
+        updateOptionVisibility();
     };
     connect(filter, &QComboBox::currentIndexChanged, &dlg, populate);
-    connect(list, &QListWidget::currentItemChanged, &dlg, [desc](QListWidgetItem *cur) {
+    connect(list, &QListWidget::currentItemChanged, &dlg, [desc, updateOptionVisibility](QListWidgetItem *cur) {
         desc->setText(cur ? cur->data(Qt::UserRole + 1).toString() : QString{});
+        updateOptionVisibility();
     });
     populate();
 
@@ -647,6 +673,8 @@ void EventFlowEditor::showTemplatesDialog() {
     params.flagId = 200;
     params.sceneId = preferredEventSceneSelector(project_, row, grp);
     params.altSceneId = params.sceneId;
+    params.giftInventory = giftTypeCombo->currentData().toString();
+    params.saveMenu = saveMenuCheck->isVisible() && saveMenuCheck->isChecked();
 
     const QJsonObject draft = instantiateEventTemplate(tplId, params, existingIds);
     if (draft.isEmpty())

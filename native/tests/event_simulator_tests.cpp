@@ -7,6 +7,7 @@
 #include "engine/event_lifter.h"
 #include "engine/event_script.h"
 #include "engine/event_simulator.h"
+#include "engine/event_templates.h"
 #include "engine/project.h"
 #include "engine/retail_event_gate.h"
 #include "engine/scene_events.h"
@@ -42,19 +43,24 @@ struct MipsEventHarness {
         // Mount the retail OB64 resident event VM + getter/setter/altGetter/altSetter routines + inventory search helpers + dispatch tables.
         m.mount(0x8016B000, rom.bytes().mid(0x40F00, 0x7500), true);
         m.mount(0x8018F1B0, rom.bytes().mid(0x650B0, 0x250));
-        m.mount(0x80190738, rom.bytes().mid(0x66638, 1308));
+        m.mount(0x801906C8, rom.bytes().mid(0x665C8, 112 + 1308)); // story_event_map_scene_request + story_event_run_program jump tables
         m.mount(0x8018F2F8, rom.bytes().mid(0x651F8, 0x40)); // scene flags table at 0x8018F2F8 / 0x8018F304
         m.mount(progBase, programBytes);
 
         // Zero RAM backing stores for consumables (40*4), equipment (278*4), towns (32*0x24),
-        // army roster (100*0x34), history records (121*6), and event context.
+        // player roster (100*0x38), opposing roster (100*0x34), squad records (50*0x19),
+        // clash descriptor (0x1C), stage ID (0x8018F480), history records (121*6), and event context.
+        m.mount(0x8018F480, QByteArray(16, 0));
         m.mount(0x80193AC0, QByteArray(40 * 4, 0));
+        m.mount(0x80193BC0, QByteArray(100 * 0x38, 0));
         m.mount(0x80196B00, QByteArray(278 * 4, 0));
         m.mount(0x801951C0, QByteArray(32 * 0x24, 0));
         m.mount(0x80195560, QByteArray(100 * 0x34, 0));
+        m.mount(0x801971F0, QByteArray(50 * 0x19, 0));
+        m.mount(0x801976D8, QByteArray(0x20, 0));
         m.mount(0x80197810, QByteArray(121 * 6, -1));
         m.mount(0x80197B00, QByteArray(0x80, 0));
-        m.mount(0x80196A20, QByteArray(0x80, 0));
+        m.mount(0x80196A20, QByteArray(0xE0, 0));
         m.mount(0x80193670, QByteArray(0x80, 0));
 
         // Wire clean service hooks for persistent flags (getter/setter 12), dialogue answer (getter 18),
@@ -909,6 +915,179 @@ class EventSimulatorTests : public QObject {
             }
         } catch (const std::exception &e) {
             QFAIL(e.what());
+        }
+    }
+
+    void mipsCrossCheckUpgradedTemplates() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+        const auto rom = Rom::open(path);
+        const auto baseRow4 = SceneEvents::retailRow(rom, 4);
+
+        // 1) Group 4 defeat-reaction: MUST NOT fire while target squad leader is alive;
+        //    MUST fire when HP == 0 or Petrified, setting 0xE4 = 255 and playing the defeat cutscene!
+        EventTemplateParams p;
+        p.battlefield = 7;
+        p.location = 6;
+        p.completionFlag = 210;
+        p.flagId = 205;
+        p.sceneId = 14;
+        p.targetId = 30;
+        const auto defeatTree = instantiateEventTemplate("defeat-reaction", p);
+        const auto defeatProg = EventAuthoring::compile(baseRow4, 4, QJsonArray{defeatTree}, {});
+        const int defeatEntry = EventAuthoring::entries(baseRow4, 4, QJsonArray{defeatTree}, {})
+                                    .value(defeatTree["id"].toString(), -1);
+        QVERIFY(defeatEntry >= baseRow4.size());
+
+        auto runDefeatCase = [&](quint16 hp, quint8 status, bool expectFire) {
+            EventSimulationState st;
+            st.targetSquad = 30;
+            st.squadMembers[30] = {5, 0, 0, 0, 0};
+            st.opposingRoster.append(SimRosterCharacter{5, 10, 10, hp, status, 50, 0});
+            const auto sim = EventSimulator::simulateProgram(defeatProg, 4, 4, st, defeatEntry);
+            QCOMPARE(!sim.scenesPlayed.isEmpty(), expectFire);
+            QCOMPARE(sim.flagChanges.value(205, false), expectFire);
+            QCOMPARE(sim.deathSubject == 255, expectFire);
+
+            MipsEventHarness mips;
+            mips.init(rom, defeatProg, 4, 4);
+            mips.m.byte(0x801976E8, 30);                        // g_battle_side1_source.squad_index = 30 (0xFD)
+            mips.m.byte(0x801971F0 + 30 * 0x19 + 2, 5);         // g_squad_records[30].members[0] = 5
+            mips.m.half(0x80195560 + 5 * 0x34 + 0x18, hp);      // g_scenario_character_records[5].hp
+            mips.m.byte(0x80195560 + 5 * 0x34 + 0x33, status);  // status_flags
+            const int rc = mips.runToEnd(defeatEntry);
+            QCOMPARE(!mips.scenesPlayed.isEmpty(), expectFire);
+            QCOMPARE(mips.flags.value(205, false), expectFire);
+            QCOMPARE(int(mips.m.byte(0x80197B62)) == 255, expectFire);
+            if (expectFire) {
+                QCOMPARE(rc, 1);
+                QCOMPARE(mips.scenesPlayed, QVector<int>{14});
+            } else {
+                QCOMPARE(rc, 0);
+            }
+        };
+        runDefeatCase(120, 0, false); // Alive & unpetrified -> MUST NOT fire!
+        runDefeatCase(0, 0, true);    // HP == 0 -> MUST fire + set 0xE4 = 255!
+        runDefeatCase(120, 4, true);  // Petrified -> MUST fire + set 0xE4 = 255!
+
+        // 2) Group 1 / Group 3 visitingLeaderReady: fires ONLY when squad is present/friendly
+        //    and its slot-0 leader is non-empty, HP > 0, and not Petrified.
+        p.targetId = 31;
+        const auto encTree = instantiateEventTemplate("encounter-dialogue", p);
+        const auto encProg = EventAuthoring::compile(baseRow4, 4, QJsonArray{encTree}, {});
+        const int encEntry = EventAuthoring::entries(baseRow4, 4, QJsonArray{encTree}, {})
+                                 .value(encTree["id"].toString(), -1);
+        QVERIFY(encEntry >= baseRow4.size());
+
+        auto runVisitCase = [&](quint8 squadFlags, quint8 leaderMember, quint16 hp, quint8 status, bool expectFire) {
+            EventSimulationState st;
+            st.targetSquad = 31;
+            st.sourceSquad = 0;
+            st.squadStates[0] = squadFlags;
+            st.squadMembers[0] = {leaderMember, 0, 0, 0, 0};
+            st.armyRoster.append(SimRosterCharacter{leaderMember, 81, 81, hp, status, 50, 0});
+            const auto sim = EventSimulator::simulateProgram(encProg, 4, 3, st, encEntry);
+            QCOMPARE(!sim.scenesPlayed.isEmpty(), expectFire);
+            QCOMPARE(sim.flagChanges.value(205, false), expectFire);
+
+            MipsEventHarness mips;
+            mips.init(rom, encProg, 4, 3);
+            mips.m.byte(0x801976E8, 31);                        // side1 = 31 (0xFD)
+            mips.m.byte(0x801976DC, 0);                         // side0 = 0 (0xFE)
+            mips.m.byte(0x801971F0 + 0 * 0x19 + 1, squadFlags); // g_squad_records[0].flags
+            mips.m.byte(0x801971F0 + 0 * 0x19 + 2, leaderMember);
+            mips.m.half(0x80193BC0 + leaderMember * 0x38 + 0x18, hp);
+            mips.m.byte(0x80193BC0 + leaderMember * 0x38 + 0x33, status);
+            const int rc = mips.runToEnd(encEntry);
+            QCOMPARE(!mips.scenesPlayed.isEmpty(), expectFire);
+            QCOMPARE(mips.flags.value(205, false), expectFire);
+            QCOMPARE(rc, expectFire ? 1 : 0);
+        };
+        runVisitCase(0x01, 1, 100, 0, true);  // Friendly, alive, unpetrified -> fires!
+        runVisitCase(0x01, 1, 0, 0, false);   // Dead leader -> skipped!
+        runVisitCase(0x01, 1, 100, 4, false); // Petrified leader -> skipped!
+        runVisitCase(0x81, 1, 100, 0, false); // Hostile squad -> skipped!
+        runVisitCase(0x01, 0, 100, 0, false); // Empty leader slot -> skipped!
+
+        // 3) Opening template sets scenario IDs, wraps Scene 1078 with skip flags 180/179, and finishes with token 2.
+        const auto openTree = instantiateEventTemplate("opening-battle", p);
+        const auto openProg = EventAuthoring::compile(baseRow4, 4, QJsonArray{openTree}, {});
+        const int openEntry = EventAuthoring::entries(baseRow4, 4, QJsonArray{openTree}, {})
+                                  .value(openTree["id"].toString(), -1);
+        {
+            const auto sim = EventSimulator::simulateProgram(openProg, 4, 0, {}, openEntry);
+            QCOMPARE(sim.transitionToken, 2);
+            QCOMPARE(sim.scenesPlayed.size(), 1);
+            QCOMPARE(sim.scenesPlayed.first().selector, 1078);
+            QCOMPARE(sim.flagChanges.value(179, true), false);
+            QCOMPARE(sim.flagChanges.value(180, true), false);
+
+            MipsEventHarness mips;
+            mips.init(rom, openProg, 4, 0);
+            mips.flags[180] = true;
+            mips.m.byte(0x80196A9A, 0x86); // Current world map location = 6
+            const int rc = mips.runToEnd(openEntry);
+            QCOMPARE(rc, 1);
+            QCOMPARE(int(mips.m.half(0x8018F1A2)), 0x8003); // token 2 -> 0x8003 start battlefield
+            QCOMPARE(int(mips.m.byte(0x801936A7)), 7);  // selected scenario
+            QCOMPARE(int(mips.m.byte(0x8018F481)), 7);  // staged scenario
+            QCOMPARE(int(mips.m.byte(0x801936AA)), 6);  // 0x29 snapshotted world map location = 6!
+            QCOMPARE(mips.scenesPlayed, QVector<int>{1078});
+            QCOMPARE(mips.flags.value(180, true), false);
+            QCOMPARE(mips.flags.value(179, true), false);
+        }
+
+        // 4) Chapter-finale save-menu victory template resets Row 0 and exits with token 27 (0x8016 + D_8018FAE0=3).
+        const auto saveVict = instantiateEventTemplate("victory-chapter-save", p);
+        const auto victProg = EventAuthoring::compile(baseRow4, 4, QJsonArray{saveVict}, {});
+        const int victEntry = EventAuthoring::entries(baseRow4, 4, QJsonArray{saveVict}, {})
+                                  .value(saveVict["id"].toString(), -1);
+        {
+            const auto sim = EventSimulator::simulateProgram(victProg, 4, 5, {}, victEntry);
+            QCOMPARE(sim.transitionToken, 27);
+            QCOMPARE(sim.flagChanges.value(210, false), true);
+            QCOMPARE(sim.worldLocationChanges.value(6, -1), 1);
+
+            MipsEventHarness mips;
+            mips.init(rom, victProg, 4, 5);
+            constexpr quint32 svcMapLocW = 0x80005120, svcMarkerW = 0x80005124;
+            mips.m.word(0x8018F220 + 22 * 4, svcMapLocW);
+            mips.m.word(0x8018F2C0 + 10 * 4, svcMarkerW);
+            QMap<int, int> mapStates, markerStates;
+            mips.m.service(svcMapLocW, [&] {
+                mapStates[qint16(mips.m.registers[4])] = int(mips.m.registers[6]);
+            });
+            mips.m.service(svcMarkerW, [&] {
+                markerStates[qint16(mips.m.registers[4])] = int(mips.m.registers[6]);
+            });
+            mips.m.byte(0x80196A9A, 0x86); // Current world map location = 6
+            QCOMPARE(mips.runToEnd(victEntry), 1);
+            QCOMPARE(int(mips.m.half(0x8018F1A2)), 0x8016); // token 27 -> 0x8016 Save Menu
+            QCOMPARE(int(mips.m.byte(0x8018FAE0)), 3);      // chapter-end save variant = 3
+            QCOMPARE(int(mips.m.byte(0x801936A8)), 0);      // Event Row reset to 0
+            QCOMPARE(int(mips.m.byte(0x801936AA)), 6);      // 0x29 snapshotted location = 6
+            QCOMPARE(mapStates.value(6, -1), 1);            // Blue Flag (Cleared / normal)
+            QCOMPARE(markerStates.value(6, -1), 0);         // Active marker cleared
+            QVERIFY(mips.flags.value(210, false));          // Completion flag set
+        }
+
+        // 5) Diagnostics warns when a custom Group 0 opening with startBattlefield precedes an active retail opening.
+        {
+            auto proj = Project::fromRom(rom);
+            proj.loadSceneEvents();
+            proj.loadScenePrograms();
+            auto ev = *proj.sceneEvents();
+            ev.setTrees(4, QJsonArray{openTree}, *proj.scenePrograms());
+            const auto diags = EventSimulator::diagnostics(rom, ev, *proj.scenePrograms(), 556, 4);
+            bool sawShadowOpening = false;
+            for (const auto &d : diags)
+                if (d.code == "shadowed-opening-rule") sawShadowOpening = true;
+            QVERIFY(sawShadowOpening);
+        }
+        } catch (const std::exception &e) {
+            QFAIL(qPrintable(QString("MIPS template cross-check threw: %1").arg(e.what())));
         }
     }
 };

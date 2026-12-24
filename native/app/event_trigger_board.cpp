@@ -459,6 +459,41 @@ void EventTriggerBoard::rebuild(bool preserveScroll) {
         bodyLayout->setSpacing(6);
         laneBodies_[lane.group] = body;
 
+        if (isScenarioRow && lane.group == 0) {
+            bool sawCustomStart = false;
+            bool shadowsRetail = false;
+            for (const auto &info : laneCards) {
+                if (info.disabled) continue;
+                if (!info.isRetail && info.startsBattle)
+                    sawCustomStart = true;
+                else if (info.isRetail && sawCustomStart) {
+                    shadowsRetail = true;
+                    break;
+                }
+            }
+            if (shadowsRetail) {
+                auto *warnCard = new QFrame(body);
+                warnCard->setObjectName("triggerBoardOpeningShadowWarning");
+                warnCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+                warnCard->setStyleSheet(
+                    "QFrame#triggerBoardOpeningShadowWarning { background:#fdf1d6; "
+                    "border:1px solid #d97706; border-left:3px solid #d97706; border-radius:5px; }");
+                auto *wLay = new QHBoxLayout(warnCard);
+                wLay->setContentsMargins(8, 6, 8, 6);
+                wLay->setSpacing(6);
+                wLay->addWidget(badgePill("Warning", "#b45309", "#fffaf0", warnCard));
+                auto *wLbl = new QLabel(
+                    "<b>Custom opening starts battle before retail opening:</b> because the custom rule above "
+                    "ends with <i>Start battle</i>, the retail opening rule below it will never run. "
+                    "Disable the retail rule if replacing it, or remove <i>Start battle</i> if you only want "
+                    "setup actions to run before the retail opening.",
+                    warnCard);
+                wLbl->setWordWrap(true);
+                wLbl->setStyleSheet("QLabel { font-size:11px; color:#5c3409; border:none; background:transparent; }");
+                wLay->addWidget(wLbl, 1);
+                bodyLayout->addWidget(warnCard);
+            }
+        }
         if (isScenarioRow && lane.group == 4) {
             bodyLayout->addWidget(
                 buildSharedDefeatBanner(body, [this] { emit openSharedDefeatRequested(); }));

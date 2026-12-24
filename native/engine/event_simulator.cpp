@@ -115,6 +115,19 @@ EventSimulationState EventSimulationState::fromJson(const QJsonObject &obj) {
             if (ok) s.squadStates[sq] = it.value().toInt();
         }
     }
+    if (obj.contains("squadMembers") && obj["squadMembers"].isObject()) {
+        const auto sm = obj["squadMembers"].toObject();
+        for (auto it = sm.cbegin(); it != sm.cend(); ++it) {
+            bool ok = false;
+            const int sq = it.key().toInt(&ok);
+            if (!ok || !it.value().isArray()) continue;
+            std::array<quint8, 5> members{};
+            const auto arr = it.value().toArray();
+            for (int k = 0; k < 5 && k < arr.size(); ++k)
+                members[k] = quint8(arr[k].toInt(0));
+            s.squadMembers[sq] = members;
+        }
+    }
     if (obj.contains("worldRoads") && obj["worldRoads"].isObject()) {
         const auto wr = obj["worldRoads"].toObject();
         for (auto it = wr.cbegin(); it != wr.cend(); ++it) {
@@ -262,6 +275,7 @@ QJsonObject EventSimulationResult::toJson() const {
         out["squadStateChanges"] = ss;
     }
     if (transitionToken >= 0) out["transitionToken"] = transitionToken;
+    if (deathSubject >= 0) out["deathSubject"] = deathSubject;
     if (switchedToRow >= 0) {
         out["switchedToRow"] = switchedToRow;
         out["clearedFlagFrom"] = clearedFlagFrom;
@@ -323,6 +337,7 @@ struct VmRunner {
     int currentScenario = 0;
     int stagedScenario = 0;
     int worldLocReg = 0;
+    int deathSubjectReg = 0;
 
     quint16 nextRand() {
         state.rngSeed = state.rngSeed * 1103515245u + 12345u;
@@ -337,6 +352,7 @@ struct VmRunner {
 
     quint16 readProperty(int prop, quint16 currentDst) {
         switch (prop) {
+        case 0xe4: return quint16(deathSubjectReg);
         case 0xe7: return quint16(stagedScenario);
         case 0xe8: return quint16(row);
         case 0xe9: return quint16(currentScenario);
@@ -356,6 +372,10 @@ struct VmRunner {
 
     void writeProperty(int prop, quint16 val) {
         switch (prop) {
+        case 0xe4:
+            deathSubjectReg = val & 255;
+            result.deathSubject = deathSubjectReg;
+            break;
         case 0xe7: stagedScenario = val & 255; break;
         case 0xe8: break;
         case 0xe9: currentScenario = val & 255; break;
@@ -373,8 +393,13 @@ struct VmRunner {
         }
     }
 
-    quint16 readGetter(int bank, qint16 arg, quint16 /*r7*/) {
+    quint16 readGetter(int bank, qint16 arg, quint16 r7) {
         switch (bank) {
+        case 1: {
+            if (arg >= 0 && arg < 5 && state.squadMembers.contains(int(r7)))
+                return state.squadMembers.value(int(r7))[arg];
+            return 0;
+        }
         case 2: { const auto *c = findRoster(state.armyRoster, arg); return c ? c->hp : 0; }
         case 3: { const auto *c = findRoster(state.armyRoster, arg); return c ? c->primaryId : 0; }
         case 4: { const auto *c = findRoster(state.armyRoster, arg); return c ? c->secondaryClass : 0; }
@@ -1110,6 +1135,48 @@ QVector<EventDiagnostic> EventSimulator::diagnostics(const Rom &rom, const Scene
                 }
             };
             walk(tree["nodes"]);
+        }
+
+        // Warn when an authored Group 0 opening rule starts the battle ahead of an active retail opening.
+        if (row >= 4 && !EventAuthoring::newMissionSlot(row) && !rowObj["replace"].toBool()) {
+            const auto triggers = rowObj["triggers"].toObject();
+            bool hasActiveRetailOpening = false;
+            try {
+                const auto retailBytes = SceneEvents::retailRow(rom, row);
+                for (const auto &h : EventScript::decode(retailBytes, row)) {
+                    if (h.group == 0 && !triggers[QString::number(h.entry)].toObject()["disabled"].toBool()) {
+                        hasActiveRetailOpening = true;
+                        break;
+                    }
+                }
+            } catch (const std::exception &) {
+            }
+            if (hasActiveRetailOpening) {
+                std::function<bool(const QJsonValue &)> hasStartBattle = [&](const QJsonValue &v) -> bool {
+                    if (v.isArray()) {
+                        for (const auto &c : v.toArray())
+                            if (hasStartBattle(c)) return true;
+                    } else if (v.isObject()) {
+                        const auto o = v.toObject();
+                        if (o["type"] == "startBattlefield") return true;
+                        for (auto i = o.cbegin(); i != o.cend(); ++i)
+                            if ((i.value().isArray() || i.value().isObject()) && hasStartBattle(i.value()))
+                                return true;
+                    }
+                    return false;
+                };
+                for (const auto &tv : rowObj["trees"].toArray()) {
+                    const auto tree = tv.toObject();
+                    if (tree["group"].toInt(-1) != 0 || tree["after"].toBool()) continue;
+                    if (hasStartBattle(tree["nodes"])) {
+                        out << EventDiagnostic{
+                            "warning", "shadowed-opening-rule", row, 0, -1, -1, tree["id"].toString(),
+                            QString("Opening rule \"%1\" calls Start battle before the active retail opening rule, so the retail opening will never run. Disable the retail rule if replacing it, or remove Start battle to run setup before it.")
+                                .arg(tree["name"].toString()),
+                            EditLocation{"story-event", row, -1, tree["id"].toString()}};
+                    }
+                }
+            }
         }
     }
     return out;

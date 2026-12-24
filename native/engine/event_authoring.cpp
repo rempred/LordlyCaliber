@@ -92,7 +92,10 @@ struct Compiler {
         }
         if(type=="not") {if(!c["condition"].isObject())throw Error("NOT needs a condition");auto out=condition(c["condition"].toObject(),depth+1,wanted<0&&!stepOffsets?path:path+QVector<int>{0});return {out.second,out.first};}
         int relation=number(c,"comparison",10,15,10);
-        if((type=="squad"&&(group!=3&&group!=4))||(type=="town"&&(group!=1&&group!=2))||(type=="squadState"&&(group<1||group>3)))throw Error("This condition needs Arrive at town, Enter town or Squad encounter as its WHEN");
+        if((type=="squad"&&(group!=3&&group!=4))||(type=="town"&&(group!=1&&group!=2))||
+           ((type=="squadState"||type=="visitingLeaderReady")&&(group<1||group>3))||
+           (type=="targetLeaderDefeated"&&group!=4))
+            throw Error("This condition does not match the selected WHEN trigger");
         if(type=="flag") {load(bytes,2,number(c,"flag",0,767));word(bytes,0x61,0x62);load(bytes,2,number(c,"value",0,1));}
         else if(type=="chaos") {word(bytes,0x61,0xff);load(bytes,2,number(c,"value",0,100,50));}
         else if(type=="answer") {load(bytes,2,3);word(bytes,0x61,0x92);load(bytes,2,number(c,"value",0,255,255));}
@@ -112,6 +115,81 @@ struct Compiler {
         else if(type=="squadState") {word(bytes,0x67,0xfe);word(bytes,0x61,0x6f);load(bytes,2,129);word(bytes,0x91,2);load(bytes,2,number(c,"value",0,129,1));
             if(c["value"].toInt(1)!=0&&c["value"].toInt(1)!=1&&c["value"].toInt(1)!=128&&c["value"].toInt(1)!=129)throw Error("Unknown squad state");
             if(relation!=10&&relation!=11)throw Error("Choose is / is not for a squad state");}
+        else if(type=="visitingLeaderReady") {
+            const int want=boolOrInt(c,"value",1)?1:0;
+            if(relation!=10&&relation!=11)throw Error("Choose is / is not for visitingLeaderReady");
+            // Retail Group 1 / Group 3 idiom: contacting squad (0xFE) is present & friendly
+            // (flags & 0x81 == 1) and its slot-0 leader is non-empty, HP > 0, and not Petrified.
+            QVector<int> fails;
+            word(bytes,0x67,0xfe);             // R7 = contacting squad (0xFE)
+            word(bytes,0x60,0x6f);             // R0 = saved squad flags[R7]
+            word(bytes,0x6a,0x81);             // R2 = 0x81 (present | hostile)
+            word(bytes,0x90,0x02);             // R0 &= R2
+            word(bytes,0x6a,0x01);             // R2 = 1 (present & friendly)
+            fails<<shortBranch(bytes,0xb2);    // R0 != R2 -> fail
+            word(bytes,0x6a,0x00);             // R2 = 0 (leader slot)
+            word(bytes,0x66,0x0a);             // R6 = squadMember(R7, R2)
+            word(bytes,0x60,0x06);             // R0 = lowByte(R6)
+            fails<<shortBranch(bytes,0xac);    // R0 == 0 (empty) -> fail
+            word(bytes,0x6b,0x1e);             // R3 = 30
+            word(bytes,0x60,0x07);             // R0 = lowByte(R7)
+            const int oppArm=shortBranch(bytes,0xe3); // R0 >= 30 -> opposing roster
+            word(bytes,0x60,0x16);             // R0 = player HP[R6]
+            fails<<shortBranch(bytes,0xac);    // R0 == 0 -> fail
+            word(bytes,0x60,0x2e);             // R0 = player status[R6]
+            word(bytes,0x98,0x04);             // R0 &= 4 (Petrification)
+            fails<<shortBranch(bytes,0xbc);    // R0 != 0 -> fail
+            const int playerOk=shortBranch(bytes,0x01);
+            patchShort(bytes,oppArm,bytes.size());
+            word(bytes,0x60,0x3e);             // R0 = opposing HP[R6]
+            fails<<shortBranch(bytes,0xac);    // R0 == 0 -> fail
+            word(bytes,0x60,0x56);             // R0 = opposing status[R6]
+            word(bytes,0x98,0x04);             // R0 &= 4 (Petrification)
+            fails<<shortBranch(bytes,0xbc);    // R0 != 0 -> fail
+            patchShort(bytes,playerOk,bytes.size());
+            word(bytes,0x69,1);                // R1 = 1 (ready)
+            const int done=shortBranch(bytes,0x01);
+            const int failAt=bytes.size();
+            for(int at:fails)patchShort(bytes,at,failAt);
+            word(bytes,0x69,0);                // R1 = 0 (not ready)
+            patchShort(bytes,done,bytes.size());
+            load(bytes,2,want);
+        }
+        else if(type=="targetLeaderDefeated") {
+            const int want=boolOrInt(c,"value",1)?1:0;
+            if(relation!=10&&relation!=11)throw Error("Choose is / is not for targetLeaderDefeated");
+            // Retail Group 4 idiom: target squad (0xFD) slot-0 leader is empty, HP == 0,
+            // or Petrified (status & 4 != 0).
+            QVector<int> defeated;
+            word(bytes,0x67,0xfd);             // R7 = target squad (0xFD)
+            word(bytes,0x6a,0x00);             // R2 = 0 (leader slot)
+            word(bytes,0x64,0x0a);             // R4 = squadMember(R7, R2)
+            word(bytes,0x61,0x04);             // R1 = lowByte(R4)
+            defeated<<shortBranch(bytes,0xad); // R1 == 0 -> defeated
+            word(bytes,0x61,0x07);             // R1 = lowByte(R7)
+            word(bytes,0x6a,0x1e);             // R2 = 30
+            const int oppArm=shortBranch(bytes,0xe6); // R1 >= 30 -> opposing roster
+            word(bytes,0x61,0x14);             // R1 = player HP[R4]
+            defeated<<shortBranch(bytes,0xad); // R1 == 0 -> defeated
+            word(bytes,0x61,0x2c);             // R1 = player status[R4]
+            word(bytes,0x99,0x04);             // R1 &= 4 (Petrification)
+            defeated<<shortBranch(bytes,0xbd); // R1 != 0 -> defeated
+            const int playerAlive=shortBranch(bytes,0x01);
+            patchShort(bytes,oppArm,bytes.size());
+            word(bytes,0x61,0x3c);             // R1 = opposing HP[R4]
+            defeated<<shortBranch(bytes,0xad); // R1 == 0 -> defeated
+            word(bytes,0x61,0x54);             // R1 = opposing status[R4]
+            word(bytes,0x99,0x04);             // R1 &= 4 (Petrification)
+            defeated<<shortBranch(bytes,0xbd); // R1 != 0 -> defeated
+            patchShort(bytes,playerAlive,bytes.size());
+            word(bytes,0x69,0);                // R1 = 0 (still alive)
+            const int done=shortBranch(bytes,0x01);
+            const int defAt=bytes.size();
+            for(int at:defeated)patchShort(bytes,at,defAt);
+            word(bytes,0x69,1);                // R1 = 1 (defeated or petrified)
+            patchShort(bytes,done,bytes.size());
+            load(bytes,2,want);
+        }
         else if(type=="itemCount") {
             const int item=number(c,"item",1,511);
             const QString inv=c["inventory"].toString("consumable");
@@ -513,6 +591,11 @@ struct Compiler {
                     throw Error("Preserved retail step requires valid even-length hex bytes");
                 bytes+=raw;
             }
+            else if(type=="deathSubject") {
+                if(group!=4)throw Error("Set scripted death subject belongs in Character defeated");
+                load(bytes,0,number(n,"subject",0,255,255));
+                word(bytes,0x70,0xe4);
+            }
             else if(type=="transientFlag") {
                 load(bytes,0,number(n,"flag",0,255));
                 load(bytes,1,boolOrInt(n,"value",1)?1:0);
@@ -532,7 +615,9 @@ struct Compiler {
                 if(group!=5)throw Error("Return to the world map belongs in Scenario completion");
                 const int location=number(n,"location",1,40);
                 if(n.contains("nextMission")&&!n["nextMission"].isBool())throw Error("Invalid following-mission setting");
+                if(n.contains("saveMenu")&&!n["saveMenu"].isBool())throw Error("Invalid save-menu setting");
                 const bool nextMission=n["nextMission"].toBool();
+                const bool saveMenu=n["saveMenu"].toBool();
                 // Group 5 is dispatched AFTER settlement and the death-result
                 // owner (Angel Knight/Zombie checks and undead recovery). Do not
                 // run them twice. Finish the location like a retail victory.
@@ -540,9 +625,9 @@ struct Compiler {
                 load(bytes,1,nextMission?1:0);word(bytes,0x81,0x50);
                 load(bytes,0,0x80|location);word(bytes,0x70,0xf9);word(bytes,0x29);
                 load(bytes,0,0);word(bytes,0x70,0xe8);
-                // Request 27 is a SAVE menu, not battle results. Returning from
-                // it resumes entry logic and used to restart the new mission.
-                word(bytes,0x68,3);word(bytes,0x11);
+                // Token 3 returns straight to World Map (0x8005); token 27 opens the
+                // chapter-end Save Menu (0x8016 subtype 3) after resetting Row 0 above.
+                word(bytes,0x68,saveMenu?27:3);word(bytes,0x11);
             }
             else if(type=="returnToMap"||type=="battleResults") {
                 // Authenticate earlier exported templates before SceneEvents
@@ -750,8 +835,16 @@ QByteArray EventAuthoring::compileCondition(const QJsonObject &condition,int gro
 QJsonArray EventAuthoring::missionTemplates(int battlefield,int location,int completionFlag,
                                             int openingScene,int victoryScene) {
     QJsonArray opening{QJsonObject{{"type","prepareBattlefield"},{"battlefield",battlefield}},
-                       QJsonObject{{"type","scene"},{"scene",1078}}};
-    if(openingScene>=0)opening.append(QJsonObject{{"type","scene"},{"scene",openingScene}});
+                       QJsonObject{{"type","flag"},{"flag",180},{"value",0}},
+                       QJsonObject{{"type","flag"},{"flag",179},{"value",1}},
+                       QJsonObject{{"type","scene"},{"scene",1078}},
+                       QJsonObject{{"type","flag"},{"flag",179},{"value",0}}};
+    if(openingScene>=0){
+        opening.append(QJsonObject{{"type","flag"},{"flag",180},{"value",0}});
+        opening.append(QJsonObject{{"type","flag"},{"flag",179},{"value",1}});
+        opening.append(QJsonObject{{"type","scene"},{"scene",openingScene}});
+        opening.append(QJsonObject{{"type","flag"},{"flag",179},{"value",0}});
+    }
     opening.append(QJsonObject{{"type","startBattlefield"}});
     QJsonArray closing;
     if(victoryScene>=0)closing.append(QJsonObject{{"type","scene"},{"scene",victoryScene}});
@@ -783,6 +876,8 @@ QVector<EventConditionType> EventAuthoring::conditionTypes() {
             {"town", "Visited town", "Battlefield context"},
             {"squad", "Encountered / defeated squad", "Battlefield context"},
             {"squadState", "Contacting squad state", "Battlefield context"},
+            {"visitingLeaderReady", "Visiting squad leader alive & unpetrified", "Battlefield context"},
+            {"targetLeaderDefeated", "Target squad leader defeated or petrified", "Battlefield context"},
             {"itemCount", "Item count in inventory", "Army and inventory"},
             {"characterInArmy", "Character in army", "Army and inventory"},
             {"characterAlignment", "Character alignment", "Army and inventory"},
@@ -799,7 +894,8 @@ QVector<EventConditionType> EventAuthoring::conditionTypesFor(int group) {
     for (const auto &c : conditionTypes()) {
         if (c.type == "town" && group != 1 && group != 2) continue;
         if (c.type == "squad" && group != 3 && group != 4) continue;
-        if (c.type == "squadState" && (group < 1 || group > 3)) continue;
+        if ((c.type == "squadState" || c.type == "visitingLeaderReady") && (group < 1 || group > 3)) continue;
+        if (c.type == "targetLeaderDefeated" && group != 4) continue;
         out << c;
     }
     return out;
@@ -830,6 +926,7 @@ QVector<EventActionType> EventAuthoring::actionTypes() {
             {"promoteClass", "Promote matching character class", "Characters and squads"},
             {"removeCharacter", "Remove character from army", "Characters and squads"},
             {"squadState", "Set squad presence / allegiance", "Characters and squads"},
+            {"deathSubject", "Set scripted death subject (0xE4)", "Characters and squads"},
             {"reportVariant", "Set report subject variant", "Story and dialogue"},
             {"reportScene", "Set report grid scene", "Story and dialogue"},
             {"transitionRequest", "Request transition (map / save menu)", "Flags and event flow"},
@@ -851,6 +948,8 @@ QVector<EventActionType> EventAuthoring::actionTypesFor(int row, int group) {
         if ((action.type == "startingArmy" || action.type == "beginCampaign") && (row != 1 || group != 0))
             continue;
         if ((action.type == "prepareBattlefield" || action.type == "startBattlefield") && (row == 1 || group != 0))
+            continue;
+        if (action.type == "deathSubject" && (row == 1 || group != 4))
             continue;
         if (action.type == "completeMission" && (row == 1 || group != 5))
             continue;

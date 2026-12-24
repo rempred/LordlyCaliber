@@ -59,6 +59,7 @@ struct EventRuleSummary {
     bool isRetail = true;
     bool disabled = false;
     bool liftable = false;
+    bool startsBattle = false;
     QVector<QPair<int, QString>> flagsRead;
     QVector<QPair<int, QString>> flagsWritten;
     QVector<QPair<int, int>> scenes; // (selector, requestOffset)

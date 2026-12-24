@@ -335,6 +335,8 @@ struct Lifter {
                     if (v.kind != Val::Const || v.num < 0 || v.num > 100)
                         return fail(pc, "Dynamic Chaos Frame write");
                     outNodes.append(QJsonObject{{"type", "chaos"}, {"value", v.num}});
+                } else if (arg == 0xe4 && group == 4 && v.kind == Val::Const && v.num >= 0 && v.num <= 255) {
+                    outNodes.append(QJsonObject{{"type", "deathSubject"}, {"subject", v.num}});
                 } else if (arg >= 0xe4) {
                     return fail(pc, QString("Property write 0x%1 requires raw bytecode").arg(arg, 2, 16, QChar('0')));
                 } else {

@@ -113,6 +113,10 @@ struct AuthoredBuilder {
                 incoming = yes + no;
             } else {
                 if (parent.isEmpty() && reachable) actions << title;
+                if (reachable &&
+                    (type == "startBattlefield" ||
+                     (type == "transitionRequest" && node["token"].toInt() == 2)))
+                    rule.summary.startsBattle = true;
                 ChartStep step{title, address(path)};
                 step.scene = scene;
                 if (type == "flag")
@@ -284,8 +288,12 @@ EventRowPresentationModel::EventRowPresentationModel(Project &project, int row,
                 const bool check = a.kind == "condition" || a.kind == "requirement";
                 if (check)
                     when << a.title;
-                else if (a.kind == "action" || a.kind == "program")
+                else if (a.kind == "action" || a.kind == "program") {
                     actions << a.title;
+                    if (a.title.contains("start selected battlefield", Qt::CaseInsensitive) ||
+                        a.title.compare("Start battle", Qt::CaseInsensitive) == 0)
+                        s.startsBattle = true;
+                }
                 if (a.scene >= 0) s.scenes.append({a.scene, a.requestOffset});
                 readFlags(readFlags, a.condition);
                 for (const auto &f : a.fields)

@@ -412,12 +412,12 @@ void registerStoryOperations(AgentRegistry &registry) {
         "otherwise}), "
         "scene, sceneSubstitution, flag, transientFlag, chaos, chaosDelta, days, goth, "
         "giveItem/takeItem (consumable/equipment), "
-        "recruit (including custom templates 556+), removeCharacter, squadState, worldRoad, "
+        "recruit (including custom templates 556+), removeCharacter, squadState, deathSubject, worldRoad, "
         "worldLocationState, townOwner, "
-        "historyEntry, reportSection, prepareBattlefield, startBattlefield, completeMission, stop, "
+        "historyEntry, reportSection, prepareBattlefield, startBattlefield, completeMission (optional nextMission, saveMenu), stop, "
         "return, continue. "
         "Conditions support all, any, not, flag, transientFlag, chaos, answer, calendar, town, "
-        "squad, squadState, "
+        "squad, squadState, visitingLeaderReady, targetLeaderDefeated, "
         "itemCount, characterInArmy, characterAlignment, goth, worldRoad, townOwner, random.");
     registry.add(
         "event.check", handleStory, readOnly, noPage,

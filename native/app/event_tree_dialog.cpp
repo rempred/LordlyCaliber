@@ -218,6 +218,8 @@ QJsonObject conditionDefault(QString type="flag"){
     if(type=="goth")return {{"type",type},{"amount",1000},{"comparison",14}};
     if(type=="random")return {{"type",type},{"chance",50}};
     if(type=="transientFlag")return {{"type",type},{"flag",0},{"comparison",10},{"value",1}};
+    if(type=="visitingLeaderReady")return {{"type",type},{"comparison",10},{"value",1}};
+    if(type=="targetLeaderDefeated")return {{"type",type},{"comparison",10},{"value",1}};
     return {{"type",type},{"flag",200},{"value",type=="answer"?255:type=="chaos"?50:1},{"comparison",10}};
 }
 QJsonObject actionDefault(QString type){
@@ -240,6 +242,7 @@ QJsonObject actionDefault(QString type){
     if(type=="transitionRequest")return {{"type",type},{"token",3}};
     if(type=="transientFlag")return {{"type",type},{"flag",0},{"value",1}};
     if(type=="squadState")return {{"type",type},{"squad",1},{"present",true},{"hostile",true}};
+    if(type=="deathSubject")return {{"type",type},{"subject",255}};
     if(type=="startingArmy")return {{"type",type},{"army",0}};
     if(type=="prepareBattlefield")return {{"type",type},{"battlefield",1}};
     if(type=="recruit")return {{"type",type},{"solo",true},{"classId",119},{"levelOffset",0},{"gear1",0},{"gear2",0},{"mode",1}};
@@ -251,6 +254,14 @@ QString conditionText(const QJsonObject &n,int row,const SceneEvents *flags=null
     if(type=="transientFlag")return QString("Transient Flag %1 %2 %3").arg(n["flag"].toInt()).arg(rel,n["value"].toInt(1)?"ON":"OFF");
     if(type=="all"||type=="any"||type=="not")return EventAuthoring::conditions().value(type);
     if(type=="squadState")return "Contacting squad "+rel+" "+QMap<int,QString>{{0,"absent, friendly"},{1,"present, friendly"},{128,"absent, hostile"},{129,"present, hostile"}}.value(n["value"].toInt(1));
+    if(type=="visitingLeaderReady"){
+        const bool want=(n["value"].isBool()?n["value"].toBool():n["value"].toInt(1)!=0)==(n["comparison"].toInt(10)==10);
+        return want?"Visiting squad leader is alive & unpetrified":"Visiting squad leader is dead, petrified, or non-friendly";
+    }
+    if(type=="targetLeaderDefeated"){
+        const bool want=(n["value"].isBool()?n["value"].toBool():n["value"].toInt(1)!=0)==(n["comparison"].toInt(10)==10);
+        return want?"Target squad leader is defeated or petrified":"Target squad leader is still alive & unpetrified";
+    }
     if(type=="itemCount")return QString("%1 item #%2 count %3 %4").arg(n["inventory"].toString("consumable")).arg(n["item"].toInt()).arg(rel).arg(n["value"].toInt(1));
     if(type=="characterInArmy")return QString("Character #%1 in army%2 %3 %4").arg(n["character"].toInt()).arg(n["requireAlive"].toBool(true)?" (alive)":"",rel,n["value"].toInt(1)?"Yes":"No");
     if(type=="characterAlignment")return QString("Character #%1 alignment %2 %3").arg(n["character"].toInt()).arg(rel).arg(n["value"].toInt(50));
@@ -1196,6 +1207,30 @@ class TreeDialog:public QDialog {
         }
         else if(type=="squad"||type=="town"){auto options=eventTargets(project,row,type=="town"?2:3);options.remove(-1);choice("value",type=="town"?"Town":"Squad",options,1);}
         else if(type=="squadState"&&condition)choice("value","Squad state",{{0,"Absent · friendly"},{1,"Present · friendly"},{128,"Absent · hostile"},{129,"Present · hostile"}},1,false);
+        else if(type=="visitingLeaderReady"&&condition){
+            choice("value","Visiting leader",{{1,"Alive & unpetrified (friendly squad)"},{0,"Dead, petrified, or non-friendly"}},1,false);
+            auto *hint=new QLabel("Checks the contacting squad (0xFE) is present & friendly and its slot-0 leader has HP > 0 without Petrification.");
+            hint->setWordWrap(true);
+            hint->setStyleSheet("QLabel { color:#5a4631; font-size:11px; }");
+            form->addRow(hint);
+        }
+        else if(type=="targetLeaderDefeated"&&condition){
+            choice("value","Target leader",{{1,"Defeated or petrified (HP = 0 or Petrified)"},{0,"Still alive & unpetrified"}},1,false);
+            auto *hint=new QLabel("Required for Unit Defeat rules: Group 4 runs every battle round, so this ensures the cutscene waits until the target squad's leader actually falls.");
+            hint->setWordWrap(true);
+            hint->setStyleSheet("QLabel { color:#5a4631; font-size:11px; }");
+            form->addRow(hint);
+        }
+        else if(type=="deathSubject"){
+            QMap<int,QString> subjects=classMap();
+            subjects[0]="0 · Disable scripted death handoff";
+            subjects[255]="255 · Dying squad leader (standard)";
+            choice("subject","Death subject (0xE4)",subjects,255);
+            auto *hint=new QLabel("Writes property 0xE4 right before a defeat cutscene so the battle engine hands the death sequence cleanly to the cutscene.");
+            hint->setWordWrap(true);
+            hint->setStyleSheet("QLabel { color:#5a4631; font-size:11px; }");
+            form->addRow(hint);
+        }
         else if(type=="squadState"){
             auto options=eventTargets(project,row,3);options.remove(-1);
             if(options.isEmpty())number("squad","Squad ID",0,255,1);
@@ -1225,6 +1260,10 @@ class TreeDialog:public QDialog {
             project->loadScenarios();QMap<int,QString> maps;for(const auto &s:project->scenarios()->entries())
                 if(ScenarioResources::hasScenario(project->rom(),s.key))maps[s.key]=project->scenarioName(s.key);
             choice("battlefield","Battlefield",maps,1);
+            auto *breakdown=new QLabel("Included native steps: 1) Store selected scenario (0xE9), 2) Store stage resource (0xE7), 3) Remember current World Map location (0x29).");
+            breakdown->setWordWrap(true);
+            breakdown->setStyleSheet("QLabel { color:#5a4631; font-size:11px; }");
+            form->addRow(breakdown);
         }
         else if(type=="completeMission"||type=="returnToMap"||type=="battleResults"){
             project->loadCampaignMap();QMap<int,QString> places;for(int id=1;id<=40;++id)
@@ -1233,7 +1272,22 @@ class TreeDialog:public QDialog {
             if(type=="completeMission"){
                 auto following=new QCheckBox("Another mission follows at this location");
                 following->setChecked(n["nextMission"].toBool());form->addRow(following);
-                connect(following,&QCheckBox::toggled,this,[this,item](bool enabled){auto action=item->data(0,Qt::UserRole).toJsonObject();action["nextMission"]=enabled;item->setData(0,Qt::UserRole,action);title(item);});
+                auto saveMenu=new QCheckBox("Show post-mission / chapter-end Save Menu (token 27)");
+                saveMenu->setObjectName("eventCompleteSaveMenu");
+                saveMenu->setChecked(n["saveMenu"].toBool());form->addRow(saveMenu);
+                auto *breakdown=new QLabel;
+                breakdown->setWordWrap(true);
+                breakdown->setStyleSheet("QLabel { color:#5a4631; font-size:11px; }");
+                auto refreshBreakdown=[breakdown,following,saveMenu]{
+                    breakdown->setText(QString("Included native steps: 1) Set location state (%1), 2) %2 active mission marker, 3) Set return World Map location (0xF9 + 0x29), 4) Reset active event row to Row 0, 5) %3.")
+                        .arg(following->isChecked()?"Active / Open":"Cleared / Blue Flag",
+                             following->isChecked()?"Keep":"Clear",
+                             saveMenu->isChecked()?"Open Save Menu (token 27)":"Return to World Map (token 3)"));
+                };
+                refreshBreakdown();
+                form->addRow(breakdown);
+                connect(following,&QCheckBox::toggled,this,[this,item,refreshBreakdown](bool enabled){auto action=item->data(0,Qt::UserRole).toJsonObject();action["nextMission"]=enabled;item->setData(0,Qt::UserRole,action);title(item);refreshBreakdown();});
+                connect(saveMenu,&QCheckBox::toggled,this,[this,item,refreshBreakdown](bool enabled){auto action=item->data(0,Qt::UserRole).toJsonObject();if(enabled)action["saveMenu"]=true;else action.remove("saveMenu");item->setData(0,Qt::UserRole,action);title(item);refreshBreakdown();});
             }
         }
         else if(type=="recruit") {
@@ -1427,7 +1481,7 @@ class TreeDialog:public QDialog {
         else if(type=="goth")number("amount","Goth (negative = take)",-32767,32767,1);
         else if(type=="days")number("amount","Days (negative = earlier)",-32767,32767,1);
         else if(type=="program"){QMap<int,QString> programs;for(int r=1;r<SceneEvents::rowCapacity;++r){const auto name=flagState.missionName(r);if(!EventAuthoring::newMissionSlot(r)||!name.isEmpty())programs[r]=name.isEmpty()?EventScript::rowName(r):name;}choice("program","Event row",programs,4);number("clearFrom","Clear flags from",0,255,200);number("clearTo","Clear flags before",0,255,255);}
-        if(condition && type!="goth" && type!="random" && (type!="flag" || n["comparison"].toInt(10)!=10)){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState"||type=="characterInArmy"||type=="worldRoad"||type=="townOwner"||type=="transientFlag")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
+        if(condition && type!="goth" && type!="random" && (type!="flag" || n["comparison"].toInt(10)!=10)){auto options=QMap<int,QString>{{10,"Equals"},{11,"Does not equal"},{12,"Greater than"},{13,"Less than"},{14,"At least"},{15,"At most"}};if(type=="flag"||type=="squadState"||type=="visitingLeaderReady"||type=="targetLeaderDefeated"||type=="characterInArmy"||type=="worldRoad"||type=="townOwner"||type=="transientFlag")options={{10,"Is"},{11,"Is not"}};choice("comparison","Test",options,10,false);}
     }
 };
 }
@@ -1535,8 +1589,18 @@ QString eventTreeSummary(const QJsonObject &n,int row,const SceneEvents *flags,c
     if(type=="goth")return QString("%1 %2 Goth").arg(n["amount"].toInt()<0?"Take":"Give").arg(qAbs(n["amount"].toInt()));
     if(type=="days")return QString("Change calendar by %1 days").arg(n["amount"].toInt());
     if(type=="chaos")return QString("Set Chaos Frame to %1").arg(n["value"].toInt());
-    if(type=="prepareBattlefield")return project?"Select battlefield · "+project->scenarioName(n["battlefield"].toInt()):QString("Select battlefield %1").arg(n["battlefield"].toInt());
-    if(type=="completeMission"||type=="battleResults"||type=="returnToMap")return QString(type=="battleResults"?"Open post-mission save menu":type=="returnToMap"?"Return to world map":"Finish mission and return to world map")+" · "+(project&&project->campaignMap()?project->campaignMap()->name(n["location"].toInt()):named("world-location",row).value(n["location"].toInt(),QString("Map location %1").arg(n["location"].toInt())));
+    if(type=="deathSubject"){
+        const int subj=n["subject"].toInt(255);
+        if(subj==255)return "Set scripted death subject · Dying squad leader (0xE4 = 255)";
+        if(subj==0)return "Disable scripted death subject (0xE4 = 0)";
+        return QString("Set scripted death subject · ID %1 (0xE4)").arg(subj);
+    }
+    if(type=="prepareBattlefield")return project?"Select battlefield · "+project->scenarioName(n["battlefield"].toInt())+" (+ remember map location)":QString("Select battlefield %1 (+ remember map location)").arg(n["battlefield"].toInt());
+    if(type=="completeMission"||type=="battleResults"||type=="returnToMap"){
+        const QString place=project&&project->campaignMap()?project->campaignMap()->name(n["location"].toInt()):named("world-location",row).value(n["location"].toInt(),QString("Map location %1").arg(n["location"].toInt()));
+        if(type=="completeMission" && n["saveMenu"].toBool())return "Finish mission and open save menu · "+place;
+        return QString(type=="battleResults"?"Open post-mission save menu":type=="returnToMap"?"Return to world map":"Finish mission and return to world map")+" · "+place;
+    }
     return EventAuthoring::actions().value(type,"Unknown action · "+type);}
 QString eventConditionSummary(const QJsonObject &n,int row,const SceneEvents *flags){const auto type=n["type"].toString();if(type=="all"||type=="any"){QStringList children;for(const auto &v:n["conditions"].toArray())children<<"("+eventConditionSummary(v.toObject(),row,flags)+")";return children.join(type=="all"?" AND ":" OR ");}if(type=="not")return "NOT ("+eventConditionSummary(n["condition"].toObject(),row,flags)+")";return conditionText(n,row,flags);}
 QString eventTargetSummary(int row,int group,int target){return targets(row,group).value(target,QString("Target ID %1").arg(target));}

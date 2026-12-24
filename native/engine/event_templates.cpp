@@ -78,27 +78,33 @@ QJsonArray remapNodes(QJsonArray nodes, int dstBattlefield, int dstLocation,
 QVector<EventTemplateMeta> standardEventTemplates() {
     return {
         {"opening-battle", "Opening: Standard Battle Start", "Opening", 0,
-         "Loads the scenario battlefield, plays the standard title banner (Scene 1078), and starts the mission."},
+         "Loads the scenario battlefield, remembers the World Map location (0x29), plays the Start-skippable title banner (Scene 1078), and starts the mission."},
         {"opening-cutscene", "Opening: Cutscene + Battle Start", "Opening", 0,
-         "Loads the battlefield, plays the title banner and a custom opening cutscene, then starts the mission."},
+         "Loads the battlefield, remembers the World Map location (0x29), plays the Start-skippable title banner and custom opening cutscene, then starts the mission."},
+        {"town-visit-repeatable", "Town Visit: Repeatable Conversation", "Town & Liberation", 2,
+         "Plays a town conversation cutscene every time the player enters the stronghold, then returns to gameplay (matches standard retail townspeople)."},
         {"town-visit-cutscene", "Town Visit: One-Time Cutscene", "Town & Liberation", 2,
          "When visiting a town for the first time (guard flag OFF), plays a cutscene, sets the flag ON, and returns to gameplay."},
         {"town-gift", "Town Visit: Item & Goth Gift", "Town & Liberation", 2,
-         "One-time town gift: plays a cutscene, awards an item and Goth, marks the visit flag ON, and returns to gameplay."},
+         "One-time town gift (Consumable or Equipment): plays a cutscene, awards the chosen item and Goth, marks the visit flag ON, and returns to gameplay."},
         {"town-recruit", "Town Liberation: Character Recruit", "Town & Liberation", 1,
-         "One-time recruitment on town liberation: plays a cutscene, recruits a template character, sets the flag ON, and returns to gameplay."},
+         "One-time recruitment on town liberation: checks that the visiting squad leader is alive and unpetrified, plays a cutscene, recruits a template character, sets the flag ON, and returns to gameplay."},
+        {"town-recruit-choice", "Town Liberation: Accept / Refuse Choice Recruit", "Town & Liberation", 1,
+         "Retail-style liberation recruitment with a dialogue choice: checks visiting leader readiness, branches on Accept (recruit) vs Refuse (alternate cutscene), sets the visit flag ON, and returns to gameplay."},
         {"encounter-dialogue", "Boss Encounter: One-Time Dialogue", "Encounters", 3,
-         "When encountering a target squad for the first time, plays a dialogue cutscene, sets the flag ON, and resumes battle."},
+         "When encountering a target squad for the first time with an active, unpetrified player squad leader, plays a dialogue cutscene, sets the flag ON, and resumes battle."},
         {"defeat-reaction", "Unit Defeat: Dialogue Reaction", "Unit Defeats", 4,
-         "When a target squad is defeated, plays a reaction cutscene, sets the flag ON, and returns to gameplay."},
+         "When the target squad's leader is defeated or petrified, sets the scripted death subject (0xE4 = 255), plays the defeat cutscene, marks the flag ON, and returns to gameplay."},
         {"victory-standard", "Victory: Standard Mission Completion (Blue Flag)", "Scenario Victory", 5,
-         "Sets the scenario completion flag ON and runs Complete Mission so the World Map icon turns to the Blue Flag."},
+         "Sets the scenario completion flag ON and runs Complete Mission (Blue Flag, clears active marker, resets Row 0, and returns to World Map or optional Save Menu)."},
         {"victory-cutscene", "Victory: Cutscene + Mission Completion", "Scenario Victory", 5,
-         "Plays a victory cutscene, sets the scenario completion flag ON, and runs Complete Mission (Blue Flag)."},
+         "Plays a victory cutscene, sets the scenario completion flag ON, and runs Complete Mission (Blue Flag, World Map return or optional Save Menu)."},
         {"victory-followup", "Victory: Multi-Stage Follow-Up on Same Location", "Scenario Victory", 5,
          "Plays a victory cutscene, sets the completion flag ON, and keeps the World Map location battle-ready (nextMission = true) for a second scenario on the same spot."},
         {"victory-chaos-branch", "Victory: Chaos Frame Branching Cutscene + Completion", "Scenario Victory", 5,
          "Checks Chaos Frame >= threshold to play a High-Chaos or Low-Chaos victory cutscene, then marks the scenario complete and returns to the World Map."},
+        {"victory-chapter-save", "Victory: Chapter Finale + Save Menu", "Scenario Victory", 5,
+         "Plays a chapter-finale cutscene, sets the scenario completion flag ON, marks the location Blue Flag, resets Row 0, and opens the post-mission Save Menu (token 27)."},
     };
 }
 
@@ -124,10 +130,18 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
     const int guardFlag = std::clamp(p.flagId, 0, 767);
     const int scene = std::clamp(p.sceneId, 0, 16383);
     const int altScene = std::clamp(p.altSceneId, 0, 16383);
+    const QString inv = (p.giftInventory == "equipment") ? QStringLiteral("equipment")
+                                                         : QStringLiteral("consumable");
     const int item = std::clamp(p.itemId, 1, 511);
     const int goth = std::clamp(p.gothAmount, -32767, 32767);
     const int tpl = std::clamp(p.recruitTemplate, 0, 16383);
     const int chaos = std::clamp(p.chaosThreshold, 0, 100);
+    auto makeComplete = [&](bool nextMission, bool saveMenu) {
+        QJsonObject node{{"type", "completeMission"}, {"location", loc}};
+        if (nextMission) node["nextMission"] = true;
+        if (saveMenu) node["saveMenu"] = true;
+        return node;
+    };
 
     QJsonObject tree;
     if (templateId == "opening-battle") {
@@ -137,7 +151,10 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"group", 0},
             {"nodes", QJsonArray{
                 QJsonObject{{"type", "prepareBattlefield"}, {"battlefield", bf}},
+                QJsonObject{{"type", "flag"}, {"flag", 180}, {"value", 0}},
+                QJsonObject{{"type", "flag"}, {"flag", 179}, {"value", 1}},
                 QJsonObject{{"type", "scene"}, {"scene", 1078}},
+                QJsonObject{{"type", "flag"}, {"flag", 179}, {"value", 0}},
                 QJsonObject{{"type", "startBattlefield"}},
             }},
         };
@@ -148,9 +165,26 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"group", 0},
             {"nodes", QJsonArray{
                 QJsonObject{{"type", "prepareBattlefield"}, {"battlefield", bf}},
+                QJsonObject{{"type", "flag"}, {"flag", 180}, {"value", 0}},
+                QJsonObject{{"type", "flag"}, {"flag", 179}, {"value", 1}},
                 QJsonObject{{"type", "scene"}, {"scene", 1078}},
+                QJsonObject{{"type", "flag"}, {"flag", 179}, {"value", 0}},
+                QJsonObject{{"type", "flag"}, {"flag", 180}, {"value", 0}},
+                QJsonObject{{"type", "flag"}, {"flag", 179}, {"value", 1}},
                 QJsonObject{{"type", "scene"}, {"scene", scene}},
+                QJsonObject{{"type", "flag"}, {"flag", 179}, {"value", 0}},
                 QJsonObject{{"type", "startBattlefield"}},
+            }},
+        };
+    } else if (templateId == "town-visit-repeatable") {
+        tree = {
+            {"id", uniqueEventRuleId("town-talk", existingIds)},
+            {"name", "Repeatable town conversation"},
+            {"group", 2},
+            {"target", p.targetId},
+            {"nodes", QJsonArray{
+                QJsonObject{{"type", "scene"}, {"scene", scene}},
+                QJsonObject{{"type", "return"}},
             }},
         };
     } else if (templateId == "town-visit-cutscene") {
@@ -174,7 +208,8 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
     } else if (templateId == "town-gift") {
         tree = {
             {"id", uniqueEventRuleId("town-gift", existingIds)},
-            {"name", "One-time town item and Goth gift"},
+            {"name", inv == "equipment" ? "One-time town equipment and Goth gift"
+                                        : "One-time town item and Goth gift"},
             {"group", 2},
             {"target", p.targetId},
             {"nodes", QJsonArray{
@@ -183,7 +218,7 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
                     {"condition", QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}}},
                     {"then", QJsonArray{
                         QJsonObject{{"type", "scene"}, {"scene", scene}},
-                        QJsonObject{{"type", "giveItem"}, {"inventory", "consumable"}, {"item", item}, {"count", 1}},
+                        QJsonObject{{"type", "giveItem"}, {"inventory", inv}, {"item", item}, {"count", 1}},
                         QJsonObject{{"type", "goth"}, {"amount", goth}},
                         QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 1}},
                         QJsonObject{{"type", "return"}},
@@ -200,10 +235,60 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"nodes", QJsonArray{
                 QJsonObject{
                     {"type", "if"},
-                    {"condition", QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}}},
+                    {"condition", QJsonObject{
+                        {"type", "all"},
+                        {"conditions", QJsonArray{
+                            QJsonObject{{"type", "visitingLeaderReady"}, {"comparison", 10}, {"value", 1}},
+                            QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}},
+                        }},
+                    }},
                     {"then", QJsonArray{
                         QJsonObject{{"type", "scene"}, {"scene", scene}},
                         QJsonObject{{"type", "recruit"}, {"template", tpl}, {"mode", 1}},
+                        QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 1}},
+                        QJsonObject{{"type", "return"}},
+                    }},
+                },
+            }},
+        };
+    } else if (templateId == "town-recruit-choice") {
+        tree = {
+            {"id", uniqueEventRuleId("town-recruit-choice", existingIds)},
+            {"name", "Town liberation choice recruit"},
+            {"group", 1},
+            {"target", p.targetId},
+            {"nodes", QJsonArray{
+                QJsonObject{
+                    {"type", "if"},
+                    {"condition", QJsonObject{
+                        {"type", "all"},
+                        {"conditions", QJsonArray{
+                            QJsonObject{{"type", "visitingLeaderReady"}, {"comparison", 10}, {"value", 1}},
+                            QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}},
+                        }},
+                    }},
+                    {"then", QJsonArray{
+                        QJsonObject{
+                            {"type", "choice"},
+                            {"scene", scene},
+                            {"branches", QJsonArray{
+                                QJsonObject{
+                                    {"answer", 1},
+                                    {"label", "Accept"},
+                                    {"nodes", QJsonArray{
+                                        QJsonObject{{"type", "recruit"}, {"template", tpl}, {"mode", 1}},
+                                    }},
+                                },
+                                QJsonObject{
+                                    {"answer", 255},
+                                    {"label", "Refuse"},
+                                    {"nodes", QJsonArray{
+                                        QJsonObject{{"type", "scene"}, {"scene", altScene}},
+                                    }},
+                                },
+                            }},
+                            {"otherwise", QJsonArray{}},
+                        },
                         QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 1}},
                         QJsonObject{{"type", "return"}},
                     }},
@@ -219,7 +304,13 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"nodes", QJsonArray{
                 QJsonObject{
                     {"type", "if"},
-                    {"condition", QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}}},
+                    {"condition", QJsonObject{
+                        {"type", "all"},
+                        {"conditions", QJsonArray{
+                            QJsonObject{{"type", "visitingLeaderReady"}, {"comparison", 10}, {"value", 1}},
+                            QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}},
+                        }},
+                    }},
                     {"then", QJsonArray{
                         QJsonObject{{"type", "scene"}, {"scene", scene}},
                         QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 1}},
@@ -237,8 +328,15 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"nodes", QJsonArray{
                 QJsonObject{
                     {"type", "if"},
-                    {"condition", QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}}},
+                    {"condition", QJsonObject{
+                        {"type", "all"},
+                        {"conditions", QJsonArray{
+                            QJsonObject{{"type", "targetLeaderDefeated"}, {"comparison", 10}, {"value", 1}},
+                            QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 0}},
+                        }},
+                    }},
                     {"then", QJsonArray{
+                        QJsonObject{{"type", "deathSubject"}, {"subject", 255}},
                         QJsonObject{{"type", "scene"}, {"scene", scene}},
                         QJsonObject{{"type", "flag"}, {"flag", guardFlag}, {"value", 1}},
                         QJsonObject{{"type", "return"}},
@@ -253,7 +351,7 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"group", 5},
             {"nodes", QJsonArray{
                 QJsonObject{{"type", "flag"}, {"flag", compFlag}, {"value", 1}},
-                QJsonObject{{"type", "completeMission"}, {"location", loc}},
+                makeComplete(false, p.saveMenu),
             }},
         };
     } else if (templateId == "victory-cutscene") {
@@ -264,7 +362,7 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"nodes", QJsonArray{
                 QJsonObject{{"type", "scene"}, {"scene", scene}},
                 QJsonObject{{"type", "flag"}, {"flag", compFlag}, {"value", 1}},
-                QJsonObject{{"type", "completeMission"}, {"location", loc}},
+                makeComplete(false, p.saveMenu),
             }},
         };
     } else if (templateId == "victory-followup") {
@@ -275,7 +373,7 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
             {"nodes", QJsonArray{
                 QJsonObject{{"type", "scene"}, {"scene", scene}},
                 QJsonObject{{"type", "flag"}, {"flag", compFlag}, {"value", 1}},
-                QJsonObject{{"type", "completeMission"}, {"location", loc}, {"nextMission", true}},
+                makeComplete(true, p.saveMenu),
             }},
         };
     } else if (templateId == "victory-chaos-branch") {
@@ -291,7 +389,18 @@ QJsonObject instantiateEventTemplate(const QString &templateId,
                     {"else", QJsonArray{QJsonObject{{"type", "scene"}, {"scene", altScene}}}},
                 },
                 QJsonObject{{"type", "flag"}, {"flag", compFlag}, {"value", 1}},
-                QJsonObject{{"type", "completeMission"}, {"location", loc}},
+                makeComplete(false, p.saveMenu),
+            }},
+        };
+    } else if (templateId == "victory-chapter-save") {
+        tree = {
+            {"id", uniqueEventRuleId("mission-victory", existingIds)},
+            {"name", "Chapter finale cutscene and save menu"},
+            {"group", 5},
+            {"nodes", QJsonArray{
+                QJsonObject{{"type", "scene"}, {"scene", scene}},
+                QJsonObject{{"type", "flag"}, {"flag", compFlag}, {"value", 1}},
+                makeComplete(false, true),
             }},
         };
     }

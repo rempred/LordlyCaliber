@@ -46,6 +46,7 @@ struct EventSimulationState {
     QVector<int> answerQueue;
     QMap<int, int> sceneAnswers;
     QMap<int, int> squadStates; // bit0 present, bit7 hostile
+    QMap<int, std::array<quint8, 5>> squadMembers; // squadIndex -> 5-slot member roster indices
     QMap<int, bool> worldRoads;
     QMap<int, int> worldLocations;
     QMap<int, bool> activeMissionMarkers;
@@ -133,6 +134,7 @@ struct EventSimulationResult {
     QVector<int> historyEntriesAdded;
     QVector<QPair<int, bool>> reportSectionChanges;
     int transitionToken = -1;
+    int deathSubject = -1;
     int switchedToRow = -1;
     int clearedFlagFrom = 0;
     int clearedFlagTo = 0;

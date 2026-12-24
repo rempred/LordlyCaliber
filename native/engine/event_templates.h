@@ -23,10 +23,12 @@ struct EventTemplateParams {
     int sceneId = 1078;
     int altSceneId = 1078;
     int targetId = -1;
+    QString giftInventory = "consumable";
     int itemId = 1;
     int gothAmount = 5000;
     int recruitTemplate = 0;
     int chaosThreshold = 50;
+    bool saveMenu = false;
 };
 
 QVector<EventTemplateMeta> standardEventTemplates();

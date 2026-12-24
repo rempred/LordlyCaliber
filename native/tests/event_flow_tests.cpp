@@ -672,9 +672,9 @@ class EventFlowTests:public QObject {
         project.loadSceneEvents();
         project.loadTools();
 
-        // All 11 standard event templates instantiate and compile cleanly into valid VM bytecode.
+        // All 14 standard event templates instantiate and compile cleanly into valid VM bytecode.
         const auto templates = standardEventTemplates();
-        QCOMPARE(templates.size(), 11);
+        QCOMPARE(templates.size(), 14);
         EventTemplateParams params;
         params.battlefield = 7;
         params.location = 6;
@@ -690,8 +690,41 @@ class EventFlowTests:public QObject {
             QVERIFY2(compiled.size() > baseProgram.size(), qPrintable(t.id));
         }
 
+        // Equipment variant of town-gift and saveMenu variant of victory-cutscene compile cleanly.
+        {
+            auto eqParams = params;
+            eqParams.giftInventory = "equipment";
+            eqParams.saveMenu = true;
+            const auto eqGift = instantiateEventTemplate("town-gift", eqParams);
+            const auto thenNodes = eqGift["nodes"].toArray().first().toObject()["then"].toArray();
+            QCOMPARE(thenNodes.at(1).toObject()["inventory"].toString(), QString("equipment"));
+            QVERIFY(EventAuthoring::compile(baseProgram, 4, QJsonArray{eqGift}, {}).size() > baseProgram.size());
+
+            const auto saveVict = instantiateEventTemplate("victory-cutscene", eqParams);
+            QCOMPARE(saveVict["nodes"].toArray().last().toObject()["saveMenu"].toBool(), true);
+            QVERIFY(EventAuthoring::compile(baseProgram, 4, QJsonArray{saveVict}, {}).size() > baseProgram.size());
+
+            const auto defTree = instantiateEventTemplate("defeat-reaction", params);
+            const auto defCond = defTree["nodes"].toArray().first().toObject()["condition"].toObject();
+            QCOMPARE(defCond["type"].toString(), QString("all"));
+            QCOMPARE(defCond["conditions"].toArray().first().toObject()["type"].toString(), QString("targetLeaderDefeated"));
+            const auto defThen = defTree["nodes"].toArray().first().toObject()["then"].toArray();
+            QCOMPARE(defThen.first().toObject()["type"].toString(), QString("deathSubject"));
+            QCOMPARE(defThen.first().toObject()["subject"].toInt(), 255);
+        }
+
         // Cross-scenario remap updates battlefield, location, completion flag, and clears relativeTo.
         auto opening = instantiateEventTemplate("opening-battle", params);
+        // Opening templates wrap Scene 1078 with Start-button skip flags (180 OFF, 179 ON/OFF).
+        {
+            const auto openNodes = opening["nodes"].toArray();
+            QCOMPARE(openNodes.size(), 6);
+            QCOMPARE(openNodes.at(1).toObject()["flag"].toInt(), 180);
+            QCOMPARE(openNodes.at(2).toObject()["flag"].toInt(), 179);
+            QCOMPARE(openNodes.at(2).toObject()["value"].toInt(), 1);
+            QCOMPARE(openNodes.at(4).toObject()["flag"].toInt(), 179);
+            QCOMPARE(openNodes.at(4).toObject()["value"].toInt(), 0);
+        }
         opening["relativeTo"] = 120;
         opening["after"] = true;
         const auto remappedOpen = remapCopiedRule(opening, 19, 12, 220, 210, {"mission-opening"}, true);
@@ -703,6 +736,19 @@ class EventFlowTests:public QObject {
         const auto remappedVict = remapCopiedRule(victory, 19, 12, 220, 210, {}, true);
         QCOMPARE(remappedVict["nodes"].toArray().at(0).toObject()["flag"].toInt(), 220);
         QCOMPARE(remappedVict["nodes"].toArray().at(1).toObject()["location"].toInt(), 12);
+
+        // Lane 0 warning banner appears when a custom opening with startBattlefield precedes an active retail opening.
+        {
+            QUndoStack undo;
+            EventFlowEditor editor(&project, &undo, [] {});
+            auto ev = *project.sceneEvents();
+            ev.setTrees(4, QJsonArray{instantiateEventTemplate("opening-battle", params)}, *project.scenePrograms());
+            project.setSceneEvents(ev.json());
+            editor.setRow(4);
+            QVERIFY(editor.findChild<QFrame *>("triggerBoardOpeningShadowWarning") != nullptr);
+            ev.setTrees(4, QJsonArray{}, *project.scenePrograms());
+            project.setSceneEvents(ev.json());
+        }
 
         // Option B teardown knobs update missionEndFlow live.
         auto toolsJson = project.tools()->json();

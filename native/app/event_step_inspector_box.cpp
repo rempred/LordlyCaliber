@@ -16,6 +16,10 @@ QString conditionPlainText(const QJsonObject &c, int row, const SceneEvents *fla
         return "At least one of the nested conditions below must be true for the THEN branch to run.";
     if (type == "not")
         return "Inverts the nested condition below (runs THEN when the nested check is false).";
+    if (type == "visitingLeaderReady")
+        return "Checks that the contacting squad (0xFE) is present & friendly and its slot-0 leader has HP > 0 and is not Petrified. If true, runs THEN; otherwise runs ELSE.";
+    if (type == "targetLeaderDefeated")
+        return "Checks whether the target squad's (0xFD) slot-0 leader is empty, has 0 HP, or is Petrified. Required in Unit Defeats (Group 4) because Group 4 evaluates on every battle round.";
     const auto text = eventConditionSummary(c, row, flags);
     return QString("Checks whether %1. If true, runs THEN; otherwise runs ELSE.").arg(text);
 }
@@ -63,6 +67,8 @@ QString actionPlainText(const QJsonObject &n, const QString &displayLabel) {
         return "Removes the matching character from the selected roster, then continues.";
     if (type == "squadState")
         return "Changes whether the selected battlefield squad is present and friendly or hostile.";
+    if (type == "deathSubject")
+        return "Writes the battle engine's scripted death subject selector (0xE4: 255 = dying squad leader, 0 = disabled, or specific identity ID) so the following cutscene takes over the death sequence cleanly.";
     if (type == "townOwner")
         return "Changes who controls the selected town (player, enemy, or neutral).";
     if (type == "worldRoad")
@@ -83,9 +89,16 @@ QString actionPlainText(const QJsonObject &n, const QString &displayLabel) {
     if (type == "program")
         return "Switches execution to the selected event row (and optionally clears a range of flags).";
     if (type == "prepareBattlefield")
-        return "Loads the selected battlefield map and scenario setup.";
-    if (type == "completeMission")
-        return "Marks this scenario complete, opens the post-mission flow, and returns to the World Map.";
+        return "Selects the scenario battlefield (writes selected & staged scenario IDs 0xE9/0xE7) and snapshots the current World Map location (opcode 0x29) so returns and story scripts remember where the player entered from.";
+    if (type == "completeMission") {
+        const bool next = n["nextMission"].toBool();
+        const bool save = n["saveMenu"].toBool();
+        return QString("Runs complete mission teardown: (1) sets this World Map location to %1, (2) %2 its active scenario marker, (3) writes the return location (0xF9 + 0x29), (4) resets the active event row to Row 0, and (5) %3.")
+            .arg(next ? "Active (open for follow-up mission)" : "Cleared (Blue Flag)",
+                 next ? "keeps" : "clears",
+                 save ? "opens the post-mission / chapter-end Save Menu (token 27)"
+                      : "returns to the World Map (token 3)");
+    }
     if (type == "returnToMap")
         return "Ends this scenario and returns directly to the chosen World Map location.";
     if (type == "battleResults")
