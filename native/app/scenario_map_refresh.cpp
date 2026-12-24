@@ -433,6 +433,9 @@ void ScenarioMapEditor::refresh(int key) {
         if (editable) {
             const auto &pieces = project_->mapEdits()->changes(key).city;
             for (int i = 0; i < pieces.size(); ++i) {
+                // Stronghold buildings bound to added POIs move/edit directly through their Site marker.
+                if (pieces[i].siteIndex > 0)
+                    continue;
                 const auto &asset = project_->mapEdits()->cityAsset(pieces[i].asset);
                 add(MapObject::City, i, asset.name, pieces[i].position, QColor("#d7a44a"));
                 const double a = pieces[i].rotation * 3.141592653589793 / 180.;
@@ -451,10 +454,14 @@ void ScenarioMapEditor::refresh(int key) {
             for (int i = 0; i < world.siteCount(key); ++i) {
                 const int id = u16(scene.sites, 1 + i * 4);
                 const auto town = world.town(id);
-                siteFlags << quint16(u16(town, 25) + u16(scene.sites, 3 + i * 4));
+                const quint16 combinedFlags = quint16(u16(town, 25) + u16(scene.sites, 3 + i * 4));
+                siteFlags << combinedFlags;
+                const int side = combinedFlags & 6;
+                const QColor siteColor = side == 2   ? QColor("#6eb4ff")
+                                         : side == 4 ? QColor("#ff7a7a")
+                                                     : QColor("#f0cf70");
                 add(MapObject::Site, i, world.townName(id),
-                    map.placement(ScenarioMap::sitePointIndex(key, i) + 1, 0),
-                    QColor("#c9b4eb"));
+                    map.placement(ScenarioMap::sitePointIndex(key, i) + 1, 0), siteColor);
             }
             for (int i = 0; i < ScenarioWorld::treasureCount(scene.treasures); ++i) {
                 const auto r = ScenarioWorld::treasureRecord(scene.treasures, i);

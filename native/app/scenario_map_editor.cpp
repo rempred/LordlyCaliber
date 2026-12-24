@@ -716,6 +716,14 @@ void ScenarioMapEditor::connectPlacementActions() {
                 const int mapRow = nextMap.addSite(key_, worldPos);
                 if (row != mapRow)
                     throw Error("Scenario site table and map point set are out of sync");
+                const int siteTypeRaw = u8(nextWorld.town(townId), 26);
+                try {
+                    nextMap.setSiteBuilding(key_, mapRow, strongholdAssetForType(siteTypeRaw));
+                    nextMap.model(key_);
+                } catch (const Error &) {
+                    // Fall back to marker-only if geometry budget is tight on this map.
+                    nextMap.setSiteBuilding(key_, mapRow, {});
+                }
                 addSite_->setChecked(false);
                 undo_->push(new SiteTopologyCommand(project_, project_->world()->json(),
                                                     nextWorld.json(),
@@ -739,9 +747,14 @@ void ScenarioMapEditor::connectPlacementActions() {
                     sharedNote = " Shared map: added matching site row on " + companions.join(", ") +
                                  " (allegiance can be customized independently per scenario).";
                 }
+                const bool placedVisual = !project_->mapEdits()->siteBuilding(key_, mapRow).isEmpty();
                 notice_->setText(
-                    "Site placed. Set its name, allegiance, shop, or town events in "
-                    "the sidebar, and place visual buildings with City mode." + sharedNote);
+                    (placedVisual
+                         ? "Site placed with its stronghold building. Adjust Stronghold type, "
+                           "Building visual, name, allegiance, or shop in the sidebar."
+                         : "Site placed (marker only; map geometry budget full). Set its name, "
+                           "allegiance, shop, or town events in the sidebar.") +
+                    sharedNote);
             } catch (const Error &e) {
                 notice_->setText(QString::fromUtf8(e.what()));
             }

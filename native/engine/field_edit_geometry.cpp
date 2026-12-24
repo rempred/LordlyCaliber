@@ -1915,45 +1915,29 @@ QByteArray editFieldModel(const FieldMapSource &source, const FieldChanges &chan
                                float(heightAt(elevated, placement.position)),
                                float(placement.position.y()));
         const bool fog = source.field.terrainFog();
-        QByteArray dl, matrix(64, 0);
+        QByteArray matrix(64, 0);
         for (int n = 0; n < 3; ++n)
             putFixed(matrix, n * 5, 1. / 64);
         putFixed(matrix, 15, 1);
-        command(dl, 0xe7000000, 0);
-        command(dl, 0xda380003, out.add(matrix, 16));
-        command(dl, 0xe3000a01, fog ? 0x00100000 : 0);
-        command(dl, 0xe3001001, 0);
-        command(dl, fog ? 0xfc1217ff : 0xfc127e24, fog ? 0xfffffe38 : 0xfffff9fc);
-        command(dl, 0xfa000000, 0xffffffff);
-        command(dl, 0xe200001c, fog ? 0xc8112078 : 0x00552078);
-        command(dl, 0xd7000002, 0xffffffff);
-        for (int mi = 0; mi < asset->materials.size(); ++mi) {
-            const auto &m = asset->materials[mi];
-            const int w = m.texture.width(), h = m.texture.height(), line = (w * 2 + 7) / 8;
-            const auto texels = textureBytes(m.texture);
-            if (!cityTextures.contains(texels))
-                cityTextures[texels] = out.add(texels, 8);
-            command(dl, 0xe7000000, 0);
-            command(dl, 0xd9000000, 0x00200405 | (m.lit ? 0x20000 : 0) | (fog ? 0x10000 : 0));
-            command(dl, 0xe3001201, m.filtered ? 0x2000 : 0);
-            command(dl, 0xfd100000, cityTextures[texels]);
-            command(dl, 0xf5100000, 0x07000000);
-            command(dl, 0xe6000000, 0);
-            command(dl, 0xf3000000,
-                    0x07000000 | (quint32(w * h - 1) << 12) | quint32((2048 + line - 1) / line));
-            command(dl, 0xe7000000, 0);
-            command(dl, 0xf5100000 | (quint32(line) << 9),
-                    (quint32(m.ct) << 18) | (quint32(m.mt) << 14) | (quint32(m.cs) << 8) |
-                        (quint32(m.ms) << 4));
-            command(dl, 0xf2000000, (quint32((w - 1) * 4) << 12) | quint32((h - 1) * 4));
+        const quint32 matrixAddr = out.add(matrix, 16);
+
+        auto emitFaces = [&](QByteArray &targetDl, int mi, const CityMaterial &m) {
+            const quint32 cullBit = m.twoSided ? 0u : 0x400u;
+            command(targetDl, 0xe7000000, 0);
+            command(targetDl, 0xe200001c,
+                    m.cutout ? (fog ? 0xc8113078 : 0x00553078) : (fog ? 0xc8112078 : 0x00552078));
+            command(targetDl, 0xd9000000,
+                    0x00200005 | cullBit | (m.lit ? 0x20000 : 0) | (fog ? 0x10000 : 0));
+            command(targetDl, 0xe3001201, m.filtered ? 0x2000 : 0);
             QByteArray vertices;
             auto flush = [&] {
                 const auto n = quint32(vertices.size() / 16);
                 if (!n)
                     return;
-                command(dl, 0x01000000 | (n << 12) | (n << 1), out.add(vertices, 16));
+                command(targetDl, 0x01000000 | (n << 12) | (n << 1), out.add(vertices, 16));
                 for (quint32 v = 0; v < n; v += 3)
-                    command(dl, 0x05000000 | (v * 2 << 16) | ((v + 1) * 2 << 8) | ((v + 2) * 2), 0);
+                    command(targetDl,
+                            0x05000000 | (v * 2 << 16) | ((v + 1) * 2 << 8) | ((v + 2) * 2), 0);
                 vertices.clear();
             };
             for (const auto &face : asset->faces) {
@@ -1983,10 +1967,74 @@ QByteArray editFieldModel(const FieldMapSource &source, const FieldChanges &chan
                     flush();
             }
             flush();
+        };
+
+        bool hasStatic = false, hasAllegiance = false;
+        for (int mi = 0; mi < asset->materials.size(); ++mi) {
+            if (asset->materials[mi].allegianceRoof && placement.siteIndex > 0)
+                hasAllegiance = true;
+            else
+                hasStatic = true;
         }
-        command(dl, 0xdf000000, 0);
-        word(program, 1);
-        word(program, out.list(dl));
+        if (hasStatic) {
+            QByteArray dl;
+            command(dl, 0xe7000000, 0);
+            command(dl, 0xda380003, matrixAddr);
+            command(dl, 0xe3000a01, fog ? 0x00100000 : 0);
+            command(dl, 0xe3001001, 0);
+            command(dl, fog ? 0xfc1217ff : 0xfc127e24, fog ? 0xfffffe38 : 0xfffff9fc);
+            command(dl, 0xfa000000, 0xffffffff);
+            command(dl, 0xd7000002, 0xffffffff);
+            for (int mi = 0; mi < asset->materials.size(); ++mi) {
+                const auto &m = asset->materials[mi];
+                if (m.allegianceRoof && placement.siteIndex > 0)
+                    continue;
+                const int w = m.texture.width(), h = m.texture.height(), line = (w * 2 + 7) / 8;
+                const auto texels = textureBytes(m.texture);
+                if (!cityTextures.contains(texels))
+                    cityTextures[texels] = out.add(texels, 8);
+                command(dl, 0xe7000000, 0);
+                command(dl, 0xfd100000, cityTextures[texels]);
+                command(dl, 0xf5100000, 0x07000000);
+                command(dl, 0xe6000000, 0);
+                command(dl, 0xf3000000,
+                        0x07000000 | (quint32(w * h - 1) << 12) | quint32((2048 + line - 1) / line));
+                command(dl, 0xe7000000, 0);
+                command(dl, 0xf5100000 | (quint32(line) << 9),
+                        (quint32(m.ct) << 18) | (quint32(m.mt) << 14) | (quint32(m.cs) << 8) |
+                            (quint32(m.ms) << 4));
+                command(dl, 0xf2000000, (quint32((w - 1) * 4) << 12) | quint32((h - 1) * 4));
+                emitFaces(dl, mi, m);
+            }
+            command(dl, 0xdf000000, 0);
+            word(program, 1);
+            word(program, out.list(dl));
+        }
+        if (hasAllegiance) {
+            // Invoke retail town-allegiance texture helper (0x801A8E64) for live Blue/Red/Tan roofs & flags.
+            word(program, 25);
+            word(program, 0);
+            word(program, quint32(placement.siteIndex));
+            QByteArray dlFlag;
+            command(dlFlag, 0xe7000000, 0);
+            command(dlFlag, 0xda380003, matrixAddr);
+            command(dlFlag, 0xe3000a01, fog ? 0x00100000 : 0);
+            // Keep G_TT_RGBA16 (0xe3001001 = 0x8000) and Tile 0 loaded by op 25 callback 0!
+            command(dlFlag, fog ? 0xfc1217ff : 0xfc127e24, fog ? 0xfffffe38 : 0xfffff9fc);
+            command(dlFlag, 0xfa000000, 0xffffffff);
+            command(dlFlag, 0xd7000002, 0xffffffff);
+            for (int mi = 0; mi < asset->materials.size(); ++mi) {
+                const auto &m = asset->materials[mi];
+                if (!m.allegianceRoof)
+                    continue;
+                emitFaces(dlFlag, mi, m);
+            }
+            command(dlFlag, 0xe7000000, 0);
+            command(dlFlag, 0xe3001001, 0); // Restore G_TT_NONE before subsequent geometry.
+            command(dlFlag, 0xdf000000, 0);
+            word(program, 1);
+            word(program, out.list(dlFlag));
+        }
     }
     word(program, 0);
     const auto programAddress = out.add(program, 4, 2);

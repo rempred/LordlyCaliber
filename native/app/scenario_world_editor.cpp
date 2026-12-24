@@ -108,9 +108,23 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
     type_->addItem("Boss fort", 0x49);
     type_->addItem("Castle", 0x89);
     type_->setToolTip(
-        "The game's stronghold category: town, fort, boss fort or castle. This changes site "
-        "metadata; it does not change the map terrain or create a victory event.");
+        "The game's stronghold category: town, fort, boss fort or castle. On added POIs, changing "
+        "this also updates the 3D stronghold building unless Building visual is set to None.");
     form->addRow("Stronghold type", type_);
+    buildingVisualLabel_ = new QLabel("Building visual");
+    buildingVisual_ = new QComboBox;
+    buildingVisual_->setObjectName(prefix_ + "BuildingVisual");
+    buildingVisual_->addItem("Stronghold · Town", QStringLiteral("stronghold-town"));
+    buildingVisual_->addItem("Stronghold · Fort", QStringLiteral("stronghold-fort"));
+    buildingVisual_->addItem("Stronghold · Boss fort", QStringLiteral("stronghold-boss-fort"));
+    buildingVisual_->addItem("Stronghold · Castle", QStringLiteral("stronghold-castle"));
+    buildingVisual_->addItem("None (marker only)", QString());
+    buildingVisual_->setToolTip(
+        "3D stronghold model rendered on the battlefield for this added POI. Roof and banner "
+        "colors follow live site allegiance (allied, enemy, neutral) in-game and in the editor.");
+    form->addRow(buildingVisualLabel_, buildingVisual_);
+    buildingVisualLabel_->setVisible(false);
+    buildingVisual_->setVisible(false);
     auto facilityRow = new QGridLayout;
     for (const auto &label : {"Shop", "Witch’s den", "Treasure", "Mine"}) {
         auto check = new QCheckBox(label);
@@ -269,8 +283,60 @@ ScenarioWorldEditor::ScenarioWorldEditor(Project *project, QUndoStack *undo,
         editSite("Change site objective", [n](QByteArray &r) { put8(r, 24, quint8(n)); });
     });
     connect(type_, &QComboBox::currentIndexChanged, this, [this] {
+        if (loading_ || siteId() < 0)
+            return;
         const int type = type_->currentData().toInt();
+        const int id = siteId();
+        const bool isAdded = key_ > 0 && siteRow_ >= project_->world()->baseSiteCount(key_);
+        if (isAdded && project_->mapEdits()) {
+            const QString currentAsset = project_->mapEdits()->siteBuilding(key_, siteRow_);
+            if (isStrongholdAsset(currentAsset)) {
+                try {
+                    auto nextWorld = *project_->world();
+                    auto record = nextWorld.town(id);
+                    put8(record, 26, quint8(type));
+                    nextWorld.setTown(id, record);
+                    auto nextMap = *project_->mapEdits();
+                    const QString targetAsset = strongholdAssetForType(type);
+                    nextMap.setSiteBuilding(key_, siteRow_, targetAsset);
+                    nextMap.model(key_);
+                    const auto beforeW = project_->world()->json(), afterW = nextWorld.json();
+                    const auto beforeM = project_->mapEdits()->json(), afterM = nextMap.json();
+                    if (beforeW != afterW || beforeM != afterM)
+                        undo_->push(new WorldCommand(project_, "Change stronghold type", beforeW,
+                                                     afterW, beforeM, afterM));
+                    notice_->clear();
+                    showSite();
+                    return;
+                } catch (const Error &e) {
+                    notice_->setText(QString::fromUtf8(e.what()));
+                }
+            }
+        }
         editSite("Change stronghold type", [type](QByteArray &r) { put8(r, 26, quint8(type)); });
+    });
+    connect(buildingVisual_, &QComboBox::currentIndexChanged, this, [this] {
+        if (loading_ || key_ <= 0 || siteRow_ < 0 || !project_->mapEdits())
+            return;
+        const bool isAdded = siteRow_ >= project_->world()->baseSiteCount(key_);
+        if (!isAdded)
+            return;
+        const QString asset = buildingVisual_->currentData().toString();
+        try {
+            auto nextMap = *project_->mapEdits();
+            nextMap.setSiteBuilding(key_, siteRow_, asset);
+            nextMap.model(key_);
+            const auto beforeM = project_->mapEdits()->json(), afterM = nextMap.json();
+            if (beforeM != afterM) {
+                const auto curW = project_->world()->json();
+                undo_->push(new WorldCommand(project_, "Change POI building visual", curW, curW,
+                                             beforeM, afterM));
+            }
+            notice_->clear();
+        } catch (const Error &e) {
+            notice_->setText(QString::fromUtf8(e.what()));
+            showSite();
+        }
     });
     connect(shop_, &QSpinBox::valueChanged, this, &ScenarioWorldEditor::setShop);
     connect(allegiance_, &QComboBox::currentIndexChanged, this, [this] {
@@ -401,6 +467,17 @@ void ScenarioWorldEditor::showSite() {
     takeoverPenalty_->setEnabled(!objective && (morale & 127) != 127);
     morale_->setEnabled(!objective_->isChecked());
     select(type_, u8(record, 26));
+    if (buildingVisual_ && buildingVisualLabel_) {
+        const bool isAdded = key_ > 0 && siteRow_ >= project_->world()->baseSiteCount(key_);
+        buildingVisualLabel_->setVisible(isAdded);
+        buildingVisual_->setVisible(isAdded);
+        if (isAdded) {
+            const QString asset =
+                project_->mapEdits() ? project_->mapEdits()->siteBuilding(key_, siteRow_) : QString();
+            const int idx = buildingVisual_->findData(asset);
+            buildingVisual_->setCurrentIndex(idx >= 0 ? idx : buildingVisual_->count() - 1);
+        }
+    }
     shop_->setMaximum(std::max(project_->shops()->size() - 1, int(u8(record, 27))));
     shop_->setValue(u8(record, 27));
     if (editShopButton_)

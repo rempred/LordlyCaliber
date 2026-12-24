@@ -73,7 +73,10 @@ class MapEdits {
     void restorePeaks(int key);
     const QVector<CityAsset> &cityAssets() const;
     const CityAsset &cityAsset(const QString &id) const;
-    void placeCity(int key, const QString &asset, QPointF position, int rotation = 0);
+    QString siteBuilding(int key, int row) const;
+    void setSiteBuilding(int key, int row, const QString &asset, int rotation = 0);
+    void placeCity(int key, const QString &asset, QPointF position, int rotation = 0,
+                   int siteIndex = 0);
     void moveCity(int key, int row, QPointF position, int rotation);
     void removeCity(int key, int row);
     QRectF boundary(int key) const;

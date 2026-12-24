@@ -797,9 +797,20 @@ class MapTests : public QObject {
             auto edits = MapEdits::load(rom);
             const auto &source = edits.source(1);
             const auto assets = edits.cityAssets();
-            QCOMPARE(assets.size(), 20);
+            QCOMPARE(assets.size(), 24);
             QVERIFY(std::any_of(assets.cbegin(), assets.cend(),
                                 [](const auto &a) { return a.id == "danika-portal"; }));
+            for (const char *sid : {"stronghold-town", "stronghold-fort", "stronghold-boss-fort",
+                                    "stronghold-castle"}) {
+                const auto &sa = edits.cityAsset(QString::fromLatin1(sid));
+                QVERIFY2(!sa.faces.isEmpty() && !sa.materials.isEmpty(), sid);
+            }
+            {
+                const auto &townAsset = edits.cityAsset(QStringLiteral("stronghold-town"));
+                QVERIFY2(std::any_of(townAsset.materials.cbegin(), townAsset.materials.cend(),
+                                     [](const auto &m) { return m.allegianceRoof; }),
+                         "stronghold-town must retain op-25 allegiance roof material");
+            }
             for (const auto &a : assets) {
                 QVERIFY(!a.faces.isEmpty());
                 QVERIFY(!a.materials.isEmpty());
@@ -850,6 +861,40 @@ class MapTests : public QObject {
             QCOMPARE(reopened.source(1).field.render(source.map.bounds, 512),
                      field.render(source.map.bounds, 512));
             QCOMPARE(reopened.source(2).geometry[0].data, edits.source(2).geometry[0].data);
+
+            // Added POI bound stronghold building: live allegiance roof on Town, type swap to Boss fort,
+            // move sync (including near map edge), JSON round-trip, and removal cleanup.
+            edits.restore(1);
+            const QPointF poiPos = source.map.world(128, 128);
+            const int poiRow = edits.addSite(1, poiPos);
+            edits.setSiteBuilding(1, poiRow, strongholdAssetForType(0x09)); // Town (op 25 live roofs)
+            QCOMPARE(edits.siteBuilding(1, poiRow), QString("stronghold-town"));
+            const auto modelTown = edits.model(1);
+            QVector<quint16> flagsAlly(poiRow + 1, 0), flagsEnemy(poiRow + 1, 0);
+            flagsAlly[poiRow] = 2;
+            flagsEnemy[poiRow] = 4;
+            const auto fieldAlly = Battlefield::load(rom, 1, flagsAlly, modelTown);
+            const auto fieldEnemy = Battlefield::load(rom, 1, flagsEnemy, modelTown);
+            QCOMPARE(fieldAlly.buildingCount(), source.field.buildingCount() + 1);
+            QVERIFY2(fieldAlly.render(source.map.bounds, 512) != fieldEnemy.render(source.map.bounds, 512),
+                     "Added POI Town roof must reflect live allied vs enemy site allegiance");
+            edits.setSiteBuilding(1, poiRow, strongholdAssetForType(0x49)); // Swap to Boss fort
+            QCOMPARE(edits.siteBuilding(1, poiRow), QString("stronghold-boss-fort"));
+            const auto modelPoi = edits.model(1);
+            const auto poiJson = edits.json();
+            auto poiCopy = MapEdits::load(rom);
+            poiCopy.apply(poiJson);
+            QCOMPARE(poiCopy.siteBuilding(1, poiRow), QString("stronghold-boss-fort"));
+            QCOMPARE(poiCopy.model(1), modelPoi);
+            // Moving added POI shifts its bound stronghold building cleanly (including near map edge!).
+            edits.moveSite(1, poiRow, source.map.world(8, 128));
+            QCOMPARE(edits.siteBuilding(1, poiRow), QString("stronghold-boss-fort"));
+            QVERIFY(!edits.model(1).isEmpty());
+            // Removing added POI removes its bound building cleanly.
+            edits.removeAddedSite(1, poiRow);
+            QVERIFY(edits.siteBuilding(1, poiRow).isEmpty());
+            QVERIFY(!edits.modified());
+
             edits.restore(1);
             QCOMPARE(edits.rebuild(rom), rom.bytes());
         } catch (const Error &e) {

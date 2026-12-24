@@ -261,8 +261,27 @@ void MapEdits::moveSite(int key, int row, QPointF point) {
     const int basePoints = int(s.map.points.size());
     const int ptIdx = ScenarioMap::sitePointIndex(key, row);
     if (ptIdx >= basePoints) {
-        edits_[s.modelId].addedSites[ptIdx - basePoints] = point;
-        prune(s.modelId);
+        auto next = *this;
+        next.edits_[s.modelId].addedSites[ptIdx - basePoints] = point;
+        const int targetSiteIdx = row + 1;
+        auto &pieces = next.edits_[s.modelId].city;
+        for (int i = 0; i < pieces.size(); ++i) {
+            if (pieces[i].siteIndex == targetSiteIdx) {
+                const auto &asset = cityAsset(pieces[i].asset);
+                const QRectF b = s.map.bounds;
+                QPointF clamped = point;
+                const double pad = 0.05;
+                if (b.width() > asset.bounds.width() + pad * 2)
+                    clamped.setX(std::clamp(clamped.x(), b.left() - asset.bounds.left() + pad,
+                                            b.right() - asset.bounds.right() - pad));
+                if (b.height() > asset.bounds.height() + pad * 2)
+                    clamped.setY(std::clamp(clamped.y(), b.top() - asset.bounds.top() + pad,
+                                            b.bottom() - asset.bounds.bottom() - pad));
+                next.moveCity(key, i, clamped, pieces[i].rotation);
+            }
+        }
+        next.prune(s.modelId);
+        *this = std::move(next);
         return;
     }
     auto next = edits_.value(s.modelId);
@@ -294,12 +313,26 @@ void MapEdits::removeAddedSite(int key, int row) {
     if (idx < 0 || idx >= changes(key).addedSites.size())
         throw Error("Only newly added marker-only sites can be removed");
     edits_[s.modelId].addedSites.removeAt(idx);
+    const int removedSiteIdx = row + 1;
+    auto &pieces = edits_[s.modelId].city;
+    for (int i = pieces.size() - 1; i >= 0; --i) {
+        if (pieces[i].siteIndex == removedSiteIdx)
+            pieces.removeAt(i);
+        else if (pieces[i].siteIndex > removedSiteIdx)
+            --pieces[i].siteIndex;
+    }
     prune(s.modelId);
 }
 void MapEdits::clearAddedSites(int key) {
     const int id = modelId(key);
     if (edits_.contains(id) && !edits_[id].addedSites.isEmpty()) {
+        const auto &s = source(key);
+        const int baseSiteCount = int(s.map.points.size()) - ScenarioMap::fortressExtraPoints(key);
         edits_[id].addedSites.clear();
+        auto &pieces = edits_[id].city;
+        for (int i = pieces.size() - 1; i >= 0; --i)
+            if (pieces[i].siteIndex > baseSiteCount)
+                pieces.removeAt(i);
         prune(id);
     }
 }
@@ -625,6 +658,16 @@ const QVector<CityAsset> &MapEdits::cityAssets() const {
     add(51, "talpaea-wall", "Talpaea · Outer wall", {22});
     result << Battlefield::load(rom_, 54).cityAsset(
         QStringLiteral("danika-portal"), QStringLiteral("Danika · Portal"), 54, {37});
+    auto addStronghold = [&](int key, const char *id, const char *name, int site1Based) {
+        const auto &field = source(key).field;
+        const int group = field.siteGroups().value(site1Based, -1);
+        if (group >= 0)
+            result << field.cityAsset(QString::fromLatin1(id), QString::fromUtf8(name), key, {group});
+    };
+    addStronghold(1, "stronghold-town", "Stronghold · Town", 1);
+    addStronghold(3, "stronghold-fort", "Stronghold · Fort", 6);
+    addStronghold(17, "stronghold-boss-fort", "Stronghold · Boss fort", 10);
+    addStronghold(9, "stronghold-castle", "Stronghold · Castle", 7);
     cityAssets_ = result;
     return cityAssets_;
 }
@@ -634,13 +677,55 @@ const CityAsset &MapEdits::cityAsset(const QString &id) const {
             return asset;
     throw Error("Unknown city piece");
 }
-void MapEdits::placeCity(int key, const QString &asset, QPointF position, int rotation) {
+QString MapEdits::siteBuilding(int key, int row) const {
+    const int targetSiteIdx = row + 1;
+    if (targetSiteIdx < 1 || targetSiteIdx > 20)
+        return {};
+    for (const auto &p : changes(key).city)
+        if (p.siteIndex == targetSiteIdx)
+            return p.asset;
+    return {};
+}
+void MapEdits::setSiteBuilding(int key, int row, const QString &asset, int rotation) {
+    const auto &s = source(key);
+    const int targetSiteIdx = row + 1;
+    if (targetSiteIdx < 1 || targetSiteIdx > 20)
+        throw Error("Invalid site index for stronghold building");
+    const auto pts = points(key);
+    const int ptIdx = ScenarioMap::sitePointIndex(key, row);
+    if (ptIdx < 0 || ptIdx >= pts.size())
+        throw Error("Missing map point for site");
+    auto next = *this;
+    auto &pieces = next.edits_[s.modelId].city;
+    for (int i = pieces.size() - 1; i >= 0; --i)
+        if (pieces[i].siteIndex == targetSiteIdx)
+            pieces.removeAt(i);
+    if (!asset.isEmpty()) {
+        const auto &a = cityAsset(asset);
+        const QRectF b = s.map.bounds;
+        QPointF pos = pts[ptIdx];
+        const double pad = 0.05;
+        if (b.width() > a.bounds.width() + pad * 2)
+            pos.setX(std::clamp(pos.x(), b.left() - a.bounds.left() + pad,
+                                b.right() - a.bounds.right() - pad));
+        if (b.height() > a.bounds.height() + pad * 2)
+            pos.setY(std::clamp(pos.y(), b.top() - a.bounds.top() + pad,
+                                b.bottom() - a.bounds.bottom() - pad));
+        next.placeCity(key, asset, pos, rotation, targetSiteIdx);
+    } else
+        next.prune(s.modelId);
+    *this = std::move(next);
+}
+void MapEdits::placeCity(int key, const QString &asset, QPointF position, int rotation,
+                         int siteIndex) {
     const auto &s = source(key);
     cityAsset(asset);
     if (changes(key).city.size() >= 256)
         throw Error("This map has reached its 256 city-piece limit");
+    if (siteIndex < 0 || siteIndex > 20)
+        throw Error("Invalid site binding for city piece");
     auto next = *this;
-    next.edits_[s.modelId].city << CityPlacement{asset, position, rotation};
+    next.edits_[s.modelId].city << CityPlacement{asset, position, rotation, siteIndex};
     next.moveCity(key, int(next.edits_[s.modelId].city.size()) - 1, position, rotation);
     edits_ = std::move(next.edits_);
     revisions_ = std::move(next.revisions_);
@@ -800,11 +885,15 @@ QJsonObject MapEdits::json() const {
         if (!i->city.isEmpty()) {
             auto row = maps[QString::number(i.key())].toObject();
             QJsonArray city;
-            for (const auto &p : i->city)
-                city << QJsonObject{{"asset", p.asset},
-                                    {"x", p.position.x()},
-                                    {"z", p.position.y()},
-                                    {"rotation", p.rotation}};
+            for (const auto &p : i->city) {
+                QJsonObject entry{{"asset", p.asset},
+                                  {"x", p.position.x()},
+                                  {"z", p.position.y()},
+                                  {"rotation", p.rotation}};
+                if (p.siteIndex > 0)
+                    entry["siteIndex"] = p.siteIndex;
+                city << entry;
+            }
             row["city"] = city;
             maps[QString::number(i.key())] = row;
         }
@@ -938,8 +1027,13 @@ void MapEdits::apply(const QJsonObject &o) {
                     !p["z"].isDouble() || !p["rotation"].isDouble() ||
                     p["rotation"].toInt(-1) != p["rotation"].toDouble())
                     throw Error("Invalid saved city-piece placement");
+                const int siteIndex = p.contains("siteIndex") ? p["siteIndex"].toInt(-1) : 0;
+                if (siteIndex < 0 || siteIndex > 20 ||
+                    (p.contains("siteIndex") &&
+                     (!p["siteIndex"].isDouble() || p["siteIndex"].toDouble() != siteIndex)))
+                    throw Error("Invalid saved city-piece site binding");
                 next.placeCity(key, p["asset"].toString(), {p["x"].toDouble(), p["z"].toDouble()},
-                               p["rotation"].toInt());
+                               p["rotation"].toInt(), siteIndex);
             }
         }
         if (row.contains("boundary")) {

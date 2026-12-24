@@ -309,8 +309,10 @@ void MapCanvas::paintEvent(QPaintEvent *) {
                 p.restore();
             }
         } else if (m.kind == MapObject::Site) {
-            p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(i == current ? QColor("#fff2a8") : m.color, i == current ? 3 : 1));
+            QColor fill = m.color;
+            fill.setAlpha(i == current ? 90 : 48);
+            p.setBrush(fill);
+            p.setPen(QPen(i == current ? QColor("#fff2a8") : m.color, i == current ? 2.5 : 1.5));
             p.drawRect(QRectF(center - QPointF(6, 6), QSizeF(12, 12)));
         } else if (m.kind == MapObject::Portal) {
             p.setPen(QPen(i == current ? QColor("#fff2a8") : QColor("#ff9ec4"),

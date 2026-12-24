@@ -150,7 +150,7 @@ struct Texture {
 struct Material {
     std::shared_ptr<Texture> first, second;
     quint32 high = 0xfc127e24, low = 0xfffff9fc, geometry = 0, other = 0;
-    bool two = false, texture = false, filter = false;
+    bool two = false, texture = false, filter = false, allegiance = false;
     int preset = -1;
     double scaleS = 1, scaleT = 1;
     RenderColor primitive{255, 255, 255, 255}, environment{255, 255, 255, 255};
@@ -224,7 +224,7 @@ struct Builder {
             otherLow = 0, otherHigh = 0x00002000;
     int imageFormat = 0, imageSize = 2, imageWidth = 1, textureTile = 0;
     int activePreset = -1;
-    bool inRecipe = false;
+    bool inRecipe = false, allegianceMaterial = false;
     double scaleS = 1, scaleT = 1;
     bool textureOn = false, dirty = true;
     RenderColor primitive{255, 255, 255, 255}, environment{255, 255, 255, 255};
@@ -424,6 +424,7 @@ struct Builder {
         m.primitive = primitive;
         m.environment = environment;
         m.preset = activePreset;
+        m.allegiance = allegianceMaterial;
         if (textureOn) {
             m.first = texture(textureTile);
             if (m.two)
@@ -545,8 +546,10 @@ struct Builder {
             imageFormat = int(a >> 21 & 7);
             imageSize = int(a >> 19 & 3);
             imageWidth = int(a & 4095) + 1;
-            if (!inRecipe)
+            if (!inRecipe) {
                 activePreset = -1;
+                allegianceMaterial = false;
+            }
             break;
         case 0xf5: {
             auto &t = tiles[b >> 24 & 7];
@@ -767,6 +770,7 @@ Battlefield Battlefield::load(const Rom &rom, int scenario, const QVector<quint1
             }
             b.drawTransforms[instructionAt] += transform;
         } else if (op == 2) {
+            b.allegianceMaterial = false;
             b.recipe(QString("preset%1").arg(args[0]));
             b.activePreset = (args[0] == 1 || args[0] == 2) ? int(args[0]) : -1;
         } else if (op == 25) {
@@ -776,9 +780,12 @@ Battlefield Battlefield::load(const Rom &rom, int scenario, const QVector<quint1
                 pendingSite = site;
                 b.buildingSites.insert(site);
                 const int side = site > 0 && site <= siteFlags.size() ? siteFlags[site - 1] & 6 : 0;
+                b.allegianceMaterial = true;
                 b.recipe(side == 2 ? "ally" : side == 4 ? "enemy" : "neutral");
-            } else
+            } else {
+                b.allegianceMaterial = false;
                 b.warnings << "Animated map effects are omitted from this overview.";
+            }
         } else if (op == 3) {
             if (!saved.contains(int(args[0])))
                 throw Error("Battlefield references an uninitialized transform");
@@ -1162,6 +1169,9 @@ CityAsset Battlefield::cityAsset(QString id, QString name, int scenario,
             CityMaterial mat;
             mat.filtered = m.filter;
             mat.lit = m.geometry & 0x20000;
+            mat.allegianceRoof = m.allegiance;
+            mat.cutout = (m.other & 0x1000) != 0;
+            mat.twoSided = (m.geometry & 0x600) == 0;
             const int width = m.first ? m.first->image.width : 1,
                       height = m.first ? m.first->image.height : 1;
             if (width * height > 2048)

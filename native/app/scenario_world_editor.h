@@ -53,7 +53,8 @@ class ScenarioWorldEditor : public QWidget {
     QWidget *siteFields_, *treasureFields_;
     QLineEdit *name_;
     QSpinBox *population_, *morale_, *shop_, *x_, *z_;
-    QComboBox *type_, *allegiance_, *table_, *item_;
+    QComboBox *type_, *buildingVisual_ = nullptr, *allegiance_, *table_, *item_;
+    QLabel *buildingVisualLabel_ = nullptr;
     QCheckBox *objective_, *takeoverPenalty_;
     QPushButton *editShopButton_ = nullptr;
     QVector<QCheckBox *> facilities_;
