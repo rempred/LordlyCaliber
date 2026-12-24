@@ -144,7 +144,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         result.consumableTrees=buildConsumableTrees(*consumableTrees,result.data.layout.end,
             dataRomOffset+quint32(result.data.bytes.size()),compiler,directory,
-            [&](quint32 at){return capacity?capacity->relocated(at,result.data.layout):at;});
+            [&](quint32 at){return capacity?capacity->relocated(at,result.data.layout):at;},
+            result.data.layout.customFlags);
         result.data.bytes+=result.consumableTrees->data;
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
     }

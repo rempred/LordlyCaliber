@@ -13,7 +13,7 @@ namespace {
 QByteArray read(const QString &name){QFile f(":/game/"+name);if(!f.open(QIODevice::ReadOnly))throw Error("Missing item tree source: "+name);return f.readAll();}
 void align(QByteArray &b){while(b.size()%16)b.append(char(0));}
 }
-ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,quint32 address,quint32 offset,const Compiler &compiler,const QString &directory,const std::function<quint32(quint32)> &relocate){
+ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,quint32 address,quint32 offset,const Compiler &compiler,const QString &directory,const std::function<quint32(quint32)> &relocate,quint32 customFlagsRam){
     ConsumableTreePlacement p;p.address=address;p.offset=offset;p.model=input.effects.json();
     const auto capacity=CapacityPlacement::read(input.source);
     const auto sourceRom=capacity?capacity->canonical(input.source):input.source;
@@ -40,10 +40,23 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
         const auto h = hv.toObject();
         headers[h["name"].toString()] = read(h["source"].toString());
     }
+    headers["game/army_org.h"] = read("accepted/library/include/game/army_org.h");
+    headers["game/clock420.h"] = read("accepted/library/include/game/clock420.h");
     QMap<QString,quint32> symbols;const auto base=ConsumableEffects::runtimeOwner()["symbols"].toObject();
     for(auto it=base.begin();it!=base.end();++it)symbols[it.key()]=relocate?relocate(quint32(it->toInteger())):quint32(it->toInteger());
     symbols["g_squad_records"] = relocate ? relocate(0x801971f0) : 0x801971f0;
     symbols["g_legion_records"] = 0x801969b8;
+    symbols["g_player_goth"] = 0x80196a6cU;
+    symbols["g_chaos_frame"] = 0x801936a9U;
+    symbols["g_stage_clock_hour"] = 0x80196a2cU;
+    symbols["event_flag_test"] = 0x8016fef4U;
+    symbols["event_flag_set"] = 0x8016fe78U;
+    symbols["g_equipment_inventory"] = 0x80196b00U;
+    symbols["g_item_inventory"] = 0x80193ac0U;
+    symbols["g_class_records"] = relocate ? relocate(0x80187c14U) : 0x80187c14U;
+    symbols["inventory_find_equipment_index"] = 0x8016b6fcU;
+    symbols["equipment_get_rank"] = 0x8016f614U;
+    symbols["g_army_org_workspace"] = 2149149432U;
     symbols["D_8021E3C8"] = 0x8021e3c8;
     symbols["D_8021E3C4"] = 0x8021e3c4;
     symbols["lc_effect_parameters"]=params;symbols["lc_tree_index"]=address+32;symbols["lc_tree_state"]=state;symbols["func_00040FF4"]=0x8016b0f4;
@@ -57,7 +70,8 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     symbols["item_get_target_mode"] = symbols["func_00045440"] = 0x8016f540;
     auto source=read("consumables/effects.c");source.replace("func_00041098(","lc_base_effect(");
     const auto native=compiler.compileModule(source,directory,"item_tree_base",address+data.size(),headers,symbols,true);data+=native.bytes;align(data);symbols["lc_base_effect"]=native.entries.value("lc_base_effect");
-    const auto runtime=compiler.compileModule(read("consumables/tree.c"),directory,"item_tree_execute",address+data.size(),headers,symbols,true);data+=runtime.bytes;align(data);
+    const QByteArray treeSource = QString("#define LC_CUSTOM_STORY_FLAGS_ADDR 0x%1U\n").arg(customFlagsRam, 0, 16).toLatin1() + read("consumables/tree.c");
+    const auto runtime=compiler.compileModule(treeSource,directory,"item_tree_execute",address+data.size(),headers,symbols,true);data+=runtime.bytes;align(data);
     for(auto it=runtime.entries.begin();it!=runtime.entries.end();++it)symbols[it.key()]=it.value();
     put32(data, 24, symbols.value("lc_item_visual_select"));
     put32(data, 28, visualIndex);
