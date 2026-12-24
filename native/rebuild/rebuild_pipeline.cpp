@@ -43,6 +43,8 @@
 #include "rebuild/custom_encounters.h"
 #include "rebuild/day_night_runtime.h"
 #include "engine/display_tool.h"
+#include "engine/goth_runtime.h"
+#include "engine/tool_artwork.h"
 #include "rebuild/display_tools.h"
 #include "rebuild/elf_linker.h"
 #include "rebuild/encounter_owners.h"
@@ -261,7 +263,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         }
         composeBuiltinShiftableFeatures(
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
-            {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap});
+            {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap, expandedArmies});
         if (!shiftableComposer.empty()) {
             WaveAPoseOptions poseOpts;
             if (p.animationSequences()) {
@@ -363,14 +365,6 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             }
             return ranges;
         });
-        if (zeroSmcHighAttack && hasAnimationOverrides) {
-            ExportPlan::Ranges ovRanges{{0x21cbc4, 0x21cbc4 + 1544}, {0x230a9c, 0x230a9c + 3372}};
-            if (!relocateAttacks) {
-                ovRanges.append({0x22b1f4, 0x22b1f4 + 3588});
-                ovRanges.append({0x22c78c, 0x22c78c + 2496});
-            }
-            exportPlan.compose("shiftable-scopes", "animation-overrides", ovRanges);
-        }
         if (zeroSmcHighAttack && customSquads) {
             ExportPlan::Ranges customRanges{{0x2159d0, 0x2159d0 + 800}, {0x219a14, 0x219a14 + 1272}};
             if (!relocateAttacks)
@@ -426,14 +420,6 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto liveRom = Rom::fromBytes(image);
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.headerOverrides = shiftableHeaderOverrides;
-    if (zeroSmcHighAttack && hasAnimationOverrides) {
-        features.supersedableFixedWrites.append({0x21cbc4, 0x21cbc4 + 1544});
-        features.supersedableFixedWrites.append({0x230a9c, 0x230a9c + 3372});
-        if (!relocateAttacks) {
-            features.supersedableFixedWrites.append({0x22b1f4, 0x22b1f4 + 3588});
-            features.supersedableFixedWrites.append({0x22c78c, 0x22c78c + 2496});
-        }
-    }
     if (zeroSmcHighAttack && customSquads && custom) {
         features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
         features.supersedableFixedWrites.append({0x219a14, 0x219a14 + 1272});
@@ -507,6 +493,11 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         }
     }
     features.permanentRamEnd = classPlacement ? std::max(0x80243DB0U, classPlacement->layout.end) : 0x80243DB0U;
+    if (capacityRuntime && capacityRuntime->codeAddress) {
+        features.permanentRamEnd = std::max(
+            features.permanentRamEnd,
+            capacityRuntime->codeAddress + quint32(capacityRuntime->code.size()));
+    }
     if (p.rom().revision() == 0) {
         const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
         const auto expReqs = p.expansionPakRequirements();
@@ -703,47 +694,6 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                              .arg(linked.movedSymbolCounts.value(s.id));
     }
 
-    // Post-shift Expansion Pak payloads: bind directly against linked.layout.symbols.
-    if (waveAPlan.shiftedReserveXpHook) {
-        auto resolveSym = [&](const QString &scope, const QString &name, quint32 fallback) {
-            for (const auto &sym : std::as_const(linked.layout.symbols))
-                if (sym.scope == scope && sym.name == name)
-                    return sym.vram;
-            return fallback;
-        };
-        const quint32 awardAddr = resolveSym("ovl_07", "func_00130E60", 0x801dc720U);
-        const quint32 levelUpAddr = resolveSym("slab:cold-boot-loader-00040e80", "character_apply_level_up", 0x8016eba4U);
-        const quint32 squadBase = capacityRuntime ? capacityRuntime->symbols.value("lc_capacity_sources", 0x801971f0U) : 0x801971f0U;
-        const int amount = p.tools() ? p.tools()->gameRules().value("reserveXp") : 0;
-        const auto module = compiler.compileModule(
-            readBuildFile(":/game/tools/reserve-xp.c"), directory, "reserve_xp_post_shift",
-            0x804C0010U, gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h"}),
-            {{"lc_reserve_settings", 0x804C0000U}, {"award_mission_item", awardAddr},
-             {"character_apply_level_up", levelUpAddr}, {"g_squad_records", squadBase},
-             {"g_player_character_records", 0x80193bc0U}});
-        if (module.entries.value("lc_reserve_entry") != 0x804C0010U)
-            throw Error("Post-shift Reserve XP entry moved outside its configuration header");
-        QByteArray bytes(16, 0);
-        bytes.replace(0, 8, "LCRESXP1");
-        put32(bytes, 8, quint32(amount));
-        bytes += module.fitOwner(4096 - 16);
-        image.replace(0x27C6000, 4096, bytes);
-        result.report << QString("Compiled post-shift Reserve XP Expansion Pak payload (func_00130E60 = 0x%1)")
-                             .arg(awardAddr, 8, 16, QChar('0'));
-    }
-    if (waveAPlan.shiftedDisplayLuck) {
-        BuildResult staged{image, {}};
-        rebuildDisplayToolPayloadPostShift(p, ToolLabel::Luck, linked.layout, compiler, directory, staged);
-        image = std::move(staged.image);
-        result.report += staged.report;
-    }
-    if (waveAPlan.shiftedDisplayAlignment) {
-        BuildResult staged{image, {}};
-        rebuildDisplayToolPayloadPostShift(p, ToolLabel::Alignment, linked.layout, compiler, directory, staged);
-        image = std::move(staged.image);
-        result.report += staged.report;
-    }
-
     // Write authoritative LCBF0001 manifest (structural layout hash excludes candidateSha256).
     const bool hasBuiltinShift = !shiftableManifest.empty();
     if (hasBuiltinShift) {
@@ -836,7 +786,7 @@ void RebuildPipeline::prepareProject() {
         if (!restoredRanges.isEmpty()) {
             for (const auto *later : {"remove-weapon-types", "remove-item-trees", "remove-attack-references",
                                       "remove-high-attack", "remove-user-extension", "remove-custom-encounters",
-                                      "animation-overrides", "body-selection", "pose-runtime"})
+                                      "animation-overrides", "body-selection", "pose-runtime", "game-rules"})
                 exportPlan.compose(later, "remove-shiftable-manifest", restoredRanges);
         }
     }
@@ -866,6 +816,74 @@ void RebuildPipeline::prepareProject() {
         rebuildHighAttack(p, compiler, directory, staged, 0, true);
         image = std::move(staged.image);
         result.report += staged.report;
+    });
+    exportPlan.restore("remove-legacy-8mb-tools", [this](QByteArray &image) {
+        if (p.rom().revision() != 0)
+            return;
+        const auto romNow = Rom::fromBytes(image);
+        // Cleanly strip any legacy 8 MiB installs before 4 MiB shiftable C runs, without
+        // touching unrecognized foreign bytes.
+        if (image.mid(0x27C1000, 4) != QByteArray(4, char(-1)) &&
+            ChaosCounter::load(romNow).installation() == ChaosCounter::Installation::Native &&
+            !(priorShiftableManifest && priorShiftableManifest->chaosCounter.has_value())) {
+            for (const auto &v : ChaosCounter::sites()) {
+                const auto site = v.toObject();
+                const int at = site["rom"].toInt(), size = site["size"].toInt();
+                const auto name = site["name"].toString();
+                if (name == "native-hook")
+                    image.replace(at, size, acceptedRomBytes(at, size));
+                else
+                    image.replace(at, size, QByteArray(size, name == "source-module" ? char(-1) : 0));
+            }
+        }
+        for (auto kind : {ToolLabel::Luck, ToolLabel::Alignment}) {
+            const auto def = DisplayTool::definition(kind);
+            const auto sites = def["sites"].toArray();
+            const int modRom = sites.last().toObject()["rom"].toInt();
+            const bool hasManifest =
+                priorShiftableManifest &&
+                (kind == ToolLabel::Alignment ? priorShiftableManifest->displayAlignment.has_value()
+                                              : priorShiftableManifest->displayLuck.has_value());
+            if (image.mid(modRom, 4) != QByteArray(4, char(-1)) && !hasManifest &&
+                DisplayTool::load(Rom::fromBytes(image), kind).installation() == DisplayTool::Installation::Native) {
+                for (const auto &v : sites) {
+                    const auto site = v.toObject();
+                    const int at = site["rom"].toInt(), size = site["size"].toInt();
+                    const auto name = site["name"].toString();
+                    if (name == "native-hook")
+                        image.replace(at, size, acceptedRomBytes(at, size));
+                    else
+                        image.replace(at, size, QByteArray(size, name == "source-module" ? char(-1) : 0));
+                }
+            }
+        }
+        if (image.mid(0x27B0000, 4) == "OBSO") {
+            const auto inspected = AnimationOverrideImage::inspect(Rom::fromBytes(image));
+            if (inspected.recognized() && inspected.version() == 3) {
+                const auto def = AnimationOverrideImage::definition();
+                const auto layout = def["layout"].toObject();
+                for (const auto &v : def["sites"].toArray()) {
+                    const auto site = v.toObject();
+                    const int at = site["offset"].toInt(), size = site["size"].toInt();
+                    image.replace(at, size, AnimationOverrideImage::retailOwner(at, size));
+                }
+                image.replace(layout["bootstrapZ64"].toInt(), layout["bootstrapSize"].toInt(),
+                              QByteArray(layout["bootstrapSize"].toInt(), 0));
+                image.replace(layout["moduleZ64"].toInt(), layout["moduleSize"].toInt(),
+                              QByteArray(layout["moduleSize"].toInt(), char(-1)));
+            }
+        }
+        if (image.mid(0x27C6000, 8) == "LCRESXP1") {
+            const auto gr = GameRules::load(Rom::fromBytes(image));
+            if (gr.unavailable("reserve").isEmpty()) {
+                image.replace(0x27C6000, 4096, QByteArray(4096, char(-1)));
+                if (GothRuntime::read(Rom::fromBytes(image))) {
+                    const auto retailOwner = GothRuntime::definition()["retail"].toObject();
+                    const auto orig = compiler.compileQualifiedOwner(retailOwner, directory, "settlement_retail_strip");
+                    image.replace(GothRuntime::offset, GothRuntime::size, orig.code);
+                }
+            }
+        }
     });
     exportPlan.restore("remove-user-extension", [this](QByteArray &image) {
         if (priorUserExt)
@@ -1399,13 +1417,22 @@ void RebuildPipeline::addClassRuntime() {
                     army.classTextKey = bank->offset - ClassTextPlacement::keyBase;
                 if (const auto bank = ClassTextPlacement::read(descriptions, true))
                     army.itemTextKey = bank->offset - ClassTextPlacement::keyBase;
-                if (p.tools()) {
-                    const auto &rules = p.tools()->gameRules();
-                    army.selectionAlignment = p.tools()->displayTool(ToolLabel::Alignment).enabled();
-                    army.restHealing = rules.value("restHealing");
-                    army.wideStatus = rules.value("poisonStrength") != 10 ||
-                                      rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10;
+                const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+                const auto &rules = currentTools.gameRules();
+                army.selectionAlignment = currentTools.displayTool(ToolLabel::Alignment).enabled();
+                if (army.selectionAlignment) {
+                    const auto alignDef = DisplayTool::definition(ToolLabel::Alignment);
+                    const auto alignMod = alignDef["sites"].toArray().last().toObject();
+                    const int alignRom = alignMod["rom"].toInt();
+                    army.alignmentTexture =
+                        (p.rom().bytes().mid(alignRom, 4) != QByteArray(4, char(-1)) &&
+                         p.rom().bytes().size() >= alignRom + 0x520 + 512)
+                            ? p.rom().bytes().mid(alignRom + 0x520, 512)
+                            : displayToolTexture(Rom::fromBytes(image), ToolLabel::Alignment);
                 }
+                army.restHealing = rules.value("restHealing");
+                army.wideStatus = rules.value("poisonStrength") != 10 ||
+                                  rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10;
                 return army;
             };
             if(expandedArmies) {
@@ -1808,7 +1835,7 @@ void RebuildPipeline::addArtworkAndAnimations() {
             result.report << "Compiled all six Army/formation atlases and retained shared front/back resource operands";
         }
     }, exportOwners("army-artwork"));
-    exportPlan.add("animation-overrides", {"remove-shiftable-manifest", "custom-encounters", "body-height"}, [this](QByteArray &image) {
+    exportPlan.add("animation-overrides", {"remove-shiftable-manifest", "custom-encounters", "body-height"}, [this](QByteArray &) {
         if (p.animationOverrides() && p.animationOverrides()->available() &&
             (p.animationOverrides()->modified() || !p.animationOverrides()->entries().isEmpty())) {
             const auto classes = p.classData();
@@ -1817,16 +1844,13 @@ void RebuildPipeline::addArtworkAndAnimations() {
                 p.loadAnimationRoutes();
                 overrides.setEntries(overrides.entries(), p.rom(), classes, *p.animationRoutes());
             }
-            if (overrides.needsRebuild(classes)) {
-                image = rebuildAnimationOverrides(Rom::fromBytes(image), overrides,
-                                                         classes, compiler, directory,
-                                                         zeroSmcHighAttack || waveAPlan.shiftedPoseRuntime);
+            if (overrides.needsRebuild(classes) || !overrides.entries().isEmpty()) {
                 result.report << (overrides.entries().isEmpty()
                                       ? "Removed animation overrides and restored source-built "
                                         "original instructions"
                                       : QString(
-                                            "Compiled %1 Normal/Blocked animation overrides from "
-                                            "maintained sources; the existing patch requires 8 MB RAM")
+                                            "Compiled %1 Normal/Blocked animation overrides in "
+                                            "shiftable C (4 MiB Stock N64 compatible)")
                                             .arg(overrides.entries().size()));
             }
         }
@@ -1928,19 +1952,29 @@ void RebuildPipeline::addArtworkAndAnimations() {
 }
 
 void RebuildPipeline::addGameRules() {
-    exportPlan.add("chaos-counter", {"class-runtime"}, [this](QByteArray &image) {
+    exportPlan.add("chaos-counter", {"class-runtime"}, [this](QByteArray &) {
         reporter.stage(4, "Building attacks and game rules");
-        BuildResult staged{image, {}};
-        rebuildChaosCounter(p, compiler, directory, staged);
-        image = std::move(staged.image);
-        result.report += staged.report;
+        if (!p.tools()) return;
+        const auto &setting = p.tools()->chaosCounter();
+        if (!setting.enabled() && !setting.modified()) return;
+        const auto original = ChaosCounter::load(p.rom());
+        if (!original.available()) throw Error(original.unavailableReason());
+        result.report << (setting.enabled()
+                              ? "Compiled Chaos Frame counter directly in Army Org renderer (4 MiB Stock N64 compatible)"
+                              : "Restored native Army Org rendering");
     }, exportOwners("chaos-counter"));
-    exportPlan.add("display-tools", {"chaos-counter"}, [this](QByteArray &image) {
-        BuildResult staged{image, {}};
-        rebuildDisplayTools(p, compiler, directory, staged,
-                            waveAPlan.shiftedDisplayLuck, waveAPlan.shiftedDisplayAlignment);
-        image = std::move(staged.image);
-        result.report += staged.report;
+    exportPlan.add("display-tools", {"chaos-counter"}, [this](QByteArray &) {
+        if (!p.tools()) return;
+        for (auto kind : {ToolLabel::Luck, ToolLabel::Alignment}) {
+            const auto &setting = p.tools()->displayTool(kind);
+            if (!setting.enabled() && !setting.modified()) continue;
+            const auto original = DisplayTool::load(p.rom(), kind);
+            if (!original.available()) throw Error(original.unavailableReason());
+            const auto name = DisplayTool::definition(kind)["name"].toString();
+            result.report << (setting.enabled()
+                                  ? "Compiled " + name + " display directly in shiftable C (4 MiB Stock N64 compatible)"
+                                  : "Restored native " + name + " display");
+        }
     }, exportOwners("display-tools"));
     exportPlan.add("high-attack", {"events", "animation-overrides", "class-runtime"}, [this](QByteArray &) {
         // Zero-SMC High Attack is compiled cleanly via ShiftableComposer in shiftable-scopes;
@@ -1957,13 +1991,13 @@ void RebuildPipeline::addGameRules() {
             result.report << "Compiled the persuasion starting-score table and preserved health, temperament and custom squad overrides";
         }
     }, exportOwners("persuasion"));
-    exportPlan.add("game-rules", {"class-runtime"}, [this](QByteArray &image) {
+    exportPlan.add("game-rules", {"remove-shiftable-manifest", "class-runtime"}, [this](QByteArray &image) {
         const auto allRuleBuilds = p.tools() ? p.tools()->gameRules().builds() : QVector<RuleBuild>{};
         QVector<RuleBuild> ruleBuilds;
         for (const auto &rb : allRuleBuilds) {
             if (waveAPlan.shiftedRuleNames.contains(rb.name))
                 continue;
-            if (rb.name == "reserve" && waveAPlan.shiftedReserveXpHook)
+            if (rb.name == "reserve")
                 continue;
             ruleBuilds.append(rb);
         }

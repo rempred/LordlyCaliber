@@ -1,9 +1,13 @@
 #include "rebuild/shiftable_wave_a.h"
+#include "engine/animation_overrides.h"
+#include "engine/chaos_counter.h"
 #include "engine/day_night_transforms.h"
+#include "engine/display_tool.h"
 #include "engine/high_attack.h"
 #include "engine/portal_spawner.h"
 #include "engine/project.h"
 #include "engine/scenarios.h"
+#include "engine/tool_artwork.h"
 #include "engine/weapon_status.h"
 #include "rebuild/accepted_rom.h"
 #include <QByteArray>
@@ -14,6 +18,20 @@ namespace lordly {
 namespace {
 
 int ruleCycle(int percent) { return int(std::round(18000.0 / percent)); }
+
+QByteArray formatCBytes(const QByteArray &bytes) {
+    QByteArray out;
+    out.reserve(bytes.size() * 5);
+    for (int i = 0; i < bytes.size(); ++i) {
+        if (i) {
+            out += ',';
+            if ((i % 16) == 0)
+                out += '\n';
+        }
+        out += QByteArray::number(quint8(bytes[i]));
+    }
+    return out;
+}
 
 QByteArray formatMatchupRows(int width, int amount) {
     QByteArray out = "{\n";
@@ -186,32 +204,6 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "        size = record[3];\n"
               "        break;"}});
         QVector<ShiftableAnchoredEdit> insertEdits;
-        if (options.hasAnimationOverrides) {
-            insertEdits.append(ShiftableAnchoredEdit{
-                "delay_rem = delay;",
-                "if (command == 6 || command == 7 || command == 11) {\n"
-                "        ((void (*)(void))0x800A4C00U)();\n"
-                "        if (command == 11) payload3 = ((int (*)(int, const void *, int, int))0x80460040U)(command, actor, payload1, payload3);\n"
-                "        else payload1 = ((int (*)(int, const void *, int, int))0x80460040U)(command, actor, 0, payload1);\n"
-                "    }\n"
-                "    delay_rem = delay;"});
-            addRuleTransform(
-                composer, "builtin:animation_overrides:turn_resolution",
-                "src/battle/loader_0022a280/battle_turn_resolution.c", {},
-                {{"battle_command_insert_3_payload_words(0x21, special_start_time, source, 0xFF, attack_art_id & 0xFF,",
-                  "battle_command_insert_3_payload_words(0x21, special_start_time, source, 0xFF, attack_art_id & 0xFFFF,"},
-                 {"battle_command_insert_3_payload_words(6, start_time + approach_time, source, 0xFF, attack_art_id & 0xFF,",
-                  "battle_command_insert_3_payload_words(6, start_time + approach_time, source, 0xFF, attack_art_id & 0xFFFF,"},
-                 {"battle_command_insert_3_payload_words(7, start_time + approach_time, source, 0xFF, attack_art_id & 0xFF,",
-                  "battle_command_insert_3_payload_words(7, start_time + approach_time, source, 0xFF, attack_art_id & 0xFFFF,"},
-                 {"        mode1) & 0xFF;", "        mode1);"},
-                 {"    func_001F0E64(&local.record, stream_code1);",
-                  "    func_001F0E64(&local.record, (u8)stream_code1);"},
-                 {"    selector = (u8)battle_art_get_action_pose_selector(",
-                  "    selector = battle_art_get_action_pose_selector("},
-                 {"    func_001F0E64(&work.fields.state.record, selector);",
-                  "    func_001F0E64(&work.fields.state.record, (u8)selector);"}});
-        }
         insertEdits.append(ShiftableAnchoredEdit{
             "insert_pos = stream_entries + write_offset;",
             "{\n"
@@ -1186,6 +1178,475 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"func_0012EA80(record[6] - 1, point);",
               "lc_raw_point_coords(record[6] - 1, point);"}});
     }
+
+    // 7. 4 MiB Shiftable Animation Overrides (inlined table + lookup in 00213b10, mode carrier in
+    //    0022a280 and ovl_10; eliminates legacy 0x80460000 / 0x27B0000 Expansion Pak module).
+    if (options.hasAnimationOverrides && project.animationOverrides() &&
+        project.animationOverrides()->available() && !project.animationOverrides()->entries().isEmpty()) {
+        const auto classes = project.classData();
+        const int count = int(project.animationOverrides()->entries().size());
+        const QByteArray fullTable = project.animationOverrides()->table(classes);
+        const QByteArray activeTable = fullTable.left(count * 8);
+        manifest.animationOverridesTable = activeTable;
+
+        QByteArray rowsInit;
+        for (int i = 0; i < count; ++i) {
+            rowsInit += QString("    { %1, %2, %3, %4, %5, %6, %7, %8 },\n")
+                            .arg(u8(activeTable, i * 8 + 0))
+                            .arg(u8(activeTable, i * 8 + 1))
+                            .arg(u8(activeTable, i * 8 + 2))
+                            .arg(u8(activeTable, i * 8 + 3))
+                            .arg(u8(activeTable, i * 8 + 4))
+                            .arg(u8(activeTable, i * 8 + 5))
+                            .arg(u8(activeTable, i * 8 + 6))
+                            .arg(u8(activeTable, i * 8 + 7))
+                            .toLatin1();
+        }
+        addRuleTransform(
+            composer, "builtin:animation_overrides:decl",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c", {},
+            {{"void func_0021CBC4(int, int, void *, int, int, int, int, int, int);",
+              "void func_0021CBC4(int, int, void *, int, int, int, int, int, int);\n"
+              "int lc_anim_override(int command, const BattleRosterRecord *actor, int action, int selector);"}});
+        addRuleTransform(
+            composer, "builtin:animation_overrides:insert_hook",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
+            "func_0021CBC4",
+            {{"delay_rem = delay;",
+              "if (command == 6 || command == 7 || command == 11) {\n"
+              "        if (command == 11) payload3 = lc_anim_override(command, (const BattleRosterRecord *)actor, payload1, payload3);\n"
+              "        else payload1 = lc_anim_override(command, (const BattleRosterRecord *)actor, 0, payload1);\n"
+              "    }\n"
+              "    delay_rem = delay;"}});
+        addUnitAppendix(
+            composer, "builtin:animation_overrides:lookup",
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
+            "typedef struct { u8 source, owner, action, match, original, normal, blocked, body; } LcAnimOverride;\n"
+            "static const LcAnimOverride lc_anim_overrides[" + QByteArray::number(count) + "] = {\n" +
+            rowsInit +
+            "};\n"
+            "int lc_anim_override(int command, const BattleRosterRecord *actor, int action, int selector)\n"
+            "{\n"
+            "    u32 i, flags, body, mode = ((u32)selector >> 8) & 255U;\n"
+            "    if (!actor || mode > 2U) return selector;\n"
+            "    if (command == 6 || command == 7) action = (int)actor->action_id;\n"
+            "    else if (command == 11) action = (u8)action;\n"
+            "    else return selector;\n"
+            "    flags = actor->battle_flags;\n"
+            "    body = ((flags >> 9) & 2U) | ((flags >> 8) & 1U);\n"
+            "    for (i = 0; i < " + QByteArray::number(count) + "U; ++i) {\n"
+            "        const LcAnimOverride *row = &lc_anim_overrides[i];\n"
+            "        if (row->source != (u32)actor->primary_class_id.word ||\n"
+            "            row->owner != (u32)actor->secondary_class_id.word || row->action != (u32)action)\n"
+            "            continue;\n"
+            "        if ((row->match & 1U) && row->original != (u8)selector) continue;\n"
+            "        if ((row->match & 2U) && row->body != body) continue;\n"
+            "        return (selector & ~255) | (mode == 2U ? row->blocked : row->normal);\n"
+            "    }\n"
+            "    return selector;\n"
+            "}\n");
+        addRuleTransform(
+            composer, "builtin:animation_overrides:turn_resolution",
+            "src/battle/loader_0022a280/battle_turn_resolution.c", {},
+            {{"battle_command_insert_3_payload_words(0x21, special_start_time, source, 0xFF, attack_art_id & 0xFF,",
+              "battle_command_insert_3_payload_words(0x21, special_start_time, source, 0xFF, attack_art_id & 0xFFFF,"},
+             {"battle_command_insert_3_payload_words(6, start_time + approach_time, source, 0xFF, attack_art_id & 0xFF,",
+              "battle_command_insert_3_payload_words(6, start_time + approach_time, source, 0xFF, attack_art_id & 0xFFFF,"},
+             {"battle_command_insert_3_payload_words(7, start_time + approach_time, source, 0xFF, attack_art_id & 0xFF,",
+              "battle_command_insert_3_payload_words(7, start_time + approach_time, source, 0xFF, attack_art_id & 0xFFFF,"},
+             {"        mode1) & 0xFF;", "        mode1);"},
+             {"    func_001F0E64(&local.record, stream_code1);",
+              "    func_001F0E64(&local.record, (u8)stream_code1);"},
+             {"    selector = (u8)battle_art_get_action_pose_selector(",
+              "    selector = battle_art_get_action_pose_selector("},
+             {"    func_001F0E64(&work.fields.state.record, selector);",
+              "    func_001F0E64(&work.fields.state.record, (u8)selector);"}});
+        addRuleTransform(
+            composer, "builtin:animation_overrides:pose_selector",
+            "src/overlays/descriptor_10/battle_art_tables.c",
+            "battle_art_get_action_pose_selector",
+            {{"            return entry[rawMode + 1];",
+              "            return (rawMode << 8) | entry[rawMode + 1];"},
+             {"    return 0x28;",
+              "    return (rawMode << 8) | 0x28;"}});
+    }
+
+    // 8. 4 MiB Shiftable Reserve XP (caller stays in-place in ovl_07 stage_map_events_and_outcomes.c;
+    //    helper lives in tiny sibling TU stage_map_selection_ring_init.c so the 18 KiB outcome TU never overflows).
+    {
+        const int reserveXp = tools.gameRules().value("reserveXp");
+        if (reserveXp > 0) {
+            manifest.gameRules["reserveXp"] = reserveXp;
+            addRuleTransform(
+                composer, "builtin:reserve_xp:decls",
+                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c", {},
+                {{"#include \"game/character_record.h\"",
+                  "#include \"game/character_record.h\"\nextern void lc_distribute_reserve_xp(u32 amount);"}});
+            addRuleTransform(
+                composer, "builtin:reserve_xp:call",
+                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
+                "func_001390F0",
+                {{"(((50 - threshold_value) > 0 ? (50 - threshold_value) : (threshold_value - 50)) * amount / 25) + base_value;",
+                  "((50 - threshold_value) * amount / 25) + base_value;"},
+                 {"(((threshold_value - 50) > 0 ? (threshold_value - 50) : (50 - threshold_value)) * amount / 50) + base_value;",
+                  "((threshold_value - 50) * amount / 50) + base_value;"},
+                 {"func_00130E60(D_8021C740, 0);",
+                  QString("func_00130E60(D_8021C740, 0);\n            lc_distribute_reserve_xp(%1U);")
+                      .arg(reserveXp)
+                      .toLatin1()}});
+            addUnitAppendix(
+                composer, "builtin:reserve_xp:impl",
+                "src/overlays/descriptor_07/stage_map_selection_ring_init.c",
+                "typedef unsigned char lc_u8;\n"
+                "typedef unsigned short lc_u16;\n"
+                "typedef unsigned int lc_u32;\n"
+                "typedef struct {\n"
+                "    lc_u8 pad00[0x11]; lc_u8 primary_class_id; lc_u8 secondary_class_id; lc_u8 level;\n"
+                "    lc_u8 pad14[4]; lc_u16 hp; lc_u8 pad1a[0x19]; lc_u8 status_flags;\n"
+                "    lc_u8 field_34; lc_u8 experience; lc_u8 pad36[2];\n"
+                "} LcReserveChar56;\n"
+                "typedef struct { lc_u8 number, flags, members[5], rest[18]; } LcReserveSquad;\n"
+                "typedef char lc_res_c56_chk[(sizeof(LcReserveChar56) == 56) ? 1 : -1];\n"
+                "typedef char lc_res_sq_chk[(sizeof(LcReserveSquad) == 25) ? 1 : -1];\n"
+                "extern LcReserveChar56 g_player_character_records[];\n"
+                "extern LcReserveSquad g_squad_records[];\n"
+                "extern void character_apply_level_up(void *);\n"
+                "void lc_distribute_reserve_xp(lc_u32 amount)\n"
+                "{\n"
+                "    lc_u8 active[100];\n"
+                "    int index, slot;\n"
+                "    for (index = 0; index < 100; ++index)\n"
+                "        active[index] = 0;\n"
+                "    for (index = 0; index < 30; ++index) {\n"
+                "        if (!(g_squad_records[index].flags & 1))\n"
+                "            continue;\n"
+                "        for (slot = 0; slot < 5; ++slot) {\n"
+                "            lc_u8 id = g_squad_records[index].members[slot];\n"
+                "            if (id < 100)\n"
+                "                active[id] = 1;\n"
+                "        }\n"
+                "    }\n"
+                "    for (index = 1; index < 100; ++index) {\n"
+                "        LcReserveChar56 *member = &g_player_character_records[index];\n"
+                "        if (!active[index] && member->primary_class_id > 1 &&\n"
+                "            member->level < 99 && member->hp &&\n"
+                "            !(member->status_flags & 6)) {\n"
+                "            lc_u32 xp = member->experience + amount;\n"
+                "            if (xp >= 100U) {\n"
+                "                character_apply_level_up(member);\n"
+                "                xp = 0U;\n"
+                "            }\n"
+                "            member->experience = (lc_u8)xp;\n"
+                "        }\n"
+                "    }\n"
+                "}\n");
+        }
+    }
+
+    // 9. 4 MiB Shiftable Show Luck on Character Cards (caller stays in-place in 28 KiB widgets TU;
+    //    helper lives in tiny sibling TU army_org_sound_and_window_input.c).
+    if (tools.displayTool(ToolLabel::Luck).enabled()) {
+        manifest.displayLuck = true;
+        const auto luckDef = DisplayTool::definition(ToolLabel::Luck);
+        const auto luckMod = luckDef["sites"].toArray().last().toObject();
+        const int luckRom = luckMod["rom"].toInt();
+        const QByteArray luckTex =
+            (project.rom().bytes().mid(luckRom, 4) != QByteArray(4, char(-1)) &&
+             project.rom().bytes().size() >= luckRom + 0x520 + 512)
+                ? project.rom().bytes().mid(luckRom + 0x520, 512)
+                : displayToolTexture(project.rom(), ToolLabel::Luck);
+        addRuleTransform(
+            composer, "builtin:display:luck",
+            "src/ui/dma_00087200/army_org_roster_rows_and_panel_widgets.c", {},
+            {{"static inline void draw_member_footer(s32 x, s32 y)",
+              "extern void lc_luck_draw(const void *character);\n"
+              "static inline void draw_member_footer(s32 x, s32 y, const CharacterRecord *character)"},
+             {"    army_org_load_4bit_panel_texture(assets->palette + 0x2E0, assets->image + 0x27A8, 16, 8, 2);\n"
+              "    army_org_draw_panel_icon(x, y, 0x4D);",
+              "    if (character) lc_luck_draw(character);\n"
+              "    army_org_load_4bit_panel_texture(assets->palette + 0x2E0, assets->image + 0x27A8, 16, 8, 2);\n"
+              "    army_org_draw_panel_icon(x, y, 0x4D);"},
+             {"        draw_member_footer(x + 168, y + 3);",
+              "        draw_member_footer(x + 168, y + 3, 0);"},
+             {"    draw_member_footer(x + 168, y + 3);",
+              "    draw_member_footer(x + 168, y + 3, &character->record);"},
+             {"alignment / (100.0f / 7.0f)", "alignment * 7 / 100"}});
+        addUnitAppendix(
+            composer, "builtin:display:luck_impl",
+            "src/ui/dma_00087200/army_org_sound_and_window_input.c",
+            "typedef struct { u32 first; u32 second; } LcLuckGfx;\n"
+            "static const u16 lc_luck_pal[16] __attribute__((aligned(8))) = {0, 0x2907, 0xf7b5, 0x94d3};\n"
+            "static const u8 lc_luck_tex[512] __attribute__((aligned(8))) = {\n" +
+            formatCBytes(luckTex) +
+            "\n};\n"
+            "#define LC_LUCK_SYNC {0xe7000000U, 0}\n"
+            "#define LC_LUCK_TEX LC_LUCK_SYNC, {0xfd100000U, 0}, {0xe8000000U, 0}, "
+            "{0xf5000100U, 0x07000000U}, {0xe6000000U, 0}, {0xf0000000U, 0x0703c000U}, "
+            "LC_LUCK_SYNC, {0xfd500000U, 0}, {0xf5500000U, 0x07000000U}, "
+            "{0xe6000000U, 0}, {0xf3000000U, 0x070ff200U}, LC_LUCK_SYNC, {0xf5400800U, 0}, "
+            "{0xf2000000U, 0x000fc03cU}, LC_LUCK_SYNC\n"
+            "#define LC_LUCK_RECT(x, y, w, h, uv) "
+            "{0xe4000000U | (((u32)((x) + (w))) << 14) | (((u32)((y) + (h))) << 2), (((u32)(x)) << 14) | (((u32)(y)) << 2)}, "
+            "{0xe1000000U, (uv)}, {0xf1000000U, 0x04000400U}, LC_LUCK_SYNC\n"
+            "#define LC_LUCK_DIGIT(x, y) LC_LUCK_RECT(x, y, 6, 8, 0x03000000U)\n"
+            "static const LcLuckGfx lc_luck_tmpl[31] = {\n"
+            "    LC_LUCK_TEX, LC_LUCK_RECT(110, 31, 18, 8, 0),\n"
+            "    LC_LUCK_DIGIT(131, 31), LC_LUCK_DIGIT(138, 31), LC_LUCK_DIGIT(145, 31)\n"
+            "};\n"
+            "void lc_luck_draw(const void *character_ptr)\n"
+            "{\n"
+            "    LcLuckGfx **cursor = (LcLuckGfx **)0x800E9BA0U;\n"
+            "    LcLuckGfx *out = *cursor;\n"
+            "    unsigned i, value, column, digits;\n"
+            "    if (!out || !character_ptr) return;\n"
+            "    value = ((const u8 *)character_ptr)[0x28];\n"
+            "    if (value > 100U) value = 100U;\n"
+            "    for (i = 0; i < 31U; ++i) out[i] = lc_luck_tmpl[i];\n"
+            "    out[1].second = (u32)lc_luck_pal;\n"
+            "    out[7].second = (u32)lc_luck_tex;\n"
+            "    *cursor = out + 31;\n"
+            "    digits = value < 10U ? 1U : value < 100U ? 2U : 3U;\n"
+            "    column = digits;\n"
+            "    while (digits--) {\n"
+            "        out[20 + 4 * --column].second = (value % 10U) * 0x00c00000U | 0x100U;\n"
+            "        value /= 10U;\n"
+            "    }\n"
+            "}\n");
+    }
+
+    // 10. 4 MiB Shiftable Show Average Alignment on Visible Squads (caller stays in-place in 54 KiB
+    //     ovl_09 selection TU; helper lives in small sibling TU stage_map_character_help.c when
+    //     expandedArmies is off, or inside capacity_runtime's 4 MiB arena when on).
+    if (tools.displayTool(ToolLabel::Alignment).enabled()) {
+        manifest.displayAlignment = true;
+        if (!options.expandedArmies) {
+            const auto alignDef = DisplayTool::definition(ToolLabel::Alignment);
+            const auto alignMod = alignDef["sites"].toArray().last().toObject();
+            const int alignRom = alignMod["rom"].toInt();
+            const QByteArray alignTex =
+                (project.rom().bytes().mid(alignRom, 4) != QByteArray(4, char(-1)) &&
+                 project.rom().bytes().size() >= alignRom + 0x520 + 512)
+                    ? project.rom().bytes().mid(alignRom + 0x520, 512)
+                    : displayToolTexture(project.rom(), ToolLabel::Alignment);
+            addRuleTransform(
+                composer, "builtin:display:alignment_decl",
+                "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c", {},
+                {{"extern s32 D_801F1070;",
+                  "extern s32 D_801F1070;\n"
+                  "extern void lc_alignment_draw(const void *rows, u32 count, u32 first, const void *state);"}});
+            addRuleTransform(
+                composer, "builtin:display:alignment",
+                "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c",
+                "stage_map_draw_unit_and_site_selection",
+                {{"            label_rows = display_row_count;\n        }\n        }",
+                  "            label_rows = display_row_count;\n        }\n        }\n"
+                  "        lc_alignment_draw(draw_work.rows, display_row_count, selected_page->indices.bytes.first_index, D_80213778);"},
+                 {"float fatigue_fraction;", "u32 fatigue_percent;"},
+                 {"fatigue_fraction = (float)(s32)digit_selected / 100.0f;", "fatigue_percent = digit_selected;"},
+                 {"fatigue_fraction >= 0.7f", "fatigue_percent >= 70"},
+                 {"(s32)(fatigue_fraction * 16.0f)", "fatigue_percent * 16 / 100"}});
+            addUnitAppendix(
+                composer, "builtin:display:alignment_impl",
+                "src/overlays/descriptor_09/stage_map_character_help.c",
+                "typedef struct { u32 first; u32 second; } LcAliGfx;\n"
+                "static const u16 lc_align_pal[16] __attribute__((aligned(8))) = {0, 0x2907, 0xf7b5, 0x94d3};\n"
+                "static const u8 lc_align_tex[512] __attribute__((aligned(8))) = {\n" +
+                formatCBytes(alignTex) +
+                "\n};\n"
+                "#define LC_ALI_SYNC {0xe7000000U, 0}\n"
+                "#define LC_ALI_TEX LC_ALI_SYNC, {0xfd100000U, 0}, {0xe8000000U, 0}, "
+                "{0xf5000100U, 0x07000000U}, {0xe6000000U, 0}, {0xf0000000U, 0x0703c000U}, "
+                "LC_ALI_SYNC, {0xfd500000U, 0}, {0xf5500000U, 0x07000000U}, "
+                "{0xe6000000U, 0}, {0xf3000000U, 0x070ff200U}, LC_ALI_SYNC, {0xf5400800U, 0}, "
+                "{0xf2000000U, 0x000fc03cU}, LC_ALI_SYNC\n"
+                "#define LC_ALI_RECT(x, y, w, h, uv) "
+                "{0xe4000000U | (((u32)((x) + (w))) << 14) | (((u32)((y) + (h))) << 2), (((u32)(x)) << 14) | (((u32)(y)) << 2)}, "
+                "{0xe1000000U, (uv)}, {0xf1000000U, 0x04000400U}, LC_ALI_SYNC\n"
+                "#define LC_ALI_DIGIT(x, y) LC_ALI_RECT(x, y, 6, 8, 0x03000000U)\n"
+                "#define LC_ALI_ROW(y, lbl) {LC_ALI_TEX, LC_ALI_RECT(136, 20, 18, 8, lbl), LC_ALI_DIGIT(135, y), LC_ALI_DIGIT(141, y), LC_ALI_DIGIT(147, y)}\n"
+                "static const LcAliGfx lc_align_tmpl[6][31] = {\n"
+                "    LC_ALI_ROW(31, 0), LC_ALI_ROW(47, 0x03000000U), LC_ALI_ROW(63, 0x03000000U),\n"
+                "    LC_ALI_ROW(79, 0x03000000U), LC_ALI_ROW(95, 0x03000000U), LC_ALI_ROW(111, 0x03000000U)\n"
+                "};\n"
+                "static void lc_align_draw_value(unsigned row, unsigned value)\n"
+                "{\n"
+                "    LcAliGfx **cursor = (LcAliGfx **)0x800E9BA0U;\n"
+                "    LcAliGfx *out = *cursor;\n"
+                "    unsigned i, column = 3, digits;\n"
+                "    if (value > 100U) value = 100U;\n"
+                "    for (i = 0; i < 31U; ++i) out[i] = lc_align_tmpl[row][i];\n"
+                "    out[1].second = (u32)lc_align_pal;\n"
+                "    out[7].second = (u32)lc_align_tex;\n"
+                "    *cursor = out + 31;\n"
+                "    digits = value < 10U ? 1U : value < 100U ? 2U : 3U;\n"
+                "    while (digits--) {\n"
+                "        out[20 + 4 * --column].second = (value % 10U) * 0x00c00000U | 0x100U;\n"
+                "        value /= 10U;\n"
+                "    }\n"
+                "}\n"
+                "void lc_alignment_draw(const void *rows_ptr, u32 count, u32 first, const void *state_ptr)\n"
+                "{\n"
+                "    const u8 *squads = *(const u8 * const *)0x80187454U;\n"
+                "    const s32 *order = *(const s32 * const *)0x800E7A94U;\n"
+                "    const u8 *rows = (const u8 *)rows_ptr;\n"
+                "    const u8 *st = (const u8 *)state_ptr;\n"
+                "    u32 i;\n"
+                "    if (!(*(void **)0x800E9BA0U) || !squads || !rows || !st || count > 6U) return;\n"
+                "    for (i = 0; i < count; ++i) {\n"
+                "        u32 idx;\n"
+                "        const u8 *r = rows + i * 8;\n"
+                "        u8 mode;\n"
+                "        if ((r[4] & 1) || r[5] < 129 || r[5] >= 159) continue;\n"
+                "        mode = st[0x5E];\n"
+                "        if (mode == 3) {\n"
+                "            u32 j, src = 0;\n"
+                "            for (j = 0; j < first + i; ++j)\n"
+                "                if (st[0x3D8 + j * 8 + 4] != 0xFE) ++src;\n"
+                "            idx = (u32)order[src];\n"
+                "        } else if (mode == 2) {\n"
+                "            idx = st[0x60 + (first + i + st[0x5F7]) * 12];\n"
+                "        } else if (mode == 0) {\n"
+                "            idx = st[0x60 + (first + i) * 12];\n"
+                "        } else {\n"
+                "            continue;\n"
+                "        }\n"
+                "        if (idx < 30U) {\n"
+                "            const u8 *sq = squads + idx * 25;\n"
+                "            u32 slot, total = 0, cnt = 0;\n"
+                "            for (slot = 0; slot < 5U; ++slot) {\n"
+                "                u8 cid = sq[2 + slot];\n"
+                "                if (!cid || cid >= 99) continue;\n"
+                "                total += g_player_character_records[cid].record.alignment;\n"
+                "                ++cnt;\n"
+                "            }\n"
+                "            lc_align_draw_value(i, cnt ? total / cnt : 50U);\n"
+                "        }\n"
+                "    }\n"
+                "}\n");
+        }
+    }
+
+    // 11. 4 MiB Shiftable Chaos Frame Counter (caller stays in-place in 24 KiB roster renderer by
+    //     replacing float *4.0f clip math with integer <<2; helper lives in tiny sibling TU
+    //     army_org_sound_and_window_input.c).
+    if (tools.chaosCounter().enabled()) {
+        manifest.chaosCounter = true;
+        const auto chaosMod = ChaosCounter::sites().last().toObject();
+        const int chaosRom = chaosMod["rom"].toInt();
+        const QByteArray chaosLabel =
+            (project.rom().bytes().mid(chaosRom, 4) != QByteArray(4, char(-1)) &&
+             project.rom().bytes().size() >= chaosRom + 0x700 + 384)
+                ? project.rom().bytes().mid(chaosRom + 0x700, 384)
+                : chaosFrameTitle(project.rom());
+        addRuleTransform(
+            composer, "builtin:chaos_counter:decl",
+            "src/ui/dma_00087200/army_org_roster_render.c", {},
+            {{"static void func_000a7d7c(s32 member, s32 x, s32 y);",
+              "static void func_000a7d7c(s32 member, s32 x, s32 y);\n"
+              "extern void lc_chaos_maybe_draw(const ArmyOrgWindow *window);"}});
+        addRuleTransform(
+            composer, "builtin:chaos_counter:hook",
+            "src/ui/dma_00087200/army_org_roster_render.c", {},
+            {{"                        clip = g_display_list_cursor++;\n"
+              "                        clip->first = 0xED000000 | COMBAT_DRAW_FIELD((s32)(draw.edges[0][i] * 4.0f), 12, 12) |\n"
+              "                                      COMBAT_DRAW_FIELD((s32)(draw.edges[1][i] * 4.0f), 0, 12);\n"
+              "                        right = draw.edges[2][i] == 320 ? 0x4FC000 : COMBAT_DRAW_FIELD((s32)(draw.edges[2][i] * 4.0f), 12, 12);\n"
+              "                        if (draw.edges[3][i] != 240) {\n"
+              "                            bottom = right | COMBAT_DRAW_FIELD((s32)(draw.edges[3][i] * 4.0f), 0, 12);",
+              "                        if (window->id == 6) lc_chaos_maybe_draw(window);\n"
+              "                        clip = g_display_list_cursor++;\n"
+              "                        clip->first = 0xED000000 | COMBAT_DRAW_FIELD(draw.edges[0][i] << 2, 12, 12) |\n"
+              "                                      COMBAT_DRAW_FIELD(draw.edges[1][i] << 2, 0, 12);\n"
+              "                        right = draw.edges[2][i] == 320 ? 0x4FC000 : COMBAT_DRAW_FIELD(draw.edges[2][i] << 2, 12, 12);\n"
+              "                        if (draw.edges[3][i] != 240) {\n"
+              "                            bottom = right | COMBAT_DRAW_FIELD(draw.edges[3][i] << 2, 0, 12);"}});
+        addUnitAppendix(
+            composer, "builtin:chaos_counter:impl",
+            "src/ui/dma_00087200/army_org_sound_and_window_input.c",
+            "extern u8 g_chaos_frame;\n"
+            "typedef struct { u32 first; u32 second; } LcChaosGfx;\n"
+            "typedef struct { u32 reserved; u8 *image; u8 *palette; } LcChaosAssets;\n"
+            "typedef struct { s16 x, y, z; u16 flag; s16 s, t; u32 color; } LcChaosVertex;\n"
+            "static const LcChaosVertex lc_chaos_vertices[4] __attribute__((aligned(8))) = {\n"
+            "    {-146, 72, 0, 0, 0, 1472, 0xffffffffU},\n"
+            "    {-146, 96, 0, 0, 0, 0, 0xffffffffU},\n"
+            "    {-84, 96, 0, 0, 3904, 0, 0xffffffffU},\n"
+            "    {-84, 72, 0, 0, 3904, 1472, 0xffffffffU}\n"
+            "};\n"
+            "static const u8 lc_chaos_label[384] __attribute__((aligned(8))) = {\n" +
+            formatCBytes(chaosLabel) +
+            "\n};\n"
+            "static const u32 lc_chaos_digits[10] = {\n"
+            "    0x00000340U, 0x00000200U, 0x00e00200U, 0x01c00200U, 0x02a00200U,\n"
+            "    0x03800200U, 0x04600200U, 0x05400200U, 0x06200200U, 0x07000200U\n"
+            "};\n"
+            "static const LcChaosGfx lc_chaos_cmds[117] = {\n"
+            "    {0xed000000U, 0x004fc3bcU}, {0xe7000000U, 0}, {0xe7000000U, 0}, {0xde000000U, 0x060035e8U},\n"
+            "    {0x01004008U, 0}, {0x06000204U, 0x00000406U}, {0xe7000000U, 0}, {0xde000000U, 0x06003690U},\n"
+            "    {0xfd500000U, 0x060034c0U}, {0xf5500000U, 0x0708c240U}, {0xe6000000U, 0}, {0xf3000000U, 0x0701f800U},\n"
+            "    {0xe7000000U, 0}, {0xf5400200U, 0x0008c240U}, {0xf2000000U, 0x0003c01cU}, {0xe7000000U, 0},\n"
+            "    {0xe44c8070U, 0x003c0050U}, {0xe1000000U, 0x01000000U}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xe43e00c0U, 0x003c0050U}, {0xe1000000U, 0x01000000U}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xfd500000U, 0x06003500U}, {0xf5500000U, 0x0708c240U}, {0xe6000000U, 0}, {0xf3000000U, 0x0701f800U},\n"
+            "    {0xe7000000U, 0}, {0xf5400200U, 0x0008c240U}, {0xf2000000U, 0x0003c01cU}, {0xe7000000U, 0},\n"
+            "    {0xe44d80c4U, 0x004b8050U}, {0xe1000000U, 0x01000000U}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xfd500000U, 0x06003580U}, {0xf5500000U, 0x0708c240U}, {0xe6000000U, 0}, {0xf3000000U, 0x0701f800U},\n"
+            "    {0xe7000000U, 0}, {0xf5400200U, 0x0008c240U}, {0xf2000000U, 0x0003c01cU}, {0xe7000000U, 0},\n"
+            "    {0xe44c80d0U, 0x003c00b0U}, {0xe1000000U, 0x01000000U}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xfd500000U, 0x06003540U}, {0xf5500000U, 0x0708c240U}, {0xe6000000U, 0}, {0xf3000000U, 0x0701f800U},\n"
+            "    {0xe7000000U, 0}, {0xf5400200U, 0x0008c240U}, {0xf2000000U, 0x0003c01cU}, {0xe7000000U, 0},\n"
+            "    {0xe44d80d0U, 0x004b80b0U}, {0xe1000000U, 0x01000000U}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xe7000000U, 0}, {0xe7000000U, 0}, {0xed3d4064U, 0x004c40bcU}, {0xe7000000U, 0},\n"
+            "    {0xfa000000U, 0xffffffffU}, {0xe3000c00U, 0}, {0xe3001201U, 0}, {0xe200001cU, 0x0f0a7008U},\n"
+            "    {0xfc119623U, 0xff2fffffU}, {0xde000000U, 0x060047a0U}, {0xfd500000U, 0}, {0xf5500000U, 0x07000000U},\n"
+            "    {0xe6000000U, 0}, {0xf3000000U, 0x073ff200U}, {0xe7000000U, 0}, {0xf5400800U, 0},\n"
+            "    {0xf2000000U, 0x000fc0fcU}, {0xe7000000U, 0}, {0xe44700a4U, 0x00454080U}, {0xe1000000U, 0},\n"
+            "    {0xf1000000U, 0x04000400U}, {0xe7000000U, 0}, {0xe7000000U, 0}, {0xe448c0a4U, 0x00470080U},\n"
+            "    {0xe1000000U, 0}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0}, {0xe7000000U, 0},\n"
+            "    {0xe44a80a4U, 0x0048c080U}, {0xe1000000U, 0}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xe7000000U, 0},\n"
+            "    {0xed000000U, 0x004fc3bcU}, {0xe7000000U, 0}, {0xfd100000U, 0}, {0xe8000000U, 0},\n"
+            "    {0xf5000100U, 0x07000000U}, {0xe6000000U, 0}, {0xf0000000U, 0x0703c000U}, {0xe7000000U, 0},\n"
+            "    {0xfd500000U, 0}, {0xf5500000U, 0x07000000U}, {0xe6000000U, 0}, {0xf3000000U, 0x070bf2abU},\n"
+            "    {0xe7000000U, 0}, {0xf5400600U, 0}, {0xf2000000U, 0x000bc03cU}, {0xe7000000U, 0},\n"
+            "    {0xe4448068U, 0x003c0048U}, {0xe1000000U, 0}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0},\n"
+            "    {0xe44d8068U, 0x00448048U}, {0xe1000000U, 0x00000100U}, {0xf1000000U, 0x04000400U}, {0xe7000000U, 0}\n"
+            "};\n"
+            "void lc_chaos_draw_inline(void)\n"
+            "{\n"
+            "    LcChaosGfx **cursor = (LcChaosGfx **)0x800E9BA0U;\n"
+            "    LcChaosGfx *out = *cursor;\n"
+            "    LcChaosAssets *assets = (LcChaosAssets *)g_army_org_workspace;\n"
+            "    u32 value = g_chaos_frame;\n"
+            "    u32 i;\n"
+            "    if (!out || !assets) return;\n"
+            "    if (value > 100U) value = 100U;\n"
+            "    for (i = 0; i < 117U; ++i) out[i] = lc_chaos_cmds[i];\n"
+            "    out[4].second = (u32)lc_chaos_vertices;\n"
+            "    out[70].second = (u32)(assets->image + 0x948);\n"
+            "    out[79].second = lc_chaos_digits[value / 100U];\n"
+            "    out[84].second = lc_chaos_digits[(value / 10U) % 10U];\n"
+            "    out[89].second = lc_chaos_digits[value % 10U];\n"
+            "    out[95].second = (u32)(assets->palette + 0x320);\n"
+            "    out[101].second = (u32)lc_chaos_label;\n"
+            "    *cursor = out + 117;\n"
+            "}\n"
+            "void lc_chaos_maybe_draw(const ArmyOrgWindow *window)\n"
+            "{\n"
+            "    s32 i;\n"
+            "    if (!window || window->current[0] != 24 || window->current[1] != 200 ||\n"
+            "        window->current[2] != 110 || window->current[3] != 224) return;\n"
+            "    for (i = 0; i < 10; ++i) {\n"
+            "        ArmyOrgWindow *hw = &ARMY_ORG_WINDOWS->windows[i];\n"
+            "        if ((hw->flags & 3) == 3 && hw->id == 0x15 &&\n"
+            "            hw->current[0] == 24 && hw->current[1] == 24 &&\n"
+            "            hw->current[2] == 232 && hw->current[3] == 52) {\n"
+            "            lc_chaos_draw_inline();\n"
+            "            return;\n"
+            "        }\n"
+            "    }\n"
+            "}\n");
+    }
 }
 
 QString waveARuleScope(const QString &name) {
@@ -1220,13 +1681,20 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
 
     // 1. GameRules whose target scope overlaps a shiftable-compiled scope
     const bool ovl07Active = activeScopes.contains("ovl_07");
-    const bool ovl09Active = activeScopes.contains("ovl_09");
     const bool ovl10Active = activeScopes.contains("ovl_10");
     const bool s040e80Active = activeScopes.contains("slab:cold-boot-loader-00040e80");
-    const bool s087200Active = activeScopes.contains("slab:loader-dma-00087200");
     const bool s213b10Active = activeScopes.contains("slab:resource-loader-00213b10");
     const bool s22a280Active = activeScopes.contains("slab:resource-loader-0022a280");
     const bool s1b2670Active = activeScopes.contains("slab:scenario-loader-001b2670");
+
+    plan.shiftedChaosCounter = tools.chaosCounter().enabled();
+    plan.shiftedDisplayLuck = tools.displayTool(ToolLabel::Luck).enabled();
+    plan.shiftedDisplayAlignment = tools.displayTool(ToolLabel::Alignment).enabled();
+    plan.shiftedAnimationOverrides =
+        project.animationOverrides() && !project.animationOverrides()->entries().isEmpty();
+    plan.shiftedReserveXpHook = (rules.value("reserveXp") > 0);
+    if (plan.shiftedReserveXpHook)
+        plan.shiftedRuleNames.insert("goth");
 
     // Compose AutomaticPromotion Angel Knight thresholds whenever slab:scenario-loader-001b2670 shifts
     // (e.g. Bugfix 1.13, Bugfix 1.15, or Option B fallenTransform rules) so they never conflict.
@@ -1389,7 +1857,6 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
             ruleChanged("reserveXp", 0)) {
             const int low = rules.value("gothLowDivisor");
             const int high = rules.value("gothHighDivisor");
-            const int reserve = rules.value("reserveXp");
             QVector<ShiftableAnchoredEdit> edits;
             if (low != 25) {
                 edits.append(ShiftableAnchoredEdit{"* amount / 25) + base_value;",
@@ -1399,26 +1866,15 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                 edits.append(ShiftableAnchoredEdit{"* amount / 50) + base_value;",
                               QString("* amount / %1) + base_value;").arg(high).toLatin1()});
             }
-            if (reserve != 0) {
-                edits.append(ShiftableAnchoredEdit{"func_00130E60(D_8021C740, 0);",
-                              "{\n"
-                              "                os_inval_icache((void *)0x804C0000U, 4096);\n"
-                              "                os_inval_dcache((void *)0x804C0000U, 4096);\n"
-                              "                func_0002de50(0x027C6000U, (void *)0x804C0000U, 4096);\n"
-                              "                ((s32 (*)(u16, s32))0x804C0010U)(D_8021C740, 0);\n"
-                              "            }"});
-                plan.shiftedReserveXpHook = true;
-                manifest.gameRules["reserveXp"] = reserve;
-            }
             if (!edits.isEmpty()) {
                 addRuleTransform(
-                    composer, "builtin:rule:goth_reserve",
+                    composer, "builtin:rule:goth_divisors",
                     "src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
                     "func_001390F0", std::move(edits));
-                plan.shiftedRuleNames.insert("goth");
-                manifest.gameRules["gothLowDivisor"] = low;
-                manifest.gameRules["gothHighDivisor"] = high;
             }
+            plan.shiftedRuleNames.insert("goth");
+            manifest.gameRules["gothLowDivisor"] = low;
+            manifest.gameRules["gothHighDivisor"] = high;
         }
         if (!project.scenarioBattlefields().isEmpty()) {
             addRuleTransform(
@@ -1735,46 +2191,8 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         }
     }
 
-    // 2. Display tool caller hooks when their target scope (00087200 / ovl_09) is shiftable-active
-    if (s087200Active && tools.displayTool(ToolLabel::Luck).enabled()) {
-        addRuleTransform(
-            composer, "builtin:display:luck",
-            "src/ui/dma_00087200/army_org_roster_rows_and_panel_widgets.c", {},
-            {{"static inline void draw_member_footer(s32 x, s32 y)",
-              "static inline void lc_luck_call(const CharacterRecord *character) {\n"
-              "    ((void (*)(const CharacterRecord *))0x800A4D00U)(character);\n"
-              "}\n"
-              "static inline void draw_member_footer(s32 x, s32 y, const CharacterRecord *character)"},
-             {"    army_org_load_4bit_panel_texture(assets->palette + 0x2E0, assets->image + 0x27A8, 16, 8, 2);\n"
-              "    army_org_draw_panel_icon(x, y, 0x4D);",
-              "    if (character) lc_luck_call(character);\n"
-              "    army_org_load_4bit_panel_texture(assets->palette + 0x2E0, assets->image + 0x27A8, 16, 8, 2);\n"
-              "    army_org_draw_panel_icon(x, y, 0x4D);"},
-             {"        draw_member_footer(x + 168, y + 3);",
-              "        draw_member_footer(x + 168, y + 3, 0);"},
-             {"    draw_member_footer(x + 168, y + 3);",
-              "    draw_member_footer(x + 168, y + 3, &character->record);"},
-             {"alignment / (100.0f / 7.0f)", "alignment * 7 / 100"}});
-        plan.shiftedDisplayLuck = true;
-        manifest.displayLuck = true;
-    }
-
-    if (ovl09Active && tools.displayTool(ToolLabel::Alignment).enabled()) {
-        addRuleTransform(
-            composer, "builtin:display:alignment",
-            "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c",
-            "stage_map_draw_unit_and_site_selection",
-            {{"            label_rows = display_row_count;\n        }\n        }",
-              "            label_rows = display_row_count;\n        }\n        }\n"
-              "        ((void (*)(const void *, u32, u32))0x800A4DC0U)(draw_work.rows, display_row_count, selected_page->indices.bytes.first_index);"},
-             {"float fatigue_fraction;", "u32 fatigue_percent;"},
-             {"fatigue_fraction = (float)(s32)digit_selected / 100.0f;", "fatigue_percent = digit_selected;"},
-             {"fatigue_fraction >= 0.7f", "fatigue_percent >= 70"},
-             {"(s32)(fatigue_fraction * 16.0f)", "fatigue_percent * 16 / 100"}});
-        plan.shiftedDisplayAlignment = true;
-        manifest.displayAlignment = true;
-    }
-
+    // 2. Display tools (Luck / Alignment) and Chaos Frame are now compiled natively in 4 MiB
+    //    shiftable C inside composeBuiltinShiftableFeatures (or capacity_runtime for expanded armies).
     // 3. Pose runtime (battle wide transfers, battle duration >= 100 / opcode 22, opcode widths,
     //    null-safe body reader, and cutscene pose playback) whenever ovl_10 is shiftable-active.
     if (ovl10Active) {

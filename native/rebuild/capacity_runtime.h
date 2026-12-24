@@ -18,6 +18,7 @@ struct CapacityRuntimeBuild {
     int restHealing = 1;
     bool wideStatus = false;
     bool selectionAlignment = false;
+    QByteArray alignmentTexture;
     QByteArray storage, code;
     QMap<QString, quint32> symbols, entries, custom;
     QMap<quint32, quint32> words, expected;

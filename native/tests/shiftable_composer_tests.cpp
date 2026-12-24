@@ -275,7 +275,7 @@ class ShiftableComposerTests final : public QObject {
             QCOMPARE(manifest->displayAlignment, std::optional<bool>(true));
             QCOMPARE(manifest->structuralLayoutSha256, ShiftableManifest::structuralLayoutHash(*built.linkedLayout));
 
-            // Reopen the exported ROM and verify tools, rules, class rename, and Expansion Pak payloads.
+            // Reopen the exported ROM and verify tools, rules, class rename, and 4 MiB shiftable payloads.
             auto reopened = Project::fromRom(Rom::fromBytes(built.image));
             QCOMPARE(reopened.record(Table::Classes, 5).name, QString("Paladin"));
             reopened.loadTools();
@@ -283,8 +283,11 @@ class ShiftableComposerTests final : public QObject {
             QVERIFY(reopened.tools()->displayTool(ToolLabel::Alignment).enabled());
             QCOMPARE(reopened.tools()->gameRules().value("fatigueRate"), 200);
             QCOMPARE(reopened.tools()->gameRules().value("reserveXp"), 25);
-            QCOMPARE(built.image.mid(0x27C6000, 8), QByteArray("LCRESXP1"));
-            QCOMPARE(u32(built.image, 0x27C6008), 25U);
+            QCOMPARE(manifest->chaosCounter, std::optional<bool>(true));
+            // Reserve XP, Chaos Frame, and Show Alignment no longer write legacy 8 MiB caves.
+            QCOMPARE(built.image.mid(0x27C1000, 4096), QByteArray(4096, char(-1)));
+            QCOMPARE(built.image.mid(0x27C3000, 4096), QByteArray(4096, char(-1)));
+            QCOMPARE(built.image.mid(0x27C6000, 4096), QByteArray(4096, char(-1)));
         });
     }
 
@@ -383,7 +386,9 @@ class ShiftableComposerTests final : public QObject {
 
     void fourMibTieredOverflowPortalsAndCustomFlagDefaults() {
         checked([&] {
-            // 1. 4 MiB target explicitly blocks Expansion Pak features (Reserve XP).
+            // 1. 4 MiB target explicitly blocks only User Expansion Pak code patches (all built-in
+            //    features, including Reserve XP, Chaos Frame, Luck, Alignment, Animation Overrides,
+            //    and Expanded Armies, now run on stock 4 MiB N64 hardware).
             {
                 auto pBlock = Project::fromRom(Rom::open(romPath));
                 pBlock.loadTools();
@@ -393,6 +398,17 @@ class ShiftableComposerTests final : public QObject {
                 gr["reserveXp"] = 25;
                 s["gameRules"] = gr;
                 pBlock.setTools(s);
+                QVERIFY(pBlock.expansionPakRequirements().isEmpty());
+
+                QJsonArray extPatches;
+                extPatches.append(QJsonObject{
+                    {"id", "test_user_ext_8mb"},
+                    {"language", "c"},
+                    {"allocation", "expansionPak"},
+                    {"enabled", true},
+                    {"source", "int lc_ext_probe(void) { return 7; }\n"},
+                });
+                pBlock.setCodePatches(extPatches);
                 QVERIFY(!pBlock.expansionPakRequirements().isEmpty());
                 QTemporaryDir wb;
                 QVERIFY(wb.isValid());
@@ -537,6 +553,132 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(w2.isValid());
                 const auto rebuilt2 = rebuild(reopened, tools, w2.path());
                 QCOMPARE(rebuilt2.image.size(), built.image.size());
+            }
+
+            // 4. Track B Kitchen-Sink 4 MiB Export: ALL 6 migrated built-in features + High Attack +
+            //    Core Bugfix Pack + Portal Spawner + Fortress Site Add -> Stock 4 MiB N64!
+            {
+                auto p = Project::fromRom(Rom::open(romPath));
+                p.loadTools();
+                auto s = p.tools()->json();
+                s["hardwareTarget"] = "4mb";
+                s["highAttackStreamSplit"] = true;
+                s["chaosFrameCounter"] = true;
+                s["characterCardLuck"] = true;
+                s["squadMenuAlignment"] = true;
+                auto gr = s["gameRules"].toObject();
+                gr["reserveXp"] = 25;
+                s["gameRules"] = gr;
+                QJsonArray coreFixes;
+                for (const auto &id : BugfixPack::corePresetIds())
+                    coreFixes.append(id);
+                s["bugfixes"] = coreFixes;
+                p.setTools(s);
+
+                // Animation Overrides.
+                p.loadAnimationOverrides();
+                p.loadAnimationRoutes();
+                auto anim = *p.animationOverrides();
+                anim.setEntries(QJsonArray{QJsonObject{
+                    {"classId", 2}, {"actionId", 5}, {"normalSelector", 40}, {"blockedSelector", 41}}},
+                    p.rom(), p.classData(), *p.animationRoutes());
+                p.setAnimationOverrides(anim.json());
+
+                // Portal Spawner on Scenario 1.
+                p.loadPortalSpawner();
+                auto ps = *p.portalSpawner();
+                ps.addPortal(PortalSpawner::defaultPortal(1, 110, 120, "4MB Kitchen Rift", false), p.classData());
+                p.setPortalSpawner(ps.json());
+
+                // Fortress Site Addition on Key 39 (Romulus).
+                p.loadWorld();
+                p.loadMapEdits();
+                auto world = *p.world();
+                auto maps = *p.mapEdits();
+                world.addSite(39, 1, 0);
+                maps.addSite(39, maps.source(39).map.world(120, 120));
+                p.setWorld(world.json());
+                p.setMapEdits(maps.json());
+
+                // Verify zero Expansion Pak requirements!
+                QVERIFY2(p.expansionPakRequirements().isEmpty(),
+                         qPrintable(p.expansionPakRequirements().join(", ")));
+
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                ShiftableFeatureConstraints constraints;
+                const auto built = rebuild(p, tools, wk.path(), {}, nullptr, nullptr, &constraints);
+                QVERIFY(built.linkedLayout.has_value());
+                QVERIFY(built.linkedLayout->overflow.ramBase >= 0x80240000U &&
+                        built.linkedLayout->overflow.ramBase < 0x80400000U);
+                QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
+                // Enforce the 1,344 KiB (0x150000) heap guardrail.
+                QVERIFY(constraints.permanentRamEnd + 0x150000U <= built.linkedLayout->overflow.ramBase);
+
+                // Verify MIPS behavior of all 5 shiftable 4 MiB routines + zero legacy 8 MiB caves.
+                const QString outRom = wk.filePath("kitchen_sink_4mb.z64");
+                const QString outLayout = wk.filePath("kitchen_sink_4mb.layout.json");
+                QFile rf(outRom);
+                QVERIFY(rf.open(QIODevice::WriteOnly));
+                QCOMPARE(rf.write(built.image), built.image.size());
+                rf.close();
+                QFile lf(outLayout);
+                QVERIFY(lf.open(QIODevice::WriteOnly));
+                lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+                lf.close();
+                QProcess node;
+                node.start("node", {QFINDTESTDATA("four-mib-tools-mips.cjs"), outRom, outLayout, "all", "25"});
+                QVERIFY(node.waitForFinished(60000));
+                QVERIFY2(node.exitCode() == 0,
+                         qPrintable(QString::fromUtf8(node.readAllStandardOutput() + node.readAllStandardError())));
+                qInfo().noquote() << node.readAllStandardOutput().trimmed();
+
+                // Verify clean reopen + idempotent re-export!
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadTools();
+                reopened.loadAnimationOverrides();
+                reopened.loadPortalSpawner();
+                QVERIFY(reopened.tools()->highAttack().enabled());
+                QVERIFY(reopened.tools()->chaosCounter().enabled());
+                QVERIFY(reopened.tools()->displayTool(ToolLabel::Luck).enabled());
+                QVERIFY(reopened.tools()->displayTool(ToolLabel::Alignment).enabled());
+                QCOMPARE(reopened.tools()->gameRules().value("reserveXp"), 25);
+                QCOMPARE(reopened.animationOverrides()->entries().size(), 1);
+                QCOMPARE(reopened.portalSpawner()->portalCountForScenario(1), 1);
+                QCOMPARE(rebuild(reopened, tools, wk.path()).image, built.image);
+
+                // Also verify Expanded Army Capacity + Show Alignment + Reserve XP on Stock 4 MiB!
+                auto pCap = Project::fromRom(Rom::open(romPath));
+                pCap.loadTools();
+                auto sc = pCap.tools()->json();
+                sc["hardwareTarget"] = "4mb";
+                sc["squadMenuAlignment"] = true;
+                sc["characterCardLuck"] = true;
+                sc["chaosFrameCounter"] = true;
+                auto grc = sc["gameRules"].toObject();
+                grc["reserveXp"] = 25;
+                sc["gameRules"] = grc;
+                pCap.setTools(sc);
+                pCap.loadScenarios();
+                auto scenarios = *pCap.scenarios();
+                while (scenarios.scenario(1).squads.size() < 22)
+                    scenarios.addSquad(1, 0, pCap.classData());
+                pCap.setScenarios(scenarios.json());
+                QVERIFY(pCap.expandedArmies());
+                QVERIFY(pCap.expansionPakRequirements().isEmpty());
+                ShiftableFeatureConstraints capConstraints;
+                const auto capBuilt = rebuild(pCap, tools, wk.path(), {}, nullptr, nullptr, &capConstraints);
+                QVERIFY(capBuilt.linkedLayout.has_value());
+                QVERIFY(capConstraints.permanentRamEnd + 0x150000U <= capBuilt.linkedLayout->overflow.ramBase);
+                QCOMPARE(capBuilt.image.mid(0x27C3000, 4096), QByteArray(4096, char(-1)));
+                auto capReopened = Project::fromRom(Rom::fromBytes(capBuilt.image));
+                capReopened.loadTools();
+                QVERIFY(capReopened.expandedArmies());
+                QVERIFY(capReopened.tools()->displayTool(ToolLabel::Alignment).enabled());
+                QVERIFY(capReopened.tools()->displayTool(ToolLabel::Luck).enabled());
+                QVERIFY(capReopened.tools()->chaosCounter().enabled());
+                QCOMPARE(capReopened.tools()->gameRules().value("reserveXp"), 25);
+                QCOMPARE(rebuild(capReopened, tools, wk.path()).image, capBuilt.image);
             }
         });
     }

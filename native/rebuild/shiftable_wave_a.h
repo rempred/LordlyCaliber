@@ -14,8 +14,10 @@ struct WaveACompositionPlan {
     // Names of legacy GameRules builds superseded by ShiftableComposer in this export.
     QSet<QString> shiftedRuleNames;
     bool shiftedExperience = false;
+    bool shiftedChaosCounter = false;
     bool shiftedDisplayLuck = false;
     bool shiftedDisplayAlignment = false;
+    bool shiftedAnimationOverrides = false;
     bool shiftedReserveXpHook = false;
     bool shiftedWeaponStatus = false;
     bool shiftedDayNight = false;
@@ -40,6 +42,7 @@ struct BuiltinShiftableOptions {
     bool relocateAttacks = false;
     bool customSquads = false;
     bool fortressSiteRemap = false;
+    bool expandedArmies = false;
 };
 
 void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,

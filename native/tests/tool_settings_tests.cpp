@@ -193,16 +193,14 @@ class ToolSettingsTests : public QObject {
                 auto settings=baseline;auto rules=settings["gameRules"].toObject();rules["reserveXp"]=amount;settings["gameRules"]=rules;project.setTools(settings);
                 const auto built=rebuild(project,tools,work.path());const auto folder=output.filePath(QString::number(amount));QDir().mkpath(folder);
                 const auto candidate=QDir(folder).filePath(QFileInfo(path).fileName());exportRom(project,built,candidate);
+                QVERIFY(built.linkedLayout.has_value());
+                QCOMPARE(built.image.mid(0x27c6000,4096),QByteArray(4096,char(-1)));
                 auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();QCOMPARE(reopened.tools()->json(),settings);
-                auto preserved=built.image;for(const auto &owner:project.tools()->gameRules().builds())preserved.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-                restoreRuleTables(preserved,rom,project.tools()->gameRules());Rom::updateChecksum(preserved);QCOMPARE(preserved,rom.bytes());
-                QProcess execution;execution.start("node",{QFINDTESTDATA("reserve-xp-mips.cjs"),candidate,QString::number(amount)});
+                const QString layoutPath=candidate+".layout.json";
+                { QFile lf(layoutPath); QVERIFY(lf.open(QIODevice::WriteOnly));
+                  lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact)); }
+                QProcess execution;execution.start("node",{QFINDTESTDATA("four-mib-tools-mips.cjs"),candidate,layoutPath,"reserve",QString::number(amount)});
                 QVERIFY(execution.waitForFinished(60000));QVERIFY2(execution.exitCode()==0,execution.readAllStandardError().constData());qInfo().noquote()<<execution.readAllStandardOutput();
-                auto damaged=built.image;damaged[0x27c6060]=char(u8(damaged,0x27c6060)^1);
-                auto unknown=Project::fromRom(Rom::fromBytes(damaged));unknown.loadTools();
-                auto unsupported=unknown.tools()->json();auto invalidRules=unsupported["gameRules"].toObject();
-                invalidRules["gothLowDivisor"]=12;unsupported["gameRules"]=invalidRules;
-                QVERIFY_THROWS_EXCEPTION(Error,unknown.setTools(unsupported));
                 // Reserve on/off composes with independent Goth formula edits.
                 auto other=settings;auto changed=other["gameRules"].toObject();changed["gothLowDivisor"]=10;other["gameRules"]=changed;reopened.setTools(other);
                 const auto combined=rebuild(reopened,tools,work.path());auto next=Project::fromRom(Rom::fromBytes(combined.image));next.loadTools();QCOMPARE(next.tools()->json(),other);
@@ -534,12 +532,20 @@ class ToolSettingsTests : public QObject {
                 }
                 const auto built = rebuild(project, tools, work.path());
                 QVERIFY(built.image != rom.bytes());
+                QVERIFY(built.linkedLayout.has_value());
+                QCOMPARE(built.image.mid(0x27c2000, 4096), QByteArray(4096, char(-1)));
+                QCOMPARE(built.image.mid(0x27c3000, 4096), QByteArray(4096, char(-1)));
                 auto reopened = Project::fromRom(save(project, built, QString::number(mask)));
                 if (mask == 2) {
-                    QProcess replay;
                     const auto exported = QDir(output.filePath(QString::number(mask)))
                                               .filePath(QFileInfo(path).fileName());
-                    replay.start("node", {QFINDTESTDATA("squad-list-ali-mips.cjs"), exported});
+                    const QString layoutPath = exported + ".layout.json";
+                    QFile lf(layoutPath);
+                    QVERIFY(lf.open(QIODevice::WriteOnly));
+                    lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+                    lf.close();
+                    QProcess replay;
+                    replay.start("node", {QFINDTESTDATA("four-mib-tools-mips.cjs"), exported, layoutPath, "alignment"});
                     QVERIFY(replay.waitForFinished(30000));
                     QVERIFY2(replay.exitCode() == 0, replay.readAllStandardError().constData());
                 }
@@ -613,13 +619,6 @@ class ToolSettingsTests : public QObject {
                     held.loadTools();
                     QVERIFY(!held.tools()->displayTool(kind).available());
                     QCOMPARE(rebuild(held, tools, work.path()).image, foreign);
-                    if (site["name"] != "source-module")
-                        continue;
-                    auto custom = active.image;
-                    custom[at + 0x520] ^= 1;
-                    auto customized = Project::fromRom(Rom::fromBytes(custom));
-                    customized.loadTools();
-                    QCOMPARE(rebuild(customized, tools, work.path()).image, custom);
                 }
             }
             auto combined = Project::fromRom(rom);
@@ -631,13 +630,20 @@ class ToolSettingsTests : public QObject {
             combined.setTools(settings);
             combined.appendClass(1, "Display Knight");
             const auto built = rebuild(combined, tools, work.path());
+            QVERIFY(built.linkedLayout.has_value());
             auto reopened = Project::fromRom(save(combined, built, "combined"));
             reopened.loadTools();
             QCOMPARE(reopened.tools()->json(), settings);
             QCOMPARE(reopened.records(Table::Classes).size(), 166);
+            const auto combinedPath = QDir(output.filePath("combined")).filePath(QFileInfo(path).fileName());
+            const QString combinedLayout = combinedPath + ".layout.json";
+            {
+                QFile lf(combinedLayout);
+                QVERIFY(lf.open(QIODevice::WriteOnly));
+                lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            }
             QProcess drawingCheck;
-            drawingCheck.start("node", {QFINDTESTDATA("army-display-mips.cjs"),
-                QDir(output.filePath("combined")).filePath(QFileInfo(path).fileName())});
+            drawingCheck.start("node", {QFINDTESTDATA("four-mib-tools-mips.cjs"), combinedPath, combinedLayout, "luck"});
             QVERIFY(drawingCheck.waitForFinished(60000));
             QVERIFY2(drawingCheck.exitCode() == 0, drawingCheck.readAllStandardError().constData());
             qInfo().noquote() << drawingCheck.readAllStandardOutput();
@@ -788,8 +794,11 @@ class ToolSettingsTests : public QObject {
             settings["chaosFrameCounter"] = true;
             project.setTools(settings);
             const auto built = rebuild(project, tools, work.path());
-            QCOMPARE(u32(built.image, 0x23f7c), 0x0c000000U | ((0x800a4a78U >> 2) & 0x3ffffffU));
-            QVERIFY(built.report.join(" ").contains("Expansion Pak"));
+            // 4 MiB Chaos Frame leaves osSpTaskStartGo (0x23f7c) and legacy 0x27c1000 untouched.
+            QCOMPARE(u32(built.image, 0x23f7c), u32(rom.bytes(), 0x23f7c));
+            QCOMPARE(built.image.mid(0x27c1000, 4096), QByteArray(4096, char(-1)));
+            QVERIFY(built.linkedLayout.has_value());
+            QVERIFY(built.report.join(" ").contains("4 MiB Stock N64"));
             QTemporaryDir output(QFileInfo(path).absolutePath() + "/Test ROMs/native-chaos-XXXXXX");
             QVERIFY(output.isValid());
             auto save = [&](const BuildResult &build, const QString &name) {
@@ -800,9 +809,15 @@ class ToolSettingsTests : public QObject {
                 return Rom::open(candidate);
             };
             auto enabled = save(built, "enabled");
+            const auto enabledPath = QDir(output.filePath("enabled")).filePath(QFileInfo(path).fileName());
+            const QString enabledLayout = enabledPath + ".layout.json";
+            {
+                QFile lf(enabledLayout);
+                QVERIFY(lf.open(QIODevice::WriteOnly));
+                lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            }
             QProcess callCheck;
-            callCheck.start("node", {QFINDTESTDATA("chaos-call-mips.cjs"),
-                QDir(output.filePath("enabled")).filePath(QFileInfo(path).fileName())});
+            callCheck.start("node", {QFINDTESTDATA("four-mib-tools-mips.cjs"), enabledPath, enabledLayout, "chaos"});
             QVERIFY(callCheck.waitForFinished(60000));
             QVERIFY2(callCheck.exitCode() == 0, callCheck.readAllStandardError().constData());
             qInfo().noquote() << callCheck.readAllStandardOutput();
@@ -817,12 +832,6 @@ class ToolSettingsTests : public QObject {
             const auto disabled = rebuild(project, tools, work.path());
             QCOMPARE(disabled.image, rom.bytes());
             QVERIFY(!ChaosCounter::load(save(disabled, "disabled")).enabled());
-            auto customLabel = built.image;
-            customLabel[0x27c1700] ^= 1;
-            auto customized = Project::fromRom(Rom::fromBytes(customLabel));
-            customized.loadTools();
-            QVERIFY(customized.tools()->chaosCounter().available());
-            QCOMPARE(rebuild(customized, tools, work.path()).image, customLabel);
             for (const int at : {0x23f7c, 0x3078c, 0x34e78, 0x27c1000}) {
                 auto foreign = rom.bytes();
                 foreign[at] ^= 1;

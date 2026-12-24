@@ -6,6 +6,7 @@
 #include "engine/display_tool.h"
 #include "engine/game_rules.h"
 #include "engine/status_rules.h"
+#include "engine/tool_artwork.h"
 #include "rebuild/accepted_rom.h"
 #include "rebuild/capacity_runtime.h"
 #include "engine/capacity_placement.h"
@@ -158,6 +159,16 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
             const auto tool = DisplayTool::load(rom, ToolLabel::Alignment);
             if (tool.installation() == DisplayTool::Installation::Native) {
                 b.selectionAlignment = tool.enabled();
+                if (b.selectionAlignment) {
+                    const auto alignDef = DisplayTool::definition(ToolLabel::Alignment);
+                    const auto alignMod = alignDef["sites"].toArray().last().toObject();
+                    const int alignRom = alignMod["rom"].toInt();
+                    b.alignmentTexture =
+                        (rom.bytes().mid(alignRom, 4) != QByteArray(4, char(-1)) &&
+                         rom.bytes().size() >= alignRom + 0x520 + 512)
+                            ? rom.bytes().mid(alignRom + 0x520, 512)
+                            : displayToolTexture(rom, ToolLabel::Alignment);
+                }
                 bytes = acceptedRomBytes(start, size);
             }
         }
@@ -207,7 +218,9 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         {"capacity-save.h",source("scenarios/capacity-save.h")},
         {"custom.h",source("encounters/custom.h")}};
     headers.insert(gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h",
-                                "game/battle_clash.h", "game/battle_roster_types.h"}));
+                                "game/battle_clash.h", "game/battle_roster_types.h",
+                                "game/combat_draw_commands.h", "game/display_list_cursor.h",
+                                "game/selection_display_rows.h"}));
     auto bindings=b.symbols;
     bindings.insert({{"g_squad_records", b.symbols["lc_capacity_sources"]},
                      {"g_player_character_records", 0x80193bc0}, {"g_scenario_character_records", b.base},
@@ -248,6 +261,94 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         "\n"+source("scenarios/capacity-quick-save.c")+"\n"+source("scenarios/capacity-neutral.c");
     if(!b.custom.isEmpty())core="#define LC_CAPACITY_CUSTOM 1\n#define LC_ENEMY_CAPACITY 1\n"+core;
     module("core",core,{});
+    if (b.selectionAlignment) {
+        const QByteArray &texture = b.alignmentTexture;
+        if (texture.size() != 512)
+            throw Error("Missing 4 MiB capacity alignment display texture");
+        QByteArray texBytes;
+        texBytes.reserve(texture.size() * 5);
+        for (int ti = 0; ti < texture.size(); ++ti) {
+            if (ti) texBytes += ',';
+            texBytes += QByteArray::number(quint8(texture[ti]));
+        }
+        QByteArray alignCode =
+            "#include \"game/character_record.h\"\n"
+            "#include \"game/combat_draw_commands.h\"\n"
+            "#include \"game/army_records.h\"\n"
+            "#include \"game/selection_display_rows.h\"\n"
+            "extern SelectionState *D_80213778;\n"
+            "extern const SquadRecord *lc_active_squads;\n"
+            "extern const s32 *lc_selection_order;\n"
+            "static const u16 lc_align_pal[16] __attribute__((aligned(8))) = {0, 0x2907, 0xf7b5, 0x94d3};\n"
+            "static const u8 lc_align_tex[512] __attribute__((aligned(8))) = {" + texBytes + "};\n"
+            "#define LC_SYNC {0xe7000000U, 0}\n"
+            "#define LC_TEX_SETUP LC_SYNC, {0xfd100000U, 0}, {0xe8000000U, 0}, "
+            "{0xf5000100U, 0x07000000U}, {0xe6000000U, 0}, {0xf0000000U, 0x0703c000U}, "
+            "LC_SYNC, {0xfd500000U, 0}, {0xf5500000U, 0x07000000U}, "
+            "{0xe6000000U, 0}, {0xf3000000U, 0x070ff200U}, LC_SYNC, {0xf5400800U, 0}, "
+            "{0xf2000000U, 0x000fc03cU}, LC_SYNC\n"
+            "#define LC_RECT(x, y, w, h, uv) "
+            "{0xe4000000U | (((u32)((x) + (w))) << 14) | (((u32)((y) + (h))) << 2), (((u32)(x)) << 14) | (((u32)(y)) << 2)}, "
+            "{0xe1000000U, (uv)}, {0xf1000000U, 0x04000400U}, LC_SYNC\n"
+            "#define LC_DIGIT(x, y) LC_RECT(x, y, 6, 8, 0x03000000U)\n"
+            "#define LC_ALI(y, lbl) {LC_TEX_SETUP, LC_RECT(136, 20, 18, 8, lbl), LC_DIGIT(135, y), LC_DIGIT(141, y), LC_DIGIT(147, y)}\n"
+            "static const CombatDrawCommand lc_align_tmpl[6][31] = {\n"
+            "    LC_ALI(31, 0), LC_ALI(47, 0x03000000U), LC_ALI(63, 0x03000000U),\n"
+            "    LC_ALI(79, 0x03000000U), LC_ALI(95, 0x03000000U), LC_ALI(111, 0x03000000U)\n"
+            "};\n"
+            "static void lc_align_draw_value(unsigned row, unsigned value) {\n"
+            "    CombatDrawCommand *out = g_display_list_cursor;\n"
+            "    unsigned i, column = 3, digits;\n"
+            "    if (value > 100) value = 100;\n"
+            "    for (i = 0; i < 31; ++i) out[i] = lc_align_tmpl[row][i];\n"
+            "    out[1].second = (u32)lc_align_pal;\n"
+            "    out[7].second = (u32)lc_align_tex;\n"
+            "    g_display_list_cursor = out + 31;\n"
+            "    digits = value < 10 ? 1 : value < 100 ? 2 : 3;\n"
+            "    while (digits--) {\n"
+            "        out[20 + 4 * --column].second = (value % 10) * 0x00c00000U | 0x100;\n"
+            "        value /= 10;\n"
+            "    }\n"
+            "}\n"
+            "void lc_alignment_draw(const SelectionDisplayRow *rows, u32 count, u32 first) {\n"
+            "    u32 i;\n"
+            "    if (!g_display_list_cursor || !lc_active_squads || !rows || count > 6) return;\n"
+            "    for (i = 0; i < count; ++i) {\n"
+            "        u32 idx;\n"
+            "        const SelectionDisplayRow *r = &rows[i];\n"
+            "        if ((r->field04 & 1) || r->source_index < 129 || r->source_index >= 159) continue;\n"
+            "        if (D_80213778->mode == 3) {\n"
+            "            u32 j, src = 0;\n"
+            "            for (j = 0; j < first + i; ++j)\n"
+            "                if (D_80213778->mode_three_rows[j].source_index != 0xfe) ++src;\n"
+            "            idx = (u32)lc_selection_order[src];\n"
+            "        } else if (D_80213778->mode == 2) {\n"
+            "            idx = D_80213778->list.units[first + i + D_80213778->pad5F6[1]].key;\n"
+            "        } else if (D_80213778->mode == 0) {\n"
+            "            idx = D_80213778->list.units[first + i].key;\n"
+            "        } else {\n"
+            "            continue;\n"
+            "        }\n"
+            "        if (idx < SQUAD_RECORD_COUNT) {\n"
+            "            const SquadRecord *sq = &lc_active_squads[idx];\n"
+            "            u32 slot, total = 0, cnt = 0;\n"
+            "            for (slot = 0; slot < SQUAD_MEMBER_SLOT_COUNT; ++slot) {\n"
+            "                u8 cid = sq->members[slot];\n"
+            "                if (!cid || cid >= 99) continue;\n"
+            "                total += g_player_character_records[cid].record.alignment;\n"
+            "                ++cnt;\n"
+            "            }\n"
+            "            lc_align_draw_value(i, cnt ? total / cnt : 50);\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+        module("alignment_display", alignCode,
+               {{"g_display_list_cursor", 0x800E9BA0U},
+                {"g_player_character_records", 0x80193BC0U},
+                {"D_80213778", 0x80213778U},
+                {"lc_selection_order", 0x800E7A94U},
+                {"lc_active_squads", 0x80187454U}});
+    }
     {
         const auto owner=scenarioMemberOwner();QMap<QString,quint32> symbols;
         const auto original=owner["symbols"].toObject();
@@ -325,13 +426,8 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         auto text = patches[QString::number(start)].toString().toUtf8();
         if (text.isEmpty()) throw Error("Missing capacity member " + symbol);
         if (start == 0x159fd4 && b.selectionAlignment) {
-            const auto sites = DisplayTool::definition(ToolLabel::Alignment)["sites"].toArray();
-            for (const auto &site : sites) {
-                const auto loader = site.toObject();
-                if (loader["name"] == "source-loader")
-                    patch.entries["lc_alignment_draw"] = number(loader["ram"]);
-            }
-            if (!patch.entries.contains("lc_alignment_draw")) throw Error("Missing alignment loader");
+            if (!b.entries.contains("lc_alignment_draw"))
+                throw Error("Missing 4 MiB capacity alignment display entry");
             text.prepend("#define LC_SELECTION_DISPLAY 1\n");
         }
         if (start == 0x55b28) {

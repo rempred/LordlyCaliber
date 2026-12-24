@@ -1,6 +1,7 @@
 #include "rebuild/goth_runtime.h"
 #include "engine/goth_runtime.h"
 #include "engine/mission_runtime.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 namespace lordly {
 void rebuildGothRuntime(const Project &project, const Compiler &compiler,
@@ -12,12 +13,17 @@ void rebuildGothRuntime(const Project &project, const Compiler &compiler,
     const auto catalog = GothRuntime::definition();
     const auto retailOwner = catalog["retail"].toObject();
     const auto original = compiler.compileQualifiedOwner(retailOwner, directory, "settlement_retail");
-    const auto before = canonicalMissionImage(project.rom()).mid(GothRuntime::offset, GothRuntime::size);
-    if (result.image.mid(GothRuntime::offset, GothRuntime::size) !=
-        project.rom().bytes().mid(GothRuntime::offset, GothRuntime::size))
+    const auto priorManifest = ShiftableManifest::read(project.rom());
+    const bool restoredFromShift = priorManifest && priorManifest->shiftedScopes.contains("ovl_07") &&
+                                   result.image.mid(GothRuntime::offset, GothRuntime::size) == original.code;
+    const auto before = restoredFromShift
+                            ? original.code
+                            : canonicalMissionImage(project.rom()).mid(GothRuntime::offset, GothRuntime::size);
+    if (!restoredFromShift && result.image.mid(GothRuntime::offset, GothRuntime::size) !=
+                                  project.rom().bytes().mid(GothRuntime::offset, GothRuntime::size))
         throw Error("Another rebuild owner overlaps settlement code");
-    const auto prior = GothRuntime::read(project.rom());
-    if (!prior) {
+    const auto prior = restoredFromShift ? std::nullopt : GothRuntime::read(project.rom());
+    if (!prior && !restoredFromShift) {
         auto canonical = before;
         // GameRules already authenticates the legacy arithmetic/loader and
         // reserve call. Require every other original instruction as well.

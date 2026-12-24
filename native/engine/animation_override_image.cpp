@@ -53,6 +53,33 @@ AnimationOverrideImage AnimationOverrideImage::inspect(const Rom &rom) {
         const auto attacks = AttackPlacement::read(rom);
         const auto classes = ClassPlacement::read(rom);
         const auto manifest = ShiftableManifest::read(rom);
+        if (manifest && !manifest->animationOverridesTable.isEmpty()) {
+            const auto &table = manifest->animationOverridesTable;
+            if ((table.size() % 8) != 0 || table.size() > 128 * 8)
+                throw Error("Malformed shiftable animation override table");
+            const int count = int(table.size() / 8);
+            QSet<QByteArray> identities;
+            for (int i = 0; i < count; ++i) {
+                Row row{};
+                for (int j = 0; j < 8; ++j)
+                    row[j] = u8(table, i * 8 + j);
+                if (row[3] > 3 || (!(row[3] & 1) && row[4]) || row[7] > 3 ||
+                    (!(row[3] & 2) && row[7]))
+                    throw Error("Malformed animation override record");
+                QByteArray identity;
+                for (int field : {0, 1, 2, 3, 4, 7})
+                    identity += char(row[field]);
+                if (identities.contains(identity))
+                    throw Error("Duplicate animation override record");
+                identities.insert(identity);
+                if (!result.rows_.isEmpty() && sortKey(row) < sortKey(result.rows_.last()))
+                    throw Error("Animation override records have ambiguous ordering");
+                result.rows_ << row;
+            }
+            result.regions_[-1] = table;
+            result.version_ = 3;
+            return result;
+        }
         const bool installed = module.startsWith("OBSO");
         for (const auto &value : d["sites"].toArray()) {
             const auto site = value.toObject();
@@ -60,6 +87,7 @@ AnimationOverrideImage AnimationOverrideImage::inspect(const Rom &rom) {
             auto bytes = retain(at, site["size"].toInt());
             if (manifest &&
                 ((at == 0x21cbc4 && manifest->shiftedScopes.contains("slab:resource-loader-00213b10")) ||
+                 (at == 0x201798 && manifest->shiftedScopes.contains("ovl_10")) ||
                  ((at == 0x22b1f4 || at == 0x22c78c || at == 0x230a9c) &&
                   manifest->shiftedScopes.contains("slab:resource-loader-0022a280")))) {
                 if (at == 0x21cbc4 && manifest->highAttack.value_or(false) &&
@@ -141,7 +169,7 @@ void AnimationOverrideImage::requireUnchanged(const Rom &rom) const {
     if (!recognized())
         throw Error(reason_);
     for (auto it = regions_.cbegin(); it != regions_.cend(); ++it)
-        if (rom.bytes().mid(it.key(), it->size()) != *it)
+        if (it.key() >= 0 && rom.bytes().mid(it.key(), it->size()) != *it)
             throw Error("Another export owner changed an animation override region");
 }
 QByteArray AnimationOverrideImage::retailOwner(int at, int size) {

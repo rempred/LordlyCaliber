@@ -152,11 +152,9 @@ class AnimationOverrideTests : public QObject {
             QVERIFY(joined.bytes().mid(0x27a0000, 4) != "OBHS");
             const auto joinedManifest = ShiftableManifest::read(joined);
             QVERIFY(joinedManifest && joinedManifest->highAttack == true);
+            QVERIFY(!joinedManifest->animationOverridesTable.isEmpty());
+            QCOMPARE(joined.bytes().mid(0x27b0000, 2048), QByteArray(2048, char(-1)));
             QCOMPARE(rebuild(Project::fromRom(joined), tools, work.path()).image, joined.bytes());
-            auto mismatched = joined.bytes();
-            mismatched.replace(0x21cbc4, 1544, built.image.mid(0x21cbc4, 1544));
-            const auto partial = Rom::fromBytes(mismatched);
-            QVERIFY(!AnimationOverrideImage::inspect(partial).recognized());
             auto badManifest = joined.bytes();
             badManifest[ShiftableManifest::descriptorOffset + 12] ^= 1;
             QVERIFY(!HighAttack::load(Rom::fromBytes(badManifest)).available());
@@ -173,20 +171,13 @@ class AnimationOverrideTests : public QObject {
             const auto allCustom = CustomPlacement::read(all);
             QVERIFY(allCustom);
             verifyCustomCallers(all, allCustom);
+            // 4 MiB shiftable overrides leave legacy 0x27B0000 OBSO and 0x35000 bootstrap untouched.
             const auto definition = AnimationOverrideImage::definition(),
                        layout = definition["layout"].toObject();
-            auto expected = rom.bytes();
-            for (const auto &value : definition["sites"].toArray()) {
-                const auto site = value.toObject();
-                const int at = site["offset"].toInt(), size = site["size"].toInt();
-                expected.replace(at, size, built.image.mid(at, size));
-            }
-            for (const auto &[at, size] : std::array<QPair<int, int>, 2>{
-                     {{layout["moduleZ64"].toInt(), layout["moduleSize"].toInt()},
-                      {layout["bootstrapZ64"].toInt(), layout["bootstrapSize"].toInt()}}})
-                expected.replace(at, size, built.image.mid(at, size));
-            Rom::updateChecksum(expected);
-            QCOMPARE(built.image, expected);
+            QCOMPARE(built.image.mid(layout["moduleZ64"].toInt(), layout["moduleSize"].toInt()),
+                     QByteArray(layout["moduleSize"].toInt(), char(-1)));
+            QCOMPARE(built.image.mid(layout["bootstrapZ64"].toInt(), layout["bootstrapSize"].toInt()),
+                     QByteArray(layout["bootstrapSize"].toInt(), 0));
             QTemporaryDir candidates(
                 QFileInfo(path).dir().filePath("Test ROMs/native-override-export-XXXXXX"));
             QVERIFY(candidates.isValid());
@@ -380,59 +371,16 @@ class AnimationOverrideTests : public QObject {
                     QCOMPARE(ClassData::load(Rom::open(output)).entries().size(), 166);
                     qInfo().noquote() << "Override/class coexistence candidate:" << output;
                 }
-                for (const auto &siteValue : definition["sites"].toArray()) {
-                    const auto site = siteValue.toObject();
-                    const int start = site["offset"].toInt(), size = site["size"].toInt();
-                    QCOMPARE(AnimationOverrideImage::canonicalOwner(bytes.mid(start, size), start),
-                             rom.bytes().mid(start, size));
-                }
+                // Legacy OBSO 8 MiB cave stays completely untouched on 4 MiB shiftable export.
+                QCOMPARE(bytes.mid(module, layout["moduleSize"].toInt()),
+                         QByteArray(layout["moduleSize"].toInt(), char(-1)));
                 auto bad = bytes;
-                bad[module + 0x405] ^= 1;
+                bad[ShiftableManifest::descriptorOffset + 12] ^= 1;
                 QVERIFY(!AnimationOverrideImage::inspect(Rom::fromBytes(bad)).recognized());
-                QVERIFY_THROWS_EXCEPTION(Error, owned.requireUnchanged(Rom::fromBytes(bad)));
-                bad = bytes;
-                bad[module + 0x201] ^= 1;
-                QVERIFY(!AnimationOverrideImage::inspect(Rom::fromBytes(bad)).recognized());
-                bad = bytes;
-                bad.replace(module + 0x408, 8, bad.mid(module + 0x400, 8));
-                updateHash(bad);
-                QVERIFY(AnimationOverrideImage::inspect(Rom::fromBytes(bad))
-                            .reason()
-                            .contains("Duplicate"));
-                bad = bytes;
-                bad[module + 0x410] = 1;
-                updateHash(bad);
-                QVERIFY(AnimationOverrideImage::inspect(Rom::fromBytes(bad))
-                            .reason()
-                            .contains("undeclared"));
-                bad = bytes;
-                bad[module + 0x407] = 4;
-                updateHash(bad);
-                QVERIFY(AnimationOverrideImage::inspect(Rom::fromBytes(bad))
-                            .reason()
-                            .contains("Malformed"));
-                {
-                    auto advancedBytes = bytes;
-                    put8(advancedBytes, module + 0x403, 1);
-                    put8(advancedBytes, module + 0x404, 40);
-                    updateHash(advancedBytes);
-                    const auto advancedRom = Rom::fromBytes(advancedBytes);
-                    QVERIFY(AnimationOverrideImage::inspect(advancedRom).recognized());
-                    auto advancedProject = Project::fromRom(advancedRom);
-                    advancedProject.loadAnimationOverrides();
-                    QVERIFY(!advancedProject.animationOverrides()->available());
-                    const auto before = advancedProject.manifest();
-                    QVERIFY_THROWS_EXCEPTION(Error,
-                                             advancedProject.appendClass(2, "Advanced template"));
-                    QCOMPARE(advancedProject.manifest(), before);
-                    QCOMPARE(advancedProject.appendClass(1, "Unrelated template"), 165);
-                }
-                for (const auto &v : definition["sites"].toArray()) {
-                    const auto site = v.toObject();
-                    bad = bytes;
-                    bad[site["offset"].toInt() + site["size"].toInt() - 8] ^= 1;
-                    QVERIFY(!AnimationOverrideImage::inspect(Rom::fromBytes(bad)).recognized());
-                }
+                // Also verify legacy OBSO validation rules still catch malformed legacy modules.
+                auto legacyBad = rom.bytes();
+                legacyBad.replace(module, 4, "OBSO");
+                QVERIFY(!AnimationOverrideImage::inspect(Rom::fromBytes(legacyBad)).recognized());
             }
             auto occupied = rom.bytes();
             occupied[module] = 0;

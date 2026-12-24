@@ -15,8 +15,9 @@ constexpr quint32 kFlagCompressed = 1U;
 
 bool ShiftableManifest::empty() const {
     return bugfixes.isEmpty() && gameRules.isEmpty() && !experiencePercent.has_value() &&
-           !displayLuck.has_value() && !displayAlignment.has_value() && !highAttack.has_value() &&
-           !fatigueTierHud.has_value() && !fortressSiteRemap.has_value() && !bgmVolumePercent.has_value() &&
+           !chaosCounter.has_value() && !displayLuck.has_value() && !displayAlignment.has_value() &&
+           !highAttack.has_value() && !fatigueTierHud.has_value() && !fortressSiteRemap.has_value() &&
+           animationOverridesTable.isEmpty() && !bgmVolumePercent.has_value() &&
            !poseBattleWide.has_value() && !poseBattleDuration.has_value() &&
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
            poseMappingsSha256.isEmpty() && battleBgm.isEmpty() && situationBgm.isEmpty() &&
@@ -36,6 +37,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["gameRules"] = gameRules;
     if (experiencePercent.has_value())
         obj["experiencePercent"] = *experiencePercent;
+    if (chaosCounter.has_value())
+        obj["chaosCounter"] = *chaosCounter;
     if (displayLuck.has_value())
         obj["displayLuck"] = *displayLuck;
     if (displayAlignment.has_value())
@@ -46,6 +49,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["fatigueTierHud"] = *fatigueTierHud;
     if (fortressSiteRemap.has_value())
         obj["fortressSiteRemap"] = *fortressSiteRemap;
+    if (!animationOverridesTable.isEmpty())
+        obj["animationOverridesTable"] = QString::fromLatin1(animationOverridesTable.toHex());
     if (hardwareTarget.has_value())
         obj["hardwareTarget"] = *hardwareTarget;
     if (bgmVolumePercent.has_value())
@@ -111,6 +116,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.gameRules = json["gameRules"].toObject();
     if (json.contains("experiencePercent"))
         out.experiencePercent = json["experiencePercent"].toInt();
+    if (json.contains("chaosCounter"))
+        out.chaosCounter = json["chaosCounter"].toBool();
     if (json.contains("displayLuck"))
         out.displayLuck = json["displayLuck"].toBool();
     if (json.contains("displayAlignment"))
@@ -121,6 +128,9 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.fatigueTierHud = json["fatigueTierHud"].toBool();
     if (json.contains("fortressSiteRemap"))
         out.fortressSiteRemap = json["fortressSiteRemap"].toBool();
+    if (json.contains("animationOverridesTable"))
+        out.animationOverridesTable =
+            QByteArray::fromHex(json["animationOverridesTable"].toString().toLatin1());
     if (json.contains("hardwareTarget"))
         out.hardwareTarget = json["hardwareTarget"].toString();
     if (json.contains("bgmVolumePercent"))

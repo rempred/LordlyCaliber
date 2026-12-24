@@ -20,8 +20,10 @@ constexpr quint32 overflowCodeLimit = 0x80770000U;
 constexpr quint32 overflowBssBase = 0x80770000U;
 constexpr quint32 overflowBssLimit = 0x80780000U;
 constexpr quint32 overflow4mbCeiling = 0x80400000U;
-constexpr quint32 overflow4mbMinHeapHeadroom = 0x00080000U; // 512 KiB above permanentRamEnd
-constexpr quint32 overflow4mbTiers[3] = {0x00004000U, 0x00010000U, 0x00020000U}; // 16 KiB, 64 KiB, 128 KiB
+constexpr quint32 overflow4mbMinHeapHeadroom = 0x00150000U; // 1,344 KiB above permanentRamEnd
+constexpr quint32 overflow4mbTiers[7] = {
+    0x00004000U, 0x00010000U, 0x00020000U, 0x00030000U,
+    0x00040000U, 0x00050000U, 0x00060000U}; // 16, 64, 128, 192, 256, 320, 384 KiB (gated by 1,344 KiB heap floor)
 constexpr quint32 overflow4mbArenaStubBytes = 0x40U; // 64-byte lc_arena_init_4mb trampoline
 constexpr quint32 resourceArenaInitRom = 0x00001060U;
 constexpr quint32 resourceArenaInitRam = 0x80070C60U;
@@ -29,7 +31,7 @@ constexpr quint32 overflowBootCaveRom = 0x00034F70U;
 constexpr quint32 overflowBootCaveRam = 0x800A4B70U;
 constexpr quint32 overflowBootCaveSize = 144U;
 constexpr quint32 overflowBootHookRom = 0x000025A8U;
-struct OverflowTierFull {};
+struct OverflowTierFull { QString unit; quint32 needed = 0; };
 inline quint32 number(const QJsonValue &v) {
     const auto n = v.toInteger(-1);
     if (n < 0 || n > 0xffffffffLL) throw Error("Invalid unsigned catalog or layout field");

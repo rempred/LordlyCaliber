@@ -80,7 +80,7 @@ void soldierMinimum(QByteArray &bytes,int value) {
 }
 QVector<GameRule> GameRules::definitions() {
     QVector<GameRule> result = {{"deploymentLimit", "deployment", "Maximum deployed squads", "Player squads allowed on a mission at once, up to 20. Retail allows 10; all 30 organized squad slots remain saved. Each squad in a Legion counts separately. Existing story deployments are retained.",1,20,1,10},
-            {"reserveXp", "reserve", "XP per reserve member", "Award this much XP once at normal mission completion. 0 disables it. Reaching 100 uses normal class/equipment growth, resets XP to 0, and gains at most one level. Requires an Expansion Pak (8 MiB RAM).",0,100,1,0},
+            {"reserveXp", "reserve", "XP per reserve member", "Award this much XP once at normal mission completion. 0 disables it. Reaching 100 uses normal class/equipment growth, resets XP to 0, and gains at most one level. Works on stock 4 MiB N64 hardware.",0,100,1,0},
             {"trainingBonus", "trainingXp", "Training XP bonus", "Extra XP for each eligible member after a training win. Manual of Warfare doubles this bonus; the total remains capped at 100. Retail gives 0 bonus.",0,100,1,0},
             {"gothLowDivisor", "goth", "Below 50 Chaos Frame: divisor", "Population bonus = (50 − Chaos Frame) × captured population ÷ this value, rounded down. Base mission Goth is then added.",1,1000,1,25},
             {"gothHighDivisor", "goth", "Above 50 Chaos Frame: divisor", "Population bonus = (Chaos Frame − 50) × captured population ÷ this value, rounded down. At 50, only the base mission Goth is awarded.",1,1000,1,50},

@@ -1,4 +1,5 @@
 #include "engine/chaos_counter.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -33,6 +34,13 @@ ChaosCounter ChaosCounter::load(const Rom &rom) {
         rom.requireSupported();
         if (rom.revision())
             throw Error("Chaos Frame counter requires US revision zero");
+        if (const auto manifest = ShiftableManifest::read(rom)) {
+            if (manifest->chaosCounter.has_value()) {
+                result.enabled_ = result.original_ = *manifest->chaosCounter;
+                result.installation_ = *manifest->chaosCounter ? Installation::Native : Installation::Retail;
+                return result;
+            }
+        }
         bool retail = true, native = true;
         for (const auto &value : sites()) {
             const auto site = value.toObject();

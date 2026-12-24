@@ -169,19 +169,8 @@ ToolSettings ToolSettings::load(const Rom &rom) {
             }
         }
         if (!manifestHasHardwareTarget) {
-            bool has8mbFeature = result.chaos_.enabled() || result.luck_.enabled() ||
-                                 result.alignment_.enabled() || result.rules_.value("reserveXp") > 0 ||
-                                 result.highAttack_.isLegacyV23() ||
-                                 CapacityPlacement::read(rom).has_value() ||
-                                 UserExtensionPlacement::read(rom).has_value();
-            if (!has8mbFeature) {
-                try {
-                    const auto img = AnimationOverrideImage::inspect(rom);
-                    if (img.recognized() && img.version() > 0 && !img.rows().isEmpty())
-                        has8mbFeature = true;
-                } catch (const Error &) {
-                }
-            }
+            const bool has8mbFeature = result.highAttack_.isLegacyV23() ||
+                                       UserExtensionPlacement::read(rom).has_value();
             if (has8mbFeature)
                 result.hardwareTarget_ = result.loadedHardwareTarget_ = HardwareTarget::ExpansionPak8MiB;
         }

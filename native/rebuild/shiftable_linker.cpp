@@ -177,8 +177,33 @@ void Build::checkMoved() const {
 
 void Build::converge() {
     const QSet<QString> initialDirty = dirty;
-    const int tierCount = require4mbOverflow ? 3 : 1;
-    for (int tier = 0; tier < tierCount; ++tier) {
+    const int tierCount = require4mbOverflow ? int(std::size(overflow4mbTiers)) : 1;
+    int startTier = 0;
+    if (require4mbOverflow) {
+        // Compute a proven lower bound from edited resident-scope units that cannot fit in-place
+        // (resident scopes have overlayId < 0 and never full-relink), so large builds skip tiny tiers.
+        quint64 minBytes = overflow4mbArenaStubBytes;
+        for (auto it = edits.cbegin(); it != edits.cend(); ++it) {
+            const auto &unit = it.key();
+            const auto p = cat.units.value(unit);
+            const auto scopeId = p["scope"].toString();
+            if (cat.retail.value(scopeId).overlayId >= 0) continue;
+            const auto unitSlots = cat.inPlaceSlots.value(unit);
+            const auto pinnedVrams =
+                allowOverflowArena ? fixedRamPinnedRanges.value(scopeId) : QVector<QPair<quint32, quint32>>{};
+            Elf e1(raw.value(unit));
+            if (e1.fit(p, unitSlots, cat.fixed, pinnedVrams, false)) continue;
+            Elf e2(raw.value(unit));
+            if (e2.fit(p, unitSlots, cat.fixed, pinnedVrams, true)) {
+                minBytes += aligned(e2.sections.value(".rodata").size, 16);
+                continue;
+            }
+            minBytes += aligned(e1.sections.value(".text").size, 16);
+        }
+        while (startTier + 1 < tierCount && overflow4mbTiers[startTier] < minBytes)
+            ++startTier;
+    }
+    for (int tier = startTier; tier < tierCount; ++tier) {
         if (require4mbOverflow) {
             const quint32 tierSize = overflow4mbTiers[tier];
             const quint32 sliceBase = overflow4mbCeiling - tierSize;
@@ -220,6 +245,7 @@ void Build::converge() {
 
         QSet<QString> noFullRelink = noFullRelinkScopes;
         bool tierExhausted = false;
+        OverflowTierFull exhaustedInfo;
         try {
             for (int attempt = 0; attempt < 8; ++attempt) {
                 dirty = initialDirty;
@@ -453,15 +479,32 @@ void Build::converge() {
                     throw Error("Shiftable link did not converge in eight passes");
             }
             throw Error("Shiftable link did not converge after overflow fallback retries");
-        } catch (const OverflowTierFull &) {
+        } catch (const OverflowTierFull &ex) {
             tierExhausted = true;
+            exhaustedInfo = ex;
         }
-        if (tierExhausted && tier + 1 < tierCount)
+        if (tierExhausted && tier + 1 < tierCount) {
+            const quint64 minReq = quint64(overflowCodeCursor - activeOverflowRamBase) +
+                                   quint64(overflow4mbCeiling - overflowBssFloor) +
+                                   quint64(exhaustedInfo.needed);
+            while (tier + 1 < tierCount - 1 && overflow4mbTiers[tier + 1] < minReq)
+                ++tier;
             continue;
+        }
         if (tierExhausted) {
-            throw Error("Enabled code patches and bugfixes exceeded the 128 KiB 4 MiB Stock N64 overflow ceiling. "
-                        "Switch Target N64 Hardware to 8 MiB Expansion Pak in Rules and Balance -> Display and options, "
-                        "or disable some code patches/bugfixes.");
+            const quint32 usedBytes =
+                (overflowCodeCursor - activeOverflowRamBase) + (overflow4mbCeiling - overflowBssFloor);
+            QStringList allocSummary;
+            for (auto it = overflowCodeAllocs.cbegin(); it != overflowCodeAllocs.cend(); ++it)
+                allocSummary << QString("%1(%2B)").arg(it.key()).arg(it.value().second);
+            throw Error(QString("Enabled code patches and bugfixes exceeded the %1 KiB 4 MiB Stock N64 overflow ceiling "
+                                "(used %2 B, needed +%3 B for %4; allocs: %5). "
+                                "Switch Target N64 Hardware to 8 MiB Expansion Pak in Rules and Balance -> Display and options, "
+                                "or disable some code patches/bugfixes.")
+                            .arg(overflow4mbTiers[tierCount - 1] / 1024U)
+                            .arg(usedBytes)
+                            .arg(exhaustedInfo.needed)
+                            .arg(exhaustedInfo.unit, allocSummary.join(", ")));
         }
     }
 }

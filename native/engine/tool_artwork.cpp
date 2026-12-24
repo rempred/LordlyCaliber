@@ -2,6 +2,7 @@
 #include "engine/archive.h"
 #include "engine/category_icons.h"
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
 #include <QMap>
 #include <QPoint>
 #include <QSet>
@@ -114,9 +115,14 @@ QByteArray armyTexturePack(const Rom &rom) {
     // Army UI loader: LUI a0 / JAL resource loader / ORI a0,a0 delay slot.
     // Retail key 01DC873E identifies the 23496-byte shared UI texture pack.
     const auto high = u32(rom.bytes(), 0xaed4c), low = u32(rom.bytes(), 0xaed54);
-    if ((high >> 16) != 0x3c04 || (low >> 16) != 0x3484)
-        throw Error("Army UI texture resource operands use an unsupported instruction layout");
-    const quint32 key = ((high & 65535) << 16) | (low & 65535);
+    quint32 key = 0x01dc873eU;
+    if ((high >> 16) == 0x3c04 && (low >> 16) == 0x3484) {
+        key = ((high & 65535) << 16) | (low & 65535);
+    } else {
+        const auto manifest = ShiftableManifest::read(rom);
+        if (!manifest || !manifest->shiftedScopes.contains("slab:loader-dma-00087200"))
+            throw Error("Army UI texture resource operands use an unsupported instruction layout");
+    }
     if (!key || key >= 0x10000000 || (key & 1))
         throw Error("Invalid Army UI texture resource key");
     const qsizetype at = 0x594280 + key;

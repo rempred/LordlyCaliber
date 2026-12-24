@@ -269,7 +269,7 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     chaosRestore_->setObjectName("chaosRestore");
     chaosLayout->addWidget(chaosRestore_, 0, Qt::AlignLeft);
     extras->addWidget(chaosBox);
-    auto displayBox = new QGroupBox("Additional values — Expansion Pak required (8 MiB RAM)");
+    auto displayBox = new QGroupBox("Additional values");
     auto displayLayout = new QVBoxLayout(displayBox);
     for (int i = 0; i < 2; ++i) {
         const auto kind = i ? ToolLabel::Alignment : ToolLabel::Luck;
@@ -413,12 +413,6 @@ void ToolsEditor::refresh() {
                 const char *where;
             };
             static constexpr ExpFeature kExpFeatures[] = {
-                {"Chaos Frame counter", "Chaos Frame counter", "Display and options (below)"},
-                {"Show Luck on character cards", "Show Luck on character cards", "Display and options (below)"},
-                {"Show average Alignment for visible squads", "Show average Alignment for visible squads", "Display and options (below)"},
-                {"Reserve XP", "Reserve XP", "Mission rewards tab"},
-                {"Expanded Army / Enemy Capacity", "Expanded Army / Enemy Capacity", "Scenarios with more than 98 enemy members or squad ID 50+"},
-                {"Animation Overrides", "Animation Overrides", "Combat Animations tab"},
                 {"User Expansion Pak code patches", "User Expansion Pak code patches", "Custom 8 MiB code patches"},
             };
             QString html = "<p style='margin:6px 0 3px 0;'><b>Features that require an 8 MiB Expansion Pak:</b></p>"
@@ -432,9 +426,10 @@ void ToolsEditor::refresh() {
                             .arg(QString::fromUtf8(f.label), QString::fromUtf8(f.where), badge);
             }
             html += "</ul><p style='margin:0; color:#55391a;'><b>Works on Stock 4 MiB N64:</b> "
-                    "Bug Fixes, High Attack Counts (8x battle stream on 4 MiB, 30x automatically with an Expansion Pak), "
+                    "Chaos Frame counter, Show Luck, Show average Alignment, Reserve XP, Expanded Army / Enemy Capacity, "
+                    "Animation Overrides, Bug Fixes, High Attack Counts (8x battle stream on 4 MiB, 30x automatically with an Expansion Pak), "
                     "Portal Spawner, Custom Consumable Effects, Fatigue Tier HUD, Terrain and Map Edits, Classes, Attacks, "
-                    "Items, Shops, Audio, and Story Events (up to the 128 KiB 4 MiB shifted-code limit; if combined patches exceed 128 KiB, switch to 8 MiB).</p>";
+                    "Items, Shops, Audio, and Story Events (up to the automatic 4 MiB shifted-code budget, keeping at least 1,344 KiB free for game heap; if combined patches exceed 4 MiB headroom, switch to 8 MiB).</p>";
             hardwareTargetFeatures_->setText(html);
         }
     }
@@ -497,8 +492,8 @@ void ToolsEditor::refresh() {
     chaos_->setEnabled(counter.available());
     chaosRestore_->setEnabled(counter.available() && counter.modified());
     chaosNotice_->setText(counter.available()
-                              ? "Display the current Chaos Frame on the Army roster. Requires an "
-                                "Expansion Pak (8 MiB RAM). "
+                              ? "Display the current Chaos Frame on the Army roster. Works on stock "
+                                "4 MiB N64 hardware. "
                                 "Turning this off removes the counter."
                               : counter.unavailableReason());
     for (int i = 0; i < 2; ++i) {

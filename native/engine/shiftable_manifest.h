@@ -24,11 +24,13 @@ struct ShiftableManifest {
     QSet<QString> bugfixes;
     QJsonObject gameRules;          // Key -> int for shiftable-compiled game rules
     std::optional<int> experiencePercent;
+    std::optional<bool> chaosCounter;
     std::optional<bool> displayLuck;
     std::optional<bool> displayAlignment;
     std::optional<bool> highAttack;
     std::optional<bool> fatigueTierHud;
     std::optional<bool> fortressSiteRemap;
+    QByteArray animationOverridesTable;
     std::optional<QString> hardwareTarget;
     std::optional<int> bgmVolumePercent;
     std::optional<bool> poseBattleWide;

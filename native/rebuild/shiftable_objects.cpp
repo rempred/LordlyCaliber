@@ -479,7 +479,7 @@ quint32 Build::reserveOverflowCode(const QString &key, quint32 size, quint32 ali
     const quint32 limit = overflowIn4mb ? overflowBssFloor : activeOverflowCodeLimit;
     if (quint64(addr) + size > limit) {
         if (overflowIn4mb)
-            throw OverflowTierFull{};
+            throw OverflowTierFull{unit, size};
         throw Error("Overflow code arena exhausted (> 1.47 MiB) while linking " + unit);
     }
     const quint32 reserved = aligned(size, 16);
@@ -499,10 +499,10 @@ quint32 Build::reserveOverflowBss(const QString &key, quint32 size, quint32 alig
     const quint32 reserved = aligned(size, 16);
     if (overflowIn4mb) {
         if (reserved > overflowBssFloor - activeOverflowRamBase)
-            throw OverflowTierFull{};
+            throw OverflowTierFull{unit, reserved};
         addr = (overflowBssFloor - reserved) & ~(alignVal - 1U);
         if (addr < overflowCodeCursor)
-            throw OverflowTierFull{};
+            throw OverflowTierFull{unit, reserved};
         overflowBssFloor = addr;
     } else {
         addr = aligned(overflowBssCursor, alignVal);

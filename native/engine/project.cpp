@@ -52,28 +52,6 @@ QStringList Project::expansionPakRequirements() const {
     QStringList reqs;
     if (rom_.revision() != 0)
         return reqs;
-    const auto tools = tools_ ? *tools_ : ToolSettings::load(rom_);
-    if (tools.chaosCounter().enabled())
-        reqs << "Chaos Frame counter";
-    if (tools.displayTool(ToolLabel::Luck).enabled())
-        reqs << "Show Luck on character cards";
-    if (tools.displayTool(ToolLabel::Alignment).enabled())
-        reqs << "Show average Alignment for visible squads";
-    if (tools.gameRules().value("reserveXp") > 0)
-        reqs << "Reserve XP";
-    if (expandedArmies())
-        reqs << "Expanded Army / Enemy Capacity";
-    if (animationOverrides_) {
-        if (!animationOverrides_->entries().isEmpty())
-            reqs << "Animation Overrides";
-    } else {
-        try {
-            const auto img = AnimationOverrideImage::inspect(rom_);
-            if (img.recognized() && img.version() > 0 && !img.rows().isEmpty())
-                reqs << "Animation Overrides";
-        } catch (const Error &) {
-        }
-    }
     if (hasEnabledExpansionPakPatches(codePatches()) ||
         (!retained_.contains("codePatches") && UserExtensionPlacement::read(rom_).has_value()))
         reqs << "User Expansion Pak code patches";

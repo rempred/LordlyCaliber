@@ -437,7 +437,7 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
         if (is4mb) {
             const quint32 codeSize = ov.romEnd - ov.romStart;
             const quint32 bssStart = ov.bssBytes ? ov.bssBase : shift::overflow4mbCeiling;
-            if (ov.ramBase < shift::overflow4mbCeiling - shift::overflow4mbTiers[2] ||
+            if (ov.ramBase < shift::overflow4mbCeiling - shift::overflow4mbTiers[std::size(shift::overflow4mbTiers) - 1] ||
                 ov.ramBase >= shift::overflow4mbCeiling || (ov.ramBase & 0x3FFFU) != 0 ||
                 ov.romStart < shift::retailSize || ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
                 quint64(ov.ramBase) + codeSize > bssStart ||
