@@ -1,4 +1,5 @@
 #include "app/attack_caption_editor.h"
+#include <QGroupBox>
 #include <QSplitter>
 #include "app/actor_pose_editor.h"
 #include "app/animation_editor.h"
@@ -11679,10 +11680,12 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             auto consent=steps->findChild<QCheckBox *>("squadStepShared");QVERIFY(consent->isVisible());consent->setChecked(true);
             QVERIFY(steps->findChild<QComboBox *>("squadStepAction")->isEnabled());
             project.setScenarios(branch);scenarios->currentRowChanged(scenarios->currentRow());
-            // Extended original payloads and all hidden destination pairs survive ordinary edits.
-            auto extended=*project.scenarios();auto n=extended.scenario(key).layout.nodes[first];put8(n,13,2);put8(n,14,quint8(ca));put8(n,6,90);put8(n,7,100);
+            // 3-term condition chains and multi-stop destinations are first-class editable and survive action edits.
+            auto extended=*project.scenarios();auto n=extended.scenario(key).layout.nodes[first];put8(n,11,2);put8(n,13,2);put8(n,14,quint8(ca));put8(n,6,90);put8(n,7,100);
             extended.setNode(key,first,n,classes);project.setScenarios(extended.json());scenarios->currentRowChanged(scenarios->currentRow());steps->selectNode(first);
-            QVERIFY(!steps->findChild<QComboBox *>("squadStepWhen")->isEnabled());QVERIFY(!steps->findChild<QComboBox *>("squadStepNext")->isEnabled());
+            QVERIFY(steps->findChild<QComboBox *>("squadStepWhen")->isEnabled());
+            QCOMPARE(steps->findChild<QSpinBox *>("squadStepStop2X")->value(),90);
+            QCOMPARE(steps->findChild<QSpinBox *>("squadStepStop2Z")->value(),100);
             activate("squadStepAction",int(SquadBehavior::Evade));
             QCOMPARE(project.scenarios()->scenario(key).layout.nodes[first].mid(6),n.mid(6));
             project.setScenarios(branch);undo.clear();scenarios->currentRowChanged(scenarios->currentRow());steps->selectNode(first);
@@ -11918,27 +11921,47 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
         auto project=Project::fromRom(Rom::open(path));project.loadScenarios();auto fixture=*project.scenarios();
         const int node=fixture.addNode(1,1,project.classData());fixture.addNode(1,1,project.classData());
-        const int condition=fixture.addCondition(1,9,project.classData());fixture.addCondition(1,9,project.classData());project.setScenarios(fixture.json());
+        fixture.addCondition(1,9,project.classData());fixture.addCondition(1,9,project.classData());project.setScenarios(fixture.json());
         QUndoStack undo;ScenarioEditor editor(&project,&undo,[]{});editor.resize(1100,800);editor.show();
         editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
         QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
-        editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(true);
-        auto nodes=editor.findChild<QListWidget *>("scenarioNodes");nodes->setCurrentRow(node);
-        editor.findChild<QComboBox *>("routePlacement")->setCurrentIndex(1);editor.findChild<QSpinBox *>("routeX")->setValue(73);editor.findChild<QSpinBox *>("routeZ")->setValue(94);
-        nodes->setCurrentRow(node+1);nodes->setCurrentRow(node);QCOMPARE(editor.findChild<QSpinBox *>("routeX")->value(),73);QCOMPARE(project.scenarios()->json(),fixture.json());
-        auto scenarios=editor.findChild<QListWidget *>("scenarioList");
-        for(int key:{10,1})for(int i=0;i<scenarios->count();++i)if(scenarios->item(i)->data(Qt::UserRole).toInt()==key)scenarios->setCurrentRow(i);
-        nodes->setCurrentRow(node);QCOMPARE(editor.findChild<QSpinBox *>("routeZ")->value(),94);
-        editor.findChild<QPushButton *>("routeNodeApply")->click();QCOMPARE(u8(project.scenarios()->scenario(1).layout.nodes[node],4),73);
-        undo.undo();QCOMPARE(project.scenarios()->json(),fixture.json());
-        auto conditions=editor.findChild<QListWidget *>("scenarioConditions");conditions->setCurrentRow(condition);
-        editor.findChild<QSpinBox *>("routePayload_6")->setValue(35);editor.findChild<QPushButton *>("routeConditionApply")->click();QCOMPARE(project.scenarios()->json(),fixture.json());
-        conditions->setCurrentRow(condition+1);conditions->setCurrentRow(condition);QCOMPARE(editor.findChild<QSpinBox *>("routePayload_6")->value(),35);
-        editor.findChild<QPushButton *>("routeDiscardCondition")->click();QCOMPARE(editor.findChild<QSpinBox *>("routePayload_6")->value(),1);
-        auto group=editor.findChild<QComboBox *>("routeGroupSquad");group->setCurrentIndex(group->findData(1));
-        const int originalGroup=editor.findChild<QSpinBox *>("routeGroup")->value();editor.findChild<QSpinBox *>("routeGroup")->setValue(7);
-        group->setCurrentIndex(group->findData(2));group->setCurrentIndex(group->findData(1));QCOMPARE(editor.findChild<QSpinBox *>("routeGroup")->value(),7);
-        editor.findChild<QPushButton *>("routeDiscardGroup")->click();QCOMPARE(editor.findChild<QSpinBox *>("routeGroup")->value(),originalGroup);QCOMPARE(project.scenarios()->json(),fixture.json());
+        // Advanced raw-byte panel is retired; unified zero-raw route editor replaces it.
+        QVERIFY(!editor.findChild<QCheckBox *>("scenarioRouteAdvanced"));
+        QVERIFY(!editor.findChild<QCheckBox *>("routeConditionRawBytes"));
+        auto *allBtn = editor.findChild<QPushButton *>("squadStepsScopeAll");
+        QVERIFY(allBtn);
+        allBtn->click();
+        auto *steps = editor.findChild<QListWidget *>("squadSteps");
+        QVERIFY(steps && steps->count() > node);
+        steps->setCurrentRow(node);
+        // Edit Stop 1 coordinates immediately with Undo support, and add Stop 2.
+        auto *dest1 = editor.findChild<QComboBox *>("squadStepDestination");
+        auto *sx = editor.findChild<QSpinBox *>("squadStepX");
+        auto *sz = editor.findChild<QSpinBox *>("squadStepZ");
+        QVERIFY(dest1 && sx && sz);
+        sx->setValue(73);
+        sz->setValue(94);
+        QCOMPARE(u8(project.scenarios()->scenario(1).layout.nodes[node], 4), 73);
+        QCOMPARE(u8(project.scenarios()->scenario(1).layout.nodes[node], 5), 94);
+        auto *addStop = editor.findChild<QPushButton *>("squadStepAddStop");
+        QVERIFY(addStop && addStop->isEnabled());
+        addStop->click();
+        QCOMPARE(u8(project.scenarios()->scenario(1).layout.nodes[node], 6), 73);
+        QCOMPARE(u8(project.scenarios()->scenario(1).layout.nodes[node], 7), 94);
+        // Add a 3-term condition chain (A AND B AND C) directly in the unified editor.
+        auto *when = editor.findChild<QComboBox *>("squadStepWhen");
+        QVERIFY(when);
+        when->setCurrentIndex(when->findData(2));
+        QVERIFY(QMetaObject::invokeMethod(when, "activated", Q_ARG(int, when->currentIndex())));
+        auto *addTerm = editor.findChild<QPushButton *>("squadStepAddTerm");
+        QVERIFY(addTerm && addTerm->isEnabled());
+        addTerm->click();
+        QVERIFY(u8(project.scenarios()->scenario(1).layout.nodes[node], 13) == 2);
+        QVERIFY(u8(project.scenarios()->scenario(1).layout.nodes[node], 14) > 0);
+        // Undo unwinds back cleanly to fixture.
+        while (undo.canUndo())
+            undo.undo();
+        QCOMPARE(project.scenarios()->json(), fixture.json());
     }
     void scenarioAdvancedSmallWindow() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
@@ -11951,28 +11974,23 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         editor.resize(1080, 720); editor.show();
         editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
         QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
-        editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(true);
+        auto *allBtn = editor.findChild<QPushButton *>("squadStepsScopeAll");
+        QVERIFY(allBtn);
+        allBtn->click();
         auto scroll = editor.findChild<QScrollArea *>("mapInspectorScroll");
-        auto tabs = editor.findChild<QTabWidget *>("scenarioRouteTabs");
         QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
         QCOMPARE(editor.size(), QSize(1080, 720));
-        for (int page = 0; page < 3; ++page) {
-            tabs->setCurrentIndex(page);
-            QTest::qWait(30);
-            for (auto field : tabs->currentWidget()->findChildren<QComboBox *>()) {
-                if (!field->isVisible()) continue;
-                QVERIFY2(field->height() >= field->sizeHint().height(), qPrintable(field->objectName()));
-            }
-            for (auto field : tabs->currentWidget()->findChildren<QSpinBox *>()) {
-                if (!field->isVisible()) continue;
-                QVERIFY2(field->height() >= field->sizeHint().height(), qPrintable(field->objectName()));
-            }
+        QTest::qWait(30);
+        auto *routes = editor.findChild<QWidget *>("scenarioRoutesEditor");
+        QVERIFY(routes);
+        for (auto field : routes->findChildren<QComboBox *>()) {
+            if (!field->isVisible()) continue;
+            QVERIFY2(field->height() >= field->sizeHint().height(), qPrintable(field->objectName()));
         }
-        tabs->setCurrentIndex(0);
-        auto apply = editor.findChild<QPushButton *>("routeNodeApply");
-        scroll->ensureWidgetVisible(apply);
-        QTest::qWait(50);
-        QVERIFY(scroll->viewport()->rect().contains(apply->mapTo(scroll->viewport(), apply->rect().center())));
+        for (auto field : routes->findChildren<QSpinBox *>()) {
+            if (!field->isVisible()) continue;
+            QVERIFY2(field->height() >= field->sizeHint().height(), qPrintable(field->objectName()));
+        }
         QVERIFY(editor.grab().save("scenario-advanced-small.png"));
     }
     void mountainPeakEditing() {
@@ -12348,7 +12366,9 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             z->setValue(66);
             fields->click();
             QCOMPARE(pages->currentIndex(), 0);
-            QCOMPARE(editor.findChild<QListWidget *>("scenarioNodes")->currentRow(), waypoint);
+            auto *stepsList = editor.findChild<QListWidget *>("squadSteps");
+            QVERIFY(stepsList && stepsList->currentItem());
+            QCOMPARE(stepsList->currentItem()->data(Qt::UserRole).toInt(), waypoint);
             pages->setCurrentIndex(0);
             objects->setCurrentRow(treasureItem);
             const int beforeTreasureMove = undo.index();
@@ -12854,79 +12874,92 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             box->setCurrentIndex(at);
         };
         auto missions = editor.findChild<QListWidget *>("scenarioList");
-        auto nodes = editor.findChild<QListWidget *>("scenarioNodes");
-        auto conditions = editor.findChild<QListWidget *>("scenarioConditions");
-        auto tabs = editor.findChild<QTabWidget *>("scenarioRouteTabs");
-        editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(true);
-        const auto original = project.scenarios()->json();
-        for (int mission = 0; mission < missions->count(); ++mission) {
-            missions->setCurrentRow(mission);
-            for (int row = 0; row < nodes->count(); ++row) {
-                nodes->setCurrentRow(row);
-                button("routeNodeApply")->click();
-                QCOMPARE(project.scenarios()->json(), original);
-            }
-            for (int row = 0; row < conditions->count(); ++row) {
-                conditions->setCurrentRow(row);
-                button("routeConditionApply")->click();
-                QCOMPARE(project.scenarios()->json(), original);
-            }
-        }
+        auto steps = routes->findChild<QListWidget *>("squadSteps");
+        auto allBtn = routes->findChild<QPushButton *>("squadStepsScopeAll");
+        QVERIFY(missions && steps && allBtn);
+        QVERIFY(!editor.findChild<QCheckBox *>("scenarioRouteAdvanced"));
+        QVERIFY(!editor.findChild<QTabWidget *>("scenarioRouteTabs"));
+
         for (int i = 0; i < missions->count(); ++i)
             if (missions->item(i)->data(Qt::UserRole).toInt() == 10)
                 missions->setCurrentRow(i);
-        button("routeConditionAdd")->click();
-        QCOMPARE(project.scenarios()->scenario(10).layout.conditions.size(), 1);
-        tabs->setCurrentIndex(1);
-        spin("routePayload_6")->setValue(4);
-        button("routeConditionApply")->click();
-        QCOMPARE(u8(project.scenarios()->scenario(10).layout.conditions[0], 6), 4);
-        tabs->setCurrentIndex(0);
+
+        // Create a Legion starting at squad 0 (row 0 -> Eset::seed[0..1] + deployments[0][10..11])
+        select("behaviorSquad", 0);
+        button("legionCreateNext")->click();
+        QVERIFY(LegionLayout::groupAt(project.scenarios()->scenario(10).layout, 0) > 0);
+        QCOMPARE(LegionLayout::groupAt(project.scenarios()->scenario(10).layout, 1),
+                 LegionLayout::groupAt(project.scenarios()->scenario(10).layout, 0));
+        auto *patCombo = routes->findChild<QComboBox *>("legionPattern");
+        QVERIFY(patCombo && patCombo->isVisible());
+        QCOMPARE(patCombo->count(), 9);
+        const int patIdx = patCombo->findData(5);
+        patCombo->setCurrentIndex(patIdx);
+        QVERIFY(QMetaObject::invokeMethod(patCombo, "activated", Q_ARG(int, patIdx)));
+        QCOMPARE(LegionLayout::patternAt(project.scenarios()->scenario(10).layout, 0), 5);
+        QCOMPARE(LegionLayout::patternAt(project.scenarios()->scenario(10).layout, 1), 5);
+        // Follower shows Post-disband fallback box
+        select("behaviorSquad", 1);
+        QVERIFY(routes->findChild<QGroupBox *>("followerFallbackBox")->isVisible());
+        select("behaviorSquad", 0);
+
+        // Switch to All mission nodes, add standalone node, configure destination + trigger + follow-up.
+        allBtn->click();
         button("routeNodeAdd")->click();
         QCOMPARE(project.scenarios()->scenario(10).layout.nodes.size(), 2);
-        select("routePlacement", 1);
-        spin("routeX")->setValue(80);
-        spin("routeZ")->setValue(160);
-        select("routeConditionA", 1);
-        select("routeNext", 1);
-        button("routeNodeApply")->click();
+        steps->setCurrentRow(1);
+        auto *actionCombo = routes->findChild<QComboBox *>("squadStepAction");
+        const int moveIdx = actionCombo->findData(int(SquadBehavior::Move));
+        actionCombo->setCurrentIndex(moveIdx);
+        QVERIFY(QMetaObject::invokeMethod(actionCombo, "activated", Q_ARG(int, moveIdx)));
+        spin("squadStepX")->setValue(80);
+        spin("squadStepZ")->setValue(160);
+        auto *whenCombo = routes->findChild<QComboBox *>("squadStepWhen");
+        const int singleIdx = whenCombo->findData(1);
+        whenCombo->setCurrentIndex(singleIdx);
+        QVERIFY(QMetaObject::invokeMethod(whenCombo, "activated", Q_ARG(int, singleIdx)));
+        auto *nextCombo = routes->findChild<QComboBox *>("squadStepNext");
+        const int guardIdx = nextCombo->findData(1);
+        nextCombo->setCurrentIndex(guardIdx);
+        QVERIFY(QMetaObject::invokeMethod(nextCombo, "activated", Q_ARG(int, guardIdx)));
         const auto saved = project.scenarios()->json();
+        QCOMPARE(u8(project.scenarios()->scenario(10).layout.nodes[1], 4), 80);
         QCOMPARE(u8(project.scenarios()->scenario(10).layout.nodes[1], 5), 160);
         QCOMPARE(u8(project.scenarios()->scenario(10).layout.nodes[1], 10), 1);
         undo.undo();
         QVERIFY(project.scenarios()->json() != saved);
         undo.redo();
         QCOMPARE(project.scenarios()->json(), saved);
-        tabs->setCurrentIndex(1);
-        button("routeConditionRemove")->click();
-        QCOMPARE(project.scenarios()->json(), saved);
-        QVERIFY(editor.findChild<QLabel *>("routeNotice")->text().contains("gates"));
-        spin("routePayload_6")->setValue(31);
-        button("routeConditionApply")->click();
-        QCOMPARE(project.scenarios()->json(), saved);
-        QVERIFY(editor.findChild<QLabel *>("routeNotice")->text().contains("30"));
-        tabs->setCurrentIndex(2);
-        select("routeGroupSquad", 1);
-        spin("routeGroup")->setValue(7);
-        select("routePattern", 5);
-        button("routeGroupApply")->click();
-        QCOMPARE(project.scenarios()->scenario(10).layout.deployments[0].right(2),
-                 QByteArray::fromHex("0705"));
-        tabs->setCurrentIndex(0);
+
+        // Assign the new node as starting order immediately from the Starting order combo.
         const auto beforeRoute = project.scenarios()->json();
-        select("behaviorSquad", 0);
         const int nodeId = u8(project.scenarios()->scenario(10).layout.nodes.last(), 0);
-        select("behaviorStart", nodeId);
-        button("behaviorAssign")->click();
+        auto *startBox = routes->findChild<QComboBox *>("behaviorStart");
+        const int startIdx = startBox->findData(nodeId);
+        QVERIFY(startIdx >= 0);
+        startBox->setCurrentIndex(startIdx);
+        QVERIFY(QMetaObject::invokeMethod(startBox, "activated", Q_ARG(int, startIdx)));
         QCOMPARE(u8(project.scenarios()->scenario(10).layout.deployments[0], 6), quint8(nodeId));
         QVERIFY(editor.findChild<QTextBrowser *>("behaviorSummary")->toPlainText().contains("map position 80, 160"));
-        undo.undo(); QCOMPARE(project.scenarios()->json(), beforeRoute);
+        undo.undo();
+        QCOMPARE(project.scenarios()->json(), beforeRoute);
         undo.redo();
+
+        // Dormant toggle encodes deployment[6] + 19.
+        auto *dormant = routes->findChild<QCheckBox *>("behaviorDormant");
+        QVERIFY(dormant);
+        dormant->click();
+        QCOMPARE(u8(project.scenarios()->scenario(10).layout.deployments[0], 6), quint8(nodeId + 19));
+        dormant->click();
+        QCOMPARE(u8(project.scenarios()->scenario(10).layout.deployments[0], 6), quint8(nodeId));
+
         QTest::qWait(50);
         QVERIFY(
             editor.grab().save(QCoreApplication::applicationDirPath() + "/scenario-routes.png"));
         const auto scripted = project.scenarios()->scenario(10).layout.nodes;
-        editor.findChild<QCheckBox *>("scenarioRouteAdvanced")->setChecked(false);
+        auto *replaceChk = routes->findChild<QCheckBox *>("mapReplaceRoute");
+        if (replaceChk && !replaceChk->isChecked())
+            replaceChk->setChecked(true);
         select("squadCommand", int(SquadBehavior::MoveAndAttack));
         select("squadCommandDestination", 0);
         spin("squadCommandX")->setValue(96);
@@ -12946,6 +12979,8 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         for (int i = 0; i < missions->count(); ++i)
             if (missions->item(i)->data(Qt::UserRole).toInt() == 1) missions->setCurrentRow(i);
         select("behaviorSquad", 0);
+        if (replaceChk && !replaceChk->isChecked())
+            replaceChk->setChecked(true);
         select("squadCommand", int(SquadBehavior::MoveAndAttack));
         select("squadCommandDestination", 1);
         const auto destination = routes->findChild<QComboBox *>("squadCommandDestination");
@@ -12965,60 +13000,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto project = Project::fromRom(Rom::open(path));
         project.loadScenarios();
         project.loadWorld();
-        QUndoStack undo;
-        ScenarioEditor editor(&project, &undo, [] {});
-        editor.resize(1500, 950);
-        editor.show();
-        editor.findChild<QStackedWidget *>("scenarioPages")->setCurrentIndex(0);
-        QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
-        auto missions = editor.findChild<QListWidget *>("scenarioList");
-        auto conditions = editor.findChild<QListWidget *>("scenarioConditions");
-        auto tabs = editor.findChild<QTabWidget *>("scenarioRouteTabs");
-        auto adv = editor.findChild<QCheckBox *>("scenarioRouteAdvanced");
-        QVERIFY(missions && conditions && tabs && adv);
-        adv->setChecked(true);
-        tabs->setCurrentIndex(1);
-
-        auto pickMission = [&](int key) {
-            for (int i = 0; i < missions->count(); ++i)
-                if (missions->item(i)->data(Qt::UserRole).toInt() == key) {
-                    missions->setCurrentRow(i);
-                    return;
-                }
-            QFAIL("Missing scenario mission row");
-        };
-
-        // Scenario 1 (Tenne Plains): Condition 1 is Kind 4, byte 6 = 2 (Mulsuk).
-        pickMission(1);
-        conditions->setCurrentRow(0);
-        auto kindCombo = editor.findChild<QComboBox *>("routeConditionKind");
-        auto picker = editor.findChild<QComboBox *>("routeConditionTargetPicker");
-        auto byte6 = editor.findChild<QSpinBox *>("routePayload_6");
-        QVERIFY(kindCombo && picker && byte6);
-        QCOMPARE(kindCombo->currentData().toInt(), 4);
-        QVERIFY(kindCombo->currentText().contains("occupies town / stronghold"));
-        QVERIFY(picker->isVisible());
-        QCOMPARE(picker->currentData().toInt(), 2);
-        QVERIFY(picker->currentText().contains("Mulsuk"));
-        QCOMPARE(byte6->value(), 2);
-
-        // Scenario 3 (Crenel Canyon I): Condition 1 = Site 1 (Carnot), Condition 2 = Site 2 (Boolem).
-        pickMission(3);
-        conditions->setCurrentRow(0);
-        QCOMPARE(kindCombo->currentData().toInt(), 4);
-        QVERIFY(picker->currentText().contains("Carnot"));
-        conditions->setCurrentRow(1);
-        QCOMPARE(kindCombo->currentData().toInt(), 4);
-        QVERIFY(picker->currentText().contains("Boolem"));
-
-        // Switching to Kind 4 from another kind defaults byte 6 to site 1 (not invalid 0).
-        kindCombo->setCurrentIndex(kindCombo->findData(16));
-        kindCombo->setCurrentIndex(kindCombo->findData(4));
-        QCOMPARE(byte6->value(), 1);
-
-        // SquadTriggerEditor must show Town / stronghold names (never squad names) for Kind 4.
+        // SquadTriggerEditor must show Town / stronghold names (never squad names) for Kind 4,
+        // and support Kind 13 (2-site) and Kind 15 (8-site) with zero raw bytes.
         SquadTriggerEditor trigger("Test");
-        QMap<int, QString> siteNames{{1, "Zemio"}, {2, "Mulsuk"}};
+        QMap<int, QString> siteNames{{1, "Zemio"}, {2, "Mulsuk"}, {3, "Carnot"}};
         QMap<int, QString> squadNames{{1, "Squad 1 · Fighter"}, {2, "Squad 2 · Knight"}};
         trigger.setLookupNames(siteNames, squadNames);
         trigger.refresh(project.scenarios()->scenario(1).layout, 1, false);
@@ -13033,6 +13018,22 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(target->currentData().toInt(), 2);
         QVERIFY(target->currentText().contains("Mulsuk"));
         QVERIFY(!target->currentText().contains("Knight"));
+        // Verify Kind 15 (8-site) picker shows site names cleanly.
+        Eset k15;
+        QByteArray c15(10, 0);
+        put8(c15, 0, 1);
+        put8(c15, 1, 15);
+        put8(c15, 2, 1);
+        put8(c15, 3, 2);
+        put8(c15, 4, 3);
+        k15.conditions << c15;
+        trigger.refresh(k15, 1, false);
+        QCOMPARE(type->currentData().toInt(), 15);
+        auto *s0 = trigger.findChild<QComboBox *>("squadTriggerTestMultiSite0");
+        auto *s1 = trigger.findChild<QComboBox *>("squadTriggerTestMultiSite1");
+        QVERIFY(s0 && s1);
+        QCOMPARE(s0->currentData().toInt(), 1);
+        QCOMPARE(s1->currentData().toInt(), 2);
     }
     void trainingEditing() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
@@ -17332,10 +17333,29 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QTest::qWait(40);
         auto *retreatCombo = editor.findChild<QComboBox *>("mapSquadRetreatPolicy");
         auto *dropCombo = editor.findChild<QComboBox *>("mapSquadDrop");
-        QVERIFY(retreatCombo && dropCombo);
+        auto *unitySpin = editor.findChild<QSpinBox *>("mapSquadUnity");
+        QVERIFY(retreatCombo && dropCombo && unitySpin);
         QVERIFY(retreatCombo->count() >= 4);
         QVERIFY(dropCombo->height() >= dropCombo->fontMetrics().height() + 8);
+        QCOMPARE(unitySpin->maximum(), 100);
         QVERIFY(editor.grab().save("native/build/verify-squad-panel.png"));
+
+        // 3b. Verify Enemy Legion formation rendering on Map + Legion card.
+        squadTabs->setCurrentIndex(0);
+        QVERIFY(selectMapObject(editor, MapObject::Squad, 0));
+        QTest::qWait(40);
+        auto *createLeg = editor.findChild<QPushButton *>("legionCreateNext");
+        QVERIFY(createLeg && createLeg->isVisible());
+        createLeg->click();
+        QTest::qWait(40);
+        auto *addNext = editor.findChild<QPushButton *>("legionAddNext");
+        if (addNext && addNext->isVisible()) {
+            addNext->click();
+            QTest::qWait(40);
+        }
+        QVERIFY(editor.grab().save("native/build/verify-legion-formation.png"));
+        while (undo.canUndo())
+            undo.undo();
 
         // 4. Verify FormationBoard snap-to-square catches bevel-gap points cleanly.
         FormationBoard board(&project, "snapTest_");

@@ -420,13 +420,6 @@ void ScenarioMapEditor::buildSquadInspector(QVBoxLayout *fields) {
     squadTabs_->addTab(squadPanel_, "Members and supplies");
     fields->addWidget(squadTabs_);
     squadTabs_->hide();
-    connect(routes_->advancedToggle(), &QCheckBox::toggled, this, [this](bool on) {
-        if (on && key_ >= 1 && !squadTabs_->isVisible()) {
-            squadTabs_->setCurrentIndex(0);
-            squadTabs_->setTabEnabled(1, false);
-            squadTabs_->setVisible(true);
-        }
-    });
     auto syncSquadTabHeights = [this] {
         for (int i = 0; i < squadTabs_->count(); ++i) {
             if (auto *page = squadTabs_->widget(i)) {
@@ -862,8 +855,8 @@ void ScenarioMapEditor::openWaypoint(int row) {
     squadTabs_->setVisible(true);
     routes_->selectNode(row);
     if (auto *scroll = findChild<QScrollArea *>("mapInspectorScroll"))
-        if (auto *nodes = routes_->findChild<QWidget *>("scenarioNodes"))
-            scroll->ensureWidgetVisible(nodes);
+        if (auto *steps = routes_->findChild<QWidget *>("squadSteps"))
+            scroll->ensureWidgetVisible(steps);
 }
 
 void ScenarioMapEditor::select(int row) {
@@ -908,12 +901,7 @@ void ScenarioMapEditor::select(int row) {
         routes_->selectNode(canvas_->markers[row].row);
         updateRoutePreview(-1);
     } else {
-        const bool keepAdvanced = hasScenario && routes_->advancedToggle()->isChecked();
-        if (keepAdvanced) {
-            squadTabs_->setCurrentIndex(0);
-            squadTabs_->setTabEnabled(1, false);
-        }
-        squadTabs_->setVisible(keepAdvanced);
+        squadTabs_->setVisible(false);
         squadPanel_->refresh(-1, -1);
         updateRoutePreview(-1);
     }
@@ -1122,15 +1110,44 @@ void ScenarioMapEditor::move(int row, QPoint bytes) {
         } else {
             auto next = *project_->scenarios();
             const bool squad = marker.kind == MapObject::Squad;
-            auto r = squad ? next.scenario(key_).layout.deployments[marker.row]
-                           : next.scenario(key_).layout.nodes[marker.row];
-            put8(r, squad ? 3 : 4, quint8(bytes.x()));
-            put8(r, squad ? 4 : 5, quint8(std::max(1, bytes.y())));
-            if (squad)
-                next.setDeployment(key_, marker.row, r, project_->classData());
-            else
+            if (squad) {
+                const auto &e = next.scenario(key_).layout;
+                const auto leg = LegionLayout::legionForSquad(e, marker.row);
+                if (leg && leg->memberRows.size() > 1 && leg->leaderRow != marker.row) {
+                    const int leaderId = u8(e.deployments[leg->leaderRow], 0) & 127;
+                    select(row);
+                    notice_->setText(
+                        QString("This squad follows Squad %1 (Legion %2). Drag Squad %1 to move "
+                                "the whole Legion in formation, or leave the Legion in Orders.")
+                            .arg(leaderId)
+                            .arg(leg->groupId));
+                    canvas_->update();
+                    return;
+                }
+                const quint8 bx = quint8(bytes.x());
+                const quint8 bz = quint8(std::max(1, bytes.y()));
+                if (leg && leg->memberRows.size() > 1 && leg->leaderRow == marker.row) {
+                    for (int mRow : leg->memberRows) {
+                        auto r = next.scenario(key_).layout.deployments[mRow];
+                        put8(r, 3, bx);
+                        put8(r, 4, bz);
+                        next.setDeployment(key_, mRow, r, project_->classData());
+                    }
+                    commit_(next, "Move legion on map");
+                } else {
+                    auto r = next.scenario(key_).layout.deployments[marker.row];
+                    put8(r, 3, bx);
+                    put8(r, 4, bz);
+                    next.setDeployment(key_, marker.row, r, project_->classData());
+                    commit_(next, "Move squad on map");
+                }
+            } else {
+                auto r = next.scenario(key_).layout.nodes[marker.row];
+                put8(r, 4, quint8(bytes.x()));
+                put8(r, 5, quint8(std::max(1, bytes.y())));
                 next.setNode(key_, marker.row, r, project_->classData());
-            commit_(next, squad ? "Move squad on map" : "Move waypoint on map");
+                commit_(next, "Move waypoint on map");
+            }
         }
     } catch (const Error &e) {
         const auto message = QString::fromUtf8(e.what());

@@ -335,7 +335,9 @@ void Scenarios::removeSquad(int key, int row, const ClassData &classes) {
     const auto previousPair = row ? next.layout.deployments[row - 1].right(2) : next.layout.seed;
     if (previousPair != QByteArray(2, 0))
         throw Error("Remove this squad from its route group before deleting it");
-    if (row > 0 && row + 1 < next.squads.size())
+    if (row == 0 && next.squads.size() > 1)
+        next.layout.seed = next.layout.deployments[0].right(2);
+    else if (row > 0 && row + 1 < next.squads.size())
         next.layout.deployments[row - 1].replace(16, 2, next.layout.deployments[row].right(2));
     next.layout.deployments.removeAt(row);
     next.squads.removeAt(row);

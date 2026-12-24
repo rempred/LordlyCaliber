@@ -5,6 +5,7 @@
 class QLabel;
 class QComboBox;
 class QPushButton;
+class QSpinBox;
 namespace lordly {
 class FormationBoard;
 class SquadMembersEditor;
@@ -25,6 +26,7 @@ class ScenarioSquadPanel : public QWidget {
     SquadMembersEditor *inlineMembers_ = nullptr;
     QLabel *summary_, *notice_, *strategyHelp_, *retreatHelp_ = nullptr, *bugfixNote_ = nullptr;
     QComboBox *side_, *strategy_, *retreatPolicy_ = nullptr, *facing_, *healing_, *fruit_, *revival_, *drop_;
+    QSpinBox *unity_ = nullptr;
     QPushButton *edit_, *restore_;
     int key_ = -1, row_ = -1;
     bool loading_ = false;

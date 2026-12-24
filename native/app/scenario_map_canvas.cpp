@@ -87,7 +87,26 @@ QPointF MapCanvas::markerPixel(int row) const {
                                   : m.peak.height;
         return peakBasePixel(row) - QPointF(0, 12 + height * 24);
     }
-    return row == drag_ && dragging_ ? mouse_ - dragOffset_ : toPixel(*m.position);
+    if (m.legionSlot > 0 && m.legionLeaderMarker >= 0 && m.legionLeaderMarker < markers.size() &&
+        markers[m.legionLeaderMarker].position && m.position) {
+        const QPointF leaderBase = toPixel(*markers[m.legionLeaderMarker].position);
+        const QPointF leaderNow = (dragging_ && drag_ == m.legionLeaderMarker)
+                                      ? (mouse_ - dragOffset_)
+                                      : leaderBase;
+        QPointF offset = toPixel(*m.position) - leaderBase;
+        const int pIdx = (m.legionParentMarker >= 0 && m.legionParentMarker < markers.size() &&
+                          markers[m.legionParentMarker].position)
+                             ? m.legionParentMarker
+                             : m.legionLeaderMarker;
+        const QPointF hop = toPixel(*m.position) - toPixel(*markers[pIdx].position);
+        const qreal hopLen = std::hypot(hop.x(), hop.y());
+        if (hopLen > 0.5 && hopLen < 22.0)
+            offset *= (22.0 / hopLen);
+        return leaderNow + offset;
+    }
+    if (dragging_ && drag_ == row)
+        return mouse_ - dragOffset_;
+    return toPixel(*m.position);
 }
 
 void MapCanvas::paintEvent(QPaintEvent *) {
@@ -162,6 +181,24 @@ void MapCanvas::paintEvent(QPaintEvent *) {
     for (const auto &[a, b] : edges)
         if (markers[a].position && markers[b].position)
             p.drawLine(toPixel(*markers[a].position), toPixel(*markers[b].position));
+    // Draw Legion formation chain links between followers and their parent slot.
+    const int activeLegionGroup =
+        (current >= 0 && current < markers.size()) ? markers[current].legionGroupId : 0;
+    for (int i = 0; i < markers.size(); ++i) {
+        const auto &m = markers[i];
+        if (m.kind != MapObject::Squad || m.legionSlot <= 0 || !m.position ||
+            m.legionParentMarker < 0 || m.legionParentMarker >= markers.size() ||
+            !markers[m.legionParentMarker].position)
+            continue;
+        const bool highlighted = activeLegionGroup > 0 && m.legionGroupId == activeLegionGroup;
+        const QPointF childPx = markerPixel(i);
+        const QPointF parentPx = markerPixel(m.legionParentMarker);
+        p.setPen(QPen(QColor(18, 14, 8, 185), highlighted ? 5.0 : 3.5, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(parentPx, childPx);
+        p.setPen(QPen(highlighted ? QColor("#ffe885") : QColor(240, 194, 88, 200),
+                      highlighted ? 2.6 : 1.8, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(parentPx, childPx);
+    }
     if (route.size() > 1) {
         QPolygonF line;
         for (auto point : route)
@@ -212,7 +249,7 @@ void MapCanvas::paintEvent(QPaintEvent *) {
     // Draw the selected marker last, then reserve icon bounds while placing labels.
     auto paintOrder = drawOrder;
     std::stable_sort(paintOrder.begin(), paintOrder.end(), [&](int a, int b) {
-        return (a == current ? 3 : markers[a].layer()) < (b == current ? 3 : markers[b].layer());
+        return (a == current ? 4 : markers[a].layer()) < (b == current ? 4 : markers[b].layer());
     });
     for (int i : paintOrder) {
         const auto &m = markers[i];
@@ -238,13 +275,38 @@ void MapCanvas::paintEvent(QPaintEvent *) {
                     << center + QPointF(0, 8) << center + QPointF(-7, 0);
             p.drawPolygon(diamond);
         } else if (!m.icon.isNull()) {
-            p.drawImage(QRectF(center - QPointF(16, 16), QSizeF(32, 32)), m.icon);
+            const qreal iconHalf = (m.kind == MapObject::Squad && m.legionSlot > 0) ? 12.0 : 16.0;
+            const qreal ringRad = (m.kind == MapObject::Squad && m.legionSlot > 0) ? 11.5 : 15.0;
+            p.drawImage(QRectF(center - QPointF(iconHalf, iconHalf), QSizeF(iconHalf * 2, iconHalf * 2)),
+                        m.icon);
             p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(m.color, 2));
-            p.drawEllipse(center, 15., 15.);
+            const bool sameLegion = activeLegionGroup > 0 && m.legionGroupId == activeLegionGroup;
+            p.setPen(QPen(m.legionGroupId > 0 && m.legionSlot == 0 ? QColor("#ffd86b")
+                          : sameLegion                             ? QColor("#f5c65c")
+                                                                   : m.color,
+                          m.legionGroupId > 0 && m.legionSlot == 0 ? 2.4 : 2.0));
+            p.drawEllipse(center, ringRad, ringRad);
             if (i == current) {
                 p.setPen(QPen(QColor("#fff2a8"), 3));
-                p.drawEllipse(center, 18., 18.);
+                p.drawEllipse(center, ringRad + 3.0, ringRad + 3.0);
+            }
+            if (m.kind == MapObject::Squad && m.legionGroupId > 0) {
+                const QString badge = m.legionSlot == 0 ? QString("L%1").arg(m.legionGroupId)
+                                                        : QString::number(m.legionSlot + 1);
+                QFont bf = p.font();
+                bf.setPointSizeF(7.2);
+                bf.setBold(true);
+                p.save();
+                p.setFont(bf);
+                const qreal bw = std::max<qreal>(14.0, p.fontMetrics().horizontalAdvance(badge) + 6.0);
+                const QRectF pill(center.x() + iconHalf - bw * 0.65, center.y() - iconHalf - 4.0,
+                                  bw, 13.0);
+                p.setPen(QPen(QColor("#2c1d0a"), 1.0));
+                p.setBrush(m.legionSlot == 0 ? QColor("#ffd86b") : QColor("#d9a94e"));
+                p.drawRoundedRect(pill, 4.0, 4.0);
+                p.setPen(QColor("#1e1406"));
+                p.drawText(pill, Qt::AlignCenter, badge);
+                p.restore();
             }
         } else if (m.kind == MapObject::Site) {
             p.setBrush(Qt::NoBrush);

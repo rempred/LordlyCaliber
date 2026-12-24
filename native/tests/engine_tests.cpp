@@ -1275,10 +1275,71 @@ class EngineTests : public QObject {
             model.setRouteGroup(10, 2, 7, 5, classes);
             QCOMPARE(model.scenario(10).layout.deployments[0].right(2),
                      QByteArray::fromHex("0705"));
+            // Row 0 legion assignment writes to Eset::seed[0..1] (matching native C).
+            model.setRouteGroup(10, 0, 7, 5, classes);
+            QCOMPARE(model.scenario(10).layout.seed, QByteArray::fromHex("0705"));
+            QCOMPARE(LegionLayout::groupAt(model.scenario(10).layout, 0), 7);
+            QCOMPARE(LegionLayout::patternAt(model.scenario(10).layout, 0), 5);
+            // All 9 native formation patterns 0..8 are valid (0 = Charge Support).
+            model.setRouteGroup(10, 0, 7, 0, classes);
+            model.setRouteGroup(10, 1, 7, 8, classes);
+            QCOMPARE(LegionLayout::patternAt(model.scenario(10).layout, 0), 0);
+            QCOMPARE(LegionLayout::patternAt(model.scenario(10).layout, 1), 8);
+            const auto leg7 = LegionLayout::legionForSquad(model.scenario(10).layout, 1);
+            QVERIFY(leg7.has_value());
+            QCOMPARE(leg7->groupId, 7);
+            QCOMPARE(leg7->leaderRow, 0);
+            QCOMPARE(leg7->memberRows.size(), 3);
+            QCOMPARE(LegionLayout::terrainSlowdown(3), 1.25);
+            QVERIFY(LegionLayout::worldOffset(0, 1, 1) != QPointF(0, 0));
+            QCOMPARE(LegionLayout::chainParentSlot(5, 1), 0);
             const auto valid = model.json();
-            QVERIFY_THROWS_EXCEPTION(Error, model.setRouteGroup(10, 0, 1, 5, classes));
+            QVERIFY_THROWS_EXCEPTION(Error, model.setRouteGroup(10, 1, 1, 9, classes));
             QVERIFY_THROWS_EXCEPTION(Error, model.setRouteGroup(10, 1, 1, 255, classes));
+            // Non-contiguous group ID reuse across a gap must be rejected.
+            if (model.scenario(10).layout.deployments.size() >= 5) {
+                QVERIFY_THROWS_EXCEPTION(Error, model.setRouteGroup(10, 4, 7, 0, classes));
+            }
             QCOMPARE(model.json(), valid);
+            // Forking a route clones its nodes into fresh private slots cleanly.
+            const int nodesBeforeFork = int(model.scenario(10).layout.nodes.size());
+            model.forkSquadRoute(10, 0, classes);
+            QVERIFY(model.scenario(10).layout.nodes.size() > nodesBeforeFork);
+            QVERIFY(u8(model.scenario(10).layout.deployments[0], 6) >= 4);
+            model.apply(valid, classes);
+            // Every vanilla scenario node across all scenarios parses cleanly with zero unknown/locked actions.
+            for (const auto &sc : model.entries()) {
+                for (const auto &nd : sc.layout.nodes) {
+                    QVERIFY2(!SquadRoute::actionName(nd).contains("Preserved"),
+                             qPrintable(QString("Key %1 node %2: %3")
+                                            .arg(sc.key)
+                                            .arg(u8(nd, 0))
+                                            .arg(SquadRoute::actionName(nd))));
+                    const bool ext = SquadRoute::extended(nd, &sc.layout);
+                    if (ext) {
+                        QVERIFY2(SquadRoute::isKind14Node(nd, &sc.layout) ||
+                                     SquadRoute::isKind20Node(nd, &sc.layout),
+                                 qPrintable(QString("Unexpected extended node on key %1 node %2")
+                                                .arg(sc.key)
+                                                .arg(u8(nd, 0))));
+                    }
+                }
+            }
+            // Kind 15 (8-site) formatting shows all populated site bytes 2..9.
+            {
+                Eset k15;
+                QByteArray c(10, 0);
+                put8(c, 0, 1);
+                put8(c, 1, 15);
+                put8(c, 2, 1);
+                put8(c, 3, 2);
+                put8(c, 4, 3);
+                k15.conditions << c;
+                QMap<int, QString> names{{1, "Alpha"}, {2, "Beta"}, {3, "Gamma"}};
+                const QString desc = SquadRoute::conditionName(k15, 1, &names);
+                QVERIFY2(desc.contains("Alpha") && desc.contains("Beta") && desc.contains("Gamma"),
+                         qPrintable(desc));
+            }
             auto restored = Scenarios::load(rom);
             restored.apply(valid, classes);
             QCOMPARE(restored.json(), valid);

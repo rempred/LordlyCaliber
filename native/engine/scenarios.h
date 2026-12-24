@@ -73,6 +73,7 @@ class Scenarios {
                         const ClassData &classes, bool create = false);
     void removeCondition(int key, int row, const ClassData &classes);
     void setRouteGroup(int key, int squadRow, int group, int pattern, const ClassData &classes);
+    void forkSquadRoute(int key, int squadRow, const ClassData &classes);
     std::optional<SquadCommand> squadCommand(int key, int squadRow) const;
     void setSquadCommand(int key, int squadRow, const SquadCommand &, const ClassData &classes);
     void restore(int key);

@@ -291,7 +291,7 @@ Scenarios SquadOrderEditor::draftCandidate() {
             }
         if (row < 0)
             throw Error("The pending order's squad no longer exists. Discard its draft.");
-        auto basis = s.layout.deployments[row].mid(6, 1);
+        auto basis = s.layout.deployments[row].mid(6, 1) + s.layout.seed;
         for (const auto &n : s.layout.nodes)
             basis += n;
         for (const auto &d : s.layout.deployments)
@@ -346,15 +346,12 @@ void SquadOrderEditor::refresh(int key, int squad) {
     }
     const auto &deployment = rows[squad];
     identity_ = {key, u8(deployment, 0) & 127};
-    basis_ = deployment.mid(6, 1);
+    basis_ = deployment.mid(6, 1) + scenario.layout.seed;
     for (const auto &node : scenario.layout.nodes)
         basis_ += node;
     for (const auto &row : rows)
         basis_ += row.mid(16, 2);
-    leader_ = squad;
-    if (squad > 1 && u8(rows[squad - 1], 16))
-        while (leader_ > 1 && rows[leader_ - 1][16] == rows[leader_ - 2][16])
-            --leader_;
+    leader_ = LegionLayout::leaderRow(scenario.layout, squad);
     follower_ = leader_ != squad;
     destination_->clear();
     destination_->addItem("Map position", 0);

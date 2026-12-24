@@ -81,10 +81,9 @@ void Scenarios::setSquadCommand(int key, int squadRow, const SquadCommand &comma
     auto draft = *this;
     const auto &layout = scenario(key).layout;
     index(squadRow, layout.deployments.size(), "squad");
-    if (squadRow > 1 && u8(layout.deployments[squadRow - 1], 16) &&
-        layout.deployments[squadRow - 1][16] == layout.deployments[squadRow - 2][16])
-        throw Error("This squad follows a movement group. Edit its group leader's command, or "
-                    "make it independent in Advanced first.");
+    if (LegionLayout::isFollower(layout, squadRow))
+        throw Error("This squad follows a Legion leader. Edit the Legion leader's orders, or "
+                    "leave the Legion first.");
     const int action = int(command.behavior);
     quint8 kind = 0, move = 0, wait = 0;
     if (action == int(SquadBehavior::WaitDormant) ||
@@ -126,7 +125,7 @@ void Scenarios::validateRoutes(const Scenario &s) const {
         const int kind = u8(n, 1);
         if (kind > 2 && (added || n[1] != before[1]))
             throw Error("Choose a known movement node kind");
-        if (kind == 0)
+        if (kind == 0 || kind == 1)
             for (const int at : {2, 3})
                 if (u8(n, at) > 2 && (added || n[at] != before[at]))
                     throw Error("Choose a known movement or wait order");
@@ -179,6 +178,9 @@ void Scenarios::validateRoutes(const Scenario &s) const {
             (before.isEmpty() || c.mid(1, 5) != before.mid(1, 5)) &&
             (u8(c, 2) > u8(c, 4) || u8(c, 3) > u8(c, 5)))
             throw Error("Condition rectangle minimum must not exceed its maximum");
+        if (kind == 6 && (before.isEmpty() || c[6] != before[6]) &&
+            SquadRoute::stageFlagForSelector(u8(c, 6)) < 0)
+            throw Error("Stage event selector must map to a valid stage flag (selectors 1, 6 to 18, or 23)");
         if (kind == 9 && (before.isEmpty() || c[6] != before[6]) && (u8(c, 6) < 1 || u8(c, 6) > 30))
             throw Error("Active-squad threshold must be between 1 and 30");
         if (kind == 22 && (before.isEmpty() || c[6] != before[6]) && u8(c, 6) > 23)
@@ -196,20 +198,36 @@ void Scenarios::validateRoutes(const Scenario &s) const {
             throw Error("Initial order refers to a missing movement node");
     }
     int groups = 0, members = 0, previous = 0;
-    // Row zero is not a follower; subsequent rows read the preceding row's tail.
-    for (int row = 1; row < e.deployments.size(); ++row) {
-        const int group = u8(e.deployments[row - 1], 16);
+    QSet<int> closedGroups;
+    bool groupChanged = e.seed != old.seed;
+    if (!groupChanged && e.deployments.size() == old.deployments.size()) {
+        for (int r = 0; r < e.deployments.size(); ++r)
+            if (e.deployments[r].mid(16, 2) != old.deployments[r].mid(16, 2)) {
+                groupChanged = true;
+                break;
+            }
+    } else if (e.deployments.size() != old.deployments.size()) {
+        groupChanged = true;
+    }
+    for (int row = 0; row < e.deployments.size(); ++row) {
+        const int group = LegionLayout::groupAt(e, row);
         if (!group) {
+            if (previous)
+                closedGroups.insert(previous);
             previous = members = 0;
             continue;
         }
         if (group != previous) {
+            if (previous)
+                closedGroups.insert(previous);
+            if (groupChanged && closedGroups.contains(group))
+                throw Error("Legion squads must occupy consecutive deployment rows without reusing a group ID across gaps");
             ++groups;
             members = 0;
             previous = group;
         }
-        if (++members > 5 || groups > 10)
-            throw Error("Routes support at most ten groups of five squads");
+        if (++members > LegionLayout::maxMembers || groups > LegionLayout::maxLegions)
+            throw Error("Scenarios support at most 9 legions of up to 5 squads each");
     }
 }
 void Scenarios::setNode(int key, int row, const QByteArray &record, const ClassData &classes) {
@@ -264,9 +282,8 @@ void Scenarios::removeNode(int key, int row, const ClassData &classes) {
         if (target > id && target <= oldEnd && target <= e.conditions.size())
             throw Error("A route value overlaps a condition ID; change that reference or remove "
                         "the final node first");
-        if (row + 1 < e.nodes.size() && (u8(n, 13) || u8(n, 14) || u8(n, 15)))
-            throw Error("Node removal would renumber an extended gate; resolve its payload before "
-                        "removing this node");
+        if (row + 1 < e.nodes.size() && isKind14Node(n, e))
+            throw Error("Node removal would renumber a 4-way Kind 14 script; change its references first");
     }
     auto remap = [id, oldEnd](QByteArray &r, int at) {
         const int value = u8(r, at);
@@ -299,11 +316,11 @@ void Scenarios::setStepTrigger(int key, int node, int slot, const QByteArray &re
                                const ClassData &classes, bool create) {
     const auto &e = scenario(key).layout;
     index(node, e.nodes.size(), "route step");
-    if ((slot != 0 && slot != 1) || SquadRoute::extended(e.nodes[node], &e))
+    if (slot < 0 || slot > 3 || SquadRoute::extended(e.nodes[node], &e))
         throw Error("This mission script needs its original trigger rules.");
     if (record.size() != 10 || !knownCondition(u8(record, 1)))
         throw Error("Choose a supported step trigger.");
-    const int offset = slot ? 12 : 10, id = u8(e.nodes[node], offset);
+    const int offset = 10 + slot * 2, id = u8(e.nodes[node], offset);
     int uses = 0;
     // Count even inactive slots: switching a gate back on must not change its predicate.
     for (const auto &n : e.nodes) {
@@ -329,7 +346,7 @@ void Scenarios::setStepTrigger(int key, int node, int slot, const QByteArray &re
         protectedNative) {
         if (activeConditionCount(e) >= 16)
             throw Error("All 16 mission trigger slots are in use. This edit needs a separate trigger "
-                        "to protect other steps and mission events. Reuse an existing trigger or free an unused trigger in Advanced.");
+                        "to protect other steps and mission events. Reuse an existing trigger or remove an unused trigger in Manage mission triggers.");
         row = next.addCondition(key, u8(record, 1), classes);
     }
     auto c = record;
@@ -465,15 +482,59 @@ void Scenarios::setRouteGroup(int key, int squadRow, int group, int pattern,
                               const ClassData &classes) {
     auto next = scenario(key);
     index(squadRow, next.squads.size(), "squad");
-    if (!squadRow)
-        throw Error("The first deployment does not read a preceding route-group row");
-    const auto &before = next.layout.deployments[squadRow - 1];
-    if (group == u8(before, 16) && (!group || pattern == u8(before, 17)))
+    const int prevGroup = LegionLayout::groupAt(next.layout, squadRow);
+    const int prevPattern = LegionLayout::patternAt(next.layout, squadRow);
+    if (group == prevGroup && (!group || pattern == prevPattern))
         return;
-    if (group < 0 || group > 255 || (group && !QSet<int>{1, 5, 6, 7, 8}.contains(pattern)))
-        throw Error("Choose a route group label and a supported movement pattern");
-    put8(next.layout.deployments[squadRow - 1], 16, quint8(group));
-    put8(next.layout.deployments[squadRow - 1], 17, quint8(group ? pattern : 0));
+    if (group < 0 || group > 255 || (group && (pattern < 0 || pattern >= LegionLayout::patternCount)))
+        throw Error("Choose a Legion group label (0 to 255) and formation pattern (0 to 8)");
+    LegionLayout::setGroupAt(next.layout, squadRow, group, pattern);
+    replace(std::move(next), classes);
+}
+
+void Scenarios::forkSquadRoute(int key, int squadRow, const ClassData &classes) {
+    auto next = scenario(key);
+    auto &e = next.layout;
+    index(squadRow, e.deployments.size(), "squad");
+    const int rawStart = u8(e.deployments[squadRow], 6);
+    const bool dormant = rawStart >= 20;
+    const int startId = dormant ? rawStart - 19 : rawStart;
+    if (startId < 4 || startId >= 4 + e.nodes.size())
+        return;
+    const auto route = SquadRoute::read(next, squadRow, false);
+    if (route.rows.isEmpty())
+        return;
+    if (e.nodes.size() + route.rows.size() > 16)
+        throw Error(QString("Making a private copy needs %1 free node slot(s), but only %2 of 16 remain.")
+                        .arg(route.rows.size())
+                        .arg(16 - e.nodes.size()));
+    QMap<int, int> remapId;
+    const int baseRow = int(e.nodes.size());
+    for (int i = 0; i < route.rows.size(); ++i)
+        remapId[route.rows[i] + 4] = baseRow + i + 4;
+    for (int i = 0; i < route.rows.size(); ++i) {
+        QByteArray clone = e.nodes[route.rows[i]];
+        const int newId = baseRow + i + 4;
+        put8(clone, 0, quint8(newId));
+        auto remapRef = [&](int at) {
+            const int v = u8(clone, at);
+            if (remapId.contains(v))
+                put8(clone, at, quint8(remapId.value(v)));
+            else if (v >= 20 && remapId.contains(v - 19))
+                put8(clone, at, quint8(remapId.value(v - 19) + 19));
+        };
+        if (SquadRoute::isKind14Node(clone, &e)) {
+            for (int at : {14, 15, 16, 17})
+                remapRef(at);
+        } else {
+            if (u8(clone, 11) == 1 && !u8(clone, 13))
+                remapRef(16);
+            remapRef(17);
+        }
+        e.nodes << clone;
+    }
+    const int newStart = remapId.value(startId, startId);
+    put8(e.deployments[squadRow], 6, quint8(dormant ? newStart + 19 : newStart));
     replace(std::move(next), classes);
 }
 } // namespace lordly

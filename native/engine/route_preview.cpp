@@ -1,6 +1,7 @@
 #include "engine/route_preview.h"
 #include "engine/shiftable_manifest.h"
 #include "engine/squad_members.h"
+#include "engine/squad_route.h"
 #include "game/scenarios/route_path.h"
 #include <QSet>
 #include <algorithm>
@@ -61,19 +62,21 @@ RoutePreview RoutePreview::squad(const Rom &rom, const Scenarios &scenarios,
         if (row < 0 || row >= deployments.size()) throw Error("Choose a squad");
         const auto movementData=authored?*authored:MovementTypes::load(rom);
         const auto priority = movementData.priorityBytes();
-        int leader = row, end = row + 1;
-        if (row && u8(deployments[row - 1], 16)) {
-            const int group = u8(deployments[row - 1], 16);
-            while (leader > 1 && u8(deployments[leader - 2], 16) == group) --leader;
-            while (end < deployments.size() && u8(deployments[end - 1], 16) == group) ++end;
+        int leader = row;
+        QVector<int> memberRows{row};
+        if (const auto leg = LegionLayout::legionForSquad(s.layout, row)) {
+            leader = leg->leaderRow;
+            memberRows = leg->memberRows;
         }
         out.leaderRow = leader;
         QVector<int> types;
-        for (int i = leader; i < end; ++i) types << movement(s, classes, priority, i);
+        for (int i : memberRows) types << movement(s, classes, priority, i);
         for (auto p : priority) if (types.contains(quint8(p))) { out.movementType = quint8(p); break; }
-        if (leader != row || end != row + 1)
-            out.detail.prepend(QString("Movement group: showing Squad %1's route; follower formation offsets vary. ")
-                              .arg(u8(deployments[leader], 0) & 127));
+        if (memberRows.size() > 1)
+            out.detail.prepend(QString("Legion (%1 squads, %2x terrain cost): showing Squad %3's route. ")
+                                   .arg(memberRows.size())
+                                   .arg(LegionLayout::terrainSlowdown(memberRows.size()), 0, 'f', 2)
+                                   .arg(u8(deployments[leader], 0) & 127));
         if (!movementData.entries().contains(out.movementType)) throw Error("Unknown squad movement type");
         if (movementData.behavior(out.movementType) == 7) {
             const int leaderSource = (u8(deployments[leader], 0) & 127) + 1;

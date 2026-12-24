@@ -5,8 +5,7 @@
 #include <QWidget>
 #include <functional>
 class QComboBox;
-class QListWidget;
-class QSpinBox;
+class QGroupBox;
 class QLabel;
 class QPushButton;
 class QTextBrowser;
@@ -15,7 +14,6 @@ namespace lordly {
 class SquadOrderEditor;
 class SquadRouteSteps;
 class OrdersRouteMapCanvas;
-class PendingEdits;
 class ScenarioRouteEditor : public QWidget {
   public:
     ScenarioRouteEditor(Project *project,
@@ -28,7 +26,6 @@ class ScenarioRouteEditor : public QWidget {
     int selectedSquadRow() const;
     SquadOrderEditor *orderEditor() const { return orders_; }
     SquadRouteSteps *stepsEditor() const { return routeSteps_; }
-    QCheckBox *advancedToggle() const { return advancedToggle_; }
     std::function<void(int)> squadSelected;
     std::function<void(int)> openSquadOnMap;
     std::function<void()> routePreviewChanged;
@@ -37,65 +34,58 @@ class ScenarioRouteEditor : public QWidget {
     void showEvent(QShowEvent *event) override;
 
   private:
-    void showNode();
     void showSquadRoute();
     void showCommand();
     void showBehaviorFields();
     void changeBehaviorFields();
+    void showLegionCard();
+    void showStartControls();
+    void applyStartOrder(bool forFollowerFallback);
     void updateMiniMap();
-    void showCondition();
-    void showGroup();
-    void nodeControls();
-    void conditionLabels();
-    QString draftKey(const QString &kind, int row) const;
-    void rememberDraft(QWidget *, const QString &, int, const QByteArray &, QPushButton *);
-    void restoreDraft(QWidget *, const QString &, int, const QByteArray &, QPushButton *);
-    struct Draft {
-        QByteArray source;
-        QVariantMap values;
-    };
-    QMap<QString, Draft> drafts_;
-    QMap<QString, QVariantMap> baselines_;
-    PendingEdits *pending_;
-    Scenarios draftCandidate();
-    bool applyDrafts();
-    void checkDraft(const QString &kind, int row, const QByteArray &source) const;
-    void restoreStart();
-    QPushButton *discardNode_, *discardCondition_, *discardGroup_;
-    QWidget *groupDetails_;
-    void applyNode();
-    void applyCondition();
     void change(const QString &label, const std::function<void(Scenarios &)> &edit);
+    void populateOrderCombo(QComboBox *combo, const Scenario &s) const;
+
     Project *project_;
     std::function<void(const Scenarios &, const QString &)> commit_;
     QMap<int, ScenarioMap> maps_;
     QCache<QString, QImage> terrainCache_{64 * 1024};
     OrdersRouteMapCanvas *miniMap_ = nullptr;
     QLabel *miniMapStatus_ = nullptr;
-    SquadRouteSteps *routeSteps_ = nullptr;
-    QPushButton *createRoute_ = nullptr;
+
+    QComboBox *routeSquad_ = nullptr;
     QComboBox *strategy_ = nullptr, *facing_ = nullptr;
-    QListWidget *nodes_, *conditions_;
-    QComboBox *routeSquad_, *routeStart_;
-    QTextBrowser *routeSummary_;
-    SquadOrderEditor *orders_;
-    QWidget *advanced_;
-    QCheckBox *advancedToggle_;
+
+    // Legion card
+    QGroupBox *legionCard_ = nullptr;
+    QLabel *legionStatus_ = nullptr;
+    QWidget *legionPatternRow_ = nullptr;
+    QComboBox *legionPattern_ = nullptr;
+    QPushButton *legionCreateNext_ = nullptr;
+    QPushButton *legionAddNext_ = nullptr;
+    QPushButton *legionJoinPrev_ = nullptr;
+    QPushButton *legionLeave_ = nullptr;
+    QPushButton *legionSelectLeader_ = nullptr;
+    QLabel *legionBehaviorNote_ = nullptr;
+
+    // Route Assignment bar (leader / active route)
+    QWidget *startBar_ = nullptr;
+    QComboBox *routeStart_ = nullptr;
+    QCheckBox *routeDormant_ = nullptr;
+
+    // Follower Post-Disband Fallback order card
+    QGroupBox *followerFallbackBox_ = nullptr;
+    QComboBox *fallbackStart_ = nullptr;
+    QCheckBox *fallbackDormant_ = nullptr;
+    QPushButton *fallbackInspectBtn_ = nullptr;
+
+    QTextBrowser *routeSummary_ = nullptr;
+    SquadRouteSteps *routeSteps_ = nullptr;
     QCheckBox *replaceOrders_ = nullptr;
-    QCheckBox *rawPayloadToggle_ = nullptr;
-    QComboBox *nodePointSite_ = nullptr;
-    QLabel *nodePointSiteLabel_ = nullptr;
-    QComboBox *conditionTargetCombo_ = nullptr;
-    QLabel *conditionTargetLabel_ = nullptr;
-    QComboBox *nodeKind_, *move_, *wait_, *placement_, *conditionA_, *gate_, *conditionB_, *next_,
-        *fork_, *conditionKind_, *groupSquad_, *pattern_;
-    QSpinBox *x_, *z_, *group_;
-    QVector<QSpinBox *> payload_;
-    QVector<QLabel *> payloadLabels_;
-    QLabel *extension_, *notice_, *conditionNote_, *nodeImpact_;
-    QPushButton *deleteCondition_;
-    QWidget *nodeDetails_, *conditionDetails_;
-    int key_ = -1, nodeRow_ = 0, conditionRow_ = 0;
+    SquadOrderEditor *orders_ = nullptr;
+    QPushButton *createRoute_ = nullptr;
+    QLabel *notice_ = nullptr;
+
+    int key_ = -1;
     bool embeddedOnMap_ = false;
     bool loading_ = true;
     bool miniMapDirty_ = false;

@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -128,6 +129,13 @@ ScenarioSquadPanel::ScenarioSquadPanel(
     facing_ = choice("Facing", "Starting facing", {});
     for (int i = 1; i <= 8; ++i)
         facing_->addItem(facingDirectionLabel(i), i);
+    unity_ = new QSpinBox;
+    unity_->setObjectName(prefix + "Unity");
+    unity_->setRange(0, 100);
+    unity_->setKeyboardTracking(false);
+    unity_->setToolTip("Initial squad unity (0 to 100). Higher unity increases enemy combined-magic activation in combat (disabled under Attack Strongest).");
+    form->addRow("Initial unity", unity_);
+    connect(unity_, &QSpinBox::valueChanged, this, [this] { changeDeployment(); });
     healing_ = choice("Healing", "Healing supplies",
                       {"None", "Heal Leaf", "2 Heal Leaves", "2 Heal Leaves + Heal Seed",
                        "2 Heal Seeds", "2 Heal Seeds + Heal Pack", "2 Heal Packs"});
@@ -384,6 +392,8 @@ void ScenarioSquadPanel::refresh(int key, int row) {
         retreatHelp_->setText(SquadRoute::retreatPolicyDescription(retreat));
         choose(side_, bool(u8(d, 0) & 128));
         choose(facing_, u8(d, 5));
+        if (unity_)
+            unity_->setValue(std::clamp(int(u8(d, 9)), 0, 100));
         choose(healing_, u8(d, 13));
         choose(fruit_, u8(d, 14));
         choose(revival_, u8(d, 15));
@@ -408,6 +418,8 @@ void ScenarioSquadPanel::changeDeployment() {
         put8(d, 5, facing_->currentData().toInt());
         put8(d, 7, retreatPolicy_->currentData().toInt());
         put8(d, 8, strategy_->currentData().toInt());
+        if (unity_)
+            put8(d, 9, quint8(std::clamp(unity_->value(), 0, 100)));
         put8(d, 13, healing_->currentData().toInt());
         put8(d, 14, fruit_->currentData().toInt());
         put8(d, 15, revival_->currentData().toInt());

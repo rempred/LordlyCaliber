@@ -32,13 +32,21 @@ struct MapMarker {
     bool locked = false;
     QPolygonF footprint;
     MountainPeak peak;
+    int legionGroupId = 0;
+    int legionSlot = -1; // 0 = leader, 1..4 = follower
+    int legionLeaderMarker = -1;
+    int legionParentMarker = -1;
     qreal radius() const {
+        if (kind == MapObject::Squad && legionSlot > 0)
+            return 12.;
         return kind == MapObject::Squad || kind == MapObject::Treasure ? 16.
                : kind == MapObject::Portal                             ? 12.
                : kind == MapObject::Waypoint                           ? 4.
                                                                        : 6.;
     }
     int layer() const {
+        if (kind == MapObject::Squad && legionSlot == 0)
+            return 3;
         return kind == MapObject::Site ? 0 : kind == MapObject::Waypoint ? 1 : 2;
     }
     bool movable() const {

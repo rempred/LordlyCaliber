@@ -1,8 +1,12 @@
 #include "engine/squad_route.h"
 #include <QSet>
+#include <algorithm>
+#include <cmath>
 
 namespace lordly {
 namespace {
+constexpr double kPi = 3.14159265358979323846;
+
 QString formatSite(int id, const QMap<int, QString> *sites) {
     if (sites && sites->contains(id))
         return QString("%1 (site %2)").arg(sites->value(id)).arg(id);
@@ -15,41 +19,244 @@ QString formatSquad(int id, const QMap<int, QString> *squads) {
 }
 } // namespace
 
-bool SquadRoute::extended(const QByteArray &n, const Eset *context) {
-    if (u8(n, 11) > 3 || u8(n, 13) || u8(n, 14) || u8(n, 15))
-        return true;
-    const int condition = u8(n, 10) - 1;
-    if (context && condition >= 0 && condition < context->conditions.size()) {
-        const int kind = u8(context->conditions[condition], 1);
-        // These predicates invoke mission-specific routing before the ordinary gate grammar.
-        // Protect kind 20 conservatively outside its known key-54 special case too.
-        if (kind == 14 || kind == 20)
-            return true;
+int LegionLayout::groupAt(const Eset &e, int row) {
+    if (row < 0 || row >= e.deployments.size())
+        return 0;
+    if (row == 0)
+        return e.seed.size() >= 1 ? u8(e.seed, 0) : 0;
+    return u8(e.deployments[row - 1], 16);
+}
+
+int LegionLayout::patternAt(const Eset &e, int row) {
+    if (row < 0 || row >= e.deployments.size())
+        return 0;
+    if (row == 0)
+        return e.seed.size() >= 2 ? u8(e.seed, 1) : 0;
+    return u8(e.deployments[row - 1], 17);
+}
+
+void LegionLayout::setGroupAt(Eset &e, int row, int group, int pattern) {
+    if (row < 0 || row >= e.deployments.size())
+        throw Error("Choose an existing squad");
+    const quint8 g = quint8(group);
+    const quint8 p = quint8(group ? pattern : 0);
+    if (row == 0) {
+        if (e.seed.size() < 2)
+            e.seed.resize(2, 0);
+        put8(e.seed, 0, g);
+        put8(e.seed, 1, p);
+    } else {
+        put8(e.deployments[row - 1], 16, g);
+        put8(e.deployments[row - 1], 17, p);
     }
+}
+
+QVector<LegionInfo> LegionLayout::legions(const Eset &e) {
+    QVector<LegionInfo> out;
+    int i = 0;
+    while (i < e.deployments.size()) {
+        const int g = groupAt(e, i);
+        if (!g) {
+            ++i;
+            continue;
+        }
+        LegionInfo info;
+        info.groupId = g;
+        info.pattern = patternAt(e, i);
+        info.leaderRow = i;
+        while (i < e.deployments.size() && groupAt(e, i) == g) {
+            info.memberRows << i;
+            ++i;
+        }
+        out << info;
+    }
+    return out;
+}
+
+std::optional<LegionInfo> LegionLayout::legionForSquad(const Eset &e, int row) {
+    if (row < 0 || row >= e.deployments.size())
+        return {};
+    for (const auto &l : legions(e))
+        if (l.memberRows.contains(row))
+            return l;
+    return {};
+}
+
+int LegionLayout::leaderRow(const Eset &e, int row) {
+    if (const auto l = legionForSquad(e, row))
+        return l->leaderRow;
+    return row;
+}
+
+bool LegionLayout::isFollower(const Eset &e, int row) {
+    const auto l = legionForSquad(e, row);
+    return l.has_value() && l->leaderRow != row;
+}
+
+int LegionLayout::slotIndex(const Eset &e, int row) {
+    const auto l = legionForSquad(e, row);
+    return l ? int(l->memberRows.indexOf(row)) : -1;
+}
+
+int LegionLayout::nextAvailableGroupId(const Eset &e) {
+    QSet<int> used;
+    for (int i = 0; i < e.deployments.size(); ++i)
+        if (const int g = groupAt(e, i))
+            used.insert(g);
+    for (int id = 1; id <= 255; ++id)
+        if (!used.contains(id))
+            return id;
+    return 1;
+}
+
+QString LegionLayout::patternName(int pattern) {
+    switch (pattern) {
+    case 0: return "0 · Single-File Column (No Charge Support)";
+    case 1: return "1 · Mobile Wall (Line Abreast)";
+    case 2: return "2 · Right Ahead (Right-Forward Echelon)";
+    case 3: return "3 · Left Ahead (Left-Forward Echelon)";
+    case 4: return "4 · Grand Arrow (Column / File)";
+    case 5: return "5 · Wedge Shift (Forward Spearhead V)";
+    case 6: return "6 · Dual Wedge (M-Shape / Double-Apex)";
+    case 7: return "7 · Funnel Shift (Reverse V / Crane's Wing)";
+    case 8: return "8 · Wing Shift (W-Shape / Swept-Forward)";
+    default: return QString("Pattern %1").arg(pattern);
+    }
+}
+
+QString LegionLayout::patternShortName(int pattern) {
+    switch (pattern) {
+    case 0: return "Single-File Column";
+    case 1: return "Mobile Wall";
+    case 2: return "Right Ahead";
+    case 3: return "Left Ahead";
+    case 4: return "Grand Arrow";
+    case 5: return "Wedge Shift";
+    case 6: return "Dual Wedge";
+    case 7: return "Funnel Shift";
+    case 8: return "Wing Shift";
+    default: return QString("Pattern %1").arg(pattern);
+    }
+}
+
+QPointF LegionLayout::localOffset(int pattern, int slot) {
+    static constexpr double kTable[9][5][2] = {
+        {{0.0, 0.0}, {2.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {-2.0, 0.0}},
+        {{0.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {0.0, 2.0}, {0.0, -2.0}},
+        {{0.0, 0.0}, {0.7, -0.7}, {-0.7, 0.7}, {1.4, -1.4}, {-1.4, 1.4}},
+        {{0.0, 0.0}, {0.7, 0.7}, {-0.7, -0.7}, {1.4, 1.4}, {-1.4, -1.4}},
+        {{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {2.0, 0.0}, {-2.0, 0.0}},
+        {{0.0, 0.0}, {-0.7, 0.7}, {-0.7, -0.7}, {-1.4, 1.4}, {-1.4, -1.4}},
+        {{0.0, 0.0}, {0.7, 0.7}, {0.7, -0.7}, {0.0, 1.4}, {0.0, -1.4}},
+        {{0.0, 0.0}, {0.7, 0.7}, {0.7, -0.7}, {1.4, 1.4}, {1.4, -1.4}},
+        {{0.0, 0.0}, {-0.7, 0.7}, {-0.7, -0.7}, {0.0, 1.4}, {0.0, -1.4}},
+    };
+    if (pattern < 0 || pattern >= patternCount || slot < 0 || slot >= maxMembers)
+        return {0.0, 0.0};
+    return {kTable[pattern][slot][0], kTable[pattern][slot][1]};
+}
+
+int LegionLayout::chainParentSlot(int pattern, int slot) {
+    if (slot <= 0 || slot >= maxMembers)
+        return -1;
+    if (pattern == 0) {
+        static constexpr int kP0[5] = {-1, 2, 0, 0, 3};
+        return kP0[slot];
+    }
+    static constexpr int kDefault[5] = {-1, 0, 0, 1, 2};
+    return kDefault[slot];
+}
+
+QPointF LegionLayout::worldOffset(int pattern, int slot, int leaderFacingCode) {
+    if (slot <= 0)
+        return {0.0, 0.0};
+    const QPointF fl = localOffset(pattern, slot);
+    const int code = (leaderFacingCode >= 1 && leaderFacingCode <= 8) ? leaderFacingCode : 1;
+    const double angle = (code >= 3) ? ((code - 1) * 0.125 - 0.25) : ((code - 1) * 0.125 + 0.75);
+    const double theta = 2.0 * kPi * angle;
+    const double c = std::cos(theta), s = std::sin(theta);
+    const double dx = 0.8 * (c * fl.x() - s * fl.y());
+    const double dz = 0.8 * (-s * fl.x() - c * fl.y());
+    return {dx, dz};
+}
+
+double LegionLayout::terrainSlowdown(int memberCount) {
+    return memberCount > 1 ? 10.0 / std::max(1, 11 - memberCount) : 1.0;
+}
+
+bool SquadRoute::isKind14Node(const QByteArray &n, const Eset *context) {
+    if (!context)
+        return false;
+    const int condition = u8(n, 10) - 1;
+    return condition >= 0 && condition < context->conditions.size() &&
+           u8(context->conditions[condition], 1) == 14;
+}
+
+bool SquadRoute::isKind20Node(const QByteArray &n, const Eset *context) {
+    if (!context)
+        return false;
+    const int condition = u8(n, 10) - 1;
+    return condition >= 0 && condition < context->conditions.size() &&
+           u8(context->conditions[condition], 1) == 20;
+}
+
+int SquadRoute::conditionChainCount(const QByteArray &n, const Eset *context) {
+    if (extended(n, context))
+        return 0;
+    if (!u8(n, 10))
+        return 0;
+    if (!u8(n, 11))
+        return 1;
+    if (u8(n, 11) == 1)
+        return 2; // 2-way branch
+    if (!u8(n, 13))
+        return 2;
+    if (!u8(n, 15))
+        return 3;
+    return 4;
+}
+
+bool SquadRoute::extended(const QByteArray &n, const Eset *context) {
+    if (isKind14Node(n, context) || isKind20Node(n, context))
+        return true;
+    const int op1 = u8(n, 11), op2 = u8(n, 13), op3 = u8(n, 15);
+    if (op1 > 3 || op2 > 3 || op3 > 3)
+        return true;
+    // Branch mode (op1 == 1) uses byte 16 as fork target, so bytes 13/14/15 must be zero.
+    if (op1 == 1 && (op2 || u8(n, 14) || op3))
+        return true;
+    // In chain mode (op1 == 2 or 3), op2/op3 must also be AND/OR (2 or 3) or 0.
+    if ((op2 && op2 != 2 && op2 != 3) || (op3 && op3 != 2 && op3 != 3))
+        return true;
+    if (!op1 && (op2 || op3))
+        return true;
+    if (!op2 && op3)
+        return true;
     return false;
 }
 QVector<int> SquadRoute::targets(const QByteArray &n, const Eset *context) {
     // A zero fallback disables the whole native resolver, including branch A.
     if (!u8(n, 17))
         return {};
+    if (isKind14Node(n, context)) {
+        QVector<int> out;
+        for (int at : {14, 15, 16, 17})
+            if (const int v = u8(n, at))
+                out << v;
+        return out;
+    }
     if (extended(n, context))
         return {u8(n, 17)};
     if (u8(n, 11) == 1)
         return {u8(n, 16), u8(n, 17)};
     return {u8(n, 17)};
 }
-SquadRoute SquadRoute::read(const Scenario &s, int squad) {
+SquadRoute SquadRoute::read(const Scenario &s, int squad, bool followLeader) {
     SquadRoute out;
     const auto &e = s.layout;
     if (squad < 0 || squad >= e.deployments.size())
         return out;
-    auto leader = [&](int row) {
-        if (row > 1 && u8(e.deployments[row - 1], 16))
-            while (row > 1 && e.deployments[row - 1][16] == e.deployments[row - 2][16])
-                --row;
-        return row;
-    };
-    out.leader = leader(squad);
+    out.leader = followLeader ? LegionLayout::leaderRow(e, squad) : squad;
     auto resolveStart = [](int code) { return code >= 20 ? code - 19 : code; };
     auto traverse = [&](int start) {
         QVector<int> rows;
@@ -69,19 +276,25 @@ SquadRoute SquadRoute::read(const Scenario &s, int squad) {
     out.rows = traverse(u8(e.deployments[out.leader], 6));
     QSet<int> shared;
     for (int i = 0; i < e.deployments.size(); ++i) {
-        if (leader(i) == out.leader)
+        if (i == out.leader)
             continue;
-        for (int row : traverse(u8(e.deployments[leader(i)], 6)))
+        // Count every other squad's own deployment[6] (including follower post-disband fallbacks),
+        // skipping only followers of out.leader when viewing the leader's route if they share the exact start.
+        if (followLeader && LegionLayout::leaderRow(e, i) == out.leader) {
+            if (u8(e.deployments[i], 6) != u8(e.deployments[out.leader], 6))
+                for (int row : traverse(u8(e.deployments[i], 6)))
+                    shared.insert(row);
+            continue;
+        }
+        for (int row : traverse(u8(e.deployments[i], 6)))
             shared.insert(row);
     }
-    // Also protect entry points from currently unassigned native scripts.
+    // Also protect entry points from unassigned native scripts (treating bytes 14..16 as node
+    // targets ONLY on Kind-14 4-way branch nodes, never on 3/4-term condition chains).
     for (int i = 0; i < e.nodes.size(); ++i) {
         if (out.rows.contains(i))
             continue;
         auto ids = targets(e.nodes[i], &e);
-        if (extended(e.nodes[i], &e))
-            for (int at : {14, 15, 16})
-                ids << u8(e.nodes[i], at);
         for (int id : ids)
             for (int row : traverse(id))
                 shared.insert(row);
@@ -357,9 +570,9 @@ QString SquadRoute::conditionKindName(int kind) {
     case 21: return "This squad fought a battle (consumes)";
     case 22: return "Mission clock reaches hour (while stopped)";
     case 23: return "Watched squad is inside area (direct live)";
-    case 24: return "This squad reached its final destination (live)";
+    case 24: return "This squad reached the final leg of a multi-stop route (live)";
     case 25: return "This squad is at full HP and 0 fatigue (live)";
-    case 26: return "Any allied scenario squad fought a battle (consumes)";
+    case 26: return "This allied scenario squad fought a battle (consumes)";
     case 27: return "This squad stopped at site (live)";
     default: return QString("Original event (kind %1)").arg(kind);
     }
@@ -396,9 +609,9 @@ QString SquadRoute::conditionDescription(int kind) {
     case 13:
         return "Triggers once any active player or allied squad occupies either Site A (byte 6) or Site B (byte 7). Stays ON permanently.";
     case 14:
-        return "Special 4-way mission script checking player occupation of sites 1/2/3/6 while fewer than 7 enemies remain active.";
+        return "Special 4-way mission script checking player occupation of 1-based sites 2, 3, 4, or 7 while fewer than 7 enemies remain active.";
     case 15:
-        return "Triggers once any active player or allied squad occupies any of the site IDs listed in bytes 6..9. Requires Bugfix 5.4 in vanilla ROMs.";
+        return "Triggers once any active player or allied squad occupies any of up to 8 listed site IDs (bytes 2 to 9). Requires Bugfix 5.4 in vanilla ROMs.";
     case 16:
         return "True while this squad itself is inside the highlighted area (edges included). Checked live on every order evaluation.";
     case 19:
@@ -412,11 +625,11 @@ QString SquadRoute::conditionDescription(int kind) {
     case 23:
         return "True right now while the watched scenario squad is inside the highlighted area (checked directly without waiting for a periodic scan).";
     case 24:
-        return "True once this squad finishes traveling through all waypoints on this step and stops.";
+        return "True once this squad reaches the final leg of a 2-stop or 3-stop route. On 0-stop or 1-stop routes it passes immediately.";
     case 25:
         return "True when this squad is at 100% HP and 0 fatigue (for example, after resting at a stronghold).";
     case 26:
-        return "Triggers when any allied scenario squad engages in a battle. Consumed once read.";
+        return "Triggers when this allied scenario squad engages in a battle. Consumed once read.";
     case 27:
         return "True while this squad is stopped at the selected town or stronghold.";
     default:
@@ -487,11 +700,11 @@ QString SquadRoute::conditionName(const Eset &e, int id, const QMap<int, QString
                    .arg(formatSite(b6, sites), formatSite(u8(c, 7), sites));
         break;
     case 14:
-        name = "Player occupies site 1/2/3/6 with <7 active enemies (4-way script)";
+        name = "Player occupies site 2/3/4/7 (1-based) with <7 active enemies (4-way script)";
         break;
     case 15: {
         QStringList listed;
-        for (int at = 6; at <= 9; ++at)
+        for (int at = 2; at <= 9; ++at)
             if (u8(c, at))
                 listed << formatSite(u8(c, at), sites);
         name = QString("Player occupies any of [%1] (latches)")
@@ -523,13 +736,13 @@ QString SquadRoute::conditionName(const Eset &e, int id, const QMap<int, QString
                    .arg(formatSquad(b6, squads)).arg(b2).arg(b3).arg(b4).arg(b5);
         break;
     case 24:
-        name = "This squad reached its final destination (live)";
+        name = "This squad reached the final leg of its route (live)";
         break;
     case 25:
         name = "This squad is at full HP and 0 fatigue (live)";
         break;
     case 26:
-        name = "Any allied scenario squad fought a battle (consumes)";
+        name = "This allied scenario squad fought a battle (consumes)";
         break;
     case 27:
         name = QString("This squad stopped at %1 (live)").arg(formatSite(b6, sites));

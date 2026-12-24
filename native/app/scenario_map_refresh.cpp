@@ -367,16 +367,48 @@ void ScenarioMapEditor::refresh(int key) {
         };
         if (hasScenario) {
             const auto &s = project_->scenarios()->scenario(key);
+            QMap<int, LegionInfo> squadLegion;
+            for (const auto &leg : LegionLayout::legions(s.layout))
+                for (int r : leg.memberRows)
+                    squadLegion.insert(r, leg);
+            const int squadMarkerStart = int(canvas_->markers.size());
             for (int i = 0; i < s.layout.deployments.size(); ++i) {
                 const auto &d = s.layout.deployments[i];
                 const int id = u8(s.squads[i], 0);
-                add(MapObject::Squad, i,
+                std::optional<QPointF> worldPos = map.placement(u8(d, 3), u8(d, 4));
+                QString label =
                     QString("Squad %1 · %2")
                         .arg(u8(d, 0) & 127)
-                        .arg(QString(project_->record(Table::Classes, id).name).replace('\n', ' ')),
-                    map.placement(u8(d, 3), u8(d, 4)),
+                        .arg(QString(project_->record(Table::Classes, id).name).replace('\n', ' '));
+                int lGroup = 0, lSlot = -1, lLeader = -1, lParent = -1;
+                if (squadLegion.contains(i)) {
+                    const auto &leg = squadLegion[i];
+                    if (leg.memberRows.size() > 1) {
+                        lGroup = leg.groupId;
+                        lSlot = int(leg.memberRows.indexOf(i));
+                        lLeader = squadMarkerStart + leg.leaderRow;
+                        const int parentSlot = LegionLayout::chainParentSlot(leg.pattern, lSlot);
+                        if (parentSlot >= 0 && parentSlot < leg.memberRows.size())
+                            lParent = squadMarkerStart + leg.memberRows[parentSlot];
+                        if (lSlot == 0) {
+                            label += QString(" [L%1 Leader]").arg(lGroup);
+                        } else {
+                            label += QString(" [L%1 #%2]").arg(lGroup).arg(lSlot + 1);
+                            const auto &ld = s.layout.deployments[leg.leaderRow];
+                            if (const auto lp = map.placement(u8(ld, 3), u8(ld, 4))) {
+                                worldPos = *lp + LegionLayout::worldOffset(leg.pattern, lSlot, u8(ld, 5));
+                            }
+                        }
+                    }
+                }
+                add(MapObject::Squad, i, label, worldPos,
                     u8(d, 0) & 128 ? QColor("#69c9f0") : QColor("#f08780"),
                     artwork(id, true, u8(d, 0) & 128 ? 0 : 1));
+                auto &mk = canvas_->markers.last();
+                mk.legionGroupId = lGroup;
+                mk.legionSlot = lSlot;
+                mk.legionLeaderMarker = lLeader;
+                mk.legionParentMarker = lParent;
             }
             QMap<int, int> nodeMarkers;
             for (int i = 0; i < s.layout.nodes.size(); ++i) {
