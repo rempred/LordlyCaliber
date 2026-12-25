@@ -411,8 +411,10 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             return ranges;
         });
         if (zeroSmcHighAttack) {
-            exportPlan.compose("shiftable-scopes", "army-capacity", {{0x2226d4, 0x2226d4 + 1492}});
-            exportPlan.compose("shiftable-scopes", "attack-references", {{0x2226d4, 0x2226d4 + 1492}});
+            // Keep the 8-byte entry trampoline at 0x2226d4..0x2226dc owned by attack-references
+            // (j lc_attack_visual_impact; nop) while composing the Zero-SMC body at 0x2226dc..0x222ca8.
+            exportPlan.compose("shiftable-scopes", "army-capacity", {{0x2226d4 + 8, 0x2226d4 + 1492}});
+            exportPlan.compose("shiftable-scopes", "attack-references", {{0x2226d4 + 8, 0x2226d4 + 1492}});
         }
         if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
             exportPlan.compose("shiftable-scopes", "persuasion",
@@ -550,7 +552,10 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.headerOverrides = shiftableHeaderOverrides;
     if (zeroSmcHighAttack) {
-        features.supersedableFixedWrites.append({0x2226d4, 0x2226d4 + 1492});
+        // Preserve the 8-byte attack-references entry trampoline at 0x2226d4..0x2226dc
+        // (j lc_attack_visual_impact; nop) so Zero-SMC High Attack only updates the
+        // recompiled battle_strike_contact.c body in place.
+        features.supersedableFixedWrites.append({0x2226d4 + 8, 0x2226d4 + 1492});
     }
     if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
         features.supersedableFixedWrites.append(
@@ -1688,7 +1693,7 @@ void RebuildPipeline::addEncountersAndExperience() {
 }
 
 void RebuildPipeline::addItemsAndPromotion() {
-    exportPlan.add("consumable-effects", {"records"}, [this](QByteArray &image) {
+    exportPlan.add("consumable-effects", {"remove-shiftable-manifest", "records"}, [this](QByteArray &image) {
         if (p.consumableEffects() && p.consumableEffects()->needsCBuild()) {
             const auto &effects = *p.consumableEffects();
             ConsumableEffects::load(p.rom()); // Authenticate the complete owner and dispatch table.

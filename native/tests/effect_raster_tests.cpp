@@ -293,14 +293,14 @@ class EffectRasterTests : public QObject {
             QFAIL(e.what());
         }
     }
-    void repeatedStrikePlayback() {
+    void runRepeatedStrikeEffects(std::initializer_list<int> effects, bool includeImported = false) {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty()) QSKIP("Private US Rev0 ROM required");
         try {
             const auto rom = Rom::open(path);
             // Every summon controller family, an ordinary projectile and a
             // healing spell. One live target makes lost/merged hits observable.
-            for (int effect : {5, 13, 21, 29, 36, 44, 0, 32})
+            for (int effect : effects)
                 for (int count : {1, 6, 18}) {
                     EffectPlayer::Scene scene;
                     scene.targetCount = 1; scene.strikeCount = count;
@@ -322,20 +322,27 @@ class EffectRasterTests : public QObject {
                         previous = impact.tick;
                     }
                 }
-            // Imported sequences have their impact on the first visible frame,
-            // after the delay; one frame sequence is shown for every strike.
-            QImage image(8,8,QImage::Format_RGBA8888); image.fill(Qt::red);
-            AttackVisual imported; imported.frames = SpriteAsset::fromImage("Hit", image);
-            imported.frames->frames[0].ticks = 4; imported.delay = 3;
-            EffectPlayer::Scene scene; scene.targetCount = 1; scene.strikeCount = 18;
-            EffectPlayer player(rom); player.startVisual(imported,0,scene);
-            while (player.advance()) player.draw({160,120}, .375);
-            QCOMPARE(player.impacts().size(), 18);
-            QVERIFY(player.impacts().first().tick >= 3);
-            for (int i=1;i<player.impacts().size();i++)
-                QVERIFY(player.impacts()[i].tick-player.impacts()[i-1].tick >= 7);
+            if (includeImported) {
+                // Imported sequences have their impact on the first visible frame,
+                // after the delay; one frame sequence is shown for every strike.
+                QImage image(8,8,QImage::Format_RGBA8888); image.fill(Qt::red);
+                AttackVisual imported; imported.frames = SpriteAsset::fromImage("Hit", image);
+                imported.frames->frames[0].ticks = 4; imported.delay = 3;
+                EffectPlayer::Scene scene; scene.targetCount = 1; scene.strikeCount = 18;
+                EffectPlayer player(rom); player.startVisual(imported,0,scene);
+                while (player.advance()) player.draw({160,120}, .375);
+                QCOMPARE(player.impacts().size(), 18);
+                QVERIFY(player.impacts().first().tick >= 3);
+                for (int i=1;i<player.impacts().size();i++)
+                    QVERIFY(player.impacts()[i].tick-player.impacts()[i-1].tick >= 7);
+            }
         } catch (const std::exception &e) { QFAIL(e.what()); }
     }
+  private slots:
+    void repeatedStrikeSummonsA() { runRepeatedStrikeEffects({5, 13}); }
+    void repeatedStrikeSummonsB() { runRepeatedStrikeEffects({21, 29}); }
+    void repeatedStrikeSummonsC() { runRepeatedStrikeEffects({36, 44}); }
+    void repeatedStrikeProjectileHealAndImported() { runRepeatedStrikeEffects({0, 32}, true); }
     void retailPlayback() {
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())

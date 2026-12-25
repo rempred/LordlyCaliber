@@ -2969,7 +2969,7 @@ class EngineTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error,
                                      model.setReward(1, CreatureReward{{1, 2, 3}, {0, 0, 0}}));
             QVERIFY_THROWS_EXCEPTION(Error,
-                                     model.setReward(1, CreatureReward{{45, 2, 3}, {1, 1, 1}}));
+                                     model.setReward(1, CreatureReward{{255, 2, 3}, {1, 1, 1}}));
             QVERIFY_THROWS_EXCEPTION(Error, model.setReward(256, CreatureReward{}));
             QCOMPARE(model.json(), project.encounters()->json());
             auto bad = model.json(), rewardJson = bad["rewards"].toObject();

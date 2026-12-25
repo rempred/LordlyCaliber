@@ -21,6 +21,7 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QScrollArea>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -190,7 +191,14 @@ EffectLibraryEditor::EffectLibraryEditor(Project *project, QUndoStack *undo,
     });
     refreshSources(); refreshPiece();
 }
-void EffectLibraryEditor::showEvent(QShowEvent *event) { QWidget::showEvent(event); loadSelection(); }
+void EffectLibraryEditor::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    QTimer::singleShot(0, this, [this] {
+        if (auto *item = sources_->currentItem())
+            sources_->scrollToItem(item, QAbstractItemView::PositionAtCenter);
+    });
+    loadSelection();
+}
 void EffectLibraryEditor::refreshSources() {
     const auto savedSelection = sources_->currentItem() ? sources_->currentItem()->data(Qt::UserRole+1).toString() : QString();
     const int selected = sources_->currentItem() ? sources_->currentItem()->data(Qt::UserRole).toInt() : 8;
