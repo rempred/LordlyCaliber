@@ -3918,6 +3918,115 @@ class SaveDocumentTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void consumableBagV5AndLzssPak() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        try {
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            project.loadTools();
+            project.loadTexts();
+            project.loadConsumableEffects();
+            const int id1 = project.createConsumable("Dawn Elixir");
+            const int id2 = project.appendConsumable(6, "Phoenix Down");
+            QCOMPARE(id1, 45);
+            QCOMPARE(id2, 46);
+            auto toolsJson = project.tools()->json();
+            auto rules = toolsJson["gameRules"].toObject();
+            rules["consumableBagCapacity"] = 80;
+            toolsJson["gameRules"] = rules;
+            project.setTools(toolsJson);
+
+            // 1. SaveDocument::newArmy produces a v5 (SRA5/LC10) battery save with 80 bag slots.
+            auto doc = SaveDocument::newArmy(project);
+            QVERIFY(doc.battery());
+            QVERIFY(doc.hasConsumableBag());
+            QCOMPARE(doc.bagCapacity(), 80);
+            QCOMPARE(doc.maxConsumableId(), 254);
+
+            // Fill slot 0 with custom ID 45 (exercises 2-bit high extension for slots < 40),
+            // slots 1..39 with retail IDs 1..39, and slot 40 with custom ID 46 (exercises extra slots >= 40).
+            doc.apply(doc.planEdit(SaveTable::Consumables, 0, "id", id1), true);
+            doc.apply(doc.planEdit(SaveTable::Consumables, 0, "count", 5), true);
+            for (int i = 1; i < 40; ++i) {
+                doc.apply(doc.planEdit(SaveTable::Consumables, i, "id", i), true);
+                doc.apply(doc.planEdit(SaveTable::Consumables, i, "count", 1), true);
+            }
+            doc.apply(doc.planEdit(SaveTable::Consumables, 40, "id", id2), true);
+            doc.apply(doc.planEdit(SaveTable::Consumables, 40, "count", 9), true);
+            // Assign custom IDs 45 and 46 as squad 0 supplies (exercises 3-bit high extension for supplies).
+            const QVector<int> expectedSupplies{id1, id2, 0, 0, 0, 0, 0, 0, 0, 0};
+            doc.apply(doc.planUnitSupplies(0, expectedSupplies, project), true);
+
+            const auto sramOut = doc.serialize();
+            QCOMPARE(lc_save_image_version(
+                         reinterpret_cast<const unsigned char *>(sramOut.constData()),
+                         unsigned(sramOut.size())),
+                     5);
+            auto reopened = SaveDocument::open(rom, sramOut);
+            QVERIFY(reopened.hasConsumableBag());
+            QCOMPARE(reopened.bagCapacity(), 80);
+            QCOMPARE(reopened.value(SaveTable::Consumables, 0, "id").toUInt(), quint32(id1));
+            QCOMPARE(reopened.value(SaveTable::Consumables, 0, "count").toUInt(), 5U);
+            QCOMPARE(reopened.value(SaveTable::Consumables, 40, "id").toUInt(), quint32(id2));
+            QCOMPARE(reopened.value(SaveTable::Consumables, 40, "count").toUInt(), 9U);
+            QCOMPARE(reopened.units().first().supplies, expectedSupplies);
+
+            // 2. Round-trip an LZSS-framed 0x1900 Controller Pak note (LC10 inside 25-page note,
+            //    both raw .pak and 32 KiB .mpk container).
+            const int recOff = int(lc_save_record_offset(0, 7));
+            QByteArray recBytes = sramOut.mid(recOff, int(LC_SAVE_BAG_NORMAL_BYTES));
+            QVERIFY(lc_save_pak_encode(
+                reinterpret_cast<unsigned char *>(recBytes.data()),
+                LC_SAVE_BAG_NORMAL_BYTES, 0));
+            QByteArray rawPak(0x1900, 0);
+            QVector<quint16> work((LC_SAVE_PACK_WORK_BYTES(LC_SAVE_BAG_NORMAL_BYTES) + 1) / 2);
+            const unsigned packed = lc_save_frame_encode(
+                reinterpret_cast<const unsigned char *>(recBytes.constData()),
+                LC_SAVE_BAG_NORMAL_BYTES,
+                reinterpret_cast<unsigned char *>(rawPak.data()),
+                unsigned(rawPak.size()), work.data());
+            QVERIFY(packed > 0 && packed <= unsigned(rawPak.size()));
+
+            auto pakDoc = SaveDocument::open(rom, rawPak);
+            QVERIFY(pakDoc.battery() && pakDoc.isControllerPak() && pakDoc.hasConsumableBag());
+            QCOMPARE(pakDoc.bagCapacity(), 80);
+            QCOMPARE(pakDoc.value(SaveTable::Consumables, 0, "id").toUInt(), quint32(id1));
+            QCOMPARE(pakDoc.value(SaveTable::Consumables, 40, "id").toUInt(), quint32(id2));
+            QCOMPARE(pakDoc.units().first().supplies, expectedSupplies);
+            pakDoc.apply(pakDoc.planEdit(SaveTable::Consumables, 40, "count", 12), true);
+            const auto pakOut = pakDoc.serialize();
+            QCOMPARE(pakOut.size(), 0x1900);
+            auto pakReopened = SaveDocument::open(rom, pakOut);
+            QCOMPARE(pakReopened.value(SaveTable::Consumables, 40, "count").toUInt(), 12U);
+            QCOMPARE(pakReopened.units().first().supplies, expectedSupplies);
+
+            // Wrap into a 32 KiB .mpk with 25 pages and verify .mpk round-trip too.
+            QByteArray mpk(0x8000, 0);
+            for (int p = 5; p < 128; ++p)
+                put16(mpk, 0x100 + p * 2, 0x0003);
+            mpk.replace(0x300, 4, "NOBE");
+            put16(mpk, 0x300 + 6, 10);
+            put8(mpk, 0x300 + 8, 0x02);
+            for (int i = 0; i < 25; ++i) {
+                put16(mpk, 0x100 + (10 + i) * 2, i + 1 < 25 ? quint16(10 + i + 1) : 0x0001);
+                mpk.replace((10 + i) * 256, 256, pakOut.mid(i * 256, 256));
+            }
+            mpk.replace(0x200, 256, mpk.mid(0x100, 256));
+            auto mpkDoc = SaveDocument::open(rom, mpk);
+            QVERIFY(mpkDoc.isControllerPak() && mpkDoc.hasConsumableBag());
+            QCOMPARE(mpkDoc.value(SaveTable::Consumables, 40, "count").toUInt(), 12U);
+            mpkDoc.apply(mpkDoc.planEdit(SaveTable::Consumables, 0, "count", 17), true);
+            const auto mpkOut = mpkDoc.serialize();
+            QCOMPARE(mpkOut.size(), 0x8000);
+            auto mpkReopened = SaveDocument::open(rom, mpkOut);
+            QCOMPARE(mpkReopened.value(SaveTable::Consumables, 0, "count").toUInt(), 17U);
+            QCOMPARE(mpkReopened.value(SaveTable::Consumables, 40, "id").toUInt(), quint32(id2));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(SaveDocumentTests)
 #include "save_document_tests.moc"

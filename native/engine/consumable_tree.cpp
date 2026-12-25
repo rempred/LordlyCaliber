@@ -169,7 +169,9 @@ bool possiblePreview(const QJsonObject &n, const ConsumablePreviewTarget &t) {
 
 } // namespace
 
-bool ConsumableTree::supported(int item) { return item >= 1 && item <= 19 && item != 8; }
+bool ConsumableTree::supported(int item) {
+    return (item >= 1 && item <= 19 && item != 8) || (item >= 45 && item <= 254);
+}
 
 QString ConsumableTree::targetSummary(int mode, int flags) {
     if (mode != 1 && mode != 2)
@@ -240,7 +242,7 @@ QVector<ConsumableEffectMeta> ConsumableTree::effectCatalog() {
         {"setStoryFlag", "Set / clear story flag", "Campaign & Inventory",
          "Sets ON or clears OFF a retail (0 to 255) or custom (256 to 767) story flag.", false, false, true, false},
         {"grantItem", "Grant consumable item", "Campaign & Inventory",
-         "Adds copies of another consumable item (1 to 44) into the player's inventory.", false, false, true, false},
+         "Adds copies of another consumable item (1 to 254) into the player's inventory.", false, false, true, false},
         // Army & Squad
         {"recruitSoldiers", "Recruit / dismiss reserve Soldiers", "Army & Squad",
          "Adds or removes Soldiers in the Soldier reserve pool (capped at 200).", false, true, false, false},
@@ -404,7 +406,7 @@ QPair<int, int> ConsumableTree::amountRange(const QString &type, bool percent) {
     if (type == "changeClass") return {1, 255};
     if (type == "changeGoth") return {-30000, 30000};
     if (type == "setStoryFlag") return {0, 767};
-    if (type == "grantItem") return {1, 44};
+    if (type == "grantItem") return {1, 254};
     if (type == "recruitSoldiers") return {-200, 200};
     if (type == "changeTime") return {0, 23};
     if (isNoAmountType(type)) return {0, 999};
@@ -444,7 +446,7 @@ QString ConsumableTree::retailUse(int id) {
 }
 
 QJsonArray ConsumableTree::retail(int item, const ConsumableEffects &effects) {
-    if (!supported(item)) return {};
+    if (item < 1 || item > 19 || item == 8) return {};
     QString type;
     QJsonObject values;
     for (const auto &v : ConsumableEffects::definitions()) {

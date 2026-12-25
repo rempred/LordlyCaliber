@@ -1,6 +1,7 @@
 #include "engine/class_runtime_inventory.h"
 #include "engine/promotion.h"
 #include "engine/art_resource_links.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
@@ -196,8 +197,13 @@ QByteArray ClassRuntimeInventory::relocate(quint32 start, const QByteArray &code
 }
 void ClassRuntimeInventory::verify(const Rom &rom, const QMap<QString, quint32> &bases) const {
     encode(); // Require a valid, nonempty inventory before checking its code.
-    for(const auto &owner:owners)validateArtOwnerLinks(rom,owner.start,owner.size);
+    const auto shiftManifest = ShiftableManifest::read(rom);
     for (const auto &owner : owners)
+        validateArtOwnerLinks(rom, owner.start, owner.size);
+    for (const auto &owner : owners) {
+        if (shiftManifest && shiftManifest->overlapsWriteSpan(owner.start, owner.size))
+            continue;
         relocate(owner.start, rom.bytes().mid(owner.start, owner.size), bases, bases);
+    }
 }
 } // namespace lordly

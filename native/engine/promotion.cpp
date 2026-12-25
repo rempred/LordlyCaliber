@@ -2,6 +2,7 @@
 #include "engine/art_resource_links.h"
 #include "engine/class_data.h"
 #include "engine/expanded_promotion_resource.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -173,9 +174,14 @@ Promotion Promotion::load(const Rom &rom) {
         p.originalFlags = p.flags;
         return p;
     }
+    const auto shiftManifest = ShiftableManifest::read(rom);
     const auto owners = promotionOwners()["owners"].toArray();
     for (const auto &v : owners) {
         const auto owner = v.toObject();
+        if (shiftManifest &&
+            shiftManifest->overlapsWriteSpan(quint32(owner["start"].toInt()),
+                                             quint32(owner["size"].toInt())))
+            continue;
         auto code = rom.bytes().mid(owner["start"].toInt(), owner["size"].toInt());
         if (classPlacement)
             code = classPlacement->canonicalReferences(code, owner["start"].toInt());

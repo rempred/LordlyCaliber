@@ -26,7 +26,8 @@ class NameTables {
     QJsonObject json() const;
     void apply(const QJsonObject &);
     bool modified() const {return names_!=originalNames_ || !consumableEdits_.isEmpty();}
-    QByteArray rebuild(QByteArray image,const std::function<QByteArray(const QByteArray &,const QString &)> &compile) const;
+    QByteArray rebuild(QByteArray image,const std::function<QByteArray(const QByteArray &,const QString &)> &compile,
+                       bool skipConsumables = false) const;
   private:
     std::array<Resource,3> resources_;
     std::array<QStringList,3> names_,originalNames_;

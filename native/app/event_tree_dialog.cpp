@@ -1291,30 +1291,47 @@ class TreeDialog:public QDialog {
             }
         }
         else if(type=="recruit") {
+            QMap<int, QString> customTemplateNames;
             if(recruitmentTemplates.isEmpty()) {
                 project->loadScenarios();
+                project->loadGraduationOath();
+                QByteArray gradEnemies;
+                const bool hasGradSquads = project->graduationOath() && project->graduationOath()->available() &&
+                                           project->graduationOath()->squadsModified();
+                if (hasGradSquads) {
+                    const auto baseEnemies = ScenarioResources::load(project->rom()).enemyData();
+                    project->graduationOath()->resolveTemplates(baseEnemies, &gradEnemies);
+                }
                 if(project->scenarios() && project->hasClassData())
-                    recruitmentTemplates=project->scenarios()->plan(project->classData()).enemies;
+                    recruitmentTemplates=project->scenarios()->plan(project->classData(), hasGradSquads ? &gradEnemies : nullptr).enemies;
                 if(recruitmentTemplates.isEmpty())
-                    recruitmentTemplates=ScenarioResources::load(project->rom()).enemyData();
+                    recruitmentTemplates=hasGradSquads ? gradEnemies : ScenarioResources::load(project->rom()).enemyData();
             }
-            auto describeFollowers = [&](const QByteArray &record) -> QPair<int, QString> {
-                int total = 0;
+            if (project->graduationOath() && project->graduationOath()->available() &&
+                !project->graduationOath()->customTemplates().isEmpty()) {
+                const auto baseEnemies = ScenarioResources::load(project->rom()).enemyData();
+                const auto resolved = project->graduationOath()->resolveTemplates(baseEnemies);
+                for (const auto &tpl : project->graduationOath()->customTemplates()) {
+                    const int tid = resolved.customTemplateIds.value(tpl.id, -1);
+                    if (tid >= 0) customTemplateNames.insert(tid, tpl.name);
+                }
+            }
+            auto describeFollowers = [&](int tplId) -> QPair<int, QString> {
+                const auto fullRec = readSquadRecord(recruitmentTemplates, tplId + 1);
+                const auto members = squadMembers(fullRec);
+                if (members.size() <= 1) return {0, {}};
+                QMap<int, int> counts;
+                for (int i = 1; i < members.size(); ++i)
+                    counts[members[i].classId]++;
                 QStringList parts;
-                for (int g = 0; g < 2; ++g) {
-                    const int base = 7 + g * 9;
-                    int count = 0;
-                    for (int m = 0; m < 3; ++m)
-                        if (u8(record, base + 6 + m) != 0) ++count;
-                    if (!count) continue;
-                    total += count;
-                    const int fcid = u8(record, base);
+                for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+                    const int fcid = it.key();
                     const QString fname = (fcid > 0 && fcid < project->records(Table::Classes).size())
                                               ? project->record(Table::Classes, fcid).name
                                               : QString("Class %1").arg(fcid);
-                    parts << QString("+%1 %2").arg(count).arg(fname);
+                    parts << QString("+%1 %2").arg(it.value()).arg(fname);
                 }
-                return {total, parts.join(", ")};
+                return {int(members.size()) - 1, parts.join(", ")};
             };
             const bool isSolo = n["solo"].toBool();
             auto kindCombo = new QComboBox;
@@ -1349,11 +1366,14 @@ class TreeDialog:public QDialog {
                 } else {
                     const int cid = action["classId"].toInt(119);
                     int matchTpl = 527;
-                    for (int id = 0; id * 35 + 35 <= recruitmentTemplates.size(); ++id) {
-                        if (u8(recruitmentTemplates, id * 35) == cid) {
+                    for (int id = 0; id * 35 + 35 <= recruitmentTemplates.size();) {
+                        const auto head = recruitmentTemplates.mid(id * 35, 35);
+                        const int adv = independentSquad(head) ? int(readSquadRecord(recruitmentTemplates, id + 1).size() / 35) : 1;
+                        if (u8(head, 0) == cid) {
                             matchTpl = id;
                             break;
                         }
+                        id += adv;
                     }
                     action.remove("solo");
                     action.remove("classId");
@@ -1409,15 +1429,21 @@ class TreeDialog:public QDialog {
                 QMap<int, int> firstTemplate;
                 int selectedFollowers = 0;
                 QString selectedFollowerText;
-                for (int id = 0; id * 35 + 35 <= recruitmentTemplates.size(); ++id) {
-                    const int classId = u8(recruitmentTemplates, id * 35);
+                for (int id = 0; id * 35 + 35 <= recruitmentTemplates.size();) {
+                    const auto record = recruitmentTemplates.mid(id * 35, 35);
+                    const int adv = independentSquad(record) ? int(readSquadRecord(recruitmentTemplates, id + 1).size() / 35) : 1;
+                    const int classId = u8(record, 0);
                     if ((classId <= 0 && classId != selectedClass) ||
-                        classId >= project->records(Table::Classes).size())
+                        classId >= project->records(Table::Classes).size()) {
+                        id += adv;
                         continue;
+                    }
                     classes[classId] = project->record(Table::Classes, classId).name;
                     if (!firstTemplate.contains(classId)) firstTemplate[classId] = id;
-                    if (classId != selectedClass) continue;
-                    const auto record = recruitmentTemplates.mid(id * 35, 35);
+                    if (classId != selectedClass) {
+                        id += adv;
+                        continue;
+                    }
                     const int level = qint8(u8(record, 1));
                     auto gear = [&](int offset) {
                         const int itemId = u16(record, offset);
@@ -1427,16 +1453,21 @@ class TreeDialog:public QDialog {
                                          ? project->record(Table::Items, itemId).name
                                          : QString("Item ID %1").arg(itemId);
                     };
-                    const auto [fCount, fText] = describeFollowers(record);
+                    const auto [fCount, fText] = describeFollowers(id);
                     if (id == selected) {
                         selectedFollowers = fCount;
                         selectedFollowerText = fText;
                     }
-                    variants[id] = QString("Template %1 · Lv %2%3 · %4 / %5 · %6")
+                    const QString customPrefix = customTemplateNames.contains(id)
+                                                     ? (customTemplateNames.value(id) + " · ")
+                                                     : QString{};
+                    variants[id] = QString("%1Template %2 · Lv %3%4 · %5 / %6 · %7")
+                                       .arg(customPrefix)
                                        .arg(id)
                                        .arg(level >= 0 ? "+" : "")
                                        .arg(level)
                                        .arg(gear(2), gear(4), fCount > 0 ? fText : QString("Solo"));
+                    id += adv;
                 }
                 auto character = new QComboBox;
                 character->setObjectName("eventRecruitCharacter");

@@ -89,7 +89,9 @@ QVariant RecordModel::data(const QModelIndex &i, int role) const {
         (r.bytes != r.original ||
          (table_ == Table::Classes && project_->classNameModified(i.row())) ||
          (table_ == Table::Items && project_->hasItemData() &&
-          project_->itemNameModified(i.row()))))
+          project_->itemNameModified(i.row())) ||
+         (table_ == Table::Consumables && project_->hasConsumableData() &&
+          project_->consumableNameModified(i.row()))))
         return QBrush(QColor("#982018"));
     if (role != Qt::DisplayRole && role != Qt::EditRole && role != Qt::ToolTipRole)
         return {};
@@ -99,6 +101,8 @@ QVariant RecordModel::data(const QModelIndex &i, int role) const {
                    : QVariant(r.id);
     if (i.column() == 1 && role == Qt::EditRole && table_ == Table::Classes && project_->hasClassData())
         return decodeText(project_->classNameBytes(i.row()));
+    if (i.column() == 1 && role == Qt::EditRole && table_ == Table::Consumables && project_->hasConsumableData())
+        return decodeText(project_->consumableNameBytes(i.row()));
     if (i.column() == 1)
         return role == Qt::DisplayRole ? r.name.simplified() : r.name;
     if (i.column() == weaponStatusColumn()) {
@@ -166,11 +170,13 @@ Qt::ItemFlags RecordModel::flags(const QModelIndex &i) const {
     if (i.column() == 1 &&
         ((table_ == Table::Classes && project_->hasClassData()) ||
          (table_ == Table::Items && project_->hasItemData()) ||
-         (table_ == Table::Consumables && project_->rom().revision() == 0 && i.row() >= 1 &&
-          i.row() < 45)))
+         (table_ == Table::Consumables && project_->hasConsumableData() && i.row() >= 1) ||
+         (table_ == Table::Consumables && !project_->hasConsumableData() &&
+          project_->rom().revision() == 0 && i.row() >= 1 && i.row() < 45)))
         result |= Qt::ItemIsEditable;
     if (i.column() >= 2 && !(((table_ == Table::Classes && project_->hasClassData()) ||
-                              (table_ == Table::Items && project_->hasItemData())) &&
+                              (table_ == Table::Items && project_->hasItemData()) ||
+                              (table_ == Table::Consumables && project_->hasConsumableData())) &&
                              fields(table_)[i.column() - 2].offset < 4))
         result |= Qt::ItemIsEditable;
     return result;
@@ -184,6 +190,9 @@ bool RecordModel::setData(const QModelIndex &i, const QVariant &v, int role) {
         if (table_ == Table::Items)
             return renameItem(i.row(), v.toString(), itemNameFont(project_->itemNameBytes(i.row())));
         if (table_ == Table::Consumables) {
+            if (project_->hasConsumableData())
+                return renameConsumable(i.row(), v.toString(),
+                                        itemNameFont(project_->consumableNameBytes(i.row())));
             try {
                 auto next = *project_;
                 next.loadNameTables();
@@ -247,6 +256,20 @@ bool RecordModel::renameItem(int row, const QString &name, ItemNameFont font) {
         return false;
     }
 }
+bool RecordModel::renameConsumable(int row, const QString &name, ItemNameFont font) {
+    if (table_ != Table::Consumables || row < 1 || row >= rowCount() || !project_->hasConsumableData())
+        return false;
+    try {
+        const auto before = project_->consumableNameBytes(row);
+        if (name == decodeText(before) && font == itemNameFont(before)) return true;
+        const auto after = encodeItemName(name, font);
+        if (after != before) undo_->push(new EditClassName(this, row, before, after));
+        return true;
+    } catch (const Error &error) {
+        emit editRejected(QString::fromUtf8(error.what()));
+        return false;
+    }
+}
 void RecordModel::apply(int row, int field, int value) {
     project_->setValue(table_, row, field, value);
     emit dataChanged(index(row, 0), index(row, columnCount() - 1));
@@ -262,6 +285,8 @@ void RecordModel::applyByte(int row, int offset, quint8 value) {
 void RecordModel::applyName(int row, const QByteArray &value) {
     if (table_ == Table::Items)
         project_->setItemNameBytes(row, value);
+    else if (table_ == Table::Consumables)
+        project_->setConsumableNameBytes(row, value);
     else
         project_->setClassNameBytes(row, value);
     // Growth/class references elsewhere in the grid display these names too.
@@ -315,6 +340,32 @@ int RecordModel::createItem(const QString &name) {
         auto after = *project_;
         const int id = after.createItem(name);
         undo_->push(new AddClass(this, *project_, std::move(after), "Create item"));
+        return id;
+    } catch (const Error &error) {
+        emit editRejected(QString::fromUtf8(error.what()));
+        return -1;
+    }
+}
+int RecordModel::appendConsumable(int source, const QString &name) {
+    try {
+        if (table_ != Table::Consumables)
+            throw Error("New consumables require the Consumables workspace");
+        auto after = *project_;
+        const int id = after.appendConsumable(source, name);
+        undo_->push(new AddClass(this, *project_, std::move(after), "Copy consumable"));
+        return id;
+    } catch (const Error &error) {
+        emit editRejected(QString::fromUtf8(error.what()));
+        return -1;
+    }
+}
+int RecordModel::createConsumable(const QString &name) {
+    try {
+        if (table_ != Table::Consumables)
+            throw Error("New consumables require the Consumables workspace");
+        auto after = *project_;
+        const int id = after.createConsumable(name);
+        undo_->push(new AddClass(this, *project_, std::move(after), "Create consumable"));
         return id;
     } catch (const Error &error) {
         emit editRejected(QString::fromUtf8(error.what()));
@@ -386,8 +437,8 @@ QWidget *ClassNameDelegate::createEditor(QWidget *parent, const QStyleOptionView
     auto editor = new QPlainTextEdit(parent);
     editor->setTabChangesFocus(true);
     const auto grid = parent->parentWidget();
-    const bool item = grid && grid->objectName() == "itemsTable";
-    editor->setToolTip(item ? "Keeps the current font. Use Rename item… to change it. "
+    const bool item = grid && (grid->objectName() == "itemsTable" || grid->objectName() == "consumablesTable");
+    editor->setToolTip(item ? "Keeps the current font. Use Rename to change it. "
                               "Ctrl+Enter applies the name; Escape cancels."
                             : "One or two lines. Ctrl+Enter applies the name; Escape cancels.");
     return editor;

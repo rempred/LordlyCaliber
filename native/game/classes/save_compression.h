@@ -12,12 +12,14 @@
 #define LC_SAVE_PACK_IMAGE_BYTES 32768U
 #define LC_SAVE_PACK_SUSPEND_OFFSET 0x30F0U
 #define LC_SAVE_PACK_CUSTOM_SUSPEND_OFFSET 0x3170U
+#define LC_SAVE_PACK_BAG_SUSPEND_OFFSET 0x35D0U
 #define LC_SAVE_PACK_IMAGE_MARKER 0x7FF0U
 #define LC_SAVE_PACK_SUSPEND_CAPACITY (LC_SAVE_PACK_IMAGE_MARKER - LC_SAVE_PACK_SUSPEND_OFFSET)
 #define LC_SAVE_PACK_CUSTOM_SUSPEND_CAPACITY (LC_SAVE_PACK_IMAGE_MARKER - LC_SAVE_PACK_CUSTOM_SUSPEND_OFFSET)
+#define LC_SAVE_PACK_BAG_SUSPEND_CAPACITY (LC_SAVE_PACK_IMAGE_MARKER - LC_SAVE_PACK_BAG_SUSPEND_OFFSET)
 #define LC_SAVE_PACK_COMMIT_WORK_BYTES(size) (LC_SAVE_PACK_SUSPEND_CAPACITY + LC_SAVE_PACK_WORK_BYTES(size))
-/* Staged migration, including maximum logical record and encoder workspace. */
-#define LC_SAVE_UPGRADE_WORK_BYTES (LC_SAVE_PACK_IMAGE_BYTES + 27320U + LC_SAVE_PACK_COMMIT_WORK_BYTES(27320U))
+/* Staged migration, including maximum logical record (27,880 B) and encoder workspace. */
+#define LC_SAVE_UPGRADE_WORK_BYTES (LC_SAVE_PACK_IMAGE_BYTES + 27880U + LC_SAVE_PACK_COMMIT_WORK_BYTES(27880U))
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -52,6 +54,8 @@ unsigned int lc_save_read_compressed(const unsigned char *image, unsigned int ca
  * failures leave the source image untouched, including incompressible saves. */
 int lc_save_upgrade_image(unsigned char *image, unsigned int capacity,
                           unsigned char *scratch, unsigned int scratch_size);
+int lc_save_upgrade_bag_image(unsigned char *image, unsigned int capacity,
+                              unsigned char *scratch, unsigned int scratch_size);
 #ifdef __cplusplus
 }
 #endif

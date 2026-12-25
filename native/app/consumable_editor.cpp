@@ -399,8 +399,12 @@ void ConsumableEditor::refresh() {
             "<b>Target:</b> " + ConsumableTree::targetSummary(u8(record, 8), u8(record, 9)).toHtmlEscaped();
         const QString consumeInfo =
             steps.isEmpty() ? "No effects assigned (unusable)" : "Consumes 1 item after confirmation";
-        const QString ruleOrigin = custom ? "Custom effect tree" : "Default ROM logic";
-        target_->setText(targetInfo + " · " + consumeInfo + " · <i>" + ruleOrigin + "</i>");
+        const QString ruleOrigin =
+            selected_ >= 45 ? "Custom consumable" : custom ? "Custom effect tree" : "Default ROM logic";
+        QString extraHint;
+        if (selected_ >= 45 && u8(record, 8) == 0)
+            extraHint = " · <span style='color:#92400e;'>Set Target mode (1 = Character, 2 = Squad) in Advanced columns to make usable</span>";
+        target_->setText(targetInfo + " · " + consumeInfo + " · <i>" + ruleOrigin + "</i>" + extraHint);
     } else {
         target_->setText(selected_ > 0 ? "Original game behavior" : QString());
     }
@@ -423,7 +427,7 @@ void ConsumableEditor::refresh() {
                               : QString("Vanilla note: %1 fixes consumable eligibility/cap gaps and Dowsing Rod item RNG.")
                                     .arg(bugfixLink("consumable_caps_and_dowsing_rod_rng", "Bugfix 2.25")));
             }
-            if (selected_ >= 39 || (selected_ >= 1 && selected_ <= 3)) {
+            if ((selected_ >= 39 && selected_ <= 44) || (selected_ >= 1 && selected_ <= 3)) {
                 const bool fix53 = bugfixOn(project_, "pedra_and_single_heal_secondary_guards");
                 notes << (fix53
                               ? QString("%1 active: Pedras and single-source heals clear failed secondary effect bytes safely.")
@@ -498,7 +502,7 @@ void ConsumableEditor::refresh() {
             cat = details[selected_].category;
             trig = details[selected_].trigger;
             beh = details[selected_].behavior;
-        } else if (selected_ >= 39) {
+        } else if (selected_ >= 39 && selected_ <= 44) {
             cat = "Pedra Summon";
             trig = "Invoked in battle via the Battle Action Bar (when carried by the squad)";
             beh = "Unleashes this Pedra's elemental summon attack across the opposing squad. Edit the Pedra attack power and visuals in Attacks and Effects.";
@@ -610,7 +614,8 @@ void ConsumableEditor::showCopyFromItemDialog() {
     list->setObjectName("consumableCopyList");
     const auto &effects = *project_->consumableEffects();
     for (const auto &rec : project_->records(Table::Consumables)) {
-        if (!ConsumableTree::supported(rec.id) || rec.id == selected_)
+        if (!ConsumableTree::supported(rec.id) || rec.id == selected_ ||
+            project_->contentDeleted("consumables", rec.id))
             continue;
         const bool isCustom = effects.trees().contains(QString::number(rec.id));
         const auto tree = effects.tree(rec.id);
@@ -658,7 +663,7 @@ void ConsumableEditor::renderTree(bool editable) {
         trigger = "WHILE carried by the squad";
     else if (selected_ >= 32 && selected_ <= 38)
         trigger = "WHEN referenced by a story event";
-    else if (selected_ >= 39)
+    else if (selected_ >= 39 && selected_ <= 44)
         trigger = "WHEN Pedra is invoked in battle";
     else if (selected_ == 8 || (selected_ >= 21 && selected_ <= 23))
         trigger = "WHEN used on the battlefield map";
@@ -682,7 +687,7 @@ void ConsumableEditor::renderTree(bool editable) {
             {31, "Start each battle with three action points"}};
         if (selected_ > 0)
             new QTreeWidgetItem(
-                when, {native.value(selected_, selected_ >= 39
+                when, {native.value(selected_, (selected_ >= 39 && selected_ <= 44)
                                                    ? "Invoke the assigned Pedra attack"
                                                    : "Used by story events")});
         tree_->expandAll();

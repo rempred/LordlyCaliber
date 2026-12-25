@@ -823,6 +823,14 @@ void CutsceneEditor::refreshProvenance() {
     }
     const bool hasLaunches = !launches.isEmpty();
     const bool hasReturn = !returnLocation_.editor.isEmpty();
+    bool isGraduationScene = false;
+    if (project_ && project_->rom().revision() == 0 && key &&
+        (readOnlyPrograms_ || project_->scenePrograms())) {
+        try {
+            isGraduationScene = programs().resource(key).selectors.contains(542);
+        } catch (const std::exception &) {
+        }
+    }
     provenanceLabel_->setText(
         hasLaunches ? QString("Launched by: %1").arg(launches.mid(0, 2).join("  |  ")) +
                           (launches.size() > 2
@@ -835,7 +843,9 @@ void CutsceneEditor::refreshProvenance() {
     openLaunchButton_->setVisible(!primaryLaunchLocation_.editor.isEmpty() && !redundantLaunchBtn);
     if (backToEventButton_)
         backToEventButton_->setVisible(hasReturn);
-    provenanceBar_->setVisible(hasLaunches || hasReturn);
+    if (graduationOathButton_)
+        graduationOathButton_->setVisible(isGraduationScene);
+    provenanceBar_->setVisible(hasLaunches || hasReturn || isGraduationScene);
 }
 SceneId CutsceneEditor::selectedScene() const {
     return selection_->current().sceneId;

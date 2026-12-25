@@ -1,4 +1,5 @@
 #include "app/scenario_event_editor.h"
+#include "app/graduation_oath_dialog.h"
 #include "app/story_edit_command.h"
 #include "engine/scene_events.h"
 #include "app/event_flow_editor.h"
@@ -90,6 +91,14 @@ ScenarioEventEditor::ScenarioEventEditor(Project *p, QUndoStack *undo, std::func
     viewChoice_->setExpanding(false);viewChoice_->addTab("Trigger Board");viewChoice_->addTab("Scenario Flowchart");mode->addWidget(viewChoice_);mode->addStretch();
     createScenario_=new QPushButton("Create scenario…");createScenario_->setObjectName("storyCreateScenario");createScenario_->hide();
     connect(createScenario_,&QPushButton::clicked,this,[this]{if(createScenarioCallback_&&location_>0)createScenarioCallback_(location_);});
+    graduationOath_=new QPushButton("Edit Graduation Oath & Gifts…");
+    graduationOath_->setObjectName("storyGraduationOath");
+    graduationOath_->setToolTip("Edit the graduation ceremony questions, gift equipment, stat bonuses, starting squads, and custom recruitment templates.");
+    graduationOath_->hide();
+    connect(graduationOath_,&QPushButton::clicked,this,[this]{
+        editGraduationOath(project_,undo_,this,[this]{refresh();changed_();});
+    });
+    mode->addWidget(graduationOath_);
     otherPrograms_=new QCheckBox("All event rows");otherPrograms_->setObjectName("scenarioEventOtherPrograms");
     raw_=new QCheckBox("Raw instructions");raw_->setObjectName("scenarioEventRaw");mode->addWidget(raw_);layoutHost->addLayout(mode);
     connect(scopeTabs_,&QTabBar::currentChanged,this,[this](int){
@@ -709,6 +718,8 @@ void ScenarioEventEditor::setCreateScenario(std::function<void(int)> callback){
 void ScenarioEventEditor::updateView(){
     const bool campaignScope = !singleScenarioMode_ && !otherPrograms_->isChecked() && scopeTabs_ && scopeTabs_->currentIndex() == 1;
     createScenario_->setVisible(bool(createScenarioCallback_)&&!otherPrograms_->isChecked()&&!campaignScope&&location_>0);
+    if(graduationOath_)
+        graduationOath_->setVisible(project_->rom().revision()==0 && rows_->currentIndex()>=0 && rows_->currentData().toInt()==1);
     const bool chart=viewChoice_->currentIndex()==1;
     raw_->setVisible(!chart);
     phases_->setVisible(!otherPrograms_->isChecked()&&!campaignScope);

@@ -10,6 +10,7 @@
 #include "engine/change_report.h"
 #include "engine/class_data.h"
 #include "engine/combat_artwork.h"
+#include "engine/consumable_data.h"
 #include "engine/consumable_effects.h"
 #include "engine/day_night_transforms.h"
 #include "engine/dialogues.h"
@@ -24,6 +25,7 @@
 #include "engine/campaign_map.h"
 #include "engine/portal_spawner.h"
 #include "engine/custom_music.h"
+#include "engine/graduation_oath.h"
 #include "engine/scenarios.h"
 #include "engine/scene_events.h"
 #include "engine/scene_programs.h"
@@ -206,6 +208,11 @@ class Project {
         return customMusic_;
     }
     void setCustomMusic(const QJsonObject &value);
+    void loadGraduationOath();
+    const std::optional<GraduationOath> &graduationOath() const {
+        return graduationOath_;
+    }
+    void setGraduationOath(const QJsonObject &value);
     QVector<int> availableScenarioBattlefields() const;
     void createScenarioBattlefield(int targetKey, int sourceKey, const QString &mode,
                                    const QString &name);
@@ -270,6 +277,8 @@ class Project {
     int createClass(const QString &name);
     int appendItem(int templateId, const QString &name);
     int createItem(const QString &name);
+    int appendConsumable(int templateId, const QString &name);
+    int createConsumable(const QString &name);
     const MovementTypes &movementTypes() const { return movementTypes_; }
     void setMovementTypes(const QJsonObject &);
     int createMovementType(const QString &name, int copyFrom);
@@ -291,6 +300,19 @@ class Project {
     bool itemNameModified(int row) const {
         return itemNames_.contains(row) ||
                (originalItems_ && row >= originalItems_->entries().size());
+    }
+    ConsumableData consumableData() const;
+    QByteArray consumableNameBytes(int row) const;
+    void setConsumableNameBytes(int row, const QByteArray &);
+    bool hasConsumableData() const {
+        return originalConsumables_.has_value();
+    }
+    bool consumableNamesModified() const {
+        return !consumableNames_.isEmpty() || !addedConsumables_.isEmpty();
+    }
+    bool consumableNameModified(int row) const {
+        return consumableNames_.contains(row) ||
+               (originalConsumables_ && row >= originalConsumables_->entries().size());
     }
     static int classDescriptionIndex(int classId);
     bool contentDeleted(const QString &kind, int id) const;
@@ -351,6 +373,7 @@ class Project {
     std::optional<Scenarios> scenarios_;
     std::optional<PortalSpawner> portalSpawner_;
     std::optional<CustomMusicLibrary> customMusic_;
+    std::optional<GraduationOath> graduationOath_;
     std::optional<Training> training_;
     std::optional<ScenarioWorld> world_;
     mutable std::shared_ptr<const StoryRoutes> storyRoutes_;
@@ -360,6 +383,7 @@ class Project {
     std::optional<ScenePrograms> scenePrograms_;
     std::optional<SceneEvents> sceneEvents_;
     std::optional<ItemData> originalItems_;
+    std::optional<ConsumableData> originalConsumables_;
     std::optional<AttackData> attacks_;
     void syncActionDescriptions();
     WeaponTypes weaponTypes_;
@@ -367,6 +391,9 @@ class Project {
     QVector<ItemAsset> addedItems_;
     QMap<int, QByteArray> itemNames_;
     int appendItemAsset(const ItemAsset &, const QByteArray &description);
+    QVector<ConsumableAsset> addedConsumables_;
+    QMap<int, QByteArray> consumableNames_;
+    int appendConsumableAsset(const ConsumableAsset &, const QByteArray &description);
     std::optional<PersonalNames> personalNames_;
     std::optional<NameTables> nameTables_;
     std::optional<ClassData> originalClasses_;

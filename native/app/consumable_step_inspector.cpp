@@ -273,14 +273,14 @@ void ConsumableStepInspector::select(int item, int identity, const QJsonObject &
         } else if (type == "retail") {
             stepChoiceLabel_->setText("Original item");
             for (const auto &r : project_->records(Table::Consumables))
-                if (ConsumableTree::supported(r.id))
+                if (ConsumableTree::supported(r.id) && r.id < 45)
                     stepChoice_->addItem(QString("%1 · %2").arg(r.id).arg(r.name.simplified()), r.id);
         } else if (type == "grantItem") {
             stepChoiceLabel_->setText("Consumable");
             stepChoice_->setEditable(true);
             stepChoice_->setInsertPolicy(QComboBox::NoInsert);
             for (const auto &r : project_->records(Table::Consumables))
-                if (r.id >= 1 && r.id <= 44)
+                if (r.id >= 1 && r.id <= 254 && !project_->contentDeleted("consumables", r.id))
                     stepChoice_->addItem(QString("%1 · %2").arg(r.id).arg(r.name.simplified()), r.id);
         } else if (type == "element" || type == "setElement") {
             stepChoiceLabel_->setText("Element");

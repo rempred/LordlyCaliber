@@ -23,7 +23,12 @@ class IconArtwork {
     int equipmentCount() const {
         return equipmentCount_;
     }
+    int consumableCount() const {
+        return consumableCount_;
+    }
     void appendEquipment(int source);
+    void appendConsumable(int source);
+    quint32 packKey(int index) const { return packs_[index].key; }
     const QByteArray &words(quint16 item) const;
     QImage image(quint16 item) const;
     QVector<quint16> palette(int pack) const;
@@ -59,5 +64,6 @@ class IconArtwork {
     QMap<int, quint32> ownerWords_;
     QByteArray descriptor_;
     int equipmentCount_ = 277;
+    int consumableCount_ = 44;
 };
 } // namespace lordly

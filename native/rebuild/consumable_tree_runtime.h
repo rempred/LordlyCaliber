@@ -6,6 +6,6 @@ namespace lordly {
 struct ConsumableTreeInput { ConsumableEffects effects; Rom source; };
 ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &, quint32 address,
     quint32 offset, const Compiler &, const QString &, const std::function<quint32(quint32)> &relocate,
-    quint32 customFlagsRam = 0);
+    quint32 customFlagsRam = 0, int consumableCount = 45, int bagCapacity = 40);
 QByteArray installConsumableTrees(const QByteArray &image,const ConsumableTreePlacement &);
 }

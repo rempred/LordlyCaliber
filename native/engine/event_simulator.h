@@ -51,7 +51,8 @@ struct EventSimulationState {
     QMap<int, int> worldLocations;
     QMap<int, bool> activeMissionMarkers;
     QMap<int, int> townOwners;  // bit1 (2)=player, bit2 (4)=enemy, 0=neutral
-    std::array<SimInventorySlot, 40> consumables{};
+    int consumableBagCapacity = 40;
+    std::array<SimInventorySlot, 254> consumables{};
     std::array<SimInventorySlot, 278> equipment{};
     QVector<SimRosterCharacter> armyRoster;
     QVector<SimRosterCharacter> opposingRoster;

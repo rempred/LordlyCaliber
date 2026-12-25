@@ -95,8 +95,8 @@ void ConsumableAnimationPanel::select(int item) {
                   (visuals.contains(QString::number(selected_))
                        ? visuals[QString::number(selected_)].toObject()["name"].toString()
                        : (selected_ == 6 || selected_ == 7 ? "Pink sparkle" : "Gold sparkle"))
-            : selected_ >= 39 ? "Combat visuals use the assigned Pedra attack effect."
-                              : QString());
+            : (selected_ >= 39 && selected_ <= 44) ? "Combat visuals use the assigned Pedra attack effect."
+                                                   : QString());
     visualName_->setVisible(!visualName_->text().isEmpty());
 }
 } // namespace lordly

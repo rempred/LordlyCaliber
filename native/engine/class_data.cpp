@@ -80,9 +80,24 @@ static void validatePlacement(const ClassPlacement &p) {
                      l.itemCount > 511 || quint64(l.items) + 12 + l.itemCount * 32 >= l.end)) ||
         (!l.items && l.itemCount))
         throw Error("Invalid expanded item allocation");
+    const bool hasBag = l.consumables != 0 || l.itemInventory != 0;
+    const quint32 trailerBytes = (hasBag ? 32U : 0U) + (l.customFlags ? 32U : 0U);
+    if ((l.consumables && (l.consumables % 16 || l.consumables < l.discovery + 32 ||
+                           l.consumableCount < 45 || l.consumableCount > 255 ||
+                           quint64(l.consumables) + quint64(l.consumableCount) * 12 >=
+                               quint64(l.end) - trailerBytes)) ||
+        (!l.consumables && l.consumableCount))
+        throw Error("Invalid expanded consumable allocation");
+    if ((l.itemInventory && (!p.saves.installed() || p.saves.version < 6 || l.itemInventory % 16 ||
+                             l.itemInventory < l.discovery + 32 || l.itemInventoryCapacity < 40 ||
+                             l.itemInventoryCapacity > 254 ||
+                             quint64(l.itemInventory) + quint64(l.itemInventoryCapacity) * 4 >
+                                 quint64(l.end) - trailerBytes)) ||
+        (!l.itemInventory && l.itemInventoryCapacity))
+        throw Error("Invalid expanded consumable bag allocation");
     if (l.customFlags) {
         if (!p.saves.installed() || p.saves.version < 5 || l.customFlags % 16 ||
-            l.customFlags < l.discovery + 32 || quint64(l.customFlags) + 64 > quint64(l.end) - 32)
+            l.customFlags < l.discovery + 32 || quint64(l.customFlags) + 64 > quint64(l.end) - trailerBytes)
             throw Error("Invalid custom story flag bank");
         for (const auto entry : {p.customFlagsGetter, p.customFlagsSetter})
             if (entry % 4 || entry < SavePlacement::ramAddress ||
@@ -120,13 +135,15 @@ QByteArray ClassPlacement::descriptor(const QByteArray &data, const QByteArray &
     paddedCode.append(QByteArray(codeCapacity - code.size(), 0));
     QByteArray header(descriptorSize, 0);
     header.replace(0, 8, "LC05CLAS");
+    const bool hasBag = layout.consumables != 0 || layout.itemInventory != 0;
     put32(header, 8,
-          layout.customFlags  ? 6
-          : layout.items      ? 5
-          : residentBytes     ? 4
-          : descriptionEntry  ? 3
-          : saves.installed() ? 2
-                              : 1);
+          hasBag               ? 7
+          : layout.customFlags ? 6
+          : layout.items       ? 5
+          : residentBytes      ? 4
+          : descriptionEntry   ? 3
+          : saves.installed()  ? 2
+                               : 1);
     put32(header, 12, dataRomOffset);
     put32(header, 16, quint32(data.size()));
     put32(header, 20, layout.count);
@@ -163,7 +180,7 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     if (!header.startsWith("LC05CLAS"))
         return std::nullopt;
     const auto version = u32(header, 8);
-    if (rom.revision() != 0 || header.size() != descriptorSize || version < 1 || version > 6 ||
+    if (rom.revision() != 0 || header.size() != descriptorSize || version < 1 || version > 7 ||
         u32(header, 124) != crc32(header.first(124)) ||
         (version < 5 && header.mid(116, 8) != QByteArray(8, 0)) ||
         (version == 5 && !u32(header, 116)) ||
@@ -199,10 +216,11 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     result.residentAddress = u32(header, 104);
     result.residentBytes = u32(header, 108);
     result.residentChecksum = u32(header, 112);
-    if (version == 6) {
-        if (l.end < l.indexBase + 32 || quint64(result.dataRomOffset) + l.end - l.indexBase > quint64(rom.bytes().size()))
+    auto readCustomFlagsTrailer = [&](quint32 trailerEnd) {
+        if (trailerEnd < l.indexBase + 32 ||
+            quint64(result.dataRomOffset) + trailerEnd - l.indexBase > quint64(rom.bytes().size()))
             throw Error("Missing custom flag metadata");
-        const auto metadata = rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 32, 32);
+        const auto metadata = rom.bytes().mid(result.dataRomOffset + trailerEnd - l.indexBase - 32, 32);
         if (!metadata.startsWith("LCFLAGS1") || u32(metadata, 20) != 256 || u32(metadata, 24) != 512 ||
             u32(metadata, 28) != crc32(metadata.first(28)))
             throw Error("Damaged custom story flag metadata");
@@ -215,10 +233,30 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         const qsizetype bankAt = result.dataRomOffset + l.customFlags - l.indexBase;
         const QByteArray bank = rom.bytes().mid(bankAt, 64);
         const bool hasDefaultCopy =
-            quint64(l.customFlags) + 128 <= quint64(l.end) - 32 &&
+            quint64(l.customFlags) + 128 <= quint64(trailerEnd) - 32 &&
             bank == rom.bytes().mid(bankAt + 64, 64);
         if (bank != QByteArray(64, 0) && !hasDefaultCopy)
             throw Error("Custom story flag initial bank differs from its defaults table");
+    };
+    if (version == 6) {
+        readCustomFlagsTrailer(l.end);
+    } else if (version == 7) {
+        if (l.end < l.indexBase + 32 ||
+            quint64(result.dataRomOffset) + l.end - l.indexBase > quint64(rom.bytes().size()))
+            throw Error("Missing consumable bag metadata");
+        const auto bagMeta = rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 32, 32);
+        if (!bagMeta.startsWith("LCBAG001") || u32(bagMeta, 28) != crc32(bagMeta.first(28)))
+            throw Error("Damaged consumable bag metadata");
+        l.consumables = u32(bagMeta, 8);
+        l.consumableCount = int(u32(bagMeta, 12));
+        l.itemInventory = u32(bagMeta, 16);
+        l.itemInventoryCapacity = int(u32(bagMeta, 20));
+        l.sortNamesKey = u32(bagMeta, 24);
+        if (!l.consumables && !l.itemInventory)
+            throw Error("Empty consumable bag metadata");
+        if (l.end >= l.indexBase + 64 &&
+            rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 64, 8) == "LCFLAGS1")
+            readCustomFlagsTrailer(l.end - 32);
     }
     validatePlacement(result);
     if (result.residentBytes &&

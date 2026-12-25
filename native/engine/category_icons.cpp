@@ -1,6 +1,7 @@
 #include "engine/category_icons.h"
 #include "engine/promotion.h"
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -45,25 +46,41 @@ QByteArray CategoryIcons::canonicalOwner(QByteArray code, qsizetype start) {
     return code;
 }
 void CategoryIcons::validateRelocations(const Rom &rom) {
-    if (!rom.revision() &&
-        (key(u32(rom.bytes(), ownerHigh), u32(rom.bytes(), ownerLow)) != retailKey ||
-         rom.bytes().mid(descriptorOffset, 8) == "LC05CATS"))
+    if (rom.revision())
+        return;
+    const auto shiftManifest = ShiftableManifest::read(rom);
+    const bool shiftedOwner = shiftManifest && (shiftManifest->overlapsWriteSpan(ownerHigh, 4) ||
+                                                shiftManifest->overlapsWriteSpan(ownerLow, 4));
+    if (rom.bytes().mid(descriptorOffset, 8) == "LC05CATS" ||
+        (!shiftedOwner && key(u32(rom.bytes(), ownerHigh), u32(rom.bytes(), ownerLow)) != retailKey))
         load(rom);
 }
 CategoryIcons CategoryIcons::load(const Rom &rom) {
     rom.requireSupported();
     if (rom.revision())
         throw Error("Class category icons require US revision zero");
+    const auto shiftManifest = ShiftableManifest::read(rom);
+    const bool shiftedOwner = shiftManifest && (shiftManifest->overlapsWriteSpan(ownerHigh, 4) ||
+                                                shiftManifest->overlapsWriteSpan(ownerLow, 4));
     CategoryIcons result;
-    result.high_ = u32(rom.bytes(), ownerHigh);
-    result.low_ = u32(rom.bytes(), ownerLow);
-    result.key_ = key(result.high_, result.low_);
+    result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (shiftedOwner) {
+        result.key_ = result.descriptor_.startsWith("LC05CATS") && result.descriptor_.size() == descriptorSize
+                          ? (u32(result.descriptor_, 12) - resourceBase)
+                          : retailKey;
+    } else {
+        result.high_ = u32(rom.bytes(), ownerHigh);
+        result.low_ = u32(rom.bytes(), ownerLow);
+        result.key_ = key(result.high_, result.low_);
+    }
     result.source_ = loadPack(rom, result.key_, 0);
     result.loadedPack_ = result.source_;
     const auto at = resourceBase + result.key_;
     result.sourceContainer_ = rom.bytes().mid(at, u32(rom.bytes(), at) + 4);
-    const auto palette =
-        loadPack(rom, key(u32(rom.bytes(), 0xaed60), u32(rom.bytes(), 0xaed64)), 2336);
+    const bool shiftedPalette = shiftManifest && shiftManifest->overlapsWriteSpan(0xaed60, 8);
+    const quint32 paletteKey =
+        shiftedPalette ? 0x1dcb92cU : key(u32(rom.bytes(), 0xaed60), u32(rom.bytes(), 0xaed64));
+    const auto palette = loadPack(rom, paletteKey, 2336);
     for (int i = 0; i < 256; ++i) {
         const auto word = u16(palette, 0x5e0 + i * 2);
         if (!(word & 1))
@@ -72,7 +89,6 @@ CategoryIcons CategoryIcons::load(const Rom &rom) {
                                   (((word >> 6) & 31) * 255 + 15) / 31,
                                   (((word >> 1) & 31) * 255 + 15) / 31);
     }
-    result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (result.descriptor_.startsWith("LC05CATS")) {
         const auto &d = result.descriptor_;
         result.placement_ = u32(d, 12);

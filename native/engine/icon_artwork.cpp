@@ -54,6 +54,8 @@ bool iconSiteShifted(const std::optional<ShiftableManifest> &manifest, quint32 h
         return manifest->shiftedScopes.contains("slab:scenario-loader-001b2670");
     if (hi == 0x216aa4U)
         return manifest->shiftedScopes.contains("slab:resource-loader-00213b10");
+    if (hi >= 0x2a53a0U && hi <= 0x2a6800U)
+        return manifest->shiftedScopes.contains("slab:loader-dma-0029a4c0");
     return false;
 }
 } // namespace
@@ -89,7 +91,7 @@ const std::array<IconPackSpec, 2> &IconArtwork::specs() {
 }
 int IconArtwork::packIndex(quint16 item) {
     const int index = (item & 0x200) ? 1 : 0, id = item & 0x1ff;
-    if ((item & ~0x3ff) || id < 1 || id > (index ? 44 : 510))
+    if ((item & ~0x3ff) || id < 1 || id > (index ? 254 : 510))
         throw Error("Icon ID is outside its native pack");
     return index;
 }
@@ -150,10 +152,17 @@ IconArtwork IconArtwork::load(const Rom &rom) {
             result.ownerWords_[hi] = high;
             result.ownerWords_[lo] = low;
         }
+        if (!pack.key) {
+            const auto desc = rom.bytes().mid(descriptorOffset, descriptorSize);
+            if (desc.startsWith("LC05ICON") && desc.size() == descriptorSize)
+                pack.key = u32(desc, 12) + u32(desc, 20 + index * 4) - resourceBase;
+            else
+                pack.key = spec.retailKey;
+        }
         const qsizetype at = resourceBase + pack.key;
         const auto stored = u32(rom.bytes(), at), decoded = u32(rom.bytes(), at + 4);
         if (stored < 4 || stored > 1024 * 1024 || decoded < quint32(512 + spec.count * 256) ||
-            (decoded - 512) % 256 || decoded > quint32(512 + (index ? 44 : 510) * 256))
+            (decoded - 512) % 256 || decoded > quint32(512 + (index ? 254 : 510) * 256))
             throw Error("Unsupported icon resource dimensions");
         pack.source = Resource::load(rom, at, qsizetype(stored) + 4).decoded;
         for (int i = 0; i < 256; ++i)
@@ -161,7 +170,9 @@ IconArtwork IconArtwork::load(const Rom &rom) {
                 throw Error("Icon pack transparency index changed");
         if (!index)
             result.equipmentCount_ = int((decoded - 512) / 256);
-        for (int id = 1; id <= (index ? 44 : result.equipmentCount_); ++id)
+        else
+            result.consumableCount_ = int((decoded - 512) / 256);
+        for (int id = 1; id <= (index ? result.consumableCount_ : result.equipmentCount_); ++id)
             result.originals_[quint16((index ? 0x200 : 0) | id)] = planeWords(pack.source, id);
     }
     const auto descriptor = rom.bytes().mid(descriptorOffset, descriptorSize);
@@ -212,6 +223,12 @@ void IconArtwork::appendEquipment(int source) {
         throw Error("Invalid new item icon");
     const auto pixels = words(quint16(source));
     edits_[quint16(++equipmentCount_)] = pixels;
+}
+void IconArtwork::appendConsumable(int source) {
+    if (consumableCount_ >= 254 || source < 1 || source > consumableCount_)
+        throw Error("Invalid new consumable icon");
+    const auto pixels = words(quint16(0x200 | source));
+    edits_[quint16(0x200 | (++consumableCount_))] = pixels;
 }
 const QByteArray &IconArtwork::words(quint16 item) const {
     packIndex(item);
@@ -306,7 +323,7 @@ std::array<QByteArray, 2> IconArtwork::decodedPacks() const {
         const auto &spec = specs()[index];
         QVector<quint16> required;
         QSet<quint16> seen;
-        for (int id = 1; id <= (index ? 44 : equipmentCount_); ++id) {
+        for (int id = 1; id <= (index ? consumableCount_ : equipmentCount_); ++id) {
             const auto &data = words(quint16((index ? 0x200 : 0) | id));
             for (int pixel = 0; pixel < 256; ++pixel) {
                 const auto word = u16(data, pixel * 2);
@@ -339,7 +356,7 @@ std::array<QByteArray, 2> IconArtwork::decodedPacks() const {
                 used.insert(free);
             }
         auto out = palette;
-        for (int id = 1; id <= (index ? 44 : equipmentCount_); ++id) {
+        for (int id = 1; id <= (index ? consumableCount_ : equipmentCount_); ++id) {
             const auto &data = words(quint16((index ? 0x200 : 0) | id));
             for (int pixel = 0; pixel < 256; ++pixel) {
                 const auto word = u16(data, pixel * 2);
@@ -354,7 +371,10 @@ QJsonObject IconArtwork::json() const {
     QJsonObject edits;
     for (auto it = edits_.cbegin(); it != edits_.cend(); ++it)
         edits[QString::number(it.key())] = QString::fromLatin1(it.value().toBase64());
-    return {{"version", 1}, {"icons", edits}, {"equipmentCount", equipmentCount_}};
+    QJsonObject out{{"version", 1}, {"icons", edits}, {"equipmentCount", equipmentCount_}};
+    if (consumableCount_ > 44)
+        out["consumableCount"] = consumableCount_;
+    return out;
 }
 void IconArtwork::apply(const QJsonObject &object) {
     if (object["version"] != 1 || !object["icons"].isObject())
@@ -366,6 +386,11 @@ void IconArtwork::apply(const QJsonObject &object) {
     if (candidate.equipmentCount_ < (packs_[0].source.size() - 512) / 256 ||
         candidate.equipmentCount_ > 510)
         throw Error("Invalid equipment icon count");
+    candidate.consumableCount_ =
+        object.contains("consumableCount") ? object["consumableCount"].toInt(-1) : consumableCount_;
+    if (candidate.consumableCount_ < (packs_[1].source.size() - 512) / 256 ||
+        candidate.consumableCount_ > 254)
+        throw Error("Invalid consumable icon count");
     const auto icons = object["icons"].toObject();
     // Validate complete packs atomically: a multi-icon edit may replace shared colors.
     for (auto it = icons.begin(); it != icons.end(); ++it) {
@@ -376,6 +401,8 @@ void IconArtwork::apply(const QJsonObject &object) {
         const int pack = packIndex(quint16(id));
         if (!pack && id > quint32(candidate.equipmentCount_))
             throw Error("Icon exceeds equipment count");
+        if (pack && (id & 0x1ffU) > quint32(candidate.consumableCount_))
+            throw Error("Icon exceeds consumable count");
         candidate.edits_[quint16(id)] = storedWords(it.value());
     }
     for (auto it = candidate.edits_.cbegin(); it != candidate.edits_.cend(); ++it) {
@@ -409,7 +436,7 @@ void IconArtwork::importLegacy(const QJsonObject &object) {
             if (row["pack"] == specs()[i].slug)
                 index = i;
         const double id = row["itemId"].toDouble(-1);
-        if (index < 0 || id < 1 || id > (index ? 44 : 510) || id != std::floor(id) ||
+        if (index < 0 || id < 1 || id > (index ? 254 : 510) || id != std::floor(id) ||
             it.key() != specs()[index].slug + ":" + QString::number(int(id)))
             throw Error("Imported icon identity is invalid");
         edits[QString::number((index ? 0x200 : 0) | int(id))] = row["pixelsRgba5551BeBase64"];

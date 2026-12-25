@@ -13,6 +13,12 @@
 #define LC_SAVE_CUSTOM_SUSPEND_BYTES (LC_SAVE_EXPANDED_SUSPEND_BYTES + LC_SAVE_CUSTOM_FLAG_BYTES)
 #define LC_SAVE_CUSTOM_LARGE_SUSPEND_BYTES (LC_SAVE_LARGE_SUSPEND_BYTES + LC_SAVE_CUSTOM_FLAG_BYTES)
 #define LC_SAVE_CUSTOM_CAPACITY_SUSPEND_BYTES (LC_SAVE_CAPACITY_SUSPEND_BYTES + LC_SAVE_CUSTOM_FLAG_BYTES)
+#define LC_SAVE_BAG_BYTES 560U
+#define LC_SAVE_BAG_OFFSET 0x18B0U
+#define LC_SAVE_BAG_NORMAL_BYTES 0x1AE0U
+#define LC_SAVE_BAG_SUSPEND_BYTES (LC_SAVE_CUSTOM_SUSPEND_BYTES + LC_SAVE_BAG_BYTES)
+#define LC_SAVE_BAG_LARGE_SUSPEND_BYTES (LC_SAVE_CUSTOM_LARGE_SUSPEND_BYTES + LC_SAVE_BAG_BYTES)
+#define LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES (LC_SAVE_CUSTOM_CAPACITY_SUSPEND_BYTES + LC_SAVE_BAG_BYTES)
 #define LC_SAVE_CUSTOM_IMAGE_MARKER 0x7CB8U
 #define LC_SAVE_DISCOVERY_BYTES 32U
 #define LC_SAVE_LEGACY_DISCOVERY_BIT 43196U
@@ -32,18 +38,19 @@ int lc_save_record_valid(const unsigned char *record, unsigned int capacity,
  * The caller provides the expanded capacity; options retain their old format.
  */
 int lc_save_expand_record(unsigned char *record, unsigned int capacity, unsigned int slot);
-/* Returns0 retail,1 LC05 discovery,2 LC06 compressed,3 LC07 custom bank,
- *4 LC08 custom compressed; -1 incomplete/unsupported. Invalid individual saves
- * remain invalid. expand_image retains the old0=>1 adapter; upgrade_image in
- * save_compression.h performs the transactional conversion to formats3/4.
+/* Returns 0 retail, 1 LC05 discovery, 2 LC06 compressed, 3 LC07 custom bank,
+ * 4 LC08 custom compressed, 5 LC10 consumable bag + compressed suspend;
+ * -1 incomplete/unsupported. Invalid individual saves remain invalid.
  */
 int lc_save_image_version(const unsigned char *image, unsigned int capacity);
 int lc_save_expand_image(unsigned char *image, unsigned int capacity);
-/* Formats0..3 retain their historical byte layout. Formats4/5/6 append a
- * separate64-byte custom bank to basic/capacity/large records respectively.
- * Valid input only; failure leaves the record unchanged. */
+/* Formats 0..3 retain their historical byte layout. Formats 4/5/6 append a
+ * separate 64-byte custom bank; formats 7/8/9 append a 560-byte consumable bag
+ * & upper-ID extension bank after the custom bank. Valid input only. */
 int lc_save_upgrade_record(unsigned char *record, unsigned int capacity,
                            unsigned int slot, unsigned int old_format);
+int lc_save_upgrade_bag_record(unsigned char *record, unsigned int capacity,
+                               unsigned int slot, unsigned int old_format);
 /* Pak records use the same payload and signatures but checksum seeds are zero.
  * Decode accepts legacy or expanded data and reseals for the destination slot.
  * Failure does not modify the buffer; the caller supplies expanded capacity.

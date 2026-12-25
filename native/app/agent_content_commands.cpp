@@ -29,19 +29,51 @@ QJsonValue content(AgentExecutionContext &ctx, const QJsonObject &o) {
         }
         if (kind == "consumables") {
             agentRequireRev0(p, op);
-            p.loadNameTables();
             const int id =
                 agentBoundedInt(o["id"], "id", 1, p.records(Table::Consumables).size() - 1);
-            auto nt = *p.nameTables();
-            QJsonArray shared;
-            for (int sid : nt.sharingConsumableName(id))
-                shared.append(sid);
-            nt.setConsumableName(id, name);
-            p.setNameTables(nt.json());
+            if (id < 45 && !o.contains("smallFont") &&
+                (!p.hasConsumableData() || !p.consumableNameModified(id))) {
+                p.loadNameTables();
+                auto nt = *p.nameTables();
+                try {
+                    QJsonArray shared;
+                    for (int sid : nt.sharingConsumableName(id))
+                        shared.append(sid);
+                    nt.setConsumableName(id, name);
+                    p.setNameTables(nt.json());
+                    edited = true;
+                    return QJsonObject{{"id", id}, {"name", name}, {"sharedConsumableIds", shared}};
+                } catch (const Error &) {
+                    if (!p.hasConsumableData())
+                        throw;
+                }
+            }
+            if (!p.hasConsumableData())
+                throw Error("Consumable renaming beyond retail capacity requires US Rev 0");
+            ItemNameFont font = itemNameFont(p.consumableNameBytes(id));
+            if (o.contains("smallFont"))
+                font = o["smallFont"].toBool() ? ItemNameFont::Small : ItemNameFont::Normal;
+            p.setConsumableNameBytes(id, encodeItemName(name, font));
             edited = true;
-            return QJsonObject{{"id", id}, {"name", name}, {"sharedConsumableIds", shared}};
+            return QJsonObject{{"id", id},
+                               {"name", p.record(Table::Consumables, id).name.simplified()},
+                               {"sharedConsumableIds", QJsonArray{}}};
         }
-        if (kind == "attacks") {
+        if (kind == "consumables") {
+        agentRequireRev0(p, op);
+        const auto name = agentReqStr(o, "name");
+        int id;
+        if (o.contains("template")) {
+            const int from = agentBoundedInt(o["template"], "template", 1,
+                                             int(p.records(Table::Consumables).size()) - 1);
+            id = p.appendConsumable(from, name);
+        } else {
+            id = p.createConsumable(name);
+        }
+        edited = true;
+        return id;
+    }
+    if (kind == "attacks") {
             agentRequireRev0(p, op);
             p.loadAttacks();
             auto attacks = *p.attacks();
@@ -322,8 +354,24 @@ QJsonValue create(AgentExecutionContext &ctx, const QJsonObject &o) {
                 p.loadPromotion();
                 auto promo = *p.promotion();
                 promo.assign(id, 1);
+                promo.setMask(id, 1);
+                promo.setEquipmentSetListed(id, true);
                 p.setPromotion(promo.json());
             }
+        }
+        edited = true;
+        return id;
+    }
+    if (kind == "consumables") {
+        agentRequireRev0(p, op);
+        const auto name = agentReqStr(o, "name");
+        int id;
+        if (o.contains("template")) {
+            const int from = agentBoundedInt(o["template"], "template", 1,
+                                             int(p.records(Table::Consumables).size()) - 1);
+            id = p.appendConsumable(from, name);
+        } else {
+            id = p.createConsumable(name);
         }
         edited = true;
         return id;
@@ -437,10 +485,10 @@ QJsonValue create(AgentExecutionContext &ctx, const QJsonObject &o) {
 
 void registerContentOperations(AgentRegistry &registry) {
     using namespace agent_schema;
-    const QStringList createKinds{"classes",        "items",         "attacks",     "shops",
-                                  "encounterPools", "movementTypes", "weaponTypes", "personalNames",
-                                  "categoryIcons",  "campaignIcons", "storyFlags",  "scenes",
-                                  "scenarios"};
+    const QStringList createKinds{"classes",        "items",         "consumables", "attacks",
+                                  "shops",          "encounterPools", "movementTypes", "weaponTypes",
+                                  "personalNames",  "categoryIcons", "campaignIcons", "storyFlags",
+                                  "scenes",         "scenarios"};
     const QJsonObject classes{{"const", "classes"}};
     const auto createsClass =
         either({shape({{"kind", classes}}, {"kind"}), shape({{"table", classes}}, {"table"})});
@@ -448,7 +496,7 @@ void registerContentOperations(AgentRegistry &registry) {
         shape({{"template", QJsonObject{{"format", "intOrHex"}, {"minimum", 1}}}});
     registry.add(
         "create", create, writesProject, noPage,
-        "create custom classes, items, attacks, shops, encounterPools, movementTypes, "
+        "create custom classes, items, consumables, attacks, shops, encounterPools, movementTypes, "
         "weaponTypes, personalNames, categoryIcons, campaignIcons, storyFlags, scenes or "
         "scenarios",
         {{"table", options(createKinds)},
@@ -486,8 +534,9 @@ void registerContentOperations(AgentRegistry &registry) {
         "delete", content, writesProject, noPage,
         "delete or soft-delete unreferenced custom content",
         {{"kind",
-          options({"classes", "items", "attacks", "shops", "encounterPools", "movementTypes",
-                   "categoryIcons", "campaignIcons", "scenes", "storyFlags", "sprites"})},
+          options({"classes", "items", "consumables", "attacks", "shops", "encounterPools",
+                   "movementTypes", "categoryIcons", "campaignIcons", "scenes", "storyFlags",
+                   "sprites"})},
          {"id", either({intOrHex(), text()})}},
         {"kind", "id"}, type("boolean"), {{"kind", "classes"}, {"id", 165}},
         "Deletes or soft-deletes unreferenced custom content; fails with reference list if in use.");

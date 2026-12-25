@@ -26,6 +26,11 @@ struct ClassDataLayout {
     int count = 0;
     quint32 items = 0;
     int itemCount = 0;
+    quint32 consumables = 0;
+    int consumableCount = 0;
+    quint32 itemInventory = 0;
+    int itemInventoryCapacity = 0;
+    quint32 sortNamesKey = 0;
     // New allocations reserve a byte-indexed dialogue table before aliases.
     // Older exports used the class table for both consumers.
     quint32 dialogueAppearances() const {

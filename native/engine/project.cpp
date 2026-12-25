@@ -113,6 +113,12 @@ Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
             if (classPlacement && classPlacement->layout.items)
                 throw;
         }
+        try {
+            p.originalConsumables_ = ConsumableData::load(p.rom_);
+        } catch (const Error &) {
+            if (classPlacement && classPlacement->layout.consumables)
+                throw;
+        }
     }
     if (classPlacement)
         p.originalClasses_ = ClassData::load(p.rom_);
@@ -146,12 +152,17 @@ Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
             base = classPlacement->dataRomOffset + classPlacement->layout.items + 12 -
                    classPlacement->layout.indexBase;
         }
+        if (table == Table::Consumables && classPlacement && classPlacement->layout.consumables) {
+            count = classPlacement->layout.consumableCount;
+            base = classPlacement->dataRomOffset + classPlacement->layout.consumables -
+                   classPlacement->layout.indexBase;
+        }
         auto names = catalog
                          .value(cls                     ? "CLASS_NAMES"
                                 : table == Table::Items ? "ITEM_NAMES"
                                                         : "CONSUMABLE_NAMES")
                          .toObject();
-        if (cls || table == Table::Items)
+        if (cls || table == Table::Items || table == Table::Consumables)
             for (auto it = names.begin(); it != names.end();) {
                 bool valid = false;
                 const auto id = it.key().toInt(&valid);
@@ -165,7 +176,7 @@ Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
             r.id = id;
             r.romOffset = base + id * stride;
             r.name = names.value(QString::number(id))
-                         .toString(QString("%1 %2").arg(cls ? "Class" : "Item").arg(id));
+                         .toString(QString("%1 %2").arg(cls ? "Class" : table == Table::Items ? "Item" : "Consumable").arg(id));
             if (cls && p.originalClasses_)
                 r.name = project_detail::classLabel(p.catalog_["CLASS_LABELS"].toObject(), id,
                                                     decodeText(p.originalClasses_->entries()[id].name));
@@ -178,13 +189,17 @@ Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
             if (r.bytes.size() != stride)
                 throw Error("Truncated record table");
             if (table == Table::Consumables) {
-                const auto pointer = u32(r.bytes, 0);
-                const auto stringOffset = qint64(pointer) - 0x8012a100;
-                const auto shift = p.rom_.revision() == 1 ? 0x20 : 0;
-                if (stringOffset >= 0x66280 + shift && stringOffset < 0x665c4 + shift) {
-                    const auto end = p.rom_.bytes().indexOf(char(0), stringOffset);
-                    if (end >= stringOffset && end < 0x665c4 + shift)
-                        r.name = decodeText(p.rom_.bytes().mid(stringOffset, end - stringOffset));
+                if (p.originalConsumables_) {
+                    r.name = decodeText(p.originalConsumables_->entries()[id].name);
+                } else {
+                    const auto pointer = u32(r.bytes, 0);
+                    const auto stringOffset = qint64(pointer) - 0x8012a100;
+                    const auto shift = p.rom_.revision() == 1 ? 0x20 : 0;
+                    if (stringOffset >= 0x66280 + shift && stringOffset < 0x665c4 + shift) {
+                        const auto end = p.rom_.bytes().indexOf(char(0), stringOffset);
+                        if (end >= stringOffset && end < 0x665c4 + shift)
+                            r.name = decodeText(p.rom_.bytes().mid(stringOffset, end - stringOffset));
+                    }
                 }
                 names[QString::number(id)] = r.name;
             }
@@ -226,7 +241,11 @@ void Project::setValue(Table t, int row, int column, int value) {
     if (column < 0 || column >= fields(t).size())
         throw Error("Field index outside table");
     const auto &f = fields(t)[column];
-    const auto kind=f.choices=="CLASS_NAMES"?QString("classes"):f.choices=="ITEM_NAMES"?QString("items"):f.choices=="ACTION_NAMES"?QString("attacks"):QString();
+    const auto kind = f.choices == "CLASS_NAMES"        ? QString("classes")
+                      : f.choices == "ITEM_NAMES"       ? QString("items")
+                      : f.choices == "CONSUMABLE_NAMES" ? QString("consumables")
+                      : f.choices == "ACTION_NAMES"     ? QString("attacks")
+                                                        : QString();
     if(!kind.isEmpty() && contentDeleted(kind,value))throw Error("This entry was deleted; choose an existing entry");
     if (value < f.minimum() || value > f.maximum())
         throw Error("Field value outside its stored range");
@@ -276,13 +295,20 @@ void Project::replaceBytes(Table t, int row, const QByteArray &bytes) {
         throw Error("Class name pointers are allocated during rebuild; edit the name instead");
     if (t == Table::Items && originalItems_ && bytes.first(4) != record(t, row).original.first(4))
         throw Error("Item name pointers are allocated during rebuild; edit the name instead");
-    if (t == Table::Consumables && bytes.first(4) != record(t, row).original.first(4))
+    if (t == Table::Consumables && originalConsumables_ &&
+        bytes.first(4) != record(t, row).original.first(4))
+        throw Error("Consumable name pointers are allocated during rebuild; edit the name instead");
+    if (t == Table::Consumables && !originalConsumables_ &&
+        bytes.first(4) != record(t, row).original.first(4))
         throw Error("Consumable name pointers must retain their loaded allocation");
     tables_.at(t)[row].bytes = bytes;
 }
 int Project::changedRecords() const {
     int count =
-        int(classNames_.size() + addedClasses_.size() + itemNames_.size() + addedItems_.size()) + int(personalNames_.has_value()) + int(replacedClassAssets_.size()) + (deletedContent_!=readDeletedContent(rom_));
+        int(classNames_.size() + addedClasses_.size() + itemNames_.size() + addedItems_.size() +
+            consumableNames_.size() + addedConsumables_.size()) +
+        int(personalNames_.has_value()) + int(replacedClassAssets_.size()) +
+        (deletedContent_ != readDeletedContent(rom_));
     count += int(codePatches().size());
     if (originalItems_ && weaponTypes_.names() != originalItems_->weaponTypes().names()) ++count;
     if (!rom_.revision() && movementTypes_.modified()) ++count;
@@ -331,6 +357,8 @@ int Project::changedRecords() const {
         count += scenePrograms_->changedPrograms();
     if (sceneEvents_)
         count += sceneEvents_->changedSites();
+    if (graduationOath_ && graduationOath_->modified())
+        ++count;
     return count;
 }
 void Project::loadTexts() {
@@ -444,6 +472,15 @@ void Project::setCustomMusic(const QJsonObject &value) {
     loadCustomMusic();
     if (customMusic_)
         customMusic_->apply(value);
+}
+void Project::loadGraduationOath() {
+    if (!graduationOath_ && rom_.revision() == 0)
+        graduationOath_ = GraduationOath::load(rom());
+}
+void Project::setGraduationOath(const QJsonObject &value) {
+    loadGraduationOath();
+    if (graduationOath_)
+        graduationOath_->apply(value);
 }
 void Project::setConsumableEffects(const QJsonObject &value) {
     loadConsumableEffects();

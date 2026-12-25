@@ -35,7 +35,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const QByteArray &missionTables, const NewCampaignInput *campaign,
                   bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic,
                   bool userExtension, bool fixPetrifiedLeader, bool zeroSmcHighAttack,
-                  const QByteArray &customFlagDefaults) {
+                  const QByteArray &customFlagDefaults, const ConsumableData *consumables,
+                  int bagCapacity, quint32 sortNamesKey) {
     ClassRuntimeBuild result;
     result.data = classes.build(0x80243db0);
     if (items) {
@@ -82,10 +83,40 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.bytes += defaults; // immutable defaults bank at customFlags + 64
         result.data.layout.end += 128;
     }
-    if (capacity || expandedSaves || customStoryFlags || result.data.layout.count > 165) {
+    const bool needsBagRuntime = consumables != nullptr || bagCapacity > ConsumableData::retailBagCapacity;
+    if (consumables) {
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        result.data.layout.consumables = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        result.data.layout.consumableCount = int(consumables->entries().size());
+        result.data.layout.sortNamesKey = sortNamesKey;
+        result.data.bytes += consumables->build(result.data.layout.consumables);
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+    }
+    if (needsBagRuntime) {
+        const int cap = std::clamp(bagCapacity, ConsumableData::retailBagCapacity, ConsumableData::maximumBagCapacity);
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        result.data.layout.itemInventory = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        result.data.layout.itemInventoryCapacity = cap;
+        const int invBytes = ((cap * 4) + 15) & ~15;
+        result.data.bytes += QByteArray(invBytes, 0);
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+    }
+    auto relocateRuntime = [&](quint32 at) -> quint32 {
+        if (result.data.layout.consumables && at >= 0x8018e6ccU && at < 0x8018e6ccU + 45U * 12U)
+            return result.data.layout.consumables + (at - 0x8018e6ccU);
+        if (result.data.layout.itemInventory && at >= 0x80193ac0U && at < 0x80193ac0U + 40U * 4U)
+            return result.data.layout.itemInventory + (at - 0x80193ac0U);
+        return capacity ? capacity->relocated(at, result.data.layout) : at;
+    };
+    if (capacity || expandedSaves || customStoryFlags || needsBagRuntime || result.data.layout.count > 165) {
         const quint32 codecAddress = (result.data.layout.end + 15U) & ~15U;
         result.data.bytes += QByteArray(codecAddress - result.data.layout.end, 0);
-        result.saves = buildSaveRuntime(result.data.layout.discovery, compiler, directory, codecAddress,capacity!=nullptr, result.data.layout.customFlags);
+        const quint32 squadRam = capacity ? capacity->relocated(0x801971f0U, result.data.layout) : 0x801971f0U;
+        result.saves = buildSaveRuntime(result.data.layout.discovery, compiler, directory, codecAddress,
+                                        capacity != nullptr, result.data.layout.customFlags,
+                                        result.data.layout.itemInventory,
+                                        result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : 40,
+                                        squadRam);
         result.data.bytes += result.saves->compression.bytes;
         while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
         if(capacity) {
@@ -144,8 +175,10 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         result.consumableTrees=buildConsumableTrees(*consumableTrees,result.data.layout.end,
             dataRomOffset+quint32(result.data.bytes.size()),compiler,directory,
-            [&](quint32 at){return capacity?capacity->relocated(at,result.data.layout):at;},
-            result.data.layout.customFlags);
+            relocateRuntime,
+            result.data.layout.customFlags,
+            result.data.layout.consumables ? result.data.layout.consumableCount : ConsumableData::retailCount,
+            result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : ConsumableData::retailBagCapacity);
         result.data.bytes+=result.consumableTrees->data;
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
     }
@@ -153,7 +186,9 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         const auto module=buildNewCampaignRuntime(*campaign,compiler,directory,result.data.layout.end,
-            [&](quint32 at){return capacity?capacity->relocated(at,result.data.layout):at;},result.data.layout.customFlags);
+            relocateRuntime,result.data.layout.customFlags,
+            result.data.layout.itemInventory,
+            result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : ConsumableData::retailBagCapacity);
         result.data.bytes+=module.bytes;result.campaignAction=module.entries.value("lc_campaign_action");
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         if(result.data.layout.end>0x80400000U)throw Error("Starting armies exceed permanent game storage");
@@ -179,6 +214,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                 if(a>=0x801e8240 && a<0x801e8564)return world+MissionTables::keyCount*16+a-0x801e8240;
             }
             if (capacity) return capacity->relocated(a,result.data.layout);
+            const auto rel = relocateRuntime(a);
+            if (rel != a) return rel;
             if(a>=0x80187bcc && a<0x8018aa70)return result.data.layout.indexBase+a-0x80187bcc;
             return a;
         });
@@ -246,6 +283,21 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         if (result.data.layout.end > 0x80400000U)
             throw Error("Custom story flags exceed permanent class storage");
+    }
+    if (needsBagRuntime) {
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        QByteArray bagMeta(32, 0);
+        bagMeta.replace(0, 8, "LCBAG001");
+        put32(bagMeta, 8, result.data.layout.consumables);
+        put32(bagMeta, 12, quint32(result.data.layout.consumableCount));
+        put32(bagMeta, 16, result.data.layout.itemInventory);
+        put32(bagMeta, 20, quint32(result.data.layout.itemInventoryCapacity));
+        put32(bagMeta, 24, result.data.layout.sortNamesKey);
+        put32(bagMeta, 28, crc32(bagMeta.first(28)));
+        result.data.bytes += bagMeta;
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        if (result.data.layout.end > 0x80400000U)
+            throw Error("Expanded consumables and bag exceed permanent class storage");
     }
     result.dataRomOffset = dataRomOffset;
     if ((dataRomOffset & 15) || dataRomOffset < 0x2800000 ||
@@ -341,8 +393,9 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
         throw Error("Class runtime build does not match its declared layout");
     const auto prior = ClassPlacement::read(rom);
     const auto shopPlacement = ShopPlacement::read(rom);
-    const auto classTextPlacement = ClassTextPlacement::read(rom, false);
-    const auto itemTextPlacement = ClassTextPlacement::read(rom, true);
+    const auto classTextPlacement = ClassTextPlacement::read(rom, ClassTextKind::Classes);
+    const auto itemTextPlacement = ClassTextPlacement::read(rom, ClassTextKind::Items);
+    const auto consumableTextPlacement = ClassTextPlacement::read(rom, ClassTextKind::Consumables);
     const auto weaponTextWords = weaponTypeTextWords(rom);
     if (prior && prior->layout.customFlags && !build.data.layout.customFlags)
         throw Error("Rebuilding classes must preserve their custom story flags");
@@ -492,6 +545,8 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
             canonical = classTextPlacement->canonicalReferences(canonical, start);
         if (itemTextPlacement)
             canonical = itemTextPlacement->canonicalReferences(canonical, start);
+        if (consumableTextPlacement)
+            canonical = consumableTextPlacement->canonicalReferences(canonical, start);
         for (const auto &word : weaponTextWords) {
             if (word.offset >= start && word.offset + 4 <= start + canonical.size()) {
                 const auto value = u32(canonical, word.offset - start);

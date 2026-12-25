@@ -105,6 +105,10 @@ quint32 CapacityRuntimeBuild::relocated(quint32 a, const ClassDataLayout &classe
     if (a >= 0x80187bcc && a < 0x8018aa70) return classes.indexBase+a-0x80187bcc;
     if (attackRecords && a >= 0x8018aa7c && a < 0x8018ba7c) return attackRecords + a - 0x8018aa7c;
     if (classes.items && a >= 0x8018c40c && a < 0x8018e6cc) return classes.items + a - 0x8018c400;
+    if (classes.consumables && a >= 0x8018e6ccU && a < 0x8018e6ccU + 45U * 12U)
+        return classes.consumables + (a - 0x8018e6ccU);
+    if (classes.itemInventory && a >= 0x80193ac0U && a < 0x80193ac0U + 40U * 4U)
+        return classes.itemInventory + (a - 0x80193ac0U);
     return a;
 }
 CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
@@ -372,6 +376,15 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
             if (b.missionWorldTable) symbols["D_801E7E16"] = b.missionWorldTable + 6;
         }
         if (start == 0x124520 || start == 0x1960a8) text.prepend("#define LC_ENEMY_CAPACITY 1\n");
+        if (classes.itemInventoryCapacity > 40) {
+            const quint32 bagBytes = quint32(classes.itemInventoryCapacity) * 4U;
+            if (start == 0x1960a8)
+                text.replace("bzero(g_item_inventory, 0xA0);",
+                             QString("bzero(g_item_inventory, 0x%1);").arg(bagBytes, 0, 16).toLatin1());
+            if (o["adaptedSource"].toString().endsWith("map_unit_defeat_and_cleanup.c"))
+                text.replace("end = inventory + 160;",
+                             QString("end = inventory + %1;").arg(bagBytes).toLatin1());
+        }
         module(QFileInfo(o["adaptedSource"].toString()).baseName(),text,symbols,
                o["headers"].toArray());
     }
@@ -434,6 +447,15 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
             text.prepend("#define LC_ACTION_KEY " + QByteArray::number(b.actionTextKey) +
                          "\n#define LC_CLASS_KEY " + QByteArray::number(b.classTextKey) +
                          "\n#define LC_ITEM_KEY " + QByteArray::number(b.itemTextKey) + "\n");
+            if (b.consumableTextKey != 0x01de31caU)
+                text.replace("0x01DE31CA", QString("0x%1U").arg(b.consumableTextKey, 0, 16).toLatin1());
+        }
+        if (start == 0x1d207c && classes.itemInventoryCapacity > 40) {
+            const QByteArray capBytes = QByteArray::number(classes.itemInventoryCapacity * 4);
+            if (!text.contains("bzero(g_item_inventory, 0xA0);"))
+                throw Error("Unexpected func_001D207C item inventory clear");
+            text.replace("bzero(g_item_inventory, 0xA0);",
+                         "bzero(g_item_inventory, " + capBytes + ");");
         }
         for (auto it = b.entries.cbegin(); it != b.entries.cend(); ++it)
             if (it.key().startsWith("lc_"))

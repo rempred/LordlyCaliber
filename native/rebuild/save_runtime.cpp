@@ -10,7 +10,9 @@
 namespace lordly {
 SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
                                   const QString &directory, quint32 compressionAddress,
-                                  bool expandedArmies, quint32 customFlagsRam) {
+                                  bool expandedArmies, quint32 customFlagsRam,
+                                  quint32 itemInventoryRam, int bagCapacity,
+                                  quint32 squadRecordsRam) {
     auto source = [](const QString &name) {
         QFile file(":/game/classes/" + name);
         if (!file.open(QIODevice::ReadOnly))
@@ -66,7 +68,12 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
         QFile migration(":/game/scenarios/capacity-save.c");
         if(!migration.open(QIODevice::ReadOnly))
             throw Error("Missing expanded-army save migration");
-        capacityCode=QByteArray(customFlagsRam ? "#define LC_CUSTOM_STORY_FLAGS 1\n" : "")+"\n"+migration.readAll();
+        QByteArray capDefs;
+        if (itemInventoryRam)
+            capDefs += "#define LC_CONSUMABLE_BAG 1\n";
+        if (customFlagsRam)
+            capDefs += "#define LC_CUSTOM_STORY_FLAGS 1\n";
+        capacityCode = capDefs + "\n" + migration.readAll();
         services["lc_save_expand_capacity"]=(compressionAddress+quint32(result.compression.bytes.size())+15U)&~15U;
     }
     if (customFlagsRam) {
@@ -75,9 +82,23 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
         services["lc_native_story_flag_get"] = 0x801702f8U;
         services["lc_native_story_flag_set"] = 0x8017049cU;
     }
-    const auto defines = customFlagsRam
-        ? QByteArray("#define LC_CUSTOM_STORY_FLAGS 1\n#define LC_SAVE_RUNTIME_FORMAT ") + (expandedArmies ? "5\n" : "4\n")
-        : (expandedArmies ? QByteArray("#define LC_SAVE_RUNTIME_FORMAT 3\n") : QByteArray{});
+    if (itemInventoryRam) {
+        services["lc_item_inventory"] = itemInventoryRam;
+        services["lc_squad_records"] = squadRecordsRam;
+        services["lc_inventory_recount_equipped"] = 0x8016b774U;
+    }
+    QByteArray defines;
+    if (customFlagsRam)
+        defines += "#define LC_CUSTOM_STORY_FLAGS 1\n";
+    if (itemInventoryRam) {
+        defines += "#define LC_CONSUMABLE_BAG 1\n";
+        defines += QString("#define LC_BAG_CAPACITY %1U\n").arg(bagCapacity).toLatin1();
+        defines += QString("#define LC_SAVE_RUNTIME_FORMAT %1\n").arg(expandedArmies ? 8 : 7).toLatin1();
+    } else if (customFlagsRam) {
+        defines += QString("#define LC_SAVE_RUNTIME_FORMAT %1\n").arg(expandedArmies ? 5 : 4).toLatin1();
+    } else if (expandedArmies) {
+        defines += "#define LC_SAVE_RUNTIME_FORMAT 3\n";
+    }
     const auto runtimeSource=defines+source("save-runtime.c")+prepareCode+
         (customFlagsRam ? source("event-flags.c") : QByteArray{});
     result.code=compiler.compileModule(runtimeSource,directory,"save_runtime",SavePlacement::ramAddress,headers,services);
@@ -94,7 +115,7 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     }
     result.placement.codeBytes = quint32(result.code.bytes.size());
     result.placement.codeChecksum = crc32(result.code.bytes);
-    result.placement.version = customFlagsRam ? 5 : 4;
+    result.placement.version = itemInventoryRam ? 6 : (customFlagsRam ? 5 : 4);
     result.placement.validate();
     for (const auto value : saveRuntimeCatalog()["pakOwners"].toArray()) {
         const auto row = value.toObject();
@@ -199,11 +220,19 @@ SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
     put32(rom, table + 4 * 28 + 4, entry("lc_discovery_load"));
     put32(rom, table + 4 * 28 + 8, entry("lc_discovery_save"));
     put32(rom, table + 4 * 28 + 12, 0x1844);
-    if (next.version >= 5) {
+    if (next.version == 5 || (next.version >= 6 && build.code.entries.contains("lc_custom_flags_init"))) {
         put32(rom, table + 5 * 28, entry("lc_custom_flags_init"));
         put32(rom, table + 5 * 28 + 4, entry("lc_custom_flags_load"));
         put32(rom, table + 5 * 28 + 8, entry("lc_custom_flags_save"));
         put32(rom, table + 5 * 28 + 12, 0x1864);
+    } else if (next.version >= 6) {
+        rom.replace(table + 5 * 28, 28, QByteArray(28, 0));
+    }
+    if (next.version >= 6) {
+        put32(rom, table + 6 * 28, entry("lc_consumable_bag_init"));
+        put32(rom, table + 6 * 28 + 4, entry("lc_consumable_bag_load"));
+        put32(rom, table + 6 * 28 + 8, entry("lc_consumable_bag_save"));
+        put32(rom, table + 6 * 28 + 12, 0x18a4);
     }
     for (const auto value : catalog["pakOwners"].toArray()) {
         const auto row = value.toObject();

@@ -20,19 +20,21 @@ void Project::setDeletedContent(const QJsonObject &value) {
         int count=0;
         if(it.key()=="classes")count=records(Table::Classes).size();
         else if(it.key()=="items")count=records(Table::Items).size();
+        else if(it.key()=="consumables")count=records(Table::Consumables).size();
         else if(it.key()=="attacks"){loadAttacks();count=attacks_->entries().size();}
         else if(it.key()=="shops"){loadShops();count=shops_->size();}
         else if(it.key()=="pools"){loadEncounters();count=encounters_->slotsPerPool();}
         for(const auto &v:it.value().toArray())if(v.toInt()>=count)throw Error("Deleted entry is outside its table");
     }
     deletedContent_=value;
-    for (const auto table:{Table::Classes,Table::Items}) {
-        auto labels=catalog_[table==Table::Classes?"CLASS_NAMES":"ITEM_NAMES"].toObject();
+    for (const auto table:{Table::Classes,Table::Items,Table::Consumables}) {
+        const auto key = table==Table::Classes?"CLASS_NAMES":table==Table::Items?"ITEM_NAMES":"CONSUMABLE_NAMES";
+        auto labels=catalog_[key].toObject();
         for(const auto &row:records(table)) {
             if(contentDeleted(tableKey(table),row.id))labels.remove(QString::number(row.id));
             else labels[QString::number(row.id)]=row.name;
         }
-        catalog_[table==Table::Classes?"CLASS_NAMES":"ITEM_NAMES"]=labels;
+        catalog_[key]=labels;
     }
     if(attacks_)setAttacks(attacks_->json());
 }
@@ -46,9 +48,10 @@ void Project::markContentDeleted(const QString &kind,int id,bool deleted) {
 QMap<int,QString> Project::customContent(const QString &kind) {
     QMap<int,QString> result;
     auto add=[&](int id,const QString &name){if(!contentDeleted(kind,id))result[id]=name;};
-    if(kind=="classes" || kind=="items") {
-        const auto table=kind=="classes"?Table::Classes:Table::Items;
-        for(const auto &r:records(table))if(r.id>=(table==Table::Classes?165:278))add(r.id,r.name.simplified());
+    if(kind=="classes" || kind=="items" || kind=="consumables") {
+        const auto table=kind=="classes"?Table::Classes:kind=="items"?Table::Items:Table::Consumables;
+        const int firstCustom = table==Table::Classes?165:table==Table::Items?278:45;
+        for(const auto &r:records(table))if(r.id>=firstCustom)add(r.id,r.name.simplified());
     } else if(kind=="attacks") {
         loadAttacks();for(int id=159;id<attacks_->entries().size();++id)add(id,AttackData::displayName(attacks_->entry(id)));
     } else if(kind=="shops") {
@@ -73,7 +76,7 @@ QMap<int,QString> Project::customContent(const QString &kind) {
 QStringList Project::deletionUses(const QString &kind,int id) {
     if(!customContent(kind).contains(id))throw Error("Select an added entry to delete");
     QStringList uses;
-    if(kind=="classes" || kind=="items" || kind=="shops") {
+    if(kind=="classes" || kind=="items" || kind=="consumables" || kind=="shops") {
         for(const auto &ref:projectReferences(*this)) {
             if(ref.kind!=kind || ref.id!=id || contentDeleted(ref.location.editor,ref.location.id))continue;
             if(kind=="classes" && ref.location.editor=="classes" && ref.location.id==id &&
@@ -165,6 +168,14 @@ void Project::deleteCustomContent(const QString &kind,int id) {
             }
         } else if(kind=="items") {
             auto bytes=next.record(Table::Items,id).bytes;put8(bytes,6,0);next.replaceBytes(Table::Items,id,bytes);
+        } else if(kind=="consumables") {
+            auto bytes=next.record(Table::Consumables,id).bytes;
+            put8(bytes,5,1);put8(bytes,8,0);put8(bytes,9,0);
+            next.replaceBytes(Table::Consumables,id,bytes);
+            if(next.consumableEffects_) {
+                next.consumableEffects_->restoreTree(id);
+                next.consumableEffects_->restoreVisual(id);
+            }
         } else if(kind=="attacks") {
             next.attacks_->rename(id,"Unused",false);auto cleared=next.attacks_->entry(5);
             cleared.nameGroup=next.attacks_->entry(id).nameGroup;cleared.name="Unused";cleared.dynamicName=false;

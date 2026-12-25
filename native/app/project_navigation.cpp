@@ -461,8 +461,9 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
     };
     if (cutscenes)
         connect(cutscenes->catalogTabs(), &QTabWidget::currentChanged, this, &MainWindow::updateNavigation);
-    add("dialogue", "Dialogue (Raw Serifu)", {"Dialogue"}, dialogue, "navDialogue",
-        "Story and Cutscenes → Dialogue", "text archives", [dialogue](const EditLocation &where) {
+    add("dialogue", "Town & System Dialogue", {"Dialogue", "Town & System Dialogue", "Town dialogue"},
+        dialogue, "navDialogue", "Names and Descriptions → Town & System Dialogue",
+        "town info witch den system messages text archives", [dialogue](const EditLocation &where) {
             if (where.id >= 0 && where.child >= 0)
                 dialogue->selectEntry(where.id & 65535, where.child | ((where.id & 65536) ? 0x8000 : 0));
             return true;

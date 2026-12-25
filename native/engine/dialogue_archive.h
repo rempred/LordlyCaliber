@@ -11,6 +11,7 @@ class DialogueArchive {
     struct EntryRef { Table table; int archive; int entry; };
     static EntryRef windowEntry(const QByteArray &window);
     static QVector<quint32> directory(const Rom &rom, Table table = Table::Primary);
+    static QString memberName(const Rom &rom, int selector, Table table = Table::Primary);
     static DialogueArchive load(const Rom &rom, int selector, Table table = Table::Primary);
     static QByteArray windowSource(const Rom &rom, const QByteArray &window);
     static DialogueArchive fromDecoded(QByteArray bytes);

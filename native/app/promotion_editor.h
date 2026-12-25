@@ -45,7 +45,7 @@ class PromotionEditor : public QWidget {
     QComboBox *families_, *rules_, *familyIcon_;
     QLabel *familyIconPreview_;
     QLineEdit *name_;
-    QLabel *notice_, *linksTitle_;
+    QLabel *notice_, *linksTitle_, *familyNoneNotice_ = nullptr;
     QListWidget *links_;
 };
 } // namespace lordly

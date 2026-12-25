@@ -1069,6 +1069,400 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                     {}, std::move(edits));
             }
         }
+
+        // 5b. Real Petrification rules (shiftable C only; 100% Stock 4 MiB compatible).
+        const int petrifyRec = rules.value("petrificationRecoveryChance");
+        const int petrifyPost = rules.value("petrificationPostBattle");
+        const int petrifyDmg = rules.value("petrifiedDamagePercent");
+        if (petrifyRec != 0) {
+            manifest.gameRules["petrificationRecoveryChance"] = petrifyRec;
+            addRuleTransform(
+                composer, "builtin:rule:petrify_recovery_decl",
+                "src/battle/loader_0022a280/battle_turn_resolution.c", {},
+                {{"static s32 func_0022EDD4(void *record, s32 *out_time)",
+                  "extern s32 lc_petrify_recover(void *record, s32 *out_time, u32 bound);\n"
+                  "static s32 func_0022EDD4(void *record, s32 *out_time)"}});
+            addRuleTransform(
+                composer, "builtin:rule:petrify_recovery_hook",
+                "src/battle/loader_0022a280/battle_turn_resolution.c",
+                "battle_actor_resolve_turn",
+                {{"    if (battle_actor_is_absent_or_has_flag_0(record) != 0 || battle_actor_has_flag_1(record) != 0) {",
+                  "    if (battle_actor_is_absent_or_has_flag_0(record) == 0 && battle_actor_has_flag_1(record) != 0) {\n"
+                  "        return lc_petrify_recover(record, out_time, *(u32 *)(g_battle_command_stream->field_825 + 3));\n"
+                  "    }\n"
+                  "    if (battle_actor_is_absent_or_has_flag_0(record) != 0) {"}});
+            const QByteArray cond =
+                petrifyRec < 0
+                    ? QByteArray("(u32)actor->luck >= lc_roll")
+                    : QString("lc_roll < %1U").arg(petrifyRec).toLatin1();
+            addUnitAppendix(
+                composer, "builtin:rule:petrify_recovery_impl",
+                "src/battle/loader_0022a280/battle_attack_amount.c",
+                "extern void battle_command_insert_actor_only(s32, s32, void *);\n"
+                "extern void battle_command_insert_1_payload_word(s32, s32, void *, s32);\n"
+                "extern s32 battle_evaluate_playback_length(void *, s32, s32 *);\n"
+                "extern s32 rand(void);\n"
+                "s32 lc_petrify_recover(void *record, s32 *out_time, u32 bound)\n"
+                "{\n"
+                "    BattleRosterRecord *actor = (BattleRosterRecord *)record;\n"
+                "    s32 current = actor->scheduled_time;\n"
+                "    s32 requested = *out_time;\n"
+                "    u32 cap, random0, random1, lc_roll;\n"
+                "    s32 time;\n"
+                "    if (current < requested) current = requested;\n"
+                "    actor->scheduled_time = current;\n"
+                "    cap = (bound < (u32)current) ? (u32)current : bound;\n"
+                "    actor->scheduled_time = (s32)cap;\n"
+                "    battle_command_insert_actor_only(0x1C, (s32)cap, record);\n"
+                "    time = actor->scheduled_time;\n"
+                "    actor->actions_used += 1;\n"
+                "    random0 = (u32)rand();\n"
+                "    random1 = (u32)rand();\n"
+                "    lc_roll = ((((random0 << 18) & 0x0C000000U) | (random1 << 15) | (u32)rand()) % 100U);\n"
+                "    if (" + cond + ") {\n"
+                "        battle_command_insert_1_payload_word(0x24, time, record, 0xFF);\n"
+                "        actor->battle_flags &= ~2U;\n"
+                "        time += battle_evaluate_playback_length((u8 *)actor->primary_children[0] + 0x44, 0x27, 0);\n"
+                "        time += 0x16;\n"
+                "        battle_command_insert_actor_only(0x2C, time, record);\n"
+                "        if (battle_actor_has_flag_3(record) != 0) {\n"
+                "            battle_command_insert_1_payload_word(0x1A, time, record, 0xFF);\n"
+                "            time += battle_evaluate_playback_length((u8 *)actor->primary_children[0] + 0x44, 0x20, 0);\n"
+                "        } else if (battle_actor_has_flag_2(record) != 0) {\n"
+                "            battle_command_insert_1_payload_word(0x25, time, record, 0xFF);\n"
+                "            time += battle_evaluate_playback_length((u8 *)actor->primary_children[0] + 0x44, 0x22, 0);\n"
+                "        } else if ((actor->battle_flags & 0x10U) != 0U) {\n"
+                "            battle_command_insert_1_payload_word(0x27, time, record, 0xFF);\n"
+                "        }\n"
+                "        actor->scheduled_time = time;\n"
+                "        *out_time = time;\n"
+                "        return 1;\n"
+                "    }\n"
+                "    *out_time = time;\n"
+                "    return 0;\n"
+                "}\n");
+            addRuleTransform(
+                composer, "builtin:rule:petrify_recovery_stop_check",
+                "src/overlays/descriptor_10/battle_roster_setup.c",
+                "battle_roster_should_stop_actions",
+                {{"        if (battle_actor_has_flag_1(u)) {\n            continue;\n        }",
+                  "        /* Allow petrified actors to spend remaining actions on recovery rolls. */"}});
+        }
+        if (petrifyDmg != 100) {
+            manifest.gameRules["petrifiedDamagePercent"] = petrifyDmg;
+            addRuleTransform(
+                composer, "builtin:rule:petrified_damage_scale",
+                "src/battle/loader_0022a280/battle_attack_amount.c",
+                "battle_compute_attack_amount",
+                {{"    /* Even a zero or negative replacement gets the minimum before the event check. */\n"
+                  "    if (amount < 1) {",
+                  QString("    if (!secondary && !(flags & 1) && battle_actor_has_flag_1(target) != 0 &&\n"
+                          "        g_battle_action_table[actor->action_id].bytes[3] != 2) {\n"
+                          "        u8 lc_eff = g_battle_action_table[actor->action_id].bytes[PRIMARY_EFFECT_OFFSET];\n"
+                          "        if (lc_eff != 3 && lc_eff != 4 && lc_eff != 5 && lc_eff != 6 && lc_eff != 9) {\n"
+                          "            amount = (amount * %1) / 100;\n"
+                          "        }\n"
+                          "    }\n"
+                          "    /* Even a zero or negative replacement gets the minimum before the event check. */\n"
+                          "    if (amount < 1) {")
+                      .arg(petrifyDmg)
+                      .toLatin1()}});
+        }
+        if (petrifyPost == 1 || petrifyPost == 2) {
+            manifest.gameRules["petrificationPostBattle"] = petrifyPost;
+            const QByteArray postCleanup =
+                petrifyPost == 1
+                    ? QByteArray(
+                          "    if (result_code != 0) {\n"
+                          "        battle_roster_write_back_members();\n"
+                          "        {\n"
+                          "            s32 lc_i, lc_s0_ok = 0, lc_s1_ok = 0;\n"
+                          "            for (lc_i = 0; lc_i < 20; lc_i++) {\n"
+                          "                BattleRosterRecord *lc_a = (BattleRosterRecord *)battle_roster_lookup_actor(lc_i);\n"
+                          "                if (lc_a != 0 && battle_actor_is_absent_or_has_flag_0(lc_a) == 0 &&\n"
+                          "                    battle_actor_has_flag_1(lc_a) == 0) {\n"
+                          "                    if (battle_actor_is_side_zero(lc_a) != 0) lc_s0_ok = 1;\n"
+                          "                    else lc_s1_ok = 1;\n"
+                          "                }\n"
+                          "            }\n"
+                          "            for (lc_i = 0; lc_i < 20; lc_i++) {\n"
+                          "                BattleRosterRecord *lc_a = (BattleRosterRecord *)battle_roster_lookup_actor(lc_i);\n"
+                          "                if (lc_a != 0 && battle_actor_is_absent_or_has_flag_0(lc_a) == 0 &&\n"
+                          "                    battle_actor_has_flag_1(lc_a) != 0) {\n"
+                          "                    if ((battle_actor_is_side_zero(lc_a) != 0) ? lc_s0_ok : lc_s1_ok) {\n"
+                          "                        lc_a->battle_flags &= ~2U;\n"
+                          "                    }\n"
+                          "                }\n"
+                          "            }\n"
+                          "            battle_roster_write_back_members();\n"
+                          "        }\n"
+                          "        battle_write_back_and_query_result_flags();")
+                    : QByteArray(
+                          "    if (result_code != 0) {\n"
+                          "        battle_roster_write_back_members();\n"
+                          "        {\n"
+                          "            s32 lc_i;\n"
+                          "            for (lc_i = 0; lc_i < 20; lc_i++) {\n"
+                          "                BattleRosterRecord *lc_a = (BattleRosterRecord *)battle_roster_lookup_actor(lc_i);\n"
+                          "                if (lc_a != 0 && battle_actor_is_absent_or_has_flag_0(lc_a) == 0) {\n"
+                          "                    lc_a->battle_flags &= ~2U;\n"
+                          "                }\n"
+                          "            }\n"
+                          "            battle_roster_write_back_members();\n"
+                          "        }\n"
+                          "        battle_write_back_and_query_result_flags();");
+            addRuleTransform(
+                composer, "builtin:rule:petrify_post_battle",
+                "src/battle/battle_scene_update_and_results.c", "func_0021B894",
+                {{"    if (result_code != 0) {\n"
+                  "        battle_roster_write_back_members();\n"
+                  "        battle_write_back_and_query_result_flags();",
+                  postCleanup}});
+        }
+    }
+
+    // 5c. Graduation Oath questions, gift equipment, stat bonuses & starting squads / custom recruitment templates.
+    {
+        const auto oath =
+            project.graduationOath() ? *project.graduationOath() : GraduationOath::load(project.rom());
+        if (oath.available() && oath.modified()) {
+            manifest.graduationOath = oath.json();
+            if (oath.optionsModified() || oath.giftsModified()) {
+                QVector<ShiftableAnchoredEdit> edits;
+                if (oath.optionsModified()) {
+                    QByteArray optTable = "static ScoredOption D_80238AA0[36] = {\n";
+                    for (int i = 0; i < GraduationOath::optionCount; ++i) {
+                        const auto &o = oath.options()[i];
+                        QString escaped = o.text;
+                        escaped.replace('\\', "\\\\").replace('"', "\\\"");
+                        optTable += QString("    { \"%1\", { %2, %3, %4, %5, %6 } },\n")
+                                        .arg(escaped)
+                                        .arg(o.scores[0]).arg(o.scores[1]).arg(o.scores[2])
+                                        .arg(o.scores[3]).arg(o.scores[4])
+                                        .toLatin1();
+                    }
+                    optTable += "};";
+                    edits.append({
+                        "static ScoredOption D_80238AA0[36] = {\n"
+                        "    { \"ardor\", { 12, 16, 8, 4, 0 } },\n"
+                        "    { \"passion\", { 16, 0, 12, 8, 4 } },\n"
+                        "    { \"vigor\", { 0, 4, 16, 12, 8 } },\n"
+                        "    { \"talent\", { 4, 8, 0, 16, 12 } },\n"
+                        "    { \"belief\", { 16, 4, 4, 16, 4 } },\n"
+                        "    { \"hatred\", { 4, 16, 16, 4, 4 } },\n"
+                        "    { \"hope\", { 12, 16, 8, 4, 4 } },\n"
+                        "    { \"greed\", { 4, 8, 0, 16, 12 } },\n"
+                        "    { \"order\", { 4, 8, 16, 12, 4 } },\n"
+                        "    { \"silence\", { 16, 0, 12, 8, 4 } },\n"
+                        "    { \"anarchy\", { 0, 4, 16, 12, 8 } },\n"
+                        "    { \"control\", { 12, 16, 8, 4, 0 } },\n"
+                        "    { \"valor\", { 12, 8, 16, 0, 4 } },\n"
+                        "    { \"purity\", { 0, 16, 4, 8, 12 } },\n"
+                        "    { \"might\", { 16, 12, 0, 4, 8 } },\n"
+                        "    { \"triumph\", { 8, 4, 12, 16, 0 } },\n"
+                        "    { \"sacrifice\", { 8, 4, 12, 16, 4 } },\n"
+                        "    { \"trust\", { 16, 12, 4, 8, 4 } },\n"
+                        "    { \"love\", { 0, 16, 4, 8, 12 } },\n"
+                        "    { \"truth\", { 16, 4, 4, 16, 4 } },\n"
+                        "    { \"freedom\", { 16, 12, 0, 4, 8 } },\n"
+                        "    { \"embrace\", { 8, 4, 12, 16, 0 } },\n"
+                        "    { \"lust\", { 4, 16, 16, 4, 4 } },\n"
+                        "    { \"glory\", { 12, 8, 16, 0, 4 } },\n"
+                        "    { \"strife\", { 0, 16, 4, 8, 12 } },\n"
+                        "    { \"serenity\", { 12, 8, 16, 0, 4 } },\n"
+                        "    { \"wealth\", { 8, 4, 12, 16, 0 } },\n"
+                        "    { \"reform\", { 12, 16, 8, 4, 4 } },\n"
+                        "    { \"fertility\", { 16, 12, 0, 4, 8 } },\n"
+                        "    { \"peace\", { 4, 8, 16, 12, 4 } },\n"
+                        "    { \"changes\", { 0, 4, 16, 12, 8 } },\n"
+                        "    { \"law\", { 16, 12, 4, 8, 4 } },\n"
+                        "    { \"ideal\", { 16, 0, 12, 8, 4 } },\n"
+                        "    { \"honor\", { 4, 8, 0, 16, 12 } },\n"
+                        "    { \"rule\", { 12, 16, 8, 4, 0 } },\n"
+                        "    { \"chaos\", { 8, 4, 12, 16, 4 } },\n"
+                        "};",
+                        optTable});
+                }
+                if (oath.giftsModified()) {
+                    QByteArray rankTable = "static u16 D_80239084[12][4] = {\n";
+                    for (int r = 0; r < 12; ++r) {
+                        const auto &row = oath.rankGifts()[r];
+                        rankTable += QString("    { %1, %2, %3, %4 },\n")
+                                         .arg(row[0]).arg(row[1]).arg(row[2]).arg(row[3])
+                                         .toLatin1();
+                    }
+                    rankTable += "};";
+                    QByteArray bonusTable = "static u16 D_802390E4[4][2] = { ";
+                    for (int a = 0; a < 4; ++a) {
+                        if (a) bonusTable += ", ";
+                        bonusTable += QString("{ %1, %2 }")
+                                          .arg(oath.bonusGift(a, 0))
+                                          .arg(oath.bonusGift(a, 1))
+                                          .toLatin1();
+                    }
+                    bonusTable += " };";
+                    edits.append({
+                        "static u16 D_80239084[12][4] = {\n"
+                        "    { 2, 168, 142, 222 },\n"
+                        "    { 103, 155, 231, 0xFFFF },\n"
+                        "    { 48, 155, 220, 0xFFFF },\n"
+                        "    { 117, 191, 243, 253 },\n"
+                        "    { 117, 207, 243, 236 },\n"
+                        "    { 117, 207, 243, 253 },\n"
+                        "    { 113, 192, 260, 0xFFFF },\n"
+                        "    { 22, 154, 234, 0xFFFF },\n"
+                        "    { 113, 192, 260, 0xFFFF },\n"
+                        "    { 88, 155, 0xFFFF, 0xFFFF },\n"
+                        "    { 127, 191, 253, 232 },\n"
+                        "    { 40, 159, 221, 0xFFFF },\n"
+                        "};",
+                        rankTable});
+                    edits.append({
+                        "static u16 D_802390E4[4][2] = { { 15, 178 }, { 118, 193 }, { 114, 194 }, { 89, 156 } };",
+                        bonusTable});
+                }
+                addRuleTransform(
+                    composer, "builtin:graduation_oath:choices_and_gifts",
+                    "src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c",
+                    {}, std::move(edits));
+            }
+            if (oath.statOffsetsModified()) {
+                QByteArray statInit = "static const StatOffsets lc_oath_stat_offsets = { {\n";
+                for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
+                    statInit += "        { ";
+                    for (int s = 0; s < GraduationOath::statCount; ++s) {
+                        if (s) statInit += ", ";
+                        statInit += QByteArray::number(int(oath.statOffset(a, s)));
+                    }
+                    statInit += " },\n";
+                }
+                statInit += "    } };\n    StatOffsets offsets = lc_oath_stat_offsets;";
+                addRuleTransform(
+                    composer, "builtin:graduation_oath:stat_offsets",
+                    "src/lib/func_00248C20.c", "func_00248C20",
+                    {{"    StatOffsets offsets = D_801D7B98;", statInit}});
+            }
+            if (options.graduationTemplates) {
+                const auto &res = *options.graduationTemplates;
+                if (res.usesIndependent) {
+                    addRuleTransform(
+                        composer, "builtin:graduation_oath:independent_squad_recruit",
+                        "src/lib/army_load_roster_template.c", "func_00249A14",
+                        {{"    memcpy_aligned(scratch.source_record,\n"
+                          "                   scratch.second.buffer + record_index * 0x23, 0x23);\n"
+                          "    slot_count = 1;\n"
+                          "    resource_free(scratch.second.buffer);\n"
+                          "    bzero(scratch.staged, 0x28);\n"
+                          "\n"
+                          "    scratch.staged[0] = scratch.source_record[0];\n"
+                          "    scratch.staged[2] = scratch.source_record[1];\n"
+                          "    *(u16 *)(scratch.staged + 4) =\n"
+                          "        (scratch.source_record[2] << 8) + scratch.source_record[3];\n"
+                          "    *(u16 *)(scratch.staged + 6) =\n"
+                          "        (scratch.source_record[4] << 8) + scratch.source_record[5];\n"
+                          "    scratch.staged[1] = scratch.source_record[6];\n"
+                          "\n"
+                          "    for (; (u8)group < 2; group++) {\n"
+                          "        member = 0;\n"
+                          "        while ((u8)member < 3) {\n"
+                          "            if (scratch.source_record[13 + (u8)group * 9 + (u8)member] != 0) {\n"
+                          "                u8 *slot = (u8 *)&scratch + ((u8)slot_count * 8);\n"
+                          "                slot[0] = scratch.source_record[7 + (u8)group * 9];\n"
+                          "                slot[2] = scratch.source_record[8 + (u8)group * 9];\n"
+                          "                *(u16 *)(slot + 4) =\n"
+                          "                    (scratch.source_record[9 + (u8)group * 9] << 8) +\n"
+                          "                    scratch.source_record[10 + (u8)group * 9];\n"
+                          "                *(u16 *)(slot + 6) =\n"
+                          "                    (scratch.source_record[11 + (u8)group * 9] << 8) +\n"
+                          "                    scratch.source_record[12 + (u8)group * 9];\n"
+                          "                slot_count++;\n"
+                          "                slot[1] = scratch.source_record[13 + (u8)group * 9 + (u8)member];\n"
+                          "            }\n"
+                          "            member++;\n"
+                          "        }\n"
+                          "    }",
+                          "    memcpy_aligned(scratch.source_record,\n"
+                          "                   scratch.second.buffer + record_index * 0x23, 0x23);\n"
+                          "    bzero(scratch.staged, 0x28);\n"
+                          "    if (scratch.source_record[25] == 'L' && scratch.source_record[26] == 'S') {\n"
+                          "        static const u8 lc_cells[5] = { 6, 13, 14, 15, 22 };\n"
+                          "        s32 lc_i;\n"
+                          "        slot_count = 0;\n"
+                          "        for (lc_i = 0; lc_i < 5; lc_i++) {\n"
+                          "            u8 lc_cell = scratch.source_record[lc_cells[lc_i]];\n"
+                          "            if (lc_cell != 0) {\n"
+                          "                u8 *lc_rec = scratch.second.buffer + (record_index + lc_i) * 0x23;\n"
+                          "                u8 *slot = (u8 *)&scratch + ((u8)slot_count * 8);\n"
+                          "                slot[0] = lc_rec[0];\n"
+                          "                slot[1] = lc_cell;\n"
+                          "                slot[2] = lc_rec[1];\n"
+                          "                *(u16 *)(slot + 4) = (lc_rec[2] << 8) + lc_rec[3];\n"
+                          "                *(u16 *)(slot + 6) = (lc_rec[4] << 8) + lc_rec[5];\n"
+                          "                slot_count++;\n"
+                          "            }\n"
+                          "        }\n"
+                          "        resource_free(scratch.second.buffer);\n"
+                          "    } else {\n"
+                          "        slot_count = 1;\n"
+                          "        resource_free(scratch.second.buffer);\n"
+                          "        scratch.staged[0] = scratch.source_record[0];\n"
+                          "        scratch.staged[2] = scratch.source_record[1];\n"
+                          "        *(u16 *)(scratch.staged + 4) =\n"
+                          "            (scratch.source_record[2] << 8) + scratch.source_record[3];\n"
+                          "        *(u16 *)(scratch.staged + 6) =\n"
+                          "            (scratch.source_record[4] << 8) + scratch.source_record[5];\n"
+                          "        scratch.staged[1] = scratch.source_record[6];\n"
+                          "        for (; (u8)group < 2; group++) {\n"
+                          "            member = 0;\n"
+                          "            while ((u8)member < 3) {\n"
+                          "                if (scratch.source_record[13 + (u8)group * 9 + (u8)member] != 0) {\n"
+                          "                    u8 *slot = (u8 *)&scratch + ((u8)slot_count * 8);\n"
+                          "                    slot[0] = scratch.source_record[7 + (u8)group * 9];\n"
+                          "                    slot[2] = scratch.source_record[8 + (u8)group * 9];\n"
+                          "                    *(u16 *)(slot + 4) =\n"
+                          "                        (scratch.source_record[9 + (u8)group * 9] << 8) +\n"
+                          "                        scratch.source_record[10 + (u8)group * 9];\n"
+                          "                    *(u16 *)(slot + 6) =\n"
+                          "                        (scratch.source_record[11 + (u8)group * 9] << 8) +\n"
+                          "                        scratch.source_record[12 + (u8)group * 9];\n"
+                          "                    slot_count++;\n"
+                          "                    slot[1] = scratch.source_record[13 + (u8)group * 9 + (u8)member];\n"
+                          "                }\n"
+                          "                member++;\n"
+                          "            }\n"
+                          "        }\n"
+                          "    }"}});
+                }
+                bool anySlotRemapped = (res.magnusTemplateId != GraduationOath::retailMagnusTemplate);
+                for (int s = 0; s < GraduationOath::oathSquadSlots && !anySlotRemapped; ++s)
+                    for (int a = 0; a < GraduationOath::archetypeCount; ++a)
+                        if (res.oathTemplateIds[s][a] != GraduationOath::retailOathTemplateId(s, a))
+                            anySlotRemapped = true;
+                if (anySlotRemapped) {
+                    QByteArray remapArr;
+                    for (int a = 0; a < GraduationOath::archetypeCount; ++a)
+                        for (int s = 0; s < GraduationOath::oathSquadSlots; ++s) {
+                            if (a || s) remapArr += ", ";
+                            remapArr += QByteArray::number(res.oathTemplateIds[s][a]);
+                        }
+                    addRuleTransform(
+                        composer, "builtin:graduation_oath:starting_squad_remap",
+                        "src/lib/story_event_apply_roster_request.c", "func_0024A1E0",
+                        {{"        func_00249A14(D_8018F320.index, D_8018F320.option, 1);",
+                          QByteArray("        {\n"
+                                     "            static const u16 lc_oath_remap[16] = { ") +
+                              remapArr +
+                              QString(" };\n"
+                                      "            s32 lc_idx = D_8018F320.index;\n"
+                                      "            if (lc_idx == 400) lc_idx = %1;\n"
+                                      "            else if (lc_idx >= 430 && lc_idx <= 445) lc_idx = lc_oath_remap[lc_idx - 430];\n"
+                                      "            func_00249A14(lc_idx, D_8018F320.option, 1);\n"
+                                      "        }")
+                                  .arg(res.magnusTemplateId)
+                                  .toLatin1()}});
+                }
+            }
+        }
     }
 
     // 6. Fortress castle-gate point remapper (ovl_07): allows Keys 39, 47, 48, 51, 60, 61 to
@@ -1667,10 +2061,189 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "    }\n"
             "}\n");
     }
+
+    // 12. Custom Consumables (IDs 45..254) and Configurable Consumable Bag Capacity (40..254).
+    //     Works on Stock 4 MiB N64 hardware alongside ShiftableLinker external symbol rebinding.
+    if (options.relocateConsumables) {
+        // Trap B: D_8018E6CC is defined in the same TU as the 5 getters, so bind the getters
+        // to an external symbol lc_consumable_table that ShiftableLinker resolves to l.consumables.
+        addRuleTransform(
+            composer, "builtin:consumables:table_getters",
+            "src/engine/item_and_equipment_queries.c", {},
+            {{"extern const ItemRecord D_8018E6CC[];",
+              "extern const ItemRecord D_8018E6CC[];\nextern const ItemRecord lc_consumable_table[];"},
+             {"return D_8018E6CC[(u16)item_id].name;",
+              "return lc_consumable_table[(u16)item_id].name;"},
+             {"return D_8018E6CC[(u16)item_id].field_04[0];",
+              "return lc_consumable_table[(u16)item_id].field_04[0];"},
+             {"return D_8018E6CC[(u16)item_id].field_04[1];",
+              "return lc_consumable_table[(u16)item_id].field_04[1];"},
+             {"return D_8018E6CC[(u16)item_id].field_08[0];",
+              "return lc_consumable_table[(u16)item_id].field_08[0];"},
+             {"return D_8018E6CC[(u16)item_id].field_08[1];",
+              "return lc_consumable_table[(u16)item_id].field_08[1];"}});
+
+        // Relocated consumable alphabetical sort-name resource (0x1DC80AE).
+        addRuleTransform(
+            composer, "builtin:consumables:sort_names_decl",
+            "src/ui/dma_00087200/army_org_menu_input_and_inventory.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "extern unsigned char lc_consumable_sort_names_key[];\n#include \"common/bcopy.h\""}});
+        addRuleTransform(
+            composer, "builtin:consumables:sort_names_key",
+            "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+            "army_org_update_inventory_sort_menu",
+            {{"allocation->resources[1] = resource_load_decompressed(0x1DC80AE);",
+              "allocation->resources[1] = resource_load_decompressed((u32)lc_consumable_sort_names_key);"}});
+
+        // Allow custom consumables with authored effect trees (targetMode 1 or 2) to render
+        // unshaded in the battlefield squad-item list panel.
+        if (options.hasConsumableTrees) {
+            addRuleTransform(
+                composer, "builtin:consumables:stage_shade_decl",
+                "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c", {},
+                {{"#include \"common/bcopy.h\"",
+                  "extern int lc_tree_has(int);\n#include \"common/bcopy.h\""}});
+            addRuleTransform(
+                composer, "builtin:consumables:stage_shade",
+                "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+                "scenario_draw_item_list_panel",
+                {{"                        (u8)entry >= 24 ||",
+                  "                        ((u8)entry >= 24 && !((u8)entry >= 45 && lc_tree_has((u8)entry) && "
+                  "(item_get_target_mode((u8)entry) == 1 || item_get_target_mode((u8)entry) == 2))) ||"}});
+        }
+    }
+
+    if (options.bagCapacity > 40) {
+        const int cap = std::clamp(options.bagCapacity, 40, 254);
+        const QByteArray capStr = QByteArray::number(cap);
+        const QByteArray capLastStr = QByteArray::number(cap - 1);
+        const QByteArray capBytesStr = QByteArray::number(cap * 4);
+        manifest.gameRules["consumableBagCapacity"] = cap;
+
+        addRuleTransform(
+            composer, "builtin:bag_cap:find_item",
+            "src/engine/inventory_and_roster.c", "inventory_find_item_index",
+            {{"for (; count < 0x28; count++, record++) {",
+              "for (; count < " + capStr + "; count++, record++) {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:recount",
+            "src/engine/inventory_and_roster.c", "inventory_recount_equipped",
+            {{"for (row = 39; row >= 0; row--)",
+              "for (row = " + capLastStr + "; row >= 0; row--)"},
+             {"index = find_entry((InventoryEntry *)items, item, 40);",
+              "index = find_entry((InventoryEntry *)items, item, " + capStr + ");"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:story_avail",
+            "src/engine/story_event_dispatch_and_army_actions.c",
+            "inventory_get_available_item_count",
+            {{"if (slot < 40) {", "if (slot < " + capStr + ") {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:story_total",
+            "src/engine/story_event_dispatch_and_army_actions.c",
+            "inventory_get_item_total_count",
+            {{"if (slot < 40) {", "if (slot < " + capStr + ") {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:preset_clear",
+            "src/overlays/descriptor_17/campaign_menu_army_presets.c",
+            "campaign_menu_reset_army_and_campaign_data",
+            {{"bzero(g_item_inventory, 0xa0);",
+              "bzero(g_item_inventory, " + capBytesStr + ");"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:army_ctrl",
+            "src/ui/dma_00087200/army_org_menu_controller.c", "army_org_update_menu",
+            {{"for (inventoryIndex = 0; inventoryIndex < 40; inventoryIndex++) {",
+              "for (inventoryIndex = 0; inventoryIndex < " + capStr + "; inventoryIndex++) {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:army_pack_list",
+            "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+            "army_org_build_squad_pack_item_list",
+            {{"for (slot = 0; slot < 0x28; slot++) {",
+              "for (slot = 0; slot < " + capStr + "; slot++) {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:army_filtered_list",
+            "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+            "army_org_build_filtered_inventory_list",
+            {{"    if (item_mode) {\n        capacity = 40;\n    }",
+              "    if (item_mode) {\n        capacity = " + capStr + ";\n    }"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:army_occupied_count",
+            "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+            "army_org_count_occupied_item_inventory_slots",
+            {{"for (slot = 0; slot < 0x28; slot++) {",
+              "for (slot = 0; slot < " + capStr + "; slot++) {"}});
+        if (!options.expandedArmies) {
+            addRuleTransform(
+                composer, "builtin:bag_cap:unit_cleanup",
+                "src/overlays/descriptor_07/map_unit_lifecycle.c",
+                "map_unit_defeat_and_cleanup",
+                {{"end = inventory + 160;",
+                  "end = inventory + " + capBytesStr + ";"}});
+            addRuleTransform(
+                composer, "builtin:bag_cap:stage_setup_clear",
+                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
+                "func_001960A8",
+                {{"bzero((void *)((u32)g_item_inventory), 0xA0);",
+                  "bzero((void *)((u32)g_item_inventory), " + capBytesStr + ");"}});
+            addRuleTransform(
+                composer, "builtin:bag_cap:start_menu_clear",
+                "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c",
+                "func_001D207C",
+                {{"bzero(g_item_inventory, 0xA0);",
+                  "bzero(g_item_inventory, " + capBytesStr + ");"}});
+        }
+        addRuleTransform(
+            composer, "builtin:bag_cap:stage_grant",
+            "src/overlays/descriptor_07/stage_unit_and_site_services.c",
+            "func_00130E60",
+            {{"        for (index = 0; index < 40; index++) {\n"
+              "            if (g_item_inventory[index].item == item) {",
+              "        for (index = 0; index < " + capStr + "; index++) {\n"
+              "            if (g_item_inventory[index].item == item) {"},
+             {"        if (index != 40) {\n            return;\n        }",
+              "        if (index != " + capStr + ") {\n            return;\n        }"},
+             {"        for (index = 0; index < 40; index++) {\n"
+              "            if (g_item_inventory[index].item == 0) {",
+              "        for (index = 0; index < " + capStr + "; index++) {\n"
+              "            if (g_item_inventory[index].item == 0) {"},
+             {"        if (index == 40) {\n            func_00023940(D_801EE8C8, item);\n        }",
+              "        if (index == " + capStr + ") {\n            func_00023940(D_801EE8C8, item);\n        }"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:shop_add",
+            "src/lib/shop_add_purchased_stock.c", "func_0019B4C4",
+            {{"for (index = 0; index < 40; index++) {",
+              "for (index = 0; index < " + capStr + "; index++) {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:shop_reserve",
+            "src/lib/shop_reserve_squad_pack_items.c", "func_0019B63C",
+            {{"for (index = 0; index < 40; index++) {",
+              "for (index = 0; index < " + capStr + "; index++) {"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:map_pickup",
+            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+            "scenario_grant_map_pickup_and_start_camera",
+            {{"for (i = 0; i < 40; i++) {",
+              "for (i = 0; i < " + capStr + "; i++) {"}});
+    }
+
+    // When both Shops and relocated consumables / expanded bag are active, bring the 3 shop C
+    // owners that read D_8018E6D2 / D_80193AC2 into ShiftableComposer so Wave A composes them
+    // natively instead of colliding with Wave C shop owner patches.
+    if (options.relocateShops && (options.relocateConsumables || options.bagCapacity > 40)) {
+        addUnitAppendix(composer, "builtin:shops:consumable_compose_purchase",
+                        "src/lib/shop_update_purchase_menu.c",
+                        "/* Shiftable shop composition for relocated consumables/bag */");
+        addUnitAppendix(composer, "builtin:shops:consumable_compose_stock",
+                        "src/lib/shop_draw_stock_list.c",
+                        "/* Shiftable shop stock-list composition for relocated consumables */");
+        addUnitAppendix(composer, "builtin:shops:consumable_compose_totals",
+                        "src/lib/shop_draw_purchase_totals.c",
+                        "/* Shiftable shop totals composition for relocated consumables/bag */");
+    }
 }
 
 QString waveARuleScope(const QString &name) {
-    if (name == "clock")
+    if (name == "clock" || name == "inventory")
         return QStringLiteral("slab:cold-boot-loader-00040e80");
     if (name == "fallenTransform")
         return QStringLiteral("slab:scenario-loader-001b2670");
@@ -1680,7 +2253,8 @@ QString waveARuleScope(const QString &name) {
         return QStringLiteral("ovl_07");
     if (name == "tactics" || name == "elements" || name == "weapons" ||
         name == "resistance" || name == "alignmentCap" ||
-        name == "statusSleep" || name == "statusParalysis" || name == "statusWake")
+        name == "statusSleep" || name == "statusParalysis" || name == "statusWake" ||
+        name == "statusPetrification")
         return QStringLiteral("slab:resource-loader-0022a280");
     if (name == "trainingXp" || name == "statusPoison" ||
         name == "statusPowerUp" || name == "statusPowerDown" || name == "statusAttributes")
@@ -2822,6 +3396,14 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                   "        if (lc_shop_can_buy(input_mask & input_words[0], category)) {"}});
             plan.shiftedShopPurchase = true;
         }
+        const QString shopStockUnit = "src/lib/shop_draw_stock_list.c";
+        if (composer.touchesUnit(shopStockUnit)) {
+            addRuleTransform(
+                composer, "builtin:shops:stock_list_decls", shopStockUnit, {},
+                {{"extern u32 D_8021A0D8[], D_8021A010[];",
+                  "extern u16 D_8021A0D8[];\nextern u32 D_8021A010[];"}});
+            plan.shiftedShopStockList = true;
+        }
         const QString shopTotalsUnit = "src/lib/shop_draw_purchase_totals.c";
         if (composer.touchesUnit(shopTotalsUnit)) {
             addRuleTransform(
@@ -2829,6 +3411,146 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                 {{"extern u32 D_8021A0D8[], D_8021A010[];",
                   "extern u16 D_8021A0D8[];\nextern u32 D_8021A010[];"}});
             plan.shiftedShopTotals = true;
+        }
+    }
+
+    // 5. ConsumableTree tail-call composition whenever a tree-hooked TU is touched by ShiftableComposer.
+    if (enc.relocateConsumables || enc.bagCapacity > 40)
+        plan.shiftedConsumables = true;
+    if (enc.hasConsumableTrees) {
+        auto addTreeTailCall = [&](const QString &id, const QString &unit, const QString &sym,
+                                   quint32 hookRom, QByteArray body, bool clobber = false) {
+            ShiftableSourceContribution c;
+            c.sourceId = id;
+            c.unitPath = unit;
+            c.symbol = sym;
+            c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+            c.kind = ShiftableSourceContribution::Kind::BodyReplace;
+            c.replacement = std::move(body);
+            c.allowClobberLowerLayers = clobber;
+            composer.add(std::move(c));
+            plan.shiftedConsumableTreeHooks.insert(hookRom);
+        };
+        const QString invUnit = "src/engine/inventory_and_roster.c";
+        if (composer.touchesUnit(invUnit)) {
+            addTreeTailCall(
+                "builtin:consumable_tree:00041098", invUnit, "func_00041098", 0x41098U,
+                "{\n"
+                "    extern s32 lc_ct_hook_00041098(u8, s32, u16, u8);\n"
+                "    return lc_ct_hook_00041098(apply_effect, effect_value, item_id, target_index);\n"
+                "}\n",
+                true);
+        }
+        const QString selUnit = "src/ui/dma_00087200/army_org_selection_flags.c";
+        if (composer.touchesUnit(selUnit)) {
+            addTreeTailCall(
+                "builtin:consumable_tree:000c4650", selUnit, "func_000c4650", 0xc4650U,
+                "{\n"
+                "    extern u16 lc_ct_hook_000c4650(u16);\n"
+                "    return lc_ct_hook_000c4650(item_id);\n"
+                "}\n",
+                true);
+        }
+        const QString armyInvUnit = "src/ui/dma_00087200/army_org_menu_input_and_inventory.c";
+        if (composer.touchesUnit(armyInvUnit)) {
+            addTreeTailCall(
+                "builtin:consumable_tree:000c9850", armyInvUnit, "army_org_update_item_use_menu",
+                0xc9850U,
+                "{\n"
+                "    extern void lc_ct_hook_000c9850(void);\n"
+                "    lc_ct_hook_000c9850();\n"
+                "}\n",
+                true);
+        }
+        const QString stageItemUnit =
+            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c";
+        if (composer.touchesUnit(stageItemUnit)) {
+            addTreeTailCall(
+                "builtin:consumable_tree:001a9290", stageItemUnit, "scenario_update_item_use_menu",
+                0x1a9290U,
+                "{\n"
+                "    extern u32 lc_ct_hook_001a9290(s32, s32, u16 *, u8 *);\n"
+                "    return lc_ct_hook_001a9290(mode, group, item, target);\n"
+                "}\n",
+                true);
+            addTreeTailCall(
+                "builtin:consumable_tree:001ad0e4", stageItemUnit, "func_001AD0E4", 0x1ad0e4U,
+                "{\n"
+                "    extern void lc_ct_hook_001ad0e4(u16, s32, s32);\n"
+                "    lc_ct_hook_001ad0e4(item, x, y);\n"
+                "}\n",
+                true);
+            addTreeTailCall(
+                "builtin:consumable_tree:001ad8cc", stageItemUnit, "scenario_is_item_target_eligible",
+                0x1ad8ccU,
+                "{\n"
+                "    extern u8 lc_ct_hook_001ad8cc(u16, u8, s32);\n"
+                "    return lc_ct_hook_001ad8cc(item, member, group);\n"
+                "}\n",
+                true);
+        }
+    }
+
+    // 6. Icon pack key composition whenever shifted TUs load relocated equipment/consumable icon packs.
+    if (enc.relocateEquipmentIcons || enc.relocateConsumableIcons) {
+        struct IconTu {
+            const char *unit;
+            const char *incAnchor;
+            bool hasEq;
+            bool hasCon;
+        };
+        static constexpr IconTu iconTus[] = {
+            {"src/ui/dma_00087200/army_org_menu_controller.c", "#include \"common/bcopy.h\"", true, true},
+            {"src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c", "#include \"common/bcopy.h\"", true, false},
+            {"src/lib/stage_map_initialize_and_resume.c", "#include \"game/ovl09_draw.h\"", false, true},
+            {"src/lib/shop_load_icons_and_class_sprite.c", "#include \"common/bcopy.h\"", true, false},
+            {"src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c", "#include \"common/bcopy.h\"", false, true},
+            {"src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", "#include \"common/bcopy.h\"", true, false},
+            {"src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", "#include \"common/bcopy.h\"", false, true},
+            {"src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c", "#include \"common/bcopy.h\"", true, true},
+        };
+        for (const auto &tu : iconTus) {
+            const QString unit = QString::fromLatin1(tu.unit);
+            if (!composer.touchesUnit(unit))
+                continue;
+            const bool doEq = enc.relocateEquipmentIcons && tu.hasEq;
+            const bool doCon = enc.relocateConsumableIcons && tu.hasCon;
+            if (!doEq && !doCon)
+                continue;
+            QByteArray decls;
+            if (doEq) {
+                decls += "extern unsigned char lc_equipment_icon_key[];\n";
+                plan.shiftedEquipmentIcons = true;
+            }
+            if (doCon) {
+                decls += "extern unsigned char lc_consumable_icon_key[];\n";
+                plan.shiftedConsumableIcons = true;
+            }
+            QVector<ShiftableAnchoredEdit> edits;
+            edits.push_back(ShiftableAnchoredEdit{QByteArray(tu.incAnchor), decls + QByteArray(tu.incAnchor)});
+            if (doEq) {
+                if (unit.endsWith("army_org_menu_controller.c"))
+                    edits.push_back(ShiftableAnchoredEdit{"0x01DEE82CU", "(u32)lc_equipment_icon_key"});
+                else if (unit.endsWith("cutscene_opening_choices_and_equipment.c")) {
+                    edits.push_back(ShiftableAnchoredEdit{"0x01DEE82C", "(u32)lc_equipment_icon_key", true});
+                    edits.push_back(ShiftableAnchoredEdit{"0x1DEE82C", "(u32)lc_equipment_icon_key", true});
+                } else if (unit.endsWith("scenario_end_results_and_transformations.c"))
+                    edits.push_back(ShiftableAnchoredEdit{"0x1DEE82C", "(u32)lc_equipment_icon_key"});
+                else
+                    edits.push_back(ShiftableAnchoredEdit{"0x01DEE82C", "(u32)lc_equipment_icon_key"});
+            }
+            if (doCon) {
+                if (unit.endsWith("army_org_menu_controller.c"))
+                    edits.push_back(ShiftableAnchoredEdit{"0x01DF7BF8U", "(u32)lc_consumable_icon_key"});
+                else if (unit.endsWith("cutscene_opening_choices_and_equipment.c")) {
+                    edits.push_back(ShiftableAnchoredEdit{"0x01DF7BF8", "(u32)lc_consumable_icon_key", true});
+                    edits.push_back(ShiftableAnchoredEdit{"0x1DF7BF8", "(u32)lc_consumable_icon_key", true});
+                } else if (unit.endsWith("stage_map_initialize_and_resume.c"))
+                    edits.push_back(ShiftableAnchoredEdit{"0x01DF7BF8", "(u32)lc_consumable_icon_key"});
+                else
+                    edits.push_back(ShiftableAnchoredEdit{"0x1DF7BF8", "(u32)lc_consumable_icon_key"});
+            }
+            addRuleTransform(composer, "builtin:icons:" + unit, unit, {}, std::move(edits));
         }
     }
 

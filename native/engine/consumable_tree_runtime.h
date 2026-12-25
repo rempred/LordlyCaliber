@@ -9,6 +9,8 @@ struct ConsumableTreePlacement {
     QByteArray data;
     QJsonObject model;
     quint32 directory=0,count=0;
+    quint32 treeHasEntry=0;
+    QMap<quint32, quint32> hookTargets; // retail ROM hook offset -> compiled RAM target
     static std::optional<ConsumableTreePlacement> read(const Rom &rom);
     QByteArray remove(const Rom &rom) const;
     QByteArray descriptor() const;

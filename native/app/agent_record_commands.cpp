@@ -40,7 +40,8 @@ QVector<int> rows(const Project &p, Table t, const QJsonObject &o, bool explicit
     const QString delKind = tableKey(t);
     if (!o.contains("ids") && !explicitIds) {
         for (int i = 0; i < p.records(t).size(); ++i) {
-            if (!includeDeleted && (t == Table::Classes || t == Table::Items) &&
+            if (!includeDeleted &&
+                (t == Table::Classes || t == Table::Items || t == Table::Consumables) &&
                 p.contentDeleted(delKind, i))
                 continue;
             result.append(i);

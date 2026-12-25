@@ -1,4 +1,5 @@
 #include "engine/game_rules.h"
+#include "engine/class_data.h"
 #include "engine/goth_runtime.h"
 #include "engine/mission_runtime.h"
 #include "engine/shiftable_manifest.h"
@@ -101,7 +102,8 @@ QVector<GameRule> GameRules::definitions() {
             {"tacticLeader", "tactics", "Attack Leader", "Alignment contribution per kill when targeting the leader.",-5,5,1,1},
             {"tacticWeak", "tactics", "Attack Weakest", "Alignment contribution per kill when targeting greatest estimated damage.",-5,5,1,0},
             {"alignmentCap", "alignmentCap", "Maximum alignment change per kill", "Maximum gain or loss after combining the tactic, alignment and level terms. Retail is 5. Zero disables kill-based alignment changes. Alignment itself stays within 0–100; other alignment effects keep their rules.",0,100,1,5},
-            {"bgmVolume", "bgmVolume", "Background music volume", "Master volume for background music relative to retail (0% mutes music while keeping sound effects). Sound Test always plays at full volume.",0,100,5,100,true}};
+            {"bgmVolume", "bgmVolume", "Background music volume", "Master volume for background music relative to retail (0% mutes music while keeping sound effects). Sound Test always plays at full volume.",0,100,5,100,true},
+            {"consumableBagCapacity", "inventory", "Consumable bag capacity", "Maximum distinct consumable item stacks held in the player's bag (retail is 40, up to 254). Works on stock 4 MiB N64 hardware and upgrades battery/Controller Pak saves automatically.",40,254,1,40}};
     result += statusRuleDefinitions();
     return result;
 }
@@ -268,6 +270,12 @@ GameRules GameRules::load(const Rom &input) {
             throw Error("These game rules currently require US revision zero.");
     } catch (const Error &e) {
         result.unavailable_["fallenTransform"] = QString::fromUtf8(e.what());
+        result.unavailable_["statusPetrification"] = QString::fromUtf8(e.what());
+        result.unavailable_["inventory"] = QString::fromUtf8(e.what());
+    }
+    if (result.unavailable_.value("inventory").isEmpty()) {
+        if (const auto cp = ClassPlacement::read(rom); cp && cp->layout.itemInventoryCapacity >= 40)
+            result.values_["consumableBagCapacity"] = std::clamp(cp->layout.itemInventoryCapacity, 40, 254);
     }
     if (const auto manifest = ShiftableManifest::read(rom)) {
         const QSet<QString> shifted(manifest->shiftedScopes.begin(), manifest->shiftedScopes.end());

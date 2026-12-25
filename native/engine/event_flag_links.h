@@ -18,6 +18,16 @@ struct WorldLocationImpact {
     bool hidesLocation = false;
     bool clearsMarker = false;
     bool opensLocation = false;
+    bool isRetailOpen = false;
+    bool isRetailHide = false;
+    bool isCustomUnlock = false;
+    bool openSkipped = false;
+    bool hideSkipped = false;
+    bool openSharedChain = false;
+    bool hideSharedChain = false;
+    QVector<int> completionFlags;
+    QVector<QPair<int, QVector<int>>> openSkipTargets;
+    QVector<QPair<int, QVector<int>>> hideSkipTargets;
 };
 struct RowCompletionSummary {
     QVector<QPair<int, bool>> flags;     // (flagId, setOn)
@@ -36,7 +46,8 @@ class EventFlagLinks {
     static QVector<EventFlagWriter> writersInProgram(const Rom &, const SceneEvents &,
                                                     const ScenePrograms &, int row);
     static QVector<WorldLocationImpact> worldLocationImpacts(const Rom &, const SceneEvents &,
-                                                             const ScenePrograms &, int node);
+                                                             const ScenePrograms &, int node,
+                                                             bool includeSkipped = false);
     static RowCompletionSummary completionSummary(const Rom &, const SceneEvents &,
                                                   const ScenePrograms &, int row, int ownNode = -1);
 };

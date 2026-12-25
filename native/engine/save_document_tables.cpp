@@ -13,8 +13,11 @@ int SaveDocument::address(SaveTable table, int row) const {
         return save_detail::roster + row * save_detail::stride;
     if (table == SaveTable::Equipment && row >= 0 && row < 278)
         return 0x196b00 + row * 4;
-    if (table == SaveTable::Consumables && row >= 0 && row < 40)
-        return 0x193ac0 + row * 4;
+    if (table == SaveTable::Consumables && row >= 0 && row < bagCapacity()) {
+        if (!battery())
+            return bagBase_ + row * 4;
+        return row < 40 ? 0x193ac0 + row * 4 : save_detail::extraBagOffset + (row - 40) * 4;
+    }
     if (table == SaveTable::Game && row == 0)
         return 0;
     throw Error("Invalid save record selection");
@@ -28,7 +31,7 @@ QVector<int> SaveDocument::rows(SaveTable table) const {
     } else if (table == SaveTable::Game)
         result.append(0);
     else {
-        const int count = table == SaveTable::Consumables ? 40 : 278;
+        const int count = table == SaveTable::Consumables ? bagCapacity() : 278;
         for (int i = 0; i < count; ++i) {
             result.append(i);
             if (!u32(ram_, address(table, i)))
@@ -70,7 +73,7 @@ QVector<SaveField> SaveDocument::fields(SaveTable table) const {
                 {"day", "Day", 0x196a33, 1, 1, quint32(days)}};
     }
     if (table == SaveTable::Consumables)
-        return {{"id", "Consumable / treasure ID", 0, 2, 0, 44},
+        return {{"id", "Consumable / treasure ID", 0, 2, 0, quint32(maxConsumableId())},
                 {"count", "Owned", 3, 1, 0, battery() ? 127U : 255U}};
     if (table == SaveTable::Equipment)
         return {{"id", "Equipment ID", 0, 2, 0, 510},
@@ -301,8 +304,10 @@ void SaveDocument::validateUnitSupplyEdits(const Project &project) const {
         current.selectSlot(slot);
         original.selectSlot(slot);
         QSet<int> changedOwnership;
-        for (int row = 0; row < 40; ++row) {
-            const int at = 0x193ac0 + row * 4, id = u16(current.ram_, at);
+        const int cap = current.bagCapacity();
+        for (int row = 0; row < cap; ++row) {
+            const int at = current.address(SaveTable::Consumables, row);
+            const int id = u16(current.ram_, at);
             if (id && before.mid(at, 4) != current.ram_.mid(at, 4))
                 changedOwnership << id;
         }

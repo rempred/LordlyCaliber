@@ -253,6 +253,25 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
             if (i % 4 == 0 && i + 4 <= size && permitted[name].contains(offset + i)) {
                 const bool isMoved = permitted[name].take(offset + i);
                 const auto word = u32(block, i);
+                bool protectedWaveC = false;
+                for (const auto &r : std::as_const(fixedRomWriteRanges)) {
+                    if (qsizetype(pos + i) >= r.begin && qsizetype(pos + i) < r.end) {
+                        protectedWaveC = true;
+                        break;
+                    }
+                }
+                if (protectedWaveC) {
+                    for (const auto &r : std::as_const(supersedableRanges)) {
+                        if (qsizetype(pos + i) >= r.begin && qsizetype(pos + i) < r.end) {
+                            protectedWaveC = false;
+                            break;
+                        }
+                    }
+                }
+                if (protectedWaveC) {
+                    i += 4;
+                    continue;
+                }
                 if (isMoved) {
                     out.words[number(part["address"]) + i] = word;
                     if (word != u32(retail, pos + i)) out.writes.append({pos + i, block.mid(i, 4)});

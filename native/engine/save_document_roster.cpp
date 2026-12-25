@@ -44,7 +44,7 @@ QVector<int> SaveDocument::carryableItems(const Project &project) {
     // only nonzero inventory IDs with record byte5 == 0 appear in this list.
     const auto &items = project.records(Table::Consumables);
     for (int id = 1; id < items.size(); ++id)
-        if (u8(items[id].bytes, 5) == 0)
+        if (!project.contentDeleted("consumables", id) && u8(items[id].bytes, 5) == 0)
             result << id;
     return result;
 }
@@ -53,6 +53,8 @@ int SaveDocument::maximumUnitSupply(int index, int itemSlot) const {
         throw Error("Choose a valid saved squad item slot");
     if (!battery())
         return 255;
+    if (hasConsumableBag())
+        return 254;
     const int at = sourceBase_ + index * 25 + 13 + itemSlot;
     for (const auto &field : codec_)
         if (field.address == at && field.bytes == 1 && !field.sign)
@@ -74,8 +76,9 @@ int SaveDocument::unitCarryingCapacity(int index, const ClassData &classes) cons
 }
 int SaveDocument::consumableOwned(int id) const {
     int count = 0, references = 0;
-    for (int row = 0; row < 40; ++row) {
-        const int at = 0x193ac0 + row * 4;
+    const int cap = bagCapacity();
+    for (int row = 0; row < cap; ++row) {
+        const int at = address(SaveTable::Consumables, row);
         if (id && u16(ram_, at) == id) {
             count = u8(ram_, at + 3);
             ++references;

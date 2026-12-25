@@ -1,10 +1,12 @@
 #pragma once
 #include "engine/game_rules.h"
+#include "engine/graduation_oath.h"
 #include "engine/shiftable_manifest.h"
 #include "engine/tool_settings.h"
 #include "rebuild/shiftable_composer.h"
 #include <QSet>
 #include <QString>
+#include <optional>
 
 namespace lordly {
 
@@ -38,7 +40,12 @@ struct WaveACompositionPlan {
     bool shiftedCustomCardMessage = false;
     bool shiftedCustomCardText = false;
     bool shiftedShopPurchase = false;
+    bool shiftedShopStockList = false;
     bool shiftedShopTotals = false;
+    bool shiftedConsumables = false;
+    QSet<quint32> shiftedConsumableTreeHooks;
+    bool shiftedEquipmentIcons = false;
+    bool shiftedConsumableIcons = false;
 };
 
 struct WaveAEncounterOptions {
@@ -48,6 +55,12 @@ struct WaveAEncounterOptions {
     bool persuasionTable2Modified = false;
     bool relocateAttacks = false;
     bool relocateShops = false;
+    bool relocateConsumables = false;
+    int consumableCount = 45;
+    int bagCapacity = 40;
+    bool hasConsumableTrees = false;
+    bool relocateEquipmentIcons = false;
+    bool relocateConsumableIcons = false;
 };
 
 struct WaveAPoseOptions {
@@ -67,6 +80,12 @@ struct BuiltinShiftableOptions {
     bool fortressSiteRemap = false;
     bool expandedArmies = false;
     bool persuasionTable2Modified = false;
+    std::optional<ResolvedGraduationTemplates> graduationTemplates;
+    bool relocateConsumables = false;
+    int consumableCount = 45;
+    int bagCapacity = 40;
+    bool hasConsumableTrees = false;
+    bool relocateShops = false;
 };
 
 void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,

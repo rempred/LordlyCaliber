@@ -2,6 +2,7 @@
 #include "engine/consumable_tree.h"
 #include "engine/consumable_tree_runtime.h"
 #include "engine/consumable_visual.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QSet>
@@ -67,7 +68,16 @@ ConsumableEffects ConsumableEffects::load(const Rom &rom) {
         result.originalVisuals_ = result.visuals_;
         return result;
     }
-    auto canonical = rom.bytes().mid(romOffset, codeSize);
+    QByteArray unshiftedBytes;
+    const Rom *inspectRom = &rom;
+    if (const auto manifest = ShiftableManifest::read(rom)) {
+        unshiftedBytes = rom.bytes();
+        ShiftableManifest::restoreShiftedWrites(unshiftedBytes, *manifest);
+        inspectRom = nullptr;
+    }
+    const Rom unshiftedHolder = inspectRom ? Rom{} : Rom::fromBytes(unshiftedBytes);
+    const Rom &baseRom = inspectRom ? *inspectRom : unshiftedHolder;
+    auto canonical = baseRom.bytes().mid(romOffset, codeSize);
     if (canonical.size() != codeSize)
         throw Error("Truncated consumable effect routine");
     ConsumableEffects result;
@@ -117,7 +127,7 @@ ConsumableEffects ConsumableEffects::load(const Rom &rom) {
     }
     const auto spec = catalog(), dispatch = spec["dispatch"].toObject();
     if (sha256(canonical) != spec["retailSha256"].toString().toLatin1() ||
-        sha256(rom.bytes().mid(dispatch["start"].toInt(), dispatch["size"].toInt())) !=
+        sha256(baseRom.bytes().mid(dispatch["start"].toInt(), dispatch["size"].toInt())) !=
             dispatch["retailSha256"].toString().toLatin1())
         throw Error("Consumable effects or their dispatch table changed outside the supported "
                     "source model");

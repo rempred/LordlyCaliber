@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/class_data.h"
 #include "engine/item_data.h"
+#include "engine/consumable_data.h"
 #include "rebuild/compiler.h"
 #include <QMap>
 #include "rebuild/save_runtime.h"
@@ -46,7 +47,9 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   bool wideIdleHeight = false, const MovementInput *movement = nullptr,
                   const QSet<int> &cursorBoundaryKeys = {}, bool sceneLogic = false,
                   bool userExtension = false, bool fixPetrifiedLeader = false,
-                  bool zeroSmcHighAttack = false, const QByteArray &customFlagDefaults = {});
+                  bool zeroSmcHighAttack = false, const QByteArray &customFlagDefaults = {},
+                  const ConsumableData *consumables = nullptr, int bagCapacity = 40,
+                  quint32 sortNamesKey = 0);
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const PromotionRuntimeBuild *menus = nullptr);
 } // namespace lordly

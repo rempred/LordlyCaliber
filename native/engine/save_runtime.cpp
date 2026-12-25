@@ -39,7 +39,7 @@ quint32 saveRuntimeOwnerChecksum(const QByteArray &rom, quint32 version) {
 }
 void SavePlacement::validate() const {
     if ((!codeBytes && (codeChecksum || ownerChecksum || version)) || codeBytes > capacity ||
-        codeBytes % 4 || (codeBytes && (version < 1 || version > 5)))
+        codeBytes % 4 || (codeBytes && (version < 1 || version > 6)))
         throw Error("Unsupported expanded save code allocation");
 }
 void SavePlacement::verify(const QByteArray &rom) const {
@@ -68,12 +68,19 @@ void SavePlacement::verify(const QByteArray &rom) const {
     if (u32(rom, table + 4 * 28 + 12) != 0x1844 ||
         rom.mid(table + 4 * 28 + 16, 12) != QByteArray(12, 0))
         throw Error("Expanded discovery callback has an invalid record allocation");
-    if (version >= 5) {
+    if (version == 5 || (version >= 6 && u32(rom, table + 5 * 28) != 0)) {
         for (int i = 0; i < 3; ++i)
             entry(u32(rom, table + 5 * 28 + i * 4));
         if (u32(rom, table + 5 * 28 + 12) != 0x1864 ||
             rom.mid(table + 5 * 28 + 16, 12) != QByteArray(12, 0))
             throw Error("Custom story flag callback has an invalid record allocation");
+    }
+    if (version >= 6) {
+        for (int i = 0; i < 3; ++i)
+            entry(u32(rom, table + 6 * 28 + i * 4));
+        if (u32(rom, table + 6 * 28 + 12) != 0x18a4 ||
+            rom.mid(table + 6 * 28 + 16, 12) != QByteArray(12, 0))
+            throw Error("Consumable bag callback has an invalid record allocation");
     }
     if (version >= 2)
         for (const auto value : catalog["pakOwners"].toArray()) {

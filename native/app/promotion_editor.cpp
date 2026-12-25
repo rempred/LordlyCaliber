@@ -103,6 +103,12 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
                                  "Character compatibility below is a separate eligibility filter.");
     familyHelp->setWordWrap(true);
     form->addRow(familyHelp);
+    familyNoneNotice_ = new QLabel;
+    familyNoneNotice_->setObjectName("promotionFamilyNoneNotice");
+    familyNoneNotice_->setWordWrap(true);
+    familyNoneNotice_->setStyleSheet("color: #6b553b;");
+    familyNoneNotice_->hide();
+    form->addRow(familyNoneNotice_);
     auto iconRow = new QWidget;
     auto iconLayout = new QHBoxLayout(iconRow);
     iconLayout->setContentsMargins(0, 0, 0, 0);
@@ -201,7 +207,7 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
     eligibilityForm->addRow("Character compatibility", mask_);
     auto categoryHelp = new QLabel("Filters which character categories can be compatible with this class; family rules, stats, equipment and other conditions still apply. "
         "This does not assign Class family. For example, Lich has family None and Male + Female compatibility for its special class-change routes. "
-        "New classes start with family None and Male compatibility. This filter also supplies the original List Classes categories unless the family has its own tab icon.");
+        "New classes start with family None and None compatibility. This filter also supplies the original List Classes categories unless the family has its own tab icon.");
     categoryHelp->setWordWrap(true);eligibilityForm->addRow(categoryHelp);
     connect(mask_, &QComboBox::currentIndexChanged, this, [this] {
         if (refreshing_ || !mask_->isEnabled() || mask_->currentIndex()<0) return;
@@ -239,8 +245,12 @@ PromotionEditor::PromotionEditor(Project *project, QUndoStack *undo, std::functi
     connect(families_, &QComboBox::currentIndexChanged, this, [this] {
         if (refreshing_) return;
         selectedRoute_ = -2;
-        edit("Assign class family",
-             [this](Promotion &p) { p.assign(id_, families_->currentData().toInt()); });
+        const int fam = families_->currentData().toInt();
+        edit("Assign class family", [this, fam](Promotion &p) {
+            p.assign(id_, fam);
+            if (fam == 0 && id_ != 38 && id_ != 43)
+                p.setEquipmentSetListed(id_, false);
+        });
     });
     layout->addSpacing(8);
     auto manageFamiliesToggle = new QPushButton("Manage class families && links…");
@@ -480,6 +490,22 @@ void PromotionEditor::refresh() {
     if (hasSource && selectedRoute_ >= 0)
         notice_->setText("Class requirements for the selected transformation.");
     const int family = families_->currentData().toInt();
+    if (familyNoneNotice_) {
+        const bool showNoneNotice = hasSource && family == 0;
+        familyNoneNotice_->setVisible(showNoneNotice);
+        if (showNoneNotice) {
+            if (sourceId_ == 38 || sourceId_ == 43) {
+                familyNoneNotice_->setText(
+                    "This special class has no family of its own, yet still appears as a promotion "
+                    "target for families using Lich or Vampire rules.");
+            } else {
+                familyNoneNotice_->setText(
+                    "Classes with Class family None cannot be manually promoted into and do not use "
+                    "Buy Equipment Set unless re-enabled. Character compatibility only filters which "
+                    "List Classes tab displays this class.");
+            }
+        }
+    }
     if (redirected) {
         const auto name = project_->record(Table::Classes, sourceId_).name.simplified();
         QString familyName;

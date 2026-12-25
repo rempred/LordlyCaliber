@@ -113,7 +113,7 @@ ChangeReport Project::compareWithRom(Rom rom) const {
         p.loadScenePrograms(); p.loadSceneEvents(); p.loadDialogues(); p.loadCategoryIcons();
         p.loadIconArtwork(); p.loadAvatarArtwork(); p.loadArmyArtwork(); p.loadCombatArtwork();
         p.loadAnimationRoutes(); p.loadAnimationOverrides(); p.loadAnimationSequences();
-        if (!p.rom().revision()) {p.loadAttacks();p.loadCampaignMap();}
+        if (!p.rom().revision()) {p.loadAttacks();p.loadCampaignMap();p.loadGraduationOath();}
     };
     load(current); load(reference);
     return current.changeReport(&reference);
@@ -188,11 +188,14 @@ ChangeReport Project::changeReport(const Project *reference) const {
             const bool added = reference ? row.id >= reference->records(table).size() : (table == Table::Classes && originalClasses_ &&
                                 row.id >= originalClasses_->entries().size()) ||
                                (table == Table::Items && originalItems_ &&
-                                row.id >= originalItems_->entries().size());
+                                row.id >= originalItems_->entries().size()) ||
+                               (table == Table::Consumables && originalConsumables_ &&
+                                row.id >= originalConsumables_->entries().size());
             QStringList lines;
             if (added)
-                lines << (table == Table::Classes ? "Added class; initial field values follow."
-                                                  : "Added item; initial field values follow.");
+                lines << (table == Table::Classes       ? "Added class; initial field values follow."
+                          : table == Table::Consumables ? "Added consumable; initial field values follow."
+                                                        : "Added item; initial field values follow.");
             if (reference && !added && row.name != reference->record(table, row.id).name)
                 lines << transition("Name", quoted(reference->record(table, row.id).name), quoted(row.name));
             if (!reference && table == Table::Classes && classNames_.contains(row.id) && !added)
@@ -206,6 +209,20 @@ ChangeReport Project::changeReport(const Project *reference) const {
                 } else {
                     const auto before = reference ? reference->itemNameBytes(row.id)
                                                   : originalItems_->entries()[row.id].name;
+                    if (!reference && decodeText(before) != row.name)
+                        lines << transition("Name", quoted(decodeText(before)), quoted(row.name));
+                    if (itemNameFont(before) != after)
+                        lines << transition("Name font", label(itemNameFont(before)), label(after));
+                }
+            }
+            if (table == Table::Consumables && originalConsumables_) {
+                const auto after = itemNameFont(consumableNameBytes(row.id));
+                const auto label = [](ItemNameFont font) { return font == ItemNameFont::Small ? "Small" : "Normal"; };
+                if (added) {
+                    lines << QString("Name font: %1").arg(label(after));
+                } else {
+                    const auto before = reference ? reference->consumableNameBytes(row.id)
+                                                  : originalConsumables_->entries()[row.id].name;
                     if (!reference && decodeText(before) != row.name)
                         lines << transition("Name", quoted(decodeText(before)), quoted(row.name));
                     if (itemNameFont(before) != after)
@@ -1095,6 +1112,25 @@ ChangeReport Project::changeReport(const Project *reference) const {
             if(describe(oldMembers)!=describe(newMembers)) lines<<transition(QString("Member %1").arg(m+1),describe(oldMembers),describe(newMembers));
         }
         add("Training",row.name+QString(" / opponent %1").arg(row.slot+1),lines,{"training",row.node,row.slot});
+    }
+    if (graduationOath_ && graduationOath_->available()) {
+        const auto before = reference && reference->graduationOath_ ? reference->graduationOath_->json() : QJsonObject{};
+        const auto after = graduationOath_->json();
+        if (before != after) {
+            QStringList lines;
+            if (graduationOath_->optionsModified() || before["options"] != after["options"])
+                lines << "Updated graduation oath question words or archetype score weights.";
+            if (graduationOath_->giftsModified() || before["rankGifts"] != after["rankGifts"] ||
+                before["bonusGifts"] != after["bonusGifts"])
+                lines << "Updated graduation ceremony gift equipment rewards.";
+            if (graduationOath_->statOffsetsModified() || before["statOffsets"] != after["statOffsets"])
+                lines << "Updated archetype stat bonus offsets (HP, STR, VIT, INT, MEN, AGI, DEX, LUCK).";
+            if (graduationOath_->squadsModified() || before["customTemplates"] != after["customTemplates"] ||
+                before["magnusSlot"] != after["magnusSlot"] || before["oathSlots"] != after["oathSlots"])
+                lines << QString("Updated starting squads or custom recruitment templates (%1 custom template(s)).")
+                             .arg(graduationOath_->customTemplates().size());
+            add("Story and campaign", "Graduation oath, gifts & starting squads", lines, {"story-event", 1});
+        }
     }
     if (reference) {
         const auto &old = *reference;

@@ -8,6 +8,12 @@
 #ifndef LC_CUSTOM_STORY_FLAGS_ADDR
 #define LC_CUSTOM_STORY_FLAGS_ADDR 0U
 #endif
+#ifndef LC_CONSUMABLE_COUNT
+#define LC_CONSUMABLE_COUNT 45
+#endif
+#ifndef LC_BAG_CAPACITY
+#define LC_BAG_CAPACITY 40
+#endif
 
 typedef struct {
     u16 equipment_id;
@@ -113,7 +119,7 @@ static s32 clamp_range(s32 v, s32 lo, s32 hi) {
     return v;
 }
 int lc_tree_has(int item) {
-    return item > 0 && item < 45 && lc_tree_index[item] != 0;
+    return item > 0 && item < LC_CONSUMABLE_COUNT && lc_tree_index[item] != 0;
 }
 void lc_tree_context(int context) {
     CONTEXT = context;
@@ -128,7 +134,7 @@ void lc_item_visual_select(int item, u8 *pixels, u8 *palettes) {
     batch_clear();
     if (!pixels || !palettes)
         return;
-    if (item > 0 && item < 45)
+    if (item > 0 && item < LC_CONSUMABLE_COUNT)
         custom = (const u8 *)lc_item_visual_index[item];
     for (i = 0; i < 2048; i++)
         pixels[i] = custom ? custom[i] : lc_item_native_pixels[i];
@@ -273,13 +279,13 @@ static void lc_add_equip_item(u16 item_id) {
 
 static int item_inventory_can_grant(u16 item_id) {
     int i;
-    if (item_id == 0 || item_id >= 45)
+    if (item_id == 0 || item_id >= LC_CONSUMABLE_COUNT)
         return 0;
-    for (i = 0; i < 40; i++) {
+    for (i = 0; i < LC_BAG_CAPACITY; i++) {
         if (g_item_inventory[i].id == item_id)
             return g_item_inventory[i].count < 99;
     }
-    for (i = 0; i < 40; i++) {
+    for (i = 0; i < LC_BAG_CAPACITY; i++) {
         if (g_item_inventory[i].id == 0)
             return 1;
     }
@@ -288,16 +294,16 @@ static int item_inventory_can_grant(u16 item_id) {
 
 static void item_inventory_grant(u16 item_id, int qty) {
     int i, cur;
-    if (item_id == 0 || item_id >= 45 || qty <= 0)
+    if (item_id == 0 || item_id >= LC_CONSUMABLE_COUNT || qty <= 0)
         return;
-    for (i = 0; i < 40; i++) {
+    for (i = 0; i < LC_BAG_CAPACITY; i++) {
         if (g_item_inventory[i].id == item_id) {
             cur = (int)g_item_inventory[i].count + qty;
             g_item_inventory[i].count = (u8)(cur > 99 ? 99 : cur);
             return;
         }
     }
-    for (i = 0; i < 40; i++) {
+    for (i = 0; i < LC_BAG_CAPACITY; i++) {
         if (g_item_inventory[i].id == 0) {
             g_item_inventory[i].id = item_id;
             g_item_inventory[i].assigned = 0;

@@ -1,6 +1,7 @@
 #include "engine/army_artwork.h"
 #include "engine/artwork_dither.h"
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <algorithm>
 #include <limits>
@@ -139,23 +140,32 @@ void ArmyArtwork::validateRelocations(const Rom &rom) {
         load(rom);
         return;
     }
+    const auto shiftManifest = ShiftableManifest::read(rom);
     for (const auto &spec : specs())
-        for (const auto &[hi, lo] : spec.sites)
+        for (const auto &[hi, lo] : spec.sites) {
+            if (shiftManifest &&
+                (shiftManifest->overlapsWriteSpan(hi, 4) || shiftManifest->overlapsWriteSpan(lo, 4)))
+                continue;
             if ((((u32(rom.bytes(), hi) & 65535) << 16) | (u32(rom.bytes(), lo) & 65535)) !=
                 spec.retailKey) {
                 load(rom);
                 return;
             }
+        }
 }
 ArmyArtwork ArmyArtwork::load(const Rom &rom) {
     rom.requireSupported();
     if (rom.revision())
         throw Error("Army artwork currently requires US revision zero");
+    const auto shiftManifest = ShiftableManifest::read(rom);
     ArmyArtwork result;
     for (int atlas = 0; atlas < 6; ++atlas) {
         const auto &spec = specs()[atlas];
         auto &pack = result.packs_[atlas];
         for (const auto &[hi, lo] : spec.sites) {
+            if (shiftManifest &&
+                (shiftManifest->overlapsWriteSpan(hi, 4) || shiftManifest->overlapsWriteSpan(lo, 4)))
+                continue;
             const auto high = u32(rom.bytes(), hi), low = u32(rom.bytes(), lo),
                        key = resourceKey(high, low);
             if (pack.key && key != pack.key)
@@ -163,6 +173,13 @@ ArmyArtwork ArmyArtwork::load(const Rom &rom) {
             pack.key = key;
             result.ownerWords_[hi] = high;
             result.ownerWords_[lo] = low;
+        }
+        if (!pack.key) {
+            const auto desc = rom.bytes().mid(descriptorOffset, descriptorSize);
+            if (desc.startsWith("LC05ARMY") && desc.size() == descriptorSize)
+                pack.key = u32(desc, 12) + u32(desc, 32 + atlas * 4) - resourceBase;
+            else
+                pack.key = spec.retailKey;
         }
         const auto at = pack.key + resourceBase, stored = u32(rom.bytes(), at),
                    decoded = u32(rom.bytes(), at + 4);

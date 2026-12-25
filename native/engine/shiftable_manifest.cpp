@@ -22,8 +22,19 @@ bool ShiftableManifest::empty() const {
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
            poseMappingsSha256.isEmpty() && battleBgm.isEmpty() && situationBgm.isEmpty() &&
            customMusic.isEmpty() && portalSpawner.isEmpty() && angelPromotion.isEmpty() &&
+           graduationOath.isEmpty() &&
            scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
            shiftedScopes.isEmpty();
+}
+
+bool ShiftableManifest::overlapsWriteSpan(quint32 start, quint32 size) const {
+    if (!size)
+        return false;
+    const quint64 end = quint64(start) + size;
+    for (const auto &[off, sz] : shiftedWriteSpans)
+        if (sz && quint64(start) < quint64(off) + sz && quint64(off) < end)
+            return true;
+    return false;
 }
 
 QJsonObject ShiftableManifest::toJson() const {
@@ -76,6 +87,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["portalSpawner"] = portalSpawner;
     if (!angelPromotion.isEmpty())
         obj["angelPromotion"] = angelPromotion;
+    if (!graduationOath.isEmpty())
+        obj["graduationOath"] = graduationOath;
     if (!scenarioBgmTracks.isEmpty()) {
         QJsonObject tracks;
         for (auto it = scenarioBgmTracks.cbegin(); it != scenarioBgmTracks.cend(); ++it)
@@ -164,6 +177,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.portalSpawner = json["portalSpawner"].toObject();
     if (json["angelPromotion"].isObject())
         out.angelPromotion = json["angelPromotion"].toObject();
+    if (json["graduationOath"].isObject())
+        out.graduationOath = json["graduationOath"].toObject();
     if (json["scenarioBgmTracks"].isObject()) {
         const auto tracks = json["scenarioBgmTracks"].toObject();
         for (auto it = tracks.begin(); it != tracks.end(); ++it)

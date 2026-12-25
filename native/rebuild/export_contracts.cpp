@@ -1,6 +1,7 @@
 #include "rebuild/export_contracts.h"
 #include "engine/campaign_map.h"
 #include "engine/class_data.h"
+#include "engine/class_text.h"
 #include "engine/mission_tables.h"
 #include "engine/mission_runtime.h"
 #include "engine/battlefield_clone.h"
@@ -108,6 +109,12 @@ ExportPlan::Ranges exportOwners(const QString &step) {
         }
     };
     if(step=="class-runtime") owner(PersonalNames::ownerOffset,PersonalNames::ownerSize);
+    if(step=="descriptions") {
+        owner(0x55b28 + 2092, 4);
+        owner(0x55b28 + 2100, 4);
+        owner(0x66d58, 4);
+        owner(ClassTextPlacement::consumableDescriptorOffset, ClassTextPlacement::descriptorSize);
+    }
     if(step=="body-height") owner(0x20d590,196);
     if(step=="body-selection") {
         owner(BodySelectionImage::offset,BodySelectionImage::size);
@@ -263,6 +270,7 @@ void configureExportComposition(ExportPlan &plan) {
         composeCatalog(plan, "mission-tables", earlier);
     for (const auto &earlier : {"class-runtime", "custom-encounters", "shops", "mission-tables", "game-rules", "encounters", "descriptions"})
         composeCatalog(plan, "army-capacity", earlier);
+    plan.compose("army-capacity", "descriptions", {{0x55b28 + 2092, 0x55b28 + 2096}, {0x55b28 + 2100, 0x55b28 + 2104}});
     for (const auto &earlier : {"class-runtime", "custom-encounters", "army-capacity", "animation-overrides", "high-attack"})
         composeCatalog(plan, "attack-references", earlier);
     for (const auto &earlier : {"class-runtime", "army-capacity", "mission-tables", "game-rules"})

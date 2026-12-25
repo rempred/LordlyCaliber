@@ -107,7 +107,8 @@ class CutsceneEditor : public QWidget {
     QWidget *workspace_ = nullptr;
     QWidget *provenanceBar_ = nullptr;
     QLabel *provenanceLabel_ = nullptr;
-    QPushButton *openLaunchButton_ = nullptr, *backToEventButton_ = nullptr;
+    QPushButton *openLaunchButton_ = nullptr, *backToEventButton_ = nullptr,
+                *graduationOathButton_ = nullptr;
     EditLocation primaryLaunchLocation_;
     EditLocation returnLocation_;
     QComboBox *eventRows_ = nullptr;

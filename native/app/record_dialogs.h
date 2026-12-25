@@ -14,4 +14,6 @@ int showNewItemDialog(QWidget *parent, RecordModel &model);
 int showCopyItemDialog(QWidget *parent, const Project &project, RecordModel &model, int sourceId);
 int showCreateWeaponTypeDialog(QWidget *parent, RecordModel &model, int itemId);
 bool showRenameConsumableDialog(QWidget *parent, Project &project, RecordModel &model, int id);
+int showNewConsumableDialog(QWidget *parent, RecordModel &model);
+int showCopyConsumableDialog(QWidget *parent, const Project &project, RecordModel &model, int sourceId);
 } // namespace lordly

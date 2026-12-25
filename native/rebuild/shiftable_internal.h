@@ -122,6 +122,7 @@ class Build {
     Compiler compiler;
     ShiftableProgressCallback progress;
     QVector<ShiftableFeatureConstraints::ExternalSymbol> externalSymbolOverrides;
+    QVector<ShiftableFeatureConstraints::ExternalSymbol> rebindSymbolOverrides;
     QVector<ExportRange> supersedableRanges;
     QVector<ExportRange> fixedRomWriteRanges;
     QMap<QString, QByteArray> headerOverrides;

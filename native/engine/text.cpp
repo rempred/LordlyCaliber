@@ -108,17 +108,19 @@ QMap<QString, TextBank> TextBank::load(const Rom &rom) {
         {"consumables", "Consumable descriptions", 0x352b88, 2055, 2064, 50, true},
         {"locations", "Location descriptions", 0x358288, 2271, 2280, 48, true}};
     QMap<QString, TextBank> result;
-    const auto classText = rom.revision() == 0 ? ClassTextPlacement::read(rom) : std::nullopt;
-    const auto itemText = rom.revision() == 0 ? ClassTextPlacement::read(rom, true) : std::nullopt;
+    const auto classText = rom.revision() == 0 ? ClassTextPlacement::read(rom, ClassTextKind::Classes) : std::nullopt;
+    const auto itemText = rom.revision() == 0 ? ClassTextPlacement::read(rom, ClassTextKind::Items) : std::nullopt;
+    const auto consumableText = rom.revision() == 0 ? ClassTextPlacement::read(rom, ClassTextKind::Consumables) : std::nullopt;
     const auto actionText = rom.revision() == 0 ? ActionTextPlacement::read(rom) : std::nullopt;
     const auto locationText = LocationTextPlacement::read(rom);
     auto gap = rom.revision() == 0 ? 0x20248c2 : 0x2024516;
     for (const auto &spec : specs) {
         TextBank bank;
         bank.spec = spec;
-        const auto placement = spec.id == "classes" ? classText
-                               : spec.id == "items" ? itemText
-                                                    : std::nullopt;
+        const auto placement = spec.id == "classes"      ? classText
+                               : spec.id == "items"      ? itemText
+                               : spec.id == "consumables" ? consumableText
+                                                          : std::nullopt;
         if (spec.id == "locations" && locationText) {
             bank.resource = Resource::load(rom, locationText->offset, locationText->allocation);
             bank.spec.capacity = int(locationText->allocation) - 8;

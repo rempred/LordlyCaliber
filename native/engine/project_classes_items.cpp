@@ -1,4 +1,5 @@
 #include "engine/project.h"
+#include "engine/consumable_tree.h"
 #include "engine/project_internal.h"
 #include <QImage>
 #include <QJsonArray>
@@ -9,20 +10,32 @@
 namespace lordly {
 void Project::validateItemReferences() const {
     const int count = int(records(Table::Items).size());
+    const int conCount = int(records(Table::Consumables).size());
     auto check = [&](int value, int before, const QString &context) {
         if (value >= count && value != before)
             throw Error(
                 context +
                 QString(" references item %1, which is absent from this project").arg(value));
     };
+    auto checkCon = [&](int value, int before, const QString &context) {
+        if (value >= conCount && value != before)
+            throw Error(
+                context +
+                QString(" references consumable %1, which is absent from this project").arg(value));
+    };
     for (const auto &r : records(Table::Classes))
         for (int at = 46; at <= 52; at += 2)
             check(u16(r.bytes, at), r.romOffset < 0 ? -1 : u16(r.original, at), "Class equipment");
     if (shops_)
-        for (int id = 1; id < shops_->size(); ++id)
+        for (int id = 1; id < shops_->size(); ++id) {
             for (int item : shops_->stock(id).equipment)
                 check(item, shops_->originalStock(id).equipment.contains(quint16(item)) ? item : -1,
                       "Shop stock");
+            for (int item : shops_->stock(id).consumables)
+                checkCon(item,
+                         shops_->originalStock(id).consumables.contains(quint16(item)) ? item : -1,
+                         "Shop stock");
+        }
     if (encounters_) {
         const auto original = CreatureRewards::load(rom_);
         for (int id = 0; id < CreatureRewards::count; ++id)
@@ -32,14 +45,20 @@ void Project::validateItemReferences() const {
                     check(item & 0x7fff,
                           item == original.row(id).outcomes[slot] ? item & 0x7fff : -1,
                           "Encounter reward");
+                else if (item > 0)
+                    checkCon(item, item == original.row(id).outcomes[slot] ? item : -1,
+                             "Encounter reward");
             }
         for (const auto &s : encounters_->customSquads().profiles()) {
             for (const auto &m : s.members)
                 for (int item : m.equipment)
                     check(item, -1, "Custom squad equipment");
-            for (int item : s.rewards.outcomes)
+            for (int item : s.rewards.outcomes) {
                 if (item & 0x8000)
                     check(item & 0x7fff, -1, "Custom squad reward");
+                else if (item > 0)
+                    checkCon(item, -1, "Custom squad reward");
+            }
         }
     }
     if (scenarios_)
@@ -60,6 +79,10 @@ void Project::validateItemReferences() const {
                     check(value & 0x7fff,
                           prior < 0 ? -1 : u16(original.layout.deployments[prior], 11) & 0x7fff,
                           "Scenario reward");
+                else if (value > 0)
+                    checkCon(value,
+                             prior < 0 ? -1 : u16(original.layout.deployments[prior], 11),
+                             "Scenario reward");
             }
         }
     if (world_) {
@@ -68,15 +91,19 @@ void Project::validateItemReferences() const {
             const auto &original = world_->original(it.key()).treasures;
             for (int row = 0; row < ScenarioWorld::treasureCount(it.value()); ++row) {
                 const auto r = ScenarioWorld::treasureRecord(it.value(), row);
-                if (u8(r, 3) != 1)
+                const int kind = u8(r, 3);
+                if (kind != 1 && kind != 0)
                     continue;
                 int before = -1;
                 for (int old = 0; old < ScenarioWorld::treasureCount(original); ++old) {
                     const auto previous = ScenarioWorld::treasureRecord(original, old);
-                    if (u8(previous, 0) == u8(r, 0) && u8(previous, 3) == 1)
+                    if (u8(previous, 0) == u8(r, 0) && u8(previous, 3) == kind)
                         before = u16(previous, 4);
                 }
-                check(u16(r, 4), before, "Treasure");
+                if (kind == 1)
+                    check(u16(r, 4), before, "Treasure");
+                else if (u16(r, 4) > 0)
+                    checkCon(u16(r, 4), before, "Treasure");
             }
         }
     }
@@ -84,6 +111,14 @@ void Project::validateItemReferences() const {
         for (auto it = animationRoutes_->edits().begin(); it != animationRoutes_->edits().end();
              ++it)
             check(it->equipmentArt, -1, "Class artwork");
+    if (graduationOath_ && graduationOath_->available() && hasClassData()) {
+        QSet<int> deletedClasses, deletedItems;
+        for (const auto &v : deletedContent_.value("classes").toArray())
+            deletedClasses.insert(v.toInt());
+        for (const auto &v : deletedContent_.value("items").toArray())
+            deletedItems.insert(v.toInt());
+        graduationOath_->validate(classData(), count, deletedClasses, deletedItems);
+    }
 }
 ItemNameFont itemNameFont(const QByteArray &name) {
     return name.contains(char(0x0e)) ? ItemNameFont::Small : ItemNameFont::Normal;
@@ -232,6 +267,152 @@ int Project::createItem(const QString &name) {
     *this = std::move(next);
     return id;
 }
+QByteArray Project::consumableNameBytes(int row) const {
+    record(Table::Consumables, row);
+    if (!originalConsumables_)
+        throw Error("Consumable names require a supported source layout");
+    const int count = int(originalConsumables_->entries().size());
+    if (consumableNames_.contains(row))
+        return consumableNames_.value(row);
+    if (row >= 1 && row < 45 && nameTables_) {
+        const QString nt = nameTables_->consumableName(row);
+        if (nt != decodeText(originalConsumables_->entries()[row].name))
+            return encodeItemName(nt, itemNameFont(originalConsumables_->entries()[row].name));
+    }
+    return row < count ? originalConsumables_->entries()[row].name
+                       : addedConsumables_[row - count].name;
+}
+ConsumableData Project::consumableData() const {
+    if (!originalConsumables_) {
+        if (rom_.revision() == 1) {
+            QVector<QByteArray> recs;
+            const auto &rows = tables_.at(Table::Consumables);
+            recs.reserve(rows.size());
+            for (const auto &r : rows)
+                recs.push_back(r.bytes);
+            return ConsumableData::fromRecords(recs);
+        }
+        throw Error("Expandable consumables require a supported source layout");
+    }
+    auto result = *originalConsumables_;
+    for (const auto &a : addedConsumables_) {
+        const int id = result.append(1, a.name);
+        result.set(id, a);
+    }
+    for (int id = 0; id < records(Table::Consumables).size(); ++id)
+        result.set(id, {record(Table::Consumables, id).bytes, consumableNameBytes(id)});
+    return result;
+}
+void Project::setConsumableNameBytes(int row, const QByteArray &name) {
+    auto data = consumableData();
+    auto a = data.entries().at(row);
+    a.name = name;
+    data.set(row, a);
+    const int count = int(originalConsumables_->entries().size());
+    const auto original =
+        row < count ? originalConsumables_->entries()[row].name : addedConsumables_[row - count].name;
+    if (name == original)
+        consumableNames_.remove(row);
+    else
+        consumableNames_[row] = name;
+    tables_.at(Table::Consumables)[row].name = decodeText(name);
+    auto names = catalog_["CONSUMABLE_NAMES"].toObject();
+    names[QString::number(row)] = decodeText(name);
+    catalog_["CONSUMABLE_NAMES"] = names;
+}
+int Project::appendConsumableAsset(const ConsumableAsset &a, const QByteArray &description) {
+    auto data = consumableData();
+    const int id = nextContentId("consumables", int(data.entries().size()));
+    if (id == data.entries().size())
+        data.append(1, a.name);
+    data.set(id, a);
+    loadTexts();
+    if (description.contains("\r\n"))
+        throw Error("Consumable descriptions cannot contain a description delimiter");
+    auto &bank = texts_["consumables"];
+    if (id < records(Table::Consumables).size()) {
+        auto rec = a.record;
+        rec.replace(0, 4, this->record(Table::Consumables, id).original.first(4));
+        replaceBytes(Table::Consumables, id, rec);
+        setConsumableNameBytes(id, a.name);
+        bank.entries[id].bytes = description;
+        markContentDeleted("consumables", id, false);
+        return id;
+    }
+    if (id > bank.entries.size())
+        throw Error("Consumable descriptions disagree with the consumable table");
+    addedConsumables_ << a;
+    tables_.at(Table::Consumables).push_back({id, decodeText(a.name), a.record, a.record, -1});
+    // TextBank 3 has 50 retail entries (0..44 consumables + 45..49 unused "Treasure." slots).
+    // Overwrite 45..49 in place; append for 50..254 so bank.entries[id] maps 1:1 with consumable ID.
+    if (id < bank.entries.size())
+        bank.entries[id].bytes = description;
+    else
+        bank.entries.push_back({description, description});
+    auto names = catalog_["CONSUMABLE_NAMES"].toObject();
+    names[QString::number(id)] = decodeText(a.name);
+    catalog_["CONSUMABLE_NAMES"] = names;
+    return id;
+}
+int Project::appendConsumable(int source, const QString &name) {
+    if (source < 1 || source >= records(Table::Consumables).size() ||
+        contentDeleted("consumables", source))
+        throw Error("Choose an existing nonempty consumable as the template");
+    auto next = *this;
+    next.loadTexts();
+    next.loadIconArtwork();
+    next.loadConsumableEffects();
+    auto data = next.consumableData();
+    auto asset = data.entries()[source];
+    asset.name = encodeItemName(name);
+    const QByteArray desc = source < next.texts_["consumables"].entries.size()
+                                ? next.texts_["consumables"].entries[source].bytes
+                                : QByteArray{};
+    const int id = next.appendConsumableAsset(asset, desc);
+    if (next.icons_->consumableCount() + 1 == id)
+        next.icons_->appendConsumable(source);
+    else
+        next.icons_->setWords(quint16(0x200 | id), next.icons_->words(quint16(0x200 | source)));
+    if (next.consumableEffects_) {
+        if (ConsumableTree::supported(source)) {
+            const auto tree = next.consumableEffects_->tree(source);
+            if (!tree.isEmpty())
+                next.consumableEffects_->setTree(id, tree);
+        }
+        const QString srcKey = QString::number(source);
+        if (next.consumableEffects_->visuals().contains(srcKey))
+            next.consumableEffects_->setVisual(id, next.consumableEffects_->visuals()[srcKey].toObject());
+    }
+    *this = std::move(next);
+    return id;
+}
+int Project::createConsumable(const QString &name) {
+    auto next = *this;
+    next.loadTexts();
+    next.loadIconArtwork();
+    next.loadConsumableEffects();
+    ConsumableAsset asset{QByteArray(12, 0), encodeItemName(name)};
+    put8(asset.record, 4, 0);    // Category: Curative
+    put8(asset.record, 5, 0);    // Carryable in squad pack
+    put16(asset.record, 6, 100); // Nonzero price avoids divide-by-zero in shops
+    put8(asset.record, 8, 1);    // Target mode: Character
+    put8(asset.record, 9, 1);    // Use flags: Usable in Army menu
+    const int id = next.appendConsumableAsset(asset, {});
+    if (next.icons_->consumableCount() + 1 == id)
+        next.icons_->appendConsumable(1);
+    else
+        next.icons_->setWords(quint16(0x200 | id), next.icons_->words(quint16(0x200 | 1)));
+    if (next.consumableEffects_) {
+        const QJsonArray starter{QJsonObject{
+            {"type", "if"},
+            {"condition", QJsonObject{{"type", "alive"}, {"value", 1}, {"not", false}}},
+            {"then", QJsonArray{QJsonObject{{"type", "heal"}, {"minimum", 100}, {"maximum", 100}}}},
+            {"else", QJsonArray{}}}};
+        next.consumableEffects_->setTree(id, starter);
+    }
+    *this = std::move(next);
+    return id;
+}
 QByteArray encodeClassName(const QString &name) {
     if (name.trimmed().isEmpty())
         throw Error("Enter a class name");
@@ -290,9 +471,9 @@ PersonalNames Project::personalNames() const {
 void Project::loadNameTables() {if(!nameTables_)nameTables_.emplace(rom_);}
 void Project::setNameTables(const QJsonObject &object) {
     loadNameTables();auto next=*nameTables_;next.apply(object);
-    for(int id=1;id<45;++id)tables_.at(Table::Consumables)[id].name=next.consumableName(id);
+    for(int id=1;id<45;++id)if(!consumableNameModified(id))tables_.at(Table::Consumables)[id].name=next.consumableName(id);
     auto labels=catalog_["CONSUMABLE_NAMES"].toObject();
-    for(int id=1;id<45;++id)labels[QString::number(id)]=next.consumableName(id);
+    for(int id=1;id<45;++id)if(!consumableNameModified(id))labels[QString::number(id)]=next.consumableName(id);
     catalog_["CONSUMABLE_NAMES"]=labels;nameTables_=std::move(next);
 }
 void Project::setPersonalNames(const QJsonObject &value) {
@@ -432,7 +613,7 @@ int Project::createClass(const QString &name) {
     for (int field = 0; field < 8; ++field)
         candidate.promotion_->setGate(id, field, field == 7 ? 100 : 0);
     candidate.promotion_->assign(id, 0);
-    candidate.promotion_->setMask(id, 1); // Ordinary humanoid compatibility.
+    candidate.promotion_->setMask(id, 0); // None until explicitly assigned.
     candidate.promotion_->flags[id] = 0;
     candidate.copyClassVisuals(5, id);
     *this = std::move(candidate);

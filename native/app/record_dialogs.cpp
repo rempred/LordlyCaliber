@@ -74,7 +74,7 @@ int showNewClassDialog(QWidget *parent, RecordModel &model) {
         parent, "New class",
         "New class name\nStarts with 1 HP and 1 in each base stat, "
         "no equipment, attacks or family."
-        "\nCharacter compatibility starts as Male; this does not assign the Male family."
+        "\nCharacter compatibility starts as None; assign a Class family and compatibility in Promotion."
         "\nKnight artwork and animations are assigned initially; "
         "review them in the class Overview.",
         QLineEdit::Normal, "New class", &accepted);
@@ -234,18 +234,111 @@ int showCreateWeaponTypeDialog(QWidget *parent, RecordModel &model, int itemId) 
 }
 
 bool showRenameConsumableDialog(QWidget *parent, Project &project, RecordModel &model, int id) {
-    if (id < 1 || id >= 45)
+    if (id < 1 || id >= model.rowCount())
         return false;
-    project.loadNameTables();
-    const int cap = project.nameTables()->consumableCapacity(id);
+    if (!project.hasConsumableData()) {
+        if (id >= 45)
+            return false;
+        project.loadNameTables();
+        const int cap = project.nameTables()->consumableCapacity(id);
+        bool accepted = false;
+        const QString cur = project.record(Table::Consumables, id).name;
+        const QString nextName = QInputDialog::getText(
+            parent, "Rename consumable",
+            QString("In-game consumable name (up to %1 characters):").arg(cap),
+            QLineEdit::Normal, cur, &accepted);
+        if (!accepted || nextName == cur)
+            return false;
+        return model.setData(model.index(id, 1), nextName, Qt::EditRole);
+    }
+    const auto original = project.consumableNameBytes(id);
+    QDialog dialog(parent);
+    dialog.setObjectName("renameConsumableDialog");
+    dialog.setWindowTitle("Rename consumable");
+    dialog.resize(460, 260);
+    auto body = new QVBoxLayout(&dialog);
+    auto title = new QLabel(
+        QString("Consumable %1 · %2")
+            .arg(QString::number(id, 16).toUpper().rightJustified(2, '0'),
+                 decodeText(original).simplified()));
+    title->setTextFormat(Qt::PlainText);
+    title->setWordWrap(true);
+    body->addWidget(title);
+    auto form = new QFormLayout;
+    auto name = new QPlainTextEdit(decodeText(original));
+    name->setObjectName("renameConsumableName");
+    name->setTabChangesFocus(true);
+    name->setMaximumHeight(80);
+    form->addRow("In-game name", name);
+    auto font = new QComboBox;
+    font->setObjectName("renameConsumableFont");
+    font->addItem("Normal", int(ItemNameFont::Normal));
+    font->addItem("Small", int(ItemNameFont::Small));
+    font->setCurrentIndex(font->findData(int(itemNameFont(original))));
+    form->addRow("In-game font", font);
+    body->addLayout(form);
+    auto help = new QLabel("Small fits more text and supports two lines. "
+                           "Normal uses one line. Up to 32 characters; space varies by game screen.");
+    help->setWordWrap(true);
+    body->addWidget(help);
+    auto error = new QLabel;
+    error->setObjectName("renameConsumableError");
+    error->setWordWrap(true);
+    body->addWidget(error);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    body->addWidget(buttons);
+    auto validate = [name, font, error, buttons, original] {
+        try {
+            if (name->toPlainText() != decodeText(original) ||
+                font->currentData().toInt() != int(itemNameFont(original)))
+                encodeItemName(name->toPlainText(), ItemNameFont(font->currentData().toInt()));
+            error->clear();
+            buttons->button(QDialogButtonBox::Save)->setEnabled(true);
+        } catch (const Error &e) {
+            error->setText(QString::fromUtf8(e.what()));
+            buttons->button(QDialogButtonBox::Save)->setEnabled(false);
+        }
+    };
+    QObject::connect(name, &QPlainTextEdit::textChanged, &dialog, validate);
+    QObject::connect(font, &QComboBox::currentIndexChanged, &dialog, [font, name, validate] {
+        if (font->currentData().toInt() == int(ItemNameFont::Normal))
+            name->setPlainText(name->toPlainText().replace('\n', ' '));
+        validate();
+    });
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        if (model.renameConsumable(id, name->toPlainText(),
+                                   ItemNameFont(font->currentData().toInt())))
+            dialog.accept();
+    });
+    validate();
+    name->selectAll();
+    name->setFocus();
+    return dialog.exec() == QDialog::Accepted;
+}
+
+int showNewConsumableDialog(QWidget *parent, RecordModel &model) {
     bool accepted = false;
-    const QString cur = project.record(Table::Consumables, id).name;
-    const QString nextName = QInputDialog::getText(
-        parent, "Rename consumable",
-        QString("In-game consumable name (up to %1 characters):").arg(cap),
-        QLineEdit::Normal, cur, &accepted);
-    if (!accepted || nextName == cur)
-        return false;
-    return model.setData(model.index(id, 1), nextName, Qt::EditRole);
+    const auto name = QInputDialog::getText(
+        parent, "New consumable",
+        "Consumable name\nStarts with a starter Heal 100 HP effect, 100 Goth price, "
+        "and Heal Leaf icon. Edit its effects, icon, description, and price after creation.",
+        QLineEdit::Normal, "New consumable", &accepted);
+    if (!accepted)
+        return -1;
+    return model.createConsumable(name);
+}
+
+int showCopyConsumableDialog(QWidget *parent, const Project &project, RecordModel &model,
+                             int sourceId) {
+    if (sourceId < 1)
+        return -1;
+    bool accepted = false;
+    const auto name = QInputDialog::getText(
+        parent, "Copy consumable", "New consumable name", QLineEdit::Normal,
+        project.record(Table::Consumables, sourceId).name.simplified() + " copy", &accepted);
+    if (!accepted)
+        return -1;
+    return model.appendConsumable(sourceId, name);
 }
 } // namespace lordly

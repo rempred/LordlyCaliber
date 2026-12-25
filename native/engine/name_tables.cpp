@@ -169,7 +169,8 @@ void NameTables::apply(const QJsonObject &object) {
     }
     *this=std::move(next);
 }
-QByteArray NameTables::rebuild(QByteArray image,const std::function<QByteArray(const QByteArray &,const QString &)> &compile) const {
+QByteArray NameTables::rebuild(QByteArray image,const std::function<QByteArray(const QByteArray &,const QString &)> &compile,
+                               bool skipConsumables) const {
     for(int pool=0;pool<3;++pool) {
         if(names_[pool]==originalNames_[pool])continue;
         QByteArray bytes;
@@ -187,11 +188,13 @@ QByteArray NameTables::rebuild(QByteArray image,const std::function<QByteArray(c
             put32(image,0x65dac+pool*4,at-0x594280);
         }
     }
-    for(auto it=consumableEdits_.cbegin();it!=consumableEdits_.cend();++it) {
-        auto bytes=compile(it.value()+char(0),QString("consumable_name_%1").arg(it.key()));
-        const int size=consumableSizes_[it.key()];
-        if(bytes.size()>size)throw Error("Compiled name exceeds its allocation");
-        bytes.resize(size,char(0));image.replace(it.key(),size,bytes);
+    if (!skipConsumables) {
+        for(auto it=consumableEdits_.cbegin();it!=consumableEdits_.cend();++it) {
+            auto bytes=compile(it.value()+char(0),QString("consumable_name_%1").arg(it.key()));
+            const int size=consumableSizes_[it.key()];
+            if(bytes.size()>size)throw Error("Compiled name exceeds its allocation");
+            bytes.resize(size,char(0));image.replace(it.key(),size,bytes);
+        }
     }
     return image;
 }

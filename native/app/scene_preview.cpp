@@ -1,6 +1,7 @@
 #include "app/scene_preview.h"
 #include "app/scene_selection_controller.h"
 #include "engine/class_data.h"
+#include "engine/consumable_data.h"
 #include "engine/save_document.h"
 #include "engine/scene_actions.h"
 #include "engine/scene_images.h"
@@ -293,7 +294,8 @@ void ScenePreview::buildLaunchSettings(QVBoxLayout *layout) {
     const auto rewardItems = ItemData::load(session_.rom);
     for (int i = 1; i < rewardItems.entries().size(); ++i)
         reward_->addItem(decodeText(rewardItems.entries()[i].name).replace('\n', ' '), i);
-    for (int i = 1; i < 45; ++i)
+    const auto rewardConsumables = ConsumableData::load(session_.rom);
+    for (int i = 1; i < rewardConsumables.entries().size(); ++i)
         reward_->addItem(ScenePanels::rewardName(session_.rom, quint16(0x200 | i)), 0x200 | i);
     rewardRow->addWidget(reward_, 1);
     rewardEffects_ = new QLabel;
@@ -508,7 +510,7 @@ void ScenePreview::showGift(const SceneGift *gift) {
                       (item >= 0 ? reward_->itemText(item) : QString("Unknown item"))};
     lines += gift->flags;
     for (int id : gift->grants) {
-        const int index = id > 0 && id <= 44 ? reward_->findData(0x200 | id) : -1;
+        const int index = id > 0 && id <= 254 ? reward_->findData(0x200 | id) : -1;
         const auto name = index < 0 ? QString("consumable %1").arg(id) : reward_->itemText(index);
         lines << QString("Inventory · Add one %1 if there is room").arg(name);
     }
@@ -525,7 +527,8 @@ void ScenePreview::setItems(ItemData itemData, IconArtwork icons) {
     reward_->addItem("Use event reward", -1);
     for (int id = 1; id < launch_.items->entries().size(); ++id)
         reward_->addItem(decodeText(launch_.items->entries()[id].name).replace('\n', ' '), id);
-    for (int id = 1; id < 45; ++id)
+    const auto rewardConsumables = ConsumableData::load(session_.rom);
+    for (int id = 1; id < rewardConsumables.entries().size(); ++id)
         reward_->addItem(ScenePanels::rewardName(session_.rom, quint16(0x200 | id)), 0x200 | id);
     reward_->setCurrentIndex(qMax(0, reward_->findData(selected)));
     if (session_.resources)

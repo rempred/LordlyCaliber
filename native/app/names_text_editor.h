@@ -9,6 +9,7 @@ class QLabel;
 class QCheckBox;
 class QUndoStack;
 class QPushButton;
+class QTabWidget;
 namespace lordly {
 class Project;
 class NamesTextEditor final : public QWidget {
@@ -17,7 +18,9 @@ class NamesTextEditor final : public QWidget {
                     QWidget *parent=nullptr,
                     std::function<void(const EditLocation &)> navigate={});
     QWidget *descriptions() const { return descriptions_; }
+    void addDialogueTab(QWidget *tab, const QString &title = "Town & System Dialogue");
   private:
+    QTabWidget *pages_ = nullptr;
     QWidget *descriptions_;
     void refresh();
     void selection();

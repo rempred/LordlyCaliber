@@ -96,7 +96,7 @@ EquipmentWarningReview reviewEquipmentWarnings(Project p, const Rom *reference) 
 QVector<ProjectReference> projectReferences(Project p) {
     QVector<ProjectReference> uses;
     if (p.rom().revision() == 0) {
-        p.loadShops(); p.loadTraining(); p.loadScenarios(); p.loadWorld(); p.loadEncounters(); p.loadAnimationRoutes(); p.loadTools(); p.loadSceneEvents();
+        p.loadShops(); p.loadTraining(); p.loadScenarios(); p.loadWorld(); p.loadEncounters(); p.loadAnimationRoutes(); p.loadTools(); p.loadSceneEvents(); p.loadGraduationOath();
     }
     const QMap<QString, int> counts{{"classes", int(p.records(Table::Classes).size())},
         {"items", int(p.records(Table::Items).size())},
@@ -252,7 +252,65 @@ QVector<ProjectReference> projectReferences(Project p) {
                 for(int slot=0;slot<4;++slot)add("items",u16(memory,at+42+slot*2),label+QString(" / character %1 equipment").arg(id),location,true);
             }
             for(int i=0;i<278;++i)if(u8(memory,0x196b03+i*4))add("items",u16(memory,0x196b00+i*4),label+" / inventory",location,true);
+            for(int row:document.rows(SaveTable::Consumables)) {
+                const int cid = document.value(SaveTable::Consumables, row, "id").toInt();
+                const int cnt = document.value(SaveTable::Consumables, row, "count").toInt();
+                if (cid > 0 && cnt > 0)
+                    add("consumables", cid, label + " / consumable inventory", location, true);
+            }
+            for(const auto &unit:document.units())
+                for(int sup:unit.supplies)
+                    if(sup > 0)
+                        add("consumables", sup, label + QString(" / squad %1 supplies").arg(unit.label), location, true);
         }
+    }
+    if (p.graduationOath() && p.graduationOath()->available()) {
+        const auto &oath = *p.graduationOath();
+        const EditLocation loc{"story-event", 1};
+        const bool giftsChanged = oath.giftsModified();
+        for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
+            for (int t = 0; t < GraduationOath::rankTierCount; ++t)
+                for (int c = 0; c < GraduationOath::giftSlotsPerTier; ++c) {
+                    const quint16 itemId = oath.rankGift(a, t, c);
+                    if (itemId != GraduationOath::emptyGift)
+                        add("items", itemId,
+                            QString("Graduation oath / %1 rank %2 gift %3")
+                                .arg(GraduationOath::archetypeName(a))
+                                .arg(t + 1)
+                                .arg(c + 1),
+                            loc, giftsChanged);
+                }
+            for (int c = 0; c < GraduationOath::bonusSlotsPerArchetype; ++c) {
+                const quint16 itemId = oath.bonusGift(a, c);
+                if (itemId != GraduationOath::emptyGift)
+                    add("items", itemId,
+                        QString("Graduation oath / %1 bonus gift %2")
+                            .arg(GraduationOath::archetypeName(a))
+                            .arg(c + 1),
+                        loc, giftsChanged);
+            }
+        }
+        auto addSquadRefs = [&](const QByteArray &rec, const QString &label, bool changed) {
+            if (rec.isEmpty()) return;
+            const auto members = squadMembers(rec);
+            for (int i = 0; i < members.size(); ++i) {
+                const auto &m = members[i];
+                add("classes", m.classId, label + QString(" / member %1").arg(i + 1), loc, changed);
+                for (int eq : m.equipment)
+                    add("items", eq, label + QString(" / member %1 equipment").arg(i + 1), loc, changed);
+            }
+        };
+        for (const auto &tpl : oath.customTemplates())
+            addSquadRefs(tpl.record, "Recruitment template / " + tpl.name, true);
+        if (!oath.magnusSlot().editedRecord.isEmpty())
+            addSquadRefs(oath.magnusSlot().editedRecord, "Graduation oath / Magnus starting squad", true);
+        for (int s = 0; s < GraduationOath::oathSquadSlots; ++s)
+            for (int a = 0; a < GraduationOath::archetypeCount; ++a)
+                if (!oath.oathSlot(s, a).editedRecord.isEmpty())
+                    addSquadRefs(oath.oathSlot(s, a).editedRecord,
+                                 QString("Graduation oath / %1 (%2)")
+                                     .arg(GraduationOath::oathSlotName(s), GraduationOath::archetypeName(a)),
+                                 true);
     }
     return uses;
 }
@@ -431,6 +489,14 @@ QVector<ExportIssue> exportIssues(Project p) {
         }
     });
     check({"Scenario events"}, [&] { if (p.sceneEvents() && p.scenePrograms()) p.sceneEvents()->validate(*p.scenePrograms()); });
+    check({"Graduation oath"}, [&] {
+        if (p.graduationOath() && p.graduationOath()->available() && p.hasClassData()) {
+            QSet<int> delC, delI;
+            for (const auto &v : p.deletedContent().value("classes").toArray()) delC.insert(v.toInt());
+            for (const auto &v : p.deletedContent().value("items").toArray()) delI.insert(v.toInt());
+            p.graduationOath()->validate(p.classData(), int(p.records(Table::Items).size()), delC, delI);
+        }
+    });
     if (p.rom().revision() == 0) {
         const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
         if (tools.hardwareTarget() == HardwareTarget::Stock4MiB) {
@@ -450,7 +516,9 @@ QVector<ExportIssue> exportIssues(Project p) {
             continue;
         const bool relocates =
             p.rom().revision() == 0 &&
-            (bank.spec.id == "classes" || bank.spec.id == "items" || bank.spec.id == "locations");
+            (bank.spec.id == "classes" || bank.spec.id == "items" ||
+             bank.spec.id == "consumables" || bank.spec.id == "actions" ||
+             bank.spec.id == "locations");
         check({"Text"}, [&] {
             const auto payload = bank.serialized();
             if (!relocates) {

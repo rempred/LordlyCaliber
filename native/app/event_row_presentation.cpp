@@ -3,6 +3,7 @@
 #include "engine/event_authoring.h"
 #include "engine/project.h"
 #include "engine/scenario_resources.h"
+#include "engine/squad_members.h"
 #include <QJsonArray>
 #include <QSet>
 
@@ -197,29 +198,54 @@ QVector<StoryEvent> EventRowPresentationModel::readEvents(Project &project, int 
     project.loadScenarios();
     EventNameContext nameCtx;
     QByteArray enemyBytes;
+    QMap<int, QString> customTemplateNames;
+    project.loadGraduationOath();
+    QByteArray gradEnemies;
+    const bool hasGradSquads = project.graduationOath() && project.graduationOath()->available() &&
+                               project.graduationOath()->squadsModified();
+    if (hasGradSquads) {
+        const auto baseEnemies = ScenarioResources::load(project.rom()).enemyData();
+        const auto resolved = project.graduationOath()->resolveTemplates(baseEnemies, &gradEnemies);
+        for (const auto &tpl : project.graduationOath()->customTemplates()) {
+            const int tid = resolved.customTemplateIds.value(tpl.id, -1);
+            if (tid >= 0) customTemplateNames.insert(tid, tpl.name);
+        }
+    }
     if (project.scenarios() && project.hasClassData()) {
-        enemyBytes = project.scenarios()->plan(project.classData()).enemies;
+        enemyBytes = project.scenarios()->plan(project.classData(), hasGradSquads ? &gradEnemies : nullptr).enemies;
     } else {
-        enemyBytes = ScenarioResources::load(project.rom()).enemyData();
+        enemyBytes = hasGradSquads ? gradEnemies : ScenarioResources::load(project.rom()).enemyData();
     }
     if (project.sceneEvents())
         EventAuthoring::appendSoloRecruitTemplates(project.sceneEvents()->flagEdits(), enemyBytes);
     nameCtx.enemyData = enemyBytes;
     const auto &classes = project.records(Table::Classes);
-    for (int id = 0; id * 35 + 35 <= enemyBytes.size(); ++id) {
-        const int cid = u8(enemyBytes, id * 35);
+    for (int id = 0; id * 35 + 35 <= enemyBytes.size();) {
+        const auto head = enemyBytes.mid(id * 35, 35);
+        int advance = 1;
+        int followers = 0;
+        if (independentSquad(head)) {
+            const auto full = readSquadRecord(enemyBytes, id + 1);
+            advance = int(full.size() / 35);
+            followers = qMax(0, int(squadMembers(full).size()) - 1);
+        } else {
+            for (int off : {13, 14, 15, 22, 23, 24})
+                if (u8(head, off) != 0) ++followers;
+        }
+        const int cid = u8(head, 0);
         const QString cname =
             (cid > 0 && cid < classes.size()) ? classes[cid].name : QString("Class %1").arg(cid);
-        int followers = 0;
-        for (int off : {13, 14, 15, 22, 23, 24})
-            if (u8(enemyBytes, id * 35 + off) != 0) ++followers;
+        const QString customPrefix = customTemplateNames.contains(id)
+                                         ? (customTemplateNames.value(id) + " · ")
+                                         : QString{};
         nameCtx.templates.insert(
-            id, followers == 0 ? QString("%1 (Solo · Template %2)").arg(cname).arg(id)
-                               : QString("%1 (+%2 follower%3 · Template %4)")
-                                     .arg(cname)
+            id, followers == 0 ? QString("%1%2 (Solo · Template %3)").arg(customPrefix, cname).arg(id)
+                               : QString("%1%2 (+%3 follower%4 · Template %5)")
+                                     .arg(customPrefix, cname)
                                      .arg(followers)
                                      .arg(followers == 1 ? "" : "s")
                                      .arg(id));
+        id += advance;
     }
     for (const auto &r : project.records(Table::Consumables))
         nameCtx.consumables.insert(r.id, r.name);

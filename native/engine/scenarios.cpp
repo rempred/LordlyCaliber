@@ -227,7 +227,7 @@ void Scenarios::validate(const Scenario &s, const ClassData &classes) const {
         }
         if (beforeRow.isEmpty() || row.mid(10, 3) != beforeRow.mid(10, 3)) {
             const int value = u16(row, 11), id = value & 0x7fff;
-            if (id > ((u8(row, 10) || (value & 0x8000)) ? 510 : 44))
+            if (id > ((u8(row, 10) || (value & 0x8000)) ? 510 : 254))
                 throw Error("Squad drop refers to an unavailable item");
         }
     }
@@ -405,12 +405,24 @@ int Scenarios::changedScenarios() const {
         count += it->json() != originals_[it.key()].json();
     return count;
 }
-ScenarioPlan Scenarios::plan(const ClassData &classes) const {
-    ScenarioPlan result{enemies_, {}};
+ScenarioPlan Scenarios::plan(const ClassData &classes,
+                             const QByteArray *baseEnemiesOverride) const {
+    const QByteArray &baseEnemies = baseEnemiesOverride ? *baseEnemiesOverride : enemies_;
+    ScenarioPlan result{baseEnemies, {}};
     QMap<QByteArray, int> indices;
-    for (int i = 0; i < enemies_.size() / 35; ++i)
-        if (!indices.contains(readSquadRecord(enemies_, i + 1)))
-            indices[readSquadRecord(enemies_, i + 1)] = i + 1;
+    for (int i = 0; i < baseEnemies.size() / 35;) {
+        const auto head = baseEnemies.mid(i * 35, 35);
+        int advance = 1;
+        if (independentSquad(head)) {
+            const auto full = readSquadRecord(baseEnemies, i + 1);
+            advance = int(full.size() / 35);
+            if (!indices.contains(full))
+                indices[full] = i + 1;
+        } else if (!indices.contains(head)) {
+            indices[head] = i + 1;
+        }
+        i += advance;
+    }
     validateForExport(classes);
     for (const auto &s : rows_) {
         const auto &base = original(s.key);

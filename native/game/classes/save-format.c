@@ -13,18 +13,23 @@ static void put32(u8 *p, u32 value)
 }
 u32 lc_save_record_offset(u32 slot, u32 expanded)
 {
-    if (expanded > 6) return ~0U;
+    if (expanded > 9) return ~0U;
     if (slot == 14) return 0;
-    if (slot == 15) return expanded >= 4 ? 0x3170U : expanded ? 0x30F0U : 0x30B0U;
-    if (slot < 2) return 16U + slot * (expanded >= 4 ? LC_SAVE_CUSTOM_NORMAL_BYTES : expanded ? LC_SAVE_EXPANDED_NORMAL_BYTES : LC_SAVE_NORMAL_BYTES);
+    if (slot == 15) return expanded >= 7 ? 0x35D0U : expanded >= 4 ? 0x3170U : expanded ? 0x30F0U : 0x30B0U;
+    if (slot < 2) return 16U + slot * (expanded >= 7 ? LC_SAVE_BAG_NORMAL_BYTES : expanded >= 4 ? LC_SAVE_CUSTOM_NORMAL_BYTES : expanded ? LC_SAVE_EXPANDED_NORMAL_BYTES : LC_SAVE_NORMAL_BYTES);
     return ~0U;
 }
 u32 lc_save_record_size(u32 slot, u32 expanded)
 {
-    if (expanded > 6) return 0;
+    if (expanded > 9) return 0;
     if (slot == 14) return 16;
-    if (slot == 15) return expanded == 6 ? LC_SAVE_CUSTOM_LARGE_SUSPEND_BYTES : expanded == 5 ? LC_SAVE_CUSTOM_CAPACITY_SUSPEND_BYTES : expanded == 4 ? LC_SAVE_CUSTOM_SUSPEND_BYTES : expanded == 3 ? LC_SAVE_CAPACITY_SUSPEND_BYTES : expanded == 2 ? LC_SAVE_LARGE_SUSPEND_BYTES : expanded ? LC_SAVE_EXPANDED_SUSPEND_BYTES : LC_SAVE_SUSPEND_BYTES;
-    if (slot < 2) return expanded >= 4 ? LC_SAVE_CUSTOM_NORMAL_BYTES : expanded ? LC_SAVE_EXPANDED_NORMAL_BYTES : LC_SAVE_NORMAL_BYTES;
+    if (slot == 15) {
+        if (expanded == 9) return LC_SAVE_BAG_LARGE_SUSPEND_BYTES;
+        if (expanded == 8) return LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES;
+        if (expanded == 7) return LC_SAVE_BAG_SUSPEND_BYTES;
+        return expanded == 6 ? LC_SAVE_CUSTOM_LARGE_SUSPEND_BYTES : expanded == 5 ? LC_SAVE_CUSTOM_CAPACITY_SUSPEND_BYTES : expanded == 4 ? LC_SAVE_CUSTOM_SUSPEND_BYTES : expanded == 3 ? LC_SAVE_CAPACITY_SUSPEND_BYTES : expanded == 2 ? LC_SAVE_LARGE_SUSPEND_BYTES : expanded ? LC_SAVE_EXPANDED_SUSPEND_BYTES : LC_SAVE_SUSPEND_BYTES;
+    }
+    if (slot < 2) return expanded >= 7 ? LC_SAVE_BAG_NORMAL_BYTES : expanded >= 4 ? LC_SAVE_CUSTOM_NORMAL_BYTES : expanded ? LC_SAVE_EXPANDED_NORMAL_BYTES : LC_SAVE_NORMAL_BYTES;
     return 0;
 }
 /* Accepted func_00005D9C signs the payload after the twelve-byte header.
@@ -38,6 +43,7 @@ static u32 checksums(const u8 *p, u32 length, u32 offset)
 static u32 signature(u32 slot, u32 format)
 {
     if (slot == 14 || !format) return 0x51756573U;
+    if (format >= 7) return slot == 15 ? (format == 7 ? 0x4C433130U : format == 8 ? 0x4C433131U : 0x4C433132U) : 0x4C433130U;
     if (format >= 4) return slot == 15 ? 0x4C433033U + format : 0x4C433037U;
     return slot == 15 && format >= 2 ? 0x4C433034U + format : 0x4C433035U;
 }
@@ -106,6 +112,27 @@ int lc_save_upgrade_record(u8 *record, u32 capacity, u32 slot, u32 old_format)
     if (cleared) put32(record, 0);
     return 1;
 }
+int lc_save_upgrade_bag_record(u8 *record, u32 capacity, u32 slot, u32 old_format)
+{
+    u32 i, mid_format, mid_size, target, size, cleared;
+    if (old_format > 9) return 0;
+    if (old_format >= 7)
+        return lc_save_record_valid(record, capacity, slot, old_format) ? 1 : 0;
+    mid_format = old_format >= 4 ? old_format : old_format == 3 ? 5 : old_format == 2 ? 6 : 4;
+    target = mid_format + 3U;
+    size = lc_save_record_size(slot, target);
+    if (!record || !size || capacity < size || !lc_save_record_valid(record, capacity, slot, old_format)) return 0;
+    if (slot == 14) return 1;
+    cleared = slot == 15 && !get32(record);
+    if (old_format < 4 && !lc_save_upgrade_record(record, capacity, slot, old_format)) return 0;
+    mid_size = lc_save_record_size(slot, mid_format);
+    for (i = mid_size; i > LC_SAVE_BAG_OFFSET; --i)
+        record[i - 1 + LC_SAVE_BAG_BYTES] = record[i - 1];
+    for (i = 0; i < LC_SAVE_BAG_BYTES; ++i) record[LC_SAVE_BAG_OFFSET + i] = 0;
+    lc_save_record_seal(record, capacity, slot, target);
+    if (cleared) put32(record, 0);
+    return 1;
+}
 static u32 marker_crc(const u8 *data)
 {
     u32 crc = ~0U, i, bit;
@@ -127,6 +154,11 @@ int lc_save_image_version(const u8 *image, u32 capacity)
     u32 i, slot;
     if (!image || capacity < LC_SAVE_IMAGE_BYTES) return -1;
     marker = image + LC_SAVE_PACK_IMAGE_MARKER;
+    if (get32(marker) == 0x4C433130U) {
+        if (get32(marker + 4) != 0x53524135U || get32(marker + 8) != 0x00050290U ||
+            get32(marker + 12) != marker_crc(marker)) return -1;
+        return 5;
+    }
     if (get32(marker) == 0x4C433038U) {
         if (get32(marker + 4) != 0x53524134U || get32(marker + 8) != 0x00040060U ||
             get32(marker + 12) != marker_crc(marker)) return -1;
@@ -141,6 +173,8 @@ int lc_save_image_version(const u8 *image, u32 capacity)
     /* A compressed record without its complete marker is an interrupted or
      * damaged image. Never migrate it as retail or silently clear its data.
      */
+    if (get32(image + LC_SAVE_PACK_BAG_SUSPEND_OFFSET) == 0x4C433036U &&
+        get32(image + LC_SAVE_PACK_BAG_SUSPEND_OFFSET + 4) == 0x5A535631U) return -1;
     if (get32(image + LC_SAVE_PACK_CUSTOM_SUSPEND_OFFSET) == 0x4C433036U &&
         get32(image + LC_SAVE_PACK_CUSTOM_SUSPEND_OFFSET + 4) == 0x5A535631U) return -1;
     if (get32(image + LC_SAVE_PACK_SUSPEND_OFFSET) == 0x4C433036U &&
@@ -164,6 +198,8 @@ int lc_save_image_version(const u8 *image, u32 capacity)
      */
     for (i = 0; i < 3; ++i) {
         slot = i == 2 ? 15 : i;
+        record = image + lc_save_record_offset(slot, 7);
+        if (get32(record + 4) == 0x4C433130U && get32(record + 8) == 0x4F473321U) return -1;
         record = image + lc_save_record_offset(slot, 4);
         if (get32(record + 4) == 0x4C433037U && get32(record + 8) == 0x4F473321U) return -1;
         record = image + lc_save_record_offset(slot, 1);
@@ -206,7 +242,8 @@ int lc_save_pak_decode(u8 *record, u32 capacity, u32 slot)
 {
     u32 expanded, length;
     if (!record || slot >= 2 || capacity < LC_SAVE_EXPANDED_NORMAL_BYTES) return 0;
-    if (get32(record + 4) == 0x4C433037U && get32(record + 8) == 0x4F473321U) expanded = 4;
+    if (get32(record + 4) == 0x4C433130U && get32(record + 8) == 0x4F473321U) expanded = 7;
+    else if (get32(record + 4) == 0x4C433037U && get32(record + 8) == 0x4F473321U) expanded = 4;
     else if (get32(record + 4) == 0x4C433035U && get32(record + 8) == 0x4F473321U) expanded = 1;
     else if (get32(record + 4) == 0x51756573U && get32(record + 8) == 0x744F4733U) expanded = 0;
     else return 0;
@@ -218,7 +255,8 @@ int lc_save_pak_decode(u8 *record, u32 capacity, u32 slot)
 }
 int lc_save_pak_encode(u8 *record, u32 capacity, u32 slot)
 {
-    u32 format = record && capacity >= 12 && get32(record + 4) == 0x4C433037U ? 4 : 1;
+    u32 sig = record && capacity >= 12 ? get32(record + 4) : 0;
+    u32 format = sig == 0x4C433130U ? 7 : sig == 0x4C433037U ? 4 : 1;
     if (slot >= 2 || !lc_save_record_valid(record, capacity, slot, format)) return 0;
     put32(record, checksums(record, lc_save_record_size(slot, format), 0));
     return 1;

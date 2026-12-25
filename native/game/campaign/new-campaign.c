@@ -14,6 +14,9 @@ extern void lc_expand_saved_name(const u8 *packed, u8 *name);
 extern u8 D_801936A8, D_801936AA, g_world_map_selector, g_chaos_frame;
 extern u8 g_story_flags[32], g_custom_flags[64], g_road_unlocks[5];
 extern const u8 g_custom_flags_defaults[64];
+#ifdef LC_EXTRA_BAG_BYTES
+extern u8 g_item_inventory_extra[];
+#endif
 extern u8 g_location_states[13], g_mission_markers[6];
 extern u16 g_event_word;
 extern u32 g_player_goth;
@@ -34,6 +37,9 @@ static void load_army(const u8 *army)
         const ArmySpan *span = &spans[n];
         for (i = 0; i < span->length; i++) span->destination[i] = army[span->offset + i];
     }
+#ifdef LC_EXTRA_BAG_BYTES
+    clear(g_item_inventory_extra, LC_EXTRA_BAG_BYTES);
+#endif
 
     /* Presets contain battery names. Expand them before publishing the roster. */
     for (n = 1; n < PLAYER_CHARACTER_TABLE_COUNT; n++) {

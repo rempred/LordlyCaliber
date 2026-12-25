@@ -84,6 +84,31 @@ QJsonObject Project::manifest() const {
         result.remove("itemNames");
     else
         result["itemNames"] = itemNames;
+    QJsonArray newConsumables;
+    for (int i = 0; i < addedConsumables_.size(); ++i) {
+        const auto &a = addedConsumables_[i];
+        const int id = int(originalConsumables_->entries().size()) + i;
+        const QByteArray desc =
+            (texts_.contains("consumables") && id < texts_["consumables"].entries.size())
+                ? (id < 50 ? texts_["consumables"].entries[id].bytes
+                           : texts_["consumables"].entries[id].original)
+                : QByteArray{};
+        newConsumables << QJsonObject{
+            {"record", QString::fromLatin1(a.record.toHex())},
+            {"name", QString::fromLatin1(a.name.toHex())},
+            {"description", QString::fromLatin1(desc.toHex())}};
+    }
+    if (newConsumables.isEmpty())
+        result.remove("addedConsumables");
+    else
+        result["addedConsumables"] = newConsumables;
+    QJsonObject consumableNames;
+    for (auto it = consumableNames_.begin(); it != consumableNames_.end(); ++it)
+        consumableNames[QString::number(it.key())] = QString::fromLatin1(it.value().toHex());
+    if (consumableNames.isEmpty())
+        result.remove("consumableNames");
+    else
+        result["consumableNames"] = consumableNames;
     QJsonArray additions;
     for (int i = 0; i < addedClasses_.size(); ++i) {
         const auto &asset = addedClasses_[i];
@@ -195,6 +220,10 @@ QJsonObject Project::manifest() const {
         result["customMusic"] = customMusic_->json();
     else
         result.remove("customMusic");
+    if (graduationOath_ && graduationOath_->modified())
+        result["graduationOath"] = graduationOath_->json();
+    else
+        result.remove("graduationOath");
     if (scenarioBattlefields_.isEmpty()) result.remove("scenarioBattlefields");
     else result["scenarioBattlefields"] = scenarioBattlefields_;
     if(training_ && training_->modified()) result["training"]=training_->json();
@@ -407,6 +436,29 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (!ok || !it.value().isString() || bytes.toHex() != hex.toLower())
             throw Error("Invalid item name");
         candidate.setItemNameBytes(id, bytes);
+    }
+    if (object.contains("addedConsumables") && !object["addedConsumables"].isArray())
+        throw Error("Added consumables must be an array");
+    for (const auto &value : object["addedConsumables"].toArray()) {
+        const auto row = value.toObject();
+        auto raw = [&](const QString &key) {
+            const auto hex = row[key].toString().toLatin1(), bytes = QByteArray::fromHex(hex);
+            if (!row[key].isString() || bytes.toHex() != hex.toLower())
+                throw Error("Invalid added consumable " + key);
+            return bytes;
+        };
+        candidate.appendConsumableAsset({raw("record"), raw("name")}, raw("description"));
+    }
+    if (object.contains("consumableNames") && !object["consumableNames"].isObject())
+        throw Error("Consumable names must be an object");
+    const auto consumableNames = object["consumableNames"].toObject();
+    for (auto it = consumableNames.begin(); it != consumableNames.end(); ++it) {
+        bool ok = false;
+        const int id = it.key().toInt(&ok);
+        const auto hex = it.value().toString().toLatin1(), bytes = QByteArray::fromHex(hex);
+        if (!ok || !it.value().isString() || bytes.toHex() != hex.toLower())
+            throw Error("Invalid consumable name");
+        candidate.setConsumableNameBytes(id, bytes);
     }
     auto edits = object.value("records").toObject();
     for (auto it = edits.begin(); it != edits.end(); ++it) {
@@ -725,6 +777,11 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (!object["customMusic"].isObject())
             throw Error("Invalid saved custom music library");
         candidate.setCustomMusic(object["customMusic"].toObject());
+    }
+    if (object.contains("graduationOath")) {
+        if (!object["graduationOath"].isObject())
+            throw Error("Invalid saved graduation oath settings");
+        candidate.setGraduationOath(object["graduationOath"].toObject());
     }
     if(object.contains("training")) candidate.setTraining(object["training"].toObject());
     if (object.contains("world")) {

@@ -3764,7 +3764,7 @@ class EngineTests : public QObject {
         QCOMPARE(project.shops()->stock(2).consumables, QVector<quint16>({44, 1}));
         QVERIFY(project.pendingLegacySections().isEmpty());
         const auto before = project.manifest();
-        for (auto values : {QJsonArray{1, 1}, QJsonArray{45}, QJsonArray{1.5}}) {
+        for (auto values : {QJsonArray{1, 1}, QJsonArray{255}, QJsonArray{1.5}}) {
             auto malformed = legacy;
             malformed["patches"] =
                 QJsonObject{{"shops", QJsonObject{{"2", QJsonObject{{"consumables", values}}}}}};
@@ -4066,7 +4066,13 @@ class EngineTests : public QObject {
             QVERIFY_THROWS_EXCEPTION(Error, shops.setStock(2, invalid));
             invalid = full;
             invalid.consumables[0] = 45;
-            QVERIFY_THROWS_EXCEPTION(Error, shops.setStock(2, invalid));
+            shops.setStock(2, invalid);
+            shops.setStock(2, full);
+            for (const auto id : {0, 255}) {
+                invalid = full;
+                invalid.consumables[0] = quint16(id);
+                QVERIFY_THROWS_EXCEPTION(Error, shops.setStock(2, invalid));
+            }
             QVERIFY_THROWS_EXCEPTION(Error, shops.setStock(0, full));
             QCOMPARE(shops.json(), edited);
             project.setShops(edited);

@@ -356,9 +356,13 @@ SaveEditor::SaveEditor(Project *project, QWidget *parent)
             connect(add,&QPushButton::clicked,this,[this,table] {
                 if (!document_) return;
                 const bool equipment=table==SaveTable::Equipment;
-                const auto selected=chooseRomItems(project_,this,equipment,{},40,false,
+                const int maxId = equipment ? 510 : document_->maxConsumableId();
+                const int maxChoices = equipment ? 40 : document_->bagCapacity();
+                const auto selected=chooseRomItems(project_,this,equipment,{},maxChoices,false,
                     {equipment ? "Add equipment to army" : "Add items to army",{},
-                     [equipment](int id){return id<=(equipment ? 510 : 44);}});
+                     [this,equipment,maxId](int id){
+                         return id<=maxId && !project_->contentDeleted(equipment ? "items" : "consumables", id);
+                     }});
                 if (!selected.isEmpty()) addInventoryItems(table,selected);
             });
         }
@@ -557,7 +561,7 @@ bool SaveEditor::addInventoryItems(SaveTable table, const QVector<quint16> &ids)
         const auto countKey=table==SaveTable::Equipment ? "owned" : "count";
         for (int id:ids) {
             if (id<=0 || id>=project_->records(table==SaveTable::Equipment ? Table::Items : Table::Consumables).size() ||
-                (table==SaveTable::Equipment && project_->contentDeleted("items",id)))
+                project_->contentDeleted(table==SaveTable::Equipment ? "items" : "consumables",id))
                 throw Error("Choose an available item");
             int row=-1,empty=-1;
             for (int candidate:draft.rows(table)) {

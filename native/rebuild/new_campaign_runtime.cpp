@@ -21,7 +21,8 @@ NewCampaignInput prepareNewCampaign(const Project &project) {
     return result;
 }
 CompiledModule buildNewCampaignRuntime(const NewCampaignInput &input,const Compiler &compiler,
-    const QString &directory,quint32 address,const std::function<quint32(quint32)> &relocate,quint32 customFlags) {
+    const QString &directory,quint32 address,const std::function<quint32(quint32)> &relocate,quint32 customFlags,
+    quint32 itemInventoryRam,int bagCapacity) {
     CompiledModule result;if(input.settings.isEmpty())return result;
     QByteArray data(16*4,0),config;
     for(auto i=input.armies.begin();i!=input.armies.end();++i) {
@@ -58,6 +59,11 @@ CompiledModule buildNewCampaignRuntime(const NewCampaignInput &input,const Compi
         symbols["g_custom_flags"] = customFlags;
         symbols["g_custom_flags_defaults"] = customFlags + 64U;
         headers["new_campaign_config.h"] += "#define LC_CUSTOM_FLAGS 1\n";
+    }
+    if (itemInventoryRam && bagCapacity > 40) {
+        symbols["g_item_inventory_extra"] = itemInventoryRam + 40U * 4U;
+        headers["new_campaign_config.h"] +=
+            QString("#define LC_EXTRA_BAG_BYTES %1U\n").arg((bagCapacity - 40) * 4).toLatin1();
     }
     result = compiler.compileModule(readBuildFile(":/game/campaign/new-campaign.c"), directory,
                                     "new_campaign", address + data.size(), headers, symbols, true);

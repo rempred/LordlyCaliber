@@ -36,10 +36,13 @@ int detectPakFormat(const QByteArray &buf, int offset) {
         return 1;
     if (sig == "LC07OG3!")
         return 4;
+    if (sig == "LC10OG3!")
+        return 7;
     return -1;
 }
 int pakRecordSize(int fmt) {
-    return fmt == 4 ? int(LC_SAVE_CUSTOM_NORMAL_BYTES)
+    return fmt == 7 ? int(LC_SAVE_BAG_NORMAL_BYTES)
+           : fmt == 4 ? int(LC_SAVE_CUSTOM_NORMAL_BYTES)
            : fmt == 1 ? int(LC_SAVE_EXPANDED_NORMAL_BYTES)
                       : int(LC_SAVE_NORMAL_BYTES);
 }
@@ -55,9 +58,52 @@ void sealPakNote(QByteArray &buf, int offset, int fmt) {
     const int size = pakRecordSize(fmt);
     put32(buf, offset, pakChecksum(buf, offset, size));
     buf.replace(offset + 4, 8,
-                fmt == 4 ? QByteArray("LC07OG3!", 8)
+                fmt == 7 ? QByteArray("LC10OG3!", 8)
+                : fmt == 4 ? QByteArray("LC07OG3!", 8)
                 : fmt == 1 ? QByteArray("LC05OG3!", 8)
                            : QByteArray("QuestOG3", 8));
+}
+struct ParsedPakNote {
+    bool ok = false;
+    int format = 0;
+    int payloadOffset = 0;
+    bool compressed = false;
+    QByteArray header;
+    QByteArray logical;
+};
+ParsedPakNote parsePakNoteBytes(const QByteArray &noteBytes) {
+    ParsedPakNote parsed;
+    for (int payloadOff : {0, 32}) {
+        if (payloadOff + 12 > noteBytes.size())
+            continue;
+        if (noteBytes.mid(payloadOff, 8) == "LC06ZSV1") {
+            QByteArray decoded(int(LC_SAVE_BAG_NORMAL_BYTES), 0);
+            const auto produced = lc_save_frame_decode(
+                reinterpret_cast<unsigned char *>(decoded.data()), unsigned(decoded.size()),
+                reinterpret_cast<const unsigned char *>(noteBytes.constData() + payloadOff),
+                unsigned(noteBytes.size() - payloadOff));
+            if (produced == LC_SAVE_BAG_NORMAL_BYTES && validPakNote(decoded, 0, 7)) {
+                parsed.ok = true;
+                parsed.format = 7;
+                parsed.payloadOffset = payloadOff;
+                parsed.compressed = true;
+                parsed.header = payloadOff ? noteBytes.left(payloadOff) : QByteArray();
+                parsed.logical = decoded;
+                return parsed;
+            }
+        }
+        const int fmt = detectPakFormat(noteBytes, payloadOff);
+        if (fmt >= 0 && validPakNote(noteBytes, payloadOff, fmt)) {
+            parsed.ok = true;
+            parsed.format = fmt;
+            parsed.payloadOffset = payloadOff;
+            parsed.compressed = false;
+            parsed.header = payloadOff ? noteBytes.left(payloadOff) : QByteArray();
+            parsed.logical = payloadOff ? noteBytes.mid(payloadOff) : noteBytes;
+            return parsed;
+        }
+    }
+    return parsed;
 }
 float beFloat(const QByteArray &buf, int offset) {
     const quint32 bits = u32(buf, offset);
@@ -228,6 +274,26 @@ SaveDocument SaveDocument::newArmy(const Project &project) {
     result.syncPreviewHeader(result.data_, 16, memory, QByteArray(0x400000, 0), true);
     lc_save_record_seal(reinterpret_cast<unsigned char *>(result.data_.data() + 16),
                         LC_SAVE_NORMAL_BYTES, 0, 0);
+    const int targetBagCap =
+        project.tools()
+            ? std::clamp(project.tools()->gameRules().value("consumableBagCapacity"), 40, 254)
+            : 40;
+    const bool needsBagFormat =
+        project.records(Table::Consumables).size() > 45 || targetBagCap > 40;
+    if (needsBagFormat) {
+        QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+        if (!lc_save_upgrade_bag_image(
+                reinterpret_cast<unsigned char *>(result.data_.data()),
+                unsigned(result.data_.size()),
+                reinterpret_cast<unsigned char *>(scratch.data()), unsigned(scratch.size())))
+            throw Error("Cannot initialize expanded consumable-bag save layout");
+        const int bagOff = int(lc_save_record_offset(0, 7)) + int(LC_SAVE_BAG_OFFSET);
+        put8(result.data_, bagOff + 123, 1);
+        put8(result.data_, bagOff + 124, quint8(targetBagCap));
+        lc_save_record_seal(
+            reinterpret_cast<unsigned char *>(result.data_.data() + lc_save_record_offset(0, 7)),
+            LC_SAVE_BAG_NORMAL_BYTES, 0, 7);
+    }
     result = open(project.rom(), result.data_, result.classCount_);
     result.setMovementRules(project);
     result.apply(result.planCreateUnit(1, 5, classes), true);
@@ -300,6 +366,9 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
     result.original_ = bytes;
     result.classCount_ = classCount;
     const auto capacity = CapacityPlacement::read(rom);
+    const auto classPlacement = ClassPlacement::read(rom);
+    if (classPlacement && classPlacement->layout.itemInventoryCapacity > 40)
+        result.romBagCapacity_ = std::clamp(classPlacement->layout.itemInventoryCapacity, 40, 254);
     result.readCodec(capacity ? capacity->canonical(rom) : rom);
     // Capacity canonicalization also unwraps movement hooks. Recover the authored
     // rules from the complete input before decoding its three-bit saved caches.
@@ -315,13 +384,16 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
         if (b.size() < 0x8000)
             return false;
         if (b.mid(LC_SAVE_PACK_SUSPEND_OFFSET, 8) == "LC06ZSV1" ||
+            b.mid(LC_SAVE_PACK_CUSTOM_SUSPEND_OFFSET, 8) == "LC06ZSV1" ||
+            b.mid(LC_SAVE_PACK_BAG_SUSPEND_OFFSET, 8) == "LC06ZSV1" ||
             b.mid(LC_SAVE_PACK_IMAGE_MARKER, 8) == "LC06SRA2" ||
             b.mid(LC_SAVE_PACK_IMAGE_MARKER, 8) == "LC08SRA4" ||
+            b.mid(LC_SAVE_PACK_IMAGE_MARKER, 8) == "LC10SRA5" ||
             b.mid(LC_SAVE_CUSTOM_IMAGE_MARKER, 8) == "LC07SRA3")
             return true;
-        for (int at : {0x14, 0x1864, 0x1884, 0x18c4, 0x30b4, 0x30f4, 0x3174})
+        for (int at : {0x14, 0x1864, 0x1884, 0x18c4, 0x1af4, 0x30b4, 0x30f4, 0x3174, 0x35d4})
             if (b.mid(at, 8) == "QuestOG3" || b.mid(at, 8) == "LC05OG3!" ||
-                b.mid(at, 8) == "LC07OG3!")
+                b.mid(at, 8) == "LC07OG3!" || b.mid(at, 8) == "LC10OG3!")
                 return true;
         return false;
     };
@@ -362,16 +434,20 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
             noteBytes.reserve(pages.size() * 256);
             for (int p : pages)
                 noteBytes += raw.mid(p * 256, 256);
-            const int fmt = detectPakFormat(noteBytes, 0);
-            if (fmt < 0 || !validPakNote(noteBytes, 0, fmt))
+            const auto parsed = parsePakNoteBytes(noteBytes);
+            if (!parsed.ok)
                 continue;
             PakNote note;
             note.noteIndex = noteIdx;
-            note.format = fmt;
+            note.format = parsed.format;
             note.offset = int(assembled.size());
-            note.size = pakRecordSize(fmt);
+            note.size = pakRecordSize(parsed.format);
+            note.payloadOffset = parsed.payloadOffset;
+            note.rawCapacity = int(noteBytes.size());
+            note.compressed = parsed.compressed;
+            note.header = parsed.header;
             note.pages = pages;
-            assembled += noteBytes;
+            assembled += parsed.logical;
             found.append(note);
         }
         if (found.isEmpty())
@@ -381,9 +457,12 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
         result.data_ = assembled;
         result.pakNotes_ = found;
         result.expanded_ = std::any_of(found.begin(), found.end(), [](const PakNote &n) { return n.format >= 1; });
-        result.batteryFormat_ = std::any_of(found.begin(), found.end(), [](const PakNote &n) { return n.format >= 4; })
-                                    ? 4
-                                    : int(result.expanded_);
+        result.batteryFormat_ =
+            std::any_of(found.begin(), found.end(), [](const PakNote &n) { return n.format >= 7; })
+                ? 7
+                : std::any_of(found.begin(), found.end(), [](const PakNote &n) { return n.format >= 4; })
+                      ? 4
+                      : int(result.expanded_);
         for (const auto &slot : result.saveSlots())
             if (slot.valid) {
                 result.selectSlot(slot.id);
@@ -396,16 +475,19 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
     auto tryOpenRawPak = [&](const QByteArray &raw) -> bool {
         if (raw.size() != 0x1900 && raw.size() != int(LC_SAVE_NORMAL_BYTES) &&
             raw.size() != int(LC_SAVE_EXPANDED_NORMAL_BYTES) &&
-            raw.size() != int(LC_SAVE_CUSTOM_NORMAL_BYTES))
+            raw.size() != int(LC_SAVE_CUSTOM_NORMAL_BYTES) &&
+            raw.size() != int(LC_SAVE_BAG_NORMAL_BYTES))
             return false;
-        const int fmt = detectPakFormat(raw, 0);
-        if (fmt < 0 || !validPakNote(raw, 0, fmt))
+        const auto parsed = parsePakNoteBytes(raw);
+        if (!parsed.ok)
             return false;
         result.format_ = Format::Pak;
-        result.data_ = raw;
-        result.pakNotes_ = {{0, fmt, 0, pakRecordSize(fmt), {}}};
-        result.expanded_ = fmt >= 1;
-        result.batteryFormat_ = fmt >= 4 ? 4 : int(result.expanded_);
+        result.data_ = parsed.logical;
+        result.pakNotes_ = {{0, parsed.format, 0, pakRecordSize(parsed.format),
+                             parsed.payloadOffset, int(raw.size()), parsed.compressed,
+                             parsed.header, {}}};
+        result.expanded_ = parsed.format >= 1;
+        result.batteryFormat_ = parsed.format >= 7 ? 7 : parsed.format >= 4 ? 4 : int(result.expanded_);
         if (!result.validSlot(0))
             throw Error("Controller Pak note failed roster validation");
         result.selectSlot(0);
@@ -425,8 +507,8 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
             if (version < 0)
                 throw Error("Incomplete or unrecognized expanded battery-save layout");
             result.expanded_ = version != 0;
-            result.batteryFormat_ = version >= 3 ? 4 : int(result.expanded_);
-            result.compressed_ = version == 2 || version == 4;
+            result.batteryFormat_ = version >= 5 ? 7 : version >= 3 ? 4 : int(result.expanded_);
+            result.compressed_ = version == 2 || version == 4 || version == 5;
             const int suspendOffset = save_detail::recordOffset(15, result.batteryFormat_);
             if (result.compressed_) {
                 QByteArray logical(LC_SAVE_PACK_MAX_BYTES, 0);
@@ -506,6 +588,14 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
                            ? bytes
                            : save_detail::swapWords(result.blob_.first(0x800000));
         result.ram_ = result.data_;
+        if (classPlacement && classPlacement->layout.itemInventory) {
+            const int base = int(classPlacement->layout.itemInventory & 0x1fffffff);
+            const int cap = std::clamp(classPlacement->layout.itemInventoryCapacity, 40, 254);
+            if (base >= 0 && base + cap * 4 <= result.ram_.size()) {
+                result.bagBase_ = base;
+                result.ramBagCapacity_ = cap;
+            }
+        }
         if (!save_detail::rosterPresent(result.ram_))
             throw Error("No populated roster at the supported runtime address");
     }
@@ -514,7 +604,8 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
 }
 QByteArray SaveDocument::decode(int slot) const {
     QByteArray ram(0x400000, 0);
-    const int base = slotOffset(slot) + 0x2a;
+    const int recAt = slotOffset(slot);
+    const int base = recAt + 0x2a;
     for (const auto &cell : codec_) {
         quint32 value = 0;
         for (int b = 0; b < cell.bits; ++b) {
@@ -524,6 +615,30 @@ QByteArray SaveDocument::decode(int slot) const {
         if (cell.sign && cell.bits < 32 && (value & (1U << (cell.bits - 1))))
             value |= ~((1U << cell.bits) - 1);
         save_detail::writeNumber(ram, cell.address, cell.bytes, value);
+    }
+    if (slotFormat(slot) >= 7) {
+        const int bagOff = recAt + int(LC_SAVE_BAG_OFFSET);
+        if (bagOff + int(LC_SAVE_BAG_BYTES) <= data_.size() && u8(data_, bagOff + 123) == 1) {
+            for (int s = 0; s < 30; ++s) {
+                for (int j = 0; j < 10; ++j) {
+                    const quint32 hi = save_detail::bagGetBits(data_, bagOff, (s * 10 + j) * 3, 3);
+                    const int at = sourceBase_ + s * 25 + 13 + j;
+                    put8(ram, at, quint8((u8(ram, at) & 0x1FU) | (hi << 5)));
+                }
+            }
+            for (int i = 0; i < 40; ++i) {
+                const quint32 hi = save_detail::bagGetBits(data_, bagOff + 113, i * 2, 2);
+                const int at = 0x193ac0 + i * 4;
+                put16(ram, at, quint16((u16(ram, at) & 0x3FU) | (hi << 6)));
+            }
+            const int cap = std::clamp<int>(u8(data_, bagOff + 124), 40, 254);
+            for (int i = 40; i < cap; ++i) {
+                const int at = save_detail::extraBagOffset + (i - 40) * 4;
+                put16(ram, at, quint16(u8(data_, bagOff + 132 + (i - 40) * 2)));
+                put8(ram, at + 2, 0);
+                put8(ram, at + 3, u8(data_, bagOff + 132 + (i - 40) * 2 + 1));
+            }
+        }
     }
     restoreMovementCache(ram);
     return ram;
@@ -582,6 +697,13 @@ bool SaveDocument::validSlot(int slot) const {
 int SaveDocument::slotFormat(int slot) const {
     if (format_ == Format::Pak)
         return (slot >= 0 && slot < pakNotes_.size()) ? pakNotes_[slot].format : 0;
+    if (batteryFormat_ >= 7) {
+        if (slot == 15 && compressedSuspendSize_ == LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES)
+            return 8;
+        if (slot == 15 && compressedSuspendSize_ == LC_SAVE_BAG_LARGE_SUSPEND_BYTES)
+            return 9;
+        return 7;
+    }
     if (slot == 15 && compressedSuspendSize_ == LC_SAVE_CUSTOM_CAPACITY_SUSPEND_BYTES)
         return 5;
     if (slot == 15 && compressedSuspendSize_ == LC_SAVE_CUSTOM_LARGE_SUSPEND_BYTES)
@@ -592,6 +714,63 @@ int SaveDocument::slotFormat(int slot) const {
         return 3;
     return slot == 15 && compressedSuspendSize_ == LC_SAVE_LARGE_SUSPEND_BYTES ? 2
                                                                                : int(expanded_);
+}
+int SaveDocument::slotBagCapacity(int slot) const {
+    if (!battery())
+        return ramBagCapacity_;
+    if (slot < 0 || slotFormat(slot) < 7)
+        return 40;
+    const int bagOff = slotOffset(slot) + int(LC_SAVE_BAG_OFFSET);
+    int savedCap = 40;
+    if (bagOff >= 0 && bagOff + int(LC_SAVE_BAG_BYTES) <= data_.size() && u8(data_, bagOff + 123) == 1)
+        savedCap = std::clamp<int>(u8(data_, bagOff + 124), 40, 254);
+    return std::clamp(std::max(savedCap, romBagCapacity_), 40, 254);
+}
+int SaveDocument::bagCapacity() const {
+    return slotBagCapacity(slot_);
+}
+bool SaveDocument::isBagAddress(int at) const {
+    if (at >= 0x193ac0 && at < 0x193ac0 + 40 * 4)
+        return true;
+    const int cap = bagCapacity();
+    if (cap > 40 && at >= save_detail::extraBagOffset &&
+        at < save_detail::extraBagOffset + (cap - 40) * 4)
+        return true;
+    if (at >= sourceBase_ && at < sourceBase_ + 30 * 25) {
+        const int off = (at - sourceBase_) % 25;
+        return off >= 13 && off < 23;
+    }
+    return false;
+}
+void SaveDocument::encodeBagBank(QByteArray &buffer, int recordOffset, const QByteArray &ram,
+                                 int capacity) const {
+    const int bagOff = recordOffset + int(LC_SAVE_BAG_OFFSET);
+    if (bagOff < 0 || bagOff + int(LC_SAVE_BAG_BYTES) > buffer.size())
+        throw Error("Consumable bag extension bank is outside this save record");
+    buffer.replace(bagOff, int(LC_SAVE_BAG_BYTES), QByteArray(int(LC_SAVE_BAG_BYTES), 0));
+    for (int s = 0; s < 30; ++s) {
+        for (int j = 0; j < 10; ++j) {
+            const quint32 hi = (quint32(u8(ram, sourceBase_ + s * 25 + 13 + j)) >> 5) & 7U;
+            if (hi)
+                save_detail::bagPutBits(buffer, bagOff, (s * 10 + j) * 3, 3, hi);
+        }
+    }
+    for (int i = 0; i < 40; ++i) {
+        const quint32 hi = (quint32(u16(ram, 0x193ac0 + i * 4)) >> 6) & 3U;
+        if (hi)
+            save_detail::bagPutBits(buffer, bagOff + 113, i * 2, 2, hi);
+    }
+    const int cap = std::clamp(capacity, 40, 254);
+    put8(buffer, bagOff + 123, 1);
+    put8(buffer, bagOff + 124, quint8(cap));
+    for (int i = 40; i < cap; ++i) {
+        const int at = save_detail::extraBagOffset + (i - 40) * 4;
+        const quint16 id = u16(ram, at);
+        if (id > 254)
+            throw Error("Consumable ID exceeds the 1..254 custom consumable limit");
+        put8(buffer, bagOff + 132 + (i - 40) * 2, quint8(id & 0xFFU));
+        put8(buffer, bagOff + 132 + (i - 40) * 2 + 1, u8(ram, at + 3));
+    }
 }
 int SaveDocument::slotSize(int slot) const {
     if (format_ == Format::Pak)
@@ -639,11 +818,17 @@ QString SaveDocument::formatName() const {
     if (format_ == Format::Pak)
         return QString("Controller Pak (%1) · %2 layout")
             .arg(!pakNotes_.isEmpty() && pakNotes_.first().pages.isEmpty() ? "raw note" : ".mpk")
-            .arg(batteryFormat_ >= 4 ? "custom flags" : expanded_ ? "expanded Classes" : "retail");
+            .arg(batteryFormat_ >= 7 ? "consumable bag"
+                 : batteryFormat_ >= 4 ? "custom flags"
+                 : expanded_ ? "expanded Classes"
+                             : "retail");
     if (format_ == Format::Battery)
         return QString("%1 · %2 layout")
             .arg(swapped_ ? "Word-swapped SRAM" : "Native SRAM")
-            .arg(compressed_ ? "compressed missions" : expanded_ ? "expanded Classes" : "retail");
+            .arg(batteryFormat_ >= 7 ? "consumable bag + compressed missions"
+                 : compressed_ ? "compressed missions"
+                 : expanded_ ? "expanded Classes"
+                             : "retail");
     return format_ == Format::Ram    ? "Native RDRAM"
            : format_ == Format::Rzip ? "RetroArch RZIP state"
                                      : "Raw libretro state";
@@ -669,21 +854,44 @@ SaveChange SaveDocument::planBytes(int at, const QByteArray &replacement) const 
         QVector<bool> mapped(width, false);
         const int recordAt = slotOffset(slot_);
         const int packed = recordAt + 0x2a;
+        const bool bagFmt = slotFormat(slot_) >= 7;
+        const int bagCap = bagCapacity();
+        bool touchedBag = false;
+        for (int i = 0; i < width; ++i) {
+            const int addr = at + i;
+            if (bagFmt && isBagAddress(addr))
+                touchedBag = true;
+            if (bagFmt && bagCap > 40 && addr >= save_detail::extraBagOffset &&
+                addr < save_detail::extraBagOffset + (bagCap - 40) * 4) {
+                const int lane = (addr - save_detail::extraBagOffset) & 3;
+                if (lane == 0 || lane == 1 || lane == 3)
+                    mapped[i] = true;
+            }
+        }
         for (const auto &cell : codec_) {
             if (cell.address >= at + width || cell.address + cell.bytes <= at)
                 continue;
             const quint32 v = save_detail::number(edited, cell.address, cell.bytes);
-            const auto max = cell.bits == 32 ? 0xffffffffU : (1U << cell.bits) - 1;
+            const bool extendedBagId =
+                bagFmt && ((cell.bytes == 1 && cell.bits == 5 &&
+                            cell.address >= sourceBase_ && cell.address < sourceBase_ + 30 * 25 &&
+                            ((cell.address - sourceBase_) % 25) >= 13 &&
+                            ((cell.address - sourceBase_) % 25) < 23) ||
+                           (cell.bytes == 2 && cell.bits == 6 &&
+                            cell.address >= 0x193ac0 && cell.address < 0x193ac0 + 40 * 4 &&
+                            ((cell.address - 0x193ac0) & 3) == 0));
+            const auto max = extendedBagId ? 254U : (cell.bits == 32 ? 0xffffffffU : (1U << cell.bits) - 1);
             if (!cell.sign && v > max && !movementCacheAddress(cell.address))
                 throw Error("Value exceeds its packed-save field width");
             for (int i = std::max(at, cell.address);
                  i < std::min(at + width, cell.address + cell.bytes); ++i)
                 mapped[i - at] = true;
+            const quint32 packedVal = extendedBagId ? (v & ((1U << cell.bits) - 1)) : v;
             for (int i = 0; i < cell.bits; ++i) {
                 const int bit = cell.bit + i, pos = packed + bit / 8, mask = 1 << (7 - bit % 8);
                 const auto old = u8(next, pos);
                 put8(next, pos,
-                     quint8((old & ~mask) | (((v >> (cell.bits - 1 - i)) & 1) ? mask : 0)));
+                     quint8((old & ~mask) | (((packedVal >> (cell.bits - 1 - i)) & 1) ? mask : 0)));
             }
         }
         for (int i = 0; i < width; ++i)
@@ -691,6 +899,8 @@ SaveChange SaveDocument::planBytes(int at, const QByteArray &replacement) const 
                 throw Error("Field byte is not persisted by this save format");
         first = recordAt;
         size = slotSize(slot_);
+        if (bagFmt && touchedBag)
+            encodeBagBank(next, first, edited, bagCap);
         syncPreviewHeader(next, first, edited, ram_, false);
         if (!sealSlot(next, slot_))
             throw Error("Cannot sign edited save");
@@ -749,12 +959,38 @@ QByteArray SaveDocument::serialize() const {
     if (data_ == originalData_)
         return original_;
     if (format_ == Format::Pak) {
+        auto buildPhysicalNote = [&](const PakNote &note) -> QByteArray {
+            if (!note.compressed && note.payloadOffset == 0)
+                return data_.mid(note.offset, note.rawCapacity);
+            QByteArray raw(note.rawCapacity, 0);
+            if (note.payloadOffset > 0) {
+                raw.replace(0, std::min(int(note.header.size()), note.payloadOffset), note.header);
+                if (note.payloadOffset >= 32 && note.offset + 0x10 + 26 <= data_.size())
+                    raw.replace(0, 26, data_.mid(note.offset + 0x10, 26));
+            }
+            if (note.compressed) {
+                QVector<quint16> work((LC_SAVE_PACK_WORK_BYTES(unsigned(note.size)) + 1) / 2);
+                const auto packed = lc_save_frame_encode(
+                    reinterpret_cast<const unsigned char *>(data_.constData() + note.offset),
+                    unsigned(note.size),
+                    reinterpret_cast<unsigned char *>(raw.data() + note.payloadOffset),
+                    unsigned(note.rawCapacity - note.payloadOffset), work.data());
+                if (!packed)
+                    throw Error("The edited Controller Pak save does not fit in its 25-page note");
+            } else {
+                const int copyLen =
+                    std::min(note.rawCapacity - note.payloadOffset, int(data_.size()) - note.offset);
+                raw.replace(note.payloadOffset, copyLen, data_.mid(note.offset, copyLen));
+            }
+            return raw;
+        };
         if (pakNotes_.isEmpty() || pakNotes_.first().pages.isEmpty())
-            return data_;
+            return pakNotes_.isEmpty() ? data_ : buildPhysicalNote(pakNotes_.first());
         auto out = blob_;
         for (const auto &note : pakNotes_) {
+            const auto physical = buildPhysicalNote(note);
             for (int i = 0; i < note.pages.size(); ++i)
-                out.replace(note.pages[i] * 256, 256, data_.mid(note.offset + i * 256, 256));
+                out.replace(note.pages[i] * 256, 256, physical.mid(i * 256, 256));
         }
         return out;
     }
@@ -799,6 +1035,9 @@ QByteArray SaveDocument::serialize() const {
 }
 bool SaveDocument::hasCustomFlags() const {
     return battery() && slot_ >= 0 && slotFormat(slot_) >= 4;
+}
+bool SaveDocument::hasConsumableBag() const {
+    return battery() && slot_ >= 0 && slotFormat(slot_) >= 7;
 }
 bool SaveDocument::eventFlag(int index) const {
     if (index < 0 || index >= eventFlagCount())
@@ -1016,7 +1255,8 @@ SaveSuspendSummary SaveDocument::suspendSummary() const {
     if (!hasSuspendSlot())
         return out;
     const int fmt = slotFormat(15);
-    const int normalBytes = fmt >= 4 ? int(LC_SAVE_CUSTOM_NORMAL_BYTES)
+    const int normalBytes = fmt >= 7 ? int(LC_SAVE_BAG_NORMAL_BYTES)
+                            : fmt >= 4 ? int(LC_SAVE_CUSTOM_NORMAL_BYTES)
                             : fmt >= 1 ? int(LC_SAVE_EXPANDED_NORMAL_BYTES)
                                        : int(LC_SAVE_NORMAL_BYTES);
     const int recStart = slotOffset(15);

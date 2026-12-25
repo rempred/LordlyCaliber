@@ -34,8 +34,8 @@ class NameCommand final : public QUndoCommand {
 NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function<void()> changed,QWidget *parent,std::function<void(const EditLocation &)> navigate)
     :QWidget(parent),project_(project),undo_(undo),changed_(std::move(changed)),navigate_(std::move(navigate)) {
     setObjectName("namesTextEditor");
-    auto outer=new QVBoxLayout(this);auto pages=new QTabWidget;outer->addWidget(pages);
-    auto names=new QWidget;auto layout=new QVBoxLayout(names);pages->addTab(names,"Names");
+    auto outer=new QVBoxLayout(this);pages_=new QTabWidget;pages_->setObjectName("namesTextPages");outer->addWidget(pages_);
+    auto names=new QWidget;auto layout=new QVBoxLayout(names);pages_->addTab(names,"Names");
     auto toolbar=new QHBoxLayout;kind_=new QComboBox;kind_->setObjectName("nameTableKind");
     const bool fullNames = project_->capabilities().fullTextAndNames;
     if (fullNames) {
@@ -67,9 +67,9 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     auto rename=new QPushButton("Rename");rename->setObjectName("nameTableRename");edit->addWidget(rename);layout->addLayout(edit);
     shared_=new QCheckBox("Rename all attacks sharing this name");shared_->setObjectName("nameTableShared");shared_->setChecked(true);layout->addWidget(shared_);
     error_=new QLabel;error_->setWordWrap(true);error_->setObjectName("nameTableError");layout->addWidget(error_);
-    pages->addTab(descriptions_ = createTextWorkspace(project_,undo_,changed_,navigate_),"Descriptions and help text");
+    pages_->addTab(descriptions_ = createTextWorkspace(project_,undo_,changed_,navigate_),"Descriptions and help text");
     if (!fullNames)
-        pages->setCurrentWidget(descriptions_);
+        pages_->setCurrentWidget(descriptions_);
     connect(kind_,&QComboBox::currentIndexChanged,this,[this]{refresh();});
     connect(table_,&QTableWidget::currentCellChanged,this,[this]{selection();});
     connect(search_,&QLineEdit::textChanged,this,[this]{filter();});
@@ -79,6 +79,10 @@ NamesTextEditor::NamesTextEditor(Project *project,QUndoStack *undo,std::function
     connect(text_,&QLineEdit::returnPressed,this,[this]{applyName();});
     watchContentChanges(undo_,this,[this]{refresh();if(changed_)changed_();},true);
     refresh();
+}
+void NamesTextEditor::addDialogueTab(QWidget *tab, const QString &title) {
+    if (tab && pages_)
+        pages_->addTab(tab, title);
 }
 void NamesTextEditor::refresh() {
     if(loading_)return;loading_=true;
@@ -115,7 +119,15 @@ void NamesTextEditor::refresh() {
             project_->loadNameTables();const int pool=kind.right(1).toInt();
             for(int id=0;id<project_->nameTables()->randomCount(pool);++id)add(id,project_->nameTables()->randomName(pool,id));
         } else if(kind=="consumables") {
-            project_->loadNameTables();for(int id=1;id<45;++id)add(id,project_->record(Table::Consumables,id).name);
+            if (project_->hasConsumableData()) {
+                for (const auto &record : project_->records(Table::Consumables))
+                    if (record.id >= 1 && !project_->contentDeleted("consumables", record.id))
+                        add(record.id, decodeText(project_->consumableNameBytes(record.id)));
+            } else {
+                project_->loadNameTables();
+                for (int id = 1; id < 45; ++id)
+                    add(id, project_->record(Table::Consumables, id).name);
+            }
         } else if(kind=="locations") {
             project_->loadCampaignMap();for(int id=1;id<=CampaignMap::nodeCount;++id)add(id,project_->campaignMap()->name(id));
         } else if(kind=="towns") {
@@ -156,8 +168,13 @@ void NamesTextEditor::selection() {
     if(kind=="locations")text_->setMaxLength(48);
     if(kind=="towns")text_->setMaxLength(20);
     if(kind=="consumables") {
-        const auto &names=*project_->nameTables();text_->setMaxLength(names.consumableCapacity(id));
-        scope_->setText(QString("Up to %1 characters · used by %2 entries").arg(names.consumableCapacity(id)).arg(names.sharingConsumableName(id).size()));
+        if (project_->hasConsumableData()) {
+            text_->setMaxLength(32);
+            scope_->setText("Up to 32 characters (relocated consumable table).");
+        } else {
+            const auto &names=*project_->nameTables();text_->setMaxLength(names.consumableCapacity(id));
+            scope_->setText(QString("Up to %1 characters · used by %2 entries").arg(names.consumableCapacity(id)).arg(names.sharingConsumableName(id).size()));
+        }
     }
     scope_->setVisible(!scope_->text().isEmpty());
 }
@@ -241,6 +258,9 @@ void NamesTextEditor::applyName() {
             mv.set(id,entry);
             next.setMovementTypes(mv.json());
         } else if(kind=="personal") {auto model=next.personalNames();model.rename(id,text);next.setPersonalNames(model.json());}
+        else if(kind=="consumables" && next.hasConsumableData()) {
+            next.setConsumableNameBytes(id, encodeItemName(text, itemNameFont(next.consumableNameBytes(id))));
+        }
         else if(kind.startsWith("random") || kind=="consumables") {
             auto model=*next.nameTables();if(kind=="consumables")model.setConsumableName(id,text);else model.setRandomName(kind.right(1).toInt(),id,text);
             next.setNameTables(model.json());

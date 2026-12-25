@@ -1,5 +1,6 @@
 #include "engine/scene_panels.h"
 #include "engine/avatar_artwork.h"
+#include "engine/consumable_data.h"
 #include "engine/image.h"
 #include "engine/item_data.h"
 #include "engine/scene_report_art.h"
@@ -77,6 +78,12 @@ QByteArray ScenePanels::rewardBytes(const Rom &rom, quint16 item) {
         const auto data = ItemData::load(rom);
         if (index >= data.entries().size())
             throw Error("Reward item exceeds the loaded table");
+        return data.entries()[index].name;
+    }
+    if (consumable && !(item & ~0x3ff)) {
+        const auto data = ConsumableData::load(rom);
+        if (index >= data.entries().size())
+            throw Error("Reward consumable exceeds the loaded table");
         return data.entries()[index].name;
     }
     if ((item & ~0x3ff) || index >= 45)

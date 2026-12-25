@@ -292,7 +292,12 @@ void ArtEditor::refresh() {
     const int index = IconArtwork::packIndex(selected_);
     pack_->setCurrentIndex(index);
     icons_->clear();
-    for (int id = 1; id <= (index ? 44 : project_->iconArtwork()->equipmentCount()); ++id) {
+    const int limit = index ? project_->iconArtwork()->consumableCount()
+                            : project_->iconArtwork()->equipmentCount();
+    const QString kind = index ? QStringLiteral("consumables") : QStringLiteral("items");
+    for (int id = 1; id <= limit; ++id) {
+        if (project_->contentDeleted(kind, id))
+            continue;
         const auto itemId = quint16((index ? 0x200 : 0) | id);
         auto item =
             new QListWidgetItem(QString("%1 · %2%3")

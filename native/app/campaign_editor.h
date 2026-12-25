@@ -15,6 +15,7 @@ class QTableWidget;
 class QTreeWidget;
 class QLineEdit;
 class QScrollArea;
+class QStackedWidget;
 namespace lordly {
 class ScenarioEditor;
 class ScenarioEventEditor;
@@ -44,6 +45,8 @@ class CampaignEditor : public QWidget {
     void showNode();
     void showBranches();
     void showBranchConditions();
+    void showSimpleEntryView();
+    void syncEntryMode(int node);
     void changeBranch(std::function<void(SceneEvents &)>, const QString &);
     void refreshFlow();
     void openCutscene(int selector, int eventRow = -1, int requestOffset = -1,
@@ -72,6 +75,10 @@ class CampaignEditor : public QWidget {
     DescriptionPanel *description_;
     QComboBox *branchNode_, *icon_;
     QSpinBox *x_, *y_;
+    QCheckBox *advancedRules_ = nullptr;
+    QStackedWidget *entryModeStack_ = nullptr;
+    QScrollArea *simpleScroll_ = nullptr;
+    QPushButton *simpleUnlockBtn_ = nullptr;
     QTableWidget *rules_;
     QScrollArea *branchDetails_;
     QLabel *unlockSummary_ = nullptr;
@@ -87,6 +94,10 @@ class CampaignEditor : public QWidget {
     QLabel *notice_, *routeInfo_;
     StoryRoutes routes_;
     int preferredNode_ = 6;
+    int pendingEventNode_ = -1;
+    bool branchesDirty_ = true;
+    bool userAdvancedOverride_ = false;
+    bool userAdvancedValue_ = false;
     bool loading_ = false;
 };
 } // namespace lordly

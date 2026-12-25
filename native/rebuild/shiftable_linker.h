@@ -38,6 +38,9 @@ struct ShiftableFeatureConstraints {
         QString coexistWithScope; // Empty applies to all scopes; non-empty restricts to scopes coexisting with it.
     };
     QVector<ExternalSymbol> externalSymbols;
+    // Relocated global symbols whose unedited shiftable callers must be discovered
+    // and rebound in-place (in addition to binding edited/full-relink units).
+    QVector<ExternalSymbol> rebindExternalSymbols;
     // Relative accepted-library header overrides (e.g. "include/game/battle_scene.h")
     // staged in place of the retail header during raw compilation.
     QMap<QString, QByteArray> headerOverrides;

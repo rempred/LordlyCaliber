@@ -1,6 +1,7 @@
 #include "app/scene_selection_controller.h"
 #include "app/filtered_list.h"
 #include "app/cutscene_editor.h"
+#include "app/graduation_oath_dialog.h"
 #include "app/main_window.h"
 #include "app/scene_preview.h"
 #include "app/scene_action_editor.h"
@@ -106,8 +107,20 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     openLaunchButton_->setObjectName("sceneOpenLaunchEvent");
     openLaunchButton_->hide();
     provLayout->addWidget(openLaunchButton_);
+    graduationOathButton_ = new QPushButton("Edit Graduation Oath & Gifts…");
+    graduationOathButton_->setObjectName("sceneGraduationOath");
+    graduationOathButton_->setToolTip(
+        "Edit the graduation ceremony quiz answers, gift equipment, stat bonuses, starting squads, and custom recruitment templates.");
+    graduationOathButton_->hide();
+    provLayout->addWidget(graduationOathButton_);
     provenanceBar_->hide();
     layout->addWidget(provenanceBar_);
+    connect(graduationOathButton_, &QPushButton::clicked, this, [this] {
+        editGraduationOath(project_, undo_, this, changed_, [this] {
+            if (auto *mw = dynamic_cast<MainWindow *>(window()))
+                mw->navigateTo({"story-event", 1});
+        });
+    });
     connect(backToEventButton_, &QPushButton::clicked, this, [this] {
         if (!returnLocation_.editor.isEmpty()) {
             const auto dest = returnLocation_;

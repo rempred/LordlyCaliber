@@ -198,11 +198,11 @@ void MainWindow::installProject(Project project) {
         workspaces_->addTab(campaign, "World and Scenarios");
     }
 
-    // 7. Story and Cutscenes (Flow, Branches, Event rows, Cutscenes, Dialogue, Story Flags)
+    // 7. Story and Cutscenes (Flow, Event rows, Cutscenes, Story Flags)
+    DialogueInspector *dialogue = nullptr;
     if (storylineTabs) {
         if (auto cutscenes = editors.scenes = campaign->cutsceneEditor())
-            if (auto dialogue = editors.dialogue = cutscenes->takeDialogueTab())
-                storylineTabs->addTab(dialogue, "Dialogue");
+            dialogue = editors.dialogue = cutscenes->takeDialogueTab();
         mark("storyline.dialogue");
         storylineTabs->addTab(
             editors.flags = new StoryFlagsEditor(
@@ -214,12 +214,13 @@ void MainWindow::installProject(Project project) {
     }
     mark("storyline");
 
-    // 8. Names and Descriptions (top-level naming & descriptions hub)
-    workspaces_->addTab(
-        editors.names = new NamesTextEditor(
-            project_.get(), undo_, [this] { updateStatus(); }, nullptr,
-            [this](const EditLocation &loc) { navigateTo(loc); }),
-        "Names and Descriptions");
+    // 8. Names and Descriptions (Names, Descriptions, Town & System Dialogue)
+    editors.names = new NamesTextEditor(
+        project_.get(), undo_, [this] { updateStatus(); }, nullptr,
+        [this](const EditLocation &loc) { navigateTo(loc); });
+    if (dialogue)
+        editors.names->addDialogueTab(dialogue, "Town & System Dialogue");
+    workspaces_->addTab(editors.names, "Names and Descriptions");
     mark("namesText");
 
     // 9. Audio (top-level soundtrack library, lossless WAV export, situations, custom music)

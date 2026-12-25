@@ -43,6 +43,7 @@ struct ShiftableManifest {
     QJsonObject customMusic;
     QJsonObject portalSpawner;
     QJsonObject angelPromotion;
+    QJsonObject graduationOath;
     QMap<int, int> scenarioBgmTracks;
     quint32 persuasionOffset = 0;
     quint32 persuasionSize = 0;
@@ -59,6 +60,7 @@ struct ShiftableManifest {
     quint32 payloadRomSize = 0;
 
     bool empty() const;
+    bool overlapsWriteSpan(quint32 start, quint32 size) const;
     QJsonObject toJson() const;
     static ShiftableManifest fromJson(const QJsonObject &json);
 

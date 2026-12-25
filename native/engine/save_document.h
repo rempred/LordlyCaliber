@@ -122,6 +122,11 @@ class SaveDocument {
     SaveChange planSetSoldierGroup(int member, int hp, int status) const;
     SaveChange planSoldierGroup(int toUnit, int cell, const ClassData &) const;
     bool hasCustomFlags() const;
+    bool hasConsumableBag() const;
+    int bagCapacity() const;
+    int maxConsumableId() const {
+        return (!battery() || hasConsumableBag()) ? 254 : 44;
+    }
     int eventFlagCount() const {
         return hasCustomFlags() ? 768 : 256;
     }
@@ -189,6 +194,10 @@ class SaveDocument {
         int format = 0;
         int offset = 0;
         int size = 0;
+        int payloadOffset = 0;
+        int rawCapacity = 0;
+        bool compressed = false;
+        QByteArray header;
         QVector<int> pages;
     };
     struct Cell {
@@ -201,6 +210,10 @@ class SaveDocument {
     int slotOffset(int slot) const;
     int slotSize(int slot) const;
     int slotFormat(int slot) const;
+    int slotBagCapacity(int slot) const;
+    bool isBagAddress(int at) const;
+    void encodeBagBank(QByteArray &buffer, int recordOffset, const QByteArray &ram,
+                       int capacity) const;
     bool sealSlot(QByteArray &buffer, int slot) const;
     bool validSlotRecord(const QByteArray &buffer, int slot) const;
     QVector<int> allSlotIds() const;
@@ -224,6 +237,9 @@ class SaveDocument {
     bool compressed_ = false;
     int batteryFormat_ = 0;
     int compressedSuspendSize_ = 0;
+    int bagBase_ = 0x193ac0;
+    int romBagCapacity_ = 40;
+    int ramBagCapacity_ = 40;
     int sourceBase_ = 0x1971f0, activeSourceBase_ = 0x1977d8;
     int daysInMonth(unsigned year, unsigned month) const;
     SaveChange planBytes(int address, const QByteArray &replacement) const;

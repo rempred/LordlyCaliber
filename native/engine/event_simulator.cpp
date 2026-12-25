@@ -13,7 +13,9 @@ namespace lordly {
 
 void EventSimulationState::setConsumable(int itemId, int owned, int assigned) {
     if (itemId <= 0) return;
-    for (auto &slot : consumables) {
+    const int cap = std::clamp(consumableBagCapacity, 40, 254);
+    for (int i = 0; i < cap; ++i) {
+        auto &slot = consumables[i];
         if (slot.itemId == quint16(itemId)) {
             slot.owned = quint8(std::clamp(owned, 0, 99));
             slot.assigned = quint8(std::clamp(assigned, 0, int(slot.owned)));
@@ -22,7 +24,8 @@ void EventSimulationState::setConsumable(int itemId, int owned, int assigned) {
         }
     }
     if (owned <= 0) return;
-    for (auto &slot : consumables) {
+    for (int i = 0; i < cap; ++i) {
+        auto &slot = consumables[i];
         if (slot.itemId == 0) {
             slot.itemId = quint16(itemId);
             slot.owned = quint8(std::clamp(owned, 0, 99));
@@ -54,8 +57,9 @@ void EventSimulationState::setEquipment(int itemId, int owned, int assigned) {
 }
 
 int EventSimulationState::consumableOwned(int itemId) const {
-    for (const auto &slot : consumables)
-        if (slot.itemId == quint16(itemId)) return slot.owned;
+    const int cap = std::clamp(consumableBagCapacity, 40, 254);
+    for (int i = 0; i < cap; ++i)
+        if (consumables[i].itemId == quint16(itemId)) return consumables[i].owned;
     return 0;
 }
 
@@ -493,14 +497,15 @@ struct VmRunner {
     }
 
     quint16 readAltGetter(int bank, qint16 arg) {
+        const int bagCap = std::clamp(state.consumableBagCapacity, 40, 254);
         switch (bank) {
         case 1:
-            for (int i = 0; i < 40; ++i)
+            for (int i = 0; i < bagCap; ++i)
                 if (state.consumables[i].itemId == quint16(arg)) return quint16(i);
             return 0x1ff;
-        case 2: return (arg >= 0 && arg < 40) ? state.consumables[arg].owned : 0;
-        case 3: return (arg >= 0 && arg < 40) ? state.consumables[arg].itemId : 0;
-        case 4: return (arg >= 0 && arg < 40) ? state.consumables[arg].assigned : 0;
+        case 2: return (arg >= 0 && arg < bagCap) ? state.consumables[arg].owned : 0;
+        case 3: return (arg >= 0 && arg < bagCap) ? state.consumables[arg].itemId : 0;
+        case 4: return (arg >= 0 && arg < bagCap) ? state.consumables[arg].assigned : 0;
         case 5:
             for (int i = 0; i < 278; ++i)
                 if (state.equipment[i].itemId == quint16(arg)) return quint16(i);
@@ -513,15 +518,16 @@ struct VmRunner {
     }
 
     void writeAltSetter(int bank, qint16 arg, quint16 val) {
+        const int bagCap = std::clamp(state.consumableBagCapacity, 40, 254);
         switch (bank) {
         case 2:
-            if (arg >= 0 && arg < 40) state.consumables[arg].owned = quint8(val);
+            if (arg >= 0 && arg < bagCap) state.consumables[arg].owned = quint8(val);
             break;
         case 3:
-            if (arg >= 0 && arg < 40) state.consumables[arg].itemId = val;
+            if (arg >= 0 && arg < bagCap) state.consumables[arg].itemId = val;
             break;
         case 4:
-            if (arg >= 0 && arg < 40) state.consumables[arg].assigned = quint8(val);
+            if (arg >= 0 && arg < bagCap) state.consumables[arg].assigned = quint8(val);
             break;
         case 6:
             if (arg >= 0 && arg < 278) state.equipment[arg].owned = quint8(val);

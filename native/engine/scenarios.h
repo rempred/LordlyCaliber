@@ -81,7 +81,8 @@ class Scenarios {
     void importBrowser(const Rom &rom, const QJsonObject &scenarioProject,
                        const QJsonObject &overrides, const ClassData &classes);
     QJsonObject json() const;
-    ScenarioPlan plan(const ClassData &classes) const;
+    ScenarioPlan plan(const ClassData &classes,
+                      const QByteArray *baseEnemiesOverride = nullptr) const;
     void validateForExport(const ClassData &classes) const;
     int changedScenarios() const;
     bool modified() const {

@@ -28,7 +28,7 @@ void deleteCustomEntry(QWidget *parent,Project *p,QUndoStack *undo,const QString
 void showCustomContent(QWidget *parent,Project *p,QUndoStack *undo,const QString &kind) {
     QDialog dialog(parent);dialog.setWindowTitle("Delete custom content");dialog.resize(560,520);
     auto layout=new QVBoxLayout(&dialog);auto types=new QComboBox;types->setObjectName("customContentType");
-    for(const auto &pair:QVector<QPair<QString,QString>>{{"Classes","classes"},{"Items","items"},{"Attacks","attacks"},
+    for(const auto &pair:QVector<QPair<QString,QString>>{{"Classes","classes"},{"Items","items"},{"Consumables","consumables"},{"Attacks","attacks"},
         {"Weapon types","weaponTypes"},{"Class families","families"},{"Shops","shops"},{"Encounter pools","pools"},{"Story flags","storyFlags"}})
         types->addItem(pair.first,pair.second);
     if(!kind.isEmpty())types->setCurrentIndex(types->findData(kind));layout->addWidget(types);

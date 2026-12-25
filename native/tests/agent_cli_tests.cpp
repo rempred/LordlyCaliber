@@ -308,8 +308,8 @@ class AgentCliTests : public QObject {
         QCOMPARE(published["operations"].toObject(), schema);
         QCOMPARE(published["workspaceOperations"].toObject(),
                  agentSchema("workspace")["workspaceOperations"].toObject());
-        QCOMPARE(registry.operations().size(), 106);
-        QCOMPARE(caps.size(), 106);
+        QCOMPARE(registry.operations().size(), 108);
+        QCOMPARE(caps.size(), 108);
         QCOMPARE(caps.keys(), schema.keys());
         QCOMPARE(caps.keys(), registry.operations().keys());
         QVERIFY(!registry.find("unknown.operation"));
@@ -409,10 +409,10 @@ class AgentCliTests : public QObject {
                 QVERIFY(!executed.contains(name));
                 executed.insert(name);
             }
-            QCOMPARE(executed.size(), 106);
-            QCOMPARE(readCount, 71);
+            QCOMPARE(executed.size(), 108);
+            QCOMPARE(readCount, 72);
             QCOMPARE(paged, 37);
-            qInfo() << executed.size() << "of 106 examples executed and validated," << paged
+            qInfo() << executed.size() << "of 108 examples executed and validated," << paged
                     << "paged responses validated";
             for (const auto &[op, field] :
                  QList<QPair<QString, QString>>{{"artwork.export", "file"},
@@ -3201,15 +3201,14 @@ class AgentCliTests : public QObject {
             const auto iss = runAgentCommands(
                 pText, QJsonArray{QJsonObject{{"op", "issues"}}}, libRoot, tools, edited)[0]
                                  .toArray();
-            bool sawConsumablesOverflow = false;
+            // Consumable descriptions now relocate cleanly via LC05TEXT on US Rev 0,
+            // so expanded descriptions report no fixed-capacity overflow error.
             for (const auto &iv : iss) {
                 const QString msg = iv.toObject()["message"].toString();
-                if (msg.contains("consumables", Qt::CaseInsensitive) &&
-                    msg.contains("Resource needs", Qt::CaseInsensitive))
-                    sawConsumablesOverflow = true;
+                QVERIFY2(!(msg.contains("consumables", Qt::CaseInsensitive) &&
+                           msg.contains("Resource needs", Qt::CaseInsensitive)),
+                         qPrintable(msg));
             }
-            QVERIFY2(sawConsumablesOverflow,
-                     qPrintable(QString::fromUtf8(QJsonDocument(iss).toJson())));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }
@@ -4323,6 +4322,52 @@ class AgentCliTests : public QObject {
                 runAgentCommands(pSync, QJsonArray{QJsonObject{{"op", "changes"}}}, {}, {}, syncEdited)[0].toString();
             QVERIFY2(changesText.contains("Angel Fruit") && changesText.contains("Change squad Unity by 10"),
                      qPrintable(changesText));
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void customConsumablesAndBagCapacityCli() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            auto &p = f.project;
+            // Create, rename (custom & retail), set description/tree/shop/bag capacity, delete + reuse.
+            const int id45 = f.call({{"op", "create"}, {"kind", "consumables"}, {"name", "Starlight Drop"}}).toInt();
+            QCOMPARE(id45, 45);
+            const int id46 = f.call({{"op", "create"}, {"kind", "consumables"}, {"name", "Moon Dew"}, {"template", 6}}).toInt();
+            QCOMPARE(id46, 46);
+            f.call({{"op", "rename"}, {"kind", "consumables"}, {"id", 45}, {"name", "Dawn Elixir"}});
+            QCOMPARE(p.record(Table::Consumables, 45).name, QString("Dawn Elixir"));
+            // Retail consumable rename (< 45) remains supported.
+            f.call({{"op", "rename"}, {"kind", "consumables"}, {"id", 1}, {"name", "Herb Leaf"}});
+            QCOMPARE(p.record(Table::Consumables, 1).name, QString("Herb Leaf"));
+            // Custom effect tree, description, shop stock, and bag capacity rule.
+            f.call({{"op", "text.set"}, {"bank", "consumables"}, {"id", 45}, {"text", "Heals 250 HP."}});
+            f.call({{"op", "consumable.effect.set"},
+                    {"id", 45},
+                    {"tree", QJsonArray{QJsonObject{{"type", "heal"}, {"minimum", 250}, {"maximum", 250}}}}});
+            f.call({{"op", "shop.set"}, {"id", 1}, {"consumables", QJsonArray{1, 2, 45, 46}}});
+            f.call({{"op", "rules.set"}, {"gameRules", QJsonObject{{"consumableBagCapacity", 80}}}});
+            QCOMPARE(p.tools()->gameRules().value("consumableBagCapacity"), 80);
+            // Deleting a custom consumable still referenced by Shop 1 is blocked cleanly.
+            QVERIFY(f.rejection({{"op", "delete"}, {"kind", "consumables"}, {"id", 46}})
+                        .contains("Shop 1"));
+            // Remove 46 from Shop 1, then delete custom ID 46 and verify next create reuses slot 46.
+            f.call({{"op", "shop.set"}, {"id", 1}, {"consumables", QJsonArray{1, 2, 45}}});
+            f.call({{"op", "delete"}, {"kind", "consumables"}, {"id", 46}});
+            QVERIFY(p.contentDeleted("consumables", 46));
+            const int reused = f.call({{"op", "create"}, {"kind", "consumables"}, {"name", "Sun Elixir"}}).toInt();
+            QCOMPARE(reused, 46);
+            // save.inspect reports hasConsumableBag and bagCapacity on a v5 SRAM.
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            const auto sraPath = dir.filePath("v5-bag.sra");
+            auto doc = SaveDocument::newArmy(p);
+            atomicWrite(sraPath, doc.serialize());
+            const auto inspected = f.call({{"op", "save.inspect"}, {"file", sraPath}}).toObject();
+            QVERIFY(inspected["hasConsumableBag"].toBool());
+            QCOMPARE(inspected["bagCapacity"].toInt(), 80);
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

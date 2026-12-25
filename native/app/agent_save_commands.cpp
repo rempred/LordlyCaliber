@@ -59,6 +59,9 @@ QJsonObject serializeSaveSummary(const Project &project, const SaveDocument &doc
                     {"defaultExtension", doc.defaultExtension()},
                     {"battery", doc.battery()},
                     {"expanded", doc.expanded()},
+                    {"hasConsumableBag", doc.hasConsumableBag()},
+                    {"bagCapacity", doc.bagCapacity()},
+                    {"maxConsumableId", doc.maxConsumableId()},
                     {"selectedSlot", doc.selectedSlot()},
                     {"canEditUnits", doc.canEditUnits()},
                     {"slots", slotRows}};

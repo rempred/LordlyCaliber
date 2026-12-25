@@ -1,5 +1,6 @@
 #include "engine/scenario_seeder.h"
 #include "engine/class_data.h"
+#include "engine/save_document_internal.h"
 #include "engine/scene_events.h"
 #include "game/classes/save_format.h"
 #include "game/classes/save_compression.h"
@@ -64,6 +65,18 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
     // fields and unused payload bits exactly as they were loaded.
     QSet<int> mapped;
     const int base = int(lc_save_record_offset(source.slot_, source.batteryFormat_));
+    const bool bagFmt = source.slotFormat(source.slot_) >= 7;
+    const int bagCap = source.bagCapacity();
+    bool touchedBag = false;
+    if (bagFmt && bagCap > 40) {
+        for (int i = 0; i < (bagCap - 40) * 4; ++i) {
+            const int addr = save_detail::extraBagOffset + i;
+            if (memory[addr] != source.ram_[addr]) {
+                touchedBag = true;
+                mapped.insert(addr);
+            }
+        }
+    }
     for (const auto &cell : source.codec_) {
         if (memory.mid(cell.address, cell.bytes) == source.ram_.mid(cell.address, cell.bytes))
             continue;
@@ -72,10 +85,25 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
             value = (value << 8) | u8(memory, cell.address + n);
             mapped.insert(cell.address + n);
         }
+        const bool extendedBagId =
+            bagFmt && ((cell.bytes == 1 && cell.bits == 5 &&
+                        cell.address >= source.sourceBase_ &&
+                        cell.address < source.sourceBase_ + 30 * 25 &&
+                        ((cell.address - source.sourceBase_) % 25) >= 13 &&
+                        ((cell.address - source.sourceBase_) % 25) < 23) ||
+                       (cell.bytes == 2 && cell.bits == 6 &&
+                        cell.address >= 0x193ac0 && cell.address < 0x193ac0 + 40 * 4 &&
+                        ((cell.address - 0x193ac0) & 3) == 0));
+        if (bagFmt && source.isBagAddress(cell.address))
+            touchedBag = true;
         const quint32 mask = cell.bits == 32 ? 0xffffffffU : (1U << cell.bits) - 1;
         const quint32 widthMask = cell.bytes == 4 ? 0xffffffffU : (1U << (cell.bytes * 8)) - 1;
         const auto extra = value & ~mask;
-        if (extra && (!cell.sign || extra != (widthMask & ~mask)))
+        if (extendedBagId) {
+            if (value > 254U)
+                throw Error(QString("Seed consumable ID %1 exceeds 1..254").arg(value));
+            value &= mask;
+        } else if (extra && (!cell.sign || extra != (widthMask & ~mask)))
             throw Error(QString("Seed value %2 at RAM %1 exceeds its %3-bit saved width")
                             .arg(cell.address + 0x80000000U, 8, 16)
                             .arg(value)
@@ -90,6 +118,8 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
     for (int i = 0; i < memory.size(); ++i)
         if (memory[i] != source.ram_[i] && !mapped.contains(i))
             throw Error("Requested seed field is not persisted by this ROM");
+    if (bagFmt && touchedBag)
+        source.encodeBagBank(source.data_, base, memory, bagCap);
     if (!lc_save_record_seal(reinterpret_cast<unsigned char *>(source.data_.data() + base),
                              source.slotSize(source.slot_), source.slot_,
                              source.slotFormat(source.slot_)))
@@ -101,7 +131,23 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
                                       const ClassData *projectClasses) const {
     if (!donor.battery())
         throw Error("Choose a battery save for the tester army");
-    if (donor.expanded())
+    if (donor.hasConsumableBag() && !base.hasConsumableBag()) {
+        QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+        if (!lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(base.data_.data()),
+                                       unsigned(base.data_.size()),
+                                       reinterpret_cast<unsigned char *>(scratch.data()),
+                                       unsigned(scratch.size())))
+            throw Error("Cannot upgrade test save to the consumable-bag layout");
+        const int cap = std::max(base.bagCapacity(), donor.bagCapacity());
+        const int bagOff = int(lc_save_record_offset(base.slot_, 7)) + int(LC_SAVE_BAG_OFFSET);
+        put8(base.data_, bagOff + 123, 1);
+        put8(base.data_, bagOff + 124, quint8(cap));
+        lc_save_record_seal(
+            reinterpret_cast<unsigned char *>(base.data_.data() + lc_save_record_offset(base.slot_, 7)),
+            LC_SAVE_BAG_NORMAL_BYTES, unsigned(base.slot_), 7);
+        base = SaveDocument::open(rom_, base.swapped_ ? wordSwap(base.data_) : base.data_);
+        base.selectSlot(0);
+    } else if (donor.expanded())
         base = expanded(std::move(base));
     auto memory = base.memory();
     const auto &army = donor.memory();
@@ -143,11 +189,12 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
     };
     const auto old = assigned(base.memory()), next = assigned(army);
     for (int lane = 0; lane < 2; ++lane) {
-        int table = lane ? 0x193ac0 : 0x196b00, count = lane ? 40 : 278;
+        const int count = lane ? base.bagCapacity() : 278;
         QMap<int, int> indexes;
         QVector<int> available;
         for (int i = 0; i < count; ++i) {
-            int at = table + i * 4, item = u16(memory, at);
+            const int at = lane ? base.address(SaveTable::Consumables, i) : (0x196b00 + i * 4);
+            const int item = u16(memory, at);
             if (item)
                 indexes[item] = at;
             else
@@ -176,7 +223,7 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
         // spare stock when they cannot all fit in the 278 inventory rows.
         if (!lane)
             for (int i = count - 1; i >= 0 && available.size() < missing.size(); --i) {
-                const int at = table + i * 4, item = u16(memory, at);
+                const int at = 0x196b00 + i * 4, item = u16(memory, at);
                 if (item && !next[lane].contains(item))
                     available << at;
             }
@@ -233,7 +280,33 @@ ScenarioSeeder::ScenarioSeeder(Rom rom) : rom_(std::move(rom)), routing_(rom_) {
     }
     source_ = patch(std::move(source_), memory);
     const auto placement = ClassPlacement::read(rom_);
-    if (placement && placement->layout.customFlags) {
+    const bool needsBagSave = placement && (placement->layout.consumables || placement->layout.itemInventoryCapacity > 40);
+    if (needsBagSave) {
+        QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+        if (!lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(source_.data_.data()),
+                                       unsigned(source_.data_.size()),
+                                       reinterpret_cast<unsigned char *>(scratch.data()),
+                                       unsigned(scratch.size())))
+            throw Error("Cannot prepare the consumable-bag layout in the test save");
+        const int bagCap = std::clamp(placement->layout.itemInventoryCapacity, 40, 254);
+        const int bagOff = int(lc_save_record_offset(0, 7)) + int(LC_SAVE_BAG_OFFSET);
+        put8(source_.data_, bagOff + 123, 1);
+        put8(source_.data_, bagOff + 124, quint8(bagCap));
+        lc_save_record_seal(
+            reinterpret_cast<unsigned char *>(source_.data_.data() + lc_save_record_offset(0, 7)),
+            LC_SAVE_BAG_NORMAL_BYTES, 0, 7);
+        source_ = SaveDocument::open(rom_, source_.swapped_ ? wordSwap(source_.data_)
+                                                         : source_.data_);
+        source_.selectSlot(0);
+        if (placement->layout.customFlags) {
+            const QByteArray defaults = rom_.bytes().mid(
+                placement->dataRomOffset + placement->layout.customFlags - placement->layout.indexBase, 64);
+            for (int idx = 0; idx < 512; ++idx) {
+                if (u8(defaults, idx >> 3) & (1U << (idx & 7)))
+                    source_.apply(source_.planEventFlag(256 + idx, true), true);
+            }
+        }
+    } else if (placement && placement->layout.customFlags) {
         QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
         if (!lc_save_upgrade_image(reinterpret_cast<unsigned char *>(source_.data_.data()),
                                    unsigned(source_.data_.size()),

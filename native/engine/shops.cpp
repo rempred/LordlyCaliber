@@ -39,7 +39,7 @@ void Shops::validate(int id, const ShopStock &stock) {
         }
     };
     check(stock.equipment, equipmentCapacity, 510, "equipment entries");
-    check(stock.consumables, consumableCapacity, 44, "consumables");
+    check(stock.consumables, consumableCapacity, 254, "consumables");
 }
 Shops Shops::load(const Rom &rom) {
     rom.requireSupported();

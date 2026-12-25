@@ -11,7 +11,9 @@ struct SaveRuntimeBuild {
 };
 SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
                                   const QString &directory, quint32 compressionAddress,
-                                  bool expandedArmies = false, quint32 customFlagsRam = 0);
+                                  bool expandedArmies = false, quint32 customFlagsRam = 0,
+                                  quint32 itemInventoryRam = 0, int bagCapacity = 40,
+                                  quint32 squadRecordsRam = 0x801971f0U);
 SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
                                  const SavePlacement &prior);
 } // namespace lordly

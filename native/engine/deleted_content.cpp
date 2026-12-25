@@ -22,7 +22,7 @@ int find(const QByteArray &bytes) {
 }
 void validateDeletedContent(const QJsonObject &value) {
     const QMap<QString,QPair<int,int>> ranges{{"classes",{165,255}},{"items",{278,510}},
-        {"attacks",{159,254}},{"shops",{36,255}},{"pools",{10,31}}};
+        {"consumables",{45,254}},{"attacks",{159,254}},{"shops",{36,255}},{"pools",{10,31}}};
     for (auto it=value.begin();it!=value.end();++it) {
         if (!ranges.contains(it.key()) || !it.value().isArray()) throw Error("Invalid deleted-content category");
         QSet<int> seen;

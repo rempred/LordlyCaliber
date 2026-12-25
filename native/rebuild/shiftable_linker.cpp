@@ -299,6 +299,16 @@ void Build::converge() {
                         for (const auto &[a,b] : cat.overlayPairs)
                             if (id == b) scope.start = std::max(scope.start, predecessorEnd(placements.value(a), b));
                         Addresses external;
+                        for (const auto &sym : std::as_const(rebindSymbolOverrides)) {
+                            if (!sym.coexistWithScope.isEmpty() && !cat.coexist(id, sym.coexistWithScope))
+                                continue;
+                            for (const auto &unit : callers.value(sym.name)) {
+                                if (cat.units.value(unit)["scope"] == id) {
+                                    external[sym.name] = sym.vram;
+                                    break;
+                                }
+                            }
+                        }
                         for (auto it = outputs.cbegin(); it != outputs.cend(); ++it) {
                             if (!cat.coexist(id, it.key())) continue;
                             for (auto sym = it->moved.begin(); sym != it->moved.end(); ++sym) {
@@ -516,6 +526,9 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     liveImage = &image;
     progress = progressCallback;
     externalSymbolOverrides = features.externalSymbols;
+    rebindSymbolOverrides = features.rebindExternalSymbols;
+    for (const auto &sym : std::as_const(rebindSymbolOverrides))
+        externalSymbolOverrides.append(sym);
     supersedableRanges = features.supersedableFixedWrites;
     fixedRomWriteRanges = features.fixedRomWrites;
     headerOverrides = features.headerOverrides;
@@ -564,6 +577,16 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             throw Error("Invalid or stale shiftable source override " + edit.unit);
         admit(p["scope"].toString());
         edits[edit.unit] = edit.source;
+    }
+    for (const auto &sym : std::as_const(rebindSymbolOverrides)) {
+        for (const auto &unit : cat.reverseCallers.value(sym.name)) {
+            const auto scopeId = cat.units.value(unit)["scope"].toString();
+            if (scopeId.isEmpty() || !cat.metadata.value(scopeId)["shiftable"].toBool())
+                continue;
+            if (!sym.coexistWithScope.isEmpty() && !cat.coexist(scopeId, sym.coexistWithScope))
+                continue;
+            admit(scopeId);
+        }
     }
     const auto requested = dirty;
     if (!dirty.isEmpty()) {

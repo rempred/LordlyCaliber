@@ -157,7 +157,7 @@ ToolsEditor::ToolsEditor(Project *project, QUndoStack *undo, std::function<void(
     auto pages=new QTabWidget; pages->setObjectName("toolsPages");
     outer->addWidget(pages); pages->addTab(scroll,"Battle and squads");
     auto layout = new QVBoxLayout(content);
-    QStringList battleSections{"deployment", "tactics", "fatigue", "recovery", "elements", "weapons", "resistance"};
+    QStringList battleSections{"deployment", "inventory", "tactics", "fatigue", "recovery", "elements", "weapons", "resistance"};
     if (!standalone)
         battleSections.insert(4, "clock");
     auto rules = [this](const QStringList &groups) {
@@ -428,7 +428,7 @@ void ToolsEditor::refresh() {
             html += "</ul><p style='margin:0; color:#55391a;'><b>Works on Stock 4 MiB N64:</b> "
                     "Chaos Frame counter, Show Luck, Show average Alignment, Reserve XP, Expanded Army / Enemy Capacity, "
                     "Animation Overrides, Bug Fixes, High Attack Counts (8x battle stream on 4 MiB, 30x automatically with an Expansion Pak), "
-                    "Portal Spawner, Custom Consumable Effects, Fatigue Tier HUD, Terrain and Map Edits, Classes, Attacks, "
+                    "Portal Spawner, Custom Consumables & Bag Capacity, Custom Consumable Effects, Fatigue Tier HUD, Terrain and Map Edits, Classes, Attacks, "
                     "Items, Shops, Audio, and Story Events (up to the automatic 4 MiB shifted-code budget, keeping at least 1,344 KiB free for game heap; if combined patches exceed 4 MiB headroom, switch to 8 MiB).</p>";
             hardwareTargetFeatures_->setText(html);
         }

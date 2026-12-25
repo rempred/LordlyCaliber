@@ -13,7 +13,8 @@ namespace lordly {
 // slot60 is reserved for temporary wild encounters and never borrows a player.
 struct CapacityRuntimeBuild {
     quint32 base = 0, codeAddress = 0, missionWorldTable = 0;
-    quint32 actionTextKey = 0x01de67c2, itemTextKey = 0x01de0090, classTextKey = 0x01de45d4;
+    quint32 actionTextKey = 0x01de67c2, itemTextKey = 0x01de0090, classTextKey = 0x01de45d4,
+            consumableTextKey = 0x01de31ca;
     quint32 attackRecords = 0;
     int restHealing = 1;
     bool wideStatus = false;

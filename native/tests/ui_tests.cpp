@@ -18,6 +18,7 @@
 #include "app/attack_effect_editor.h"
 #include "app/category_icon_editor.h"
 #include "app/campaign_editor.h"
+#include "app/graduation_oath_dialog.h"
 #include "app/change_report_dialog.h"
 #include "app/class_day_night_widget.h"
 #include "app/class_setup.h"
@@ -568,6 +569,41 @@ class UiTests : public QObject {
         editor.findChild<QPushButton *>("storylineOpenEvent")->click();
         QCOMPARE(editor.findChild<QTabWidget *>("storylineTabs")->count(), 3);
         QCOMPARE(editor.findChild<QTabWidget *>("storylineTabs")->currentIndex(), 1);
+
+        // Simple-first Entry rules view edits retail lockouts in-place with zero new functions.
+        editor.selectBranch(14); // Tremos Mountains (South)
+        QCoreApplication::processEvents();
+        auto *advCheck = editor.findChild<QCheckBox *>("storylineAdvancedRules");
+        auto *modeStack = editor.findChild<QStackedWidget *>("storylineEntryModeStack");
+        QVERIFY(advCheck && modeStack);
+        QVERIFY(!advCheck->isChecked());
+        QCOMPARE(modeStack->currentIndex(), 0);
+        auto *hideCap = editor.findChild<QCheckBox *>("storylineSimpleHide_28");
+        QVERIFY2(hideCap && hideCap->isEnabled() && hideCap->isChecked(),
+                 "Expected enabled checked retail hide checkbox for Row 28 on Tremos Mountains (South)");
+        const QByteArray origRow28 = project.sceneEvents()->program(28, true);
+        hideCap->click();
+        QTRY_VERIFY(project.sceneEvents()->program(28, true) != origRow28);
+        QCOMPARE(project.sceneEvents()->program(28, true).size(), origRow28.size());
+        QCoreApplication::processEvents();
+        auto *hideCapAfter = editor.findChild<QCheckBox *>("storylineSimpleHide_28");
+        QVERIFY(hideCapAfter && !hideCapAfter->isChecked());
+        undo.undo();
+        QTRY_COMPARE(project.sceneEvents()->program(28, true), origRow28);
+        advCheck->setChecked(true);
+        QCOMPARE(modeStack->currentIndex(), 1);
+        advCheck->setChecked(false);
+        QCOMPARE(modeStack->currentIndex(), 0);
+
+        // Switching across World Map nodes on Location tab must be near-instant (< 1 s for 10 nodes).
+        inspector->setCurrentIndex(0);
+        QCoreApplication::processEvents();
+        QElapsedTimer clickTimer;
+        clickTimer.start();
+        for (int n : {6, 14, 18, 20, 21, 27, 33, 6, 14, 20})
+            editor.selectNode(n);
+        QVERIFY2(clickTimer.elapsed() < 1000,
+                 qPrintable(QString("World Map node switching too slow: %1 ms").arg(clickTimer.elapsed())));
     }
     void suppliedProjectDeletion() {
         const auto rom=qEnvironmentVariable("LORDLY_TEST_ROM"),file=qEnvironmentVariable("LORDLY_TEST_PROJECT");
@@ -10781,8 +10817,30 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         auto add = editor.findChild<QPushButton *>("dialogueAdd");
         auto restore = editor.findChild<QPushButton *>("dialogueRestore");
         auto discard = editor.findChild<QPushButton *>("dialogueDiscard");
-        auto preview = editor.findChild<DialoguePreview *>();
-        QVERIFY(source && entries && archives && add && restore && discard && preview);
+        auto rawMode = editor.findChild<QCheckBox *>("dialogueRawMode");
+        auto showCutscenes = editor.findChild<QCheckBox *>("dialogueShowCutscenes");
+        auto plainSpeaker = editor.findChild<QLineEdit *>("dialoguePlainSpeaker");
+        auto plainText = editor.findChild<QPlainTextEdit *>("dialoguePlainText");
+        QVERIFY(source && entries && archives && add && restore && discard && rawMode && showCutscenes &&
+                plainSpeaker && plainText);
+        QVERIFY(!editor.findChild<DialoguePreview *>());
+        QVERIFY(!rawMode->isChecked() && !showCutscenes->isChecked());
+        QVERIFY(archives->count() > 80 && archives->count() < 120);
+        // Plain-text edit on a Town Info archive round-trips cleanly with Undo/Redo.
+        editor.selectEntry(410, 0);
+        QCOMPARE(editor.property("archiveSelector").toInt(), 410);
+        QVERIFY(!showCutscenes->isChecked());
+        const auto townOrig = project.dialogues()->entry(Dialogues::Table::Primary, 410, 0);
+        plainSpeaker->setText("Villager");
+        plainText->setPlainText("Welcome to Tenne Plains!");
+        QVERIFY(project.dialogues()->entry(Dialogues::Table::Primary, 410, 0).contains("Villager@n\"Welcome to Tenne Plains!"));
+        undo.undo();
+        QCOMPARE(project.dialogues()->entry(Dialogues::Table::Primary, 410, 0), townOrig);
+        // Selecting a cutscene archive auto-enables cutscene archives, and Raw mode edits exact control codes.
+        editor.selectEntry(0, 0);
+        QVERIFY(showCutscenes->isChecked());
+        QCOMPARE(archives->count(), 349);
+        rawMode->setChecked(true);
         QVERIFY(!source->isReadOnly());
         const auto original = project.dialogues()->entry(Dialogues::Table::Primary, 0, 0);
         const QByteArray text = "@-@x@l3@r@S0@A@n@n@=Edited dialogue@s@c";
@@ -10817,15 +10875,6 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(entries->currentRow(), originalCount);
         QVERIFY(!restore->isEnabled());
         source->setPlainText(QString::fromLatin1(text));
-        QTRY_COMPARE_WITH_TIMEOUT(preview->property("updateCount").toULongLong(), qulonglong(1),
-                                  1000);
-        auto step = preview->findChild<QPushButton *>("dialogueStep");
-        auto status = preview->findChild<QLabel *>("dialoguePlaybackStatus");
-        for (int i = 0; i < 200 && preview->property("dialogueState").toInt() != 4; ++i) {
-            step->click();
-            QVERIFY2(!status->text().contains("unavailable"), qPrintable(status->text()));
-        }
-        QCOMPARE(preview->property("dialogueState").toInt(), 4);
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         project.saveFolder(folder.path());
@@ -10839,7 +10888,6 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         undo.redo();
         editor.selectEntry(0, originalCount);
         QCOMPARE(source->toPlainText().toLatin1(), text);
-        editor.findChild<QTabWidget *>("dialogueDetailPages")->setCurrentWidget(preview);
         QVERIFY(editor.grab().save("native-dialogue-editing.png"));
     }
     void dialogueInvalidInputBlocksSave() {
@@ -10851,8 +10899,10 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         window.loadRom(path);
         QTRY_VERIFY_WITH_TIMEOUT(window.findChild<DialogueInspector *>(), 10000);
         auto editor = window.findChild<DialogueInspector *>();
+        auto rawMode = editor->findChild<QCheckBox *>("dialogueRawMode");
         auto source = editor->findChild<QPlainTextEdit *>("dialogueSource");
-        QVERIFY(source && !source->isReadOnly());
+        QVERIFY(rawMode && source && !source->isReadOnly());
+        rawMode->setChecked(true);
         source->setPlainText(QString(QChar(92)) + "x00");
         QVERIFY(editor->property("invalidEdits").toBool());
         QVERIFY(window.isWindowModified());
@@ -10882,32 +10932,29 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
         if (path.isEmpty())
             QSKIP("Private ROM required");
-        DialogueInspector inspector(Rom::open(path));
-        inspector.resize(1200, 850);
-        inspector.show();
-        auto pages = inspector.findChild<QTabWidget *>("dialogueDetailPages");
-        auto preview = inspector.findChild<DialoguePreview *>();
-        QVERIFY(pages && preview);
-        pages->setCurrentWidget(preview);
-        auto step = preview->findChild<QPushButton *>("dialogueStep");
-        auto play = preview->findChild<QPushButton *>("dialoguePlay");
-        auto loop = preview->findChild<QCheckBox *>("dialogueLoop");
-        auto resume = preview->findChild<QPushButton *>("dialogueResume");
-        auto canvas = preview->findChild<QLabel *>("dialogueCanvas");
-        auto status = preview->findChild<QLabel *>("dialoguePlaybackStatus");
+        DialoguePreview preview(Rom::open(path));
+        preview.resize(800, 500);
+        preview.show();
+        preview.selectEntry(0, 0);
+        auto step = preview.findChild<QPushButton *>("dialogueStep");
+        auto play = preview.findChild<QPushButton *>("dialoguePlay");
+        auto loop = preview.findChild<QCheckBox *>("dialogueLoop");
+        auto resume = preview.findChild<QPushButton *>("dialogueResume");
+        auto canvas = preview.findChild<QLabel *>("dialogueCanvas");
+        auto status = preview.findChild<QLabel *>("dialoguePlaybackStatus");
         QVERIFY(step && play && loop && resume && canvas && status);
         QVERIFY2(!status->text().contains("unavailable"), qPrintable(status->text()));
-        QCOMPARE(preview->property("updateCount").toULongLong(), qulonglong(1));
+        QCOMPARE(preview.property("updateCount").toULongLong(), qulonglong(1));
         int updates = 0;
-        for (; updates < 200 && preview->property("dialogueState").toInt() != 4; ++updates) {
+        for (; updates < 200 && preview.property("dialogueState").toInt() != 4; ++updates) {
             step->click();
             QVERIFY2(!status->text().contains("unavailable"), qPrintable(status->text()));
         }
         QVERIFY(updates < 200);
         QVERIFY(!canvas->pixmap().isNull());
-        QVERIFY(inspector.grab().save(QDir::temp().filePath("native-dialogue-playback.png")));
+        QVERIFY(preview.grab().save(QDir::temp().filePath("native-dialogue-playback.png")));
         resume->click();
-        for (updates = 0; updates < 100 && preview->property("dialogueState").toInt() != -1;
+        for (updates = 0; updates < 100 && preview.property("dialogueState").toInt() != -1;
              ++updates) {
             step->click();
             QVERIFY2(!status->text().contains("unavailable"), qPrintable(status->text()));
@@ -10915,17 +10962,17 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(updates < 100);
         QVERIFY(status->text().startsWith("Closed"));
         play->click();
-        QCOMPARE(preview->property("updateCount").toULongLong(), qulonglong(1));
-        QTRY_VERIFY_WITH_TIMEOUT(preview->property("updateCount").toULongLong() > 1, 1000);
+        QCOMPARE(preview.property("updateCount").toULongLong(), qulonglong(1));
+        QTRY_VERIFY_WITH_TIMEOUT(preview.property("updateCount").toULongLong() > 1, 1000);
         play->click();
         QVERIFY(!play->isChecked());
-        const auto paused = preview->property("updateCount").toULongLong();
+        const auto paused = preview.property("updateCount").toULongLong();
         QTest::qWait(80);
-        QCOMPARE(preview->property("updateCount").toULongLong(), paused);
-        inspector.selectEntry(9, 0);
-        QCOMPARE(preview->property("updateCount").toULongLong(), qulonglong(0));
+        QCOMPARE(preview.property("updateCount").toULongLong(), paused);
+        preview.selectEntry(9, 0);
+        QCOMPARE(preview.property("updateCount").toULongLong(), qulonglong(0));
         QVERIFY(canvas->pixmap().isNull());
-        auto name = preview->findChild<QLineEdit *>("dialogueName0");
+        auto name = preview.findChild<QLineEdit *>("dialogueName0");
         name->setFocus();
         name->setText("Preview teardown");
     }
@@ -10941,14 +10988,30 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const auto entries = inspector.findChild<QListWidget *>("dialogueEntries");
         const auto source = inspector.findChild<QPlainTextEdit *>("dialogueSource");
         const auto search = inspector.findChild<QLineEdit *>("dialogueSearch");
+        const auto searchAll = inspector.findChild<QCheckBox *>("dialogueSearchAll");
+        const auto globalResults = inspector.findChild<QListWidget *>("dialogueGlobalResults");
+        const auto showCutscenes = inspector.findChild<QCheckBox *>("dialogueShowCutscenes");
         const auto status = inspector.findChild<QLabel *>("dialogueStatus");
-        QVERIFY(archives && entries && source && search && status);
+        QVERIFY(archives && entries && source && search && searchAll && globalResults && showCutscenes && status);
+        QVERIFY(!showCutscenes->isChecked());
+        QCOMPARE(archives->count(), 95);
+        QCOMPARE(archives->itemText(0), QString("System & Battle Messages"));
+        QCOMPARE(archives->itemText(1), QString("Witch's Den"));
+        QVERIFY(source->isReadOnly());
+        // Global search across non-cutscene archives finds Witch's Den dialogue.
+        searchAll->setChecked(true);
+        search->setText("Elem Pedra");
+        QVERIFY(globalResults->count() > 0);
+        searchAll->setChecked(false);
+        search->clear();
+        // Selecting a cutscene archive auto-checks Show cutscene archives.
+        inspector.selectEntry(0, 0);
+        QVERIFY(showCutscenes->isChecked());
         QCOMPARE(archives->count(), 349);
         QCOMPARE(entries->count(), 7);
         QCOMPARE(inspector.property("archiveSelector").toInt(), 0);
         QCOMPARE(source->toPlainText(),
                  QString("@-@x@l3@r@S0@A@n@n@={T05}You're leaving tomorrow?@s@c"));
-        QVERIFY(source->isReadOnly());
         search->setText("You're leaving tomorrow");
         QVERIFY(!entries->item(0)->isHidden());
         QVERIFY(entries->item(1)->isHidden());
@@ -13175,11 +13238,96 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         spin("powerUpStrength")->setValue(50);
         QVERIFY(tools.findChild<QLabel *>("ruleExample_statusPowerUp")->text().contains("400"));
         const auto stone=tools.findChild<QWidget *>("ruleGroup_statusPetrification");QVERIFY(stone);
-        QVERIFY(stone->findChildren<QSpinBox *>().isEmpty());
+        auto petRec=spin("petrificationRecoveryChance");QVERIFY(petRec);
+        QCOMPARE(petRec->value(),0);
+        petRec->setValue(-1);QCOMPARE(petRec->text(),QString("Luck-based"));
+        QCOMPARE(project.tools()->gameRules().value("petrificationRecoveryChance"),-1);
+        petRec->setValue(25);QCOMPARE(project.tools()->gameRules().value("petrificationRecoveryChance"),25);
+        undo.undo();QCOMPARE(petRec->value(),-1);undo.redo();QCOMPARE(petRec->value(),25);
+        auto petPost=tools.findChild<QComboBox *>("rule_petrificationPostBattle");QVERIFY(petPost);
+        QCOMPARE(petPost->currentData().toInt(),0);
+        petPost->setCurrentIndex(1);QCOMPARE(project.tools()->gameRules().value("petrificationPostBattle"),1);
+        auto petDmg=spin("petrifiedDamagePercent");QVERIFY(petDmg);
+        QCOMPARE(petDmg->value(),100);
+        petDmg->setValue(150);QCOMPARE(project.tools()->gameRules().value("petrifiedDamagePercent"),150);
+        auto petEx=tools.findChild<QLabel *>("ruleExample_statusPetrification");QVERIFY(petEx);
+        QVERIFY(petEx->text().contains("25%"));
+        QVERIFY(petEx->text().contains("150%"));
+        QVERIFY(tools.findChild<QLabel *>("statusPetrificationBugfixNote"));
+        tools.findChild<QPushButton *>("ruleReset_petrificationRecoveryChance")->click();
+        QCOMPARE(petRec->value(),0);
+        tools.findChild<QPushButton *>("ruleReset_petrificationPostBattle")->click();
+        QCOMPARE(petPost->currentData().toInt(),0);
+        tools.findChild<QPushButton *>("ruleReset_petrifiedDamagePercent")->click();
+        QCOMPARE(petDmg->value(),100);
         for(const auto name:{"statusPoison","statusPowerUp","statusPowerDown","statusSleep","statusParalysis","statusPetrification"}) {
             auto box=tools.findChild<QWidget *>(QString("ruleGroup_")+name);QVERIFY(box);
             QTest::qWait(20);QVERIFY(box->grab().save(QString("native/build/status-%1.png").arg(name)));
         }
+    }
+    void graduationOathDialogAndButtons() {
+        const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
+        auto project=Project::fromRom(Rom::open(path));QUndoStack undo;
+        CampaignEditor campaign(&project,&undo,[]{});campaign.resize(1280,820);campaign.show();
+        auto *worldBtn=campaign.findChild<QPushButton *>("campaignGraduationOath");
+        QVERIFY(worldBtn);QVERIFY(!worldBtn->isHidden());
+        auto *evEd=campaign.eventEditor();QVERIFY(evEd);
+        evEd->selectEventRow(1);
+        auto *row1Btn=evEd->findChild<QPushButton *>("storyGraduationOath");
+        QVERIFY(row1Btn);QVERIFY(!row1Btn->isHidden());
+        evEd->selectEventRow(2);
+        QVERIFY(row1Btn->isHidden());
+        auto *cutEd=campaign.cutsceneEditor();QVERIFY(cutEd);
+        QVERIFY(cutEd->openScene({"scene",542}));
+        auto *sceneBtn=cutEd->findChild<QPushButton *>("sceneGraduationOath");
+        QVERIFY(sceneBtn);QVERIFY(!sceneBtn->isHidden());
+
+        // Exercise GraduationOathDialog directly: option text, gift, stat offset, custom template & Magnus slot
+        project.loadGraduationOath();
+        QVERIFY(project.graduationOath()->available());
+        QVERIFY(!project.graduationOath()->modified());
+        GraduationOathDialog dlg(&project);
+        auto *opt0=dlg.findChild<QLineEdit *>("graduationOptionText_0");QVERIFY(opt0);
+        QCOMPARE(opt0->text(),QString("ardor"));
+        opt0->setText("bravery");
+        emit opt0->editingFinished();
+        auto *stat00=dlg.findChild<QSpinBox *>("graduationStat_0_0");QVERIFY(stat00);
+        QCOMPARE(stat00->value(),5);
+        stat00->setValue(12);
+        auto *gift00=dlg.findChild<QComboBox *>("graduationRankGift_0_0");QVERIFY(gift00);
+        const int idx=gift00->findData(10);QVERIFY(idx>=0);
+        gift00->setCurrentIndex(idx);
+        emit gift00->activated(idx);
+        auto res=dlg.result();
+        QCOMPARE(res.options()[0].text,QString("bravery"));
+        QCOMPARE(int(res.statOffset(0,0)),12);
+        QCOMPARE(int(res.rankGift(0,0,0)),10);
+        // Add a 5-independent-member custom template and assign it to Magnus
+        QVector<CustomMember> five{
+            {5, 0, 1, {0, 0}},
+            {6, 1, 3, {0, 0}},
+            {7, 0, 4, {0, 0}},
+            {8, 2, 5, {0, 0}},
+            {9, 0, 7, {0, 0}},
+        };
+        QByteArray starter(35, 0); put8(starter, 0, 5); put8(starter, 6, 2);
+        const QByteArray rec5 = editSquadMembers(starter, five);
+        QVERIFY(independentSquad(rec5));
+        const QString tplId = res.addCustomTemplate("Vanguard Five", rec5);
+        StartingSquadSlot mSlot = res.magnusSlot();
+        mSlot.customTemplateId = tplId;
+        res.setMagnusSlot(mSlot);
+        project.setGraduationOath(res.json());
+        QVERIFY(project.graduationOath()->modified());
+        QCOMPARE(project.graduationOath()->customTemplates().size(), 1);
+        QCOMPARE(project.graduationOath()->magnusSlot().customTemplateId, tplId);
+        // Manifest round-trip
+        const QJsonObject manifest = project.manifest();
+        QVERIFY(manifest.contains("graduationOath"));
+        auto reloaded = Project::fromRom(Rom::open(path));
+        reloaded.applyManifest(manifest);
+        QVERIFY(reloaded.graduationOath().has_value());
+        QCOMPARE(reloaded.graduationOath()->json(), project.graduationOath()->json());
     }
     void ruleStrengthExplanations() {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
@@ -14972,7 +15120,7 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(u8(fresh, 65), quint8(166)); // Own growth; no Fighter gameplay dependency.
         QVERIFY(project.textBanks()["classes"].entries[226].bytes.isEmpty());
         QCOMPARE(project.promotion()->gates.mid(166 * 8, 8), QByteArray::fromHex("0000000000000064"));
-        QCOMPARE(u8(project.promotion()->masks, 166), quint8(1));
+        QCOMPARE(u8(project.promotion()->masks, 166), quint8(0));
         QCOMPARE(project.promotion()->families["assignments"].toArray()[166].toInt(), 0);
         const auto freshManifest = project.manifest();
         undo.undo();
@@ -15750,13 +15898,31 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QCOMPARE(editor.findChild<QComboBox *>("classFamily")->currentData().toInt(), 17);
         QCOMPARE(model.createClass("Blank class"),166);editor.selectClass(166);
         QCOMPARE(editor.findChild<QComboBox *>("classFamily")->currentData().toInt(),0);
-        QCOMPARE(category->currentText(),QString("Male"));
+        QCOMPARE(category->currentText(),QString("None"));
+        auto *noneNotice = editor.findChild<QLabel *>("promotionFamilyNoneNotice");
+        QVERIFY(noneNotice && !noneNotice->isHidden());
+        // Assigning Class family = None on an ordinary class atomically unchecks Buy Equipment Set.
+        editor.selectClass(165);
+        auto *famBox = editor.findChild<QComboBox *>("classFamily");
+        auto *eqSet = editor.findChild<QCheckBox *>("standardEquipmentList");
+        QVERIFY(famBox && eqSet);
+        eqSet->setChecked(true);
+        QVERIFY(eqSet->isChecked());
+        famBox->setCurrentIndex(famBox->findData(0));
+        QCOMPARE(project.promotion()->families["assignments"].toArray()[165].toInt(), 0);
+        QVERIFY(!eqSet->isChecked());
+        QVERIFY((u8(project.promotion()->flags, 165) & 0x80) == 0);
+        undo.undo();
+        QCOMPARE(project.promotion()->families["assignments"].toArray()[165].toInt(), 17);
+        QVERIFY(eqSet->isChecked());
+        QVERIFY((u8(project.promotion()->flags, 165) & 0x80) != 0);
+        editor.selectClass(166);
         QScrollArea inspector;inspector.setWidgetResizable(true);inspector.setWidget(&editor);
         const auto detach=qScopeGuard([&]{inspector.takeWidget();});
         inspector.resize(520,760);inspector.show();QTest::qWait(30);
         inspector.ensureWidgetVisible(category);
         for(auto label:editor.findChildren<QLabel *>())
-            if(label->wordWrap())QVERIFY2(label->height()>=label->heightForWidth(label->width()),qPrintable(label->text()));
+            if(label->wordWrap() && label->isVisible())QVERIFY2(label->height()>=label->heightForWidth(label->width()),qPrintable(label->text()));
         QVERIFY(inspector.grab().save("native/build/named-compatibility-category.png"));
     }
     void nineTabShellAndInlineAttackPresentation() {
@@ -15898,24 +16064,26 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         window.loadRom(path);
         QTRY_VERIFY_WITH_TIMEOUT(window.findChild<CutsceneEditor *>(), 15000);
 
-        // Verify Story and Cutscenes has promoted Dialogue tab with a single DialogueInspector instance
+        // Verify Story and Cutscenes no longer has raw Dialogue tab, and Names and Descriptions hosts Town & System Dialogue
         auto topTabs = window.findChild<QTabBar *>("workspaceNavigation")->parentWidget();
         auto workspaces = qobject_cast<QTabWidget *>(topTabs);
         QVERIFY(workspaces);
-        int storyIdx = -1;
-        for (int i = 0; i < workspaces->count(); ++i)
+        int storyIdx = -1, namesIdx = -1;
+        for (int i = 0; i < workspaces->count(); ++i) {
             if (workspaces->tabText(i) == "Story and Cutscenes") storyIdx = i;
-        QVERIFY(storyIdx >= 0);
+            if (workspaces->tabText(i) == "Names and Descriptions") namesIdx = i;
+        }
+        QVERIFY(storyIdx >= 0 && namesIdx >= 0);
         workspaces->setCurrentIndex(storyIdx);
         auto storyTabs = qobject_cast<QTabWidget *>(workspaces->widget(storyIdx));
         QVERIFY(storyTabs);
         QCOMPARE(window.findChildren<DialogueInspector *>().size(), 1);
-        int cutscenesIdx = -1, dialogueIdx = -1;
+        int cutscenesIdx = -1, dialogueInStoryIdx = -1;
         for (int i = 0; i < storyTabs->count(); ++i) {
             if (storyTabs->tabText(i) == "Cutscenes") cutscenesIdx = i;
-            if (storyTabs->tabText(i) == "Dialogue") dialogueIdx = i;
+            if (storyTabs->tabText(i) == "Dialogue") dialogueInStoryIdx = i;
         }
-        QVERIFY(cutscenesIdx >= 0 && dialogueIdx >= 0);
+        QVERIFY(cutscenesIdx >= 0 && dialogueInStoryIdx < 0);
 
         // Cutscenes: Stage and inline Step Inspector are visible side-by-side
         storyTabs->setCurrentIndex(cutscenesIdx);
@@ -15934,14 +16102,23 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QTest::qWait(30);
         QVERIFY(window.grab().save("native/build/cutscenes-studio.png"));
 
-        // Dialogue: Tag chips insert control sequences & preview renders live in-place
-        storyTabs->setCurrentIndex(dialogueIdx);
+        // Town & System Dialogue lives under Names and Descriptions (no detached black-box DialoguePreview)
+        workspaces->setCurrentIndex(namesIdx);
+        auto namesTabs = window.findChild<QTabWidget *>("namesTextPages");
+        QVERIFY(namesTabs);
+        int townDlgIdx = -1;
+        for (int i = 0; i < namesTabs->count(); ++i)
+            if (namesTabs->tabText(i) == "Town & System Dialogue") townDlgIdx = i;
+        QVERIFY(townDlgIdx >= 0);
+        namesTabs->setCurrentIndex(townDlgIdx);
         auto dialogue = window.findChild<DialogueInspector *>();
+        auto rawMode = dialogue->findChild<QCheckBox *>("dialogueRawMode");
         auto source = dialogue->findChild<QPlainTextEdit *>("dialogueSource");
-        auto dlgPreview = dialogue->findChild<DialoguePreview *>();
         auto newlineBtn = dialogue->findChild<QPushButton *>("dialogueInsertNewline");
-        QVERIFY(source && dlgPreview && newlineBtn);
-        QVERIFY(source->isVisible() && dlgPreview->isVisible() && newlineBtn->isVisible());
+        QVERIFY(dialogue && rawMode && source && newlineBtn);
+        QVERIFY(!dialogue->findChild<DialoguePreview *>());
+        rawMode->setChecked(true);
+        QVERIFY(source->isVisible() && newlineBtn->isVisible());
         dialogue->findChild<QPushButton *>("dialogueAdd")->click();
         source->setPlainText("Hello");
         auto cursor = source->textCursor();
@@ -17763,6 +17940,68 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QCOMPARE(p.tools()->leaderAffinity().strength(38, 4), 25);
             QVERIFY(applyBtn->isHidden());
         }
+    }
+    void customConsumablesAndBagCapacityUi() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty())
+            QSKIP("Private ROM required");
+        auto project = Project::fromRom(Rom::open(path));
+        project.loadTexts();
+        project.loadConsumableEffects();
+        project.loadTools();
+
+        // 1. Project lifecycle: create, copy, rename, TextBank 3 in-place 45..49 & >50 growth, delete + ID reuse.
+        const int id45 = project.createConsumable("Dawn Elixir");
+        QCOMPARE(id45, 45);
+        QCOMPARE(project.records(Table::Consumables).size(), 46);
+        QCOMPARE(project.textBanks()["consumables"].entries.size(), 50);
+        QVERIFY(!project.consumableEffects()->tree(45).isEmpty());
+        const int id46 = project.appendConsumable(6, "Phoenix Down");
+        QCOMPARE(id46, 46);
+        project.setConsumableNameBytes(46, encodeText("Phoenix Feather", false));
+        QCOMPARE(project.record(Table::Consumables, 46).name, QString("Phoenix Feather"));
+        project.markContentDeleted("consumables", 45, true);
+        QVERIFY(project.contentDeleted("consumables", 45));
+        const int reused = project.createConsumable("Reborn Elixir");
+        QCOMPARE(reused, 45);
+        QVERIFY(!project.contentDeleted("consumables", 45));
+        // Growing past 50 appends to TextBank 3 cleanly.
+        for (int i = 0; i < 5; ++i)
+            project.createConsumable(QString("Extra %1").arg(i));
+        QCOMPARE(project.records(Table::Consumables).size(), 52);
+        QCOMPARE(project.textBanks()["consumables"].entries.size(), 52);
+
+        // 2. MainWindow exposes New/Copy/Rename/Delete consumable buttons, and ConsumableEditor treats ID 45
+        //    as an editable tree (NOT Pedra!), while IDs 39..44 remain Pedras.
+        MainWindow win;
+        win.resize(1400, 900);
+        win.show();
+        win.loadRom(path);
+        QTRY_VERIFY_WITH_TIMEOUT(win.findChild<QPushButton *>("newConsumable"), 30000);
+        QVERIFY(win.findChild<QPushButton *>("addConsumable"));
+        QVERIFY(win.findChild<QPushButton *>("consumablesRename"));
+        QVERIFY(win.findChild<QPushButton *>("deleteConsumable"));
+        QUndoStack undo;
+        ConsumableEditor consEd(&project, &undo, [] {});
+        consEd.show();
+        consEd.selectConsumable(39);
+        QVERIFY(!consEd.findChild<QWidget *>("consumableNonTreeCard")->isHidden());
+        consEd.selectConsumable(45);
+        QVERIFY(consEd.findChild<QWidget *>("consumableNonTreeCard")->isHidden());
+        QVERIFY(!consEd.findChild<QWidget *>("consumableTreeGroup")->isHidden());
+
+        // 3. ToolsEditor exposes consumableBagCapacity spinbox (40..254) with Undo support.
+        ToolsEditor tools(&project, &undo, [] {});
+        auto *bagSpin = tools.findChild<QSpinBox *>("rule_consumableBagCapacity");
+        QVERIFY(bagSpin);
+        QCOMPARE(bagSpin->minimum(), 40);
+        QCOMPARE(bagSpin->maximum(), 254);
+        QCOMPARE(bagSpin->value(), 40);
+        bagSpin->setValue(96);
+        QCOMPARE(project.tools()->gameRules().value("consumableBagCapacity"), 96);
+        undo.undo();
+        QCOMPARE(bagSpin->value(), 40);
+        QCOMPARE(project.tools()->gameRules().value("consumableBagCapacity"), 40);
     }
 };
 QTEST_MAIN(UiTests)

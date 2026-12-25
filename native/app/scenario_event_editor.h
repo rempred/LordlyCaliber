@@ -80,6 +80,7 @@ class ScenarioEventEditor : public QWidget {
     QLabel *locationLabel_;
     QLineEdit *programSearch_ = nullptr;
     QPushButton *createScenario_;
+    QPushButton *graduationOath_ = nullptr;
     std::function<void(int)> createScenarioCallback_;
     QTabBar *scopeTabs_ = nullptr;
     QTabBar *phases_;

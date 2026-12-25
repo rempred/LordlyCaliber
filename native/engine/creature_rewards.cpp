@@ -19,8 +19,8 @@ static void validate(const CreatureReward &row) {
     int total = 0;
     for (int i = 0; i < 3; ++i) {
         const auto raw = row.outcomes[i], id = raw & 0x7fff;
-        if (raw < 0 || raw > 65535 || (raw && (id == 0 || id > ((raw & 0x8000) ? 510 : 44))))
-            throw Error("Reward must be None, equipment 1-510, or consumable 1-44");
+        if (raw < 0 || raw > 65535 || (raw && (id == 0 || id > ((raw & 0x8000) ? 510 : 254))))
+            throw Error("Reward must be None, equipment 1-510, or consumable 1-254");
         if (row.weights[i] < 0 || row.weights[i] > 65535)
             throw Error("Reward weights must be 0-65535");
         total += row.weights[i];

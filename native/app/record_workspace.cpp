@@ -14,6 +14,7 @@
 #include "app/table_transfer.h"
 #include "app/text_workspace.h"
 #include "app/value_editor.h"
+#include "engine/consumable_data.h"
 #include "engine/project.h"
 #include "engine/rom.h"
 #include "engine/weapon_status.h"
@@ -94,7 +95,8 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     grid->verticalHeader()->hide();
     auto model = new RecordModel(project_.get(), table, undo_, page);
     connect(model, &RecordModel::editRejected, this, &MainWindow::report);
-    if (table == Table::Classes || table == Table::Items)
+    if (table == Table::Classes || table == Table::Items ||
+        (table == Table::Consumables && project_->hasConsumableData()))
         grid->setItemDelegateForColumn(1, new ClassNameDelegate(grid));
     auto proxy = new ActiveRecords(project_.get(), table, page);
     proxy->setSourceModel(model);
@@ -120,11 +122,14 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
         advancedConsumables->setObjectName("consumablesAdvanced");
         searchRow->insertWidget(1, advancedConsumables);
         grid->resizeColumnsToContents();
-        auto showAdvanced = [grid, table](bool advanced) {
+        auto showAdvanced = [this, grid, table](bool advanced) {
             const auto &columns = fields(table);
-            for (int i = 0; i < columns.size(); ++i)
-                if (columns[i].group == "Advanced")
+            for (int i = 0; i < columns.size(); ++i) {
+                if (project_->hasConsumableData() && columns[i].offset < 4)
+                    grid->setColumnHidden(i + 2, true);
+                else if (columns[i].group == "Advanced")
                     grid->setColumnHidden(i + 2, !advanced);
+            }
             grid->horizontalHeader()->setSectionResizeMode(
                 1, advanced ? QHeaderView::Interactive : QHeaderView::Stretch);
             if (advanced)
@@ -164,7 +169,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     auto selected = std::make_shared<int>(-1);
     QPushButton *editIcon = nullptr;
     QPushButton *renameConsumable = nullptr;
-    if (table == Table::Consumables && project_->rom().revision() == 0) {
+    if (table == Table::Consumables && project_->rom().revision() == 0 && !project_->hasConsumableData()) {
         renameConsumable = new QPushButton("Rename…");
         renameConsumable->setObjectName("consumablesRename");
         inspectorHeader->addWidget(renameConsumable);
@@ -230,7 +235,8 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
     };
     QPushButton *deleteRecord = nullptr;
     QPushButton *addClass = nullptr, *newClass = nullptr, *renameClass = nullptr,
-                *addItem = nullptr, *newItem = nullptr, *renameItem = nullptr;
+                *addItem = nullptr, *newItem = nullptr, *renameItem = nullptr,
+                *addConsumable = nullptr, *newConsumable = nullptr;
     if (table == Table::Classes && project_->hasClassData()) {
         addClass = new QPushButton("Copy class…");
         addClass->setObjectName("addClass");
@@ -344,6 +350,60 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
                 search->clear();
                 grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
             }
+        });
+    }
+    if (table == Table::Consumables && project_->hasConsumableData()) {
+        auto actions = new QHBoxLayout;
+        newConsumable = new QPushButton("New consumable…");
+        newConsumable->setObjectName("newConsumable");
+        newConsumable->setToolTip(
+            "Create a new custom consumable (IDs 45-254) with a starter Heal 100 HP effect, "
+            "100 Goth price, and Heal Leaf icon.");
+        addConsumable = new QPushButton("Copy consumable…");
+        addConsumable->setObjectName("addConsumable");
+        addConsumable->setToolTip(
+            "Create a new consumable ID copying the selected consumable's fields, effect tree, "
+            "description, and icon.");
+        renameConsumable = new QPushButton("Rename consumable…");
+        renameConsumable->setObjectName("consumablesRename");
+        renameConsumable->setToolTip("Change the selected consumable's in-game name and font.");
+        deleteRecord = new QPushButton("Delete consumable");
+        deleteRecord->setObjectName("deleteConsumable");
+        actions->addWidget(newConsumable);
+        actions->addWidget(addConsumable);
+        actions->addWidget(renameConsumable);
+        actions->addWidget(deleteRecord);
+        actions->addStretch();
+        layout->insertLayout(1, actions);
+        connect(newConsumable, &QPushButton::clicked, page, [this, model, proxy, grid, search] {
+            const int id = showNewConsumableDialog(this, *model);
+            if (id >= 0) {
+                search->clear();
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
+            }
+        });
+        connect(addConsumable, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
+            const int id = showCopyConsumableDialog(this, *project_, *model, *selected);
+            if (id >= 0) {
+                search->clear();
+                grid->setCurrentIndex(proxy->mapFromSource(model->index(id, 1)));
+            }
+        });
+        connect(renameConsumable, &QPushButton::clicked, page, [this, selected, model, proxy, grid, search] {
+            const int id = *selected;
+            if (!showRenameConsumableDialog(this, *project_, *model, id))
+                return;
+            auto index = proxy->mapFromSource(model->index(id, 1));
+            if (!index.isValid()) {
+                search->clear();
+                index = proxy->mapFromSource(model->index(id, 1));
+            }
+            grid->setCurrentIndex(index);
+            grid->scrollTo(index);
+        });
+        connect(deleteRecord, &QPushButton::clicked, page, [this, selected] {
+            if (*selected >= 45)
+                deleteCustomEntry(this, project_.get(), undo_, "consumables", *selected);
         });
     }
     auto editors = std::make_shared<QVector<ValueEditor *>>();
@@ -651,6 +711,7 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
                     virtueBaneNote, itemElementResCue, defaultClassHelp, classAttacksNote,
                     classEquipmentReachNote, classIdentityBugfixNote, promotion,
                     effects, model, addClass, newClass, addItem, newItem, renameClass, renameItem,
+                    addConsumable, newConsumable,
                     renameConsumable, description, actionDescriptions, actionId, setup, weaponStatus,
                     weaponStatusHelp, equipmentLocks, equipmentLocksField, leaderAffinity, classDayNight,
                     uniqueName, choosePersonalName, deleteRecord, editIcon] {
@@ -999,17 +1060,31 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
                 multiWeaponNote->hide();
             }
         }
-        if (deleteRecord)
-            deleteRecord->setEnabled(*selected >= (table == Table::Classes ? 165 : 278) &&
+        if (deleteRecord) {
+            const int minCustom = table == Table::Classes ? 165 : table == Table::Items ? 278 : 45;
+            deleteRecord->setEnabled(*selected >= minCustom &&
                                      !project_->contentDeleted(tableKey(table), *selected));
+        }
         if (newItem)
             newItem->setEnabled(project_->nextContentId("items", model->rowCount()) < ItemData::maximumCount);
+        if (newConsumable)
+            newConsumable->setEnabled(project_->nextContentId("consumables", model->rowCount()) <
+                                      ConsumableData::maximumCount);
         if (*selected >= model->rowCount())
             *selected = -1;
         if (editIcon)
             editIcon->setEnabled(*selected > 0 && !project_->contentDeleted(tableKey(table), *selected));
         if (renameConsumable)
-            renameConsumable->setEnabled(*selected >= 1 && *selected < 45);
+            renameConsumable->setEnabled(
+                *selected >= 1 &&
+                *selected < (project_->hasConsumableData() ? model->rowCount() : 45) &&
+                !project_->contentDeleted("consumables", *selected));
+        if (addConsumable)
+            addConsumable->setEnabled(
+                *selected >= 1 &&
+                !project_->contentDeleted("consumables", *selected) &&
+                project_->nextContentId("consumables", model->rowCount()) <
+                    ConsumableData::maximumCount);
         if (uniqueName) {
             const auto names = project_->personalNames();
             const int id = *selected >= 0 ? names.assignment(*selected) : -1;

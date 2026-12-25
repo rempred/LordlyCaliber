@@ -13,6 +13,21 @@ QVector<quint32> DialogueArchive::directory(const Rom &rom, Table table) {
         keys << u32(rom.bytes(), at + 4 + i);
     return keys;
 }
+QString DialogueArchive::memberName(const Rom &rom, int selector, Table table) {
+    const auto keys = directory(rom, table);
+    if (selector < 0 || selector >= keys.size())
+        return {};
+    const auto key = keys[selector];
+    if (!key || key >= 0x10000000 || key % 2)
+        return {};
+    const qsizetype at = qsizetype(key) + 0x594280;
+    if (at < 0 || quint64(at) + 4 > quint64(rom.bytes().size()))
+        return {};
+    const auto extent = u32(rom.bytes(), at);
+    if (extent > 16 * 1024 * 1024 || quint64(at) + 4 + extent > quint64(rom.bytes().size()))
+        return {};
+    return LhaMember::read(rom.bytes(), at + 4).name;
+}
 DialogueArchive DialogueArchive::load(const Rom &rom, int selector, Table table) {
     const auto keys = directory(rom, table);
     if (selector < 0 || selector >= keys.size())
