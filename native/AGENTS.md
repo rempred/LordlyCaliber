@@ -26,6 +26,10 @@ Keep `LordlyCaliber-cli` in parallel with desktop UI features: update structured
 operations, schemas, and guides in the same pass whenever a feature, rule, or domain is
 added or changed. Target Stock 4 MiB N64 compatibility (`< 0x80400000`, using shiftable C
 or ROM-tail streaming) by default, and clearly flag anything that requires the Expansion Pak.
+Do not default to staying within retail ROM table, slot, or entry-count limits when designing
+editor features: the purpose of the matching decomp and shiftable rebuild is to unlock in-place
+expansion and shiftability (letting users add new entries, items, squads, questions, archetypes,
+etc., rather than only replacing fixed retail slots) while staying Stock 4 MiB compatible.
 Keep UI simple-first with semantic game names (classes, items, flags, locations) instead of
 raw IDs or hex by default, tucking raw/complex mechanics behind an optional `Advanced` toggle.
 For routine UI or single-subsystem edits, verify with `build.ps1 -FastTests` plus targeted
