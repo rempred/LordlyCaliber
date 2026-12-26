@@ -827,7 +827,8 @@ void CutsceneEditor::refreshProvenance() {
     if (project_ && project_->rom().revision() == 0 && key &&
         (readOnlyPrograms_ || project_->scenePrograms())) {
         try {
-            isGraduationScene = programs().resource(key).selectors.contains(542);
+            const auto &sels = programs().resource(key).selectors;
+            isGraduationScene = sels.contains(2) || sels.contains(541) || sels.contains(542);
         } catch (const std::exception &) {
         }
     }
