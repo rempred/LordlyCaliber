@@ -839,7 +839,7 @@ class AudioCuesTests : public QObject {
         for (int i = 0; i < 16; ++i)
             QCOMPARE(enc.loopState[i], dec[enc.loopStart - 16 + i]);
     }
-    void midiCompilerAndPlayback() {
+    void midiCompilerAndPlayback() { try {
         // Synthesize a minimal Type 1 MIDI file with tempo + 2 channels (melody + bass).
         auto makeTestMidi = []() -> QByteArray {
             QByteArray trk0;
@@ -890,10 +890,12 @@ class AudioCuesTests : public QObject {
         const QByteArray mid = makeTestMidi();
         const auto channels = inspectMidiChannels(mid);
         QCOMPARE(channels.size(), 2);
+        QCOMPARE(channels[1].ob64Instrument, 77); // GM Bass -> Low Strings (D2), not high violin 81
         const auto compiled = compileMidiToLibmus(mid);
         QVERIFY(compiled.libmusSong.size() >= 64);
         QCOMPARE(u32(compiled.libmusSong, 0), 0x00000215U);
         QCOMPARE(compiled.initialBpm, 120);
+        QCOMPARE(compiled.durationMs, 1000); // 4 half-beats at 120 BPM = 1.000s (48 PPQN)
 
         const auto source = rom();
         CustomMusicLibrary lib;
@@ -902,16 +904,61 @@ class AudioCuesTests : public QObject {
         LibmusAudioSession session(source, &lib);
         session.playSong(67, 0);
         QCOMPARE(session.currentSongId(), 67);
-        const QByteArray pcm = session.stepTicks(180); // 3 seconds
-        QVERIFY(!pcm.isEmpty());
+        // 48-PPQN tempo regression guard: a 1.0s song must loop within 1.25s (75 frames),
+        // not 2.0s (which happened under the old 96-PPQN half-speed bug).
+        const QByteArray pcmFirst = session.stepTicks(75);
+        QVERIFY(!pcmFirst.isEmpty());
+        QVERIFY2(session.songLoopHits() >= 1,
+                 qPrintable(QString("Expected loop within 1.25s at 48 PPQN, got %1 loops")
+                                .arg(session.songLoopHits())));
+        const QByteArray pcmRest = session.stepTicks(105); // total 3.0 seconds
+        const QByteArray pcm = pcmFirst + pcmRest;
         int peak = 0;
         const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
         for (qsizetype i = 0; i < pcm.size() / 2; ++i)
             peak = std::max(peak, std::abs(int(qFromLittleEndian<qint16>(samples[i]))));
         qInfo() << "Compiled MIDI playback peak sample:" << peak << "loops:" << session.songLoopHits();
         QVERIFY2(peak > 500, "Compiled MIDI song produced silence");
-        QVERIFY(session.songLoopHits() >= 1);
-    }
+        QVERIFY2(session.songLoopHits() >= 2,
+                 qPrintable(QString("Expected >=2 loops in 3.0s for 1.0s song, got %1")
+                                .arg(session.songLoopHits())));
+
+        // Verify high-register auto-zoning (MIDI 84 on Strings stays audible, never muted by +12 ceiling)
+        // and GBA program-127 percussion kit on non-Ch9 produces audio.
+        QByteArray trkHi;
+        trkHi.append("\x00\xFF\x51\x03\x07\xA1\x20", 7);
+        trkHi.append("\x00\xC0\x28", 3); // Ch 0 -> Violin (40)
+        trkHi.append("\x00\xC4\x7F", 3); // Ch 4 -> GBA Percussion (127)
+        trkHi.append("\x00\x90\x54\x64", 4); // MIDI 84 (C6)
+        trkHi.append("\x00\x94\x24\x64", 4); // Kick (36)
+        trkHi.append("\x30\x80\x54\x00", 4);
+        trkHi.append("\x00\x84\x24\x00", 4);
+        trkHi.append("\x00\x94\x26\x64", 4); // Snare (38)
+        trkHi.append("\x30\x84\x26\x00", 4);
+        trkHi.append("\x00\xFF\x2F\x00", 4);
+        QByteArray hiMid("MThd", 4);
+        const char hiHdr[] = {0, 0, 0, 6, 0, 0, 0, 1, 0, char(48)};
+        hiMid.append(hiHdr, sizeof(hiHdr));
+        hiMid.append("MTrk", 4);
+        char hiLen[4];
+        qToBigEndian<quint32>(quint32(trkHi.size()), hiLen);
+        hiMid.append(hiLen, 4);
+        hiMid.append(trkHi);
+        const auto hiCompiled = compileMidiToLibmus(hiMid);
+        QCOMPARE(hiCompiled.channels.size(), 2);
+        QCOMPARE(hiCompiled.channels[1].ob64Instrument, 74); // GBA prog 127 -> Percussion Kit
+        lib.setTrack(CustomMusicLibrary::importCompiledMidi(
+            68, "High + GBA Drum", hiCompiled.libmusSong, hiCompiled.durationMs, false, 100));
+        session.playSong(68, 0);
+        const QByteArray hiPcm = session.stepTicks(60);
+        int hiPeak = 0;
+        const auto *hiSamples = reinterpret_cast<const qint16 *>(hiPcm.constData());
+        for (qsizetype i = 0; i < hiPcm.size() / 2; ++i)
+            hiPeak = std::max(hiPeak, std::abs(int(qFromLittleEndian<qint16>(hiSamples[i]))));
+        QVERIFY2(hiPeak > 500, "High-register auto-zoned MIDI + GBA percussion produced silence");
+    } catch (const std::exception &e) {
+        QFAIL(e.what());
+    } }
     void wavExportLoopingAndOneShot() {
         const auto source = rom();
         // 1. One-shot retail track 52 (Intro Logo Chime).

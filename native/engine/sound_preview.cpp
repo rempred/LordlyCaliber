@@ -651,8 +651,13 @@ void LibmusAudioSession::playSong(int songId, int fadeFrames) {
     impl_->activeBgmBank = Impl::bgmBank;
     if (impl_->customMusic && impl_->customMusic->contains(songId)) {
         const auto *entry = impl_->customMusic->track(songId);
-        // Stop any running BGM immediately so songBuf0 (0x800EBB00) is safe to reuse.
+        // Stop any running BGM and drain libmus's 1-tick deferred stop (cp->unk10 -> cp->unk04 = 0)
+        // BEFORE overwriting songBuf0 (0x800EBB00), matching retail tu_0003f1b0.c:93-99.
         impl_->call(0x800ea76c);
+        for (int drain = 0; drain < 4 && songSequencerActive(); ++drain)
+            impl_->call(0x800822ac);
+        impl_->channelLoopHits.clear();
+        impl_->streamLoopHits = 0;
         for (size_t i = 0; i < impl_->active.size(); ++i)
             if (!impl_->voiceIsSfx[i])
                 impl_->active[i].sample.reset();

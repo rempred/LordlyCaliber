@@ -44,7 +44,7 @@ void appendVarDur(QByteArray &out, int dur) {
 QByteArray buildStreamTriggerSong(bool stereo, bool loop, int durationMs) {
     const int count = stereo ? 2 : 1;
 
-    // Master track: tempo 120 BPM (192 libmus ticks/sec), infinite rest loop or finite duration.
+    // Master track: tempo 120 BPM (96 libmus ticks/sec = 48 PPQN), infinite rest loop or finite duration.
     QByteArray master;
     master.append(char(0x85)); // tempo
     master.append(char(120));  // 120 BPM
@@ -56,7 +56,7 @@ QByteArray buildStreamTriggerSong(bool stereo, bool loop, int durationMs) {
         appendVarDur(master, 16128);
         master.append(char(0x96)); // loop end
     } else {
-        int ticks = std::max(48, int(std::ceil(double(durationMs) * 0.192)) + 48);
+        int ticks = std::max(48, int(std::ceil(double(durationMs) * 0.096)) + 48);
         while (ticks > 0) {
             const int chunk = std::min(ticks, 16128);
             master.append(char(0x60));
@@ -98,7 +98,7 @@ QByteArray buildStreamTriggerSong(bool stereo, bool loop, int durationMs) {
             appendVarDur(ch, 16128);
             ch.append(char(0x96)); // loop end
         } else {
-            int ticks = std::max(48, int(std::ceil(double(durationMs) * 0.192)) + 24);
+            int ticks = std::max(48, int(std::ceil(double(durationMs) * 0.096)) + 24);
             const int first = std::min(ticks, 16128);
             ch.append(char(0x30));
             ch.append(char(0x7F));

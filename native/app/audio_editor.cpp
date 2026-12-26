@@ -281,10 +281,12 @@ AudioEditor::AudioEditor(Project *project, QUndoStack *undo, std::function<void(
     trackSearch_->setObjectName("audioTrackSearch");
     trackSearch_->setPlaceholderText("Filter tracks by ID, name, source, or usage...");
     trackSearch_->setClearButtonEnabled(true);
-    auto *uploadWavBtn = new QPushButton("Upload WAV...");
+    auto *uploadWavBtn = new QPushButton("+ Add Track (WAV)...");
     uploadWavBtn->setObjectName("audioUploadWav");
-    auto *uploadMidiBtn = new QPushButton("Upload MIDI...");
+    uploadWavBtn->setToolTip("Add a new custom WAV track (up to 62 extra slots, 66 to 127) or replace a retail track.");
+    auto *uploadMidiBtn = new QPushButton("+ Add Track (MIDI)...");
     uploadMidiBtn->setObjectName("audioUploadMidi");
+    uploadMidiBtn->setToolTip("Add a new custom MIDI track (up to 62 extra slots, 66 to 127) or replace a retail track.");
     auto *exportAllBtn = new QPushButton("Export All WAV...");
     exportAllBtn->setObjectName("audioExportAllWav");
     libBar->addWidget(trackSearch_, 1);
@@ -687,12 +689,22 @@ void AudioEditor::refresh() {
     loading_ = true;
     const quint64 customBytes = project_->customMusic() ? project_->customMusic()->totalPayloadBytes() : 0;
     const int customCount = project_->customMusic() ? int(project_->customMusic()->tracks().size()) : 0;
+    int addedSlotCount = 0;
+    if (project_->customMusic()) {
+        for (auto it = project_->customMusic()->tracks().cbegin(); it != project_->customMusic()->tracks().cend(); ++it)
+            if (it.key() >= CustomMusicLibrary::firstAddedSlot)
+                ++addedSlotCount;
+    }
+    const int maxAddedSlots = CustomMusicLibrary::maxSlots - CustomMusicLibrary::firstAddedSlot;
     const quint64 romBudget = 24ULL * 1024ULL * 1024ULL; // 40 MiB retail -> 64 MiB max N64 cart
     romBudgetLabel_->setText(
         customCount == 0
-            ? "Custom audio: none (4 MiB Stock N64 compatible, 0 extra RAM)"
-            : QString("Custom audio: %1 track(s), %2 of ~%3 MiB cartridge tail (4 MiB Stock N64 compatible, 0 extra RAM)")
+            ? QString("Custom audio: none · %1 new track slots (66 to 127) available + 66 replaceable retail slots (4 MiB Stock N64 compatible)")
+                  .arg(maxAddedSlots)
+            : QString("Custom audio: %1 track(s) (%2/%3 new slots 66 to 127 used), %4 of ~%5 MiB tail (4 MiB Stock N64 compatible)")
                   .arg(customCount)
+                  .arg(addedSlotCount)
+                  .arg(maxAddedSlots)
                   .arg(formatSize(customBytes))
                   .arg(romBudget / (1024ULL * 1024ULL)));
 
@@ -1359,8 +1371,9 @@ void AudioEditor::openUploadMidiDialog(int targetSlot) {
     dlg.setMinimumSize(580, 480);
     auto *layout = new QVBoxLayout(&dlg);
     auto *info = new QLabel(
-        "Compiles your Standard MIDI file into OB64's native libmus format using the game's "
-        "built-in 124-instrument orchestral bank (tiny ROM footprint, ~5 to 25 KiB, 4 MiB N64 compatible).");
+        "Compiles your Standard MIDI file into OB64's native 48-PPQN libmus format using the game's "
+        "built-in 124-instrument orchestral bank (~5 to 25 KiB, 4 MiB N64 compatible). Multi-sampled "
+        "families marked (auto-zone) automatically switch octave zones per note so high melodies never mute.");
     info->setWordWrap(true);
     layout->addWidget(info);
 
