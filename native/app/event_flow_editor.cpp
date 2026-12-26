@@ -18,6 +18,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -50,32 +51,71 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     setObjectName("storyEventsView");
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto split = new QSplitter;
-    layout->addWidget(split, 1);
-    auto browser = new QWidget;
-    browser_ = new QVBoxLayout(browser);
-    browser_->setContentsMargins(0, 0, 0, 0);
-    browser->setMaximumWidth(315);
-    split->addWidget(browser);
-    auto left = new QWidget;
-    auto leftLayout = new QVBoxLayout(left);
-    leftLayout->setContentsMargins(0, 0, 0, 0);
-    browser_->addWidget(new QLabel("Trigger"));
+    layout->setSpacing(4);
+    split_ = new QSplitter;
+    split_->setObjectName("eventFlowSplitter");
+    split_->setHandleWidth(6);
+    split_->setChildrenCollapsible(false);
+    layout->addWidget(split_, 1);
+
+    // Zone 2: Framed left navigation & filter sidebar
+    navPanel_ = new QFrame;
+    navPanel_->setObjectName("eventNavPanel");
+    navPanel_->setStyleSheet(
+        "QFrame#eventNavPanel { background: #e9d7b1; border: 1px solid #bfa46f; border-radius: 5px; }");
+    navPanel_->setMinimumWidth(268);
+    navPanel_->setMaximumWidth(320);
+    browser_ = new QVBoxLayout(navPanel_);
+    browser_->setContentsMargins(8, 8, 8, 8);
+    browser_->setSpacing(8);
+
+    auto *toolsGroup = new QGroupBox("Filter && Tools");
+    toolsGroup->setObjectName("eventFilterToolsGroup");
+    auto *toolsLay = new QVBoxLayout(toolsGroup);
+    toolsLay->setContentsMargins(8, 8, 8, 8);
+    toolsLay->setSpacing(6);
+    toolsLay->addWidget(new QLabel("Trigger"));
     triggerFilter_ = new QComboBox;
     triggerFilter_->setObjectName("storyTriggerFilter");
     triggerFilter_->setAccessibleName("Trigger");
-    browser_->addWidget(triggerFilter_);
-    sharedRuleBar_ = new QWidget;
+    toolsLay->addWidget(triggerFilter_);
+    auto choices = new QPushButton("Player decisions…");
+    choices->setObjectName("storyPlayerDecisions");
+    toolsLay->addWidget(choices);
+    choices->hide();
+    connect(choices, &QPushButton::clicked, this, &EventFlowEditor::showDecisions);
+    auto flags = new QPushButton("Flags…");
+    flags->setObjectName("storyFlags");
+    toolsLay->addWidget(flags);
+    connect(flags, &QPushButton::clicked, this, [this] {
+        QSet<int> used;
+        for (int n = 0; n < model_.size(); ++n) {
+            const auto &s = model_.at(n).summary;
+            for (const auto &f : s.flagsRead) used.insert(f.first);
+            for (const auto &f : s.flagsWritten) used.insert(f.first);
+        }
+        edits_.editFlags(selection().row, used);
+    });
+    browser_->addWidget(toolsGroup);
+
+    sharedRuleBar_ = new QFrame;
     sharedRuleBar_->setObjectName("storySharedPreRules");
-    sharedRuleBar_->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
+    sharedRuleBar_->setStyleSheet(
+        "QFrame#storySharedPreRules { background: #f8efe0; border: 1px dashed #b98a60; border-radius: 5px; }");
+    sharedRuleBar_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto sharedLayout = new QVBoxLayout(sharedRuleBar_);
-    sharedLayout->setContentsMargins(2, 2, 2, 2);
+    sharedLayout->setContentsMargins(8, 6, 8, 6);
+    sharedLayout->setSpacing(4);
     sharedRuleLabel_ = label({});
+    sharedRuleLabel_->setStyleSheet("QLabel { font-size: 11px; color: #3b2816; background: transparent; border: none; }");
     sharedLayout->addWidget(sharedRuleLabel_);
     sharedRuleButton_ = new QPushButton("Shared rule…");
     sharedRuleButton_->setObjectName("storyOpenSharedPreRule");
     sharedLayout->addWidget(sharedRuleButton_);
     sharedRuleBar_->hide();
+    browser_->addWidget(sharedRuleBar_);
+    browser_->addStretch();
+    split_->addWidget(navPanel_);
 
     connect(sharedRuleButton_, &QPushButton::clicked, this, [this] {
         if (selection().row == 65 && returnMissionRow_ >= 0) {
@@ -93,11 +133,16 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
                 setRow(65);
         }
     });
-    auto choices = new QPushButton("Player decisions…");
-    choices->setObjectName("storyPlayerDecisions");
-    browser_->addWidget(choices);
-    choices->hide();
-    connect(choices, &QPushButton::clicked, this, &EventFlowEditor::showDecisions);
+
+    // Zone 3: Framed center rules panel with unified action bar
+    auto *rulesPanel = new QFrame;
+    rulesPanel->setObjectName("eventRulesPanel");
+    rulesPanel->setStyleSheet(
+        "QFrame#eventRulesPanel { background: #f3e6ca; border: 1px solid #bfa46f; border-radius: 5px; }");
+    auto leftLayout = new QVBoxLayout(rulesPanel);
+    leftLayout->setContentsMargins(8, 8, 8, 8);
+    leftLayout->setSpacing(6);
+
     search_ = new QLineEdit;
     search_->setObjectName("storyEventSearch");
     search_->setPlaceholderText("Find a rule, place or character…");
@@ -116,38 +161,85 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     triggerBoard_->setProject(project_);
     worldBoard_ = new WorldArrivalBoard(project_, this);
 
-    auto *modeBar = new QHBoxLayout;
+    rulesActionBar_ = new QWidget;
+    rulesActionBar_->setObjectName("eventRulesActionBar");
+    auto *modeBar = new QHBoxLayout(rulesActionBar_);
     modeBar->setContentsMargins(0, 0, 0, 0);
-    modeBar->setSpacing(4);
-    boardModeBtn_ = new QPushButton("Compact list", this);
-    boardModeBtn_->setObjectName("storyToggleBoardList");
-    boardModeBtn_->setCheckable(true);
-    modeBar->addWidget(boardModeBtn_);
-    templatesBtn_ = new QPushButton("Templates…", this);
+    modeBar->setSpacing(6);
+
+    addRuleBtn_ = new QPushButton("+ Add rule…", rulesActionBar_);
+    addRuleBtn_->setObjectName("storyCreateEvent");
+    addRuleBtn_->setEnabled(false);
+    addRuleBtn_->setToolTip("Add a new custom rule to this event row.");
+    modeBar->addWidget(addRuleBtn_);
+    connect(addRuleBtn_, &QPushButton::clicked, this, [this] { editTree(); });
+
+    addCutsceneBtn_ = new QPushButton("+ Cutscene rule…", rulesActionBar_);
+    addCutsceneBtn_->setObjectName("storyQuickCutsceneRule");
+    addCutsceneBtn_->setEnabled(false);
+    addCutsceneBtn_->setToolTip("Add a rule that plays an existing or newly created cutscene at this trigger.");
+    modeBar->addWidget(addCutsceneBtn_);
+    connect(addCutsceneBtn_, &QPushButton::clicked, this, [this] {
+        QJsonObject draft;
+        int grp = selection().row == 1 ? 0 : 5;
+        if (selection_.index() >= 0 && selection_.index() < events_.size()) {
+            const auto &sel = events_[selection_.index()];
+            grp = sel.group;
+            if (sel.ruleIndex >= 0) {
+                draft["relativeTo"] = sel.authoredId.isEmpty() ? QJsonValue(sel.entry) : QJsonValue(sel.authoredId);
+                draft["after"] = true;
+            }
+            draft["target"] = model_.at(selection_.index()).summary.target;
+        }
+        draft["name"] = "New cutscene rule";
+        draft["group"] = grp;
+        const int selScene = preferredEventSceneSelector(project_, selection().row, grp);
+        draft["nodes"] = QJsonArray{QJsonObject{{"type", "scene"}, {"scene", selScene}}};
+        editTree({}, {0}, -1, draft);
+    });
+
+    templatesBtn_ = new QPushButton("Templates…", rulesActionBar_);
     templatesBtn_->setObjectName("storyTemplatesButton");
     templatesBtn_->setToolTip("Insert a standard Opening, Town, Encounter, Defeat, or Victory event template.");
     templatesBtn_->setEnabled(false);
     modeBar->addWidget(templatesBtn_);
-    copyScenarioBtn_ = new QPushButton("Copy from scenario…", this);
+
+    copyScenarioBtn_ = new QPushButton("Copy from scenario…", rulesActionBar_);
     copyScenarioBtn_->setObjectName("storyCopyFromScenarioButton");
     copyScenarioBtn_->setToolTip("Copy rules from another scenario into this one with automatic battlefield and location remapping.");
     copyScenarioBtn_->setEnabled(false);
     modeBar->addWidget(copyScenarioBtn_);
+
     modeBar->addStretch(1);
-    leftLayout->addLayout(modeBar);
+
+    boardModeBtn_ = new QPushButton("Compact list", rulesActionBar_);
+    boardModeBtn_->setObjectName("storyToggleBoardList");
+    boardModeBtn_->setCheckable(true);
+    boardModeBtn_->setToolTip("Switch between grouped rule cards and a compact flat list.");
+    modeBar->addWidget(boardModeBtn_);
+
+    leftLayout->addWidget(rulesActionBar_);
+
+    auto *divider = new QFrame;
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFixedHeight(1);
+    divider->setStyleSheet("QFrame { background: #d5c199; border: none; }");
+    rulesDivider_ = divider;
+    leftLayout->addWidget(rulesDivider_);
+
     connect(templatesBtn_, &QPushButton::clicked, this, &EventFlowEditor::showTemplatesDialog);
     connect(copyScenarioBtn_, &QPushButton::clicked, this, &EventFlowEditor::showCopyFromScenarioDialog);
 
     leftStack_ = new QStackedWidget(this);
-    leftStack_->addWidget(triggerBoard_); // 0: 6-swimlane Trigger Board
+    leftStack_->addWidget(triggerBoard_); // 0: 6-swimlane rules view
     leftStack_->addWidget(worldBoard_);   // 1: World Arrival Priority Stack
     leftStack_->addWidget(compactPage);   // 2: Compact flat list
     leftLayout->addWidget(leftStack_, 1);
-    split->addWidget(left);
+    split_->addWidget(rulesPanel);
 
     connect(boardModeBtn_, &QPushButton::toggled, this, [this](bool checked) {
         listMode_ = checked;
-        boardModeBtn_->setText(checked ? "Trigger board" : "Compact list");
+        boardModeBtn_->setText(checked ? "Card view" : "Compact list");
         setSecondaryView(nullptr);
     });
     connect(triggerBoard_, &EventTriggerBoard::ruleSelected, this, [this](int idx) { selection_.select(idx); });
@@ -235,68 +327,24 @@ EventFlowEditor::EventFlowEditor(Project *p, QUndoStack *undo, std::function<voi
     connect(worldBoard_, &WorldArrivalBoard::openTargetMission, this, [this](int targetRow) {
         if (openEventProgram) openEventProgram(targetRow);
     });
-    auto addRow = new QVBoxLayout;
-    addRow->setContentsMargins(0, 0, 0, 0);
-    addRow->setSpacing(4);
-    auto add = new QPushButton("Add rule…");
-    add->setObjectName("storyCreateEvent");
-    add->setEnabled(false);
-    addRow->addWidget(add);
-    connect(add, &QPushButton::clicked, this, [this] { editTree(); });
-    auto addCutscene = new QPushButton("+ Cutscene rule…");
-    addCutscene->setObjectName("storyQuickCutsceneRule");
-    addCutscene->setEnabled(false);
-    addCutscene->setToolTip("Add a rule that plays an existing or newly created cutscene at this trigger.");
-    addRow->addWidget(addCutscene);
-    connect(addCutscene, &QPushButton::clicked, this, [this] {
-        QJsonObject draft;
-        int grp = selection().row == 1 ? 0 : 5;
-        if (selection_.index() >= 0 && selection_.index() < events_.size()) {
-            const auto &sel = events_[selection_.index()];
-            grp = sel.group;
-            if (sel.ruleIndex >= 0) {
-                draft["relativeTo"] = sel.authoredId.isEmpty() ? QJsonValue(sel.entry) : QJsonValue(sel.authoredId);
-                draft["after"] = true;
-            }
-            draft["target"] = model_.at(selection_.index()).summary.target;
-        }
-        draft["name"] = "New cutscene rule";
-        draft["group"] = grp;
-        const int selScene = preferredEventSceneSelector(project_, selection().row, grp);
-        draft["nodes"] = QJsonArray{QJsonObject{{"type", "scene"}, {"scene", selScene}}};
-        editTree({}, {0}, -1, draft);
-    });
-    browser_->addLayout(addRow);
-    auto flags = new QPushButton("Flags…");
-    flags->setObjectName("storyFlags");
-    browser_->addWidget(flags);
-    browser_->addWidget(sharedRuleBar_);
-    browser_->addStretch();
-    connect(flags, &QPushButton::clicked, this, [this] {
-        QSet<int> used;
-        for (int n = 0; n < model_.size(); ++n) {
-            const auto &s = model_.at(n).summary;
-            for (const auto &f : s.flagsRead) used.insert(f.first);
-            for (const auto &f : s.flagsWritten) used.insert(f.first);
-        }
-        edits_.editFlags(selection().row, used);
-    });
     watchProjectChanges(undo, this, Domain::GameRules | Domain::Classes, [this](const ProjectChangeSet &) {
         if (selection().row >= 0)
             rebuildBoard(selection().row);
     });
 
+    // Zone 4: Framed right rule inspector
     inspector_ = new EventRuleInspector(*this, project_, edits_);
-    inspector_->setMinimumWidth(285);
+    inspector_->setMinimumWidth(260);
     inspector_->showDecisions = [this] { showDecisions(); };
     inspector_->focusStep = [this](int offset, QVector<int> path) {
         QScopedValueRollback<bool> guard(inspecting_, true);
         selection_.select(selection_.index(), offset, std::move(path));
     };
-    split->addWidget(inspector_);
-    split->setStretchFactor(1, 2);
-    split->setStretchFactor(2, 1);
-    split->setSizes({303, 620, 450});
+    split_->addWidget(inspector_);
+    split_->setStretchFactor(0, 0);
+    split_->setStretchFactor(1, 2);
+    split_->setStretchFactor(2, 1);
+    split_->setSizes({272, 565, 415});
     notice_ = label({});
     notice_->setObjectName("storyEventNotice");
     layout->addWidget(notice_);
@@ -324,9 +372,22 @@ void EventFlowEditor::setBrowser(QWidget *widget) {
     browser_->insertWidget(0, widget);
 }
 
+void EventFlowEditor::setSingleScenarioMode(bool single) {
+    singleScenarioMode_ = single;
+    if (navPanel_) {
+        navPanel_->setMinimumWidth(268);
+        navPanel_->setMaximumWidth(320);
+    }
+    if (split_)
+        split_->setSizes(single ? QList<int>{268, 520, 385} : QList<int>{272, 565, 415});
+}
+
 void EventFlowEditor::setSecondaryView(QWidget *view) {
     secondary_ = view;
-    boardModeBtn_->setVisible(!view);
+    const bool showBar = !view;
+    if (rulesActionBar_) rulesActionBar_->setVisible(showBar);
+    if (rulesDivider_) rulesDivider_->setVisible(showBar);
+    if (boardModeBtn_) boardModeBtn_->setVisible(showBar);
     if (view) {
         if (leftStack_->indexOf(view) < 0) leftStack_->addWidget(view);
         leftStack_->setCurrentWidget(view);
@@ -348,13 +409,25 @@ void EventFlowEditor::setRow(int row, int entryFilter, int worldLocation) {
     const auto oldProgram = std::exchange(program_, QByteArray{});
     notice_->clear();
     list_->clear();
-    const bool canAuthorScenario =
-        EventAuthoring::supported(row) && !EventAuthoring::isWorldMapRow(row);
-    findChild<QPushButton *>("storyCreateEvent")->setEnabled(EventAuthoring::supported(row));
-    if (auto quickCut = findChild<QPushButton *>("storyQuickCutsceneRule"))
-        quickCut->setEnabled(EventAuthoring::supported(row));
-    if (templatesBtn_) templatesBtn_->setEnabled(canAuthorScenario);
-    if (copyScenarioBtn_) copyScenarioBtn_->setEnabled(canAuthorScenario);
+    const bool isWorld = EventAuthoring::isWorldMapRow(row);
+    const bool canAuthor = EventAuthoring::supported(row);
+    const bool canAuthorScenario = canAuthor && !isWorld;
+    if (addRuleBtn_) {
+        addRuleBtn_->setEnabled(canAuthor);
+        addRuleBtn_->setVisible(!isWorld);
+    }
+    if (addCutsceneBtn_) {
+        addCutsceneBtn_->setEnabled(canAuthor);
+        addCutsceneBtn_->setVisible(!isWorld);
+    }
+    if (templatesBtn_) {
+        templatesBtn_->setEnabled(canAuthorScenario);
+        templatesBtn_->setVisible(!isWorld);
+    }
+    if (copyScenarioBtn_) {
+        copyScenarioBtn_->setEnabled(canAuthorScenario);
+        copyScenarioBtn_->setVisible(!isWorld);
+    }
     decisions_.clear();
     findChild<QPushButton *>("storyPlayerDecisions")->hide();
     try {
@@ -943,11 +1016,6 @@ void EventFlowEditor::showCopyRuleMenu(int eventIndex) {
             notice_->setText(QString::fromUtf8(e.what()));
         }
     }
-}
-void EventFlowEditor::editChartStep(int row, int offset, QWidget *owner) {
-    if (row != selection().row) setRow(row);
-    selectOffset(offset);
-    inspector_->editChartStep(row, offset, owner);
 }
 void EventFlowEditor::editTree(QString id, QVector<int> path, int offset, QJsonObject draft) {
     edits_.openScene = {};

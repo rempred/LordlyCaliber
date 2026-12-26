@@ -115,7 +115,7 @@ for explicit copying. These options and excluded keys live in campaign metadata.
 Event rows can create a scenario at the selected location without a predecessor;
 the campaign-start option makes that location initially accessible. Replaced event
 programs must not use retail instruction offsets, handlers or arrival fallbacks.
-Flowcharts, flag backlinks and raw decoding use the replacement program instead.
+Rule cards, flag backlinks and raw decoding use the replacement program instead.
 
 Starting army authoring reuses SaveDocument and Army Management. Export copies
 only whitelisted player records, formations, orders, legions, Soldier data and

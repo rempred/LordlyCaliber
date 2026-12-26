@@ -13270,40 +13270,121 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
         auto project=Project::fromRom(Rom::open(path));QUndoStack undo;
         CampaignEditor campaign(&project,&undo,[]{});campaign.resize(1280,820);campaign.show();
-        auto *worldBtn=campaign.findChild<QPushButton *>("campaignGraduationOath");
-        QVERIFY(worldBtn);QVERIFY(!worldBtn->isHidden());
+        const QString shotDir = qEnvironmentVariable("LORDLY_OATH_SHOT_DIR");
+        auto grabShot = [&](QWidget *w, const QString &name) {
+            if (shotDir.isEmpty() || !w) return;
+            QApplication::processEvents();
+            w->grab().save(QDir(shotDir).filePath(name));
+        };
+        // Graduation button lives ONLY in Event Row 1 and Graduation Cutscenes (no 3rd button on Campaign tabs).
+        QVERIFY(!campaign.findChild<QPushButton *>("campaignGraduationOath"));
         auto *evEd=campaign.eventEditor();QVERIFY(evEd);
+        evEd->resize(1280, 760);
+        evEd->selectScenario(1);
+        grabShot(evEd, "01_event_rows_scenario.png");
+        evEd->selectEventRow(0);
+        grabShot(evEd, "02_event_rows_arrival.png");
         evEd->selectEventRow(1);
+        grabShot(evEd, "03_event_rows_row1.png");
         auto *row1Btn=evEd->findChild<QPushButton *>("storyGraduationOath");
         QVERIFY(row1Btn);QVERIFY(!row1Btn->isHidden());
+        QVERIFY(row1Btn->text().contains("&&"));
         evEd->selectEventRow(2);
         QVERIFY(row1Btn->isHidden());
+        {
+            ScenarioEventEditor singleEv(&project, &undo, []{});
+            singleEv.setSingleScenarioMode(true);
+            singleEv.selectScenario(1);
+            singleEv.resize(1280, 720);
+            singleEv.show();
+            grabShot(&singleEv, "04_world_scenario_events.png");
+        }
         auto *cutEd=campaign.cutsceneEditor();QVERIFY(cutEd);
-        QVERIFY(cutEd->openScene({"scene",542}));
-        auto *sceneBtn=cutEd->findChild<QPushButton *>("sceneGraduationOath");
-        QVERIFY(sceneBtn);QVERIFY(!sceneBtn->isHidden());
+        for (int sel : {2, 541, 542}) {
+            QVERIFY(cutEd->openScene({"scene", sel}));
+            auto *sceneBtn=cutEd->findChild<QPushButton *>("sceneGraduationOath");
+            QVERIFY(sceneBtn);QVERIFY(!sceneBtn->isHidden());
+            QVERIFY(sceneBtn->text().contains("&&"));
+        }
 
-        // Exercise GraduationOathDialog directly: option text, gift, stat offset, custom template & Magnus slot
+        // Exercise GraduationOathDialog directly: UI polish, tooltips, and all 4 expansion axes
         project.loadGraduationOath();
         QVERIFY(project.graduationOath()->available());
         QVERIFY(!project.graduationOath()->modified());
-        GraduationOathDialog dlg(&project);
+        GraduationOathDialog dlg(&project, nullptr, []{});
+        dlg.show();
+        QApplication::processEvents();
+        auto *tabs = dlg.findChild<QTabWidget *>("graduationOathTabs");
+        QVERIFY(tabs);
+        QCOMPARE(tabs->tabText(2), QString("Starting Squads && Templates"));
+        tabs->setCurrentIndex(0); grabShot(&dlg, "05_oath_tab1_questions.png");
+        tabs->setCurrentIndex(1); grabShot(&dlg, "06_oath_tab2_gifts.png");
+        tabs->setCurrentIndex(2); grabShot(&dlg, "07_oath_tab3_squads.png");
+        tabs->setCurrentIndex(3); grabShot(&dlg, "08_oath_tab4_stats.png");
+        tabs->setCurrentIndex(0);
+
+        // Tab 1: edit choice word, add a 7th choice & 7th question
         auto *opt0=dlg.findChild<QLineEdit *>("graduationOptionText_0");QVERIFY(opt0);
         QCOMPARE(opt0->text(),QString("ardor"));
         opt0->setText("bravery");
         emit opt0->editingFinished();
-        auto *stat00=dlg.findChild<QSpinBox *>("graduationStat_0_0");QVERIFY(stat00);
-        QCOMPARE(stat00->value(),5);
-        stat00->setValue(12);
+        auto *addChoice = dlg.findChild<QPushButton *>("graduationAddChoice");
+        QVERIFY(addChoice);
+        addChoice->click();
+        QApplication::processEvents();
+        QVERIFY(dlg.findChild<QLineEdit *>("graduationOptionText_6"));
+        auto *addQuestion = dlg.findChild<QPushButton *>("graduationAddQuestion");
+        QVERIFY(addQuestion);
+        addQuestion->click();
+        QApplication::processEvents();
+        auto *qCombo = dlg.findChild<QComboBox *>("graduationQuestionCombo");
+        QVERIFY(qCombo);
+        QCOMPARE(qCombo->count(), 7);
+
+        // Tab 2: edit 1st-place gift & add an extra gift + 4th-place gift
         auto *gift00=dlg.findChild<QComboBox *>("graduationRankGift_0_0");QVERIFY(gift00);
         const int idx=gift00->findData(10);QVERIFY(idx>=0);
         gift00->setCurrentIndex(idx);
         emit gift00->activated(idx);
+        auto *addGift0 = dlg.findChild<QPushButton *>("graduationAddRankGift_0");
+        QVERIFY(addGift0);
+        addGift0->click();
+        auto *addGift3 = dlg.findChild<QPushButton *>("graduationAddRankGift_3");
+        QVERIFY(addGift3);
+        addGift3->click();
+        QApplication::processEvents();
+
+        // Tab 3: verify no clipping on Tab 3 controls & grouped list
+        tabs->setCurrentIndex(2);
+        QApplication::processEvents();
+        auto *resetBtn = dlg.findChild<QPushButton *>("graduationResetSlot");
+        QVERIFY(resetBtn && resetBtn->isVisible());
+        auto *rmMember = dlg.findChild<QPushButton *>("graduationRemoveMember");
+        QVERIFY(rmMember && rmMember->isVisible());
+
+        // Tab 4: edit stat offset and verify dynamic net-roll tooltip updates
+        auto *stat00=dlg.findChild<QSpinBox *>("graduationStat_0_0");QVERIFY(stat00);
+        QCOMPARE(stat00->value(),5);
+        stat00->setValue(12);
+        QVERIFY(stat00->toolTip().contains("+17 to +21"));
+
         auto res=dlg.result();
-        QCOMPARE(res.options()[0].text,QString("bravery"));
-        QCOMPARE(int(res.statOffset(0,0)),12);
-        QCOMPARE(int(res.rankGift(0,0,0)),10);
-        // Add a 5-independent-member custom template and assign it to Magnus
+        QCOMPARE(res.questionCount(), 7);
+        QCOMPARE(res.question(0).options.size(), 7);
+        QCOMPARE(res.question(0).options[0].text, QString("bravery"));
+        QCOMPARE(int(res.statOffset(0,0)), 12);
+        QCOMPARE(int(res.rankGifts(0,0)[0]), 10);
+        QCOMPARE(res.rankGifts(0,0).size(), 5);
+        QCOMPARE(res.rankGifts(0,3).size(), 1);
+
+        // Add a 5th archetype, an Extra Starting Squad, and a 5-independent-member custom template
+        const int arch5 = res.addArchetype("Paladin");
+        QCOMPARE(arch5, 4);
+        QCOMPARE(res.archetypeCount(), 5);
+        QVERIFY(res.usesExpandedArchetypes());
+        res.addRankGift(arch5, 0, 2);
+        res.setStatOffset(arch5, 0, 8);
+
         QVector<CustomMember> five{
             {5, 0, 1, {0, 0}},
             {6, 1, 3, {0, 0}},
@@ -13318,10 +13399,35 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         StartingSquadSlot mSlot = res.magnusSlot();
         mSlot.customTemplateId = tplId;
         res.setMagnusSlot(mSlot);
+        ExtraStartingSquad extra;
+        extra.name = "Royal Escort";
+        extra.joinPoint = StartingJoinPoint::Graduation;
+        extra.conditionArchetype = arch5;
+        extra.conditionRank = 0;
+        extra.applyStatBonus = true;
+        extra.slot.customTemplateId = tplId;
+        const QString extraId = res.addExtraStartingSquad(extra);
+        QVERIFY(!extraId.isEmpty());
+
         project.setGraduationOath(res.json());
         QVERIFY(project.graduationOath()->modified());
+        QCOMPARE(project.graduationOath()->archetypeCount(), 5);
+        QCOMPARE(project.graduationOath()->questionCount(), 7);
+        QCOMPARE(project.graduationOath()->extraStartingSquads().size(), 1);
         QCOMPARE(project.graduationOath()->customTemplates().size(), 1);
         QCOMPARE(project.graduationOath()->magnusSlot().customTemplateId, tplId);
+
+        // Verify Dialogue Archive 1 & Cutscene 542 automatic sync passes full scene/dialogue validation
+        project.loadDialogues();
+        project.loadScenePrograms();
+        auto syncedDlgs = *project.dialogues();
+        auto syncedScenes = *project.scenePrograms();
+        GraduationOath::syncSceneAndDialogue(*project.graduationOath(), syncedDlgs, syncedScenes);
+        QVERIFY(syncedDlgs.modified());
+        QVERIFY(syncedScenes.modified());
+        const auto cls = project.classData();
+        syncedScenes.validateReferences(project.rom(), &syncedDlgs, &cls);
+
         // Manifest round-trip
         const QJsonObject manifest = project.manifest();
         QVERIFY(manifest.contains("graduationOath"));

@@ -268,24 +268,25 @@ QVector<ProjectReference> projectReferences(Project p) {
         const auto &oath = *p.graduationOath();
         const EditLocation loc{"story-event", 1};
         const bool giftsChanged = oath.giftsModified();
-        for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
-            for (int t = 0; t < GraduationOath::rankTierCount; ++t)
-                for (int c = 0; c < GraduationOath::giftSlotsPerTier; ++c) {
-                    const quint16 itemId = oath.rankGift(a, t, c);
-                    if (itemId != GraduationOath::emptyGift)
-                        add("items", itemId,
-                            QString("Graduation oath / %1 rank %2 gift %3")
-                                .arg(GraduationOath::archetypeName(a))
-                                .arg(t + 1)
+        for (int a = 0; a < oath.archetypeCount(); ++a) {
+            const QString archLabel = oath.archetypeDisplayName(a);
+            for (int t = 0; t < GraduationOath::rankTierCount; ++t) {
+                const auto &gifts = oath.rankGifts(a, t);
+                for (int c = 0; c < gifts.size(); ++c) {
+                    if (gifts[c] != GraduationOath::emptyGift)
+                        add("items", gifts[c],
+                            QString("Graduation oath / %1 %2 gift %3")
+                                .arg(archLabel, GraduationOath::rankOrdinal(t))
                                 .arg(c + 1),
                             loc, giftsChanged);
                 }
-            for (int c = 0; c < GraduationOath::bonusSlotsPerArchetype; ++c) {
-                const quint16 itemId = oath.bonusGift(a, c);
-                if (itemId != GraduationOath::emptyGift)
-                    add("items", itemId,
+            }
+            const auto &bonuses = oath.bonusGifts(a);
+            for (int c = 0; c < bonuses.size(); ++c) {
+                if (bonuses[c] != GraduationOath::emptyGift)
+                    add("items", bonuses[c],
                         QString("Graduation oath / %1 bonus gift %2")
-                            .arg(GraduationOath::archetypeName(a))
+                            .arg(archLabel)
                             .arg(c + 1),
                         loc, giftsChanged);
             }
@@ -304,13 +305,17 @@ QVector<ProjectReference> projectReferences(Project p) {
             addSquadRefs(tpl.record, "Recruitment template / " + tpl.name, true);
         if (!oath.magnusSlot().editedRecord.isEmpty())
             addSquadRefs(oath.magnusSlot().editedRecord, "Graduation oath / Magnus starting squad", true);
-        for (int s = 0; s < GraduationOath::oathSquadSlots; ++s)
-            for (int a = 0; a < GraduationOath::archetypeCount; ++a)
+        for (int a = 0; a < oath.archetypeCount(); ++a)
+            for (int s = 0; s < GraduationOath::oathSquadSlots; ++s)
                 if (!oath.oathSlot(s, a).editedRecord.isEmpty())
                     addSquadRefs(oath.oathSlot(s, a).editedRecord,
                                  QString("Graduation oath / %1 (%2)")
-                                     .arg(GraduationOath::oathSlotName(s), GraduationOath::archetypeName(a)),
+                                     .arg(GraduationOath::oathSlotName(s), oath.archetypeDisplayName(a)),
                                  true);
+        for (const auto &extra : oath.extraStartingSquads())
+            if (!extra.slot.editedRecord.isEmpty())
+                addSquadRefs(extra.slot.editedRecord,
+                             QString("Graduation oath / Extra squad '%1'").arg(extra.name), true);
     }
     return uses;
 }

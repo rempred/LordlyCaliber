@@ -258,7 +258,11 @@ EventTriggerBoard::EventTriggerBoard(QWidget *parent) : QWidget(parent) {
     scroll_ = new QScrollArea(this);
     scroll_->setWidgetResizable(true);
     scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->viewport()->setAutoFillBackground(false);
+    scroll_->setStyleSheet("QScrollArea { background: transparent; border: none; }");
     container_ = new QWidget(scroll_);
+    container_->setAutoFillBackground(false);
+    container_->setStyleSheet("background: transparent;");
     container_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     lanesLayout_ = new QVBoxLayout(container_);
     lanesLayout_->setSizeConstraint(QLayout::SetMinAndMaxSize);

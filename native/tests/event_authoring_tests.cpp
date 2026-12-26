@@ -288,7 +288,6 @@ class EventAuthoringTests:public QObject {
      const auto before=p.manifest();QUndoStack undo;CampaignEditor editor(&p,&undo,[]{});
      QStringList errors;QTimer guard;QObject::connect(&guard,&QTimer::timeout,&editor,[&]{if(auto message=qobject_cast<QMessageBox *>(QApplication::activeModalWidget())){errors.append(message->text());qWarning().noquote()<<message->text();message->accept();}});guard.start(50);
      auto pane=static_cast<ScenarioEventEditor *>(editor.findChild<QWidget *>("storylineEvents"));QVERIFY(pane);pane->selectLocation(27);
-     pane->findChild<QTabBar *>("storylineEventViewChoice")->setCurrentIndex(1);
      auto create=pane->findChild<QPushButton *>("storyCreateScenario");QVERIFY(create&&!create->isHidden()&&create->isEnabled());
      bool sawDialog=false;QTimer timer;QObject::connect(&timer,&QTimer::timeout,&editor,[&]{
        auto dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());if(!dialog)return;

@@ -20,6 +20,8 @@ static QComboBox *choice(const QString &name) {
     box->setObjectName(name);
     box->setEditable(true);
     box->setInsertPolicy(QComboBox::NoInsert);
+    box->setMinimumContentsLength(10);
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     box->completer()->setCompletionMode(QCompleter::PopupCompletion);
     box->completer()->setFilterMode(Qt::MatchContains);
     box->completer()->setCaseSensitivity(Qt::CaseInsensitive);
@@ -32,14 +34,15 @@ static int selected(QComboBox *box) {
 }
 
 SquadMembersEditor::SquadMembersEditor(Project *project, const QString &prefix,
-                                       int minimumMembers, int minimumClass, QWidget *parent)
+                                       int minimumMembers, int minimumClass, QWidget *parent,
+                                       bool playerFormation)
     : QWidget(parent), project_(project), minimumMembers_(minimumMembers),
       minimumClass_(minimumClass) {
     auto outer = new QHBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(12);
 
-    board_ = new FormationBoard(project, prefix + "Cell_");
+    board_ = new FormationBoard(project, prefix + "Cell_", playerFormation);
     outer->addWidget(board_, 0, Qt::AlignTop);
 
     auto rightCol = new QVBoxLayout;
@@ -51,13 +54,16 @@ SquadMembersEditor::SquadMembersEditor(Project *project, const QString &prefix,
     count_ = new QSpinBox;
     count_->setObjectName(prefix + "MemberCount");
     count_->setRange(minimumMembers, 5);
-    count_->setMinimumWidth(62);
+    count_->setMinimumWidth(56);
+    count_->setToolTip("Number of members in this squad (up to 5 formation slots; large units use 2 slots).");
     countRow->addWidget(new QLabel("Members"));
     countRow->addWidget(count_);
     addBtn_ = new QPushButton("+ Add member");
     addBtn_->setObjectName(prefix + "AddMember");
+    addBtn_->setToolTip("Add another member to this squad (up to 5 members).");
     removeBtn_ = new QPushButton("Remove selected");
     removeBtn_->setObjectName(prefix + "RemoveMember");
+    removeBtn_->setToolTip("Remove the selected follower row (rows 2 to 5).");
     countRow->addWidget(addBtn_);
     countRow->addWidget(removeBtn_);
     countRow->addStretch();
@@ -70,8 +76,15 @@ SquadMembersEditor::SquadMembersEditor(Project *project, const QString &prefix,
 
     table_ = new QTableWidget(5, 4);
     table_->setObjectName(prefix + "Members");
-    table_->setHorizontalHeaderLabels(
-        {"Class", "Level offset", "Equipment 1 (Weapon / Gear)", "Equipment 2 (Armor / Acc)"});
+    table_->setHorizontalHeaderLabels({"Class", "Level offset", "Equipment 1", "Equipment 2"});
+    if (auto *h0 = table_->horizontalHeaderItem(0))
+        h0->setToolTip("Unit class for this squad member.");
+    if (auto *h1 = table_->horizontalHeaderItem(1))
+        h1->setToolTip("Level adjustment relative to the squad's recruitment level.");
+    if (auto *h2 = table_->horizontalHeaderItem(2))
+        h2->setToolTip("Optional weapon or gear override. Leave 'None' to keep the class default.");
+    if (auto *h3 = table_->horizontalHeaderItem(3))
+        h3->setToolTip("Optional armor or accessory override. Leave 'None' to keep the class default.");
     table_->setVerticalHeaderLabels({"Leader", "2", "3", "4", "5"});
     table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -89,7 +102,8 @@ SquadMembersEditor::SquadMembersEditor(Project *project, const QString &prefix,
         auto level = new QSpinBox;
         level->setObjectName(prefix + QString("Level_%1").arg(i));
         level->setRange(-128, 127);
-        level->setMinimumWidth(98);
+        level->setMinimumWidth(84);
+        level->setToolTip("Signed level offset added to the squad's recruitment level.");
         levels_ << level;
         table_->setCellWidget(i, 1, level);
         positions_ << 8 - i * 2;
@@ -185,6 +199,11 @@ SquadMembersEditor::SquadMembersEditor(Project *project, const QString &prefix,
         if (!loading_)
             preview();
     });
+}
+
+void SquadMembersEditor::setBoardScale(int scale) {
+    if (board_)
+        board_->setPixelScale(scale);
 }
 
 void SquadMembersEditor::setBaseLevel(int baseLevel) {

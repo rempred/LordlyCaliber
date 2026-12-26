@@ -16,7 +16,6 @@ class EventRuleInspector final : public QScrollArea {
     EventRuleInspector(EventFlowEditor &, Project *, EventRuleEditService &);
     void display(const EventSelection &, const QVector<StoryEvent> &, const EventRulePresentation *,
                  const QByteArray &program, bool hasDecisions);
-    void editChartStep(int row, int offset, QWidget *owner);
     const EventSelection &selection() const { return selection_; }
     std::function<void(int, QVector<int>)> focusStep;
     std::function<void()> showDecisions;
@@ -50,6 +49,5 @@ class EventRuleInspector final : public QScrollArea {
     QVector<StoryEvent> events_;
     QByteArray program_;
     bool hasDecisions_ = false;
-    SceneEvents *chartDraft_ = nullptr;
 };
 } // namespace lordly

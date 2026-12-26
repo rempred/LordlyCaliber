@@ -448,15 +448,9 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     tabs_->setObjectName("campaignTabs");
     layout->addWidget(tabs_);
     auto setupBar=new QWidget;auto setupLayout=new QHBoxLayout(setupBar);setupLayout->setContentsMargins(0,0,0,0);
-    auto graduationOath=new QPushButton("Graduation oath…");
-    graduationOath->setObjectName("campaignGraduationOath");
-    graduationOath->setToolTip("Edit the graduation ceremony questions, gift equipment, stat bonuses, starting squads, and custom recruitment templates.");
     auto newCampaign=new QPushButton("New campaign…"),setupCampaign=new QPushButton("Campaign setup…");
     newCampaign->setObjectName("campaignNew");setupCampaign->setObjectName("campaignSetup");
-    setupLayout->addWidget(graduationOath);setupLayout->addWidget(newCampaign);setupLayout->addWidget(setupCampaign);tabs_->setCornerWidget(setupBar);
-    connect(graduationOath,&QPushButton::clicked,this,[this]{
-        editGraduationOath(project_,undo_,this,[this]{changed_();},[this]{selectEvent(1);});
-    });
+    setupLayout->addWidget(newCampaign);setupLayout->addWidget(setupCampaign);tabs_->setCornerWidget(setupBar);
     auto configure = [this](bool create) {
         try {
             if (auto next = editCampaignSetup(*project_, preferredNode_, create, this)) {
@@ -470,10 +464,9 @@ CampaignEditor::CampaignEditor(Project *p, QUndoStack *undo, std::function<void(
     };
     connect(newCampaign,&QPushButton::clicked,this,[configure]{configure(true);});
     connect(setupCampaign,&QPushButton::clicked,this,[configure]{configure(false);});
-    auto updateSetup=[this,setupCampaign,graduationOath]{
+    auto updateSetup=[this,setupCampaign]{
         const bool hasCustomCampaign = !NewCampaign::settings(*project_->sceneEvents()).isEmpty();
         setupCampaign->setVisible(hasCustomCampaign);
-        graduationOath->setVisible(project_->rom().revision()==0 && !hasCustomCampaign);
     };
     watchProjectChanges(undo_, this, Domain::Events, [updateSetup](const ProjectChangeSet &) { updateSetup(); });
     updateSetup();

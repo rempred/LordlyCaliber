@@ -1,31 +1,26 @@
 # Scenario event instructions
 
-**Trigger Board** opens by default. The browser on the left selects the location,
-phase, row and trigger. The center shows cards, a compact list or the flowchart.
-The right side shows properties for the selected rule and the simulation drawer.
-The breadcrumb shows the current rule and instruction. Use **Inspect** on a
-card to read nested branches, including unchosen answers and otherwise paths.
+The grouped rule-card view opens by default. The framed navigation panel on the
+left selects the location, phase, row, and trigger filter. The center panel
+hosts the unified rule action bar (`+ Add rule…`, `+ Cutscene rule…`,
+`Templates…`, `Copy from scenario…`, and `Compact list` / `Card view`) above the
+rule swimlanes (or the World Arrival stack on Row 0). The right panel inspects
+the selected rule, its steps, and its editable fields. The top context
+breadcrumb shows the current location, row, trigger, and rule (raw `@XXXX` hex
+offsets appear only when **Raw instructions** is enabled).
 
 Select a trigger to see its rules in
 the order the game tries them. Search by place, rule or action. Each numbered
 rule keeps its position when the list is filtered. **Arrive at town** and
 **Enter Stronghold** are separate triggers. Select a rule to inspect its
-conditions, effects and exit or to change its fields. **Scenario
-flowchart** groups the selected location's Arrival, Mission and Area
-Investigation events by trigger. Click an event to unfold it. Solid arrows
-show execution, including branches and shared destinations. Click a flag to
-highlight its uses and see a list of checks and writes. Dashed lines connect
-visible checks with writes for the selected flag. **Find all campaign uses**
-also searches other event rows and lists automatic clears on row
-changes separately. Reused scenario flags keep their row scope.
-
-Double-click a step to open its controls in the tree. For an authored event
-this selects the exact nested condition or action in the authoring dialog.
-Changing views, expanding events and inspecting flags are navigation only.
+conditions, effects and exit or to change its fields. Click a flag badge on a
+card to see a list of checks and writes across the current row and the rest of
+the campaign, with automatic clears on row changes listed separately. Reused
+scenario flags keep their row scope.
 
 ## Edit a player decision
 
-In **Event rows → Trigger Board**, open **Player decisions…** in a program
+In **Event rows**, open **Player decisions…** in a program
 with a recognized two-answer decision. Each column starts with the actual
 answer the player sees and lists what the game does after that answer, in
 order. Actions above the columns happen on both paths. If a path reaches
@@ -345,7 +340,7 @@ Its six valid flag entries are 5–10. Padding/graphics overreads at entries
 11–20 do not establish additional unlock meanings. These findings do not add
 gameplay controls or change the custom-flag bank.
 
-## Scenario creation and flowchart editing
+## Scenario creation and rule editing
 
 The World Map's Create scenario action attaches a mission to a new or existing Map
 Location. Its battlefield can copy a supported map and squads, copy the map
@@ -369,11 +364,10 @@ permanent class-data allocation. The smaller model table and victory helper
 remain resident. Each native table constructor is rebound and authenticated;
 configured Goth, shops and expanded-army consumers share the same tables.
 
-The flowchart provides Create event, Add step and Delete controls. Authored
-conditions can retain either branch when removed. Double-clicking a step opens
-its editing controls. Supported original comparisons can be wrapped in an
-additional condition or bypassed toward a chosen outcome. Both the flowchart
-and compact view project these changes from the same graph.
+Authored rules support adding, editing, reordering, copying across scenarios,
+and deleting steps directly from the rule cards and right inspector. Authored
+conditions can retain either branch when removed. Supported original comparisons
+can be wrapped in an additional condition or bypassed toward a chosen outcome.
 
 SceneEvents JSON version 7 records mission names and original-comparison
 edits; version 8 adds the extended event rows. The ROM's LC05SCPT version 7
@@ -411,7 +405,7 @@ older generated endings migrate to the corrected completion action. New custom
 arrivals clear no retail temporary flags. Blank and map-only missions require capture of the
 enemy base. Exact copies use their source mission's victory rules.
 
-The compact completion view and Scenario Flowchart show the standard native
+The Built-In Engine Teardown card in the rules view shows the standard native
 closing flow separately from editable event instructions. It includes undead HP
 recovery, roster/class eligibility, leader exclusion, Angel Knight spare gear,
 permanent-stat/Alignment/Luck checks, the Zombie roll, Barrier protection, class

@@ -107,7 +107,7 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     openLaunchButton_->setObjectName("sceneOpenLaunchEvent");
     openLaunchButton_->hide();
     provLayout->addWidget(openLaunchButton_);
-    graduationOathButton_ = new QPushButton("Edit Graduation Oath & Gifts…");
+    graduationOathButton_ = new QPushButton("Edit Graduation Oath && Gifts…");
     graduationOathButton_->setObjectName("sceneGraduationOath");
     graduationOathButton_->setToolTip(
         "Edit the graduation ceremony quiz answers, gift equipment, stat bonuses, starting squads, and custom recruitment templates.");

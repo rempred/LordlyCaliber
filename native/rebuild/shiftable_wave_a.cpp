@@ -318,17 +318,17 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         manifest.battleBgm = bgm.json();
         QVector<ShiftableAnchoredEdit> edits;
         if (bgm.finalBoss != BattleBgmSettings::defaultFinalBoss)
-            edits.append({"PLAY(31);", QString("PLAY(%1);").arg(bgm.finalBoss).toLatin1()});
+            edits.append(ShiftableAnchoredEdit{"PLAY(31);", QString("PLAY(%1);").arg(bgm.finalBoss).toLatin1()});
         if (bgm.bossGroupA != BattleBgmSettings::defaultBossGroupA)
-            edits.append({"PLAY(29);", QString("PLAY(%1);").arg(bgm.bossGroupA).toLatin1()});
+            edits.append(ShiftableAnchoredEdit{"PLAY(29);", QString("PLAY(%1);").arg(bgm.bossGroupA).toLatin1()});
         if (bgm.bossGroupB != BattleBgmSettings::defaultBossGroupB)
-            edits.append({"PLAY(30);", QString("PLAY(%1);").arg(bgm.bossGroupB).toLatin1()});
+            edits.append(ShiftableAnchoredEdit{"PLAY(30);", QString("PLAY(%1);").arg(bgm.bossGroupB).toLatin1()});
         if (bgm.bossFallback != BattleBgmSettings::defaultBossFallback)
-            edits.append({"PLAY(28);", QString("PLAY(%1);").arg(bgm.bossFallback).toLatin1()});
+            edits.append(ShiftableAnchoredEdit{"PLAY(28);", QString("PLAY(%1);").arg(bgm.bossFallback).toLatin1()});
         if (bgm.legion != BattleBgmSettings::defaultLegion)
-            edits.append({"PLAY(27);", QString("PLAY(%1);").arg(bgm.legion).toLatin1()});
+            edits.append(ShiftableAnchoredEdit{"PLAY(27);", QString("PLAY(%1);").arg(bgm.legion).toLatin1()});
         if (bgm.normal != BattleBgmSettings::defaultNormal)
-            edits.append({"PLAY(26);", QString("PLAY(%1);").arg(bgm.normal).toLatin1()});
+            edits.append(ShiftableAnchoredEdit{"PLAY(26);", QString("PLAY(%1);").arg(bgm.normal).toLatin1()});
         if (!edits.isEmpty()) {
             addRuleTransform(
                 composer, "builtin:battle_bgm",
@@ -1221,114 +1221,622 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         }
     }
 
-    // 5c. Graduation Oath questions, gift equipment, stat bonuses & starting squads / custom recruitment templates.
+    // 5c. Graduation Oath questions, gift equipment, stat bonuses, archetypes & starting squads / custom recruitment templates.
     {
         const auto oath =
             project.graduationOath() ? *project.graduationOath() : GraduationOath::load(project.rom());
         if (oath.available() && oath.modified()) {
             manifest.graduationOath = oath.json();
-            if (oath.optionsModified() || oath.giftsModified()) {
+            const int N = oath.archetypeCount();
+            const int Q = oath.questionCount();
+            const bool expandedArch = oath.usesExpandedArchetypes();
+            if (oath.optionsModified() || oath.giftsModified() || expandedArch ||
+                oath.usesExpandedQuestions() || oath.usesExpandedGifts()) {
                 QVector<ShiftableAnchoredEdit> edits;
-                if (oath.optionsModified()) {
-                    QByteArray optTable = "static ScoredOption D_80238AA0[36] = {\n";
-                    for (int i = 0; i < GraduationOath::optionCount; ++i) {
-                        const auto &o = oath.options()[i];
+
+                // 1. Dynamic questions, choice words, archetype score weights & variable-length gift tables
+                QByteArray tables;
+                tables += QString("typedef struct { s8 text[36]; u8 scores[%1]; } LcOathOption;\n").arg(N).toLatin1();
+                if (expandedArch)
+                    tables += "extern u8 lc_custom_story_flags[64];\n";
+                QVector<int> qOffsets(Q, 0);
+                QVector<int> qCounts(Q, 0);
+                int totalChoices = 0;
+                tables += "static const LcOathOption lc_oath_options[] = {\n";
+                for (int q = 0; q < Q; ++q) {
+                    const auto &qu = oath.question(q);
+                    qOffsets[q] = totalChoices;
+                    qCounts[q] = int(qu.options.size());
+                    for (const auto &o : qu.options) {
                         QString escaped = o.text;
                         escaped.replace('\\', "\\\\").replace('"', "\\\"");
-                        optTable += QString("    { \"%1\", { %2, %3, %4, %5, %6 } },\n")
-                                        .arg(escaped)
-                                        .arg(o.scores[0]).arg(o.scores[1]).arg(o.scores[2])
-                                        .arg(o.scores[3]).arg(o.scores[4])
-                                        .toLatin1();
+                        tables += QString("    { \"%1\", { ").arg(escaped).toLatin1();
+                        for (int a = 0; a < N; ++a) {
+                            if (a) tables += ", ";
+                            tables += QByteArray::number(int(o.scores[a]));
+                        }
+                        tables += " } },\n";
+                        totalChoices++;
                     }
-                    optTable += "};";
-                    edits.append({
-                        "static ScoredOption D_80238AA0[36] = {\n"
-                        "    { \"ardor\", { 12, 16, 8, 4, 0 } },\n"
-                        "    { \"passion\", { 16, 0, 12, 8, 4 } },\n"
-                        "    { \"vigor\", { 0, 4, 16, 12, 8 } },\n"
-                        "    { \"talent\", { 4, 8, 0, 16, 12 } },\n"
-                        "    { \"belief\", { 16, 4, 4, 16, 4 } },\n"
-                        "    { \"hatred\", { 4, 16, 16, 4, 4 } },\n"
-                        "    { \"hope\", { 12, 16, 8, 4, 4 } },\n"
-                        "    { \"greed\", { 4, 8, 0, 16, 12 } },\n"
-                        "    { \"order\", { 4, 8, 16, 12, 4 } },\n"
-                        "    { \"silence\", { 16, 0, 12, 8, 4 } },\n"
-                        "    { \"anarchy\", { 0, 4, 16, 12, 8 } },\n"
-                        "    { \"control\", { 12, 16, 8, 4, 0 } },\n"
-                        "    { \"valor\", { 12, 8, 16, 0, 4 } },\n"
-                        "    { \"purity\", { 0, 16, 4, 8, 12 } },\n"
-                        "    { \"might\", { 16, 12, 0, 4, 8 } },\n"
-                        "    { \"triumph\", { 8, 4, 12, 16, 0 } },\n"
-                        "    { \"sacrifice\", { 8, 4, 12, 16, 4 } },\n"
-                        "    { \"trust\", { 16, 12, 4, 8, 4 } },\n"
-                        "    { \"love\", { 0, 16, 4, 8, 12 } },\n"
-                        "    { \"truth\", { 16, 4, 4, 16, 4 } },\n"
-                        "    { \"freedom\", { 16, 12, 0, 4, 8 } },\n"
-                        "    { \"embrace\", { 8, 4, 12, 16, 0 } },\n"
-                        "    { \"lust\", { 4, 16, 16, 4, 4 } },\n"
-                        "    { \"glory\", { 12, 8, 16, 0, 4 } },\n"
-                        "    { \"strife\", { 0, 16, 4, 8, 12 } },\n"
-                        "    { \"serenity\", { 12, 8, 16, 0, 4 } },\n"
-                        "    { \"wealth\", { 8, 4, 12, 16, 0 } },\n"
-                        "    { \"reform\", { 12, 16, 8, 4, 4 } },\n"
-                        "    { \"fertility\", { 16, 12, 0, 4, 8 } },\n"
-                        "    { \"peace\", { 4, 8, 16, 12, 4 } },\n"
-                        "    { \"changes\", { 0, 4, 16, 12, 8 } },\n"
-                        "    { \"law\", { 16, 12, 4, 8, 4 } },\n"
-                        "    { \"ideal\", { 16, 0, 12, 8, 4 } },\n"
-                        "    { \"honor\", { 4, 8, 0, 16, 12 } },\n"
-                        "    { \"rule\", { 12, 16, 8, 4, 0 } },\n"
-                        "    { \"chaos\", { 8, 4, 12, 16, 4 } },\n"
-                        "};",
-                        optTable});
                 }
-                if (oath.giftsModified()) {
-                    QByteArray rankTable = "static u16 D_80239084[12][4] = {\n";
-                    for (int r = 0; r < 12; ++r) {
-                        const auto &row = oath.rankGifts()[r];
-                        rankTable += QString("    { %1, %2, %3, %4 },\n")
-                                         .arg(row[0]).arg(row[1]).arg(row[2]).arg(row[3])
-                                         .toLatin1();
-                    }
-                    rankTable += "};";
-                    QByteArray bonusTable = "static u16 D_802390E4[4][2] = { ";
-                    for (int a = 0; a < 4; ++a) {
-                        if (a) bonusTable += ", ";
-                        bonusTable += QString("{ %1, %2 }")
-                                          .arg(oath.bonusGift(a, 0))
-                                          .arg(oath.bonusGift(a, 1))
-                                          .toLatin1();
-                    }
-                    bonusTable += " };";
-                    edits.append({
-                        "static u16 D_80239084[12][4] = {\n"
-                        "    { 2, 168, 142, 222 },\n"
-                        "    { 103, 155, 231, 0xFFFF },\n"
-                        "    { 48, 155, 220, 0xFFFF },\n"
-                        "    { 117, 191, 243, 253 },\n"
-                        "    { 117, 207, 243, 236 },\n"
-                        "    { 117, 207, 243, 253 },\n"
-                        "    { 113, 192, 260, 0xFFFF },\n"
-                        "    { 22, 154, 234, 0xFFFF },\n"
-                        "    { 113, 192, 260, 0xFFFF },\n"
-                        "    { 88, 155, 0xFFFF, 0xFFFF },\n"
-                        "    { 127, 191, 253, 232 },\n"
-                        "    { 40, 159, 221, 0xFFFF },\n"
-                        "};",
-                        rankTable});
-                    edits.append({
-                        "static u16 D_802390E4[4][2] = { { 15, 178 }, { 118, 193 }, { 114, 194 }, { 89, 156 } };",
-                        bonusTable});
+                tables += "};\n";
+                tables += QString("static const u16 lc_oath_q_off[%1] = { ").arg(Q).toLatin1();
+                for (int q = 0; q < Q; ++q) {
+                    if (q) tables += ", ";
+                    tables += QByteArray::number(qOffsets[q]);
                 }
+                tables += " };\n";
+                tables += QString("static const u8 lc_oath_q_cnt[%1] = { ").arg(Q).toLatin1();
+                for (int q = 0; q < Q; ++q) {
+                    if (q) tables += ", ";
+                    tables += QByteArray::number(qCounts[q]);
+                }
+                tables += " };\n";
+
+                QVector<quint16> rankFlat;
+                QVector<int> rankOff(N * 4, 0);
+                QVector<int> rankCnt(N * 4, 0);
+                for (int a = 0; a < N; ++a) {
+                    for (int t = 0; t < 4; ++t) {
+                        rankOff[a * 4 + t] = int(rankFlat.size());
+                        const auto &list = oath.rankGifts(a, t);
+                        rankCnt[a * 4 + t] = int(list.size());
+                        for (quint16 id : list) rankFlat.append(id);
+                    }
+                }
+                if (rankFlat.isEmpty()) rankFlat.append(0xFFFF);
+                tables += "static const u16 lc_rank_gift_items[] = { ";
+                for (int i = 0; i < rankFlat.size(); ++i) {
+                    if (i) tables += ", ";
+                    tables += QByteArray::number(rankFlat[i]);
+                }
+                tables += " };\n";
+                tables += QString("static const u16 lc_rank_gift_off[%1] = { ").arg(N * 4).toLatin1();
+                for (int i = 0; i < N * 4; ++i) {
+                    if (i) tables += ", ";
+                    tables += QByteArray::number(rankOff[i]);
+                }
+                tables += " };\n";
+                tables += QString("static const u8 lc_rank_gift_cnt[%1] = { ").arg(N * 4).toLatin1();
+                for (int i = 0; i < N * 4; ++i) {
+                    if (i) tables += ", ";
+                    tables += QByteArray::number(rankCnt[i]);
+                }
+                tables += " };\n";
+
+                QVector<quint16> bonusFlat;
+                QVector<int> bonusOff(N, 0);
+                QVector<int> bonusCnt(N, 0);
+                for (int a = 0; a < N; ++a) {
+                    bonusOff[a] = int(bonusFlat.size());
+                    const auto &list = oath.bonusGifts(a);
+                    bonusCnt[a] = int(list.size());
+                    for (quint16 id : list) bonusFlat.append(id);
+                }
+                if (bonusFlat.isEmpty()) bonusFlat.append(0xFFFF);
+                tables += "static const u16 lc_bonus_gift_items[] = { ";
+                for (int i = 0; i < bonusFlat.size(); ++i) {
+                    if (i) tables += ", ";
+                    tables += QByteArray::number(bonusFlat[i]);
+                }
+                tables += " };\n";
+                tables += QString("static const u16 lc_bonus_gift_off[%1] = { ").arg(N).toLatin1();
+                for (int i = 0; i < N; ++i) {
+                    if (i) tables += ", ";
+                    tables += QByteArray::number(bonusOff[i]);
+                }
+                tables += " };\n";
+                tables += QString("static const u8 lc_bonus_gift_cnt[%1] = { ").arg(N).toLatin1();
+                for (int i = 0; i < N; ++i) {
+                    if (i) tables += ", ";
+                    tables += QByteArray::number(bonusCnt[i]);
+                }
+                tables += " };\n";
+                tables += QString(
+                    "static s32 lc_preset_to_q(s32 preset) {\n"
+                    "    if (preset >= 25 && preset <= 30) return preset - 25;\n"
+                    "    if (preset >= 40 && preset <= 45) return 6 + (preset - 40);\n"
+                    "    return -1;\n"
+                    "}\n"
+                    "#define LC_OATH_ARCH_COUNT %1\n"
+                    "#define LC_OATH_Q_COUNT %2\n"
+                    "#define LC_OATH_MAX_GIFTS 64\n").arg(N).arg(Q).toLatin1();
+
+                edits.append(ShiftableAnchoredEdit{
+                    "static ScoredOption D_80238AA0[36] = {\n"
+                    "    { \"ardor\", { 12, 16, 8, 4, 0 } },\n"
+                    "    { \"passion\", { 16, 0, 12, 8, 4 } },\n"
+                    "    { \"vigor\", { 0, 4, 16, 12, 8 } },\n"
+                    "    { \"talent\", { 4, 8, 0, 16, 12 } },\n"
+                    "    { \"belief\", { 16, 4, 4, 16, 4 } },\n"
+                    "    { \"hatred\", { 4, 16, 16, 4, 4 } },\n"
+                    "    { \"hope\", { 12, 16, 8, 4, 4 } },\n"
+                    "    { \"greed\", { 4, 8, 0, 16, 12 } },\n"
+                    "    { \"order\", { 4, 8, 16, 12, 4 } },\n"
+                    "    { \"silence\", { 16, 0, 12, 8, 4 } },\n"
+                    "    { \"anarchy\", { 0, 4, 16, 12, 8 } },\n"
+                    "    { \"control\", { 12, 16, 8, 4, 0 } },\n"
+                    "    { \"valor\", { 12, 8, 16, 0, 4 } },\n"
+                    "    { \"purity\", { 0, 16, 4, 8, 12 } },\n"
+                    "    { \"might\", { 16, 12, 0, 4, 8 } },\n"
+                    "    { \"triumph\", { 8, 4, 12, 16, 0 } },\n"
+                    "    { \"sacrifice\", { 8, 4, 12, 16, 4 } },\n"
+                    "    { \"trust\", { 16, 12, 4, 8, 4 } },\n"
+                    "    { \"love\", { 0, 16, 4, 8, 12 } },\n"
+                    "    { \"truth\", { 16, 4, 4, 16, 4 } },\n"
+                    "    { \"freedom\", { 16, 12, 0, 4, 8 } },\n"
+                    "    { \"embrace\", { 8, 4, 12, 16, 0 } },\n"
+                    "    { \"lust\", { 4, 16, 16, 4, 4 } },\n"
+                    "    { \"glory\", { 12, 8, 16, 0, 4 } },\n"
+                    "    { \"strife\", { 0, 16, 4, 8, 12 } },\n"
+                    "    { \"serenity\", { 12, 8, 16, 0, 4 } },\n"
+                    "    { \"wealth\", { 8, 4, 12, 16, 0 } },\n"
+                    "    { \"reform\", { 12, 16, 8, 4, 4 } },\n"
+                    "    { \"fertility\", { 16, 12, 0, 4, 8 } },\n"
+                    "    { \"peace\", { 4, 8, 16, 12, 4 } },\n"
+                    "    { \"changes\", { 0, 4, 16, 12, 8 } },\n"
+                    "    { \"law\", { 16, 12, 4, 8, 4 } },\n"
+                    "    { \"ideal\", { 16, 0, 12, 8, 4 } },\n"
+                    "    { \"honor\", { 4, 8, 0, 16, 12 } },\n"
+                    "    { \"rule\", { 12, 16, 8, 4, 0 } },\n"
+                    "    { \"chaos\", { 8, 4, 12, 16, 4 } },\n"
+                    "};",
+                    tables});
+
+                // 2. func_002A4B44: rank N archetypes, persist ranks, award up to 64 gifts (1st..4th + bonus)
+                QByteArray rankStore =
+                    "    D_801936A6 = (u8)((order.id[0] & 3) | ((order.id[1] & 3) << 2) |\n"
+                    "                      ((order.id[2] & 3) << 4) | ((order.id[3] & 3) << 6));\n";
+                if (expandedArch) {
+                    rankStore +=
+                        "    lc_custom_story_flags[60] = (u8)order.id[0];\n"
+                        "    lc_custom_story_flags[61] = (u8)order.id[1];\n"
+                        "    lc_custom_story_flags[62] = (u8)order.id[2];\n"
+                        "    lc_custom_story_flags[63] = (u8)order.id[3];\n";
+                }
+                edits.append(ShiftableAnchoredEdit{
+                    "{\n"
+                    "    Rank ranked[4], swap;\n"
+                    "    Order order = D_802393C8;\n"
+                    "    u8 *scores = (u8 *)g_cutscene_scene_manager->scores;\n"
+                    "    s16 round, i;\n"
+                    "    for (round = 0; round < 4; round++) {\n"
+                    "        ranked[3].score = scores[0];\n"
+                    "        ranked[2].score = scores[1];\n"
+                    "        ranked[1].score = scores[3];\n"
+                    "        ranked[0].score = scores[2];\n"
+                    "        ranked[2].id = 1;\n"
+                    "        ranked[1].id = 2;\n"
+                    "        ranked[3].id = 0;\n"
+                    "        ranked[0].id = 3;\n"
+                    "        if (round > 0) ranked[3 - order.id[0]].score -= 32;\n"
+                    "        if (round > 1) ranked[3 - order.id[1]].score -= 32;\n"
+                    "        if (round > 2) ranked[3 - order.id[2]].score -= 32;\n"
+                    "        for (i = 0; i < 3; i++) {\n"
+                    "            if (ranked[i].score > ranked[i+1].score) {\n"
+                    "                memcpy_aligned(&swap, &ranked[i + 1], 4);\n"
+                    "                memcpy_aligned(&ranked[i + 1], &ranked[i], 4);\n"
+                    "                memcpy_aligned(&ranked[i], &swap, 4);\n"
+                    "                i = -1;\n"
+                    "            }\n"
+                    "        }\n"
+                    "        order.id[round] = ranked[3].id;\n"
+                    "    }\n"
+                    "    D_801936A6 = (u8)order.id[0] + (u8)order.id[1] * 4 + (u8)order.id[2] * 16 + (u8)order.id[3] * 64;\n"
+                    "    for (round = 0; round < 3; round++)\n"
+                    "        memcpy_aligned(&choices->ids[round * 4], D_80239084[order.id[round] * 3 + round], 8);\n"
+                    "    {\n"
+                    "        s32 index = (s16)order.id[0];\n"
+                    "        order.id[0] = D_802390E4[index][0];\n"
+                    "        order.id[1] = D_802390E4[index][1];\n"
+                    "        memcpy_aligned(&choices->ids[12], &order, 4);\n"
+                    "    }\n"
+                    "    for (i = 0; i < 13; i++) {\n"
+                    "        for (round = 0; round < 14; round++) {\n"
+                    "            if ((choices->ids[i] == choices->ids[round]) & (i != round)) {\n"
+                    "                choices->ids[round] = 0xFFFF;\n"
+                    "                choices->counts[i]++;\n"
+                    "            }\n"
+                    "        }\n"
+                    "    }\n"
+                    "    for (i = 0; i < 13; i++) {\n"
+                    "        u16 left = choices->ids[i], right = choices->ids[i + 1];\n"
+                    "        if (right < left) {\n"
+                    "            u16 amount = choices->counts[i+1];\n"
+                    "            choices->ids[i+1] = left;\n"
+                    "            choices->ids[i] = right;\n"
+                    "            choices->counts[i+1] = choices->counts[i];\n"
+                    "            choices->counts[i] = amount;\n"
+                    "            i = -1;\n"
+                    "        }\n"
+                    "    }\n"
+                    "    for (i = 0; i < 14; i++) {\n"
+                    "        if (choices->ids[i] != 0xFFFF) inventory_add_equipment(choices->ids[i], (u8)(choices->counts[i] + 1), 0);\n"
+                    "    }\n"
+                    "    resource_free(g_cutscene_scene_manager->scores);\n"
+                    "    g_cutscene_scene_manager->scores = 0;\n"
+                    "}",
+                    QByteArray(
+                    "{\n"
+                    "    Rank ranked[LC_OATH_ARCH_COUNT], swap;\n"
+                    "    Order order = D_802393C8;\n"
+                    "    u16 *scores = (u16 *)g_cutscene_scene_manager->scores;\n"
+                    "    u16 *ids = (u16 *)choices;\n"
+                    "    u16 *counts = ids + LC_OATH_MAX_GIFTS;\n"
+                    "    s16 round, i, a, k, total;\n"
+                    "    for (round = 0; round < 4; round++) {\n"
+                    "        for (a = 0; a < LC_OATH_ARCH_COUNT; a++) {\n"
+                    "            ranked[LC_OATH_ARCH_COUNT - 1 - a].score = scores ? (s16)scores[a] : 0;\n"
+                    "            ranked[LC_OATH_ARCH_COUNT - 1 - a].id = (u16)a;\n"
+                    "        }\n"
+                    "        for (k = 0; k < round; k++) {\n"
+                    "            ranked[LC_OATH_ARCH_COUNT - 1 - order.id[k]].score -= 32;\n"
+                    "        }\n"
+                    "        for (i = 0; i < LC_OATH_ARCH_COUNT - 1; i++) {\n"
+                    "            if (ranked[i].score > ranked[i + 1].score) {\n"
+                    "                swap = ranked[i + 1];\n"
+                    "                ranked[i + 1] = ranked[i];\n"
+                    "                ranked[i] = swap;\n"
+                    "                i = -1;\n"
+                    "            }\n"
+                    "        }\n"
+                    "        order.id[round] = ranked[LC_OATH_ARCH_COUNT - 1].id;\n"
+                    "    }\n") + rankStore + QByteArray(
+                    "    for (i = 0; i < LC_OATH_MAX_GIFTS; i++) {\n"
+                    "        ids[i] = 0xFFFF;\n"
+                    "        counts[i] = 0;\n"
+                    "    }\n"
+                    "    total = 0;\n"
+                    "    for (round = 0; round < 4; round++) {\n"
+                    "        s32 key = (s32)order.id[round] * 4 + round;\n"
+                    "        u16 off = lc_rank_gift_off[key];\n"
+                    "        u8 cnt = lc_rank_gift_cnt[key];\n"
+                    "        for (k = 0; k < (s16)cnt && total < LC_OATH_MAX_GIFTS; k++) {\n"
+                    "            u16 item = lc_rank_gift_items[off + k];\n"
+                    "            if (item != 0xFFFF) ids[total++] = item;\n"
+                    "        }\n"
+                    "    }\n"
+                    "    {\n"
+                    "        s32 w = (s32)order.id[0];\n"
+                    "        u16 off = lc_bonus_gift_off[w];\n"
+                    "        u8 cnt = lc_bonus_gift_cnt[w];\n"
+                    "        for (k = 0; k < (s16)cnt && total < LC_OATH_MAX_GIFTS; k++) {\n"
+                    "            u16 item = lc_bonus_gift_items[off + k];\n"
+                    "            if (item != 0xFFFF) ids[total++] = item;\n"
+                    "        }\n"
+                    "    }\n"
+                    "    for (i = 0; i < LC_OATH_MAX_GIFTS - 1; i++) {\n"
+                    "        if (ids[i] == 0xFFFF) continue;\n"
+                    "        for (round = i + 1; round < LC_OATH_MAX_GIFTS; round++) {\n"
+                    "            if (ids[i] == ids[round]) {\n"
+                    "                ids[round] = 0xFFFF;\n"
+                    "                counts[i]++;\n"
+                    "            }\n"
+                    "        }\n"
+                    "    }\n"
+                    "    for (i = 0; i < LC_OATH_MAX_GIFTS - 1; i++) {\n"
+                    "        u16 left = ids[i], right = ids[i + 1];\n"
+                    "        if (right < left) {\n"
+                    "            u16 amount = counts[i + 1];\n"
+                    "            ids[i + 1] = left;\n"
+                    "            ids[i] = right;\n"
+                    "            counts[i + 1] = counts[i];\n"
+                    "            counts[i] = amount;\n"
+                    "            i = -1;\n"
+                    "        }\n"
+                    "    }\n"
+                    "    for (i = 0; i < LC_OATH_MAX_GIFTS; i++) {\n"
+                    "        if (ids[i] != 0xFFFF) inventory_add_equipment(ids[i], (u8)(counts[i] + 1), 0);\n"
+                    "    }\n"
+                    "    if (g_cutscene_scene_manager->scores) {\n"
+                    "        resource_free(g_cutscene_scene_manager->scores);\n"
+                    "        g_cutscene_scene_manager->scores = 0;\n"
+                    "    }\n"
+                    "}")});
+
+                // 3. func_002A4F78: variable question & choice count; 0xFF sentinel for Element choice (preset 32)
+                edits.append(ShiftableAnchoredEdit{
+                    "    if (preset != 32) {\n"
+                    "        for (row = 0; row < 6; row++) {\n"
+                    "            s8 *text = D_80238AA0[(preset - 25) * 6 + row].text;\n"
+                    "            content->rows[row] = (u8 *)cursor;\n"
+                    "            strcpy_0002c950((unsigned char *)cursor, (const unsigned char *)text);\n"
+                    "            cursor = cursor + strlen(text);\n"
+                    "            cursor++;\n"
+                    "        }\n"
+                    "        content->field5F5 = 6;\n"
+                    "    } else {\n"
+                    "        for (row = 0; row < 4; row++) {\n"
+                    "            content->rows[row] = (u8 *)cursor;\n"
+                    "            strcpy_0002c950((unsigned char *)cursor, (const unsigned char *)D_80239064[row].text);\n"
+                    "            cursor = cursor + strlen(D_80239064[row].text);\n"
+                    "            cursor++;\n"
+                    "        }\n"
+                    "        content->field5F5 = 4;\n"
+                    "    }\n"
+                    "    content->field5F3 = 0x17;\n"
+                    "    content->field5FE = 2;\n"
+                    "    content->field5F0 = 6;\n"
+                    "    content->field5F6 = 16;\n"
+                    "    content->key = key;\n"
+                    "    panel->field25 = 1;\n"
+                    "    content->field5F4 = preset - 25;",
+                    "    if (preset != 32) {\n"
+                    "        s32 qi = lc_preset_to_q(preset);\n"
+                    "        u8 cnt = (qi >= 0 && qi < LC_OATH_Q_COUNT) ? lc_oath_q_cnt[qi] : 0;\n"
+                    "        u16 off = (qi >= 0 && qi < LC_OATH_Q_COUNT) ? lc_oath_q_off[qi] : 0;\n"
+                    "        for (row = 0; row < cnt; row++) {\n"
+                    "            const s8 *text = lc_oath_options[off + row].text;\n"
+                    "            content->rows[row] = (u8 *)cursor;\n"
+                    "            strcpy_0002c950((unsigned char *)cursor, (const unsigned char *)text);\n"
+                    "            cursor = cursor + strlen(text);\n"
+                    "            cursor++;\n"
+                    "        }\n"
+                    "        content->field5F5 = cnt;\n"
+                    "        content->field5F4 = (u8)qi;\n"
+                    "    } else {\n"
+                    "        for (row = 0; row < 4; row++) {\n"
+                    "            content->rows[row] = (u8 *)cursor;\n"
+                    "            strcpy_0002c950((unsigned char *)cursor, (const unsigned char *)D_80239064[row].text);\n"
+                    "            cursor = cursor + strlen(D_80239064[row].text);\n"
+                    "            cursor++;\n"
+                    "        }\n"
+                    "        content->field5F5 = 4;\n"
+                    "        content->field5F4 = 0xFF;\n"
+                    "    }\n"
+                    "    content->field5F3 = 0x17;\n"
+                    "    content->field5FE = 2;\n"
+                    "    content->field5F0 = 6;\n"
+                    "    content->field5F6 = 16;\n"
+                    "    content->key = key;\n"
+                    "    panel->field25 = 1;"});
+
+                // 4. Expand gift panel buffer limit from 14 -> 64 and dynamic quantity label (" x2".." x99")
+                addRuleTransform(
+                    composer, "builtin:graduation_oath:a_gift_panel_init",
+                    "src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c",
+                    "func_002A5120",
+                    {{"    for (; index < 14; index++) {\n"
+                      "        if (choices[index] == 0xFFFF) break;\n"
+                      "        count++;\n"
+                      "    }",
+                      "    for (; index < LC_OATH_MAX_GIFTS; index++) {\n"
+                      "        if (choices[index] == 0xFFFF) break;\n"
+                      "        count++;\n"
+                      "    }"}});
+                edits.append(ShiftableAnchoredEdit{
+                    "    for (; index < 14; index++) {\n"
+                    "        if (choices[index] == 0xFFFF) break;\n"
+                    "        count++;\n"
+                    "    }",
+                    "    for (; index < LC_OATH_MAX_GIFTS; index++) {\n"
+                    "        if (choices[index] == 0xFFFF) break;\n"
+                    "        count++;\n"
+                    "    }"});
+                edits.append(ShiftableAnchoredEdit{
+                    "        for (row = 0; row < 6; row++) {\n"
+                    "            line_y = row * 16 + 6;\n"
+                    "            func_0004f2ac(content->rows[row], x + 24, y + (s32)line_y);\n"
+                    "        }",
+                    "        for (row = 0; row < (s16)content->field5F5; row++) {\n"
+                    "            line_y = row * 16 + 6;\n"
+                    "            func_0004f2ac(content->rows[row], x + 24, y + (s32)line_y);\n"
+                    "        }"});
+                edits.append(ShiftableAnchoredEdit{
+                    "    choices[1] = 0xFFFF;\n"
+                    "    choices[0xE] = 0;",
+                    "    choices[1] = 0xFFFF;\n"
+                    "    choices[LC_OATH_MAX_GIFTS] = 0;"});
+                edits.append(ShiftableAnchoredEdit{
+                    "            if (choices[index + 14] != 0) {\n"
+                    "                PAIR(0xE7000000, 0);\n"
+                    "                func_0004ef34(s_multipliers[choices[index + 14] - 1], (u16)x + 112, (u16)y);\n"
+                    "            }",
+                    "            if (choices[index + LC_OATH_MAX_GIFTS] != 0) {\n"
+                    "                u32 qty = (u32)choices[index + LC_OATH_MAX_GIFTS] + 1;\n"
+                    "                u8 qty_buf[8];\n"
+                    "                if (qty > 99) qty = 99;\n"
+                    "                qty_buf[0] = ' '; qty_buf[1] = 'x';\n"
+                    "                if (qty >= 10) {\n"
+                    "                    qty_buf[2] = (u8)('0' + (qty / 10));\n"
+                    "                    qty_buf[3] = (u8)('0' + (qty % 10));\n"
+                    "                    qty_buf[4] = 0;\n"
+                    "                } else {\n"
+                    "                    qty_buf[2] = (u8)('0' + qty);\n"
+                    "                    qty_buf[3] = 0;\n"
+                    "                }\n"
+                    "                PAIR(0xE7000000, 0);\n"
+                    "                func_0004ef34(qty_buf, (u16)x + 112, (u16)y);\n"
+                    "            }"});
+                // 5. func_002A6150: expanded question presets 40..45, auto-sized choice panel height, 256B gift buffer
+                edits.append(ShiftableAnchoredEdit{
+                    "    case 25: case 26: case 27: case 28: case 29: case 30:\n"
+                    "        panel = func_00051eb0(0x1000, 0, func_002A51F0, 110, 210, 210, 210, 110, 100, 210, 210);\n"
+                    "        func_002A4F78(panel, preset + 0x20000);\n"
+                    "        break;\n"
+                    "    case 31:\n"
+                    "        install_resources(0);\n"
+                    "        panel = func_00051eb0(0x100, 0,func_002A5CFC, 70, 206, 250, 206, 70, 130, 250, 206);\n"
+                    "        slot->field04 = resource_alloc(0x38);\n"
+                    "        bzero(slot->field04, 0x38);\n"
+                    "        func_002A4B44(slot->field04);\n"
+                    "        install_choices(panel, 0x100, slot);\n"
+                    "        break;",
+                    "    case 25: case 26: case 27: case 28: case 29: case 30:\n"
+                    "    case 40: case 41: case 42: case 43: case 44: case 45: {\n"
+                    "        s32 lc_qi = lc_preset_to_q(preset);\n"
+                    "        s32 lc_cnt = (lc_qi >= 0 && lc_qi < LC_OATH_Q_COUNT) ? (s32)lc_oath_q_cnt[lc_qi] : 6;\n"
+                    "        s32 lc_h = lc_cnt * 16 + 14;\n"
+                    "        s32 lc_top = 210 - lc_h;\n"
+                    "        if (lc_top < 24) lc_top = 24;\n"
+                    "        panel = func_00051eb0(0x1000, 0, func_002A51F0, 110, 210, 210, 210, 110, lc_top, 210, lc_top + lc_h);\n"
+                    "        func_002A4F78(panel, preset + 0x20000);\n"
+                    "        break;\n"
+                    "    }\n"
+                    "    case 31:\n"
+                    "        install_resources(0);\n"
+                    "        panel = func_00051eb0(0x100, 0,func_002A5CFC, 70, 206, 250, 206, 70, 130, 250, 206);\n"
+                    "        slot->field04 = resource_alloc(LC_OATH_MAX_GIFTS * 4);\n"
+                    "        bzero(slot->field04, LC_OATH_MAX_GIFTS * 4);\n"
+                    "        func_002A4B44(slot->field04);\n"
+                    "        install_choices(panel, 0x100, slot);\n"
+                    "        break;"});
+                edits.append(ShiftableAnchoredEdit{
+                    "    case 34:\n"
+                    "        panel = func_00051eb0(0x100, 0,func_002A5CFC, 100, 155, 220, 155, 100, 130, 220, 155);\n"
+                    "        slot->field04 = resource_alloc(0x38);\n"
+                    "        bzero(slot->field04, 0x38);\n"
+                    "        {\n"
+                    "            u16 *choices = slot->field04;\n"
+                    "            choices[0] = D_8019715E;\n"
+                    "            if (choices[0] & 0x200) install_resources(1);\n"
+                    "            else install_resources(0);\n"
+                    "            choices[1] = 0xFFFF;\n"
+                    "            choices[14] = 0;\n"
+                    "        }\n"
+                    "        install_choices(panel, 0x100,slot);\n"
+                    "        break;\n"
+                    "    case 35: case 36:\n"
+                    "        panel = func_00051eb0(0x100, 0,func_002A5CFC, 100, 155, 220, 155, 100, 130, 220, 155);\n"
+                    "        slot->field04 = resource_alloc(0x38);\n"
+                    "        bzero(slot->field04, 0x38);\n"
+                    "        {\n"
+                    "            u16 *choices = slot->field04;\n"
+                    "            choices[0] = D_8019715E;\n"
+                    "            if (choices[0] & 0x200) install_resources(1);\n"
+                    "            else install_resources(0);\n"
+                    "            choices[1] = 0xFFFF;\n"
+                    "            choices[14] = 0;\n"
+                    "        }",
+                    "    case 34:\n"
+                    "        panel = func_00051eb0(0x100, 0,func_002A5CFC, 100, 155, 220, 155, 100, 130, 220, 155);\n"
+                    "        slot->field04 = resource_alloc(LC_OATH_MAX_GIFTS * 4);\n"
+                    "        bzero(slot->field04, LC_OATH_MAX_GIFTS * 4);\n"
+                    "        {\n"
+                    "            u16 *choices = slot->field04;\n"
+                    "            choices[0] = D_8019715E;\n"
+                    "            if (choices[0] & 0x200) install_resources(1);\n"
+                    "            else install_resources(0);\n"
+                    "            choices[1] = 0xFFFF;\n"
+                    "            choices[LC_OATH_MAX_GIFTS] = 0;\n"
+                    "        }\n"
+                    "        install_choices(panel, 0x100,slot);\n"
+                    "        break;\n"
+                    "    case 35: case 36:\n"
+                    "        panel = func_00051eb0(0x100, 0,func_002A5CFC, 100, 155, 220, 155, 100, 130, 220, 155);\n"
+                    "        slot->field04 = resource_alloc(LC_OATH_MAX_GIFTS * 4);\n"
+                    "        bzero(slot->field04, LC_OATH_MAX_GIFTS * 4);\n"
+                    "        {\n"
+                    "            u16 *choices = slot->field04;\n"
+                    "            choices[0] = D_8019715E;\n"
+                    "            if (choices[0] & 0x200) install_resources(1);\n"
+                    "            else install_resources(0);\n"
+                    "            choices[1] = 0xFFFF;\n"
+                    "            choices[LC_OATH_MAX_GIFTS] = 0;\n"
+                    "        }"});
+                // 6. func_002A68C0: dynamic choice count wrap, u16 score accumulator for N archetypes, 0xFF element check
+                edits.append(ShiftableAnchoredEdit{
+                    "    u8 category = content->field5F4;\n"
+                    "    s16 count = (-(category != 7) & 6) | 4;\n"
+                    "    s8 wrap = count;\n"
+                    "    u16 buttons;\n"
+                    "    switch (content->field5F0) {\n"
+                    "    case 6:\n"
+                    "        if (panel->field18 != 0xFF) break;\n"
+                    "        buttons = D_800E8100;\n"
+                    "        if (buttons & 0x8000) {\n"
+                    "            if (category == 7) {\n"
+                    "                D_80193C12 = D_80239064[(s8)panel->field22].value;\n"
+                    "                D_8018F51C = (void *)D_80239064[(s8)panel->field22].text;\n"
+                    "            } else {\n"
+                    "                u8 *totals = *(u8 **)((u8 *)g_cutscene_scene_manager + 0x19F4);\n"
+                    "                ScoredOption *option;\n"
+                    "                if (!totals) {\n"
+                    "                    totals = resource_alloc(5);\n"
+                    "                    *(u8 **)((u8 *)g_cutscene_scene_manager + 0x19F4) = totals;\n"
+                    "                    bzero(totals, 5);\n"
+                    "                }\n"
+                    "                option = &D_80238AA0[content->field5F4 * 6 + (s8)panel->field22];\n"
+                    "                totals[0] += option->scores[0];\n"
+                    "                totals[1] += option->scores[1];\n"
+                    "                totals[2] += option->scores[2];\n"
+                    "                totals[3] += option->scores[3];\n"
+                    "                totals[4] += option->scores[4];\n"
+                    "                D_8018F51C = option->text;\n"
+                    "            }",
+                    "    u8 category = content->field5F4;\n"
+                    "    s16 count = (s16)content->field5F5;\n"
+                    "    s8 wrap = (s8)count;\n"
+                    "    u16 buttons;\n"
+                    "    switch (content->field5F0) {\n"
+                    "    case 6:\n"
+                    "        if (panel->field18 != 0xFF) break;\n"
+                    "        buttons = D_800E8100;\n"
+                    "        if (buttons & 0x8000) {\n"
+                    "            if (category == 0xFF) {\n"
+                    "                D_80193C12 = D_80239064[(s8)panel->field22].value;\n"
+                    "                D_8018F51C = (void *)D_80239064[(s8)panel->field22].text;\n"
+                    "            } else {\n"
+                    "                u16 *totals = *(u16 **)((u8 *)g_cutscene_scene_manager + 0x19F4);\n"
+                    "                const LcOathOption *option;\n"
+                    "                s32 lc_a;\n"
+                    "                if (!totals) {\n"
+                    "                    totals = (u16 *)resource_alloc(LC_OATH_ARCH_COUNT * sizeof(u16));\n"
+                    "                    *(u16 **)((u8 *)g_cutscene_scene_manager + 0x19F4) = totals;\n"
+                    "                    bzero(totals, LC_OATH_ARCH_COUNT * sizeof(u16));\n"
+                    "                }\n"
+                    "                option = &lc_oath_options[lc_oath_q_off[category] + (s8)panel->field22];\n"
+                    "                for (lc_a = 0; lc_a < LC_OATH_ARCH_COUNT; lc_a++) {\n"
+                    "                    totals[lc_a] = (u16)(totals[lc_a] + option->scores[lc_a]);\n"
+                    "                }\n"
+                    "                D_8018F51C = (void *)option->text;\n"
+                    "            }"});
+                // 7. func_002A6E50: dispatch expanded presets 40..45
+                edits.append(ShiftableAnchoredEdit{
+                    "            case 25: case 26: case 27: case 28: case 29: case 30: case 32:",
+                    "            case 25: case 26: case 27: case 28: case 29: case 30: case 32:\n"
+                    "            case 40: case 41: case 42: case 43: case 44: case 45:"});
+
                 addRuleTransform(
                     composer, "builtin:graduation_oath:choices_and_gifts",
                     "src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c",
                     {}, std::move(edits));
             }
-            if (oath.statOffsetsModified()) {
-                QByteArray statInit = "static const StatOffsets lc_oath_stat_offsets = { {\n";
-                for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
+            if (expandedArch) {
+                addRuleTransform(
+                    composer, "builtin:graduation_oath:rank_readback",
+                    "src/engine/story_event_dispatch_and_army_actions.c", "func_0004890C",
+                    {{"    return (D_801936A6 >> (i * 2)) & 3;",
+                      QString("    extern u8 lc_custom_story_flags[64];\n"
+                              "    u8 v = lc_custom_story_flags[60 + (i & 3)];\n"
+                              "    return v < %1 ? v : 0;")
+                          .arg(N)
+                          .toLatin1()}});
+                addRuleTransform(
+                    composer, "builtin:graduation_oath:story_oath_slots",
+                    "src/engine/story_event_interpreter.c", "story_event_run_program",
+                    {{"            if (argument == 5) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, ((u8)func_0004890C(0) * 4) + 0x1AE, 1);\n"
+                      "            } else if (argument == 6) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, ((u8)func_0004890C(1) * 4) + 0x1AF, 1);\n"
+                      "            } else if (argument == 7) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, ((u8)func_0004890C(2) * 4) + 0x1B0, 1);\n"
+                      "            } else if (argument == 8) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, ((u8)func_0004890C(3) * 4) + 0x1B1, 1);\n"
+                      "            }",
+                      "            if (argument == 5) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, 0x4000 | (((u8)func_0004890C(0) * 4) + 0), 1);\n"
+                      "            } else if (argument == 6) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, 0x4000 | (((u8)func_0004890C(1) * 4) + 1), 1);\n"
+                      "            } else if (argument == 7) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, 0x4000 | (((u8)func_0004890C(2) * 4) + 2), 1);\n"
+                      "            } else if (argument == 8) {\n"
+                      "                army_remove_class_or_queue_roster_request(0, 0, 0x4000 | (((u8)func_0004890C(3) * 4) + 3), 1);\n"
+                      "            }"}});
+            }
+            if (oath.statOffsetsModified() || expandedArch) {
+                QByteArray statInit = QString("    static const s8 lc_oath_stat_offsets[%1][8] = {\n").arg(N).toLatin1();
+                for (int a = 0; a < N; ++a) {
                     statInit += "        { ";
                     for (int s = 0; s < GraduationOath::statCount; ++s) {
                         if (s) statInit += ", ";
@@ -1336,11 +1844,29 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                     }
                     statInit += " },\n";
                 }
-                statInit += "    } };\n    StatOffsets offsets = lc_oath_stat_offsets;";
+                statInit += "    };\n";
                 addRuleTransform(
                     composer, "builtin:graduation_oath:stat_offsets",
-                    "src/lib/func_00248C20.c", "func_00248C20",
-                    {{"    StatOffsets offsets = D_801D7B98;", statInit}});
+                    "src/lib/func_00248C20.c", {},
+                    {{"#define ADJUST_STAT(field, column, scale) { \\\n"
+                      "    double value; \\\n"
+                      "    gain = func_00248A3C(scale) + (scale) + offsets.offset[group][column]; \\\n"
+                      "    current = character->record.field; \\\n"
+                      "    value = current + gain; \\\n"
+                      "    character->record.field = cap_stat(value); \\\n"
+                      "}",
+                      "#define ADJUST_STAT(field, column, scale) { \\\n"
+                      "    double value; \\\n"
+                      "    gain = func_00248A3C(scale) + (scale) + lc_oath_stat_offsets[group][column]; \\\n"
+                      "    current = character->record.field; \\\n"
+                      "    value = current + gain; \\\n"
+                      "    character->record.field = cap_stat(value); \\\n"
+                      "}"},
+                     {"    StatOffsets offsets = D_801D7B98;", statInit},
+                     {"    group = func_0004890C(0);",
+                      QString("    group = func_0004890C(0);\n    if (group >= %1) group = 0;").arg(N).toLatin1()},
+                     {"    gain = func_00248A3C(5.0) + 5.0 + offsets.offset[group][7];",
+                      "    gain = func_00248A3C(5.0) + 5.0 + lc_oath_stat_offsets[group][7];"}});
             }
             if (options.graduationTemplates) {
                 const auto &res = *options.graduationTemplates;
@@ -1433,33 +1959,80 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                           "        }\n"
                           "    }"}});
                 }
-                bool anySlotRemapped = (res.magnusTemplateId != GraduationOath::retailMagnusTemplate);
-                for (int s = 0; s < GraduationOath::oathSquadSlots && !anySlotRemapped; ++s)
-                    for (int a = 0; a < GraduationOath::archetypeCount; ++a)
-                        if (res.oathTemplateIds[s][a] != GraduationOath::retailOathTemplateId(s, a))
+                bool anySlotRemapped = (res.magnusTemplateId != GraduationOath::retailMagnusTemplate) ||
+                                       expandedArch || !res.extraStartingSquads.isEmpty();
+                for (int a = 0; a < res.oathTemplateIds.size() && !anySlotRemapped; ++a)
+                    for (int s = 0; s < GraduationOath::oathSquadSlots && !anySlotRemapped; ++s)
+                        if (a >= GraduationOath::retailArchetypeCount ||
+                            res.oathTemplateIds[a][s] != GraduationOath::retailOathTemplateId(s, a))
                             anySlotRemapped = true;
                 if (anySlotRemapped) {
                     QByteArray remapArr;
-                    for (int a = 0; a < GraduationOath::archetypeCount; ++a)
+                    for (int a = 0; a < res.oathTemplateIds.size(); ++a)
                         for (int s = 0; s < GraduationOath::oathSquadSlots; ++s) {
                             if (a || s) remapArr += ", ";
-                            remapArr += QByteArray::number(res.oathTemplateIds[s][a]);
+                            remapArr += QByteArray::number(res.oathTemplateIds[a][s]);
                         }
+                    QByteArray extraCode;
+                    if (!res.extraStartingSquads.isEmpty()) {
+                        extraCode +=
+                            "            if (lc_slot == 1 || lc_slot == 3) {\n"
+                            "                static const struct { u16 tpl; s8 joinPt; s8 condArch; u8 condRank; u8 bonus; } lc_extras[] = {\n";
+                        for (const auto &e : res.extraStartingSquads) {
+                            extraCode += QString("                    { %1, %2, %3, %4, %5 },\n")
+                                             .arg(e.templateId)
+                                             .arg(e.joinPoint == StartingJoinPoint::TennePlains ? 1 : 0)
+                                             .arg(e.conditionArchetype)
+                                             .arg(e.conditionRank)
+                                             .arg(e.applyStatBonus ? 1 : 0)
+                                             .toLatin1();
+                        }
+                        extraCode += QString(
+                            "                };\n"
+                            "                s32 lc_ei;\n"
+                            "                s32 lc_wantPt = (lc_slot == 3) ? 1 : 0;\n"
+                            "                for (lc_ei = 0; lc_ei < %1; lc_ei++) {\n"
+                            "                    if (lc_extras[lc_ei].joinPt != lc_wantPt) continue;\n"
+                            "                    if (lc_extras[lc_ei].condArch >= 0 &&\n"
+                            "                        (s32)func_0004890C(lc_extras[lc_ei].condRank) != (s32)lc_extras[lc_ei].condArch) continue;\n"
+                            "                    if (count_squads() >= 30 || count_characters() >= 95) break;\n"
+                            "                    func_00249A14(lc_extras[lc_ei].tpl, lc_extras[lc_ei].bonus, 1);\n"
+                            "                }\n"
+                            "            }\n")
+                            .arg(res.extraStartingSquads.size())
+                            .toLatin1();
+                    }
+                    QVector<ShiftableAnchoredEdit> applyEdits;
+                    applyEdits.append(ShiftableAnchoredEdit{
+                        "        func_00249A14(D_8018F320.index, D_8018F320.option, 1);",
+                        QString("        {\n"
+                                "            extern u8 func_0004890C(u8 selector);\n"
+                                "            static const u16 lc_oath_remap[%1] = { ")
+                                .arg(res.oathTemplateIds.size() * 4)
+                                .toLatin1() +
+                            remapArr +
+                            QString(" };\n"
+                                    "            s32 lc_orig = D_8018F320.index;\n"
+                                    "            s32 lc_idx = lc_orig;\n"
+                                    "            s32 lc_slot = -1;\n"
+                                    "            if (lc_orig == 400) lc_idx = %1;\n"
+                                    "            else if (lc_orig >= 0x4000 && lc_orig < 0x4000 + %2) {\n"
+                                    "                lc_slot = (lc_orig - 0x4000) & 3;\n"
+                                    "                lc_idx = lc_oath_remap[lc_orig - 0x4000];\n"
+                                    "            } else if (lc_orig >= 430 && lc_orig <= 445) {\n"
+                                    "                lc_slot = (lc_orig - 430) & 3;\n"
+                                    "                lc_idx = lc_oath_remap[lc_orig - 430];\n"
+                                    "            }\n"
+                                    "            func_00249A14(lc_idx, D_8018F320.option, 1);\n")
+                                .arg(res.magnusTemplateId)
+                                .arg(res.oathTemplateIds.size() * 4)
+                                .toLatin1() +
+                            extraCode +
+                            "        }"});
                     addRuleTransform(
                         composer, "builtin:graduation_oath:starting_squad_remap",
                         "src/lib/story_event_apply_roster_request.c", "func_0024A1E0",
-                        {{"        func_00249A14(D_8018F320.index, D_8018F320.option, 1);",
-                          QByteArray("        {\n"
-                                     "            static const u16 lc_oath_remap[16] = { ") +
-                              remapArr +
-                              QString(" };\n"
-                                      "            s32 lc_idx = D_8018F320.index;\n"
-                                      "            if (lc_idx == 400) lc_idx = %1;\n"
-                                      "            else if (lc_idx >= 430 && lc_idx <= 445) lc_idx = lc_oath_remap[lc_idx - 430];\n"
-                                      "            func_00249A14(lc_idx, D_8018F320.option, 1);\n"
-                                      "        }")
-                                  .arg(res.magnusTemplateId)
-                                  .toLatin1()}});
+                        std::move(applyEdits));
                 }
             }
         }

@@ -316,38 +316,57 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             }
             return arr;
         };
-        QJsonArray opts;
-        for (int i = 0; i < GraduationOath::optionCount; ++i) {
-            const auto &opt = oath.options()[i];
-            QJsonArray sc;
-            for (int k = 0; k < 5; ++k) sc.append(int(opt.scores[k]));
-            opts.append(QJsonObject{{"index", i},
-                                    {"question", i / GraduationOath::optionsPerQuestion},
-                                    {"choice", i % GraduationOath::optionsPerQuestion},
-                                    {"text", opt.text},
-                                    {"scores", sc}});
-        }
-        QJsonArray rankGifts;
-        for (int r = 0; r < GraduationOath::archetypeCount * GraduationOath::rankTierCount; ++r) {
-            QJsonArray row;
-            for (int c = 0; c < GraduationOath::giftSlotsPerTier; ++c)
-                row.append(int(oath.rankGifts()[r][c]));
-            rankGifts.append(row);
-        }
-        QJsonArray bonusGifts;
-        for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
-            QJsonArray row;
-            for (int c = 0; c < GraduationOath::bonusSlotsPerArchetype; ++c)
-                row.append(int(oath.bonusGifts()[a][c]));
-            bonusGifts.append(row);
-        }
-        QJsonArray statOffsets;
-        for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
-            QJsonArray row;
+
+        QJsonArray archetypesArr, rankGifts, bonusGifts, statOffsets;
+        for (int a = 0; a < oath.archetypeCount(); ++a) {
+            QJsonArray archRanks;
+            for (int t = 0; t < GraduationOath::rankTierCount; ++t) {
+                QJsonArray row;
+                for (quint16 id : oath.rankGifts(a, t)) row.append(int(id));
+                archRanks.append(row);
+                rankGifts.append(row);
+            }
+            QJsonArray bonRow;
+            for (quint16 id : oath.bonusGifts(a)) bonRow.append(int(id));
+            bonusGifts.append(bonRow);
+            QJsonArray statRow;
             for (int s = 0; s < GraduationOath::statCount; ++s)
-                row.append(int(oath.statOffset(a, s)));
-            statOffsets.append(row);
+                statRow.append(int(oath.statOffset(a, s)));
+            statOffsets.append(statRow);
+            archetypesArr.append(QJsonObject{
+                {"index", a},
+                {"name", oath.archetype(a).name},
+                {"rankGifts", archRanks},
+                {"bonusGifts", bonRow},
+                {"statOffsets", statRow},
+            });
         }
+
+        QJsonArray questionsArr, opts;
+        int flatIdx = 0;
+        for (int q = 0; q < oath.questionCount(); ++q) {
+            const auto &qu = oath.question(q);
+            QJsonArray qOpts;
+            for (int c = 0; c < qu.options.size(); ++c) {
+                const auto &opt = qu.options[c];
+                QJsonArray sc;
+                for (quint8 v : opt.scores) sc.append(int(v));
+                QJsonObject entry{{"index", flatIdx++},
+                                  {"question", q},
+                                  {"choice", c},
+                                  {"text", opt.text},
+                                  {"scores", sc}};
+                qOpts.append(entry);
+                opts.append(entry);
+            }
+            questionsArr.append(QJsonObject{
+                {"index", q},
+                {"prompt", qu.promptText},
+                {"reply", qu.replyText},
+                {"options", qOpts},
+            });
+        }
+
         QJsonArray customTpls;
         for (const auto &t : oath.customTemplates()) {
             customTpls.append(QJsonObject{
@@ -359,24 +378,49 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             });
         }
         QJsonArray oathSlots;
-        for (int s = 0; s < GraduationOath::oathSquadSlots; ++s) {
-            for (int a = 0; a < GraduationOath::archetypeCount; ++a) {
+        for (int a = 0; a < oath.archetypeCount(); ++a) {
+            for (int s = 0; s < GraduationOath::oathSquadSlots; ++s) {
                 const auto &sl = oath.oathSlot(s, a);
                 const auto rec = oath.effectiveSlotRecord(sl, baseEnemies);
+                const int resolvedId =
+                    a < resolved.oathTemplateIds.size() ? resolved.oathTemplateIds[a][s] : -1;
                 oathSlots.append(QJsonObject{
                     {"slot", s},
                     {"archetype", a},
                     {"customTemplateId", sl.customTemplateId},
                     {"retailTemplateId", sl.retailTemplateId},
-                    {"resolvedTemplateId", resolved.oathTemplateIds[s][a]},
+                    {"resolvedTemplateId", resolvedId},
                     {"members", serializeMembers(rec)},
                 });
             }
+        }
+        QJsonArray extraSquadsArr;
+        for (int i = 0; i < oath.extraStartingSquads().size(); ++i) {
+            const auto &e = oath.extraStartingSquads()[i];
+            const auto rec = oath.effectiveSlotRecord(e.slot, baseEnemies);
+            const int resolvedId = i < resolved.extraStartingSquads.size()
+                                       ? resolved.extraStartingSquads[i].templateId
+                                       : -1;
+            extraSquadsArr.append(QJsonObject{
+                {"id", e.id},
+                {"name", e.name},
+                {"joinPoint", e.joinPoint == StartingJoinPoint::TennePlains ? "tennePlains" : "graduation"},
+                {"conditionArchetype", e.conditionArchetype},
+                {"conditionRank", e.conditionRank},
+                {"applyStatBonus", e.applyStatBonus},
+                {"customTemplateId", e.slot.customTemplateId},
+                {"resolvedTemplateId", resolvedId},
+                {"members", serializeMembers(rec)},
+            });
         }
         const auto &ms = oath.magnusSlot();
         return QJsonObject{
             {"available", oath.available()},
             {"modified", oath.modified()},
+            {"archetypeCount", oath.archetypeCount()},
+            {"questionCount", oath.questionCount()},
+            {"archetypes", archetypesArr},
+            {"questions", questionsArr},
             {"options", opts},
             {"rankGifts", rankGifts},
             {"bonusGifts", bonusGifts},
@@ -387,6 +431,7 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
                          {"resolvedTemplateId", resolved.magnusTemplateId},
                          {"members", serializeMembers(oath.effectiveSlotRecord(ms, baseEnemies))}}},
             {"oathSlots", oathSlots},
+            {"extraStartingSquads", extraSquadsArr},
             {"customTemplates", customTpls},
             {"state", oath.json()},
         };
@@ -443,26 +488,133 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             if (!o["state"].isObject()) throw Error("state must be an object");
             oath.apply(o["state"].toObject());
         }
+        if (o.contains("addArchetype")) {
+            const auto a = o["addArchetype"].toObject();
+            oath.addArchetype(a["name"].toString());
+        }
+        if (o.contains("renameArchetype")) {
+            const auto a = o["renameArchetype"].toObject();
+            const int idx = agentBoundedInt(a["archetype"], "archetype", 0, oath.archetypeCount() - 1);
+            oath.renameArchetype(idx, a["name"].toString());
+        }
+        if (o.contains("removeArchetype")) {
+            const int idx = agentBoundedInt(o["removeArchetype"], "removeArchetype",
+                                            GraduationOath::retailArchetypeCount, oath.archetypeCount() - 1);
+            oath.removeArchetype(idx);
+        }
+        if (o.contains("addQuestion")) {
+            const auto q = o["addQuestion"].toObject();
+            oath.addQuestion(q["prompt"].toString(), q["reply"].toString());
+        }
+        if (o.contains("removeQuestion")) {
+            const int qIdx = agentBoundedInt(o["removeQuestion"], "removeQuestion", 0, oath.questionCount() - 1);
+            oath.removeQuestion(qIdx);
+        }
+        if (o.contains("setQuestion")) {
+            const auto q = o["setQuestion"].toObject();
+            const int qIdx = agentBoundedInt(q["question"], "question", 0, oath.questionCount() - 1);
+            if (q.contains("prompt")) oath.setQuestionPrompt(qIdx, q["prompt"].toString());
+            if (q.contains("reply")) oath.setQuestionReply(qIdx, q["reply"].toString());
+            if (q.contains("options")) {
+                const auto arr = q["options"].toArray();
+                while (oath.question(qIdx).options.size() > arr.size() &&
+                       oath.question(qIdx).options.size() > GraduationOath::minChoicesPerQuestion)
+                    oath.removeChoice(qIdx, int(oath.question(qIdx).options.size()) - 1);
+                while (oath.question(qIdx).options.size() < arr.size())
+                    oath.addChoice(qIdx);
+                for (int c = 0; c < arr.size(); ++c) {
+                    const auto oo = arr[c].toObject();
+                    auto opt = oath.question(qIdx).options[c];
+                    if (oo.contains("text")) opt.text = oo["text"].toString();
+                    if (oo.contains("scores")) {
+                        const auto sc = oo["scores"].toArray();
+                        if (sc.size() != oath.archetypeCount())
+                            throw Error("scores count must match archetypeCount");
+                        opt.scores.resize(oath.archetypeCount());
+                        for (int a = 0; a < oath.archetypeCount(); ++a)
+                            opt.scores[a] = quint8(agentBoundedInt(sc[a], "score", 0, 255));
+                    }
+                    oath.setChoice(qIdx, c, opt);
+                }
+            }
+        }
+        if (o.contains("addChoice")) {
+            const auto ch = o["addChoice"].toObject();
+            const int qIdx = agentBoundedInt(ch["question"], "question", 0, oath.questionCount() - 1);
+            const int cIdx = oath.addChoice(qIdx, ch["text"].toString());
+            if (ch.contains("scores")) {
+                auto opt = oath.question(qIdx).options[cIdx];
+                const auto sc = ch["scores"].toArray();
+                if (sc.size() != oath.archetypeCount())
+                    throw Error("scores count must match archetypeCount");
+                for (int a = 0; a < oath.archetypeCount(); ++a)
+                    opt.scores[a] = quint8(agentBoundedInt(sc[a], "score", 0, 255));
+                oath.setChoice(qIdx, cIdx, opt);
+            }
+        }
+        if (o.contains("removeChoice")) {
+            const auto ch = o["removeChoice"].toObject();
+            const int qIdx = agentBoundedInt(ch["question"], "question", 0, oath.questionCount() - 1);
+            const int cIdx = agentBoundedInt(ch["choice"], "choice", 0,
+                                             int(oath.question(qIdx).options.size()) - 1);
+            oath.removeChoice(qIdx, cIdx);
+        }
         if (o.contains("options")) {
             if (!o["options"].isArray()) throw Error("options must be an array");
             for (const auto &v : o["options"].toArray()) {
                 const auto entry = v.toObject();
-                const int idx = agentBoundedInt(entry["index"], "index", 0,
-                                                GraduationOath::optionCount - 1);
-                auto opt = oath.options()[idx];
+                int qIdx = -1, cIdx = -1;
+                if (entry.contains("question") && entry.contains("choice")) {
+                    qIdx = agentBoundedInt(entry["question"], "question", 0, oath.questionCount() - 1);
+                    cIdx = agentBoundedInt(entry["choice"], "choice", 0,
+                                           int(oath.question(qIdx).options.size()) - 1);
+                } else {
+                    int flat = agentBoundedInt(entry["index"], "index", 0, 1000);
+                    for (int q = 0; q < oath.questionCount(); ++q) {
+                        if (flat < oath.question(q).options.size()) {
+                            qIdx = q;
+                            cIdx = flat;
+                            break;
+                        }
+                        flat -= int(oath.question(q).options.size());
+                    }
+                    if (qIdx < 0) throw Error("option index out of range");
+                }
+                auto opt = oath.question(qIdx).options[cIdx];
                 if (entry.contains("text")) opt.text = entry["text"].toString();
                 if (entry.contains("scores")) {
                     const auto sc = entry["scores"].toArray();
-                    if (sc.size() != 5) throw Error("scores must have 5 weights");
-                    for (int k = 0; k < 5; ++k)
-                        opt.scores[k] = quint8(agentBoundedInt(sc[k], "score", 0, 255));
+                    if (sc.size() == 5 && oath.archetypeCount() == 4) {
+                        static constexpr std::array<int, 4> kMap = {0, 1, 3, 2};
+                        for (int a = 0; a < 4; ++a)
+                            opt.scores[a] = quint8(agentBoundedInt(sc[kMap[a]], "score", 0, 255));
+                        opt.legacyUnusedScore = quint8(agentBoundedInt(sc[4], "score", 0, 255));
+                    } else if (sc.size() == oath.archetypeCount()) {
+                        for (int a = 0; a < oath.archetypeCount(); ++a)
+                            opt.scores[a] = quint8(agentBoundedInt(sc[a], "score", 0, 255));
+                    } else {
+                        throw Error("scores count must match archetypeCount");
+                    }
                 }
-                oath.setOption(idx, opt);
+                oath.setChoice(qIdx, cIdx, opt);
             }
+        }
+        if (o.contains("setGifts")) {
+            const auto g = o["setGifts"].toObject();
+            const int arch = agentBoundedInt(g["archetype"], "archetype", 0, oath.archetypeCount() - 1);
+            QVector<quint16> items;
+            for (const auto &v : g["items"].toArray()) {
+                const int id = agentBoundedInt(v, "itemId", 1, int(p.records(Table::Items).size()) - 1);
+                items.append(quint16(id));
+            }
+            if (g["bonus"].toBool(false))
+                oath.setBonusGifts(arch, items);
+            else
+                oath.setRankGifts(arch, agentBoundedInt(g["tier"], "tier", 0, GraduationOath::rankTierCount - 1), items);
         }
         if (o.contains("setGift")) {
             const auto g = o["setGift"].toObject();
-            const int arch = agentBoundedInt(g["archetype"], "archetype", 0, 3);
+            const int arch = agentBoundedInt(g["archetype"], "archetype", 0, oath.archetypeCount() - 1);
             const int itemVal = g["itemId"].toInt(-1);
             const quint16 itemId =
                 (itemVal == int(GraduationOath::emptyGift) || itemVal == 0)
@@ -470,17 +622,17 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
                     : quint16(agentBoundedInt(g["itemId"], "itemId", 1,
                                               int(p.records(Table::Items).size()) - 1));
             if (g["bonus"].toBool(false)) {
-                const int slot = agentBoundedInt(g["slot"], "slot", 0, 1);
+                const int slot = agentBoundedInt(g["slot"], "slot", 0, GraduationOath::maxGiftsPerList - 1);
                 oath.setBonusGift(arch, slot, itemId);
             } else {
-                const int tier = agentBoundedInt(g["tier"], "tier", 0, 2);
-                const int slot = agentBoundedInt(g["slot"], "slot", 0, 3);
+                const int tier = agentBoundedInt(g["tier"], "tier", 0, GraduationOath::rankTierCount - 1);
+                const int slot = agentBoundedInt(g["slot"], "slot", 0, GraduationOath::maxGiftsPerList - 1);
                 oath.setRankGift(arch, tier, slot, itemId);
             }
         }
         if (o.contains("setStatOffset")) {
             const auto s = o["setStatOffset"].toObject();
-            oath.setStatOffset(agentBoundedInt(s["archetype"], "archetype", 0, 3),
+            oath.setStatOffset(agentBoundedInt(s["archetype"], "archetype", 0, oath.archetypeCount() - 1),
                                agentBoundedInt(s["stat"], "stat", 0, 7),
                                qint8(agentBoundedInt(s["delta"], "delta", -128, 127)));
         }
@@ -501,6 +653,58 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
         }
         if (o.contains("removeTemplate")) {
             oath.removeCustomTemplate(o["removeTemplate"].toString());
+        }
+        if (o.contains("addExtraSquad")) {
+            const auto e = o["addExtraSquad"].toObject();
+            ExtraStartingSquad sq;
+            sq.name = e["name"].toString();
+            sq.joinPoint = e["joinPoint"].toString() == "tennePlains"
+                               ? StartingJoinPoint::TennePlains
+                               : StartingJoinPoint::Graduation;
+            sq.conditionArchetype =
+                e.contains("conditionArchetype")
+                    ? agentBoundedInt(e["conditionArchetype"], "conditionArchetype", -1, oath.archetypeCount() - 1)
+                    : -1;
+            sq.conditionRank =
+                e.contains("conditionRank") ? agentBoundedInt(e["conditionRank"], "conditionRank", 0, 3) : 0;
+            sq.applyStatBonus = e["applyStatBonus"].toBool(true);
+            if (e.contains("customTemplateId") && !e["customTemplateId"].toString().isEmpty())
+                sq.slot.customTemplateId = e["customTemplateId"].toString();
+            else if (e.contains("members"))
+                sq.slot.editedRecord = parseMembers(e["members"].toArray(), {});
+            else
+                sq.slot.editedRecord = GraduationOath::makeStarterRecord(5);
+            oath.addExtraStartingSquad(std::move(sq));
+        }
+        if (o.contains("updateExtraSquad")) {
+            const auto e = o["updateExtraSquad"].toObject();
+            const QString id = e["id"].toString();
+            const auto *existing = oath.findExtraStartingSquad(id);
+            if (!existing) throw Error("Extra starting squad not found: " + id);
+            auto sq = *existing;
+            if (e.contains("name")) sq.name = e["name"].toString();
+            if (e.contains("joinPoint"))
+                sq.joinPoint = e["joinPoint"].toString() == "tennePlains"
+                                   ? StartingJoinPoint::TennePlains
+                                   : StartingJoinPoint::Graduation;
+            if (e.contains("conditionArchetype"))
+                sq.conditionArchetype =
+                    agentBoundedInt(e["conditionArchetype"], "conditionArchetype", -1, oath.archetypeCount() - 1);
+            if (e.contains("conditionRank"))
+                sq.conditionRank = agentBoundedInt(e["conditionRank"], "conditionRank", 0, 3);
+            if (e.contains("applyStatBonus")) sq.applyStatBonus = e["applyStatBonus"].toBool(true);
+            if (e.contains("customTemplateId")) {
+                sq.slot.customTemplateId = e["customTemplateId"].toString();
+                if (!sq.slot.customTemplateId.isEmpty()) sq.slot.editedRecord.clear();
+            } else if (e.contains("members")) {
+                sq.slot.customTemplateId.clear();
+                sq.slot.editedRecord =
+                    parseMembers(e["members"].toArray(), oath.effectiveSlotRecord(sq.slot, baseEnemies));
+            }
+            oath.updateExtraStartingSquad(id, sq);
+        }
+        if (o.contains("removeExtraSquad")) {
+            oath.removeExtraStartingSquad(o["removeExtraSquad"].toString());
         }
         if (o.contains("setStartingSquad")) {
             const auto ss = o["setStartingSquad"].toObject();
@@ -525,10 +729,11 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
                 oath.setMagnusSlot(editSlot(oath.magnusSlot(), GraduationOath::retailMagnusTemplate));
             } else if (target == "oath") {
                 const int slot = agentBoundedInt(ss["slot"], "slot", 0, 3);
-                const int arch = agentBoundedInt(ss["archetype"], "archetype", 0, 3);
-                oath.setOathSlot(slot, arch,
-                                 editSlot(oath.oathSlot(slot, arch),
-                                          GraduationOath::retailOathTemplateId(slot, arch)));
+                const int arch = agentBoundedInt(ss["archetype"], "archetype", 0, oath.archetypeCount() - 1);
+                const int defId = arch < GraduationOath::retailArchetypeCount
+                                      ? GraduationOath::retailOathTemplateId(slot, arch)
+                                      : GraduationOath::retailOathTemplateId(slot, 0);
+                oath.setOathSlot(slot, arch, editSlot(oath.oathSlot(slot, arch), defId));
             } else {
                 throw Error("setStartingSquad.target must be \"magnus\" or \"oath\"");
             }
@@ -651,33 +856,50 @@ void registerRulesOperations(AgentRegistry &registry) {
         {}, {},
         shape({{"available", type("boolean")},
                {"modified", type("boolean")},
+               {"archetypeCount", number()},
+               {"questionCount", number()},
+               {"archetypes", list(object())},
+               {"questions", list(object())},
                {"options", list(object())},
                {"rankGifts", list(list(number()))},
                {"bonusGifts", list(list(number()))},
                {"statOffsets", list(list(number()))},
                {"magnusSlot", object()},
                {"oathSlots", list(object())},
+               {"extraStartingSquads", list(object())},
                {"customTemplates", list(object())},
                {"state", object()}},
               {"available", "modified"}),
         {},
-        "Returns all 36 oath choice words/weights, rank & bonus gift equipment IDs, 4x8 archetype stat offsets, Magnus + 16 oath starting squads, and custom recruitment templates.");
+        "Returns expandable graduation ceremony questions (1..12, with Odiron prompts, Magnus @%7 replies, and 2..8 choices), archetypes (4..16), dynamic rank (1st..4th) & bonus gift lists (up to 64 total awarded), 1st-place archetype stat offsets (applied with built-in random roll to non-Soldiers in Magnus + 4 Oath squads + opted-in extra starting squads), extra starting squads, and custom recruitment templates.");
     registry.add(
         "graduation.oath.set", rules, writesProject, noPage,
-        "update graduation oath questions, gift equipment, stat bonuses, starting squads, or custom recruitment templates",
+        "update or expand graduation oath questions, archetypes, gift equipment, stat bonuses, starting squads, extra starting squads, or custom recruitment templates",
         {{"restoreRetail", type("boolean")},
          {"state", object()},
+         {"addArchetype", object()},
+         {"renameArchetype", object()},
+         {"removeArchetype", number()},
+         {"addQuestion", object()},
+         {"setQuestion", object()},
+         {"removeQuestion", number()},
+         {"addChoice", object()},
+         {"removeChoice", object()},
          {"options", list(object())},
+         {"setGifts", object()},
          {"setGift", object()},
          {"setStatOffset", object()},
          {"addTemplate", object()},
          {"updateTemplate", object()},
          {"removeTemplate", text()},
+         {"addExtraSquad", object()},
+         {"updateExtraSquad", object()},
+         {"removeExtraSquad", text()},
          {"setStartingSquad", object()}},
         {},
         shape({{"available", type("boolean")}, {"modified", type("boolean")}},
               {"available", "modified"}),
         {{"setStatOffset", QJsonObject{{"archetype", 0}, {"stat", 0}, {"delta", 10}}}},
-        "Supports full state replacement or targeted updates (options, setGift, setStatOffset, addTemplate/updateTemplate/removeTemplate, setStartingSquad with up to 5 independent members).");
+        "Supports Stock 4 MiB in-place expansion: add/remove questions (1..12, auto-syncing Cutscene 542 & Dialogue Archive 1 on export), choices (2..8), archetypes (4..16, persisting >4 ranks in lc_custom_story_flags[60..63]), variable gift lists (1st..4th + bonus, up to 64 awarded), extra starting squads at Graduation or Tenne Plains, and 5-independent-member custom templates.");
 }
 } // namespace lordly

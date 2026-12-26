@@ -220,7 +220,7 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field, const Ret
     }
     const bool isFlagField = (field.kind == "flag" || field.label == "Flag");
     const bool allowCustomFlagsViaGate =
-        isFlagField && gate.pc >= 0 && project_->sceneEvents() && !chartDraft_;
+        isFlagField && gate.pc >= 0 && project_->sceneEvents();
     if (allowCustomFlagsViaGate) {
         const auto allFlags = project_->sceneEvents()->flagChoices(selection_.row);
         for (auto it = allFlags.cbegin(); it != allFlags.cend(); ++it)
@@ -347,7 +347,7 @@ void EventRuleInspector::addField(QFormLayout *form, StoryField field, const Ret
                     }
                     change(field, val);
                 });
-        if (isFlagField && !allowCustomFlagsViaGate && !chartDraft_ && project_->sceneEvents() &&
+        if (isFlagField && !allowCustomFlagsViaGate && project_->sceneEvents() &&
             project_->sceneEvents()->hasCustomFlags()) {
             form->addRow(mutedNote(
                 "Built-in Set/Clear Flag steps use Flags 0-255. To set or clear a Custom Flag (256+), "
@@ -411,6 +411,10 @@ EventRuleInspector::EventRuleInspector(EventFlowEditor &host, Project *project, 
     : QScrollArea(&host), host_(host), project_(project), edits_(edits) {
     setObjectName("storyEventDetails");
     setWidgetResizable(true);
+    setFrameShape(QFrame::StyledPanel);
+    setStyleSheet(
+        "QScrollArea#storyEventDetails { background: #f5ebd4; border: 1px solid #bfa46f; border-radius: 5px; }");
+    viewport()->setAutoFillBackground(false);
 }
 
 void EventRuleInspector::display(const EventSelection &selection, const QVector<StoryEvent> &events,
@@ -426,7 +430,9 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
         old->deleteLater();
     }
     auto content = new QWidget;
+    content->setAutoFillBackground(false);
     auto layout = new QVBoxLayout(content);
+    layout->setContentsMargins(10, 10, 10, 10);
     layout->setSpacing(6);
     setWidget(content);
     if (!rule) {
@@ -444,6 +450,7 @@ void EventRuleInspector::display(const EventSelection &selection, const QVector<
     font.setBold(true);
     font.setPointSize(font.pointSize() + 1);
     heading->setFont(font);
+    heading->setStyleSheet("QLabel { color: #2a1a08; padding-bottom: 4px; border-bottom: 1px solid #d5c199; }");
     layout->addWidget(heading);
 
     if (event.group < 0 && event.trigger == "Shared event logic") {
@@ -1880,7 +1887,7 @@ void EventRuleInspector::addRetailModeControl(QFormLayout *form, int gatePc, boo
 }
 
 bool EventRuleInspector::addRetailSkipControl(QFormLayout *form, const StoryAction &a) {
-    if (!a.skippable || a.skipAnchor < 0 || a.skipOffsets.isEmpty() || chartDraft_ ||
+    if (!a.skippable || a.skipAnchor < 0 || a.skipOffsets.isEmpty() ||
         !project_->sceneEvents())
         return false;
     const int row = selection_.row;
@@ -1913,7 +1920,7 @@ bool EventRuleInspector::addRetailSkipControl(QFormLayout *form, const StoryActi
 void EventRuleInspector::addWorldChainsUi(QFormLayout *form, const StoryAction &a) {
     const int row = selection_.row;
     const bool canSkip = row >= 4 && !EventAuthoring::newMissionSlot(row) &&
-                         EventAuthoring::supported(row) && !chartDraft_ && project_->sceneEvents();
+                         EventAuthoring::supported(row) && project_->sceneEvents();
     const auto skips = project_->sceneEvents()
                            ? project_->sceneEvents()->flagEdits()[QString::number(row)].toObject()["skips"].toObject()
                            : QJsonObject{};
@@ -2073,15 +2080,6 @@ QVector<QPushButton *> EventRuleInspector::gateControls(const StoryAction &a, in
 }
 
 void EventRuleInspector::change(StoryField field, int value) {
-    if (chartDraft_) {
-        try {
-            EventFlow::set(*chartDraft_, *project_->scenePrograms(), selection_.row, field, value);
-        } catch (const std::exception &e) {
-            QMessageBox::warning(QApplication::activeModalWidget(), "Edit event step",
-                                 QString::fromUtf8(e.what()));
-        }
-        return;
-    }
     const int row = selection_.row;
     QTimer::singleShot(0, this, [this, row, field, value] {
         try {
@@ -2092,48 +2090,5 @@ void EventRuleInspector::change(StoryField field, int value) {
             edits_.error(QString::fromUtf8(e.what()));
         }
     });
-}
-
-void EventRuleInspector::editChartStep(int row, int offset, QWidget *owner) {
-    const auto native = EventFlow::read(project_->rom(), *project_->sceneEvents(), *project_->scenePrograms(),
-                                        row, project_->runtimeRom().isVanillaRetail(), false,
-                                        &*project_->campaignMap(), &*project_->dialogues());
-    QDialog dialog(owner);
-    dialog.setWindowTitle("Edit event step");
-    dialog.setMinimumWidth(560);
-    auto layout = new QFormLayout(&dialog);
-    bool found = false;
-    for (const auto &event : native) {
-        if (event.triggerInstructions.contains(offset)) {
-            layout->addRow(label(event.trigger));
-            for (const auto &f : event.triggerFields)
-                addField(layout, f);
-            found = true;
-            break;
-        }
-        for (const auto &step : event.requirements + event.actions) {
-            if (!step.instructions.contains(offset)) continue;
-            if (!step.condition.operation.isEmpty())
-                addCondition(layout, step.condition);
-            else
-                layout->addRow(label(step.title));
-            for (const auto &field : step.fields)
-                addField(layout, field);
-            if (!step.detail.isEmpty()) layout->addRow(label(step.detail));
-            found = true;
-            break;
-        }
-        if (found) break;
-    }
-    if (!found) return;
-    auto draft = *project_->sceneEvents();
-    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    layout->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    const QScopedValueRollback<SceneEvents *> guard(chartDraft_, &draft);
-    if (dialog.exec() == QDialog::Accepted && draft.json() != project_->sceneEvents()->json()) {
-        edits_.commit(draft);
-    }
 }
 } // namespace lordly

@@ -1118,16 +1118,20 @@ ChangeReport Project::changeReport(const Project *reference) const {
         const auto after = graduationOath_->json();
         if (before != after) {
             QStringList lines;
-            if (graduationOath_->optionsModified() || before["options"] != after["options"])
-                lines << "Updated graduation oath question words or archetype score weights.";
-            if (graduationOath_->giftsModified() || before["rankGifts"] != after["rankGifts"] ||
-                before["bonusGifts"] != after["bonusGifts"])
+            if (graduationOath_->optionsModified() || graduationOath_->sceneOrDialogueModified() ||
+                before["questions"] != after["questions"])
+                lines << QString("Updated graduation oath questions, choice words, or archetype weights (%1 question(s)).")
+                             .arg(graduationOath_->questionCount());
+            if (graduationOath_->archetypesModified())
+                lines << QString("Configured %1 graduation archetypes.").arg(graduationOath_->archetypeCount());
+            if (graduationOath_->giftsModified())
                 lines << "Updated graduation ceremony gift equipment rewards.";
-            if (graduationOath_->statOffsetsModified() || before["statOffsets"] != after["statOffsets"])
+            if (graduationOath_->statOffsetsModified())
                 lines << "Updated archetype stat bonus offsets (HP, STR, VIT, INT, MEN, AGI, DEX, LUCK).";
             if (graduationOath_->squadsModified() || before["customTemplates"] != after["customTemplates"] ||
-                before["magnusSlot"] != after["magnusSlot"] || before["oathSlots"] != after["oathSlots"])
-                lines << QString("Updated starting squads or custom recruitment templates (%1 custom template(s)).")
+                before["magnusSlot"] != after["magnusSlot"] || before["extraStartingSquads"] != after["extraStartingSquads"])
+                lines << QString("Updated starting squads or custom recruitment templates (%1 extra starting squad(s), %2 custom template(s)).")
+                             .arg(graduationOath_->extraStartingSquads().size())
                              .arg(graduationOath_->customTemplates().size());
             add("Story and campaign", "Graduation oath, gifts & starting squads", lines, {"story-event", 1});
         }

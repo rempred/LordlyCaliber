@@ -1623,12 +1623,25 @@ completion flags and prerequisites. Standard endings retain the native rewards,
 undead recovery and Angel Knight/Zombie processing before running the closing
 event, then clear completed mission state and return to the world map.
 
-The Scenario flowchart supports creating events, adding actions/conditions,
-removing branches and double-click editing. Supported original comparisons can
+The rule cards and inspector support creating events, adding actions/conditions,
+removing branches, and copying rules across scenarios. Supported original comparisons can
 receive additional conditions or retain a chosen branch. Project persistence,
 undo/redo, export/reopen and native instruction checks cover the workflow.
 Town definitions remain shared. Special battlefield donors and full-console
 rendering verification limits are recorded in scenario-events.md.
+
+### Expandable Graduation Oath, Gifts & Starting Squads
+
+Accessible from Event Row 1 (`Edit Graduation Oath & Gifts…`) and the Graduation Ceremony
+cutscenes (selectors 2, 541, 542), the Graduation Oath modal unlocks full Stock 4 MiB
+in-place expansion through matching C: 1 to 12 questions (with inline Odiron prompt and
+Magnus `@%7` reply editing and automatic Cutscene 542 / Dialogue Archive 1 export sync),
+2 to 8 choices per question, 4 to 16 custom-named archetypes (persisting >4 ranks across
+SRAM, Controller Pak, World Map, and Quick Saves via `lc_custom_story_flags[60..63]`),
+variable-length gift lists across 1st through 4th place + bonus (up to 64 total awarded
+items with dynamic `x2..x99` stack counts), extra starting squads joining at Graduation or
+Tenne Plains, and live per-stat net-roll tooltips on the Stat Bonuses table. All expanded
+fields are mirrored in `LordlyCaliber-cli` (`graduation.oath` / `graduation.oath.set`).
 
 ### Editable attack-effect audio (2026-11-10)
 

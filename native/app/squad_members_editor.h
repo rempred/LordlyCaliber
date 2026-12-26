@@ -13,7 +13,8 @@ class SquadMembersEditor : public QWidget {
     Q_OBJECT
   public:
     SquadMembersEditor(Project *, const QString &prefix, int minimumMembers, int minimumClass,
-                       QWidget *parent = nullptr);
+                       QWidget *parent = nullptr, bool playerFormation = false);
+    void setBoardScale(int scale);
     QVector<CustomMember> members() const;
     void setMembers(const QVector<CustomMember> &members);
     void setLevelEditable(int member, bool enabled);

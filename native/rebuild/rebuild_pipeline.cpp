@@ -1436,7 +1436,28 @@ void RebuildPipeline::prepareRuntime() {
                 break;
             }
     }
-    customStoryFlags = sceneLogic || portalCustomFlags || consumableCustomFlags ||
+    const auto gradOath =
+        p.graduationOath() ? *p.graduationOath() : GraduationOath::load(p.rom());
+    if (gradOath.available() && gradOath.sceneOrDialogueModified()) {
+        p.loadDialogues();
+        p.loadScenePrograms();
+        auto syncedDlgs = *p.dialogues();
+        auto syncedScenes = *p.scenePrograms();
+        GraduationOath::syncSceneAndDialogue(gradOath, syncedDlgs, syncedScenes);
+        p.setDialogues(syncedDlgs.json());
+        p.setScenePrograms(syncedScenes.json());
+    }
+    const bool oathCustomFlags = gradOath.available() && gradOath.usesExpandedArchetypes();
+    if (oathCustomFlags && p.sceneEvents()) {
+        for (const auto &v : p.sceneEvents()->customFlags()) {
+            const auto f = v.toObject();
+            if (!f["deleted"].toBool() &&
+                f["id"].toInt(-1) >= GraduationOath::reservedArchetypeRankFlagStart)
+                throw Error(QString("Custom story flags %1..767 are reserved for Graduation Oath extra archetype persistence")
+                                .arg(GraduationOath::reservedArchetypeRankFlagStart));
+        }
+    }
+    customStoryFlags = sceneLogic || portalCustomFlags || consumableCustomFlags || oathCustomFlags ||
                        (p.sceneEvents() && p.sceneEvents()->hasCustomFlags()) ||
                        (priorClassPlacement && priorClassPlacement->layout.customFlags);
     // The battlefield panel has independent retail constants for Heal Leaf and Heal Seed.

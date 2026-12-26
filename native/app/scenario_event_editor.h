@@ -18,11 +18,13 @@ class QFormLayout;
 class QTreeWidgetItem;
 
 class QTabBar;
+class QGroupBox;
+class QFrame;
+class QHBoxLayout;
 namespace lordly {
 class PendingEdits;
 class EventFlowEditor;
 struct EventSelection;
-class ScenarioFlowchart;
 class ScenarioEventEditor : public QWidget {
   public:
     ScenarioEventEditor(Project *, QUndoStack *, std::function<void()>, QWidget *parent = nullptr);
@@ -49,7 +51,6 @@ class ScenarioEventEditor : public QWidget {
     void populatePrograms(int preferredRow = -1);
     int selectedEntry() const;
     void showRow();
-    void showChart();
     void syncSelection(const EventSelection &);
     void updateView();
     void selectStep();
@@ -100,11 +101,12 @@ class ScenarioEventEditor : public QWidget {
     QTreeWidgetItem *parameterItem_ = nullptr;
     QCheckBox *raw_;
     QWidget *rawPage_;
+    QFrame *headerFrame_ = nullptr;
+    QWidget *scopeRowWidget_ = nullptr;
+    QHBoxLayout *scopeRowLayout_ = nullptr;
+    QHBoxLayout *breadcrumbRowLayout_ = nullptr;
+    QGroupBox *browserGroup_ = nullptr;
     QLabel *breadcrumb_;
     EventFlowEditor *eventsView_;
-    QTabBar *viewChoice_;
-    ScenarioFlowchart *chart_;
-    bool chartDirty_=true;
-    QString chartKey_;
 };
 } // namespace lordly

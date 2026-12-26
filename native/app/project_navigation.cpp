@@ -412,7 +412,7 @@ void MainWindow::registerWorkspaces(const WorkspaceEditors &e) {
         return true;
     };
     auto &events = add("story-event", "Event Rows & Rules", {"Event rows"}, story,
-        "navEventRows", "Story and Cutscenes → Event rows", "triggers flowchart logic",
+        "navEventRows", "Story and Cutscenes → Event rows", "triggers rules logic",
         [campaign, story, checkEvent](const EditLocation &where) {
             if (where.id < 0)
                 return true;

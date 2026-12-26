@@ -13,6 +13,8 @@ class QPushButton;
 class QStackedWidget;
 class QUndoStack;
 class QFormLayout;
+class QFrame;
+class QSplitter;
 class QVBoxLayout;
 namespace lordly {
 class EventTriggerBoard;
@@ -31,8 +33,8 @@ class EventFlowEditor : public QWidget {
     }
     void setBrowser(QWidget *);
     void setSecondaryView(QWidget *);
+    void setSingleScenarioMode(bool single);
     std::function<void(const EventSelection &)> selectionChanged;
-    void editChartStep(int row, int offset, QWidget *owner);
     int selectedOffset() const;
     void editTree(QString id = {}, QVector<int> path = {}, int offset = -1, QJsonObject draft = {});
     std::function<void(int)> rawInstructions;
@@ -63,6 +65,10 @@ class EventFlowEditor : public QWidget {
     EventSelectionController selection_{events_, model_};
     bool inspecting_ = false;
     QVBoxLayout *browser_ = nullptr;
+    QFrame *navPanel_ = nullptr;
+    QSplitter *split_ = nullptr;
+    QWidget *rulesActionBar_ = nullptr;
+    QWidget *rulesDivider_ = nullptr;
     QWidget *secondary_ = nullptr;
     EventRuleInspector *inspector_ = nullptr;
     QVector<PlayerDecision> decisions_;
@@ -73,10 +79,13 @@ class EventFlowEditor : public QWidget {
     QStackedWidget *leftStack_ = nullptr;
     EventTriggerBoard *triggerBoard_ = nullptr;
     WorldArrivalBoard *worldBoard_ = nullptr;
+    QPushButton *addRuleBtn_ = nullptr;
+    QPushButton *addCutsceneBtn_ = nullptr;
     QPushButton *boardModeBtn_ = nullptr;
     QPushButton *templatesBtn_ = nullptr;
     QPushButton *copyScenarioBtn_ = nullptr;
     bool listMode_ = false;
+    bool singleScenarioMode_ = false;
     QListWidget *list_;
     QComboBox *triggerFilter_;
     QLineEdit *search_;

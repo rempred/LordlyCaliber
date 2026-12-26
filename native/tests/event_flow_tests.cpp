@@ -15,7 +15,6 @@
 #include "app/world_arrival_board.h"
 #include "engine/project.h"
 #include "engine/scene_events.h"
-#include "app/scenario_flowchart.h"
 #include "app/scenario_flowchart_model.h"
 #include <QScrollArea>
 #include "engine/event_flag_links.h"
@@ -93,12 +92,14 @@ class EventFlowTests:public QObject {
         editor.selectEventRule(10, -1, "bridge");
         auto board = editor.findChild<EventTriggerBoard *>();
         auto inspector = editor.findChild<EventRuleInspector *>();
-        auto chart = editor.findChild<ScenarioFlowchart *>();
         auto list = editor.findChild<QListWidget *>("storyEventList");
-        auto modes = editor.findChild<QTabBar *>("scenarioEventViewChoice");
         auto raw = editor.findChild<QTreeWidget *>("scenarioEventSteps");
-        QVERIFY(board && inspector && chart && list && modes && raw);
-        QCOMPARE(modes->count(), 2);
+        QVERIFY(board && inspector && list && raw);
+        QVERIFY(!editor.findChild<QTabBar *>("scenarioEventViewChoice"));
+        QVERIFY(!editor.findChild<QGraphicsView *>("scenarioFlowCanvas"));
+        QVERIFY(editor.findChild<QFrame *>("eventEditorHeader"));
+        QVERIFY(editor.findChild<QFrame *>("eventNavPanel"));
+        QVERIFY(editor.findChild<QFrame *>("eventRulesPanel"));
         QVERIFY(!editor.findChild<QPushButton *>("storyToggleSimulator"));
         QVERIFY(!editor.findChild<QWidget *>("eventSimulatorPanel"));
         auto card = [&](QString id) -> EventRuleCard * {
@@ -126,31 +127,8 @@ class EventFlowTests:public QObject {
         verify("crossing");
         list->setCurrentRow(card("bridge")->eventIndex());
         verify("bridge");
-        modes->setCurrentIndex(1);
-        QApplication::processEvents();
-        auto view = chart->findChild<QGraphicsView *>("scenarioFlowCanvas");
-        QVERIFY(view && view->isVisible());
-        auto pick = [&](QString type, int index, int step) {
-            for (auto item : view->scene()->items()) {
-                if (item->data(0) != type || item->data(1).toInt() != index || item->data(2).toInt() != step)
-                    continue;
-                view->centerOn(item);
-                const auto point = view->mapFromScene(item->sceneBoundingRect().center());
-                QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, point);
-                return true;
-            }
-            return false;
-        };
-        int index = -1;
-        for (auto item : view->scene()->items())
-            if (item->data(0) == "event" && item->data(4) == "crossing") index = item->data(1).toInt();
-        QVERIFY(index >= 0);
-        QVERIFY(pick("event", index, -1));
-        QVERIFY(pick("step", index, 2));
+        QTest::mouseClick(card("crossing"), Qt::LeftButton);
         verify("crossing");
-        QCOMPARE(chart->selectedAddress().path, QVector<int>{1});
-        QCOMPARE(inspector->selection().nodePath, QVector<int>{1});
-        modes->setCurrentIndex(0);
         // Campaign initialization requires the game service that the headless dry run cannot execute.
         const auto unsupported =
             EventSimulator::simulateProgram(QByteArray::fromHex("09002f00"), 1, 0, {}, 0);
@@ -160,11 +138,15 @@ class EventFlowTests:public QObject {
         edited.renameFlag(second, "Changed after edit");
         StoryEditCommand::commit(&project, &undo, edited);
         verify("crossing");
+        auto *crumb = editor.findChild<QLabel *>("eventContextBreadcrumb");
+        QVERIFY(crumb && !crumb->text().contains("@"));
         editor.setRawInstructions(true);
         editor.selectEventRow(10, card("crossing")->entry());
         verify("crossing");
+        QVERIFY(crumb->text().contains("@"));
         auto rawBack = editor.findChild<QPushButton *>("scenarioEventRawBack");
         QVERIFY(rawBack && rawBack->isVisible());
+        QCOMPARE(rawBack->text(), QString("← Back to Rules"));
         rawBack->click();
         QApplication::processEvents();
         QVERIFY(!editor.findChild<QCheckBox *>("scenarioEventRaw")->isChecked());
@@ -332,8 +314,8 @@ class EventFlowTests:public QObject {
         window.navigateTo({"story-event", 10, -1, "write"});
         auto editor = dynamic_cast<ScenarioEventEditor *>(window.findChild<QWidget *>("storylineEvents"));
         QVERIFY(editor && editor->isVisible());
-        auto modes = editor->findChild<QTabBar *>("storylineEventViewChoice");
-        QVERIFY(modes && modes->count() == 2);
+        QVERIFY(!editor->findChild<QTabBar *>("storylineEventViewChoice"));
+        QVERIFY(!editor->findChild<QTabBar *>("scenarioEventViewChoice"));
         QVERIFY(!editor->findChild<QWidget *>("storylineEventDiagnosticsPage"));
         auto verify = [&](QString key) {
             auto board = editor->findChild<EventTriggerBoard *>();
@@ -644,21 +626,6 @@ class EventFlowTests:public QObject {
         if(const auto capture=qEnvironmentVariable("LORDLY_CLOSING_SCREENSHOT");!capture.isEmpty()){
             editor.resize(1400,1050);editor.show();QApplication::processEvents();QVERIFY(editor.grab().save(capture));
         }
-        ScenarioFlowchart canvas(&project);int edits=0;
-        canvas.edit=[&](ChartAddress){++edits;};canvas.setScenario("closing-example",chart);canvas.resize(1400,950);canvas.show();
-        for(auto button:canvas.findChildren<QPushButton *>())if(button->text()=="Expand all")button->click();
-        QApplication::processEvents();auto view=canvas.findChild<QGraphicsView *>("scenarioFlowCanvas");QVERIFY(view);
-        const int commonIndex=int(shared-chart.cbegin());
-        for(auto item:view->scene()->items())if(item->data(0)=="event"&&item->data(1).toInt()==commonIndex){
-            view->centerOn(item);QApplication::processEvents();
-            QTest::mouseDClick(view->viewport(),Qt::LeftButton,{},view->mapFromScene(item->sceneBoundingRect().center()));break;
-        }
-        QCOMPARE(edits,0);
-        for(auto button:canvas.findChildren<QPushButton *>())if(button->text()=="Add step"||button->text().startsWith("Delete"))QVERIFY(!button->isEnabled());
-        if(const auto capture=qEnvironmentVariable("LORDLY_CLOSING_SCREENSHOT");!capture.isEmpty()){
-            for(auto item:view->scene()->items())if(item->data(0)=="step"&&item->data(1).toInt()==commonIndex&&item->data(2).toInt()==zombie){view->centerOn(item);break;}
-            QApplication::processEvents();QVERIFY(canvas.grab().save(capture+"-chart.png"));
-        }
         QCOMPARE(project.manifest(),before);QCOMPARE(project.sceneEvents()->program(row),program);
         // Unknown altered native code must not silently acquire the stock chart.
         auto bytes=project.rom().bytes();bytes[0x1b676b]=4;
@@ -825,29 +792,20 @@ class EventFlowTests:public QObject {
             visible=true;QVERIFY(!step.decision);QVERIFY(step.title.contains("ELSE"));
         }QVERIFY(visible);
         events.setRetailGate(10,0x7e,gate,*project.scenePrograms());project.setSceneEvents(events.json());
-        ScenarioEventEditor scenario(&project,&undo,[]{});scenario.selectScenario(7);
-        auto view=scenario.findChild<QGraphicsView *>("scenarioFlowCanvas");QVERIFY(view);
-        ScenarioFlowchart *chart=nullptr;
-        for(auto parent=view->parentWidget();parent&&!chart;parent=parent->parentWidget())chart=dynamic_cast<ScenarioFlowchart *>(parent);
-        QVERIFY(chart);
-        QTimer chooseBranch;
-        QObject::connect(&chooseBranch,&QTimer::timeout,&scenario,[&]{
-            auto dialog=qobject_cast<QMessageBox *>(QApplication::activeModalWidget());if(!dialog)return;
-            for(auto button:dialog->buttons())if(button->text()=="Keep THEN"){button->click();return;}
-            qWarning().noquote()<<dialog->text();dialog->reject();
-        });
-        ChartAddress address{10,0x7a};address.gate=0x7e;
-        chooseBranch.start(30);chart->editGate(address,2,true);chooseBranch.stop();
-        const auto retained=project.sceneEvents()->flagEdits()["10"].toObject()["gates"].toObject()["126"].toObject();
-        QCOMPARE(retained["mode"].toString(),QString("if"));QCOMPARE(retained["condition"],gate["condition"]);
-        QCOMPARE(retained["yes"].toString(),QString("yes"));QCOMPARE(retained["no"].toString(),QString("no"));
+        auto retained=gate;
+        retained["yes"]="yes";retained["no"]="no";
+        events.setRetailGate(10,0x7e,retained,*project.scenePrograms());
+        StoryEditCommand::commit(&project,&undo,events,"Edit event condition");
+        const auto savedRetained=project.sceneEvents()->flagEdits()["10"].toObject()["gates"].toObject()["126"].toObject();
+        QCOMPARE(savedRetained["mode"].toString(),QString("if"));QCOMPARE(savedRetained["condition"],gate["condition"]);
+        QCOMPARE(savedRetained["yes"].toString(),QString("yes"));QCOMPARE(savedRetained["no"].toString(),QString("no"));
         const auto removed=scenarioChart(project,{{"Mission",{10,-1,{}}}});
         for(const auto &event:removed){
             for(const auto &step:event.steps)if(step.address.gate==0x7e)QVERIFY(step.address.gateControl);
             for(const auto &edge:event.edges)QVERIFY(edge.from>=0&&edge.to>=0&&edge.from<event.steps.size()&&edge.to<event.steps.size());
         }
         undo.undo();QCOMPARE(project.sceneEvents()->flagEdits()["10"].toObject()["gates"].toObject()["126"].toObject(),gate);
-        undo.redo();QCOMPARE(project.sceneEvents()->flagEdits()["10"].toObject()["gates"].toObject()["126"].toObject(),retained);
+        undo.redo();QCOMPARE(project.sceneEvents()->flagEdits()["10"].toObject()["gates"].toObject()["126"].toObject(),savedRetained);
     }
     void scenarioFlowchartNavigation(){
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM");if(path.isEmpty())QSKIP("Private ROM required");
@@ -882,44 +840,14 @@ class EventFlowTests:public QObject {
         for(const auto &hit:links){QCOMPARE(hit.row,10);QCOMPARE(hit.authoredId,tree["id"].toString());
             QCOMPARE(EventAuthoring::stepPath(tree,hit.offset-hit.entry),hit.read?(QVector<int>{0,0}):(QVector<int>{0,1,0}));}
         QUndoStack undo;ScenarioEventEditor editor(&project,&undo,[]{});editor.selectScenario(7);editor.resize(1450,900);editor.show();QApplication::processEvents();
-        auto modes=editor.findChild<QTabBar *>("scenarioEventViewChoice");QVERIFY(modes);QCOMPARE(modes->currentIndex(),0);
-        QVERIFY(editor.findChild<QTreeWidget *>("storyCompactTree"));modes->setCurrentIndex(1);QApplication::processEvents();
-        auto view=editor.findChild<QGraphicsView *>("scenarioFlowCanvas");QVERIFY(view&&view->isVisible());
-        auto items=[&](QString kind){QList<QGraphicsItem *> out;for(auto item:view->scene()->items())if(item->data(0).toString()==kind)out<<item;return out;};
-        auto card=[&](QString title)->int{for(auto e:items("event"))for(auto child:e->childItems()){
-            if(auto text=qgraphicsitem_cast<QGraphicsTextItem *>(child);text&&text->toPlainText().contains(title))return e->data(1).toInt();
-        }return -1;};
-        auto click=[&](QString kind,int event,int step,int id,bool twice){
-            for(auto item:items(kind))if(item->data(1).toInt()==event&&(step<0||item->data(2).toInt()==step)&&(id<0||item->data(3).toInt()==id)){
-                view->centerOn(item);QApplication::processEvents();auto rect=item->sceneBoundingRect();
-                const auto point=view->mapFromScene(QPointF(rect.center().x(),rect.top()+9));
-                if(twice)QTest::mouseDClick(view->viewport(),Qt::LeftButton,{},point);
-                else QTest::mouseClick(view->viewport(),Qt::LeftButton,{},point);
-                QApplication::processEvents();return true;
-            }return false;
-        };
-        const int custom=card("Cayes choice");QVERIFY(custom>=0);QVERIFY(click("event",custom,-1,-1,false));
-        QVERIFY(click("flag",custom,1,flag,false));auto uses=editor.findChild<QListWidget *>("scenarioFlowFlagUses");QVERIFY(uses->isVisible());QCOMPARE(uses->count(),2);
+        QVERIFY(!editor.findChild<QTabBar *>("scenarioEventViewChoice"));
+        QVERIFY(!editor.findChild<QGraphicsView *>("scenarioFlowCanvas"));
+        QVERIFY(editor.findChild<QTreeWidget *>("storyCompactTree"));
         QCOMPARE(project.manifest(),before);QCOMPARE(undo.count(),0);
-        QTimer editDialog;QObject::connect(&editDialog,&QTimer::timeout,&editor,[&]{auto dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());if(!dialog)return;
-            editDialog.stop();
-            auto steps=dialog->findChild<QTreeWidget *>("eventTreeSteps");
-            auto item=steps?steps->currentItem():nullptr;const bool correct=item&&item->text(0).contains("25")&&item->parent()&&item->parent()->text(0)=="ELSE";
-            if(correct){auto amount=dialog->findChild<QSpinBox *>();if(amount)amount->setValue(35);dialog->accept();}else dialog->reject();
-        });editDialog.start(30);
-        QVERIFY(click("step",custom,3,-1,true));QCOMPARE(modes->currentIndex(),1);QCOMPARE(undo.count(),1);
-        const auto edited=project.sceneEvents()->flagEdits()["10"].toObject()["trees"].toArray().first().toObject();
-        QCOMPARE(edited["nodes"].toArray().first().toObject()["else"].toArray().first().toObject()["amount"].toInt(),35);
-        undo.undo();QCOMPARE(project.manifest(),before);
-        modes->setCurrentIndex(1);QApplication::processEvents();
-        const int cayes=card("Katreda asks");QVERIFY(cayes>=0);QVERIFY(click("event",cayes,-1,-1,false));
-        QVERIFY(click("flag",cayes,-1,202,false));QVERIFY(uses->count()>=3);
-        for(auto type:{"Checks","Sets ON"}){bool found=false;for(int i=0;i<uses->count();++i)found|=uses->item(i)->text().startsWith(type);QVERIFY(found);}
         if(auto capture=qEnvironmentVariable("LORDLY_FLOW_SCREENSHOT");!capture.isEmpty())QVERIFY(editor.grab().save(capture));
-        int writer=-1;for(int i=0;i<uses->count();++i)if(uses->item(i)->text().startsWith("Sets ON"))writer=i;
-        QVERIFY(writer>=0);uses->itemActivated(uses->item(writer));QCOMPARE(modes->currentIndex(),0);
+        editor.selectEventRow(10,0x82);QApplication::processEvents();
         auto compact=editor.findChild<QScrollArea *>("storyEventDetails")->widget()->findChild<QTreeWidget *>("storyCompactTree");
-        QVERIFY(compact&&compact->currentItem()->text(0).contains("202"));
+        QVERIFY(compact&&compact->currentItem()&&compact->currentItem()->text(0).contains("202"));
         QCOMPARE(project.manifest(),before);
     }
     void initTestCase(){QFontDatabase::addApplicationFont("C:/Windows/Fonts/segoeui.ttf");QFontDatabase::addApplicationFont("C:/Windows/Fonts/segoeuib.ttf");qApp->setFont(QFont("Segoe UI",10));applyEditorTheme(*qApp);}
@@ -1299,14 +1227,22 @@ class EventFlowTests:public QObject {
             auto board=editor.findChild<QWidget *>("eventTriggerBoard");QVERIFY(board&&board->isVisible());
             auto list=editor.findChild<QListWidget *>("storyEventList");QVERIFY(list);QCOMPARE(list->currentItem()->data(Qt::UserRole).toInt(),0xa8);
             auto toggleList=editor.findChild<QPushButton *>("storyToggleBoardList");QVERIFY(toggleList);
+            QCOMPARE(toggleList->text(), QString("Compact list"));
             toggleList->click();QApplication::processEvents();QVERIFY(list->isVisible());
+            QCOMPARE(toggleList->text(), QString("Card view"));
             toggleList->click();QApplication::processEvents();QVERIFY(board->isVisible());
-            // Verify 2-scope navigator (Scenarios & Areas, Campaign & Chronicle), campaign-ordered Map location,
-            // no Simulator / Diagnostics tabs, and framed Selected Step box.
+            // Verify 2-scope navigator (Scenarios & Areas, Campaign & Chronicle), no Flowchart/Trigger Board tabs,
+            // campaign-ordered Map location, no Simulator / Diagnostics tabs, and framed Selected Step box.
             auto scope=editor.findChild<QTabBar *>("scenarioEventScope");QVERIFY(scope&&scope->count()==2);
-            auto views=editor.findChild<QTabBar *>("scenarioEventViewChoice");QVERIFY(views&&views->count()==2);
+            QVERIFY(!editor.findChild<QTabBar *>("scenarioEventViewChoice"));
             QVERIFY(!editor.findChild<QPushButton *>("storyToggleSimulator"));
             QVERIFY(!editor.findChild<QWidget *>("eventSimulatorPanel"));
+            // Verify Arrival (Row 0) hides disabled scenario authoring buttons
+            editor.selectEventRow(0);QApplication::processEvents();
+            QVERIFY(!editor.findChild<QPushButton *>("storyCreateEvent")->isVisible());
+            QVERIFY(!editor.findChild<QPushButton *>("storyTemplatesButton")->isVisible());
+            editor.selectEventRow(4,0xa8);QApplication::processEvents();
+            QVERIFY(editor.findChild<QPushButton *>("storyCreateEvent")->isVisible());
             auto locCombo=editor.findChild<QComboBox *>("scenarioEventLocation");
             QVERIFY(locCombo && locCombo->count() >= 2);
             QCOMPARE(locCombo->itemData(0).toInt(), 6); // Tenne Plains (Key 1) first in campaign order

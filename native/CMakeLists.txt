@@ -415,7 +415,7 @@ target_sources(lordly_ui PRIVATE app/story_edit_command.cpp app/story_edit_comma
 target_sources(lordly_ui PRIVATE
   app/event_flow_editor.cpp app/event_selection_controller.cpp app/event_row_presentation.cpp
   app/event_rule_edit_service.cpp app/event_rule_inspector.cpp app/event_step_inspector_box.cpp app/event_step_inspector_box.h app/player_decision_dialog.cpp
-  app/event_rule_card.cpp app/event_rule_card.h app/event_trigger_board.cpp app/event_trigger_board.h app/world_arrival_board.cpp app/world_arrival_board.h app/scenario_flowchart_model.cpp app/scenario_flowchart.cpp app/mission_end_flow.cpp)
+  app/event_rule_card.cpp app/event_rule_card.h app/event_trigger_board.cpp app/event_trigger_board.h app/world_arrival_board.cpp app/world_arrival_board.h app/scenario_flowchart_model.cpp app/mission_end_flow.cpp)
 target_sources(lordly_ui PRIVATE app/event_tree_dialog.cpp)
 target_sources(lordly_ui PRIVATE app/event_flag_links.cpp app/story_flags_editor.cpp app/story_flags_editor.h)
 target_sources(lordly_ui PRIVATE app/scenario_world_editor.cpp app/scenario_map_editor.cpp app/scenario_map_canvas.cpp app/scenario_map_refresh.cpp app/scenario_map_tools.cpp)
