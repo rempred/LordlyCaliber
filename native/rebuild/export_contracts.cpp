@@ -70,9 +70,7 @@ const QMap<QString, QStringList> groups{
     {"mission-runtime", {"authored-missions"}},
     {"battlefield-loaders", {"scenario-battlefields"}},
     {"events", {"event-directory"}},
-    {"cursor-boundaries", {"cursor-boundary"}},
-    {"day-night-transforms", {"day-night-transforms"}},
-    {"movement", {"movement"}}
+    {"day-night-transforms", {"day-night-transforms"}}
 };
 // Only explicitly named, ordered pairs use catalogued composition ranges. The
 // symmetric static audit alone never grants permission to a new writer.
@@ -175,10 +173,6 @@ void configureExportComposition(ExportPlan &plan) {
     plan.compose("mission-tables", "class-runtime", {{header+52,header+56}, {header+112,header+116}, {header+124,header+128}});
     plan.compose("army-capacity", "class-runtime", {{header+92,header+96}, {header+124,header+128}});
     plan.compose("army-capacity", "mission-tables", {{header+124,header+128}});
-    // Movement records the final pre-install hook words after capacity and
-    // mission linking, then refreshes the enclosing allocation's checksums.
-    for (const auto &earlier : {"class-runtime", "mission-tables", "army-capacity"})
-        plan.compose("movement", earlier, {{header+52,header+56}, {header+124,header+128}});
     constexpr auto missions = MissionTables::descriptorOffset;
     // Scenarios, towns, and map edits each own disjoint columns of extended mission
     // rows and refresh the payload and descriptor CRCs in turn. Linking then sets
@@ -195,10 +189,6 @@ void configureExportComposition(ExportPlan &plan) {
     const ExportPlan::Ranges rewardOwner{{CreatureRewards::ownerOffset, CreatureRewards::ownerOffset + CreatureRewards::ownerSize}};
     plan.compose("custom-encounters", "custom-rewards", rewardOwner);
     plan.compose("custom-encounters", "encounters", rewardOwner);
-    // Movement composes only the original table-copy/storm block, preserving
-    // configured rewards and artwork elsewhere in this shared setup owner.
-    for (const auto &earlier : {"class-runtime", "custom-encounters", "encounters", "custom-rewards"})
-        plan.compose("movement", earlier, {{0x102db0,0x102e34}});
     plan.compose("custom-encounters", "encounters", {{EncounterRate::romOffset, EncounterRate::romOffset + EncounterRate::codeSize}});
     ExportPlan::Ranges shopReferences;
     for (const auto &value : shopConsumerOwners()) {
@@ -273,8 +263,6 @@ void configureExportComposition(ExportPlan &plan) {
     plan.compose("army-capacity", "descriptions", {{0x55b28 + 2092, 0x55b28 + 2096}, {0x55b28 + 2100, 0x55b28 + 2104}});
     for (const auto &earlier : {"class-runtime", "custom-encounters", "army-capacity", "animation-overrides", "high-attack"})
         composeCatalog(plan, "attack-references", earlier);
-    for (const auto &earlier : {"class-runtime", "army-capacity", "mission-tables", "game-rules"})
-        composeCatalog(plan, "movement", earlier);
     composeCatalog(plan, "day-night-transforms", "army-capacity");
     composeCatalog(plan, "army-capacity", "display-tools");
     for (const auto &earlier : {"game-rules", "mission-tables", "army-capacity"})

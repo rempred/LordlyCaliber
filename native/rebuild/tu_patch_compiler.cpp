@@ -296,28 +296,174 @@ QByteArray Compiler::compileAcceptedOwner(quint32 romStart, const QString &direc
     return compileQualifiedOwner(acceptedOwner(romStart), directory, name).code;
 }
 
+QByteArray splitAssemblyFunctions(const QByteArray &asmBytes) {
+    auto validIdent = [](const QByteArray &name) {
+        if (name.isEmpty())
+            return false;
+        auto okChar = [](char c, bool first) {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '.' ||
+                   c == '$' || (!first && c >= '0' && c <= '9');
+        };
+        if (!okChar(name.at(0), true))
+            return false;
+        for (qsizetype i = 1; i < name.size(); ++i)
+            if (!okChar(name.at(i), false))
+                return false;
+        return true;
+    };
+    auto isDotLocalLabel = [](const QByteArray &code) {
+        if (code.size() < 3 || !code.startsWith(".L") || !code.endsWith(':'))
+            return false;
+        for (qsizetype i = 2; i < code.size() - 1; ++i) {
+            const char c = code.at(i);
+            const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '$';
+            if (!ok)
+                return false;
+        }
+        return true;
+    };
+    auto isTextSectionReturn = [](const QByteArray &code) {
+        if (code == ".text")
+            return true;
+        if (!code.startsWith(".section"))
+            return false;
+        if (code.size() <= 8 || (code.at(8) != ' ' && code.at(8) != '\t'))
+            return false;
+        QByteArray rest = code.mid(8).trimmed();
+        const qsizetype comma = rest.indexOf(',');
+        if (comma >= 0)
+            rest = rest.left(comma).trimmed();
+        return rest == ".text";
+    };
+
+    const QList<QByteArray> lines = asmBytes.split('\n');
+    QByteArray out;
+    out.reserve(asmBytes.size() + 4096);
+    QByteArray curFn;
+    QByteArray endingFn;
+
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        QByteArray rawLine = lines.at(i);
+        if (rawLine.endsWith('\r'))
+            rawLine.chop(1);
+
+        QByteArray code = rawLine;
+        const qsizetype hash = code.indexOf('#');
+        if (hash >= 0)
+            code = code.left(hash);
+        code = code.trimmed();
+
+        if (!endingFn.isEmpty()) {
+            if (code.isEmpty() || isDotLocalLabel(code)) {
+                out.append(rawLine);
+                out.append('\n');
+                continue;
+            }
+            if (code.startsWith(".size") && code.size() > 5 &&
+                (code.at(5) == ' ' || code.at(5) == '\t')) {
+                out.append(rawLine);
+                out.append('\n');
+                out.append("\t.text\n");
+                endingFn.clear();
+                continue;
+            }
+            out.append("\t.text\n");
+            endingFn.clear();
+        }
+
+        if (code.startsWith(".ent") && code.size() > 4 &&
+            (code.at(4) == ' ' || code.at(4) == '\t')) {
+            QByteArray arg = code.mid(4).trimmed();
+            qsizetype endTok = 0;
+            while (endTok < arg.size() && arg.at(endTok) != ' ' && arg.at(endTok) != '\t' &&
+                   arg.at(endTok) != ',')
+                ++endTok;
+            const QByteArray fnName = arg.left(endTok);
+            if (!validIdent(fnName))
+                throw Error("Invalid .ent function name in compiled assembly: " +
+                            QString::fromLatin1(fnName));
+            if (!curFn.isEmpty())
+                throw Error("Nested .ent function in compiled assembly: " +
+                            QString::fromLatin1(fnName));
+            curFn = fnName;
+            out.append("\t.section .text.");
+            out.append(curFn);
+            out.append(",\"ax\",@progbits\n\t.align\t2\n");
+            out.append(rawLine);
+            out.append('\n');
+            continue;
+        }
+
+        if (code.startsWith(".end") &&
+            (code.size() == 4 || code.at(4) == ' ' || code.at(4) == '\t')) {
+            out.append(rawLine);
+            out.append('\n');
+            if (!curFn.isEmpty()) {
+                endingFn = curFn;
+                curFn.clear();
+            }
+            continue;
+        }
+
+        if (!curFn.isEmpty() && isTextSectionReturn(code)) {
+            out.append("\t.section .text.");
+            out.append(curFn);
+            out.append(",\"ax\",@progbits\n");
+            continue;
+        }
+
+        out.append(rawLine);
+        if (i + 1 < lines.size())
+            out.append('\n');
+    }
+
+    if (!endingFn.isEmpty())
+        out.append("\t.text\n");
+    return out;
+}
+
 QByteArray Compiler::buildProducerObject(const QString &dir, const QJsonObject &plan, bool projected) const {
+    return buildProducerObjects(dir, plan, projected, nullptr);
+}
+
+QByteArray Compiler::buildProducerObjects(const QString &dir, const QJsonObject &plan, bool projected,
+                                          QByteArray *splitObjectOut) const {
     run("cpp.exe", {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
                     "-D__MIPSEB__", "-I", "include", "-I", ".", "source.c", "source.i"}, dir);
     run("cc1.exe", plan["cc1"].toVariant().toStringList(), dir);
+    const auto assemblyPath = QDir(dir).filePath("source.s");
     if (projected) {
         // Only section directives can change. The authenticated object digest below
         // covers the entire result before any ELF metadata projection.
-        const auto assembly = QDir(dir).filePath("source.s");
-        auto lines = readBuildFile(assembly).split('\n');
+        auto lines = readBuildFile(assemblyPath).split('\n');
         for (const auto &v : plan["directives"].toArray()) {
             const auto row = v.toArray();
             const int index = row.at(0).toInt(-1);
             if (index < 0 || index >= lines.size()) throw Error("Invalid TU directive");
             lines[index] = row.at(1).toString().toLatin1();
         }
-        atomicWrite(assembly, lines.join('\n'));
+        atomicWrite(assemblyPath, lines.join('\n'));
     }
-    run("mips-kmc-elf-as.exe", plan["assemble"].toVariant().toStringList(), dir);
+    const auto assembleArgs = plan["assemble"].toVariant().toStringList();
+    run("mips-kmc-elf-as.exe", assembleArgs, dir);
     const auto objectPath = QDir(dir).filePath("source.o");
     auto object = readBuildFile(objectPath);
     if (projected && sha256(object) != plan["objectSha256"].toString().toLower().toLatin1())
         throw Error("Unexpected compiler object for " + dir);
+    if (!projected && splitObjectOut) {
+        const QByteArray splitAsm = splitAssemblyFunctions(readBuildFile(assemblyPath));
+        atomicWrite(QDir(dir).filePath("split.s"), splitAsm);
+        QStringList splitArgs = assembleArgs;
+        for (auto &arg : splitArgs) {
+            if (arg == "source.s")
+                arg = "split.s";
+            else if (arg == "source.o")
+                arg = "split.o";
+        }
+        run("mips-kmc-elf-as.exe", splitArgs, dir);
+        *splitObjectOut = readBuildFile(QDir(dir).filePath("split.o"));
+    }
     return object;
 }
 

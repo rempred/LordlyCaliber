@@ -388,7 +388,9 @@ static QByteArray transformReferences(const ClassPlacement &placement, const QBy
             // Accept that exact historical placement for repair, always emit retail.
             if (!current.contains(group) || high >> 26 != 15 ||
                 (!matches(address) && !(fixed && canonical && matches(retail))))
-                throw Error("Class reference does not match its relocation descriptor");
+                throw Error(QString("Class reference does not match its relocation descriptor at z64 0x%1 (hi=0x%2)")
+                                .arg(quint32(romStart), 0, 16)
+                                .arg(quint32(romStart + hi), 0, 16));
             put32(result, hi, (high & 0xffff0000U) | ((target + carry) >> 16));
             put32(result, lo, (low & 0xffff0000U) | (target & 65535));
         }

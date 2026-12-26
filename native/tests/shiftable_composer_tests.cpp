@@ -1,4 +1,7 @@
 #include "engine/bugfix_pack.h"
+#include "engine/icon_artwork.h"
+#include "engine/movement_runtime.h"
+#include "engine/movement_types.h"
 #include "engine/portal_spawner.h"
 #include "engine/project.h"
 #include "engine/rom.h"
@@ -984,6 +987,262 @@ class ShiftableComposerTests final : public QObject {
             QCOMPARE(reopened.graduationOath()->questionCount(), 7);
             QCOMPARE(reopened.graduationOath()->question(0).options.size(), 7);
             QCOMPARE(reopened.graduationOath()->json(), p.graduationOath()->json());
+        });
+    }
+
+    void cursorBoundariesPortalsBugfixesAndRelocatedIcons() {
+        checked([&] {
+            auto p = Project::fromRom(Rom::fromBytes(retail));
+            p.loadMapEdits();
+            auto maps = *p.mapEdits();
+            const QRectF boundary(QPointF(55, 35), QPointF(190, 215));
+            maps.setBoundary(1, boundary);
+            p.setMapEdits(maps.json());
+
+            p.loadPortalSpawner();
+            auto portals = *p.portalSpawner();
+            portals.addPortal(PortalSpawner::defaultPortal(1, 120, 110, "Boundary Rift", false), p.classData());
+            p.setPortalSpawner(portals.json());
+
+            p.loadIconArtwork();
+            auto icons = *p.iconArtwork();
+            auto words = icons.words(0x201);
+            put16(words, 0, icons.palette(1).last());
+            icons.setWords(0x201, words);
+            p.setIconArtwork(icons.json());
+
+            p.appendClass(5, "Boundary Vanguard");
+
+            p.loadTools();
+            auto t = p.tools()->json();
+            t["fatigueTierHud"] = true;
+            t["bugfixes"] = QJsonArray{"stage_and_world_map_rule_leaks",
+                                       "stage_map_boundary_and_array_oob_fixes"};
+            p.setTools(t);
+
+            QTemporaryDir wk;
+            QVERIFY(wk.isValid());
+            const auto built = rebuild(p, tools, wk.path());
+            QVERIFY(built.linkedLayout.has_value());
+            if (built.linkedLayout->overflow.romStart)
+                QVERIFY(built.linkedLayout->overflow.ramBase < 0x80400000U);
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            for (const auto &line : built.report)
+                QVERIFY2(!line.contains("skipped", Qt::CaseInsensitive), line.toUtf8().constData());
+
+            auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+            reopened.loadMapEdits();
+            reopened.loadPortalSpawner();
+            reopened.loadIconArtwork();
+            reopened.loadTools();
+            const auto manifest = ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(manifest.has_value());
+            QVERIFY(manifest->cursorBoundaryKeys.contains(1));
+            QCOMPARE(reopened.mapEdits()->boundary(1), boundary);
+            QCOMPARE(reopened.portalSpawner()->portalCountForScenario(1), 1);
+            QCOMPARE(reopened.iconArtwork()->words(0x201), words);
+            QVERIFY(reopened.tools()->fatigueTierHud());
+
+            const auto built2 = rebuild(reopened, tools, wk.path());
+            if (built2.image != built.image) {
+                QStringList diffs;
+                const qsizetype n = std::min(built.image.size(), built2.image.size());
+                for (qsizetype i = 0; i < n && diffs.size() < 12; ++i) {
+                    if (i >= 16 && i < 24) continue;
+                    if (built.image.at(i) != built2.image.at(i)) {
+                        diffs << QString("0x%1(p1=%2,p2=%3)")
+                                     .arg(quint32(i), 0, 16)
+                                     .arg(quint8(built.image.at(i)), 2, 16, QChar('0'))
+                                     .arg(quint8(built2.image.at(i)), 2, 16, QChar('0'));
+                        while (i + 1 < n && built.image.at(i + 1) != built2.image.at(i + 1))
+                            ++i;
+                    }
+                }
+                QFAIL(qPrintable(QString("Pass 2 differed (size %1 vs %2): %3")
+                                     .arg(built.image.size())
+                                     .arg(built2.image.size())
+                                     .arg(diffs.join(", "))));
+            }
+        });
+    }
+
+    void movementBugfixesPortalsFatigueClassesAndCapacity() {
+        checked([&] {
+            auto configureBase = [&](Project &p) {
+                const int moveId = p.createMovementType("WaveA Scout", 2);
+                auto types = p.movementTypes();
+                auto entry = types.entries()[moveId];
+                entry.baseSpeed = 62;
+                entry.rules.mapFlight = true;
+                entry.rules.fatigue = 5;
+                types.set(moveId, entry);
+                p.setMovementTypes(types.json());
+
+                const int customClass = p.appendClass(5, "Scout Captain");
+                auto cls = p.record(Table::Classes, customClass).bytes;
+                put8(cls, 44, quint8(moveId));
+                p.replaceBytes(Table::Classes, customClass, cls);
+
+                p.loadPortalSpawner();
+                auto portals = *p.portalSpawner();
+                portals.addPortal(PortalSpawner::defaultPortal(1, 100, 100, "Movement Rift", false), p.classData());
+                p.setPortalSpawner(portals.json());
+
+                p.loadTools();
+                auto t = p.tools()->json();
+                auto gr = t["gameRules"].toObject();
+                gr["fatigueRate"] = 200;
+                gr["recoveryRate"] = 50;
+                t["gameRules"] = gr;
+                t["bugfixes"] = QJsonArray{
+                    "legion_unreachable_path_hang",
+                    "dijkstra_resume_cost_table",
+                    "pathfinding_ai_movement_math",
+                    "legion_move_type_flight_passability_regroup",
+                    "stage_and_world_map_rule_leaks",
+                    "allow_sleipnir_on_any_legion_squad",
+                    "middle_row_attack_primary_class_lookup"};
+                p.setTools(t);
+                return customClass;
+            };
+
+            // Variant A: Stock 4 MiB without Expanded Armies.
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                const int customClass = configureBase(p);
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                const auto built = rebuild(p, tools, wk.path());
+                QVERIFY(built.linkedLayout.has_value());
+                if (built.linkedLayout->overflow.romStart)
+                    QVERIFY(built.linkedLayout->overflow.ramBase < 0x80400000U);
+                validateShiftedRomImage(built.image, *built.linkedLayout);
+                for (const auto &line : built.report)
+                    QVERIFY2(!line.contains("skipped", Qt::CaseInsensitive), line.toUtf8().constData());
+
+                const auto outRom = Rom::fromBytes(built.image);
+                QVERIFY(MovementTypes::hasInstalledRuntime(outRom));
+                QVERIFY(!MovementPlacement::read(outRom).has_value());
+
+                auto reopened = Project::fromRom(outRom);
+                reopened.loadTools();
+                reopened.loadPortalSpawner();
+                QCOMPARE(reopened.portalSpawner()->portalCountForScenario(1), 1);
+                QCOMPARE(reopened.movementTypes().json(), p.movementTypes().json());
+                QCOMPARE(reopened.records(Table::Classes).size(), p.records(Table::Classes).size());
+                QCOMPARE(u8(reopened.record(Table::Classes, customClass).bytes, 44),
+                         u8(p.record(Table::Classes, customClass).bytes, 44));
+                QCOMPARE(reopened.tools()->gameRules().value("fatigueRate"), 200);
+                QCOMPARE(reopened.tools()->gameRules().value("recoveryRate"), 50);
+
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+
+            // Variant B: Same stack + Expanded Armies (LC07CAPA).
+            {
+                auto p = Project::fromRom(Rom::fromBytes(retail));
+                configureBase(p);
+                p.loadScenarios();
+                auto sc = *p.scenarios();
+                const auto classes = p.classData();
+                while (!p.expandedArmies()) {
+                    sc.addSquad(1, -1, classes);
+                    p.setScenarios(sc.json());
+                }
+                QTemporaryDir wk;
+                QVERIFY(wk.isValid());
+                const auto built = rebuild(p, tools, wk.path());
+                QVERIFY(built.linkedLayout.has_value());
+                validateShiftedRomImage(built.image, *built.linkedLayout);
+                for (const auto &line : built.report)
+                    QVERIFY2(!line.contains("skipped", Qt::CaseInsensitive), line.toUtf8().constData());
+
+                auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+                reopened.loadScenarios();
+                reopened.loadTools();
+                QVERIFY(reopened.expandedArmies());
+                QCOMPARE(reopened.movementTypes().json(), p.movementTypes().json());
+                QCOMPARE(reopened.tools()->gameRules().value("fatigueRate"), 200);
+                QCOMPARE(reopened.tools()->gameRules().value("recoveryRate"), 50);
+
+                const auto built2 = rebuild(reopened, tools, wk.path());
+                QCOMPARE(built2.image, built.image);
+            }
+        });
+    }
+
+    void all88BugfixesMovementAndCursorsFitStock4MiB() {
+        checked([&] {
+            auto p = Project::fromRom(Rom::fromBytes(retail));
+
+            // 1. Enable ALL verified bugfixes in the catalog.
+            p.loadTools();
+            auto t = p.tools()->json();
+            t["hardwareTarget"] = QStringLiteral("4mb");
+            t["chaosFrameCounter"] = true;
+            t["characterCardLuck"] = true;
+            t["squadMenuAlignment"] = true;
+            t["fatigueTierHud"] = true;
+            QJsonArray allFixes;
+            for (const auto &def : BugfixPack::catalog())
+                allFixes.append(def.id);
+            QVERIFY(allFixes.size() >= 30);
+            t["bugfixes"] = allFixes;
+            p.setTools(t);
+
+            // 2. Add custom movement type and assign to a custom class.
+            const int moveId = p.createMovementType("Stock 4MiB Scout", 2);
+            auto types = p.movementTypes();
+            auto entry = types.entries()[moveId];
+            entry.baseSpeed = 60;
+            entry.rules.mapFlight = true;
+            types.set(moveId, entry);
+            p.setMovementTypes(types.json());
+
+            // 3. Edit cursor boundary on Scenario 1.
+            p.loadMapEdits();
+            auto maps = *p.mapEdits();
+            const QRectF boundary(QPointF(50, 30), QPointF(195, 220));
+            maps.setBoundary(1, boundary);
+            p.setMapEdits(maps.json());
+
+            // 4. Expand Graduation Oath with an extra question and extra choice.
+            p.loadGraduationOath();
+            auto oath = *p.graduationOath();
+            oath.addChoice(0, "resolve");
+            oath.addQuestion("What guides thy blade?", "I am guided by @%7.");
+            p.setGraduationOath(oath.json());
+
+            QTemporaryDir wk;
+            QVERIFY(wk.isValid());
+            const auto built = rebuild(p, tools, wk.path());
+            QVERIFY(built.linkedLayout.has_value());
+            QVERIFY(built.linkedLayout->overflow.romStart != 0);
+            QVERIFY2(built.linkedLayout->overflow.ramBase < 0x80400000U,
+                     qPrintable(QString("Expected Stock 4 MiB overflow, got 0x%1")
+                                    .arg(built.linkedLayout->overflow.ramBase, 8, 16, QChar('0'))));
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            for (const auto &line : built.report)
+                QVERIFY2(!line.contains("skipped", Qt::CaseInsensitive), line.toUtf8().constData());
+
+            auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+            reopened.loadTools();
+            reopened.loadMapEdits();
+            reopened.loadGraduationOath();
+            QCOMPARE(reopened.tools()->hardwareTarget(), HardwareTarget::Stock4MiB);
+            QCOMPARE(reopened.tools()->bugfixes().enabled().size(), BugfixPack::catalog().size());
+            QCOMPARE(reopened.movementTypes().json(), p.movementTypes().json());
+            QCOMPARE(reopened.mapEdits()->boundary(1), boundary);
+            QCOMPARE(reopened.graduationOath()->questionCount(), 7);
+            QCOMPARE(reopened.graduationOath()->json(), p.graduationOath()->json());
+
+            const auto built2 = rebuild(reopened, tools, wk.path());
+            QVERIFY(built2.linkedLayout.has_value());
+            QCOMPARE(built2.linkedLayout->overflow.ramBase, built.linkedLayout->overflow.ramBase);
+            QCOMPARE(built2.linkedLayout->overflow.payloadSha256, built.linkedLayout->overflow.payloadSha256);
+            QCOMPARE(built2.linkedLayout->relocationWords, built.linkedLayout->relocationWords);
+            validateShiftedRomImage(built2.image, *built2.linkedLayout);
         });
     }
 };

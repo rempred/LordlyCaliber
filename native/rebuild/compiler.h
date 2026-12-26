@@ -90,6 +90,8 @@ class Compiler {
   private:
     friend class shift::Build;
     QByteArray buildProducerObject(const QString &dir, const QJsonObject &plan, bool projected) const;
+    QByteArray buildProducerObjects(const QString &dir, const QJsonObject &plan, bool projected,
+                                    QByteArray *splitObjectOut) const;
     CompiledOwner compileTuOwner(const QJsonObject &owner, const QString &directory,
                                  const QString &name) const;
     QByteArray compileAtLayout(const QByteArray &source, const QString &directory,

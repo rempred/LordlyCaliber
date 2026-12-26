@@ -19,6 +19,7 @@ class RomWriter {
     const QByteArray &bytes() const { return image_; }
     const QVector<Change> &changes() const { return changes_; }
     const QVector<Change> &claims() const { return claims_; }
+    Ranges nonPermittedClaimsFor(const QString &owner) const;
     void allow(const QString &later, const QString &earlier, Ranges ranges);
     void derived(Ranges ranges);
     void apply(const QString &owner, QByteArray candidate, Ranges completeOwners = {});
@@ -30,6 +31,7 @@ class RomWriter {
     // old installations no longer own the space used by the new build.
     void finishRestoration();
     static Ranges changedRanges(const QByteArray &before, const QByteArray &after);
+    static Ranges subtractRanges(const Ranges &source, const Ranges &removed);
     static void validateRange(ExportRange range);
   private:
     void commit(const QString &owner, QByteArray candidate, Ranges writes, Ranges completeOwners);

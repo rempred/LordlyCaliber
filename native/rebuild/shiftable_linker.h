@@ -86,6 +86,7 @@ struct ShiftableLinkResult {
     QMap<QString, quint32> relocatedToTail;
     QMap<QString, int> movedSymbolCounts;
     QStringList cascadedScopes;
+    QStringList skippedWaveCSymbols;
     QVector<ExportRange> invalidatedRetailSpans;
     LinkedLayout layout;
     int cacheHits = 0, cacheMisses = 0;

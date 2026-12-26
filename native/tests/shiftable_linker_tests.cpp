@@ -344,6 +344,509 @@ class ShiftableLinkerTests final : public QObject {
             QCOMPARE(warm.layout.toJson(),off.layout.toJson());
         });
     }
+    void rebindWithPreExistingLiveHook() {
+        checked([&] {
+            auto image = retail;
+            // Non-supersedable 4-byte live hook inside unedited caller func_00102FA0 (0x1038ac).
+            const quint32 hookRom = 0x1038acU;
+            const quint32 hookWord = 0x0C094000U; // jal 0x80250000
+            put32(image, hookRom, hookWord);
+            ShiftableFeatureConstraints features;
+            features.allowOverflowArena = true;
+            features.fixedRomWrites.append({qsizetype(hookRom), qsizetype(hookRom + 4U)});
+
+            // Rebind D_801E8134 (referenced inside func_00102FA0) so func_00102FA0 is rebound
+            // while preserving the non-supersedable live hook at 0x1038ac.
+            features.rebindExternalSymbols.append({"D_801E8134", 0x80250000U, "ovl_07"});
+            const auto built = ShiftableLinker(tools).link(retail, image, {}, features);
+            QCOMPARE(u32(image, hookRom), hookWord);
+            validateShiftedRomImage(image, built.layout);
+
+            // Tampering with the preserved hook byte must fail func_00102FA0's composed digest.
+            {
+                auto tampered = image;
+                tampered[qsizetype(hookRom)] ^= 0x01;
+                auto tamperedLayout = built.layout;
+                tamperedLayout.candidateSha256 = sha256(tampered);
+                try {
+                    validateShiftedRomImage(tampered, tamperedLayout);
+                    QFAIL("Tampered preserved hook was not caught");
+                } catch (const Error &e) {
+                    const QString msg = QString::fromUtf8(e.what());
+                    QVERIFY2(msg.contains("Symbol readback failed for func_00102FA0"), e.what());
+                    QVERIFY2(msg.contains("rom="), e.what());
+                }
+            }
+            // Tampering with a rebound word inside func_00102FA0 must also fail readback.
+            quint32 reboundSite = 0;
+            for (auto it = built.layout.relocationWords.cbegin();
+                 it != built.layout.relocationWords.cend(); ++it) {
+                if (it.key() >= 0x102fa0U && it.key() < 0x105a60U && it.key() != hookRom) {
+                    reboundSite = it.key();
+                    break;
+                }
+            }
+            QVERIFY(reboundSite != 0);
+            {
+                auto tampered = image;
+                tampered[qsizetype(reboundSite)] ^= 0x01;
+                auto tamperedLayout = built.layout;
+                tamperedLayout.candidateSha256 = sha256(tampered);
+                try {
+                    validateShiftedRomImage(tampered, tamperedLayout);
+                    QFAIL("Tampered rebound word was not caught");
+                } catch (const Error &e) {
+                    const QString msg = QString::fromUtf8(e.what());
+                    QVERIFY2(msg.contains("Symbol readback failed for func_00102FA0") ||
+                             msg.contains("Relocation word mismatch"), e.what());
+                }
+            }
+        });
+    }
+    void rebindRedundantMovedWriteSkipped() {
+        checked([&] {
+            ShiftableFeatureConstraints baseFeatures;
+            baseFeatures.allowOverflowArena = true;
+            baseFeatures.rebindExternalSymbols.append({"D_801F36D8", 0x80250000U, "ovl_07"});
+            auto probe = retail;
+            const auto baseline = ShiftableLinker(tools).link(retail, probe, {}, baseFeatures);
+            quint32 site = 0, targetWord = 0;
+            for (auto it = baseline.layout.relocationWords.cbegin();
+                 it != baseline.layout.relocationWords.cend(); ++it) {
+                if (it.key() >= 1082624U && it.key() < 1082624U + 1440U &&
+                    u32(retail, it.key()) != it.value()) {
+                    site = it.key();
+                    targetWord = it.value();
+                    break;
+                }
+            }
+            QVERIFY(site != 0);
+
+            auto image = retail;
+            put32(image, site, targetWord);
+            auto features = baseFeatures;
+            features.fixedRomWrites.append({qsizetype(site), qsizetype(site + 4U)});
+            const auto built = ShiftableLinker(tools).link(retail, image, {}, features);
+            QCOMPARE(u32(image, site), targetWord);
+            for (const auto &w : built.writes) {
+                QVERIFY2(w.offset + quint32(w.bytes.size()) <= site || w.offset >= site + 4U,
+                         "Redundant moved write should have been skipped");
+            }
+            validateShiftedRomImage(image, built.layout);
+        });
+    }
+    void rebindMovedConflictFailsFast() {
+        checked([&] {
+            ShiftableFeatureConstraints baseFeatures;
+            baseFeatures.allowOverflowArena = true;
+            baseFeatures.rebindExternalSymbols.append({"D_801F36D8", 0x80250000U, "ovl_07"});
+            auto probe = retail;
+            const auto baseline = ShiftableLinker(tools).link(retail, probe, {}, baseFeatures);
+            quint32 site = 0, targetWord = 0;
+            for (auto it = baseline.layout.relocationWords.cbegin();
+                 it != baseline.layout.relocationWords.cend(); ++it) {
+                if (it.key() >= 1082624U && it.key() < 1082624U + 1440U &&
+                    u32(retail, it.key()) != it.value()) {
+                    site = it.key();
+                    targetWord = it.value();
+                    break;
+                }
+            }
+            QVERIFY(site != 0);
+
+            // Live ROM divergence on a moved relocation site fails fast with Live ROM conflict.
+            {
+                auto image = retail;
+                put32(image, site, targetWord ^ 0x00000010U);
+                try {
+                    ShiftableLinker(tools).link(retail, image, {}, baseFeatures);
+                    QFAIL("Expected Live ROM conflict");
+                } catch (const Error &e) {
+                    const QString msg = QString::fromUtf8(e.what());
+                    QVERIFY2(msg.contains("Live ROM conflict"), e.what());
+                    QVERIFY2(msg.contains("D_801F36D8"), e.what());
+                }
+            }
+            // Fixed ROM write claim on a moved relocation site fails fast with Fixed ROM write conflict.
+            {
+                auto image = retail;
+                put32(image, site, targetWord ^ 0x00000010U);
+                auto features = baseFeatures;
+                features.fixedRomWrites.append({qsizetype(site), qsizetype(site + 4U)});
+                try {
+                    ShiftableLinker(tools).link(retail, image, {}, features);
+                    QFAIL("Expected Fixed ROM write conflict");
+                } catch (const Error &e) {
+                    const QString msg = QString::fromUtf8(e.what());
+                    QVERIFY2(msg.contains("Fixed ROM write conflict"), e.what());
+                    QVERIFY2(msg.contains("D_801F36D8"), e.what());
+                }
+            }
+        });
+    }
+    void inPlaceRodataLiveCollisionSpills() {
+        checked([&] {
+            const QString unit = "src/overlays/descriptor_07/stage_map_selection_and_event_handlers.c";
+            auto change = edit(unit);
+            QVERIFY(change.source.contains("There is NO-TEXT.\\n"));
+            change.source.replace("There is NO-TEXT.\\n", "There is OK-TEXT.\\n");
+
+            // "There is NO-TEXT.\n" -> "There is OK-TEXT.\n" mutates bytes +9 and +10.
+            // Place a protected live byte at +9 so in-place .rodata collides and spills to overflow.
+            const quint32 rodataRom = 1321888U + 9U; // D_801EE460 + 9 ('N')
+            auto image = retail;
+            const char liveByte = char(retail.at(qsizetype(rodataRom)) ^ 0x55);
+            image[qsizetype(rodataRom)] = liveByte;
+            ShiftableFeatureConstraints features;
+            features.allowOverflowArena = true;
+            features.fixedRomWrites.append({qsizetype(rodataRom), qsizetype(rodataRom + 2U)});
+
+            const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
+            QCOMPARE(image.at(qsizetype(rodataRom)), liveByte);
+            QVERIFY(built.layout.overflow.romStart != 0);
+            bool foundTextInOverflow = false, foundRodataInOverflow = false;
+            for (const auto &sym : built.layout.symbols) {
+                if (sym.producer == unit && sym.section == ".text") {
+                    if (sym.vram != sym.retailVram || sym.vram >= built.layout.overflow.ramBase)
+                        foundTextInOverflow = true;
+                }
+                if (sym.name == "D_801EE460" && sym.vram >= built.layout.overflow.ramBase)
+                    foundRodataInOverflow = true;
+            }
+            QVERIFY(!foundTextInOverflow);
+            QVERIFY(foundRodataInOverflow);
+            validateShiftedRomImage(image, built.layout);
+        });
+    }
+    void splitAssemblyHelperAndEdgeCases() {
+        checked([&] {
+            Compiler(tools).authenticate();
+            const QByteArray sample(
+                "\t.file\t1 \"edge.c\"\r\n"
+                "\t.text\r\n"
+                "\t.align\t2\r\n"
+                "\t.globl\tfn_a # exported function\r\n"
+                "\t.ent\tfn_a, 0\r\n"
+                "fn_a:\r\n"
+                "\taddiu\t$2,$0,1\r\n"
+                "\t.section .rodata\r\n"
+                "\t.align\t2\r\n"
+                "$L10:\r\n"
+                "\t.word\t$L11\r\n"
+                "\t.text # return to fn_a after switch jump table\r\n"
+                "$L11:\r\n"
+                "\tjr\t$31\r\n"
+                "\tnop\r\n"
+                "\t.end\tfn_a\r\n"
+                "$Lfe1:\r\n"
+                "\t.size\tfn_a,$Lfe1-fn_a\r\n"
+                "\t.align\t2\r\n"
+                "\t.ent\tfn_b\r\n"
+                "fn_b:\r\n"
+                "\t.data\r\n"
+                "\t.align\t2\r\n"
+                "local_static:\r\n"
+                "\t.word\t42\r\n"
+                "\t.section .text\r\n"
+                "\taddiu\t$2,$0,2\r\n"
+                "\tjr\t$31\r\n"
+                "\tnop\r\n"
+                "\t.end\tfn_b\r\n"
+                "$Lfe2:\r\n"
+                "\t.size\tfn_b,$Lfe2-fn_b\r\n");
+            const QByteArray split = splitAssemblyFunctions(sample);
+            QVERIFY(split.contains(".section .text.fn_a,\"ax\",@progbits"));
+            QVERIFY(split.contains(".section .text.fn_b,\"ax\",@progbits"));
+            // Mid-function .text after .section .rodata must return to .text.fn_a, not bare .text.
+            const qsizetype roPos = split.indexOf(".section .rodata");
+            const qsizetype l11Pos = split.indexOf("$L11:");
+            QVERIFY(roPos > 0 && l11Pos > roPos);
+            QVERIFY(split.mid(roPos, l11Pos - roPos).contains(".section .text.fn_a,\"ax\",@progbits"));
+            // .Lfe1 / .size must remain inside .text.fn_a before fn_b starts.
+            const qsizetype sizeAPos = split.indexOf(".size\tfn_a,$Lfe1-fn_a");
+            const qsizetype fnBPos = split.indexOf(".section .text.fn_b,\"ax\",@progbits");
+            QVERIFY(sizeAPos > l11Pos && fnBPos > sizeAPos);
+
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            atomicWrite(dir.filePath("split.s"), split);
+            QProcess assembler;
+            assembler.setWorkingDirectory(dir.path());
+            assembler.start(QDir(tools).filePath("mips-kmc-elf-as.exe"),
+                            {"-G", "0", "-mips3", "-mabi=32", "-force-n64align", "-EB", "-o", "split.o", "split.s"});
+            QVERIFY(assembler.waitForFinished());
+            QCOMPARE(assembler.exitCode(), 0);
+            const shift::Elf elf(readBuildFile(dir.filePath("split.o")), false, true, true);
+            QCOMPARE(elf.sections.value(".text").size, 0U);
+            QVERIFY(elf.sections.value(".text.fn_a").size >= 12U);
+            QVERIFY(elf.sections.value(".text.fn_b").size >= 12U);
+            QVERIFY(elf.sections.value(".rodata").size >= 4U);
+            QVERIFY(elf.sections.value(".data").size >= 4U);
+        });
+    }
+    void perFunctionSplitKeepsSiblingsInPlace() {
+        checked([&] {
+            const QString unit = "src/overlays/descriptor_09/stage_map_unit_and_site_selection.c";
+            auto change = edit(unit);
+            const auto span = shift::catalog().units.value(unit)["functionBodies"].toObject()["func_00157EE8"].toObject();
+            const int endBrace = span["endExclusive"].toInt() - 1;
+            QVERIFY(endBrace > 0);
+            const QByteArray growInject =
+                "  {\n"
+                "    volatile u32 lc_pad = 0;\n"
+                "    lc_pad += 1; lc_pad ^= 3; lc_pad += 5; lc_pad ^= 7; lc_pad += 11; lc_pad ^= 13;\n"
+                "    lc_pad += 17; lc_pad ^= 19; lc_pad += 23; lc_pad ^= 29; lc_pad += 31; lc_pad ^= 37;\n"
+                "    lc_pad += 41; lc_pad ^= 43; lc_pad += 47; lc_pad ^= 53; lc_pad += 59; lc_pad ^= 61;\n"
+                "    if (lc_pad == 0xdeadbeefU) o[0x5D8] = 1;\n"
+                "  }\n}";
+            QCOMPARE(change.source.at(endBrace), '}');
+            change.source.replace(endBrace, 1, growInject);
+
+            // Pin an untouched sibling in ovl_09 so ovl_09 uses selective in-place overflow.
+            ShiftableFeatureConstraints features;
+            features.allowOverflowArena = true;
+            features.fixedRamBindings.append({"ovl_09", 0x80206de4U, 4U}); // func_00157F54
+
+            auto image = retail;
+            const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
+            QCOMPARE(built.layout.scopes.value("ovl_09").mode, QString("in-place"));
+            QVERIFY(built.layout.overflow.romStart != 0);
+            // Whole TU .text is 28,796 bytes; per-function split must only spill the single grown function.
+            const quint32 overflowCodeBytes = built.layout.overflow.romEnd - built.layout.overflow.romStart;
+            QVERIFY2(overflowCodeBytes < 2048U,
+                     qPrintable(QString("Overflow code too large: %1").arg(overflowCodeBytes)));
+
+            bool foundGrownInOverflow = false;
+            int overflowTextFns = 0;
+            for (const auto &sym : built.layout.symbols) {
+                if (sym.producer != unit || sym.section != ".text") continue;
+                if (sym.name == "func_00157EE8") {
+                    QVERIFY(sym.vram >= built.layout.overflow.ramBase);
+                    foundGrownInOverflow = true;
+                    ++overflowTextFns;
+                } else {
+                    QCOMPARE(sym.vram, sym.retailVram);
+                }
+            }
+            QVERIFY(foundGrownInOverflow);
+            QCOMPARE(overflowTextFns, 1);
+            // Untouched sibling func_00157F54 (ROM 0x157f54..0x158024) must have zero writes.
+            QCOMPARE(image.mid(0x157f54, 208), retail.mid(0x157f54, 208));
+            validateShiftedRomImage(image, built.layout);
+        });
+    }
+    void sameScopeDeadHoleReclamationAndSafety() {
+        checked([&] {
+            const QString unit = "src/boot/loader_0003f1b0/tu_0003f758.c";
+            const QString scopeId = "slab:boot-resource-loader-0003f1b0";
+            auto change = edit(unit);
+            // Grow bigFn (func_0003f758, retail 500 B at 0x800ea1c8 / ROM 0x3f758, hole [0x800ea1d0, 0x800ea3bc))
+            // and smallFn (func_0003F94C, retail 40 B at 0x800ea3bc / ROM 0x3f94c), plus a new global helper
+            // so movedSymbolCounts[scope] > 0 exercises checkFeatures.
+            const auto bodies = shift::catalog().units.value(unit)["functionBodies"].toObject();
+            const int bigStart = bodies["func_0003f758"].toObject()["start"].toInt();
+            const int smallStart = bodies["func_0003F94C"].toObject()["start"].toInt();
+            QVERIFY(bigStart > 0 && smallStart > bigStart);
+            const QByteArray smallGrow =
+                "{\n"
+                "    volatile u32 lc_s = (u32)channel->request;\n"
+                "    lc_s += 3; lc_s ^= 5; lc_s += 7; lc_s ^= 11; lc_s += 13; lc_s ^= 17;\n"
+                "    if (lc_s == 0xdeadbeefU) channel->fade = 0;\n";
+            const QByteArray bigGrow =
+                "{\n"
+                "    volatile u32 lc_b = (u32)channel->saved[1];\n"
+                "    lc_b += 1; lc_b ^= 2; lc_b += 3; lc_b ^= 4; lc_b += 5; lc_b ^= 6;\n"
+                "    lc_b += 7; lc_b ^= 8; lc_b += 9; lc_b ^= 10; lc_b += 11; lc_b ^= 12;\n"
+                "    lc_b += 13; lc_b ^= 14; lc_b += 15; lc_b ^= 16; lc_b += 17; lc_b ^= 18;\n"
+                "    if (lc_b == 0xdeadbeefU) return;\n";
+            change.source.replace(smallStart, 1, smallGrow);
+            change.source.replace(bigStart, 1, bigGrow);
+            change.source += "\nu32 lc_test_dead_hole_helper(u32 x) { return (x ^ 0x5AU) + 7U; }\n";
+
+            // 1. Happy path: smallFn packs into bigFn's dead hole [0x800ea1d0, 0x800ea3bc),
+            //    and an entry-point fixedRamBindings (bytes=1) at smallFn.retailVram passes checkFeatures.
+            {
+                auto image = retail;
+                ShiftableFeatureConstraints features;
+                features.allowOverflowArena = true;
+                features.fixedRamBindings.append({scopeId, 0x800ea3bcU, 1U});
+                const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
+                QVERIFY(built.movedSymbolCounts.value(scopeId) > 0);
+                QVERIFY(built.layout.overflow.romStart != 0);
+                quint32 bigVram = 0, smallVram = 0, smallSize = 0;
+                QString smallScope;
+                for (const auto &sym : built.layout.symbols) {
+                    if (sym.name == "func_0003f758") bigVram = sym.vram;
+                    if (sym.name == "func_0003F94C") {
+                        smallVram = sym.vram;
+                        smallSize = sym.size;
+                        smallScope = sym.scope;
+                    }
+                }
+                QVERIFY(bigVram >= built.layout.overflow.ramBase);
+                QCOMPARE(smallScope, scopeId);
+                QVERIFY2(smallVram >= 0x800ea1d0U && smallVram + smallSize <= 0x800ea3bcU,
+                         qPrintable(QString("Expected smallFn in bigFn dead hole, got 0x%1 (size %2)")
+                                        .arg(smallVram, 8, 16, QChar('0'))
+                                        .arg(smallSize)));
+                const quint32 expectedTramp = 0x08000000U | ((smallVram >> 2) & 0x03FFFFFFU);
+                QCOMPARE(u32(image, 0x3f94cU), expectedTramp);
+                QCOMPARE(u32(image, 0x3f950U), 0U);
+                validateShiftedRomImage(image, built.layout);
+            }
+
+            // 2. Negative safety subcase A: protected live byte inside bigFn's interior body (0x3f758 + 16)
+            //    must prevent bigFn's dead hole from being reclaimed; smallFn falls back to overflow.
+            {
+                auto image = retail;
+                const quint32 liveRom = 0x3f758U + 16U;
+                const quint32 liveWord = u32(retail, liveRom) ^ 0x00000011U;
+                put32(image, liveRom, liveWord);
+                ShiftableFeatureConstraints features;
+                features.allowOverflowArena = true;
+                features.fixedRomWrites.append({qsizetype(liveRom), qsizetype(liveRom + 4U)});
+                const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
+                QCOMPARE(u32(image, liveRom), liveWord);
+                quint32 smallVram = 0;
+                for (const auto &sym : built.layout.symbols)
+                    if (sym.name == "func_0003F94C") smallVram = sym.vram;
+                QVERIFY(smallVram >= built.layout.overflow.ramBase);
+                validateShiftedRomImage(image, built.layout);
+            }
+
+            // 3. Negative safety subcase B: fixedRamBindings on bigFn entry (0x800ea1c8, bytes=1)
+            //    marks bigFn overlapsPinnedRam=true so bigFn relocates via trampoline but does NOT
+            //    donate its dead hole; smallFn falls back to overflow.
+            {
+                auto image = retail;
+                ShiftableFeatureConstraints features;
+                features.allowOverflowArena = true;
+                features.fixedRamBindings.append({scopeId, 0x800ea1c8U, 1U});
+                const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
+                quint32 bigVram = 0, smallVram = 0;
+                for (const auto &sym : built.layout.symbols) {
+                    if (sym.name == "func_0003f758") bigVram = sym.vram;
+                    if (sym.name == "func_0003F94C") smallVram = sym.vram;
+                }
+                QVERIFY(bigVram >= built.layout.overflow.ramBase);
+                QVERIFY(smallVram >= built.layout.overflow.ramBase);
+                validateShiftedRomImage(image, built.layout);
+            }
+
+            // 4. Negative safety subcase C: interior fixedRamBindings inside relocated smallFn (+8, bytes=4)
+            //    must still be rejected by checkFeatures.
+            {
+                ShiftableFeatureConstraints features;
+                features.allowOverflowArena = true;
+                features.fixedRamBindings.append({scopeId, 0x800ea3bcU + 8U, 4U});
+                rejected({change}, "Stale fixed RAM", features);
+            }
+        });
+    }
+    void preserveLiveWaveCSiblingInSplitUnit() {
+        checked([&] {
+            const QString unit = "src/boot/loader_0003f1b0/tu_0003f1b0.c";
+            auto change = edit(unit);
+            const auto bodies = shift::catalog().units.value(unit)["functionBodies"].toObject();
+            const int fnAStart = bodies["func_0003f3c4"].toObject()["start"].toInt();
+            const int fnBStart = bodies["func_0003f674"].toObject()["start"].toInt();
+            QVERIFY(fnAStart > 0 && fnBStart > fnAStart);
+
+            // Grow both fnB (func_0003f674, has 7-entry .rodata switch jump table at ROM 0x40e10..0x40e2c)
+            // and fnA (func_0003f3c4, calls func_0003f674 seven times).
+            const QByteArray growB =
+                "{\n"
+                "    volatile u32 lc_b = (u32)channel->unk00;\n"
+                "    lc_b += 1; lc_b ^= 3; lc_b += 5; lc_b ^= 7; lc_b += 11; lc_b ^= 13;\n"
+                "    lc_b += 17; lc_b ^= 19; lc_b += 23; lc_b ^= 29; lc_b += 31; lc_b ^= 37;\n"
+                "    if (lc_b == 0xdeadbeefU) return;\n";
+            const QByteArray growA =
+                "{\n"
+                "    volatile u32 lc_a = 1;\n"
+                "    lc_a += 1; lc_a ^= 3; lc_a += 5; lc_a ^= 7; lc_a += 11; lc_a ^= 13;\n"
+                "    lc_a += 17; lc_a ^= 19; lc_a += 23; lc_a ^= 29; lc_a += 31; lc_a ^= 37;\n"
+                "    if (lc_a == 0xdeadbeefU) return;\n";
+            change.source.replace(fnBStart, 1, growB);
+            change.source.replace(fnAStart, 1, growA);
+
+            // Install a protected Wave C j trampoline on fnB (func_0003f674 at ROM 0x3f674 / VRAM 0x800ea0e4).
+            const quint32 fnBRom = 0x3f674U;
+            const quint32 fnBVram = 0x800ea0e4U;
+            const quint32 waveCJump = 0x08094000U; // j 0x80250000
+            auto image = retail;
+            put32(image, fnBRom, waveCJump);
+            put32(image, fnBRom + 4U, 0U);
+            ShiftableFeatureConstraints features;
+            features.allowOverflowArena = true;
+            features.fixedRomWrites.append({qsizetype(fnBRom), qsizetype(fnBRom + 8U)});
+
+            const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
+            QVERIFY(built.skippedWaveCSymbols.contains("func_0003f674"));
+            QCOMPARE(u32(image, fnBRom), waveCJump);
+            QCOMPARE(u32(image, fnBRom + 4U), 0U);
+            // All 7 retail .rodata switch jump-table words targeting func_0003f674 must remain intact.
+            QCOMPARE(image.mid(0x40e10, 28), retail.mid(0x40e10, 28));
+
+            // Verify fnA moved to overflow and all 7 jal func_0003f674 instructions target fnBVram (never 0x80000000).
+            // Untouched siblings func_0003f1b0 and func_0003f27c stay untouched in-place with zero writes.
+            quint32 fnAVram = 0, fnASize = 0;
+            for (const auto &sym : built.layout.symbols) {
+                if (sym.name == "func_0003f3c4") {
+                    fnAVram = sym.vram;
+                    fnASize = sym.size;
+                }
+                if (sym.name == "func_0003f1b0" || sym.name == "func_0003f27c")
+                    QCOMPARE(sym.vram, sym.retailVram);
+            }
+            QVERIFY(fnAVram >= built.layout.overflow.ramBase);
+            QVERIFY(fnASize > 688U);
+            QCOMPARE(image.mid(0x3f1b0, 0x3f3c4 - 0x3f1b0), retail.mid(0x3f1b0, 0x3f3c4 - 0x3f1b0));
+
+            const quint32 fnAOff = built.layout.overflow.romStart + (fnAVram - built.layout.overflow.ramBase);
+            const quint32 expectedJal = 0x0C000000U | ((fnBVram >> 2) & 0x03FFFFFFU);
+            int jalHits = 0;
+            for (quint32 off = 0; off + 4U <= fnASize; off += 4U) {
+                const quint32 w = u32(image, fnAOff + off);
+                QVERIFY2(w != 0x0C000000U, "Found zeroed jal 0x80000000 in relocated sibling");
+                if (w == expectedJal) ++jalHits;
+            }
+            QCOMPARE(jalHits, 7);
+            validateShiftedRomImage(image, built.layout);
+
+            // Also verify Pass-2-style Wave C body preservation: when a sibling function
+            // (func_0003f1b0) has non-supersedable live bytes already in liveImage (no fixedRomWrites
+            // entry and no entry j trampoline) plus a supersedableFixedWrites word inside its body,
+            // neither monolithic tryLinkScopeInPlace nor linkScopeOverflowSelective may partially
+            // splice retail/rebound words into that Wave C-replaced body.
+            {
+                const quint32 fn1Rom = 0x3f1b0U;
+                const quint32 fn1Size = 0xccU;
+                QByteArray pass2Img = retail;
+                const quint32 waveCWord0 = 0x24020077U; // addiu $v0, $zero, 0x77 (non-j Wave C body)
+                const quint32 waveCSupWord = 0x24040001U; // addiu $a0, $zero, 1 at a retail supersedable offset
+                put32(pass2Img, fn1Rom, waveCWord0);
+                put32(pass2Img, fn1Rom + 12U, waveCSupWord);
+                const QByteArray expectedFn1 = pass2Img.mid(qsizetype(fn1Rom), qsizetype(fn1Size));
+
+                auto sameSizeEdit = edit(unit);
+                ShiftableFeatureConstraints p2Features;
+                p2Features.allowOverflowArena = true;
+                p2Features.supersedableFixedWrites.append({qsizetype(fn1Rom + 12U), qsizetype(fn1Rom + 16U)});
+
+                QByteArray imgMono = pass2Img;
+                const auto builtMono = ShiftableLinker(tools).link(retail, imgMono, {sameSizeEdit}, p2Features);
+                QCOMPARE(imgMono.mid(qsizetype(fn1Rom), qsizetype(fn1Size)), expectedFn1);
+                validateShiftedRomImage(imgMono, builtMono.layout);
+
+                QByteArray imgSel = pass2Img;
+                auto growEdit = edit(unit);
+                growEdit.source.replace(fnAStart, 1, growA);
+                const auto builtSel = ShiftableLinker(tools).link(retail, imgSel, {growEdit}, p2Features);
+                QCOMPARE(imgSel.mid(qsizetype(fn1Rom), qsizetype(fn1Size)), expectedFn1);
+                validateShiftedRomImage(imgSel, builtSel.layout);
+            }
+        });
+    }
 };
 QTEST_GUILESS_MAIN(ShiftableLinkerTests)
 #include "shiftable_linker_tests.moc"

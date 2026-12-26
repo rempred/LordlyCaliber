@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/rom.h"
+#include "engine/rom_writer.h"
 
 namespace lordly {
 class MissionTables {
@@ -18,6 +19,7 @@ class MissionTables {
     static void updateSelectors(QByteArray &, Table, const QByteArray &);
     static QByteArray runtimeData(const Rom &);
     static quint32 worldAddress(quint32 runtime);
+    static QVector<ExportRange> referenceSites(const QByteArray &image);
     static void linkRuntime(QByteArray &, quint32 address);
     static QByteArray canonicalCode(const Rom &, int offset, int length);
 };

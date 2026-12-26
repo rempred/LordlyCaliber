@@ -10,10 +10,6 @@ namespace {
 constexpr quint32 heap = 0x80243db0;
 QString overlay(int id) { return QString("ovl_%1").arg(id, 2, 10, QChar('0')); }
 bool overlap(ExportRange a, ExportRange b) { return a.begin < b.end && b.begin < a.end; }
-bool isRodataPartName(const QString &sec) {
-    static const QRegularExpression auxRo(QStringLiteral("\\.ro\\d+$"));
-    return sec == ".rodata" || sec.endsWith(".rodata") || auxRo.match(sec).hasMatch();
-}
 bool coveredBy(ExportRange target, const QVector<ExportRange> &cover) {
     if (target.begin >= target.end) return true;
     QVector<ExportRange> relevant;
@@ -31,6 +27,11 @@ bool coveredBy(ExportRange target, const QVector<ExportRange> &cover) {
     }
     return cursor >= target.end;
 }
+}
+
+bool isRodataPartName(const QString &sec) {
+    static const QRegularExpression auxRo(QStringLiteral("\\.ro\\d+$"));
+    return sec == ".rodata" || sec.endsWith(".rodata") || auxRo.match(sec).hasMatch();
 }
 
 Catalog::Catalog() {
@@ -328,10 +329,37 @@ void checkFeatures(const ShiftableFeatureConstraints &features, const ShiftableL
             if (!features.allowOverflowArena || scope.mode != "in-place")
                 throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
             for (const auto &sym : result.layout.symbols) {
-                if (sym.scope != ref.scope || sym.binding == "LOCAL" || !sym.retailVram ||
-                    sym.vram == sym.retailVram)
+                if (sym.binding == "LOCAL" || !sym.retailVram || sym.vram == sym.retailVram)
                     continue;
-                const quint64 symEnd = quint64(sym.retailVram) + std::max<quint32>(sym.size, 1U);
+                const bool sameScope =
+                    (sym.scope == ref.scope) ||
+                    (sym.scope == "overflow:arena" &&
+                     catalog().units.value(sym.producer)["scope"].toString() == ref.scope);
+                if (!sameScope)
+                    continue;
+                const quint32 symRetailRom = r.romStart + (sym.retailVram - r.start);
+                const quint32 expectedTramp = 0x08000000U | ((sym.vram >> 2) & 0x03FFFFFFU);
+                const bool hasTrampoline =
+                    (scope.mode == "in-place" && sym.section == ".text" &&
+                     result.layout.relocationWords.contains(symRetailRom) &&
+                     result.layout.relocationWords.value(symRetailRom) == expectedTramp &&
+                     result.layout.relocationWords.contains(symRetailRom + 4U) &&
+                     result.layout.relocationWords.value(symRetailRom + 4U) == 0U);
+                if (hasTrampoline && ref.vram == sym.retailVram && ref.bytes <= 4) {
+                    // Relocated .text functions in in-place scopes with a verified 8-byte entry
+                    // trampoline at sym.retailVram keep entry-point callers valid.
+                    continue;
+                }
+                quint32 symRetailSize = sym.size;
+                const auto prod = catalog().units.value(sym.producer);
+                for (const auto &sv : prod["symbols"].toArray()) {
+                    const auto so = sv.toObject();
+                    if (so["name"].toString() == sym.name && so["section"].toString() == sym.section) {
+                        symRetailSize = number(so["size"]);
+                        break;
+                    }
+                }
+                const quint64 symEnd = quint64(sym.retailVram) + std::max<quint32>(symRetailSize, 1U);
                 if (ref.vram < symEnd && quint64(ref.vram) + ref.bytes > sym.retailVram)
                     throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
             }
@@ -460,6 +488,13 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
     for (const auto &sym : layout.symbols) {
         if (sym.scope == "overflow:arena") {
             const auto &ov = layout.overflow;
+            if (sym.section == ".bss") {
+                if (!ov.romStart || sym.name.isEmpty() || sym.romOffset != 0 ||
+                    sym.vram < ov.bssBase ||
+                    quint64(sym.vram) + sym.size > quint64(ov.bssBase) + ov.bssBytes)
+                    throw Error("Overflow symbol readback failed for " + sym.name);
+                continue;
+            }
             if (!ov.romStart || sym.name.isEmpty() || sym.vram < ov.ramBase ||
                 quint64(sym.vram) + sym.size > quint64(ov.ramBase) + (ov.romEnd - ov.romStart) ||
                 sym.romOffset != ov.romStart + (sym.vram - ov.ramBase) ||
@@ -472,16 +507,41 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
         const bool text = sym.section == ".text";
         const auto unit = shift::catalog().units.value(sym.producer);
         const bool retained = sym.producer == "retained:" + sym.scope;
-        if (s.id.isEmpty() || sym.name.isEmpty() ||
-            (!retained && (unit["scope"] != sym.scope || layout.producerSha256.value(sym.producer).size() != 64)) ||
-            (!bss && !text && sym.section != ".rodata" && sym.section != ".data") ||
-            sym.permissions != (text ? "rx" : sym.section == ".rodata" ? "r" : "rw") ||
-            (text && quint64(sym.vram) + sym.size > s.textEnd) ||
-            sym.vram < (bss ? s.bssStart : text ? s.start : s.dataStart) ||
-            quint64(sym.vram) + sym.size > (bss ? s.bssEnd : s.dataEnd) ||
-            (bss ? sym.romOffset != 0 : sym.romOffset != s.romStart + sym.vram - s.start ||
-             sha256(image.mid(sym.romOffset, sym.size)) != sym.sha256))
-            throw Error("Symbol readback failed for " + sym.name);
+        QString reason;
+        if (s.id.isEmpty() || sym.name.isEmpty()) {
+            reason = "missing scope or symbol name";
+        } else if (!retained && (unit["scope"] != sym.scope || layout.producerSha256.value(sym.producer).size() != 64)) {
+            reason = "producer scope or hash mismatch";
+        } else if (!bss && !text && sym.section != ".rodata" && sym.section != ".data") {
+            reason = "unsupported section " + sym.section;
+        } else if (sym.permissions != (text ? "rx" : sym.section == ".rodata" ? "r" : "rw")) {
+            reason = "permission mismatch (" + sym.permissions + ")";
+        } else if (text && quint64(sym.vram) + sym.size > s.textEnd) {
+            reason = "exceeds textEnd";
+        } else if (sym.vram < (bss ? s.bssStart : text ? s.start : s.dataStart) ||
+                   quint64(sym.vram) + sym.size > (bss ? s.bssEnd : s.dataEnd)) {
+            reason = "outside section VRAM bounds";
+        } else if (bss) {
+            if (sym.romOffset != 0) reason = "non-zero ROM offset for .bss";
+        } else if (sym.romOffset != s.romStart + sym.vram - s.start) {
+            reason = QString("ROM offset mismatch (got 0x%1, expected 0x%2)")
+                         .arg(sym.romOffset, 0, 16)
+                         .arg(s.romStart + sym.vram - s.start, 0, 16);
+        } else {
+            const auto actualSha = sha256(image.mid(sym.romOffset, sym.size));
+            if (actualSha != sym.sha256) {
+                reason = QString("digest mismatch (expected=%1 actual=%2)")
+                             .arg(QString::fromLatin1(sym.sha256.left(12)),
+                                  QString::fromLatin1(actualSha.left(12)));
+            }
+        }
+        if (!reason.isEmpty()) {
+            throw Error(QString("Symbol readback failed for %1 (scope=%2, mode=%3, section=%4, rom=0x%5, size=%6, reason=%7)")
+                            .arg(sym.name, sym.scope, s.mode, sym.section)
+                            .arg(sym.romOffset, 0, 16)
+                            .arg(sym.size)
+                            .arg(reason));
+        }
     }
     for (auto i = layout.relocationWords.begin(); i != layout.relocationWords.end(); ++i) {
         const auto owner = std::find_if(layout.scopes.begin(), layout.scopes.end(), [&](const auto &s) {

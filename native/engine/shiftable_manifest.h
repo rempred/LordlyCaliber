@@ -44,6 +44,8 @@ struct ShiftableManifest {
     QJsonObject portalSpawner;
     QJsonObject angelPromotion;
     QJsonObject graduationOath;
+    QSet<int> cursorBoundaryKeys;
+    QJsonObject movementTypes;
     QMap<int, int> scenarioBgmTracks;
     quint32 persuasionOffset = 0;
     quint32 persuasionSize = 0;

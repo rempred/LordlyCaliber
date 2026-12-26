@@ -82,6 +82,41 @@ Addresses Build::waveCExternalForScope(const QString &scope) const {
     return result;
 }
 
+bool Build::isSupersedableByte(qsizetype romPos) const {
+    return byteInRanges(romPos, supersedableRanges);
+}
+
+bool Build::isFixedRomWriteByte(qsizetype romPos) const {
+    return byteInRanges(romPos, fixedRomWriteRanges);
+}
+
+bool Build::isProtectedLiveByte(qsizetype romPos) const {
+    if (romPos < 0 || isSupersedableByte(romPos))
+        return false;
+    if (isFixedRomWriteByte(romPos))
+        return true;
+    return liveImage && romPos < retail.size() && romPos < liveImage->size() &&
+           liveImage->at(romPos) != retail.at(romPos);
+}
+
+bool Build::isProtectedLiveRange(qsizetype romStart, quint32 bytes) const {
+    for (quint32 b = 0; b < bytes; ++b)
+        if (isProtectedLiveByte(romStart + qsizetype(b)))
+            return true;
+    return false;
+}
+
+bool Build::hasLiveModifiedRange(qsizetype romStart, quint32 bytes) const {
+    if (!liveImage || romStart < 0) return false;
+    for (quint32 b = 0; b < bytes; ++b) {
+        const qsizetype pos = romStart + qsizetype(b);
+        if (pos >= retail.size() || pos >= liveImage->size()) break;
+        if (!isSupersedableByte(pos) && liveImage->at(pos) != retail.at(pos))
+            return true;
+    }
+    return false;
+}
+
 void Build::checkEdits() {
     prepare(edits.keys(), false);
     callers = cat.reverseCallers;
@@ -180,25 +215,59 @@ void Build::converge() {
     const int tierCount = require4mbOverflow ? int(std::size(overflow4mbTiers)) : 1;
     int startTier = 0;
     if (require4mbOverflow) {
-        // Compute a proven lower bound from edited resident-scope units that cannot fit in-place
-        // (resident scopes have overlayId < 0 and never full-relink), so large builds skip tiny tiers.
-        quint64 minBytes = overflow4mbArenaStubBytes;
+        // Compute a mathematically sound per-function pigeonhole lower bound from edited
+        // resident-scope units (resident scopes have overlayId < 0 and never full-relink).
+        // Within each resident scope S, every relocated function requires aligned(newSize, 4)
+        // bytes, and even with zero packing waste at most sum(retailSize - 8) dead-hole bytes
+        // can be reclaimed within S. Thus max(0, relocBytes_S - maxHoleBytes_S) is a sound lower
+        // bound that never overestimates and never skips a viable 4 MiB tier.
+        struct ScopeBound {
+            quint64 relocBytes = 0;
+            quint64 maxHoleBytes = 0;
+        };
+        QMap<QString, ScopeBound> byResidentScope;
         for (auto it = edits.cbegin(); it != edits.cend(); ++it) {
             const auto &unit = it.key();
             const auto p = cat.units.value(unit);
             const auto scopeId = p["scope"].toString();
             if (cat.retail.value(scopeId).overlayId >= 0) continue;
             const auto unitSlots = cat.inPlaceSlots.value(unit);
-            const auto pinnedVrams =
-                allowOverflowArena ? fixedRamPinnedRanges.value(scopeId) : QVector<QPair<quint32, quint32>>{};
-            Elf e1(raw.value(unit));
-            if (e1.fit(p, unitSlots, cat.fixed, pinnedVrams, false)) continue;
-            Elf e2(raw.value(unit));
-            if (e2.fit(p, unitSlots, cat.fixed, pinnedVrams, true)) {
-                minBytes += aligned(e2.sections.value(".rodata").size, 16);
-                continue;
+            const auto &splitBytes = splitRaw.value(unit);
+            if (splitBytes.isEmpty()) continue;
+            const Elf es(splitBytes, false, false, true);
+            QMap<QString, quint32> retailFnSizes;
+            for (const auto &sv : p["symbols"].toArray()) {
+                const auto so = sv.toObject();
+                if (so["section"].toString() == ".text")
+                    retailFnSizes.insert(so["name"].toString(), number(so["size"]));
             }
-            minBytes += aligned(e1.sections.value(".text").size, 16);
+            const auto textSlot = unitSlots.value(".text");
+            auto &sb = byResidentScope[scopeId];
+            for (auto si = es.sections.cbegin(); si != es.sections.cend(); ++si) {
+                if (!si.key().startsWith(".text.") || !si.value().size) continue;
+                const QString fnName = si.key().mid(6);
+                const quint32 newSize = si.value().size;
+                const bool hasRetail = textSlot.bytes != 0 && retailFnSizes.contains(fnName);
+                const quint32 retailFnSize = hasRetail ? retailFnSizes.value(fnName) : 0U;
+                if (!hasRetail || newSize > retailFnSize) {
+                    sb.relocBytes += aligned(newSize, 4);
+                    if (hasRetail && retailFnSize >= 16U)
+                        sb.maxHoleBytes += quint64(retailFnSize - 8U);
+                }
+            }
+            for (const auto *secName : {".rodata", ".data"}) {
+                const QString name = QString::fromLatin1(secName);
+                const auto s = es.sections.value(name);
+                if (!s.size) continue;
+                const auto slot = unitSlots.value(name);
+                if (!slot.bytes || s.size > aligned(slot.bytes))
+                    sb.relocBytes += aligned(s.size, 16);
+            }
+        }
+        quint64 minBytes = overflow4mbArenaStubBytes;
+        for (auto bi = byResidentScope.cbegin(); bi != byResidentScope.cend(); ++bi) {
+            if (bi->relocBytes > bi->maxHoleBytes)
+                minBytes += (bi->relocBytes - bi->maxHoleBytes);
         }
         while (startTier + 1 < tierCount && overflow4mbTiers[startTier] < minBytes)
             ++startTier;
@@ -418,7 +487,18 @@ void Build::converge() {
                         for (const auto &[a,b] : cat.overlayPairs)
                             if (a == id && predecessorEnd(next.scope,b) > placements.value(b).start) dirty.insert(b);
                         placements[id] = next.scope;
-                        previousInputs[id] = external;
+                        Addresses recordedInput = external;
+                        if (next.scope.mode == "in-place") {
+                            for (auto sym = next.moved.cbegin(); sym != next.moved.cend(); ++sym) {
+                                for (const auto &unit : callers.value(sym.key())) {
+                                    if (cat.units.value(unit)["scope"] == id) {
+                                        recordedInput[sym.key()] = sym.value();
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        previousInputs[id] = std::move(recordedInput);
                         outputs[id] = std::move(next);
                         changed = true;
                     }
@@ -544,19 +624,10 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         fixedRamPinnedScopes.insert(b.scope);
         fixedRamPinnedRanges[b.scope].append({b.vram, b.bytes});
     }
-    for (const auto &r : features.fixedRomWrites) {
-        bool allSuperseded = true;
-        for (qsizetype pos = r.begin; pos < r.end; ++pos) {
-            if (!byteInRanges(pos, supersedableRanges)) {
-                allSuperseded = false;
-                break;
-            }
-        }
-        if (allSuperseded) continue;
-        for (auto it = cat.retail.cbegin(); it != cat.retail.cend(); ++it) {
-            if (r.begin < qsizetype(it->romEnd) && qsizetype(it->romStart) < r.end)
-                fixedRomPinnedScopes.insert(it.key());
-        }
+    for (auto it = cat.retail.cbegin(); it != cat.retail.cend(); ++it) {
+        if (it->romEnd > it->romStart &&
+            isProtectedLiveRange(qsizetype(it->romStart), it->romEnd - it->romStart))
+            fixedRomPinnedScopes.insert(it.key());
     }
     overflowCodeCursor = overflowRamBase;
     overflowBssCursor = overflowBssBase;
@@ -604,6 +675,9 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         auto &s = out.scope;
         const auto retailScope = cat.retail.value(s.id);
         if (!requested.contains(s.id)) result.cascadedScopes << s.id;
+        for (const auto &skipped : std::as_const(out.skippedWaveCSymbols))
+            if (!result.skippedWaveCSymbols.contains(skipped))
+                result.skippedWaveCSymbols.append(skipped);
         result.movedSymbolCounts[s.id] = int(out.moved.size());
         if (s.mode == "full-relink") {
             const auto length = quint32(out.payload.size());
@@ -758,7 +832,8 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
                            overflowIn4mb ? resourceArenaInitRom : 0U};
         for (const auto &out : std::as_const(outputs)) {
             for (auto sym : std::as_const(out.overflowSymbols)) {
-                sym.romOffset = ovfRomStart + (sym.vram - activeOverflowRamBase);
+                if (sym.section != ".bss")
+                    sym.romOffset = ovfRomStart + (sym.vram - activeOverflowRamBase);
                 if (!sym.producer.isEmpty() && producerHashes.contains(sym.producer))
                     layout.producerSha256[sym.producer] = producerHashes.value(sym.producer);
                 layout.symbols.append(sym);
@@ -769,6 +844,25 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     checkLayout(placements, features.expandedArenaDirectory);
     checkFeatures(features, result);
     checkMoved();
+    result.skippedWaveCSymbols.sort();
+    for (const auto &span : std::as_const(result.invalidatedRetailSpans)) {
+        if (span.end > span.begin && isProtectedLiveRange(span.begin, quint32(span.end - span.begin)))
+            throw Error("Live ROM conflict in abandoned retail overlay slot " + hex(quint32(span.begin)));
+    }
+    {
+        QVector<ExportRange> spans;
+        spans.reserve(result.writes.size());
+        for (const auto &write : std::as_const(result.writes)) {
+            if (write.bytes.isEmpty()) continue;
+            spans.append({qsizetype(write.offset), qsizetype(write.offset) + write.bytes.size()});
+        }
+        std::sort(spans.begin(), spans.end(),
+                  [](ExportRange a, ExportRange b) { return a.begin == b.begin ? a.end < b.end : a.begin < b.begin; });
+        for (int i = 1; i < spans.size(); ++i) {
+            if (spans[i - 1].end > spans[i].begin)
+                throw Error("Overlapping shiftable ROM writes at " + hex(quint32(spans[i].begin)));
+        }
+    }
     QByteArray candidate = image;
     candidate.resize(qsizetype(size), char(-1));
     for (const auto &write : std::as_const(result.writes)) {
@@ -778,7 +872,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         if (write.offset < retailSize) {
             const auto checkEnd = std::min<qsizetype>(end, retailSize);
             for (qsizetype pos = write.offset; pos < checkEnd; ++pos) {
-                if (image.at(pos) != retail.at(pos) && !byteInRanges(pos, supersedableRanges))
+                if (isProtectedLiveByte(pos))
                     throw Error("Live ROM conflict at " + hex(quint32(pos)));
             }
         }

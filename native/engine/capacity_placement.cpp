@@ -1,6 +1,7 @@
 #include "engine/capacity_placement.h"
 #include "engine/movement_runtime.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,6 +10,14 @@ namespace lordly {
 std::optional<CapacityPlacement> CapacityPlacement::read(const Rom &rom) {
     if (const auto movement=MovementPlacement::read(rom)) return read(Rom::fromBytes(movement->canonical(rom)));
     const auto &bytes=rom.bytes();qsizetype search=0x2800000;
+    const auto manifest = ShiftableManifest::read(rom);
+    QByteArray unshiftedBytes;
+    const QByteArray *verifyBytes = &bytes;
+    if (manifest) {
+        unshiftedBytes = bytes;
+        ShiftableManifest::restoreShiftedWrites(unshiftedBytes, *manifest);
+        verifyBytes = &unshiftedBytes;
+    }
     std::optional<CapacityPlacement> found;
     while((search=bytes.indexOf("LC07CAPA",search))>=0) {
         const auto at=search;search+=8;
@@ -44,7 +53,7 @@ std::optional<CapacityPlacement> CapacityPlacement::read(const Rom &rom) {
             if(patch.site%4 || patch.site<priorEnd || patch.before.isEmpty() || patch.before.size()%4 ||
                 patch.before.toHex()!=row[1].toString().toLatin1() || patch.after.toHex()!=row[2].toString().toLatin1() ||
                 patch.before.size()!=patch.after.size() || quint64(patch.site)+patch.after.size()>0x2800000 ||
-                bytes.mid(patch.site,patch.after.size())!=patch.after)
+                verifyBytes->mid(patch.site,patch.after.size())!=patch.after)
                 throw Error(QString("Expanded-army code differs from its recorded build at ROM %1")
                                 .arg(patch.site, 0, 16));
             priorEnd=patch.site+quint32(patch.after.size());p.patches.append(patch);
@@ -56,10 +65,24 @@ std::optional<CapacityPlacement> CapacityPlacement::read(const Rom &rom) {
 Rom CapacityPlacement::canonical(const Rom &rom) const {
     if (const auto movement=MovementPlacement::read(rom)) return canonical(Rom::fromBytes(movement->canonical(rom)));
     auto bytes=rom.bytes();
+    const auto manifest = ShiftableManifest::read(rom);
+    QByteArray unshiftedBytes;
+    if (manifest) {
+        unshiftedBytes = bytes;
+        ShiftableManifest::restoreShiftedWrites(unshiftedBytes, *manifest);
+    }
     for(const auto &patch:patches) {
-        if(bytes.mid(patch.site,patch.after.size())!=patch.after)
+        if(bytes.mid(patch.site,patch.after.size())==patch.after) {
+            bytes.replace(patch.site,patch.before.size(),patch.before);
+        } else if (manifest &&
+                   manifest->overlapsWriteSpan(patch.site, quint32(patch.after.size())) &&
+                   unshiftedBytes.mid(patch.site, patch.after.size()) == patch.after) {
+            // Preserve ShiftableLinker's bytes for LCBF0001; remove-shiftable-manifest
+            // restores patch.after and then reverts patch.before during re-export.
+            continue;
+        } else {
             throw Error("Cannot restore an altered expanded-army owner");
-        bytes.replace(patch.site,patch.before.size(),patch.before);
+        }
     }
     if(quint64(offset)+size==quint64(bytes.size()))bytes.resize(originalSize);
     else bytes.replace(offset,size,QByteArray(size,char(-1)));

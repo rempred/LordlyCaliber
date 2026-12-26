@@ -211,6 +211,22 @@ void MissionTables::updateSelectors(QByteArray &bytes, Table table, const QByteA
 quint32 MissionTables::worldAddress(quint32 runtime) {
     return runtime ? runtime + scenarioRuntimeSize : 0;
 }
+QVector<ExportRange> MissionTables::referenceSites(const QByteArray &image) {
+    const auto p = placement(image);
+    if (!p.offset) return {};
+    QVector<ExportRange> sites;
+    auto addRef = [&](const Reference &ref) {
+        if (ref.highOffset) sites.append({qsizetype(ref.highOffset), qsizetype(ref.highOffset) + 4});
+        // Skip unsignedLoad low words (e.g. 0x0ec1a0 lb -> lbu) because they are semantic
+        // opcode changes, not pure address hi/lo bindings.
+        if (!ref.unsignedLoad) sites.append({qsizetype(ref.lowOffset), qsizetype(ref.lowOffset) + 4});
+    };
+    for (const auto &ref : references) addRef(ref);
+    for (const auto &ref : dispatcherReferences(image)) addRef(ref);
+    addRef(payoutReference(image, p.runtime));
+    addRef(shopReference(image, p.runtime));
+    return sites;
+}
 QByteArray MissionTables::runtimeData(const Rom &rom) {
     const auto &bytes = rom.bytes();
     const auto p = placement(bytes);

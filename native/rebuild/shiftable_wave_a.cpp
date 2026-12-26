@@ -4,6 +4,8 @@
 #include "engine/day_night_transforms.h"
 #include "engine/display_tool.h"
 #include "engine/high_attack.h"
+#include "engine/icon_artwork.h"
+#include "engine/mission_tables.h"
 #include "engine/portal_spawner.h"
 #include "engine/project.h"
 #include "engine/scenarios.h"
@@ -2826,6 +2828,449 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                         "src/lib/shop_draw_purchase_totals.c",
                         "/* Shiftable shop totals composition for relocated consumables/bag */");
     }
+
+    // 13. Wave A Ground-Projected Cursor Boundaries (0 B permanent RAM, zero Wave C ROM hooks).
+    if (!options.cursorBoundaryKeys.isEmpty()) {
+        QByteArray keyMask(256, 0);
+        for (const int key : options.cursorBoundaryKeys) {
+            if (key <= 0 || key >= MissionTables::keyCount || key == 39)
+                throw Error("Invalid edited battlefield cursor key");
+            keyMask[key] = 1;
+        }
+        manifest.cursorBoundaryKeys = options.cursorBoundaryKeys;
+        const QString cursorUnit = "src/overlays/descriptor_07/stage_map_cursor_and_camera_controls.c";
+        addRuleTransform(
+            composer, "builtin:cursor_boundary:decls", cursorUnit, {},
+            {{"void func_000f6b10(void *, float *, float *, float *);",
+              "void func_000f6b10(void *, float *, float *, float *);\n"
+              "int lc_cursor_ground(int selector, void *camera, float x, float y, float *point);\n"
+              "void lc_cursor_plane_checked(CamF63 *camera, float x, float y, float *point);"}});
+        addRuleTransform(
+            composer, "builtin:cursor_boundary:input_plane", cursorUnit,
+            "stage_map_update_cursor_input",
+            {{"    if (!use_map) {\n"
+              "        func_000f7b70(D_8018F58C, next_x, next_y, point);",
+              "    if (!use_map) {\n"
+              "        lc_cursor_plane_checked(D_8018F58C, next_x, next_y, point);"}});
+        addRuleTransform(
+            composer, "builtin:cursor_boundary:pan_plane", cursorUnit,
+            "stage_map_pan_camera_from_cursor",
+            {{"        if (!use_map) {\n"
+              "            func_000f7b70(D_8018F58C, D_801AB850->x, D_801AB850->y, point);",
+              "        if (!use_map) {\n"
+              "            lc_cursor_plane_checked(D_8018F58C, D_801AB850->x, D_801AB850->y, point);"}});
+        addUnitAppendix(
+            composer, "builtin:cursor_boundary:impl", cursorUnit,
+            "extern u8 D_800E7AB9;\n"
+            "extern float D_801F0DC8[];\n"
+            "extern float func_000F315C(int, float, float);\n"
+            "static const u8 lc_cursor_boundary_keys[256] = {\n" +
+            formatCBytes(keyMask) +
+            "\n};\n"
+            "int lc_cursor_ground(int selector, void *camera, float x, float y, float *point)\n"
+            "{\n"
+            "    int result = func_000f7604(selector, camera, x, y, point);\n"
+            "    float px = point[0], pz = point[2];\n"
+            "    if (!lc_cursor_boundary_keys[D_8018F481]) return result;\n"
+            "    if (px < D_801F0DB8) px = D_801F0DB8;\n"
+            "    if (px > D_801F0DC0) px = D_801F0DC0;\n"
+            "    if (pz < D_801F0DBC) pz = D_801F0DBC;\n"
+            "    if (pz > D_801F0DC4) pz = D_801F0DC4;\n"
+            "    if (px == point[0] && pz == point[2]) return result;\n"
+            "    point[0] = px;\n"
+            "    point[2] = pz;\n"
+            "    point[1] = func_000F315C(selector, px, pz);\n"
+            "    func_000f6b10(camera, point, &D_801AB850->x, &D_801AB850->y);\n"
+            "    func_000f7b70((CamF63 *)camera, D_801AB850->x, D_801AB850->y, D_801F0DC8 + 3);\n"
+            "    return result;\n"
+            "}\n"
+            "void lc_cursor_plane_checked(CamF63 *camera, float x, float y, float *point)\n"
+            "{\n"
+            "    if (lc_cursor_boundary_keys[D_8018F481])\n"
+            "        lc_cursor_ground((int)D_800E7AB9, (void *)camera, x, y, point);\n"
+            "    else\n"
+            "        func_000f7b70(camera, x, y, point);\n"
+            "}\n");
+        const QString updateUnit = "src/lib/stage_map_update_and_exit.c";
+        addRuleTransform(
+            composer, "builtin:cursor_boundary:ground_decl", updateUnit, {},
+            {{"void func_00105A6C(void);",
+              "void func_00105A6C(void);\n"
+              "extern int lc_cursor_ground(int selector, void *camera, float x, float y, float *point);"}});
+        addRuleTransform(
+            composer, "builtin:cursor_boundary:ground_call", updateUnit, "func_00102FA0",
+            {{"        func_000f7604(*record_index, D_8018F58C, map_state_b->field_08, map_state_b->field_0C, vector_view);",
+              "        lc_cursor_ground(*record_index, D_8018F58C, map_state_b->field_08, map_state_b->field_0C, vector_view);"}});
+    }
+
+    // 14. Custom Movement Types (Wave A Shiftable C, zero Wave C binary hooks).
+    //     Data tables + policy/save-cache/setup helpers live in compact MovementDataRuntime
+    //     (~8 KiB permanent RAM), while all game callers compose directly in Shiftable C.
+    if (options.movementActive) {
+        manifest.movementTypes = project.movementTypes().json();
+        const QByteArray moveCountStr = QByteArray::number(options.movementCount);
+        const QByteArray moveRowsStr = QByteArray::number(options.movementRows);
+
+        // 14.1 class_table_queries.c: class_get_movement_type maps raw custom ID to canonical 1..7 kind.
+        addRuleTransform(
+            composer, "builtin:movement:class_query",
+            "src/engine/class_table_queries.c", {},
+            {{"#include \"game/resident_names.h\"",
+              "#include \"game/resident_names.h\"\n"
+              "extern int lc_movement_kind(unsigned int);\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:class_query_body",
+            "src/engine/class_table_queries.c", "class_get_movement_type",
+            {{"RETURN_CLASS_FIELD(primary_class_id, secondary_class_id, movement_type);",
+              "return lc_movement_kind(lc_movement_raw(primary_class_id, secondary_class_id));"}});
+
+        // 14.2 army_org_lists_and_squad_properties.c: preserve raw custom movement IDs for priority resolution.
+        addRuleTransform(
+            composer, "builtin:movement:army_org_decl",
+            "src/ui/dma_00087200/army_org_lists_and_squad_properties.c", {},
+            {{"void bzero(void *dest, s32 bytes);",
+              "void bzero(void *dest, s32 bytes);\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:army_org_body",
+            "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+            "army_org_get_squad_movement_type",
+            {{"            result = class_get_movement_type(character->record.primary_class_id,\n"
+              "                                   character->record.secondary_class_id);",
+              "            result = lc_movement_raw(character->record.primary_class_id,\n"
+              "                                   character->record.secondary_class_id);"}});
+
+        // 14.3 save_roster_and_probe_bits.c: rebuild wide movement caches after 3-bit save decode.
+        addRuleTransform(
+            composer, "builtin:movement:save_decode_decl",
+            "src/engine/save_roster_and_probe_bits.c", {},
+            {{"static u32 s_padding_80187658[2] = { 0 };",
+              "static u32 s_padding_80187658[2] = { 0 };\n"
+              "extern void lc_movement_refresh_saved(void);"}});
+        addRuleTransform(
+            composer, "builtin:movement:save_decode_body",
+            "src/engine/save_roster_and_probe_bits.c", "func_00042dc4",
+            {{"    inventory_recount_equipped();\n"
+              "    legion_adjust_field_0a_for_save(1);\n"
+              "    func_00042b2c(&D_80196A28);",
+              "    inventory_recount_equipped();\n"
+              "    legion_adjust_field_0a_for_save(1);\n"
+              "    func_00042b2c(&D_80196A28);\n"
+              "    lc_movement_refresh_saved();"}});
+
+        // 14.4 army_progress_and_movement.c: variable-length priority table lookup.
+        addRuleTransform(
+            composer, "builtin:movement:priority_decl",
+            "src/engine/army_progress_and_movement.c", {},
+            {{"static const u8 D_80186FBC[8] = { 7, 2, 6, 3, 5, 4, 1, 0 };",
+              "static const u8 D_80186FBC[8] = { 7, 2, 6, 3, 5, 4, 1, 0 };\n"
+              "extern u8 lc_movement_priority[];"}});
+        addRuleTransform(
+            composer, "builtin:movement:priority_body",
+            "src/engine/army_progress_and_movement.c", "army_resolve_squad_movement_type",
+            {{"    for (order_index = 0; order_index < 7; order_index++) {",
+              "    for (order_index = 0; order_index < " + moveCountStr + "; order_index++) {"},
+             {"            if (value == D_80186FBC[order_index]) {",
+              "            if (value == lc_movement_priority[order_index]) {"}});
+
+        // 14.5 stage_map_initialize_and_resume.c: copy extended initial cost table and apply storm lock.
+        addRuleTransform(
+            composer, "builtin:movement:stage_init_decl",
+            "src/lib/stage_map_initialize_and_resume.c", {},
+            {{"extern u8 D_801F0BA0, D_801F0BA1, D_801F0BA2, D_801F0BA3;",
+              "extern u8 D_801F0BA0, D_801F0BA1, D_801F0BA2, D_801F0BA3;\n"
+              "extern void lc_movement_setup(void);"}});
+        addRuleTransform(
+            composer, "builtin:movement:stage_init_body",
+            "src/lib/stage_map_initialize_and_resume.c", "func_00101DDC",
+            {{"    bcopy(D_801EB318, D_801F36D8, 0x200);\n"
+              "    if (D_8018F481 == 0xD) {\n"
+              "        if (func_0005c110(0xE)) {\n"
+              "            for (index = 7; index >= 0; --index)\n"
+              "                D_801F3706[index][0] = 0xFFFF;\n"
+              "        }\n"
+              "    } else if (D_8018F481 == 0x11) {\n"
+              "        if (func_0005c110(0xF)) {\n"
+              "            for (index = 7; index >= 0; --index)\n"
+              "                D_801F3706[index][0] = 0xFFFF;\n"
+              "        }\n"
+              "    }",
+              "    lc_movement_setup();"}});
+
+        // 14.6 stage_map_selection_and_event_handlers.c: mid-stage storm tile 0x17 block + mapFlight rule.
+        addRuleTransform(
+            composer, "builtin:movement:tile17_decl",
+            "src/overlays/descriptor_07/stage_map_selection_and_event_handlers.c", {},
+            {{"extern void stage_map_clear_all_unit_paths(void);",
+              "extern void stage_map_clear_all_unit_paths(void);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:tile17_body",
+            "src/overlays/descriptor_07/stage_map_selection_and_event_handlers.c",
+            "stage_map_shift_units_on_tile_0x17",
+            {{"        if (unit->unit_kind == 1) {",
+              "        if (lc_movement_rule(unit->unit_kind, 1)) {"},
+             {"            for (i = 0; i < 8; i++) {\n"
+              "                D_801F3706[i].field_00 = 0xFFFF;\n"
+              "            }",
+              "            for (i = 0; i < " + moveRowsStr + "; i++) {\n"
+              "                D_801F3706[i].field_00 = 0xFFFF;\n"
+              "            }"}});
+
+        // 14.7 stage_map_dispatch_unit_updates.c: canMove (0) and mapFlight (1) rules.
+        addRuleTransform(
+            composer, "builtin:movement:dispatch_decl",
+            "src/lib/stage_map_dispatch_unit_updates.c", {},
+            {{"void os_inval_dcache(void *, s32);",
+              "void os_inval_dcache(void *, s32);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:dispatch_body",
+            "src/lib/stage_map_dispatch_unit_updates.c", "func_00105CC0",
+            {{"} else if ((unitFlags & 0x02000000) && unit->unit_kind != 7) {",
+              "} else if ((unitFlags & 0x02000000) && lc_movement_rule(unit->unit_kind, 0)) {"},
+             {"if (unit->squad_index >= 0x1EU && unit->unit_kind == 7) {",
+              "if (unit->squad_index >= 0x1EU && !lc_movement_rule(unit->unit_kind, 0)) {"},
+             {"D_801969BA[func_0012E968(unit) * 0xB + 7] != 7) {",
+              "lc_movement_rule(D_801969BA[func_0012E968(unit) * 0xB + 7], 0)) {"},
+             {"if (spawnUnit->unit_kind == 1) {",
+              "if (lc_movement_rule(spawnUnit->unit_kind, 1)) {"}});
+
+        // 14.8 stage_map_squad_routes_and_pursuit.c: terrain curve table + canMove (0) rule.
+        addRuleTransform(
+            composer, "builtin:movement:routes_decl",
+            "src/lib/stage_map_squad_routes_and_pursuit.c", {},
+            {{"extern void func_0011B344(RuntimeUnit *owner);",
+              "extern void func_0011B344(RuntimeUnit *owner);\n"
+              "extern f32 lc_movement_curve[];\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:routes_curve",
+            "src/lib/stage_map_squad_routes_and_pursuit.c", "func_00106E48",
+            {{"        result = D_801E862C[value];",
+              "        result = lc_movement_curve[value];"}});
+        addRuleTransform(
+            composer, "builtin:movement:routes_immobile",
+            "src/lib/stage_map_squad_routes_and_pursuit.c", "func_0010756C",
+            {{"                    if (unit->unit_kind == 7)",
+              "                    if (!lc_movement_rule(unit->unit_kind, 0))"}});
+
+        // 14.9 eset_unit_orders_and_supplies.c: mapFlight (1) on section 2 node height lookups.
+        addRuleTransform(
+            composer, "builtin:movement:eset_decl",
+            "src/overlays/descriptor_07/eset_unit_orders_and_supplies.c", {},
+            {{"static void eset_apply_section2_node(RuntimeUnit *unit, WakeRecord18 *record);",
+              "extern int lc_movement_rule(unsigned int, unsigned int);\n"
+              "static void eset_apply_section2_node(RuntimeUnit *unit, WakeRecord18 *record);"}});
+        addRuleTransform(
+            composer, "builtin:movement:eset_flight",
+            "src/overlays/descriptor_07/eset_unit_orders_and_supplies.c",
+            "eset_apply_section2_node",
+            {{"if (((MapUnit *)unit)->unit_kind == 1)",
+              "if (lc_movement_rule(((MapUnit *)unit)->unit_kind, 1))", true}});
+
+        // 14.10 squad_supply_end.c: crossRegions (2) rule (LC07CAPA compiles its own #ifdef LC_MOVEMENT variant).
+        if (!options.expandedArmies) {
+            addRuleTransform(
+                composer, "builtin:movement:supply_decl",
+                "src/lib/squad_supply_end.c", {},
+                {{"#include \"game/unit_record_lookup.h\"",
+                  "#include \"game/unit_record_lookup.h\"\n"
+                  "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+            addRuleTransform(
+                composer, "builtin:movement:supply_body",
+                "src/lib/squad_supply_end.c", "func_0012469C",
+                {{"                if (kind == 1)",
+                  "                if (lc_movement_rule(kind, 2))", true}});
+        }
+
+        // 14.11 stage_map_route_search_and_movement.c: mapFlight (1) + custom baseSpeed factor & cap.
+        addRuleTransform(
+            composer, "builtin:movement:route_step_decl",
+            "src/lib/stage_map_route_search_and_movement.c", {},
+            {{"extern void func_00131828(RuntimeUnit *unit);",
+              "extern void func_00131828(RuntimeUnit *unit);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);\n"
+              "extern float lc_movement_factor(unsigned int, float, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:route_step_body",
+            "src/lib/stage_map_route_search_and_movement.c", "func_00125460",
+            {{"if (movement->unit_kind == 1)",
+              "if (lc_movement_rule(movement->unit_kind, 1))", true},
+             {"progress = record->field1C + record->field18 * (35.0f - stepPenalty) / 100.0f;",
+              "progress = record->field1C + record->field18 * lc_movement_factor(movement->unit_kind, stepPenalty, 0) / 100.0f;"},
+             {"factor = ((step / distance) * (35.0f - stepPenalty)) / 100.0f;",
+              "factor = ((step / distance) * lc_movement_factor(movement->unit_kind, stepPenalty, 0)) / 100.0f;\n"
+              "            if (factor > 1.0f) factor = 1.0f;"}});
+
+        // 14.12 map_unit_displacement.c: forcedPlain (4) + mapFlight (1) rules.
+        addRuleTransform(
+            composer, "builtin:movement:displacement_decl",
+            "src/overlays/descriptor_07/map_unit_displacement.c", {},
+            {{"extern f32 func_0002d3e0(f32, f32);",
+              "extern f32 func_0002d3e0(f32, f32);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"},
+             {"    if (type == 1)\n"
+              "        return D_801F3758;\n"
+              "    if (type == 7)\n"
+              "        return D_801F3758;",
+              "    if (lc_movement_rule(type, 4))\n"
+              "        return D_801F3758;"}});
+        addRuleTransform(
+            composer, "builtin:movement:displacement_flight",
+            "src/overlays/descriptor_07/map_unit_displacement.c",
+            "map_unit_step_displacement",
+            {{"            if (unit->unit_kind == 1)",
+              "            if (lc_movement_rule(unit->unit_kind, 1))"}});
+
+        // 14.13 map_unit_avoidance_and_idle_pursuit.c: avoidance step speed factor.
+        addRuleTransform(
+            composer, "builtin:movement:avoidance_decl",
+            "src/overlays/descriptor_07/map_unit_avoidance_and_idle_pursuit.c", {},
+            {{"extern void func_00106CE0(f32 *angle, f32 *field94, f32 step);",
+              "extern void func_00106CE0(f32 *angle, f32 *field94, f32 step);\n"
+              "extern float lc_movement_factor(unsigned int, float, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:avoidance_speed",
+            "src/overlays/descriptor_07/map_unit_avoidance_and_idle_pursuit.c",
+            "func_001284C4",
+            {{"step_x = sine_x * ((19.0f - query) * numeric_value / (f32)(adjustment + 17));",
+              "step_x = sine_x * (lc_movement_factor((u32)unit->unit_kind, query + 16.0f, 0) * numeric_value / (f32)(adjustment + 17));"}});
+
+        // 14.14 map_unit_legion_movement.c: legion step speed factor & cap (+ Bugfix 2.21 flight rule).
+        addRuleTransform(
+            composer, "builtin:movement:legion_decl",
+            "src/overlays/descriptor_07/map_unit_legion_movement.c", {},
+            {{"extern u16 D_801F36D8[];",
+              "extern u16 D_801F36D8[];\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);\n"
+              "extern float lc_movement_factor(unsigned int, float, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:legion_speed",
+            "src/overlays/descriptor_07/map_unit_legion_movement.c", "func_0012C788",
+            {{"        if (30.0f < amount)\n"
+              "            amount = 30.0f;\n"
+              "        /*\n"
+              "         * The route builder sets field18 to (0.01 / d) * 45 / 3840,\n"
+              "         * where d is the XZ distance from the start to the 0.01 sample.\n"
+              "         */\n"
+              "        record->field1C += record->field18 * (35.0f - amount) / 100.0f;",
+              "        record->field1C += record->field18 * lc_movement_factor(MAP_UNIT(unit)->unit_kind, amount, mode == 0) / 100.0f;"},
+             {"        if (30.0f < amount)\n"
+              "            amount = 30.0f;\n"
+              "        if (minimumStep < distance) {\n"
+              "            f32 step = (minimumStep / distance) * (35.0f - amount) / 100.0f;",
+              "        if (minimumStep < distance) {\n"
+              "            f32 step = (minimumStep / distance) * lc_movement_factor(MAP_UNIT(unit)->unit_kind, amount, mode == 0) / 100.0f;\n"
+              "            if (step > 1.0f) step = 1.0f;"}});
+        if (tools.bugfixes().isEnabled("legion_move_type_flight_passability_regroup")) {
+            addRuleTransform(
+                composer, "builtin:movement:legion_flight_221_helper",
+                "src/overlays/descriptor_07/map_unit_legion_movement.c", {},
+                {{"return move_type == 1 ? func_000F3428(map, x, z) : func_000F315C(map, x, z);",
+                  "return lc_movement_rule(move_type, 1) ? func_000F3428(map, x, z) : func_000F315C(map, x, z);"}});
+            addRuleTransform(
+                composer, "builtin:movement:legion_flight_221_step",
+                "src/overlays/descriptor_07/map_unit_legion_movement.c",
+                "map_unit_step_toward_target",
+                {{"selector == 1 ? func_000F3428(",
+                  "lc_movement_rule(selector, 1) ? func_000F3428(", true}});
+        }
+
+        // 14.15 stage_unit_fatigue_and_recovery.c: per-type fatigue & recovery rates (composes cleanly with fatigueRate/recoveryRate).
+        addRuleTransform(
+            composer, "builtin:movement:cycles_decl",
+            "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c", {},
+            {{"static s32 stage_unit_tick_rest_recovery(u8 *u);",
+              "extern int lc_movement_rule(unsigned int, unsigned int);\n"
+              "static s32 stage_unit_tick_rest_recovery(u8 *u);"}});
+        addRuleTransform(
+            composer, "builtin:movement:cycles_rest",
+            "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c",
+            "stage_unit_tick_rest_recovery",
+            {{"        step = 3;\n"
+              "        if (map_unit_squad_has_item(u, 0x1B) != 0) {\n"
+              "            step = 6;\n"
+              "        }",
+              "        step = (u8)lc_movement_rule(((MapUnit *)u)->unit_kind, 9);\n"
+              "        if (map_unit_squad_has_item(u, 0x1B) != 0) {\n"
+              "            step *= 2;\n"
+              "        }"},
+             {"        if ((u32)(gStageMapClock.hour.value - 6) >= 12) {\n"
+              "            if (((MapUnit *)u)->half_b6 >= 2) {\n"
+              "                ((MapUnit *)u)->half_b6 -= 2;",
+              "        if ((u32)(gStageMapClock.hour.value - 6) >= 12) {\n"
+              "            u8 lc_nstep = (u8)lc_movement_rule(((MapUnit *)u)->unit_kind, 10);\n"
+              "            if (((MapUnit *)u)->half_b6 >= lc_nstep) {\n"
+              "                ((MapUnit *)u)->half_b6 -= lc_nstep;"}});
+        addRuleTransform(
+            composer, "builtin:movement:cycles_fatigue",
+            "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c",
+            "stage_unit_tick_fatigue",
+            {{"    step = 2;\n"
+              "    if (!(flags & MAP_UNIT_FLAG_LEGION_FOLLOWER))\n"
+              "        step = record->unit_kind == 1 ? 3 : 2;",
+              "    step = (u32)lc_movement_rule(record->unit_kind, (flags & MAP_UNIT_FLAG_LEGION_FOLLOWER) ? 7 : 6);"},
+             {"    if (gStageMapClock.hour.value < 6 || gStageMapClock.hour.value >= 18) {\n"
+              "        ++record->half_b6;",
+              "    if (gStageMapClock.hour.value < 6 || gStageMapClock.hour.value >= 18) {\n"
+              "        record->half_b6 += (u16)lc_movement_rule(record->unit_kind, 8);"}});
+
+        // 14.16 stage_map_marker_animation.c (ovl_08): mapFlight (1) rule.
+        addRuleTransform(
+            composer, "builtin:movement:marker_anim_decl",
+            "src/overlays/descriptor_08/stage_map_marker_animation.c", {},
+            {{"void func_0014B8D0(struct MapOverlaySprite *sprite);",
+              "void func_0014B8D0(struct MapOverlaySprite *sprite);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:marker_anim_body",
+            "src/overlays/descriptor_08/stage_map_marker_animation.c", "func_00146094",
+            {{"    if (((MapUnit *)record)->unit_kind == 1) {",
+              "    if (lc_movement_rule(((MapUnit *)record)->unit_kind, 1)) {"}});
+
+        // 14.17 scenario_stage_setup.c: mapFlight (1) initial placement height (LC07CAPA compiles its own variant).
+        if (!options.expandedArmies) {
+            addRuleTransform(
+                composer, "builtin:movement:stage_setup_decl",
+                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c", {},
+                {{"void stage_rebuild_character_recovery_exclusions(void);",
+                  "void stage_rebuild_character_recovery_exclusions(void);\n"
+                  "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+            addRuleTransform(
+                composer, "builtin:movement:stage_setup_body",
+                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c", "func_001960A8",
+                {{"                        if (PLACED_UNIT->unit_kind == 1) {",
+                  "                        if (lc_movement_rule(PLACED_UNIT->unit_kind, 1)) {"}});
+        }
+
+        // 14.18 battle_child_approach_motion.c & battle_child_return_motion.c: battle flight profile selector.
+        addRuleTransform(
+            composer, "builtin:movement:battle_approach_decl",
+            "src/battle/battle_child_approach_motion.c", {},
+            {{"extern float D_801E5D64[3];",
+              "extern float D_801E5D64[3];\n"
+              "extern int lc_movement_profile_selector(unsigned int, int);\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:battle_approach_body",
+            "src/battle/battle_child_approach_motion.c", "func_0021D7F0",
+            {{"        selector = state->actor->secondary_class_id.word;",
+              "        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->primary_class_id.word, state->actor->secondary_class_id.word), state->actor->secondary_class_id.word);"}});
+        addRuleTransform(
+            composer, "builtin:movement:battle_return_decl",
+            "src/battle/battle_child_return_motion.c", {},
+            {{"extern float D_801E5E00[4];",
+              "extern float D_801E5E00[4];\n"
+              "extern int lc_movement_profile_selector(unsigned int, int);\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:battle_return_body",
+            "src/battle/battle_child_return_motion.c", "func_0021E50C",
+            {{"        selector = state->actor->secondary_class_id.word;",
+              "        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->primary_class_id.word, state->actor->secondary_class_id.word), state->actor->secondary_class_id.word);"}});
+    }
 }
 
 QString waveARuleScope(const QString &name) {
@@ -2961,6 +3406,9 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                 "stage_unit_tick_fatigue",
                 {{"if (record->half_b6 > 180) {\n        record->half_b6 -= 180;",
                   QString("if (record->half_b6 > %1) {\n        record->half_b6 -= %1;").arg(period).toLatin1(),
+                  true},
+                 {"if (record->half_b6 > 180) {\n            record->half_b6 -= 180;",
+                  QString("if (record->half_b6 > %1) {\n            record->half_b6 -= %1;").arg(period).toLatin1(),
                   true}});
             plan.shiftedRuleNames.insert("fatigue");
             manifest.gameRules["fatigueRate"] = rules.value("fatigueRate");
@@ -3942,7 +4390,7 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
             composer, "builtin:encounters:rewards_capacity_limit", rewardUnit, "func_00101DDC",
             {{"    for (index = 0; index < 50; ++index) {\n"
               "        if (D_801971F1[index][0] & 1)",
-              "    for (index = 0; index < 60; ++index) {\n"
+              "    for (index = 0; index < 61; ++index) {\n"
               "        if (D_801971F1[index][0] & 1)"}});
     }
 
@@ -4107,10 +4555,12 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
             if (doEq) {
                 decls += "extern unsigned char lc_equipment_icon_key[];\n";
                 plan.shiftedEquipmentIcons = true;
+                plan.shiftedEquipmentIconUnits.insert(unit);
             }
             if (doCon) {
                 decls += "extern unsigned char lc_consumable_icon_key[];\n";
                 plan.shiftedConsumableIcons = true;
+                plan.shiftedConsumableIconUnits.insert(unit);
             }
             QVector<ShiftableAnchoredEdit> edits;
             edits.push_back(ShiftableAnchoredEdit{QByteArray(tu.incAnchor), decls + QByteArray(tu.incAnchor)});
@@ -4140,7 +4590,178 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         }
     }
 
+    // 7. Trap B: class_table_queries.c defines g_class_records[] in its own .data section.
+    //    Whenever it is edited while classes are relocated (LC05CLAS), redirect every getter
+    //    to extern lc_class_records[] while leaving the retail g_class_records[] definition untouched.
+    const QString classQueriesUnit = "src/engine/class_table_queries.c";
+    if (enc.relocateClasses && composer.touchesUnit(classQueriesUnit)) {
+        addRuleTransform(
+            composer, "builtin:classes:relocated_queries_macro", classQueriesUnit, {},
+            {{"#define RETURN_CLASS_FIELD(primary_id, secondary_id, field) \\\n"
+              "    int primary = (primary_id) & 0xFF; \\\n"
+              "    int alternate = (secondary_id) & 0xFF; \\\n"
+              "    if (g_class_records[primary].related_class_id == alternate) { \\\n"
+              "        return g_class_records[primary].field; \\\n"
+              "    } \\\n"
+              "    return g_class_records[alternate].field",
+              "extern CharacterClassRecord lc_class_records[];\n"
+              "#define RETURN_CLASS_FIELD(primary_id, secondary_id, field) \\\n"
+              "    int primary = (primary_id) & 0xFF; \\\n"
+              "    int alternate = (secondary_id) & 0xFF; \\\n"
+              "    if (lc_class_records[primary].related_class_id == alternate) { \\\n"
+              "        return lc_class_records[primary].field; \\\n"
+              "    } \\\n"
+              "    return lc_class_records[alternate].field"}});
+        if (!tools.bugfixes().isEnabled("middle_row_attack_primary_class_lookup")) {
+            addRuleTransform(
+                composer, "builtin:classes:relocated_middle_row_attack", classQueriesUnit,
+                "class_get_middle_row_attack_id",
+                {{"related_class = g_class_records[primary_class_id & 0xFF].related_class_id;",
+                  "related_class = lc_class_records[primary_class_id & 0xFF].related_class_id;"},
+                 {"return ((CharacterClassRecord *)((u8 *)g_class_records + entry_offset))->middle_row_attack_id;",
+                  "return ((CharacterClassRecord *)((u8 *)lc_class_records + entry_offset))->middle_row_attack_id;"}});
+        }
+    }
+
+    // 7b. Trap B2: item_and_equipment_queries.c defines g_equipment_table[] in its own .rodata section.
+    //     Whenever it is edited while equipment is relocated (LC05CLAS items), redirect every getter
+    //     to extern lc_equipment_table[] while leaving the retail g_equipment_table[] definition untouched.
+    const QString itemQueriesUnit = "src/engine/item_and_equipment_queries.c";
+    if (enc.relocateItems && composer.touchesUnit(itemQueriesUnit)) {
+        addRuleTransform(
+            composer, "builtin:items:relocated_equipment_table", itemQueriesUnit, {},
+            {{"#include \"game/resident_names.h\"",
+              "#include \"game/resident_names.h\"\n"
+              "extern const EquipmentRecord lc_equipment_table[];\n"
+              "#define g_equipment_table lc_equipment_table"},
+             {"const EquipmentRecord g_equipment_table[] = {",
+              "#undef g_equipment_table\n"
+              "const EquipmentRecord g_equipment_table[] = {"}});
+    }
+
+    // 8. Expanded Army Capacity (LC07CAPA) Wave A composition on ovl_07 TUs with LOCAL helpers
+    //    (stage_unit_fatigue_and_recovery.c and eset_unit_orders_and_supplies.c).
+    const QString fatigueUnit = "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c";
+    if (expandedArmies && composer.touchesUnit(fatigueUnit)) {
+        addRuleTransform(
+            composer, "builtin:capacity:fatigue_decls", fatigueUnit, {},
+            {{"extern void stage_map_clear_all_unit_paths(void);",
+              "extern void stage_map_clear_all_unit_paths(void);\n"
+              "extern int lc_member_is_soldier(unsigned int source, unsigned int handle);\n"
+              "extern unsigned char lc_capacity_availability[];\n"
+              "extern unsigned char lc_enemy_types[];\n"
+              "extern unsigned short lc_enemy_soldier_max_hp;"}});
+        addRuleTransform(
+            composer, "builtin:capacity:fatigue_at_least_10", fatigueUnit,
+            "stage_unit_has_fatigue_at_least_10",
+            {{"if (id < 100) {",
+              "if (!lc_member_is_soldier(unit->squad_index, id)) {", true}});
+        addRuleTransform(
+            composer, "builtin:capacity:fatigue_below_90", fatigueUnit,
+            "stage_unit_fatigue_below_90",
+            {{"if (id < 100) {",
+              "if (!lc_member_is_soldier(unit->squad_index, id)) {", true}});
+        addRuleTransform(
+            composer, "builtin:capacity:fatigue_update_sweep", fatigueUnit,
+            "stage_update_units_fatigue_and_recovery",
+            {{"if (i >= 200) {", "if (i >= 356) {"},
+             {"if (D_801F0C3C[i - 100] == 0) {",
+              "if (!lc_capacity_availability[i] && (i < 100 || lc_enemy_types[i - 100] == 1)) {"},
+             {"if (D_801EB2E0 >= 200) {", "if (D_801EB2E0 >= 356) {"}});
+        if (tools.bugfixes().isEnabled("camp_legion_and_terrain_fixes")) {
+            addRuleTransform(
+                composer, "builtin:capacity:fatigue_apply_state_legion", fatigueUnit,
+                "stage_unit_apply_fatigue_state",
+                {{"if (id != 0 && id < 100) {",
+                  "if (id != 0 && !lc_member_is_soldier(sq, id)) {"}});
+        }
+        addRuleTransform(
+            composer, "builtin:capacity:fatigue_increment", fatigueUnit,
+            "stage_unit_increment_fatigue",
+            {{"if (id < 100) {",
+              "if (!lc_member_is_soldier(((MapUnit *)u)->squad_index, id)) {"}});
+        addRuleTransform(
+            composer, "builtin:capacity:fatigue_recover", fatigueUnit,
+            "stage_unit_recover_fatigue_and_hp",
+            {{"if (c >= 100) {",
+              "if (lc_member_is_soldier(((MapUnit *)u)->squad_index, c)) {"},
+             {"cap = &D_8019532C[99];",
+              "cap = &lc_enemy_soldier_max_hp;"}});
+        plan.shiftedCapacityFatigue = true;
+    }
+
+    const QString esetUnit = "src/overlays/descriptor_07/eset_unit_orders_and_supplies.c";
+    if (expandedArmies && composer.touchesUnit(esetUnit)) {
+        addRuleTransform(
+            composer, "builtin:capacity:eset_decls", esetUnit, {},
+            {{"#include \"game/unit_record_lookup.h\"",
+              "#include \"game/unit_record_lookup.h\"\n"
+              "extern int lc_enemy_is_soldier(unsigned int handle);\n"
+              "extern unsigned short lc_enemy_soldier_max_hp;"}});
+        addRuleTransform(
+            composer, "builtin:capacity:eset_sec3", esetUnit,
+            "eset_evaluate_section3_condition",
+            {{"if (member_index >= 100) goto next_member;",
+              "if (lc_enemy_is_soldier(member_index)) goto next_member;"}});
+        addRuleTransform(
+            composer, "builtin:capacity:eset_sec2_gate", esetUnit,
+            "eset_resolve_section2_gate",
+            {{"if (D_801F0FDE < 15) {", "if (D_801F0FDE < 30) {", true},
+             {"s32 available = 15 - D_801F0FDE;", "s32 available = 30 - D_801F0FDE;"},
+             {"return fallback & -(D_801F0FDE < 15);", "return fallback & -(D_801F0FDE < 30);"}});
+        addRuleTransform(
+            composer, "builtin:capacity:eset_cure_petrify", esetUnit, "func_00123E38",
+            {{"if (member < 100) {", "if (!lc_enemy_is_soldier(member)) {", true}});
+        addRuleTransform(
+            composer, "builtin:capacity:eset_heal", esetUnit, "func_00124018",
+            {{"if (member < 100) {", "if (!lc_enemy_is_soldier(member)) {", true},
+             {"D_8019532C[99]", "lc_enemy_soldier_max_hp"}});
+        addRuleTransform(
+            composer, "builtin:capacity:eset_fatigue_item", esetUnit, "func_00124328",
+            {{"if (member < 100) {", "if (!lc_enemy_is_soldier(member)) {", true}});
+        plan.shiftedCapacityEset = true;
+    }
+
+    const QString selEventsUnit = "src/overlays/descriptor_07/stage_map_selection_and_event_handlers.c";
+    if (expandedArmies && composer.touchesUnit(selEventsUnit)) {
+        addRuleTransform(
+            composer, "builtin:capacity:tile17_unit_limit", selEventsUnit,
+            "stage_map_shift_units_on_tile_0x17",
+            {{"    for (i = 0; i < 50; i++) {",
+              "    for (i = 0; i < 61; i++) {"}});
+    }
+
     return plan;
+}
+
+QVector<QPair<int, int>> waveAIconSitesForUnits(int packIndex, const QSet<QString> &units) {
+    if (packIndex < 0 || packIndex >= 2 || units.isEmpty())
+        return {};
+    auto siteUnit = [](int hi) -> QString {
+        if (hi == 0xaee94 || hi == 0xaeeac)
+            return QStringLiteral("src/ui/dma_00087200/army_org_menu_controller.c");
+        if (hi == 0x132bc0)
+            return QStringLiteral("src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c");
+        if (hi == 0x102ac4)
+            return QStringLiteral("src/lib/stage_map_initialize_and_resume.c");
+        if (hi == 0x19bb80)
+            return QStringLiteral("src/lib/shop_load_icons_and_class_sprite.c");
+        if (hi == 0x1ab730)
+            return QStringLiteral("src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c");
+        if (hi == 0x1b5e30)
+            return QStringLiteral("src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c");
+        if (hi == 0x216aa4)
+            return QStringLiteral("src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c");
+        if (hi >= 0x2a53a0 && hi <= 0x2a6800)
+            return QStringLiteral("src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c");
+        return {};
+    };
+    QVector<QPair<int, int>> out;
+    for (const auto &site : IconArtwork::specs()[packIndex].sites) {
+        if (units.contains(siteUnit(site.first)))
+            out.append(site);
+    }
+    return out;
 }
 
 } // namespace lordly

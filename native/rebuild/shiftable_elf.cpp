@@ -21,7 +21,7 @@ bool validName(const QString &name) {
 }
 }
 
-Elf::Elf(QByteArray data, bool linked, bool projected) : bytes(std::move(data)) {
+Elf::Elf(QByteArray data, bool linked, bool projected, bool allowSplitText) : bytes(std::move(data)) {
     const auto &b = bytes;
     require(b.size() >= 52 && b.first(7) == QByteArray::fromHex("7f454c46010201") &&
             u16(b, 16) == (linked ? 2 : 1) && u16(b, 18) == 8 && u32(b, 20) == 1 &&
@@ -65,6 +65,8 @@ Elf::Elf(QByteArray data, bool linked, bool projected) : bytes(std::move(data)) 
         } else if (n == ".text" || n == ".rodata" || n == ".data" || n == ".bss") {
             const quint32 flags = n == ".text" ? 6 : n == ".rodata" ? 2 : 3;
             require(s.type == (n == ".bss" ? 8U : 1U) && (!s.size || (s.flags == flags && s.align)), n);
+        } else if ((allowSplitText || linked) && n.startsWith(".text.")) {
+            require(s.type == 1U && (!s.size || (s.flags == 6U && s.align)), n);
         } else if (projected && n.startsWith(".ob64.")) {
             require(s.type == 1 && (s.flags == 2 || s.flags == 3 || s.flags == 6), n);
         } else {
@@ -211,10 +213,31 @@ bool Elf::fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &uni
     return true;
 }
 
-QByteArray Build::strip(const QString &dir) const {
+void truncateFunctionSectionForPreservedLive(QByteArray &elfBytes, const QString &secName) {
+    Elf e(elfBytes, false, false, true);
+    const auto sec = e.sections.value(secName);
+    if (!sec.index)
+        return;
+    const quint32 newSize = std::min<quint32>(sec.size, 4U);
+    put32(elfBytes, sec.header + 20, newSize);
+    if (const auto rel = e.sections.value(".rel" + secName); rel.index)
+        put32(elfBytes, rel.header + 20, 0U);
+    const auto st = e.sections.value(".symtab");
+    if (st.index) {
+        for (quint32 i = 0; i < st.size; i += 16) {
+            const auto at = st.offset + i;
+            if (u16(elfBytes, at + 14) == sec.index) {
+                put32(elfBytes, at + 4, 0U);
+                put32(elfBytes, at + 8, 0U);
+            }
+        }
+    }
+}
+
+QByteArray Build::strip(const QString &dir, const QString &inName, const QString &outName) const {
     compiler.run("mips-kmc-elf-objcopy.exe", {"--remove-section=.reginfo", "--remove-section=.pdr",
-                 "--remove-section=.comment", "--remove-section=.note", "source.o", "clean.o"}, dir);
-    return readBuildFile(dir + "/clean.o");
+                 "--remove-section=.comment", "--remove-section=.note", inName, outName}, dir);
+    return readBuildFile(dir + "/" + outName);
 }
 
 QByteArray Build::retained(const QString &scope, const QSet<QString> &defined) const {

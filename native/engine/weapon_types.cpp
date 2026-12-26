@@ -2,8 +2,10 @@
 #include "engine/class_data.h"
 #include "engine/item_data.h"
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/text.h"
 #include <QJsonDocument>
+#include <optional>
 
 namespace lordly {
 QVector<WeaponTypeWord> weaponTypeTextWords(const Rom &rom) {
@@ -107,10 +109,22 @@ WeaponTypes WeaponTypes::load(const Rom &rom, qsizetype metadata, qsizetype limi
             result.originalOwners_[start] = bytes;
         }
     } else {
-        const auto placement = ClassPlacement::read(rom);
+        QByteArray restoredBytes;
+        std::optional<Rom> restoredRom;
+        if (const auto shift = ShiftableManifest::read(rom);
+            shift && (shift->overlapsWriteSpan(0x458f0U, 0x44U) ||
+                      shift->overlapsWriteSpan(0x45934U, 0x11cU) ||
+                      shift->overlapsWriteSpan(0x19b1b0U, 0x6cU) ||
+                      shift->overlapsWriteSpan(0x19b800U, 0x2b4U))) {
+            restoredBytes = rom.bytes();
+            ShiftableManifest::restoreShiftedWrites(restoredBytes, *shift);
+            restoredRom.emplace(Rom::fromBytes(restoredBytes));
+        }
+        const Rom &ownerRom = restoredRom ? *restoredRom : rom;
+        const auto placement = ClassPlacement::read(ownerRom);
         for (const auto [at, size] : {qMakePair(0x458f0U, 0x44), qMakePair(0x45934U, 0x11c),
                                     qMakePair(0x19b1b0U, 0x6c), qMakePair(0x19b800U, 0x2b4)}) {
-            auto bytes = rom.bytes().mid(at, size);
+            auto bytes = ownerRom.bytes().mid(at, size);
             if (placement) bytes = placement->canonicalReferences(bytes, at);
             result.originalOwners_[at] = bytes;
         }

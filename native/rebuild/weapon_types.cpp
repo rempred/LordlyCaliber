@@ -42,6 +42,11 @@ QMap<quint32, QByteArray> compiledOwners(const ItemData &data, const ClassPlacem
     for (int i = 0; i < 4; ++i) {
         const auto &owner = owners[i];
         auto bindings = symbols;
+        if (i < 2) {
+            bindings.remove("D_8021A010");
+            bindings.remove("D_8021A114");
+            bindings.remove("lc_special_price");
+        }
         if (i == 0) bindings.remove("lc_is_weapon");
         if (i == 2) bindings.remove("lc_equipment_group");
         const auto module = compiler.compileModule("#define LC_TYPE_OPERATION " + QByteArray::number(i + 1) +

@@ -1,6 +1,7 @@
 #include "engine/scene_events.h"
 #include "engine/battlefield_clone.h"
 #include "engine/cursor_boundary.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/event_authoring.h"
 #include "engine/scenario_seeder.h"
 #include "engine/story_routes.h"
@@ -47,9 +48,10 @@ class MissionProgramCapacityTests final : public QObject {
             QVERIFY(work.isValid());
             const auto built = rebuild(project, tools, work.path());
             const auto output = Rom::fromBytes(built.image);
-            const auto cursor = CursorBoundary::read(output);
-            QVERIFY(cursor.has_value());
-            QCOMPARE(cursor->keys, keys);
+            const auto manifest = ShiftableManifest::read(output);
+            QVERIFY(manifest.has_value());
+            QCOMPARE(manifest->cursorBoundaryKeys, keys);
+            QVERIFY(!CursorBoundary::read(output).has_value());
             auto reopened = Project::fromRom(output);
             reopened.loadMapEdits();
             for (int key : keys) QCOMPARE(reopened.mapEdits()->boundary(key), boundary);

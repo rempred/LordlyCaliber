@@ -20,19 +20,30 @@ QJsonObject MovementRules::json() const {
             {"fatigue",fatigue},{"groupFatigue",groupFatigue},{"nightFatigue",nightFatigue},
             {"recovery",recovery},{"nightRecovery",nightRecovery}};
 }
+bool MovementTypes::hasInstalledRuntime(const Rom &rom) {
+    if (rom.revision())
+        return false;
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && !manifest->movementTypes.isEmpty())
+        return true;
+    return MovementPlacement::read(rom).has_value();
+}
 MovementTypes MovementTypes::load(const Rom &rom) {
     rom.requireSupported();
     if (rom.revision())
         throw Error("Movement types currently require US Rev 0");
     MovementTypes m;
-    if (const auto placed = MovementPlacement::read(rom)) {
+    const auto manifest = ShiftableManifest::read(rom);
+    if (manifest && !manifest->movementTypes.isEmpty()) {
+        m = fromJson(manifest->movementTypes);
+        m.installed_ = true;
+    } else if (const auto placed = MovementPlacement::read(rom)) {
         m = fromJson(placed->model);
         m.installed_ = true;
     } else {
         QByteArray cleanBytes;
         const QByteArray *sourceBytes = &rom.bytes();
-        if (const auto manifest = ShiftableManifest::read(rom);
-            manifest && manifest->shiftedScopes.contains("ovl_07")) {
+        if (manifest && manifest->shiftedScopes.contains("ovl_07")) {
             cleanBytes = rom.bytes();
             ShiftableManifest::restoreShiftedWrites(cleanBytes, *manifest);
             sourceBytes = &cleanBytes;

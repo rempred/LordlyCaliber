@@ -2,6 +2,7 @@
 #include "engine/rom.h"
 #include <QJsonObject>
 #include <QMap>
+#include <QScopeGuard>
 #include <QSet>
 
 namespace lordly {
@@ -55,10 +56,15 @@ void ExportPlan::validate() const {
 ExportPlan::Ranges ExportPlan::changedRanges(const QByteArray &before, const QByteArray &after) {
     return RomWriter::changedRanges(before,after);
 }
+ExportPlan::Ranges ExportPlan::nonComposableClaimsFor(const QString &step) const {
+    return activeWriter_ ? activeWriter_->nonPermittedClaimsFor(step) : Ranges{};
+}
 QByteArray ExportPlan::run(QJsonArray *inventory) {
     validate();
     RomWriter writer(original_);
     writer.derived(derived_);
+    activeWriter_ = &writer;
+    const auto clearWriter = qScopeGuard([this] { activeWriter_ = nullptr; });
     changedSteps_=0;
     activeOwners_.clear();
     bool restored=false;

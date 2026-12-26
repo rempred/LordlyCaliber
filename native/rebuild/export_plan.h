@@ -27,6 +27,7 @@ class ExportPlan {
     QByteArray run(QJsonArray *inventory = nullptr);
     const QByteArray &image() const { return image_; }
     const QMap<QString, Ranges> &activeOwners() const { return activeOwners_; }
+    Ranges nonComposableClaimsFor(const QString &step) const;
     const QString &currentStep() const { return currentStep_; }
     int changedSteps() const { return changedSteps_; }
     static Ranges changedRanges(const QByteArray &before, const QByteArray &after);
@@ -45,6 +46,7 @@ class ExportPlan {
     Ranges derived_;
     QString currentStep_;
     QMap<QString, Ranges> activeOwners_;
+    const RomWriter *activeWriter_ = nullptr;
     int changedSteps_ = 0;
     bool building_ = false;
 };

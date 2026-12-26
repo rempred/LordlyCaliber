@@ -167,7 +167,7 @@ void SaveDocument::readCodec(const Rom &rom) {
         monthLengths_ = rom.bytes().mid(0x5cf20, 15);
     } else {
         movementOrder_ = MovementTypes::load(rom).priorityBytes();
-        derivedMovement_ = MovementPlacement::read(rom).has_value();
+        derivedMovement_ = MovementTypes::hasInstalledRuntime(rom);
         if (derivedMovement_) {
             const auto classes = ClassData::load(rom);
             for (const auto &entry : classes.entries())
@@ -372,7 +372,7 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
     result.readCodec(capacity ? capacity->canonical(rom) : rom);
     // Capacity canonicalization also unwraps movement hooks. Recover the authored
     // rules from the complete input before decoding its three-bit saved caches.
-    if (capacity && MovementPlacement::read(rom)) {
+    if (capacity && MovementTypes::hasInstalledRuntime(rom)) {
         result.movementOrder_ = MovementTypes::load(rom).priorityBytes();
         result.derivedMovement_ = true;
         result.movementRecords_.clear();

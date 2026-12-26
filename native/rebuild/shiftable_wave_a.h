@@ -46,6 +46,10 @@ struct WaveACompositionPlan {
     QSet<quint32> shiftedConsumableTreeHooks;
     bool shiftedEquipmentIcons = false;
     bool shiftedConsumableIcons = false;
+    QSet<QString> shiftedEquipmentIconUnits;
+    QSet<QString> shiftedConsumableIconUnits;
+    bool shiftedCapacityFatigue = false;
+    bool shiftedCapacityEset = false;
 };
 
 struct WaveAEncounterOptions {
@@ -61,6 +65,8 @@ struct WaveAEncounterOptions {
     bool hasConsumableTrees = false;
     bool relocateEquipmentIcons = false;
     bool relocateConsumableIcons = false;
+    bool relocateClasses = false;
+    bool relocateItems = false;
 };
 
 struct WaveAPoseOptions {
@@ -86,6 +92,10 @@ struct BuiltinShiftableOptions {
     int bagCapacity = 40;
     bool hasConsumableTrees = false;
     bool relocateShops = false;
+    QSet<int> cursorBoundaryKeys;
+    bool movementActive = false;
+    int movementRows = 8;
+    int movementCount = 7;
 };
 
 void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,
@@ -104,5 +114,8 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
 
 // Returns the retail shiftable scope ID owning a given Wave A GameRules build name (or empty).
 QString waveARuleScope(const QString &ruleBuildName);
+
+// Returns only the IconArtwork hi/lo ROM sites belonging to the shifted icon consumer TUs.
+QVector<QPair<int, int>> waveAIconSitesForUnits(int packIndex, const QSet<QString> &units);
 
 } // namespace lordly

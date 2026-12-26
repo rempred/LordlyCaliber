@@ -33,7 +33,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const ItemData *items, CapacityRuntimeBuild *capacity, const AttackData *attacks,
                   const LeaderAffinity *affinity, bool customStoryFlags, const ConsumableTreeInput *consumableTrees,
                   const QByteArray &missionTables, const NewCampaignInput *campaign,
-                  bool wideIdleHeight, const MovementInput *movement, const QSet<int> &cursorBoundaryKeys, bool sceneLogic,
+                  bool wideIdleHeight, const MovementInput *movement, bool sceneLogic,
                   bool userExtension, bool fixPetrifiedLeader, bool zeroSmcHighAttack,
                   const QByteArray &customFlagDefaults, const ConsumableData *consumables,
                   int bagCapacity, quint32 sortNamesKey) {
@@ -67,13 +67,6 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
             throw Error("Capacity storage overlaps class or item data");
         result.data.bytes+=QByteArray(capacity->base-result.data.layout.end,0)+capacity->storage;
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
-    }
-    if (!cursorBoundaryKeys.isEmpty()) {
-        while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
-        result.cursorBoundary=buildCursorBoundary(cursorBoundaryKeys,
-            result.data.layout.indexBase+result.data.bytes.size(),compiler,directory);
-        result.data.bytes+=result.cursorBoundary->bytes;
-        result.data.layout.end=result.data.layout.indexBase+result.data.bytes.size();
     }
     if (customStoryFlags) {
         const QByteArray defaults =
@@ -154,6 +147,27 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.placement.residentChecksum = crc32(result.resident);
         reclaimStart += result.placement.residentBytes;
     }
+    if (movement) {
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        auto input = *movement;
+        input.classCount = result.data.layout.count;
+        result.movement = buildMovementDataRuntime(
+            input, result.data.layout.end, dataRomOffset + quint32(result.data.bytes.size()),
+            compiler, directory, [&](quint32 a) {
+                if (capacity) return capacity->relocated(a, result.data.layout);
+                const auto rel = relocateRuntime(a);
+                if (rel != a) return rel;
+                if (a >= 0x80187bcc && a < 0x8018aa70) return result.data.layout.indexBase + a - 0x80187bcc;
+                return a;
+            });
+        result.data.bytes += result.movement->data;
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        if (capacity) {
+            capacity->movementRuleEntry = result.movement->ruleEntry;
+            capacity->movementWorkingTable = result.movement->workingAddr;
+        }
+    }
     if(capacity) {
         compileCapacityRuntime(*capacity,result.data.layout.end,result.data.layout,compiler,directory);
         result.data.bytes+=capacity->code;
@@ -200,26 +214,6 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         if (result.data.layout.end > 0x80400000U)
             throw Error("Wide idle-frame height support exceeds permanent class storage");
-    }
-    if (movement) {
-        while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
-        result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
-        auto input=*movement; input.classCount=result.data.layout.count; if(capacity){input.bindings=capacity->symbols;for(auto i=capacity->entries.begin();i!=capacity->entries.end();++i)input.bindings[i.key()]=i.value();}
-        result.movement=buildMovementRuntime(input,result.data.layout.end,dataRomOffset+result.data.bytes.size(),compiler,directory,[&](quint32 a){
-            if (result.missionTableAddress) {
-                const auto world=MissionTables::worldAddress(result.missionTableAddress);
-                if(a>=0x8018f5a0 && a<0x8018f80d)return result.missionTableAddress+a-0x8018f5a0;
-                if(a>=0x801e7e10 && a<0x801e8134)return world+a-0x801e7e10;
-                if(a>=0x801e8134 && a<0x801e8240)return world+MissionTables::keyCount*12+a-0x801e8134;
-                if(a>=0x801e8240 && a<0x801e8564)return world+MissionTables::keyCount*16+a-0x801e8240;
-            }
-            if (capacity) return capacity->relocated(a,result.data.layout);
-            const auto rel = relocateRuntime(a);
-            if (rel != a) return rel;
-            if(a>=0x80187bcc && a<0x8018aa70)return result.data.layout.indexBase+a-0x80187bcc;
-            return a;
-        });
-        result.data.bytes+=result.movement->data;result.data.layout.end=result.data.layout.indexBase+result.data.bytes.size();
     }
     if (sceneLogic) {
         if(!result.saves)throw Error("Cutscene flags require the saved story-flag runtime");

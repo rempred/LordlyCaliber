@@ -11,6 +11,10 @@
 #include <QVector>
 #include <QtTypes>
 
+namespace lordly {
+QByteArray splitAssemblyFunctions(const QByteArray &asmBytes);
+}
+
 namespace lordly::shift {
 using Addresses = QMap<QString, quint32>;
 constexpr quint32 maxRom = 0x04000000;
@@ -70,13 +74,15 @@ struct Elf {
     QVector<Symbol> symbols;
     QVector<Relocation> relocations;
     QSet<QString> defined, refs;
-    explicit Elf(QByteArray data, bool linked = false, bool projected = false);
+    explicit Elf(QByteArray data, bool linked = false, bool projected = false,
+                 bool allowSplitText = false);
     QByteArray payload(const QString &name) const;
     bool fit(const QJsonObject &producer, const QMap<QString, InPlaceSlot> &unitSlots,
              const QSet<QString> &fixed = {},
              const QVector<QPair<quint32, quint32>> &pinnedVrams = {},
              bool allowRodataOverflow = false);
 };
+void truncateFunctionSectionForPreservedLive(QByteArray &elfBytes, const QString &secName);
 struct Catalog {
     QMap<QString, QJsonObject> units, metadata;
     QMap<QString, QMap<QString, InPlaceSlot>> inPlaceSlots;
@@ -94,6 +100,7 @@ struct Catalog {
     QString scopeForRom(quint32 romOffset) const;
 };
 const Catalog &catalog();
+bool isRodataPartName(const QString &sec);
 quint32 predecessorEnd(const LinkedScope &candidate, const QString &next);
 void checkLayout(const QMap<QString, LinkedScope> &scopes, bool expanded);
 void checkArena(const QVector<LinkedScope> &selection, quint32 base, bool expanded);
@@ -107,6 +114,7 @@ struct Output {
     QMap<quint32, quint32> words; // Candidate VRAM, converted to ROM after allocation.
     QVector<ShiftableLinkResult::Write> writes;
     QByteArray payload;
+    QStringList skippedWaveCSymbols;
 };
 
 class Build {
@@ -146,7 +154,7 @@ class Build {
     QMap<QString, QPair<quint32, quint32>> overflowCodeAllocs;
     QMap<QString, QPair<quint32, quint32>> overflowBssAllocs;
     QByteArray overflowCodePayload;
-    QMap<QString, QByteArray> edits, raw, projected;
+    QMap<QString, QByteArray> edits, raw, splitRaw, projected;
     QSet<QString> forced, dirty;
     QMap<QString, QSet<QString>> callers, refs;
     QMap<QString, QString> symbolProviders;
@@ -155,10 +163,21 @@ class Build {
     QMap<QString, QByteArray> producerHashes;
 
     Addresses waveCExternalForScope(const QString &scope) const;
-    QByteArray compile(const QString &unit, bool caller) const;
+    bool isSupersedableByte(qsizetype romPos) const;
+    bool isFixedRomWriteByte(qsizetype romPos) const;
+    bool isProtectedLiveByte(qsizetype romPos) const;
+    bool isProtectedLiveRange(qsizetype romStart, quint32 bytes) const;
+    bool hasLiveModifiedRange(qsizetype romStart, quint32 bytes) const;
+    QByteArray composeInPlaceSymbolDigest(
+        const LinkedScope &retailScope, const LinkedSymbol &sym, const QByteArray &linkedBytes,
+        const QVector<ShiftableLinkResult::Write> &unitWrites, bool isProjectedCaller,
+        const QVector<ExportRange> &activeRelocRanges = {},
+        const QVector<ExportRange> &preservedRelocRanges = {}) const;
+    QByteArray compile(const QString &unit, bool caller, QByteArray *splitOut = nullptr) const;
     void prepare(const QStringList &units, bool caller);
     QByteArray retained(const QString &scope, const QSet<QString> &defined) const;
-    QByteArray strip(const QString &dir) const;
+    QByteArray strip(const QString &dir, const QString &inName = QStringLiteral("source.o"),
+                     const QString &outName = QStringLiteral("clean.o")) const;
     Elf linkObjects(const QVector<QByteArray> &objects, const QString &script) const;
     void checkEdits();
     void checkMoved() const;
@@ -166,7 +185,7 @@ class Build {
     bool tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, bool useOverflow = false);
     quint32 reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit);
     quint32 reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit);
-    void linkUnitOverflow(Output &out, const QString &unit, const Addresses &combined);
+    void linkScopeOverflowSelective(Output &out, const Addresses &movedExternal);
     void linkModScope(Output &out, const Addresses &external);
     void rebind(Output &out, const QString &unit, const Addresses &movedExternal,
                 const Addresses &waveCExternal);

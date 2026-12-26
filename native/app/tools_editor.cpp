@@ -396,7 +396,8 @@ void ToolsEditor::refresh() {
             hardwareTargetStatus_->setStyleSheet("QLabel { color:#2f6b2f; }");
             hardwareTargetStatus_->setText(
                 "Compatible with stock 4 MiB N64 hardware (flash carts and unexpanded consoles). "
-                "Shifted code packs into the top of 4 MiB RAM (up to 128 KiB) and never silently requires an Expansion Pak.");
+                "Shifted code packs into the top of 4 MiB RAM (up to 384 KiB dynamically, keeping at least 1,344 KiB free for game heap) "
+                "and never silently requires an Expansion Pak.");
         } else {
             hardwareTargetStatus_->setStyleSheet({});
             hardwareTargetStatus_->setText(

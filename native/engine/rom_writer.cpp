@@ -46,6 +46,24 @@ void RomWriter::validateRange(ExportRange range) {
     if (range.begin < 0 || range.end <= range.begin || range.end > 0x4000000)
         throw Error("Invalid export ownership range");
 }
+RomWriter::Ranges RomWriter::subtractRanges(const Ranges &source, const Ranges &removed) {
+    if (source.isEmpty()) return {};
+    if (removed.isEmpty()) return merged(source);
+    return subtract(merged(source), merged(removed));
+}
+RomWriter::Ranges RomWriter::nonPermittedClaimsFor(const QString &owner) const {
+    const auto permissions = permissions_.value(owner);
+    Ranges result;
+    for (const auto &prior : claims_) {
+        if (prior.owner == owner || prior.ranges.isEmpty()) continue;
+        const auto allowed = permissions.value(prior.owner);
+        if (allowed.isEmpty())
+            result += prior.ranges;
+        else
+            result += subtract(prior.ranges, merged(allowed));
+    }
+    return merged(std::move(result));
+}
 void RomWriter::allow(const QString &later, const QString &earlier, Ranges ranges) {
     if (later.isEmpty() || earlier.isEmpty()) throw Error("Unnamed ROM writer");
     for (auto range : ranges) validateRange(range);

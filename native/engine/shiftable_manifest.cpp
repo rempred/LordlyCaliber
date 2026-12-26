@@ -22,7 +22,7 @@ bool ShiftableManifest::empty() const {
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
            poseMappingsSha256.isEmpty() && battleBgm.isEmpty() && situationBgm.isEmpty() &&
            customMusic.isEmpty() && portalSpawner.isEmpty() && angelPromotion.isEmpty() &&
-           graduationOath.isEmpty() &&
+           graduationOath.isEmpty() && cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
            scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
            shiftedScopes.isEmpty();
 }
@@ -89,6 +89,16 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["angelPromotion"] = angelPromotion;
     if (!graduationOath.isEmpty())
         obj["graduationOath"] = graduationOath;
+    if (!cursorBoundaryKeys.isEmpty()) {
+        QList<int> sortedKeys = cursorBoundaryKeys.values();
+        std::sort(sortedKeys.begin(), sortedKeys.end());
+        QJsonArray arr;
+        for (const int k : sortedKeys)
+            arr.append(k);
+        obj["cursorBoundaryKeys"] = arr;
+    }
+    if (!movementTypes.isEmpty())
+        obj["movementTypes"] = movementTypes;
     if (!scenarioBgmTracks.isEmpty()) {
         QJsonObject tracks;
         for (auto it = scenarioBgmTracks.cbegin(); it != scenarioBgmTracks.cend(); ++it)
@@ -179,6 +189,10 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.angelPromotion = json["angelPromotion"].toObject();
     if (json["graduationOath"].isObject())
         out.graduationOath = json["graduationOath"].toObject();
+    for (const auto &v : json["cursorBoundaryKeys"].toArray())
+        out.cursorBoundaryKeys.insert(v.toInt());
+    if (json["movementTypes"].isObject())
+        out.movementTypes = json["movementTypes"].toObject();
     if (json["scenarioBgmTracks"].isObject()) {
         const auto tracks = json["scenarioBgmTracks"].toObject();
         for (auto it = tracks.begin(); it != tracks.end(); ++it)

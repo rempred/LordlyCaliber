@@ -8,7 +8,6 @@
 #include "rebuild/consumable_tree_runtime.h"
 #include "rebuild/new_campaign_runtime.h"
 #include "rebuild/movement_runtime.h"
-#include "rebuild/cursor_boundary.h"
 
 namespace lordly {
 struct PromotionRuntimeBuild;
@@ -23,8 +22,7 @@ struct ClassRuntimeBuild {
     std::optional<SaveRuntimeBuild> saves;
     std::optional<AttackPlacement> attacks;
     std::optional<ConsumableTreePlacement> consumableTrees;
-    std::optional<MovementPlacement> movement;
-    std::optional<CursorBoundary> cursorBoundary;
+    std::optional<MovementDataRuntime> movement;
     QByteArray resident, personalNamesCode, affinityOwner;
     QMap<quint32, QByteArray> descriptionOwners;
     bool removeResident = false;
@@ -45,7 +43,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   bool customStoryFlags = false, const ConsumableTreeInput *consumableTrees = nullptr,
                   const QByteArray &missionTables = {}, const NewCampaignInput *campaign = nullptr,
                   bool wideIdleHeight = false, const MovementInput *movement = nullptr,
-                  const QSet<int> &cursorBoundaryKeys = {}, bool sceneLogic = false,
+                  bool sceneLogic = false,
                   bool userExtension = false, bool fixPetrifiedLeader = false,
                   bool zeroSmcHighAttack = false, const QByteArray &customFlagDefaults = {},
                   const ConsumableData *consumables = nullptr, int bagCapacity = 40,

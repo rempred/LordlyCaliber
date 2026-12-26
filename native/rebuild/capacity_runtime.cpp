@@ -65,10 +65,15 @@ void word(CapacityRuntimeBuild &b, quint32 site, quint32 before, quint32 after, 
         throw Error("Conflicting capacity patches at z64 " + QString::number(site,16));
     b.expected[site] = before; b.words[site] = after;
 }
-void pair(CapacityRuntimeBuild &b, quint32 hi, quint32 lo, quint32 hw, quint32 lw, quint32 address) {
+void pair(CapacityRuntimeBuild &b, quint32 hi, quint32 lo, quint32 hw, quint32 lw, quint32 address,
+          bool pureRef = false) {
     const auto upper = (address + ((lw >> 26) == 13 ? 0U : 0x8000U)) >> 16;
     word(b,hi,hw,(hw & 0xffff0000U) | upper);
     word(b,lo,lw,(lw & 0xffff0000U) | (address & 65535U));
+    if (pureRef) {
+        b.pureReferenceSites.insert(hi);
+        b.pureReferenceSites.insert(lo);
+    }
 }
 void linkShopCapacity(CapacityRuntimeBuild &build) {
     // Pinned shop C for func_001977E0 changes instruction scheduling. Its
@@ -88,9 +93,10 @@ void linkShopCapacity(CapacityRuntimeBuild &build) {
         for (const auto at : {ref.retailHigh, ref.retailLow}) {
             build.expected.remove(at);
             build.words.remove(at);
+            build.pureReferenceSites.remove(at);
         }
         pair(build, ref.high, ref.low, ref.highWord, ref.lowWord,
-             groupBase(build, ref.group) + ref.addend);
+             groupBase(build, ref.group) + ref.addend, true);
     }
 }
 bool rewritten(const CapacityRuntimeBuild &b, quint32 site) {
@@ -375,7 +381,15 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
             symbols["lc_stage_drops"] = groupBase(b, "drops");
             if (b.missionWorldTable) symbols["D_801E7E16"] = b.missionWorldTable + 6;
         }
-        if (start == 0x124520 || start == 0x1960a8) text.prepend("#define LC_ENEMY_CAPACITY 1\n");
+        if (start == 0x124520 || start == 0x1960a8) {
+            text.prepend("#define LC_ENEMY_CAPACITY 1\n");
+            if (b.movementRuleEntry) {
+                text.prepend("#define LC_MOVEMENT 1\nextern int lc_movement_rule(int type, int field);\n");
+                symbols["lc_movement_rule"] = b.movementRuleEntry;
+            }
+            if (start == 0x124520 && b.movementWorkingTable)
+                symbols["D_801F36D8"] = b.movementWorkingTable;
+        }
         if (classes.itemInventoryCapacity > 40) {
             const quint32 bagBytes = quint32(classes.itemInventoryCapacity) * 4U;
             if (start == 0x1960a8)
@@ -474,7 +488,7 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
             for(const auto q:ref["uses"].toArray()) {
                 const auto use=q.toObject();
                 pair(b,number(ref["high"]),number(use["low"]),number(ref["highWord"]),
-                    number(use["lowWord"]),groupBase(b,use["group"].toString())+number(use["addend"]));
+                    number(use["lowWord"]),groupBase(b,use["group"].toString())+number(use["addend"]), true);
             }
         }
     }
@@ -552,11 +566,8 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
     word(b,0x3864c+28+20,0x8016d100,b.entries["lc_capacity_quick_save"]);
     word(b,0x3864c+3*28+24,0xecc,9964);
 }
-void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
-    // A partial install is never published: authenticate all operands first.
-    // Independent scenario templates may have installed their maintained C
-    // helper earlier in this same export. Both whole owners are authenticated;
-    // capacity replaces its entry with the same helper linked to the new pools.
+namespace {
+CapacityRuntimeBuild resolveCapacitySelection(const QByteArray &rom, const CapacityRuntimeBuild &b) {
     const auto input=Rom::fromBytes(rom);
     auto selected = b;
     // Complete C variants can schedule the same pool accesses differently.
@@ -566,8 +577,9 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         for (auto at : {oldHigh, oldLow}) {
             selected.expected.remove(at);
             selected.words.remove(at);
+            selected.pureReferenceSites.remove(at);
         }
-        pair(selected, high, low, highWord, lowWord, groupBase(b, group) + addend);
+        pair(selected, high, low, highWord, lowWord, groupBase(b, group) + addend, true);
     };
     if (selected.words.contains(0x1f160c) && PoseRuntimeImage::battleTransferMode(input) == 1)
         replacePair(0x1f160c, 0x1f1614, 0x1f1608, 0x1f1610,
@@ -607,15 +619,35 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         for (auto at = GothRuntime::offset; at < GothRuntime::offset + GothRuntime::size; at += 4) {
             selected.expected.remove(at);
             selected.words.remove(at);
+            selected.pureReferenceSites.remove(at);
         }
         const auto owner = GothRuntime::definition()[goth->reserve ? "reserve" : "plain"].toObject();
         for (const auto &v : owner["capacityReferences"].toArray()) {
             const auto ref = v.toObject();
             pair(selected, GothRuntime::offset + number(ref["high"]), GothRuntime::offset + number(ref["low"]),
                  number(ref["highWord"]), number(ref["lowWord"]),
-                 groupBase(b, ref["group"].toString()) + number(ref["addend"]));
+                 groupBase(b, ref["group"].toString()) + number(ref["addend"]), true);
         }
     }
+    return selected;
+}
+} // namespace
+QVector<ExportRange> CapacityRuntimeBuild::pureReferenceRanges(const QByteArray &rom) const {
+    const auto selected = resolveCapacitySelection(rom, *this);
+    QVector<ExportRange> out;
+    out.reserve(selected.pureReferenceSites.size());
+    for (const quint32 at : selected.pureReferenceSites)
+        if (selected.words.contains(at))
+            out.append({qsizetype(at), qsizetype(at) + 4});
+    return out;
+}
+void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
+    // A partial install is never published: authenticate all operands first.
+    // Independent scenario templates may have installed their maintained C
+    // helper earlier in this same export. Both whole owners are authenticated;
+    // capacity replaces its entry with the same helper linked to the new pools.
+    const auto input=Rom::fromBytes(rom);
+    const auto selected = resolveCapacitySelection(rom, b);
     const auto classes=ClassPlacement::read(input);
     bool memberVariant=false,trainingVariant=false,materializerVariant=false;
     for(auto it=b.ownerGuards.cbegin();it!=b.ownerGuards.cend();++it) {

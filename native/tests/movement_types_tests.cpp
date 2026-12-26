@@ -3,6 +3,7 @@
 #include "app/record_model.h"
 #include "app/value_editor.h"
 #include "engine/movement_runtime.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/display_tool.h"
 #include <QJsonObject>
 #include "engine/icon_artwork.h"
@@ -228,6 +229,14 @@ class MovementTypesTests : public QObject {
             put8(magnus, 44, 8);
             p.replaceBytes(Table::Classes, 0x51, magnus);
             const auto result = rebuild(p, tools, work.path());
+            QVERIFY(result.linkedLayout.has_value());
+            validateShiftedRomImage(result.image, *result.linkedLayout);
+            const auto clsPlacement = ClassPlacement::read(Rom::fromBytes(result.image));
+            QVERIFY(clsPlacement.has_value());
+            if (result.linkedLayout->overflow.romStart) {
+                QVERIFY(result.linkedLayout->overflow.ramBase < 0x80400000U);
+                QVERIFY(quint64(clsPlacement->layout.end) + 0x150000U <= result.linkedLayout->overflow.ramBase);
+            }
             auto open = Project::fromRom(Rom::fromBytes(result.image), catalog());
             QCOMPARE(open.movementTypes().json(), p.movementTypes().json());
             QCOMPARE(u8(open.record(Table::Classes, 5).bytes, 44), 8);
@@ -246,6 +255,8 @@ class MovementTypesTests : public QObject {
             const auto file =
                 QDir(out).filePath("Ogre Battle 64 - Person of Lordly Caliber (USA).z64");
             atomicWrite(file, result.image);
+            atomicWrite(file + ".layout.json",
+                        QJsonDocument(result.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
             QProcess probe;
             probe.start("node",
                         {QString::fromUtf8(LORDLY_SOURCE_DIR) + "/tests/movement-types-mips.cjs",
@@ -265,6 +276,8 @@ class MovementTypesTests : public QObject {
             p.loadTools();auto settings=p.tools()->json();auto global=settings["gameRules"].toObject();
             global["fatigueRate"]=200;global["recoveryRate"]=50;settings["gameRules"]=global;p.setTools(settings);
             const auto combined=rebuild(p,tools,work.path());
+            QVERIFY(combined.linkedLayout.has_value());
+            validateShiftedRomImage(combined.image, *combined.linkedLayout);
             auto combinedOpen=Project::fromRom(Rom::fromBytes(combined.image),catalog());combinedOpen.loadTools();
             QCOMPARE(combinedOpen.tools()->gameRules().value("fatigueRate"),200);
             QCOMPARE(combinedOpen.tools()->gameRules().value("recoveryRate"),50);
@@ -273,6 +286,8 @@ class MovementTypesTests : public QObject {
             QDir().mkpath(QDir(out).filePath("global-cycles"));
             const auto combinedFile=QDir(out).filePath("global-cycles/Ogre Battle 64 - Person of Lordly Caliber (USA).z64");
             atomicWrite(combinedFile,combined.image);
+            atomicWrite(combinedFile + ".layout.json",
+                        QJsonDocument(combined.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
             probe.start("node",{QString::fromUtf8(LORDLY_SOURCE_DIR)+"/tests/movement-rules-mips.cjs",combinedFile,qEnvironmentVariable("LORDLY_TEST_ROM"),"global"});
             QVERIFY(probe.waitForFinished(120000));qInfo().noquote()<<probe.readAllStandardOutput();
             QVERIFY2(probe.exitCode()==0,probe.readAllStandardError().constData());
@@ -289,12 +304,16 @@ class MovementTypesTests : public QObject {
                 else {auto row=p.record(Table::Classes,5).bytes;put8(row,44,1);p.replaceBytes(Table::Classes,5,row);}
                 QVERIFY(!p.movementTypes().modified());
                 QTemporaryDir work;const auto built=rebuild(p,tools,work.path());
+                QVERIFY(built.linkedLayout.has_value());
+                validateShiftedRomImage(built.image, *built.linkedLayout);
                 auto reopened=Project::fromRom(Rom::fromBytes(built.image),catalog());
-                QVERIFY(MovementPlacement::read(Rom::fromBytes(built.image)).has_value());
+                QVERIFY(MovementTypes::hasInstalledRuntime(Rom::fromBytes(built.image)));
                 QCOMPARE(reopened.movementTypes().json(),p.movementTypes().json());
                 QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
                 const auto out=QDir(qEnvironmentVariable("LORDLY_MOVEMENT_TEST_OUTPUT")).filePath(added?"added-flier":"assigned-flier");QDir().mkpath(out);
                 const auto file=QDir(out).filePath("Ogre Battle 64 - Person of Lordly Caliber (USA).z64");atomicWrite(file,built.image);
+                atomicWrite(file + ".layout.json",
+                            QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
                 QProcess probe;probe.start("node",{QString::fromUtf8(LORDLY_SOURCE_DIR)+"/tests/movement-rules-mips.cjs",file,qEnvironmentVariable("LORDLY_TEST_ROM"),"assignment",QString::number(id)});
                 QVERIFY(probe.waitForFinished(120000));qInfo().noquote()<<probe.readAllStandardOutput();QVERIFY2(probe.exitCode()==0,probe.readAllStandardError().constData());
             }
@@ -313,30 +332,27 @@ class MovementTypesTests : public QObject {
             p.loadIconArtwork();auto art=*p.iconArtwork();auto pixels=art.words(0x201);
             put16(pixels,0,art.palette(1).last());art.setWords(0x201,pixels);p.setIconArtwork(art.json());
             QTemporaryDir work;
-            const auto baseline=rebuild(p,tools,work.path());
             p.createMovementType("Scout",2);
             const auto combined=rebuild(p,tools,work.path());
-            // Original setup must still reach its configured reward selector and
-            // image loads. Ignore only explicitly relocated image operands and
-            // the movement block; every other instruction must be preserved.
-            auto expected=baseline.image.mid(0x101ddc,4388),actual=combined.image.mid(0x101ddc,4388);
-            actual.replace(0x102db0-0x101ddc,0x84,expected.mid(0x102db0-0x101ddc,0x84));
-            for(const auto &spec:IconArtwork::specs())for(const auto &ref:spec.sites)
-                for(auto at:{ref.first,ref.second})if(at>=0x101ddc&&at+4<=0x102f00)
-                    actual.replace(at-0x101ddc,4,expected.mid(at-0x101ddc,4));
-            QCOMPARE(actual,expected);
+            QVERIFY(combined.linkedLayout.has_value());
+            validateShiftedRomImage(combined.image, *combined.linkedLayout);
+            // Wave A compiles func_00101DDC from C with CreatureRewards, IconArtwork,
+            // and lc_movement_setup composed cleanly in one unit.
             auto opened=Project::fromRom(Rom::fromBytes(combined.image),catalog());
             opened.loadEncounters();opened.loadIconArtwork();
             QCOMPARE(opened.encounters()->rewards().row(45),encounters.rewards().row(45));
             QCOMPARE(opened.iconArtwork()->words(0x201),pixels);
+            QCOMPARE(opened.movementTypes().json(),p.movementTypes().json());
+            QCOMPARE(rebuild(opened,tools,work.path()).image,combined.image);
             const auto out=QDir(output).filePath("shared-setup");
             QDir().mkpath(out);
             const auto file=QDir(out).filePath("Ogre Battle 64 - Person of Lordly Caliber (USA).z64");
             atomicWrite(file,combined.image);
-            const auto fixture=QDir(out).filePath("rewards.json");
-            atomicWrite(fixture,QJsonDocument(QJsonObject{{"rom",file},{"sourceRom",qEnvironmentVariable("LORDLY_TEST_ROM")},
-                {"rewards",encounters.rewards().json()},{"dataOffset",double(*CreatureRewards::placement(opened.rom()))}}).toJson());
-            QProcess probe;probe.start("node",{QString::fromUtf8(LORDLY_SOURCE_DIR)+"/tests/creature-rewards-mips.cjs",fixture});
+            atomicWrite(file + ".layout.json",
+                        QJsonDocument(combined.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            QProcess probe;
+            probe.start("node",{QString::fromUtf8(LORDLY_SOURCE_DIR)+"/tests/movement-setup-mips.cjs",
+                                file,qEnvironmentVariable("LORDLY_TEST_ROM")});
             QVERIFY(probe.waitForFinished(120000));qInfo().noquote()<<probe.readAllStandardOutput();
             QVERIFY2(probe.exitCode()==0,probe.readAllStandardError().constData());
         } catch(const std::exception &e){QFAIL(e.what());}

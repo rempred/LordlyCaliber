@@ -184,8 +184,7 @@ QVector<ExportRange> ShiftableComposer::ownedRetailFunctionRanges() const {
         if (c.unitPath.isEmpty())
             continue;
         if (c.symbol.isEmpty()) {
-            if (c.kind == ShiftableSourceContribution::Kind::WholeUnit ||
-                c.kind == ShiftableSourceContribution::Kind::AnchoredTransform)
+            if (c.kind == ShiftableSourceContribution::Kind::WholeUnit)
                 wholeUnits.insert(c.unitPath);
         } else {
             funcsByUnit[c.unitPath].insert(c.symbol);
@@ -193,16 +192,13 @@ QVector<ExportRange> ShiftableComposer::ownedRetailFunctionRanges() const {
     }
     for (const auto &unit : wholeUnits) {
         const auto p = cat.units.value(unit);
-        const auto slotsObj = p["slots"].toObject();
-        for (const auto *sec : {".text", ".rodata", ".data"}) {
-            const auto slot = slotsObj[sec].toObject();
-            if (slot.isEmpty())
-                continue;
-            const auto start = qsizetype(shift::number(slot["romStart"]));
-            const auto bytes = qsizetype(shift::number(slot["bytes"]));
-            if (bytes > 0)
-                ranges.append({start, start + bytes});
-        }
+        const auto textSlot = p["slots"].toObject()[".text"].toObject();
+        if (textSlot.isEmpty())
+            continue;
+        const auto start = qsizetype(shift::number(textSlot["romStart"]));
+        const auto bytes = qsizetype(shift::number(textSlot["bytes"]));
+        if (bytes > 0)
+            ranges.append({start, start + bytes});
     }
     for (auto it = funcsByUnit.cbegin(); it != funcsByUnit.cend(); ++it) {
         if (wholeUnits.contains(it.key()))

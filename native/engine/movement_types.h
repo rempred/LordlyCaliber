@@ -23,6 +23,7 @@ struct MovementType {
 class MovementTypes {
   public:
     static constexpr int maximumId = 254, terrainCount = 32;
+    static bool hasInstalledRuntime(const Rom &);
     static MovementTypes load(const Rom &);
     static MovementTypes fromJson(const QJsonObject &);
     QJsonObject json() const;
