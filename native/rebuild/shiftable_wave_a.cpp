@@ -1801,6 +1801,19 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                     composer, "builtin:graduation_oath:choices_and_gifts",
                     "src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c",
                     {}, std::move(edits));
+
+                if (Q > GraduationOath::retailQuestionCount) {
+                    // Cutscene VM opcode 0x62 dispatches preset < 4 or 25..34 to func_002A6150 and
+                    // sends everything else to cutscene_panel_open (which only handles 4..24).
+                    // Expanding 10U -> 21U routes expanded oath presets 40..45 to func_002A6150
+                    // with zero code growth (same 8,000-byte in-place slot in descriptor_14).
+                    addRuleTransform(
+                        composer, "builtin:graduation_oath:vm_panel_dispatch",
+                        "src/overlays/descriptor_14/cutscene_script_vm.c",
+                        "func_00284288",
+                        {{"            if (preset < 4 || (u32)(preset - 0x19) < 10U) {",
+                          "            if (preset < 4 || (u32)(preset - 0x19) < 21U) {"}});
+                }
             }
             if (expandedArch) {
                 addRuleTransform(

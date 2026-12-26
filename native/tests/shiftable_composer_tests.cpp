@@ -956,6 +956,36 @@ class ShiftableComposerTests final : public QObject {
             }
         });
     }
+
+    void expandedGraduationOathVmDispatch() {
+        checked([&] {
+            auto p = Project::fromRom(Rom::fromBytes(retail));
+            p.loadGraduationOath();
+            auto oath = *p.graduationOath();
+            oath.addChoice(0, "revenge");
+            const int q7 = oath.addQuestion("What else dost thou swear?", "I swear by @%7.");
+            QCOMPARE(q7, 6);
+            p.setGraduationOath(oath.json());
+
+            QTemporaryDir wk;
+            QVERIFY(wk.isValid());
+            const auto built = rebuild(p, tools, wk.path());
+            QVERIFY(built.linkedLayout.has_value());
+            QVERIFY(built.linkedLayout->overflow.ramBase < 0x80400000U);
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+
+            // Retail func_00284288 at ROM 0x2855F4 (RAM 0x80229624) checks (u32)(preset - 0x19) < 10U
+            // (0x2C42000A). With >6 questions, expanded presets 40..45 must dispatch to func_002A6150
+            // via < 21U (0x2C420015) in-place inside ovl_14.
+            QCOMPARE(u32(built.image, 0x2855F4), 0x2C420015U);
+
+            auto reopened = Project::fromRom(Rom::fromBytes(built.image));
+            reopened.loadGraduationOath();
+            QCOMPARE(reopened.graduationOath()->questionCount(), 7);
+            QCOMPARE(reopened.graduationOath()->question(0).options.size(), 7);
+            QCOMPARE(reopened.graduationOath()->json(), p.graduationOath()->json());
+        });
+    }
 };
 
 QTEST_GUILESS_MAIN(ShiftableComposerTests)
