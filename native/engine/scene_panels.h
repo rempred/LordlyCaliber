@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/graduation_oath.h"
 #include "engine/icon_artwork.h"
 #include "engine/item_data.h"
 #include "engine/item_icons.h"
@@ -16,13 +17,30 @@ class ScenePanelFont;
 // pointers; text pointers are offsets into the retained payload.
 class ScenePanels {
   public:
+    struct GiftEntry {
+        quint16 itemId = 0;
+        int count = 1;
+        QByteArray label;
+    };
     struct Entity {
         quint64 identity = 0, parent = 0;
         QByteArray record, payload;
         std::optional<quint16> reward;
         QByteArray rewardLabel;
+        bool oathChoice = false;
+        int oathQuestion = -1; // 0..11 for oath questions, -2 for element choice (preset 32)
+        bool oathGiftPanel = false;
+        QVector<GiftEntry> gifts;
     };
     explicit ScenePanels(Rom rom) : rom_(rom), icons_(std::move(rom)) {}
+    void setGraduationOath(GraduationOath oath) {
+        oath_ = std::move(oath);
+        oathScores_.fill(0, oath_->archetypeCount());
+    }
+    const QByteArray &oathChoiceWord() const {
+        return lastOathWord_;
+    }
+    bool waitingForInput() const;
     void create(int slot, int preset, int width, int height, std::optional<quint16> eventReward = {});
     void createArmy(int slot, int preset);
     void replaceArmyHelp(int slot, int section);
@@ -90,6 +108,9 @@ class ScenePanels {
     ItemIcons icons_;
     std::optional<ItemData> items_;
     std::optional<IconArtwork> artwork_;
+    mutable std::optional<GraduationOath> oath_;
+    QVector<quint16> oathScores_;
+    QByteArray lastOathWord_;
     static QByteArray rewardBytes(const Rom &, quint16 item);
     QByteArray currentRewardBytes(quint16 item) const;
     std::array<std::optional<Owner>, 14> owners_{};

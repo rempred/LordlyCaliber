@@ -122,6 +122,7 @@ DialogueSummary Dialogues::summarize(const QByteArray &bytes, const QStringList 
         case 0: return QStringLiteral("Magnus");
         case 1: return QStringLiteral("Speaker");
         case 2: return QStringLiteral("Order");
+        case 7: return QStringLiteral("[chosen word]");
         default: return QStringLiteral("Leader");
         }
     };

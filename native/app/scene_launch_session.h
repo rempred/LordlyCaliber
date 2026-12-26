@@ -26,6 +26,7 @@ class SceneLaunchSession {
 
     std::optional<ItemData> items;
     std::optional<IconArtwork> itemIcons;
+    std::optional<GraduationOath> graduationOath;
     std::function<const SaveDocument *()> saveProvider;
     std::function<const Scenarios *()> scenariosProvider;
     int classCount = 0;

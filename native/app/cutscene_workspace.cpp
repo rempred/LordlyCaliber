@@ -116,10 +116,20 @@ void CutsceneEditor::createWorkspace(QTabWidget *pages){
     provenanceBar_->hide();
     layout->addWidget(provenanceBar_);
     connect(graduationOathButton_, &QPushButton::clicked, this, [this] {
-        editGraduationOath(project_, undo_, this, changed_, [this] {
+        const bool edited = editGraduationOath(project_, undo_, this, changed_, [this] {
             if (auto *mw = dynamic_cast<MainWindow *>(window()))
                 mw->navigateTo({"story-event", 1});
         });
+        if (edited && project_) {
+            project_->loadGraduationOath();
+            scenePreview_->setGraduationOath(project_->graduationOath());
+            if (directors_) {
+                const auto &sels = programs().original().selectors();
+                if (GraduationOath::ceremonySceneSelector < sels.size() &&
+                    selectedScene() == SceneId(sels[GraduationOath::ceremonySceneSelector]))
+                    selectScene();
+            }
+        }
     });
     connect(backToEventButton_, &QPushButton::clicked, this, [this] {
         if (!returnLocation_.editor.isEmpty()) {

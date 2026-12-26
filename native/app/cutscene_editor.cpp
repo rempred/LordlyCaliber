@@ -318,7 +318,20 @@ CutsceneEditor::CutsceneEditor(const Rom &rom, QWidget *parent, Project *project
                                             : ActorArtworkEdits{};
         };
         project->loadIconArtwork();
+        project->loadGraduationOath();
         scenePreview_->setItems(project->itemData(), *project->iconArtwork());
+        scenePreview_->setGraduationOath(project->graduationOath());
+        watchProjectChanges(undo_, this, Domain::Events, [this](const ProjectChangeSet &) {
+            if (!project_) return;
+            project_->loadGraduationOath();
+            scenePreview_->setGraduationOath(project_->graduationOath());
+            if (directors_) {
+                const auto &sels = programs().original().selectors();
+                if (GraduationOath::ceremonySceneSelector < sels.size() &&
+                    selectedScene() == SceneId(sels[GraduationOath::ceremonySceneSelector]))
+                    selectScene();
+            }
+        });
         scenePreview_->setBodyAnimations(initialAnimations);
         const auto initialArtwork = artwork();
         scenePreview_->setArtwork(initialArtwork);
@@ -777,7 +790,10 @@ bool CutsceneEditor::openScene(const EditLocation &location) {
         scenes_->setCurrentItem(item);
         selectScene();
     } else {
+        const bool sameItem = scenes_->currentItem() == item;
         scenes_->setCurrentItem(item);
+        if (sameItem && project_ && location.id == GraduationOath::ceremonySceneSelector)
+            selectScene();
     }
     scenes_->scrollToItem(item);
     selectCommandWord(location.child);
@@ -1467,9 +1483,31 @@ void CutsceneEditor::selectScene() {
             QString("Preview unavailable: %1").arg(QString::fromUtf8(e.what()));
     }
     if(timeline_)timeline_->setProgram(key,scene.program);
-    scenePreview_->selectScene(programs(), key, backgrounds_.mode,
-                               project_ ? project_->dialogues() : std::optional<Dialogues>{},
-                               project_ ? project_->sceneEvents() : std::optional<SceneEvents>{});
+    const auto &sels = programs().original().selectors();
+    const bool isCeremony542 =
+        GraduationOath::ceremonySceneSelector < sels.size() &&
+        key == SceneId(sels[GraduationOath::ceremonySceneSelector]);
+    if (project_ && isCeremony542) {
+        project_->loadGraduationOath();
+        scenePreview_->setGraduationOath(project_->graduationOath());
+    }
+    if (project_ && isCeremony542 &&
+        project_->graduationOath() && project_->graduationOath()->available() &&
+        project_->graduationOath()->sceneOrDialogueModified()) {
+        project_->loadDialogues();
+        auto previewProgs = programs();
+        auto previewDlgs = *project_->dialogues();
+        try {
+            GraduationOath::syncSceneAndDialogue(*project_->graduationOath(), previewDlgs, previewProgs);
+        } catch (const Error &) {
+        }
+        scenePreview_->selectScene(previewProgs, key, backgrounds_.mode, std::move(previewDlgs),
+                                   project_->sceneEvents());
+    } else {
+        scenePreview_->selectScene(programs(), key, backgrounds_.mode,
+                                   project_ ? project_->dialogues() : std::optional<Dialogues>{},
+                                   project_ ? project_->sceneEvents() : std::optional<SceneEvents>{});
+    }
     commands_->setRowCount(scene.program.commands.size());
     for (int i = 0; i < scene.program.commands.size(); ++i) {
         const auto &cmd = scene.program.commands[i];

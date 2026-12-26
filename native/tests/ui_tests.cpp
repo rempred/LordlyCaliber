@@ -13306,6 +13306,73 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
             QVERIFY(sceneBtn);QVERIFY(!sceneBtn->isHidden());
             QVERIFY(sceneBtn->text().contains("&&"));
         }
+        // Verify Cutscene 542 Step Inspector shows [chosen word] instead of Leader for @%7,
+        // and Stage Preview plays interactively through Q1 choice -> Magnus reply -> Gift Equipment panel!
+        {
+            cutEd->resize(1280, 820);
+            cutEd->show();
+            QApplication::processEvents();
+            auto *actList = cutEd->findChild<QListWidget *>("sceneActionList");
+            QVERIFY(actList);
+            bool sawChosenWord = false, sawLeaderBug = false;
+            for (int i = 0; i < actList->count(); ++i) {
+                const QString t = actList->item(i)->text();
+                if (t.contains("[chosen word]")) sawChosenWord = true;
+                if (t.contains("I wish for Leader") || t.contains("rid this land of Leader")) sawLeaderBug = true;
+            }
+            QVERIFY(sawChosenWord);
+            QVERIFY(!sawLeaderBug);
+
+            auto *preview = cutEd->findChild<ScenePreview *>();
+            QVERIFY(preview);
+            auto *warn = preview->findChild<QLabel *>("scenePlaybackWarning");
+            auto *playBtn = preview->findChild<QPushButton *>("scenePlay");
+            auto *stepBtn = preview->findChild<QPushButton *>("sceneStep");
+            auto *downBtn = preview->findChild<QPushButton *>("panelDown");
+            auto *confirmBtn = preview->findChild<QPushButton *>("panelConfirm");
+            QVERIFY(playBtn && stepBtn && downBtn && confirmBtn);
+
+            // Seek directly to Q1 choice panel creation (0x62 [_, 25]), then press Play so it fades in and waits for input
+            project.loadScenePrograms();
+            const auto prog542 = project.scenePrograms()->program(
+                SceneId(project.scenePrograms()->original().selectors()[542]));
+            int q1Word = -1, giftWord = -1;
+            for (const auto &cmd : prog542.commands) {
+                if (cmd.opcode == 0x62 && cmd.operands.size() >= 2) {
+                    if (cmd.operands[1] == 25 && q1Word < 0) q1Word = int(cmd.word);
+                    if (cmd.operands[1] == 31 && giftWord < 0) giftWord = int(cmd.word);
+                }
+            }
+            QVERIFY(q1Word >= 0 && giftWord >= 0);
+            preview->seekToCommand(q1Word);
+            preview->waitForSeekComplete();
+            QApplication::processEvents();
+            playBtn->click();
+            QTRY_VERIFY_WITH_TIMEOUT(preview->property("sceneWaitingForInput").toBool(), 5000);
+            QVERIFY2(!preview->property("sceneStopped").toBool(),
+                     qPrintable(warn ? warn->text() : QString{}));
+            playBtn->click(); // pause at Q1 choice panel
+            grabShot(cutEd, "09_scene542_q1_panel.png");
+
+            // Pick 2nd option ("passion") using Down + Confirm (A), then step to Magnus's reply
+            downBtn->click();
+            confirmBtn->click();
+            for (int k = 0; k < 55; ++k)
+                stepBtn->click();
+            QVERIFY2(!preview->property("sceneStopped").toBool(),
+                     qPrintable(warn ? warn->text() : QString{}));
+            grabShot(cutEd, "10_scene542_magnus_reply.png");
+
+            // Seek forward to Odiron's Gift Equipment panel (preset 31) and verify zero errors
+            preview->seekToCommand(giftWord);
+            preview->waitForSeekComplete();
+            QApplication::processEvents();
+            for (int k = 0; k < 25; ++k)
+                stepBtn->click();
+            QVERIFY2(!preview->property("sceneStopped").toBool(),
+                     qPrintable(warn ? warn->text() : QString{}));
+            grabShot(cutEd, "11_scene542_gifts_panel.png");
+        }
 
         // Exercise GraduationOathDialog directly: UI polish, tooltips, and all 4 expansion axes
         project.loadGraduationOath();
@@ -13427,6 +13494,31 @@ QVERIFY(editor.grab().save("campaign-world-map.png"));
         QVERIFY(syncedScenes.modified());
         const auto cls = project.classData();
         syncedScenes.validateReferences(project.rom(), &syncedDlgs, &cls);
+
+        // Verify live Cutscene 542 preview also runs seamlessly with 7 questions + 7 choices + 5 archetypes!
+        {
+            QVERIFY(cutEd->openScene({"scene", 542}));
+            auto *preview = cutEd->findChild<ScenePreview *>();
+            QVERIFY(preview);
+            auto *warn = preview->findChild<QLabel *>("scenePlaybackWarning");
+            auto *playBtn = preview->findChild<QPushButton *>("scenePlay");
+            QVERIFY(playBtn);
+            int q1Word = -1;
+            for (const auto &cmd : syncedScenes.program(SceneId(syncedScenes.original().selectors()[542])).commands)
+                if (cmd.opcode == 0x62 && cmd.operands.size() >= 2 && cmd.operands[1] == 25) {
+                    q1Word = int(cmd.word);
+                    break;
+                }
+            QVERIFY(q1Word >= 0);
+            preview->seekToCommand(q1Word);
+            preview->waitForSeekComplete();
+            playBtn->click();
+            QTRY_VERIFY_WITH_TIMEOUT(preview->property("sceneWaitingForInput").toBool(), 5000);
+            QVERIFY2(!preview->property("sceneStopped").toBool(),
+                     qPrintable(warn ? warn->text() : QString{}));
+            playBtn->click();
+            grabShot(cutEd, "12_scene542_expanded_7choices.png");
+        }
 
         // Manifest round-trip
         const QJsonObject manifest = project.manifest();

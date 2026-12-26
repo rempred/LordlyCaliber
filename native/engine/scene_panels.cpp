@@ -409,16 +409,178 @@ void ScenePanels::syncReport() {
         entities_ << std::move(e);
     }
 }
+bool ScenePanels::waitingForInput() const {
+    if (entities_.isEmpty())
+        return false;
+    const auto &top = entities_.last();
+    if (top.payload.isEmpty())
+        return false;
+    const int state = u8(top.payload, 0x5f0);
+    if (top.oathChoice)
+        return state == 6 && u16(top.record, 0x18) == 255 && !u16(top.record, 0x28);
+    if (top.oathGiftPanel || top.reward)
+        return state == 0 && u16(top.record, 0x18) == 255 && !u16(top.record, 0x28);
+    if ((u32(top.payload, 0x600) & 255) == 33)
+        return state == 0 && u16(top.record, 0x18) == 255;
+    return false;
+}
 void ScenePanels::create(int slot, int preset, int width, int height, std::optional<quint16> eventReward) {
     checkSlot(slot);
-    if (preset != 33 && preset != 3 && preset != 1 && preset != 2 && preset != 34)
+    const bool isOathQuestion = (preset >= 25 && preset <= 30) || (preset >= 40 && preset <= 45);
+    const bool isOathElement = preset == 32;
+    const bool isOathGifts = preset == 31;
+    const bool isSingleReward = preset == 34 || preset == 35 || preset == 36;
+    if (preset != 33 && preset != 3 && preset != 1 && preset != 2 &&
+        !isSingleReward && !isOathQuestion && !isOathElement && !isOathGifts)
         throw Error("This panel preset is not implemented");
     if (width < 1 || height < 1 || width > 2048 || height > 2048)
         throw Error("Invalid panel image dimensions");
     rom_.requireSupported();
     if (rom_.revision())
         throw Error("Map panels currently require US revision zero");
-    if (preset == 34) {
+    if (isOathQuestion || isOathElement) {
+        QVector<QByteArray> words;
+        int qIndex = -2;
+        if (isOathElement) {
+            words = {"swift wind", "raging flame", "solid earth", "serene water"};
+        } else {
+            if (!oath_)
+                oath_ = GraduationOath::load(rom_);
+            if (!oath_->available())
+                throw Error("Graduation Oath data requires a US revision zero ROM");
+            qIndex = preset <= 30 ? (preset - 25) : (6 + (preset - 40));
+            if (qIndex < 0 || qIndex >= oath_->questionCount())
+                throw Error("Graduation Oath question preset exceeds configured question count");
+            for (const auto &opt : oath_->question(qIndex).options)
+                words << opt.text.toLatin1();
+            if (oathScores_.size() != oath_->archetypeCount())
+                oathScores_.fill(0, oath_->archetypeCount());
+        }
+        const int cnt = int(words.size());
+        Entity e;
+        e.identity = nextIdentity_;
+        e.oathChoice = true;
+        e.oathQuestion = qIndex;
+        e.record = QByteArray(232, 0);
+        int maxLen = 0;
+        for (const auto &w : words) maxLen = std::max(maxLen, int(w.size()));
+        int left = 110, right = 210, top = 100, bottom = 210;
+        if (isOathElement) {
+            left = 100; right = 220; top = 100; bottom = 176;
+        } else {
+            const int boxH = cnt * 16 + 14;
+            top = std::max(24, 210 - boxH);
+            bottom = top + boxH;
+            const int needW = std::max(100, 32 + maxLen * 7);
+            const int half = std::min(144, needW / 2);
+            left = std::max(16, 160 - half);
+            right = std::min(304, 160 + half);
+        }
+        const int32_t initial[4]{left, bottom, right, bottom};
+        const int32_t target[4]{left, top, right, bottom};
+        lordly_panel_initialize(bytes(e.record), 0x1000,
+                                isOathElement ? 0x80235a80 : 0x802359c0, initial, target);
+        e.payload = QByteArray(0x604, 0);
+        int cursor = 0;
+        for (int i = 0; i < cnt; ++i) {
+            const auto &w = words[i];
+            if (cursor + w.size() + 1 > 0x500)
+                throw Error("Choice panel text exceeds storage");
+            e.payload.replace(cursor, w.size(), w);
+            e.payload[cursor + w.size()] = char(0);
+            put32(e.payload, 0x530 + i * 4, quint32(cursor));
+            cursor += w.size() + 1;
+        }
+        put8(e.payload, 0x5f0, 6);
+        put8(e.payload, 0x5f1, 0);
+        put8(e.payload, 0x5f3, 0x17);
+        put8(e.payload, 0x5f4, quint8(cnt));
+        put8(e.payload, 0x5f5, quint8(cnt));
+        put8(e.payload, 0x5f6, 16);
+        put8(e.payload, 0x5fe, 2);
+        put32(e.payload, 0x600, quint32(0x20000 + preset));
+        put8(e.record, 0x22, 0);
+        put8(e.record, 0x23, 0);
+        put8(e.record, 0x24, 0xff);
+        put8(e.record, 0x25, quint8(cnt));
+        release(slot);
+        owners_[slot] = Owner{u32(e.payload, 0x600), e.identity, -1};
+        entities_.push_back(std::move(e));
+        ++nextIdentity_;
+        return;
+    }
+    if (isOathGifts) {
+        if (!oath_)
+            oath_ = GraduationOath::load(rom_);
+        if (!oath_->available())
+            throw Error("Graduation Oath data requires a US revision zero ROM");
+        const int N = oath_->archetypeCount();
+        if (oathScores_.size() != N)
+            oathScores_.fill(0, N);
+        // Exact func_002A4B44 ranking algorithm (4 rounds, -32 after winning, ties favor lower archetype index).
+        struct RankSlot { int score; int id; };
+        std::array<int, 4> order{0, 0, 0, 0};
+        for (int round = 0; round < 4; ++round) {
+            QVector<RankSlot> ranked(N);
+            for (int a = 0; a < N; ++a)
+                ranked[N - 1 - a] = {int(oathScores_[a]), a};
+            for (int k = 0; k < round; ++k)
+                ranked[N - 1 - order[k]].score -= 32;
+            for (int i = 0; i < N - 1; ++i) {
+                if (ranked[i].score > ranked[i + 1].score) {
+                    std::swap(ranked[i], ranked[i + 1]);
+                    i = -1;
+                }
+            }
+            order[round] = ranked[N - 1].id;
+        }
+        QVector<quint16> rawIds;
+        for (int r = 0; r < 4; ++r)
+            for (quint16 id : oath_->rankGifts(order[r], r))
+                if (id != GraduationOath::emptyGift && rawIds.size() < GraduationOath::maxTotalAwardedGifts)
+                    rawIds << id;
+        for (quint16 id : oath_->bonusGifts(order[0]))
+            if (id != GraduationOath::emptyGift && rawIds.size() < GraduationOath::maxTotalAwardedGifts)
+                rawIds << id;
+        QMap<quint16, int> counts;
+        for (quint16 id : rawIds)
+            counts[id] += 1;
+
+        Entity e;
+        e.identity = nextIdentity_;
+        e.oathGiftPanel = true;
+        e.record = QByteArray(232, 0);
+        const int32_t initial[4]{70, 206, 250, 206}, target[4]{70, 130, 250, 206};
+        lordly_panel_initialize(bytes(e.record), 0x100, 0x802364cc, initial, target);
+        e.payload = QByteArray(0x604, 0);
+        for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+            QByteArray lbl;
+            try {
+                lbl = currentRewardBytes(it.key());
+            } catch (const Error &) {
+                lbl = QString("Item %1").arg(it.key()).toLatin1();
+            }
+            e.gifts.append(GiftEntry{it.key(), it.value(), std::move(lbl)});
+        }
+        const int total = int(e.gifts.size());
+        put8(e.payload, 0x5f0, 0);
+        put8(e.payload, 0x5f1, 0);
+        put8(e.payload, 0x5f3, 23);
+        put8(e.payload, 0x5f4, quint8(std::min(total, 4)));
+        put8(e.payload, 0x5f5, quint8(total));
+        put8(e.payload, 0x5f6, quint8(total));
+        put8(e.payload, 0x5fe, 2);
+        put32(e.payload, 0x600, 0x100);
+        put8(e.record, 0x25, 1);
+        if (!rewardFont_)
+            rewardFont_ = std::make_shared<ScenePanelFont>(rom_, 3);
+        release(slot);
+        owners_[slot] = Owner{0x100, e.identity, -1};
+        entities_.push_back(std::move(e));
+        ++nextIdentity_;
+        return;
+    }
+    if (isSingleReward) {
         const auto item = reward_ ? reward_ : eventReward;
         if (!item)
             throw Error("The reward depends on the parent event. Choose a preview reward to see its name and icon.");
@@ -543,7 +705,68 @@ void ScenePanels::advance(quint16 action, quint16 direction) {
     auto &status = (*owner)->status;
     status = -1;
     const int state = u8(parent.payload, 0x5f0);
-    if (parent.reward) {
+    if (parent.oathChoice) {
+        if (state == 6 && u16(parent.record, 0x18) == 255) {
+            const int count = std::max(1, int(qint8(u8(parent.record, 0x25))));
+            const int before = qBound(0, int(qint8(u8(parent.record, 0x22))), count - 1);
+            if (action & 0x8000) {
+                if (parent.oathQuestion == -2) {
+                    static constexpr const char *kElements[4] = {
+                        "swift wind", "raging flame", "solid earth", "serene water"};
+                    lastOathWord_ = QByteArray(kElements[qBound(0, before, 3)]);
+                } else if (oath_ && parent.oathQuestion >= 0 &&
+                           parent.oathQuestion < oath_->questionCount()) {
+                    const auto &opts = oath_->question(parent.oathQuestion).options;
+                    if (before >= 0 && before < opts.size()) {
+                        lastOathWord_ = opts[before].text.toLatin1();
+                        if (oathScores_.size() != oath_->archetypeCount())
+                            oathScores_.fill(0, oath_->archetypeCount());
+                        for (int a = 0; a < oathScores_.size() && a < opts[before].scores.size(); ++a)
+                            oathScores_[a] = quint16(oathScores_[a] + opts[before].scores[a]);
+                    }
+                }
+                audio_ << 3;
+                status = 0;
+                put8(parent.payload, 0x5f0, 3);
+            } else if (action & 0x4000) {
+                audio_ << 1;
+            } else if (direction & 0x800) {
+                const int next = (before - 1 + count) % count;
+                put8(parent.record, 0x22, quint8(next));
+                audio_ << 2;
+            } else if (direction & 0x400) {
+                const int next = (before + 1) % count;
+                put8(parent.record, 0x22, quint8(next));
+                audio_ << 2;
+            }
+        } else if (state == 3) {
+            lordly_panel_close(bytes(parent.record));
+            put8(parent.payload, 0x5f0, 4);
+        }
+    } else if (parent.oathGiftPanel) {
+        if (!state && !u16(parent.record, 0x28)) {
+            const int top = u8(parent.payload, 0x5f1);
+            const int vis = u8(parent.payload, 0x5f4);
+            const int total = int(parent.gifts.size());
+            if ((direction & 0x800) && top > 0) {
+                put8(parent.payload, 0x5f1, quint8(top - 1));
+                audio_ << 2;
+            } else if ((direction & 0x400) && top + vis < total) {
+                put8(parent.payload, 0x5f1, quint8(top + 1));
+                audio_ << 2;
+            } else if (top + vis < total && (action & 0x8000)) {
+                audio_ << 3;
+                put8(parent.payload, 0x5f1, quint8(top + vis));
+            } else if (action & 0xc000) {
+                audio_ << 0x19;
+                put8(parent.payload, 0x5f0, 3);
+                status = -2;
+            }
+        } else if (state == 3) {
+            lordly_panel_close(bytes(parent.record));
+            put8(parent.payload, 0x5f0, 4);
+        }
+    } else if (parent.reward) {
         if (!state && !u16(parent.record, 0x28) && (action & 0xc000)) {
             audio_ << 0x19;
             put8(parent.payload, 0x5f0, 3);
@@ -632,14 +855,43 @@ QImage ScenePanels::render() const {
         painter.setClipRect(QRect(left + 1, top + 1, right - left - 2, bottom - top - 2));
         painter.setPen(reportScreen ? Qt::black : Qt::white);
         const bool pagedList = reportScreen && ((kind & 255) == 6 || (kind & 255) == 11);
-        const bool option = u32(r, 8) == 0x8017ec84 || (kind & 0xfffffffc) == 0x20404 || pagedList;
+        const bool option = u32(r, 8) == 0x8017ec84 || (kind & 0xfffffffc) == 0x20404 || pagedList || e.oathChoice;
         auto drawLine = [&](const QByteArray &text, int x, int y) {
             if (reportArt_)
                 reportArt_->line(painter, text, {x, y});
             else
                 painter.drawText(QPoint(x, y + 10), label(text));
         };
-        if (e.reward) {
+        if (e.oathGiftPanel) {
+            const int start = u8(e.payload, 0x5f1);
+            const int vis = u8(e.payload, 0x5f4);
+            for (int row = 0; row < vis; ++row) {
+                const int idx = start + row;
+                if (idx >= e.gifts.size())
+                    break;
+                const auto &g = e.gifts[idx];
+                const int y = top + 4 + row * 17;
+                if (artwork_ && (g.itemId & 0x1ff))
+                    painter.drawImage(QPoint(left + 4, y), artwork_->image(g.itemId));
+                else {
+                    const auto icon = icons_.image(g.itemId);
+                    painter.drawImage(QPoint(left + 4, y),
+                                      QImage(reinterpret_cast<const uchar *>(icon.rgba.constData()),
+                                             16, 16, QImage::Format_RGBA8888));
+                }
+                rewardFont_->line(painter, g.label, {left + 26, y});
+                if (g.count > 1) {
+                    const QByteArray qty = QString(" x%1").arg(qMin(g.count, 99)).toLatin1();
+                    rewardFont_->line(painter, qty, {left + 116, y});
+                }
+            }
+            if (start + vis < e.gifts.size()) {
+                const int ax = right - 14, ay = bottom - 12;
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(Qt::white);
+                painter.drawPolygon(QPolygon{{ax, ay}, {ax + 8, ay}, {ax + 4, ay + 6}});
+            }
+        } else if (e.reward) {
             if (artwork_ && (*e.reward & 0x1ff))
                 painter.drawImage(QPoint(left + 4, top + 4), artwork_->image(*e.reward));
             else {
@@ -674,7 +926,7 @@ QImage ScenePanels::render() const {
                 if (end == 0x500)
                     throw Error("Panel line has no terminator");
                 auto dx = option ? 24 : qint16(u16(e.payload, 0x5f8)) + 6;
-                auto dy = option ? 4 : qint16(u16(e.payload, 0x5fa)) + 5;
+                auto dy = option ? (e.oathChoice ? 6 : 4) : qint16(u16(e.payload, 0x5fa)) + 5;
                 if (reportScreen) {
                     if (option) {
                         dx = 22;

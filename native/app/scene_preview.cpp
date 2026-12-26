@@ -534,6 +534,16 @@ void ScenePreview::setItems(ItemData itemData, IconArtwork icons) {
     if (session_.resources)
         restart();
 }
+void ScenePreview::setGraduationOath(std::optional<GraduationOath> oath) {
+    if (oath.has_value() == launch_.graduationOath.has_value() &&
+        (!oath || oath->json() == launch_.graduationOath->json()))
+        return;
+    launch_.graduationOath = std::move(oath);
+    if (session_.resources && session_.selector == GraduationOath::ceremonySceneSelector) {
+        session_.clearHistory();
+        restart();
+    }
+}
 void ScenePreview::setBodyAnimations(BodyAnimationData::Pointer animations) {
     session_.bodyAnimations = std::move(animations);
     const auto classes = session_.bodyAnimations ? session_.bodyAnimations->classes()

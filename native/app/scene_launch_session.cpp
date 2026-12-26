@@ -288,6 +288,8 @@ QString SceneLaunchSession::initialize(const SceneLaunchPlan &plan,
     playback.supplyAudio(SceneAudio({0, {}, 0, 1}, {32767, 32767, 32767, 32767}));
     if (items && itemIcons)
         playback.panels().setItems(*items, *itemIcons);
+    if (graduationOath && graduationOath->available())
+        playback.panels().setGraduationOath(*graduationOath);
     if (options.reward >= 0)
         playback.panels().supplyReward(quint16(options.reward));
     if (inputs)

@@ -44,6 +44,7 @@ class ScenePreview : public QWidget {
     void setArtwork(const ActorArtworkEdits &);
     void setBodyAnimations(BodyAnimationData::Pointer);
     void setItems(ItemData, IconArtwork);
+    void setGraduationOath(std::optional<GraduationOath>);
     void setSaveProvider(std::function<const SaveDocument *()> provider);
     void setScenariosProvider(std::function<const Scenarios *()> provider);
     void setCustomMusicProvider(std::function<const CustomMusicLibrary *()> provider);

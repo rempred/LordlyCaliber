@@ -94,6 +94,8 @@ bool ScenePreviewSession::waitingOnInteractivePrompt() const {
     if (atDialoguePrompt())
         return true;
     if (!current->playback.panels().empty()) {
+        if (current->playback.panels().waitingForInput())
+            return true;
         const auto &menu = current->playback.panels().entities().last();
         if (!menu.payload.isEmpty() && u32(menu.payload, 0x600) == 0x21003 &&
             u8(menu.payload, 0x5f0) == 6 && u16(menu.record, 0x18) == 255 &&
@@ -415,6 +417,8 @@ void ScenePreviewSession::advance(SceneFrameRenderer &renderer, bool autoAdvance
                         next.automaticChoiceMoved = false;
                         ++next.automaticChoices;
                     }
+                } else if (next.playback.panels().waitingForInput()) {
+                    pageAdvance = 0x8000;
                 }
             }
         }
@@ -504,6 +508,15 @@ void ScenePreviewSession::advance(SceneFrameRenderer &renderer, bool autoAdvance
             auto &state = *next.playback.dialogue();
             auto environment = dialogueEnvironment;
             state.context->supplyTextSources(environment);
+            if (const auto word = next.playback.panels().oathChoiceWord(); !word.isEmpty()) {
+                QByteArray z = word;
+                if (!z.endsWith('\0')) z.append('\0');
+                environment.substitutions.insert('7', std::move(z));
+                environment.references.remove('7');
+            } else if (!environment.substitutions.contains('7') &&
+                       !environment.references.contains('7')) {
+                environment.substitutions.insert('7', QByteArray("ardor\0", 6));
+            }
             const auto pressed = pressedHistory_.value(tick);
             next.dialogue->advance(state.resources, state.windows, environment,
                                    {state.context->textParameter(), quint16(pressed | pageAdvance),
