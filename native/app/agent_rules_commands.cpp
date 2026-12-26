@@ -1,8 +1,14 @@
 #include "app/agent_operations.h"
 #include "app/agent_schema.h"
+#include "engine/audio_export.h"
+#include "engine/custom_music.h"
+#include "engine/midi_to_libmus.h"
 #include "engine/project.h"
 #include "engine/scenario_resources.h"
+#include "engine/sound_preview.h"
 #include "engine/squad_members.h"
+#include <QFile>
+#include <QFileInfo>
 #include <QSet>
 #include <limits>
 
@@ -747,6 +753,237 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
         return rules(ctx, QJsonObject{{"op", "graduation.oath"}});
     }
 
+    if (op == "music.instruments") {
+        const QString familyFilter = o["family"].toString().trimmed();
+        const QString query = o["query"].toString().trimmed();
+        QJsonArray rows;
+        for (const auto &info : ob64InstrumentCatalog()) {
+            if (!familyFilter.isEmpty() &&
+                !info.family.contains(familyFilter, Qt::CaseInsensitive))
+                continue;
+            if (!query.isEmpty() && !info.name.contains(query, Qt::CaseInsensitive) &&
+                !info.family.contains(query, Qt::CaseInsensitive))
+                continue;
+            rows.append(QJsonObject{{"id", info.index},
+                                    {"name", info.name},
+                                    {"unityNote", info.unityNote},
+                                    {"percussion", info.percussion},
+                                    {"autoZoned", info.autoZoned},
+                                    {"family", info.family}});
+        }
+        return QJsonObject{{"count", rows.size()}, {"instruments", rows}};
+    }
+
+    if (op == "music.tracks") {
+        agentRequireRev0(p, op);
+        p.loadCustomMusic();
+        const auto &cm = *p.customMusic();
+        const bool customOnly = o["customOnly"].toBool(false);
+        const int onlySlot =
+            o.contains("slot") ? agentBoundedInt(o["slot"], "slot", 0, CustomMusicLibrary::maxSlots - 1) : -1;
+        QJsonArray rows;
+        auto appendRow = [&](int slot, const CustomTrackEntry *custom) {
+            if (onlySlot >= 0 && slot != onlySlot)
+                return;
+            if (custom) {
+                QJsonObject row{
+                    {"slot", slot},
+                    {"name", custom->name},
+                    {"custom", true},
+                    {"kind", custom->kind == CustomTrackKind::VadpcmStream ? "vadpcmStream" : "libmusMidi"},
+                    {"volume", custom->volume},
+                    {"loop", custom->loop},
+                    {"durationMs", custom->durationMs},
+                    {"payloadBytes", int(custom->payload.size())},
+                    {"hasMidiSource", custom->hasMidiSource()}};
+                if (custom->kind == CustomTrackKind::VadpcmStream) {
+                    row["sampleRate"] = custom->sampleRate;
+                    row["stereo"] = custom->stereo;
+                    row["loopStartMs"] = custom->loopStartMs;
+                    row["loopEndMs"] = custom->loopEndMs;
+                } else if (!custom->midiTweaks.isEmpty()) {
+                    row["midiTweaks"] = custom->midiTweaks;
+                }
+                rows.append(row);
+            } else if (!customOnly) {
+                const auto &cat = songCatalog();
+                if (slot >= 0 && slot < cat.size()) {
+                    rows.append(QJsonObject{{"slot", slot},
+                                            {"name", cat[slot].name},
+                                            {"custom", false},
+                                            {"kind", cat[slot].empty ? "empty" : "retail"},
+                                            {"context", cat[slot].context}});
+                }
+            }
+        };
+        const auto &cat = songCatalog();
+        for (int s = 0; s < cat.size(); ++s)
+            appendRow(s, cm.track(s));
+        for (auto it = cm.tracks().cbegin(); it != cm.tracks().cend(); ++it) {
+            if (it.key() >= CustomMusicLibrary::firstAddedSlot)
+                appendRow(it.key(), &it.value());
+        }
+        return QJsonObject{{"available", true},
+                           {"nextAvailableSlot", cm.nextAvailableSlot()},
+                           {"totalPayloadBytes", qint64(cm.totalPayloadBytes())},
+                           {"tracks", rows}};
+    }
+
+    if (op == "music.midi.inspect") {
+        QByteArray midiBytes;
+        QJsonObject savedTweaks;
+        if (o.contains("path")) {
+            const QString filePath = o["path"].toString().trimmed();
+            QFile f(filePath);
+            if (!f.open(QIODevice::ReadOnly))
+                throw Error("Could not read MIDI file: " + filePath);
+            midiBytes = f.readAll();
+        } else if (o.contains("slot")) {
+            agentRequireRev0(p, op);
+            p.loadCustomMusic();
+            const int slot = agentBoundedInt(o["slot"], "slot", 0, CustomMusicLibrary::maxSlots - 1);
+            const auto *entry = p.customMusic()->track(slot);
+            if (!entry || !entry->hasMidiSource())
+                throw Error(QString("Slot %1 does not contain a custom MIDI track with saved source MIDI").arg(slot));
+            midiBytes = entry->midiSource;
+            savedTweaks = entry->midiTweaks;
+        } else {
+            throw Error("music.midi.inspect requires either path or slot");
+        }
+        const auto channels = inspectMidiChannels(midiBytes);
+        QJsonArray chRows;
+        for (const auto &ch : channels) {
+            chRows.append(QJsonObject{{"midiChannel", ch.midiChannel},
+                                      {"gmProgram", ch.gmProgram},
+                                      {"gmName", ch.gmName},
+                                      {"noteCount", ch.noteCount},
+                                      {"minKey", ch.minKey},
+                                      {"maxKey", ch.maxKey},
+                                      {"isPercussion", ch.isPercussion},
+                                      {"ob64Instrument", ch.ob64Instrument},
+                                      {"ob64Name", ch.ob64Name}});
+        }
+        return QJsonObject{{"channelCount", chRows.size()},
+                           {"channels", chRows},
+                           {"savedTweaks", savedTweaks}};
+    }
+
+    if (op == "music.midi.set") {
+        agentRequireRev0(p, op);
+        p.loadCustomMusic();
+        auto cm = *p.customMusic();
+        int slot = -1;
+        if (o.contains("slot")) {
+            slot = agentBoundedInt(o["slot"], "slot", 0, CustomMusicLibrary::maxSlots - 1);
+        } else {
+            slot = cm.nextAvailableSlot();
+            if (slot < 0)
+                throw Error("No free custom music slots (66..127) remain; specify a slot to replace");
+        }
+        const auto *existing = cm.track(slot);
+        QByteArray midiBytes;
+        QString defaultName;
+        if (o.contains("path")) {
+            const QString filePath = o["path"].toString().trimmed();
+            QFile f(filePath);
+            if (!f.open(QIODevice::ReadOnly))
+                throw Error("Could not read MIDI file: " + filePath);
+            midiBytes = f.readAll();
+            defaultName = QFileInfo(filePath).completeBaseName();
+        } else if (existing && existing->hasMidiSource()) {
+            midiBytes = existing->midiSource;
+            defaultName = existing->name;
+        } else {
+            throw Error(QString("music.midi.set requires path when slot %1 has no saved MIDI source").arg(slot));
+        }
+
+        const bool resetTweaks = o["resetTweaks"].toBool(false);
+        MidiCompileOptions opts = (!resetTweaks && !o.contains("path") && existing && !existing->midiTweaks.isEmpty())
+                                      ? MidiCompileOptions::fromJson(existing->midiTweaks)
+                                      : MidiCompileOptions{};
+        if (o.contains("loop")) opts.loop = o["loop"].toBool();
+        else if (existing && !o.contains("path") && !resetTweaks) opts.loop = existing->loop;
+        if (o.contains("loopStartTick")) opts.loopStartTick = std::max(-1, o["loopStartTick"].toInt(-1));
+        if (o.contains("tempoPercent")) opts.tempoPercent = agentBoundedInt(o["tempoPercent"], "tempoPercent", 50, 200);
+        if (o.contains("globalTranspose"))
+            opts.globalTranspose = agentBoundedInt(o["globalTranspose"], "globalTranspose", -12, 12);
+        if (o.contains("normalizeQuiet")) opts.normalizeQuiet = o["normalizeQuiet"].toBool();
+
+        if (o.contains("channelTweaks")) {
+            const auto twObj = o["channelTweaks"].toObject();
+            for (auto it = twObj.begin(); it != twObj.end(); ++it) {
+                bool ok = false;
+                const int ch = it.key().toInt(&ok);
+                if (!ok || ch < 0 || ch > 15 || !it.value().isObject())
+                    throw Error("channelTweaks keys must be MIDI channels \"0\"..\"15\" mapping to tweak objects");
+                const auto patch = it.value().toObject();
+                MidiChannelTweak tw = opts.channelTweaks.value(ch);
+                if (patch.contains("ob64Instrument"))
+                    tw.ob64Instrument = agentBoundedInt(patch["ob64Instrument"], "ob64Instrument", -1, 123);
+                if (patch.contains("autoZone")) tw.autoZone = patch["autoZone"].toBool();
+                if (patch.contains("volumePercent"))
+                    tw.volumePercent = agentBoundedInt(patch["volumePercent"], "volumePercent", 0, 200);
+                if (patch.contains("transposeSemitones"))
+                    tw.transposeSemitones = agentBoundedInt(patch["transposeSemitones"], "transposeSemitones", -24, 24);
+                if (patch.contains("panOverride"))
+                    tw.panOverride = agentBoundedInt(patch["panOverride"], "panOverride", -1, 127);
+                if (patch.contains("muted")) tw.muted = patch["muted"].toBool();
+                if (tw.isDefault())
+                    opts.channelTweaks.remove(ch);
+                else
+                    opts.channelTweaks[ch] = tw;
+            }
+        }
+
+        const QString name = o.contains("name") ? o["name"].toString().trimmed()
+                                                : (defaultName.isEmpty() ? QString("Custom MIDI %1").arg(slot) : defaultName);
+        const int volume = o.contains("volume")
+                               ? agentBoundedInt(o["volume"], "volume", 0, 150)
+                               : ((existing && !o.contains("path")) ? existing->volume : 100);
+
+        const auto compiled = compileMidiToLibmus(midiBytes, opts);
+        const auto entry = CustomMusicLibrary::importCompiledMidi(
+            slot, name, compiled.libmusSong, compiled.durationMs, opts.loop, volume, midiBytes,
+            opts.json());
+        cm.setTrack(entry);
+        p.setCustomMusic(cm.json());
+        edited = true;
+
+        QJsonArray chRows;
+        for (const auto &ch : compiled.channels) {
+            chRows.append(QJsonObject{{"midiChannel", ch.midiChannel},
+                                      {"gmProgram", ch.gmProgram},
+                                      {"gmName", ch.gmName},
+                                      {"noteCount", ch.noteCount},
+                                      {"ob64Instrument", ch.ob64Instrument},
+                                      {"ob64Name", ch.ob64Name}});
+        }
+        return QJsonObject{{"slot", entry.slot},
+                           {"name", entry.name},
+                           {"volume", entry.volume},
+                           {"loop", entry.loop},
+                           {"durationMs", entry.durationMs},
+                           {"initialBpm", compiled.initialBpm},
+                           {"payloadBytes", int(entry.payload.size())},
+                           {"voiceCount", compiled.channelCount},
+                           {"channels", chRows},
+                           {"midiTweaks", entry.midiTweaks},
+                           {"warnings", QJsonArray::fromStringList(compiled.warnings)}};
+    }
+
+    if (op == "music.track.remove") {
+        agentRequireRev0(p, op);
+        p.loadCustomMusic();
+        const int slot = agentBoundedInt(o["slot"], "slot", 0, CustomMusicLibrary::maxSlots - 1);
+        auto cm = *p.customMusic();
+        if (cm.contains(slot)) {
+            cm.removeTrack(slot);
+            p.setCustomMusic(cm.json());
+            edited = true;
+        }
+        return QJsonObject{{"slot", slot}, {"removed", true}};
+    }
+
     throw Error("No domain handler for " + op);
 }
 } // namespace
@@ -901,5 +1138,81 @@ void registerRulesOperations(AgentRegistry &registry) {
               {"available", "modified"}),
         {{"setStatOffset", QJsonObject{{"archetype", 0}, {"stat", 0}, {"delta", 10}}}},
         "Supports Stock 4 MiB in-place expansion: add/remove questions (1..12, auto-syncing Cutscene 542 & Dialogue Archive 1 on export), choices (2..8), archetypes (4..16, persisting >4 ranks in lc_custom_story_flags[60..63]), variable gift lists (1st..4th + bonus, up to 64 awarded), extra starting squads at Graduation or Tenne Plains, and 5-independent-member custom templates.");
+
+    const auto channelTweakSchema = strictShape(
+        {{"ob64Instrument", boundedIntOrHex(-1, 123)},
+         {"autoZone", type("boolean")},
+         {"volumePercent", boundedIntOrHex(0, 200)},
+         {"transposeSemitones", boundedIntOrHex(-24, 24)},
+         {"panOverride", boundedIntOrHex(-1, 127)},
+         {"muted", type("boolean")}},
+        {});
+    registry.add(
+        "music.instruments", rules, readOnly, noPage,
+        "list OB64's 124 bgmBank (0x2B8BA0) sample instruments with ear-verified names, families, and unity notes",
+        {{"family", text()}, {"query", text()}}, {},
+        shape({{"count", number()}, {"instruments", list(object())}}, {"count", "instruments"}),
+        {{"family", "Brass"}},
+        "Returns OB64 bgmBank indices 0..123 with unity MIDI note, percussion flag, multi-sample auto-zone flag, semantic name, and family.");
+    registry.add(
+        "music.tracks", rules, readOnly, noPage,
+        "list retail (0..65) and custom (0..127) music tracks, payload sizes, and saved MIDI mix status",
+        {{"customOnly", type("boolean")}, {"slot", boundedIntOrHex(0, 127)}}, {},
+        shape({{"available", type("boolean")},
+               {"nextAvailableSlot", number()},
+               {"totalPayloadBytes", number()},
+               {"tracks", list(object())}},
+              {"available", "tracks"}),
+        {{"customOnly", true}},
+        "Shows all retail and custom tracks including hasMidiSource and saved midiTweaks for non-destructive MIDI re-mixing.");
+    registry.add(
+        "music.midi.inspect", rules, readOnly, noPage,
+        "inspect channels, GM programs, note ranges, and default OB64 instrument picks for a MIDI file or saved custom MIDI slot",
+        {{"path", text()}, {"slot", boundedIntOrHex(0, 127)}}, {},
+        shape({{"channelCount", number()},
+               {"channels", list(object())},
+               {"savedTweaks", object()}},
+              {"channelCount", "channels"}),
+        {{"path", "song.mid"}},
+        "Provide either path (a local .mid file) or slot (an existing custom MIDI track with saved source MIDI).");
+    registry.add(
+        "music.midi.set", rules, writesProject, noPage,
+        "import a Standard MIDI file or non-destructively re-tweak an existing custom MIDI track's OB64 mix",
+        {{"slot", boundedIntOrHex(0, 127)},
+         {"path", text()},
+         {"name", text()},
+         {"volume", boundedIntOrHex(0, 150)},
+         {"loop", type("boolean")},
+         {"loopStartTick", boundedIntOrHex(-1, 10000000)},
+         {"tempoPercent", boundedIntOrHex(50, 200)},
+         {"globalTranspose", boundedIntOrHex(-12, 12)},
+         {"normalizeQuiet", type("boolean")},
+         {"resetTweaks", type("boolean")},
+         {"channelTweaks", QJsonObject{{"type", "object"}, {"additionalProperties", channelTweakSchema}}}},
+        {},
+        shape({{"slot", number()},
+               {"name", text()},
+               {"volume", number()},
+               {"loop", type("boolean")},
+               {"durationMs", number()},
+               {"initialBpm", number()},
+               {"payloadBytes", number()},
+               {"voiceCount", number()},
+               {"channels", list(object())},
+               {"midiTweaks", object()},
+               {"warnings", list(text())}},
+              {"slot", "name", "payloadBytes"}),
+        {{"slot", 66},
+         {"path", "song.mid"},
+         {"tempoPercent", 105},
+         {"channelTweaks", QJsonObject{{"0", QJsonObject{{"ob64Instrument", 79}, {"volumePercent", 90}}}}}},
+        "Compiles into Stock 4 MiB compatible libmus v2.15 (<= 40 KiB) and stores the original .mid + mix tweaks inside the .lcproject archive (never bloated into the ROM) so future music.midi.set calls can tweak the slot without re-passing path.");
+    registry.add(
+        "music.track.remove", rules, writesProject, noPage,
+        "remove a custom music track or restore a replaced retail track slot",
+        {{"slot", boundedIntOrHex(0, 127)}}, {"slot"},
+        shape({{"slot", number()}, {"removed", type("boolean")}}, {"slot", "removed"}),
+        {{"slot", 66}},
+        "Slots 0..65 restore the retail track; slots 66..127 delete the added custom slot.");
 }
 } // namespace lordly

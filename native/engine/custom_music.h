@@ -22,8 +22,11 @@ struct CustomTrackEntry {
     int loopStartMs = 0;
     int loopEndMs = 0;
     int durationMs = 0;
-    QByteArray payload; // LCBGM1 container (VadpcmStream) or raw libmus v2.15 binary (LibmusMidi)
+    QByteArray payload;     // LCBGM1 container (VadpcmStream) or raw libmus v2.15 binary (LibmusMidi)
+    QByteArray midiSource;  // Optional original .mid bytes (stored in .lcproject only, never ROM)
+    QJsonObject midiTweaks; // Optional MidiCompileOptions JSON (stored in .lcproject only, never ROM)
 
+    bool hasMidiSource() const { return kind == CustomTrackKind::LibmusMidi && !midiSource.isEmpty(); }
     bool operator==(const CustomTrackEntry &) const = default;
     QJsonObject json() const;
     static CustomTrackEntry fromJson(int slot, const QJsonObject &obj);
@@ -60,10 +63,13 @@ class CustomMusicLibrary {
                                       bool loop = true, int loopStartMs = 0, int loopEndMs = 0,
                                       int volume = 100);
 
-    // Builds a native libmus v2.15 entry from a compiled MIDI binary.
+    // Builds a native libmus v2.15 entry from a compiled MIDI binary, optionally retaining the
+    // original .mid bytes and mix tweaks for non-destructive re-editing in the MIDI Studio.
     static CustomTrackEntry importCompiledMidi(int slot, const QString &name,
                                                const QByteArray &libmusSong, int durationMs,
-                                               bool loop = true, int volume = 100);
+                                               bool loop = true, int volume = 100,
+                                               const QByteArray &midiSource = {},
+                                               const QJsonObject &midiTweaks = {});
 
     // Unpacks an LCBGM1 streaming payload into its RAM header+song and ROM VADPCM stream.
     static UnpackedLcBgmStream unpackStream(const QByteArray &payload);

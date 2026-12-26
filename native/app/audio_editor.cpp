@@ -344,6 +344,14 @@ AudioEditor::AudioEditor(Project *project, QUndoStack *undo, std::function<void(
     actRow2->addWidget(trackReplaceMidiBtn_);
     detailLayout->addLayout(actRow2);
 
+    trackTweakMidiBtn_ = new QPushButton("Tweak MIDI Mix...");
+    trackTweakMidiBtn_->setObjectName("audioTrackTweakMidi");
+    trackTweakMidiBtn_->setToolTip(
+        "Open the interactive MIDI Mix Studio to adjust OB64 instruments, channel volumes, "
+        "octaves, pan, tempo, and mute/solo with live in-engine audition.");
+    trackTweakMidiBtn_->hide();
+    detailLayout->addWidget(trackTweakMidiBtn_);
+
     trackRemoveCustomBtn_ = new QPushButton("Restore retail track");
     trackRemoveCustomBtn_->setObjectName("audioTrackRemoveCustom");
     detailLayout->addWidget(trackRemoveCustomBtn_);
@@ -550,6 +558,10 @@ AudioEditor::AudioEditor(Project *project, QUndoStack *undo, std::function<void(
     connect(trackReplaceMidiBtn_, &QPushButton::clicked, this, [this] {
         const int id = selectedTrackId();
         if (id >= 0) openUploadMidiDialog(id);
+    });
+    connect(trackTweakMidiBtn_, &QPushButton::clicked, this, [this] {
+        const int id = selectedTrackId();
+        if (id >= 0) openTweakMidiDialog(id);
     });
     connect(trackRemoveCustomBtn_, &QPushButton::clicked, this, [this] {
         const int id = selectedTrackId();
@@ -800,6 +812,8 @@ void AudioEditor::refreshTrackDetails() {
         trackExportBtn_->setEnabled(false);
         trackReplaceWavBtn_->setEnabled(false);
         trackReplaceMidiBtn_->setEnabled(false);
+        trackTweakMidiBtn_->hide();
+        trackTweakMidiBtn_->setEnabled(false);
         trackRemoveCustomBtn_->setEnabled(false);
         customPropsBox_->hide();
         usageList_->clear();
@@ -842,6 +856,13 @@ void AudioEditor::refreshTrackDetails() {
     trackExportBtn_->setEnabled(rev0 && playable);
     trackReplaceWavBtn_->setEnabled(rev0);
     trackReplaceMidiBtn_->setEnabled(rev0);
+    const bool isCustomMidi = (custom != nullptr && custom->kind == CustomTrackKind::LibmusMidi);
+    trackTweakMidiBtn_->setVisible(isCustomMidi);
+    trackTweakMidiBtn_->setEnabled(rev0 && isCustomMidi);
+    if (isCustomMidi) {
+        trackTweakMidiBtn_->setText(custom->hasMidiSource() ? "Tweak MIDI Mix..."
+                                                            : "Re-tweak from MIDI File...");
+    }
     trackRemoveCustomBtn_->setEnabled(rev0 && custom != nullptr);
     trackRemoveCustomBtn_->setText(isRetailSlot ? "Restore retail track" : "Remove custom track");
 
@@ -1343,6 +1364,505 @@ void AudioEditor::openUploadWavDialog(int targetSlot) {
     }
 }
 
+namespace {
+
+QString midiKeyToNoteName(int key) {
+    static constexpr const char *kNotes[12] = {"C", "C#", "D", "D#", "E", "F",
+                                               "F#", "G", "G#", "A", "A#", "B"};
+    const int k = std::clamp(key, 0, 127);
+    const int octave = (k / 12) - 1;
+    return QString("%1%2").arg(kNotes[k % 12]).arg(octave);
+}
+
+QWidget *centeredCheckCell(QCheckBox *box) {
+    auto *w = new QWidget;
+    auto *l = new QHBoxLayout(w);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->setAlignment(Qt::AlignCenter);
+    l->addWidget(box);
+    return w;
+}
+
+} // namespace
+
+MidiMixStudioDialog::MidiMixStudioDialog(Project *project, int targetSlot, const QByteArray &midiBytes,
+                                         const QString &defaultName, const CustomTrackEntry *existing,
+                                         QWidget *parent)
+    : QDialog(parent), project_(project), midiBytes_(midiBytes) {
+    setObjectName("midiMixStudioDialog");
+    setWindowTitle(existing ? QString("MIDI Mix Studio: %1").arg(existing->name)
+                            : "MIDI Mix Studio (OB64 Synth)");
+    resize(980, 660);
+    setMinimumSize(860, 540);
+
+    inspected_ = inspectMidiChannels(midiBytes_);
+
+    auto *layout = new QVBoxLayout(this);
+    layout->setSpacing(8);
+
+    // === Live OB64 Audition Bar ===
+    auto *auditionBox = new QGroupBox("Live OB64 Synth Audition");
+    auto *audLayout = new QVBoxLayout(auditionBox);
+    auto *audControls = new QHBoxLayout;
+    playStopBtn_ = new QPushButton("Play OB64 Preview");
+    playStopBtn_->setObjectName("midiStudioPlayStop");
+    playStopBtn_->setMinimumWidth(148);
+    elapsedLabel_ = new QLabel("0:00 / 0:00");
+    elapsedLabel_->setObjectName("midiStudioElapsed");
+    elapsedLabel_->setMinimumWidth(92);
+    autoAuditionCheck_ = new QCheckBox("Auto-audition tweaks");
+    autoAuditionCheck_->setObjectName("midiStudioAutoAudition");
+    autoAuditionCheck_->setChecked(true);
+    autoAuditionCheck_->setToolTip(
+        "While preview is playing, smoothly recompile and restart playback right after you adjust any mix control.");
+    previewVolSlider_ = new QSlider(Qt::Horizontal);
+    previewVolSlider_->setObjectName("midiStudioPreviewVol");
+    previewVolSlider_->setRange(0, 100);
+    previewVolSlider_->setValue(80);
+    previewVolSlider_->setFixedWidth(110);
+
+    audControls->addWidget(playStopBtn_);
+    audControls->addWidget(elapsedLabel_);
+    audControls->addSpacing(8);
+    audControls->addWidget(autoAuditionCheck_);
+    audControls->addStretch();
+    audControls->addWidget(new QLabel("Preview Vol"));
+    audControls->addWidget(previewVolSlider_);
+    audLayout->addLayout(audControls);
+
+    statusLabel_ = new QLabel;
+    statusLabel_->setObjectName("midiStudioStatus");
+    statusLabel_->setWordWrap(true);
+    statusLabel_->setStyleSheet("color: #6b5b45;");
+    audLayout->addWidget(statusLabel_);
+    layout->addWidget(auditionBox);
+
+    // === Track Destination & Global Mix Settings ===
+    auto *topGrid = new QHBoxLayout;
+    auto *destBox = new QGroupBox("Track Destination");
+    auto *destForm = new QFormLayout(destBox);
+    slotBox_ = new QComboBox;
+    slotBox_->setObjectName("midiStudioSlot");
+    const int nextFree = project_->customMusic()->nextAvailableSlot();
+    if (targetSlot >= 0) {
+        slotBox_->addItem(
+            QString("Slot %1 (%2)")
+                .arg(targetSlot, 2, 10, QChar('0'))
+                .arg(songLabel(targetSlot, &*project_->customMusic())),
+            targetSlot);
+        slotBox_->setEnabled(false);
+    } else {
+        if (nextFree >= 0)
+            slotBox_->addItem(QString("Add as new slot %1 (Recommended)").arg(nextFree), nextFree);
+        for (const auto &s : songCatalog())
+            slotBox_->addItem(QString("Replace slot %1: %2").arg(s.id, 2, 10, QChar('0')).arg(s.name), s.id);
+    }
+    destForm->addRow("Destination slot", slotBox_);
+
+    nameEdit_ = new QLineEdit(existing ? existing->name : defaultName);
+    nameEdit_->setObjectName("midiStudioName");
+    nameEdit_->setMaxLength(64);
+    destForm->addRow("Track name", nameEdit_);
+
+    trackVolSpin_ = new QSpinBox;
+    trackVolSpin_->setObjectName("midiStudioTrackVolume");
+    trackVolSpin_->setRange(0, 150);
+    trackVolSpin_->setSingleStep(5);
+    trackVolSpin_->setValue(existing ? existing->volume : 100);
+    trackVolSpin_->setSuffix(" %");
+    trackVolSpin_->setToolTip("Overall track loudness in OB64 relative to retail songs (100% = retail level).");
+    destForm->addRow("OB64 track volume", trackVolSpin_);
+
+    loopCheck_ = new QCheckBox("Loop track continuously");
+    loopCheck_->setObjectName("midiStudioLoop");
+    loopCheck_->setChecked(existing ? existing->loop : true);
+    destForm->addRow(loopCheck_);
+    topGrid->addWidget(destBox, 1);
+
+    auto *mixBox = new QGroupBox("Global Mix Tweaks");
+    auto *mixForm = new QFormLayout(mixBox);
+    auto *tempoRow = new QHBoxLayout;
+    tempoSpin_ = new QSpinBox;
+    tempoSpin_->setObjectName("midiStudioTempo");
+    tempoSpin_->setRange(50, 200);
+    tempoSpin_->setSingleStep(5);
+    tempoSpin_->setValue(100);
+    tempoSpin_->setSuffix(" %");
+    tempoSpin_->setToolTip("Scale song playback speed without changing pitch.");
+    effectiveBpmLabel_ = new QLabel;
+    effectiveBpmLabel_->setStyleSheet("color: #6b5b45;");
+    tempoRow->addWidget(tempoSpin_);
+    tempoRow->addWidget(effectiveBpmLabel_);
+    tempoRow->addStretch();
+    mixForm->addRow("Tempo speed", tempoRow);
+
+    globalTransposeSpin_ = new QSpinBox;
+    globalTransposeSpin_->setObjectName("midiStudioGlobalTranspose");
+    globalTransposeSpin_->setRange(-12, 12);
+    globalTransposeSpin_->setValue(0);
+    globalTransposeSpin_->setSuffix(" st");
+    globalTransposeSpin_->setToolTip("Shift pitch up or down for all melodic channels; percussion stays unshifted.");
+    mixForm->addRow("Global transpose", globalTransposeSpin_);
+
+    normalizeCheck_ = new QCheckBox("Auto-boost quiet MIDI rips");
+    normalizeCheck_->setObjectName("midiStudioNormalize");
+    normalizeCheck_->setChecked(true);
+    normalizeCheck_->setToolTip(
+        "Automatically lifts quiet GBA/SNES MIDI volume levels while keeping relative balance between channels.");
+    mixForm->addRow(normalizeCheck_);
+
+    resetBtn_ = new QPushButton("Reset Mix Defaults");
+    resetBtn_->setObjectName("midiStudioReset");
+    resetBtn_->setToolTip("Restore all OB64 instrument picks, channel volumes, octaves, pans, tempo, and mutes to defaults.");
+    mixForm->addRow(resetBtn_);
+    topGrid->addWidget(mixBox, 1);
+    layout->addLayout(topGrid);
+
+    // === Per-Channel OB64 Mixer Table ===
+    auto *tableHeaderRow = new QHBoxLayout;
+    auto *tableTitle = new QLabel(
+        "Per-Channel OB64 Mixer (Solo isolates channels for preview only; Mute is saved into the track):");
+    tableTitle->setWordWrap(true);
+    tableHeaderRow->addWidget(tableTitle, 1);
+    layout->addLayout(tableHeaderRow);
+
+    channelTable_ = new QTableWidget(inspected_.size(), 9);
+    channelTable_->setObjectName("midiStudioChannelTable");
+    channelTable_->setHorizontalHeaderLabels(
+        {"Ch", "MIDI Instrument", "OB64 Instrument", "Auto-zone", "Vol", "Shift", "Pan", "Mute", "Solo"});
+    channelTable_->verticalHeader()->setVisible(false);
+    channelTable_->setSelectionMode(QAbstractItemView::NoSelection);
+    channelTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    channelTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    channelTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(7, QHeaderView::ResizeToContents);
+    channelTable_->horizontalHeader()->setSectionResizeMode(8, QHeaderView::ResizeToContents);
+
+    rows_.reserve(inspected_.size());
+    for (int i = 0; i < inspected_.size(); ++i) {
+        const auto &ch = inspected_[i];
+        auto *chItem = new QTableWidgetItem(QString::number(ch.midiChannel + 1));
+        chItem->setTextAlignment(Qt::AlignCenter);
+        channelTable_->setItem(i, 0, chItem);
+
+        auto *gmItem = new QTableWidgetItem(ch.gmName);
+        gmItem->setToolTip(QString("GM Program %1 · %2 notes · Range %3 to %4")
+                               .arg(ch.gmProgram)
+                               .arg(ch.noteCount)
+                               .arg(midiKeyToNoteName(ch.minKey), midiKeyToNoteName(ch.maxKey)));
+        channelTable_->setItem(i, 1, gmItem);
+
+        auto *instBox = new QComboBox;
+        instBox->setObjectName(QString("midiStudioInst_%1").arg(ch.midiChannel));
+        instBox->addItem(QString("Auto (%1)").arg(ch.ob64Name), -1);
+        for (int inst = 0; inst < 124; ++inst)
+            instBox->addItem(ob64InstrumentName(inst), inst);
+        instBox->setCurrentIndex(0);
+        instBox->setToolTip("Choose an OB64 orchestral bank voice, or leave on Auto to follow MIDI program changes.");
+        channelTable_->setCellWidget(i, 2, instBox);
+
+        auto *autoZoneBox = new QCheckBox;
+        autoZoneBox->setObjectName(QString("midiStudioAutoZone_%1").arg(ch.midiChannel));
+        autoZoneBox->setChecked(true);
+        autoZoneBox->setToolTip(
+            "Automatically picks octave samples in multi-sample OB64 families and splits GM drums across the kit. "
+            "Uncheck to lock a single sample.");
+        channelTable_->setCellWidget(i, 3, centeredCheckCell(autoZoneBox));
+
+        auto *volSpin = new QSpinBox;
+        volSpin->setObjectName(QString("midiStudioVol_%1").arg(ch.midiChannel));
+        volSpin->setRange(0, 200);
+        volSpin->setSingleStep(5);
+        volSpin->setValue(100);
+        volSpin->setSuffix(" %");
+        volSpin->setFixedWidth(74);
+        volSpin->setToolTip("Relative channel volume (0% to 200%).");
+        channelTable_->setCellWidget(i, 4, volSpin);
+
+        auto *shiftSpin = new QSpinBox;
+        shiftSpin->setObjectName(QString("midiStudioShift_%1").arg(ch.midiChannel));
+        shiftSpin->setRange(-24, 24);
+        shiftSpin->setValue(0);
+        shiftSpin->setSuffix(" st");
+        shiftSpin->setFixedWidth(72);
+        shiftSpin->setEnabled(!ch.isPercussion);
+        shiftSpin->setToolTip(ch.isPercussion
+                                  ? "Transpose is disabled on percussion channels so drum keys stay aligned."
+                                  : "Pitch transpose for this channel (-12 = down 1 octave, +12 = up 1 octave).");
+        channelTable_->setCellWidget(i, 5, shiftSpin);
+
+        auto *panBox = new QComboBox;
+        panBox->setObjectName(QString("midiStudioPan_%1").arg(ch.midiChannel));
+        panBox->addItem("MIDI", -1);
+        panBox->addItem("Hard L", 0);
+        panBox->addItem("Left", 32);
+        panBox->addItem("Center", 64);
+        panBox->addItem("Right", 96);
+        panBox->addItem("Hard R", 127);
+        panBox->setFixedWidth(82);
+        panBox->setToolTip("Stereo pan override (MIDI keeps the song's original panning).");
+        channelTable_->setCellWidget(i, 6, panBox);
+
+        auto *muteBox = new QCheckBox;
+        muteBox->setObjectName(QString("midiStudioMute_%1").arg(ch.midiChannel));
+        muteBox->setToolTip("Mute this channel in both preview and the saved track.");
+        channelTable_->setCellWidget(i, 7, centeredCheckCell(muteBox));
+
+        auto *soloBox = new QCheckBox;
+        soloBox->setObjectName(QString("midiStudioSolo_%1").arg(ch.midiChannel));
+        soloBox->setToolTip("Solo this channel during live preview only (never mutes other channels when saving).");
+        channelTable_->setCellWidget(i, 8, centeredCheckCell(soloBox));
+
+        rows_.append({ch.midiChannel, ch.isPercussion, instBox, autoZoneBox, volSpin, shiftSpin,
+                      panBox, muteBox, soloBox});
+    }
+    channelTable_->resizeRowsToContents();
+    layout->addWidget(channelTable_, 1);
+
+    buttons_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons_->button(QDialogButtonBox::Ok)->setText(existing ? "Compile and Save Mix" : "Compile and Import");
+    buttons_->button(QDialogButtonBox::Ok)->setObjectName("midiStudioAccept");
+    connect(buttons_, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons_, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(buttons_);
+
+    elapsedTimer_ = new QTimer(this);
+    elapsedTimer_->setInterval(200);
+    connect(elapsedTimer_, &QTimer::timeout, this, &MidiMixStudioDialog::updatePreviewUi);
+
+    restartDebounce_ = new QTimer(this);
+    restartDebounce_->setSingleShot(true);
+    restartDebounce_->setInterval(180);
+    connect(restartDebounce_, &QTimer::timeout, this, [this] {
+        if (previewPlaying_ && compileValid_)
+            startPreview();
+    });
+
+    connect(playStopBtn_, &QPushButton::clicked, this, &MidiMixStudioDialog::togglePreview);
+    connect(previewVolSlider_, &QSlider::valueChanged, this, [this](int v) {
+        if (previewOutput_)
+            previewOutput_->setVolume(double(v) / 100.0);
+    });
+    connect(this, &QDialog::finished, this, [this] { stopPreview(); });
+
+    auto onMixTweak = [this] {
+        if (updatingUi_)
+            return;
+        recompileStatus(true);
+    };
+    connect(trackVolSpin_, &QSpinBox::valueChanged, this, onMixTweak);
+    connect(loopCheck_, &QCheckBox::toggled, this, onMixTweak);
+    connect(tempoSpin_, &QSpinBox::valueChanged, this, onMixTweak);
+    connect(globalTransposeSpin_, &QSpinBox::valueChanged, this, onMixTweak);
+    connect(normalizeCheck_, &QCheckBox::toggled, this, onMixTweak);
+    for (const auto &r : rows_) {
+        connect(r.instBox, &QComboBox::currentIndexChanged, this, onMixTweak);
+        connect(r.autoZoneBox, &QCheckBox::toggled, this, onMixTweak);
+        connect(r.volSpin, &QSpinBox::valueChanged, this, onMixTweak);
+        connect(r.shiftSpin, &QSpinBox::valueChanged, this, onMixTweak);
+        connect(r.panBox, &QComboBox::currentIndexChanged, this, onMixTweak);
+        connect(r.muteBox, &QCheckBox::toggled, this, onMixTweak);
+        connect(r.soloBox, &QCheckBox::toggled, this, onMixTweak);
+    }
+    connect(resetBtn_, &QPushButton::clicked, this, [this] {
+        MidiCompileOptions defaults;
+        defaults.loop = loopCheck_->isChecked();
+        applyOptionsToUi(defaults);
+        recompileStatus(true);
+    });
+
+    // Load previously saved tweaks when re-editing an existing MIDI track.
+    if (existing && !existing->midiTweaks.isEmpty()) {
+        auto saved = MidiCompileOptions::fromJson(existing->midiTweaks);
+        saved.loop = existing->loop;
+        applyOptionsToUi(saved);
+    } else if (existing) {
+        MidiCompileOptions defaults;
+        defaults.loop = existing->loop;
+        applyOptionsToUi(defaults);
+    }
+    recompileStatus(false);
+}
+
+MidiMixStudioDialog::~MidiMixStudioDialog() {
+    stopPreview();
+}
+
+int MidiMixStudioDialog::chosenSlot() const {
+    return slotBox_->currentData().toInt();
+}
+
+QString MidiMixStudioDialog::trackName() const {
+    const QString t = nameEdit_->text().trimmed();
+    return t.isEmpty() ? QString("Custom MIDI %1").arg(chosenSlot()) : t;
+}
+
+int MidiMixStudioDialog::trackVolume() const {
+    return trackVolSpin_->value();
+}
+
+MidiCompileOptions MidiMixStudioDialog::compileOptions() const {
+    return buildOptions(false);
+}
+
+MidiCompileOptions MidiMixStudioDialog::buildOptions(bool applySoloForPreview) const {
+    MidiCompileOptions opts;
+    opts.loop = loopCheck_->isChecked();
+    opts.tempoPercent = tempoSpin_->value();
+    opts.globalTranspose = globalTransposeSpin_->value();
+    opts.normalizeQuiet = normalizeCheck_->isChecked();
+
+    bool anySolo = false;
+    if (applySoloForPreview) {
+        for (const auto &r : rows_) {
+            if (r.soloBox->isChecked()) {
+                anySolo = true;
+                break;
+            }
+        }
+    }
+    for (const auto &r : rows_) {
+        MidiChannelTweak tw;
+        tw.ob64Instrument = r.instBox->currentData().toInt();
+        tw.autoZone = r.autoZoneBox->isChecked();
+        tw.volumePercent = r.volSpin->value();
+        tw.transposeSemitones = r.isPercussion ? 0 : r.shiftSpin->value();
+        tw.panOverride = r.panBox->currentData().toInt();
+        tw.muted = r.muteBox->isChecked() || (anySolo && !r.soloBox->isChecked());
+        if (!tw.isDefault())
+            opts.channelTweaks[r.midiChannel] = tw;
+    }
+    return opts;
+}
+
+void MidiMixStudioDialog::applyOptionsToUi(const MidiCompileOptions &opts) {
+    updatingUi_ = true;
+    loopCheck_->setChecked(opts.loop);
+    tempoSpin_->setValue(std::clamp(opts.tempoPercent, 50, 200));
+    globalTransposeSpin_->setValue(std::clamp(opts.globalTranspose, -12, 12));
+    normalizeCheck_->setChecked(opts.normalizeQuiet);
+    for (const auto &r : rows_) {
+        MidiChannelTweak tw = opts.channelTweaks.value(r.midiChannel);
+        if (tw.ob64Instrument < 0 && opts.channelInstrumentOverrides.contains(r.midiChannel))
+            tw.ob64Instrument = opts.channelInstrumentOverrides.value(r.midiChannel);
+        const int instIdx = r.instBox->findData(tw.ob64Instrument);
+        r.instBox->setCurrentIndex(instIdx >= 0 ? instIdx : 0);
+        r.autoZoneBox->setChecked(tw.autoZone);
+        r.volSpin->setValue(std::clamp(tw.volumePercent, 0, 200));
+        r.shiftSpin->setValue(r.isPercussion ? 0 : std::clamp(tw.transposeSemitones, -24, 24));
+        const int panIdx = r.panBox->findData(tw.panOverride);
+        r.panBox->setCurrentIndex(panIdx >= 0 ? panIdx : 0);
+        r.muteBox->setChecked(tw.muted);
+        r.soloBox->setChecked(false);
+    }
+    updatingUi_ = false;
+}
+
+void MidiMixStudioDialog::recompileStatus(bool scheduleAudioRestart) {
+    bool anySolo = false;
+    for (const auto &r : rows_) {
+        if (r.soloBox->isChecked()) {
+            anySolo = true;
+            break;
+        }
+    }
+    try {
+        lastCompiled_ = compileMidiToLibmus(midiBytes_, buildOptions(false));
+        compileValid_ = true;
+        effectiveBpmLabel_->setText(QString("(%1 BPM)").arg(lastCompiled_.initialBpm));
+        QString summary = QString("Compiled libmus v2.15: %1 / 40 KiB · %2 / 22 N64 voices · %3 BPM · Duration %4 (4 MiB Stock N64 compatible)")
+                              .arg(formatSize(quint64(lastCompiled_.libmusSong.size())))
+                              .arg(lastCompiled_.channelCount)
+                              .arg(lastCompiled_.initialBpm)
+                              .arg(formatDuration(lastCompiled_.durationMs));
+        if (anySolo)
+            summary += "\nPreview note: Solo is active for live audition only (all unmuted channels will be saved).";
+        if (!lastCompiled_.warnings.isEmpty())
+            summary += "\nWarning: " + lastCompiled_.warnings.join(" ");
+        statusLabel_->setStyleSheet(
+            (!lastCompiled_.warnings.isEmpty() || anySolo) ? "color: #8a5600;" : "color: #3f5d32;");
+        statusLabel_->setText(summary);
+        buttons_->button(QDialogButtonBox::Ok)->setEnabled(true);
+        playStopBtn_->setEnabled(true);
+        updatePreviewUi();
+        if (scheduleAudioRestart && previewPlaying_ && autoAuditionCheck_->isChecked())
+            restartDebounce_->start();
+    } catch (const std::exception &e) {
+        compileValid_ = false;
+        effectiveBpmLabel_->clear();
+        statusLabel_->setStyleSheet("color: #9e2a2b;");
+        statusLabel_->setText("Cannot compile mix: " + QString::fromUtf8(e.what()));
+        buttons_->button(QDialogButtonBox::Ok)->setEnabled(false);
+        playStopBtn_->setEnabled(false);
+        stopPreview();
+    }
+}
+
+void MidiMixStudioDialog::stopPreview() {
+    if (restartDebounce_) restartDebounce_->stop();
+    if (elapsedTimer_) elapsedTimer_->stop();
+    if (previewOutput_) previewOutput_->stop();
+    if (previewSession_) previewSession_->stopAll();
+    previewPlaying_ = false;
+    updatePreviewUi();
+}
+
+void MidiMixStudioDialog::startPreview() {
+    stopPreview();
+    if (project_->rom().revision() != 0)
+        return;
+    try {
+        const auto compiled = compileMidiToLibmus(midiBytes_, buildOptions(true));
+        CustomMusicLibrary tmpLib;
+        constexpr int kPreviewSlot = 127;
+        tmpLib.setTrack(CustomMusicLibrary::importCompiledMidi(
+            kPreviewSlot, trackName(), compiled.libmusSong, compiled.durationMs,
+            loopCheck_->isChecked(), trackVolSpin_->value()));
+        if (!previewOutput_)
+            previewOutput_ = std::make_unique<SoundOutput>(this);
+        previewOutput_->setVolume(double(previewVolSlider_->value()) / 100.0);
+        previewSession_ = std::make_shared<LibmusAudioSession>(project_->rom(), &tmpLib);
+        previewSession_->playSong(kPreviewSlot, 0);
+        if (previewSession_->currentSongId() < 0) {
+            stopPreview();
+            return;
+        }
+        previewPlaying_ = true;
+        previewStartMs_ = QDateTime::currentMSecsSinceEpoch();
+        auto session = previewSession_;
+        previewOutput_->startStream([session](int ticks) { return session->stepTicks(ticks); }, 3);
+        elapsedTimer_->start();
+        updatePreviewUi();
+    } catch (const std::exception &e) {
+        stopPreview();
+        QMessageBox::warning(this, "MIDI Preview Failed", QString::fromUtf8(e.what()));
+    }
+}
+
+void MidiMixStudioDialog::togglePreview() {
+    if (previewPlaying_)
+        stopPreview();
+    else
+        startPreview();
+}
+
+void MidiMixStudioDialog::updatePreviewUi() {
+    const QString totalStr = compileValid_ ? formatDuration(lastCompiled_.durationMs) : "0:00";
+    if (!previewPlaying_) {
+        playStopBtn_->setText("Play OB64 Preview");
+        elapsedLabel_->setText("0:00 / " + totalStr);
+    } else {
+        playStopBtn_->setText("Stop Preview");
+        const int ms = int(std::max<qint64>(0, QDateTime::currentMSecsSinceEpoch() - previewStartMs_));
+        elapsedLabel_->setText(formatDuration(ms) + " / " + totalStr);
+    }
+}
+
 void AudioEditor::openUploadMidiDialog(int targetSlot) {
     if (project_->rom().revision() != 0)
         return;
@@ -1357,107 +1877,54 @@ void AudioEditor::openUploadMidiDialog(int targetSlot) {
     }
     const QByteArray midiBytes = f.readAll();
     f.close();
+    openMidiStudioDialog(targetSlot, midiBytes, QFileInfo(file).completeBaseName(), nullptr);
+}
 
-    QVector<MidiChannelSummary> channels;
-    try {
-        channels = inspectMidiChannels(midiBytes);
-    } catch (const std::exception &e) {
-        QMessageBox::warning(this, "Unsupported MIDI File", QString::fromUtf8(e.what()));
+void AudioEditor::openTweakMidiDialog(int slot) {
+    if (project_->rom().revision() != 0 || !project_->customMusic() || !project_->customMusic()->contains(slot))
+        return;
+    const auto *existing = project_->customMusic()->track(slot);
+    if (!existing || existing->kind != CustomTrackKind::LibmusMidi)
+        return;
+    if (existing->hasMidiSource()) {
+        openMidiStudioDialog(slot, existing->midiSource, existing->name, existing);
         return;
     }
-
-    QDialog dlg(this);
-    dlg.setWindowTitle("Upload Custom MIDI Track (Native OB64 Synth)");
-    dlg.setMinimumSize(580, 480);
-    auto *layout = new QVBoxLayout(&dlg);
-    auto *info = new QLabel(
-        "Compiles your Standard MIDI file into OB64's native 48-PPQN libmus format using the game's "
-        "built-in 124-instrument orchestral bank (~5 to 25 KiB, 4 MiB N64 compatible). Multi-sampled "
-        "families marked (auto-zone) automatically switch octave zones per note so high melodies never mute.");
-    info->setWordWrap(true);
-    layout->addWidget(info);
-
-    auto *form = new QFormLayout;
-    auto *slotBox = new QComboBox;
-    const int nextFree = project_->customMusic()->nextAvailableSlot();
-    if (targetSlot >= 0) {
-        slotBox->addItem(QString("Slot %1 (%2)").arg(targetSlot, 2, 10, QChar('0')).arg(songLabel(targetSlot, &*project_->customMusic())), targetSlot);
-        slotBox->setEnabled(false);
-    } else {
-        if (nextFree >= 0)
-            slotBox->addItem(QString("Add as new slot %1 (Recommended)").arg(nextFree), nextFree);
-        for (const auto &s : songCatalog())
-            slotBox->addItem(QString("Replace slot %1: %2").arg(s.id, 2, 10, QChar('0')).arg(s.name), s.id);
-    }
-    form->addRow("Destination slot", slotBox);
-
-    auto *nameEdit = new QLineEdit(QFileInfo(file).completeBaseName());
-    nameEdit->setMaxLength(64);
-    form->addRow("Track name", nameEdit);
-
-    auto *volSpin = new QSpinBox;
-    volSpin->setRange(0, 150);
-    volSpin->setValue(100);
-    volSpin->setSuffix(" %");
-    form->addRow("Playback volume", volSpin);
-
-    auto *loopCheck = new QCheckBox("Loop track continuously");
-    loopCheck->setChecked(true);
-    form->addRow(loopCheck);
-    layout->addLayout(form);
-
-    layout->addWidget(new QLabel("MIDI Channel to OB64 Instrument Mapping:"));
-    auto *chTable = new QTableWidget(channels.size(), 4);
-    chTable->setHorizontalHeaderLabels({"Ch", "GM Program", "Notes", "OB64 Instrument"});
-    chTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    chTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    chTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    chTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    chTable->verticalHeader()->setVisible(false);
-
-    QVector<QComboBox *> instCombos;
-    for (int i = 0; i < channels.size(); ++i) {
-        const auto &ch = channels[i];
-        chTable->setItem(i, 0, new QTableWidgetItem(QString::number(ch.midiChannel + 1)));
-        chTable->setItem(i, 1, new QTableWidgetItem(QString("%1 (%2)").arg(ch.gmProgram).arg(ch.gmName)));
-        chTable->setItem(i, 2, new QTableWidgetItem(QString::number(ch.noteCount)));
-        auto *instBox = new QComboBox;
-        for (int inst = 0; inst < 124; ++inst)
-            instBox->addItem(ob64InstrumentName(inst), inst);
-        instBox->setCurrentIndex(ch.ob64Instrument);
-        chTable->setCellWidget(i, 3, instBox);
-        instCombos.append(instBox);
-    }
-    layout->addWidget(chTable, 1);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setText("Compile and Import");
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(buttons);
-
-    if (dlg.exec() != QDialog::Accepted)
+    const QString file = QFileDialog::getOpenFileName(
+        this, "Select Original MIDI File to Re-tweak", QString(), "MIDI Files (*.mid *.midi)");
+    if (file.isEmpty())
         return;
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, "Tweak MIDI Mix", "Could not read " + file);
+        return;
+    }
+    const QByteArray midiBytes = f.readAll();
+    f.close();
+    openMidiStudioDialog(slot, midiBytes, existing->name, existing);
+}
 
-    MidiCompileOptions opts;
-    opts.loop = loopCheck->isChecked();
-    for (int i = 0; i < channels.size(); ++i)
-        opts.channelInstrumentOverrides[channels[i].midiChannel] = instCombos[i]->currentData().toInt();
-
+void AudioEditor::openMidiStudioDialog(int targetSlot, const QByteArray &midiBytes,
+                                       const QString &defaultName, const CustomTrackEntry *existing) {
+    stopAudition();
     try {
+        MidiMixStudioDialog dlg(project_, targetSlot, midiBytes, defaultName, existing, this);
+        if (dlg.exec() != QDialog::Accepted || !dlg.compileValid())
+            return;
+        const auto opts = dlg.compileOptions();
         const auto compiled = compileMidiToLibmus(midiBytes, opts);
-        const int slot = slotBox->currentData().toInt();
+        const int slot = dlg.chosenSlot();
         const auto entry = CustomMusicLibrary::importCompiledMidi(
-            slot, nameEdit->text().trimmed(), compiled.libmusSong, compiled.durationMs,
-            opts.loop, volSpin->value());
+            slot, dlg.trackName(), compiled.libmusSong, compiled.durationMs,
+            opts.loop, dlg.trackVolume(), midiBytes, opts.json());
         auto next = *project_->customMusic();
         next.setTrack(entry);
-        setCustomMusic(next, QString("Import custom MIDI track (%1)").arg(entry.name));
+        setCustomMusic(next, existing
+                                 ? QString("Tweak custom MIDI mix (%1)").arg(entry.name)
+                                 : QString("Import custom MIDI track (%1)").arg(entry.name));
         selectTrack(slot);
-        if (!compiled.warnings.isEmpty())
-            QMessageBox::information(this, "MIDI Import Notes", compiled.warnings.join("\n"));
     } catch (const std::exception &e) {
-        QMessageBox::warning(this, "MIDI Import Failed", QString::fromUtf8(e.what()));
+        QMessageBox::warning(this, "MIDI Mix Studio", QString::fromUtf8(e.what()));
     }
 }
 

@@ -1,4 +1,5 @@
 #include "app/actor_pose_editor.h"
+#include "app/audio_editor.h"
 #include "app/theme.h"
 #include "app/sound_output.h"
 #include "app/audio_cue_view.h"
@@ -890,12 +891,108 @@ class AudioCuesTests : public QObject {
         const QByteArray mid = makeTestMidi();
         const auto channels = inspectMidiChannels(mid);
         QCOMPARE(channels.size(), 2);
-        QCOMPARE(channels[1].ob64Instrument, 77); // GM Bass -> Low Strings (D2), not high violin 81
+        QCOMPARE(channels[0].ob64Instrument, 79); // GM 48 (String Ensemble 1) -> 11-zone Orchestral Strings, NEVER Choir 105!
+        QCOMPARE(channels[1].ob64Instrument, 12); // GM 33 (Electric Bass) -> Punchy Bass (12, 13)
+        // Verify GM Strings vs Choir & Brass defaults against ear-verified OB64 bgmBank.
+        QCOMPARE(defaultOb64InstrumentForGm(48), 79);  // String Ensemble 1 -> Strings
+        QCOMPARE(defaultOb64InstrumentForGm(51), 79);  // SynthStrings 2 -> Strings (NOT Choir 105!)
+        QCOMPARE(defaultOb64InstrumentForGm(52), 105); // Choir Aahs -> Operatic Choir "AAH"
+        QCOMPARE(defaultOb64InstrumentForGm(53), 109); // Voice Oohs -> Soft Choir "OOH"
+        QCOMPARE(defaultOb64InstrumentForGm(32), 48);  // Acoustic Bass -> Contrabass
+        QCOMPARE(defaultOb64InstrumentForGm(18), 50);  // Rock Organ -> Pipe Organ
+        QCOMPARE(defaultOb64InstrumentForGm(56), 114); // Trumpet -> Fanfare Trumpet
+        QCOMPARE(defaultOb64InstrumentForGm(61), 69);  // Brass Section -> Fanfare Brass
+        QCOMPARE(ob64InstrumentCatalog().size(), 124);
         const auto compiled = compileMidiToLibmus(mid);
         QVERIFY(compiled.libmusSong.size() >= 64);
         QCOMPARE(u32(compiled.libmusSong, 0), 0x00000215U);
         QCOMPARE(compiled.initialBpm, 120);
         QCOMPARE(compiled.durationMs, 1000); // 4 half-beats at 120 BPM = 1.000s (48 PPQN)
+
+        // Verify global + per-channel mix tweaks (tempo, transpose, volume, pan, mute, autoZone).
+        MidiCompileOptions tweaked;
+        tweaked.tempoPercent = 150;
+        tweaked.globalTranspose = 2;
+        tweaked.normalizeQuiet = false;
+        tweaked.channelTweaks[0] = {69, true, 135, 12, 32, false};
+        tweaked.channelTweaks[1] = {-1, false, 80, -12, 96, false};
+        const auto tweakedRes = compileMidiToLibmus(mid, tweaked);
+        QCOMPARE(tweakedRes.initialBpm, 180);
+        QVERIFY(std::abs(tweakedRes.durationMs - 667) <= 5);
+        QCOMPARE(tweakedRes.channels[0].ob64Instrument, 69);
+        QCOMPARE(MidiCompileOptions::fromJson(tweaked.json()), tweaked);
+
+        // Muting all channels must produce a valid silent libmus song instead of throwing.
+        MidiCompileOptions allMuted;
+        allMuted.channelTweaks[0].muted = true;
+        allMuted.channelTweaks[1].muted = true;
+        const auto mutedRes = compileMidiToLibmus(mid, allMuted);
+        QCOMPARE(u32(mutedRes.libmusSong, 0), 0x00000215U);
+        QVERIFY(!mutedRes.warnings.isEmpty());
+
+        // Verify non-destructive MIDI source + tweak persistence in .lcproject without bloating ROM.
+        {
+            const auto source = rom();
+            auto p = Project::fromRom(source);
+            p.loadCustomMusic();
+            auto cm = *p.customMusic();
+            cm.setTrack(CustomMusicLibrary::importCompiledMidi(
+                67, "Tweaked MIDI", tweakedRes.libmusSong, tweakedRes.durationMs, true, 110, mid,
+                tweaked.json()));
+            p.setCustomMusic(cm.json());
+            QTemporaryDir dir;
+            const QString arcPath = dir.filePath("midi_tweaks.lcproject");
+            p.saveArchive(arcPath);
+            auto reloaded = Project::fromRom(source);
+            reloaded.applyManifest(Project::readProject(arcPath));
+            reloaded.loadCustomMusic();
+            const auto *e = reloaded.customMusic()->track(67);
+            QVERIFY(e && e->hasMidiSource());
+            QCOMPARE(e->midiSource, mid);
+            QCOMPARE(MidiCompileOptions::fromJson(e->midiTweaks), tweaked);
+            // appendToRom writes only compiled libmus payload + table, never midiSource bytes!
+            QByteArray fakeImg(0x2800000, char(0));
+            const auto layout = reloaded.customMusic()->appendToRom(fakeImg);
+            QVERIFY(layout.totalSpanBytes < quint32(2048 + tweakedRes.libmusSong.size() + 64));
+        }
+
+        // Verify MIDI Mix Studio dialog UI: live compile, Solo preview-only isolation, Reset, screenshot.
+        {
+            const auto source = rom();
+            auto p = Project::fromRom(source);
+            p.loadCustomMusic();
+            MidiMixStudioDialog dlg(&p, -1, mid, "Hero Theme");
+            dlg.show();
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.compileValid());
+            auto *table = dlg.findChild<QTableWidget *>("midiStudioChannelTable");
+            QVERIFY(table && table->rowCount() == 2);
+            auto *tempoSpin = dlg.findChild<QSpinBox *>("midiStudioTempo");
+            auto *vol0 = dlg.findChild<QSpinBox *>("midiStudioVol_0");
+            auto *shift0 = dlg.findChild<QSpinBox *>("midiStudioShift_0");
+            auto *solo0 = dlg.findChild<QCheckBox *>("midiStudioSolo_0");
+            auto *mute1 = dlg.findChild<QCheckBox *>("midiStudioMute_1");
+            QVERIFY(tempoSpin && vol0 && shift0 && solo0 && mute1);
+            tempoSpin->setValue(125);
+            vol0->setValue(130);
+            shift0->setValue(12);
+            solo0->setChecked(true);
+            QCoreApplication::processEvents();
+            // Solo is preview-only: saved compileOptions must NOT mute channel 1!
+            const auto savedOpts = dlg.compileOptions();
+            QCOMPARE(savedOpts.tempoPercent, 125);
+            QCOMPARE(savedOpts.channelTweaks.value(0).volumePercent, 130);
+            QCOMPARE(savedOpts.channelTweaks.value(0).transposeSemitones, 12);
+            QVERIFY(!savedOpts.channelTweaks.value(1).muted);
+            // Explicit Mute IS persisted into saved compileOptions.
+            mute1->setChecked(true);
+            QVERIFY(dlg.compileOptions().channelTweaks.value(1).muted);
+            dlg.grab().save(QDir::tempPath() + "/midi-mix-studio.png");
+            // Reset restores all tweaks to defaults cleanly.
+            dlg.findChild<QPushButton *>("midiStudioReset")->click();
+            QCOMPARE(dlg.compileOptions().tempoPercent, 100);
+            QVERIFY(dlg.compileOptions().channelTweaks.isEmpty());
+        }
 
         const auto source = rom();
         CustomMusicLibrary lib;

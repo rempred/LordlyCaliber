@@ -308,8 +308,8 @@ class AgentCliTests : public QObject {
         QCOMPARE(published["operations"].toObject(), schema);
         QCOMPARE(published["workspaceOperations"].toObject(),
                  agentSchema("workspace")["workspaceOperations"].toObject());
-        QCOMPARE(registry.operations().size(), 108);
-        QCOMPARE(caps.size(), 108);
+        QCOMPARE(registry.operations().size(), 113);
+        QCOMPARE(caps.size(), 113);
         QCOMPARE(caps.keys(), schema.keys());
         QCOMPARE(caps.keys(), registry.operations().keys());
         QVERIFY(!registry.find("unknown.operation"));
@@ -371,6 +371,25 @@ class AgentCliTests : public QObject {
                 QVERIFY(frame.save(file));
             frame.fill(Qt::green);
             QVERIFY(frame.save("hit_1.png"));
+            {
+                QByteArray trk;
+                trk.append("\x00\xFF\x51\x03\x07\xA1\x20", 7);
+                trk.append("\x00\xC0\x30", 3); // GM 48 String Ensemble 1
+                trk.append("\x00\x90\x3C\x64\x30\x80\x3C\x00", 8);
+                trk.append("\x00\xFF\x2F\x00", 4);
+                QByteArray mid("MThd", 4);
+                const char hdr[] = {0, 0, 0, 6, 0, 0, 0, 1, 0, char(48)};
+                mid.append(hdr, sizeof(hdr));
+                mid.append("MTrk", 4);
+                const quint32 len = quint32(trk.size());
+                const char lbe[4] = {char((len >> 24) & 0xFF), char((len >> 16) & 0xFF),
+                                     char((len >> 8) & 0xFF), char(len & 0xFF)};
+                mid.append(lbe, 4);
+                mid.append(trk);
+                QFile mf("song.mid");
+                QVERIFY(mf.open(QIODevice::WriteOnly));
+                QCOMPARE(mf.write(mid), mid.size());
+            }
 
             QSet<QString> executed;
             int readCount = 0, paged = 0;
@@ -385,6 +404,8 @@ class AgentCliTests : public QObject {
                     QCOMPARE(fixture.call(publishedExample("create")), request["id"]);
                 if (name == "patch.enable" || name == "patch.remove" || name == "patch.check")
                     QCOMPARE(fixture.call(publishedExample("patch.put")), request["id"]);
+                if (name == "music.track.remove")
+                    fixture.call(publishedExample("music.midi.set"));
 
                 QCOMPARE(spec.eligibleForReadBatch(request), spec.readOnly());
                 QJsonValue result;
@@ -409,10 +430,10 @@ class AgentCliTests : public QObject {
                 QVERIFY(!executed.contains(name));
                 executed.insert(name);
             }
-            QCOMPARE(executed.size(), 108);
-            QCOMPARE(readCount, 72);
+            QCOMPARE(executed.size(), 113);
+            QCOMPARE(readCount, 75);
             QCOMPARE(paged, 37);
-            qInfo() << executed.size() << "of 108 examples executed and validated," << paged
+            qInfo() << executed.size() << "of 113 examples executed and validated," << paged
                     << "paged responses validated";
             for (const auto &[op, field] :
                  QList<QPair<QString, QString>>{{"artwork.export", "file"},
@@ -4368,6 +4389,82 @@ class AgentCliTests : public QObject {
             const auto inspected = f.call({{"op", "save.inspect"}, {"file", sraPath}}).toObject();
             QVERIFY(inspected["hasConsumableBag"].toBool());
             QCOMPARE(inspected["bagCapacity"].toInt(), 80);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
+    void customMusicMidiStudioCli() {
+        try {
+            if (testRomPath().isEmpty()) QSKIP("Private test ROM required");
+            CommandFixture f;
+            const auto insts = f.call({{"op", "music.instruments"}}).toObject();
+            QCOMPARE(insts["count"].toInt(), 124);
+            const auto brass = f.call({{"op", "music.instruments"}, {"family", "Brass"}}).toObject();
+            QVERIFY(brass["count"].toInt() >= 10);
+
+            // Build a 2-channel MIDI file (Strings + Bass) and import + re-tweak via CLI.
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            QByteArray trk;
+            trk.append("\x00\xFF\x51\x03\x07\xA1\x20", 7);
+            trk.append("\x00\xC0\x33", 3); // Ch 0 -> GM 51 SynthStrings 2 (must map to Strings 79!)
+            trk.append("\x00\xC1\x22", 3); // Ch 1 -> GM 34 Picked Bass (maps to Punchy Bass 12)
+            trk.append("\x00\x90\x40\x64\x00\x91\x30\x60\x30\x80\x40\x00\x00\x81\x30\x00", 16);
+            trk.append("\x00\xFF\x2F\x00", 4);
+            QByteArray mid("MThd", 4);
+            const char hdr[] = {0, 0, 0, 6, 0, 0, 0, 1, 0, char(48)};
+            mid.append(hdr, sizeof(hdr));
+            mid.append("MTrk", 4);
+            const quint32 len = quint32(trk.size());
+            const char lbe[4] = {char((len >> 24) & 0xFF), char((len >> 16) & 0xFF),
+                                 char((len >> 8) & 0xFF), char(len & 0xFF)};
+            mid.append(lbe, 4);
+            mid.append(trk);
+            const QString midPath = dir.filePath("cli_song.mid");
+            {
+                QFile mf(midPath);
+                QVERIFY(mf.open(QIODevice::WriteOnly));
+                QCOMPARE(mf.write(mid), mid.size());
+            }
+
+            const auto insp = f.call({{"op", "music.midi.inspect"}, {"path", midPath}}).toObject();
+            QCOMPARE(insp["channelCount"].toInt(), 2);
+            QCOMPARE(insp["channels"].toArray()[0].toObject()["ob64Instrument"].toInt(), 79);
+            QCOMPARE(insp["channels"].toArray()[1].toObject()["ob64Instrument"].toInt(), 12);
+
+            // Import into auto-assigned slot 66 with mix tweaks.
+            const auto imp = f.call({{"op", "music.midi.set"},
+                                     {"path", midPath},
+                                     {"name", "CLI Battle"},
+                                     {"tempoPercent", 110},
+                                     {"channelTweaks", QJsonObject{
+                                         {"0", QJsonObject{{"volumePercent", 120}, {"transposeSemitones", 12}}}}}}).toObject();
+            QCOMPARE(imp["slot"].toInt(), 66);
+            QCOMPARE(imp["initialBpm"].toInt(), 132);
+            QVERIFY(imp["payloadBytes"].toInt() >= 64);
+
+            // Non-destructive re-tweak by slot ONLY (no path needed!) preserves Ch 0 tweaks while updating Ch 1!
+            const auto retweak = f.call({{"op", "music.midi.set"},
+                                         {"slot", 66},
+                                         {"channelTweaks", QJsonObject{
+                                             {"1", QJsonObject{{"ob64Instrument", 48}, {"panOverride", 64}}}}}}).toObject();
+            QCOMPARE(retweak["slot"].toInt(), 66);
+            QCOMPARE(retweak["initialBpm"].toInt(), 132);
+            const auto savedTweaks = retweak["midiTweaks"].toObject()["channelTweaks"].toObject();
+            QCOMPARE(savedTweaks["0"].toObject()["volumePercent"].toInt(), 120);
+            QCOMPARE(savedTweaks["1"].toObject()["ob64Instrument"].toInt(), 48);
+
+            // Inspect by slot returns savedTweaks cleanly.
+            const auto inspSlot = f.call({{"op", "music.midi.inspect"}, {"slot", 66}}).toObject();
+            QCOMPARE(inspSlot["savedTweaks"].toObject()["tempoPercent"].toInt(), 110);
+
+            // music.tracks reports custom track with hasMidiSource == true, then remove cleans it up.
+            const auto tracks = f.call({{"op", "music.tracks"}, {"customOnly", true}}).toObject();
+            QCOMPARE(tracks["tracks"].toArray().size(), 1);
+            QVERIFY(tracks["tracks"].toArray()[0].toObject()["hasMidiSource"].toBool());
+            f.call({{"op", "music.track.remove"}, {"slot", 66}});
+            QCOMPARE(f.call({{"op", "music.tracks"}, {"customOnly", true}}).toObject()["tracks"].toArray().size(), 0);
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

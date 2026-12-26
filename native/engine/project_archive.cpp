@@ -311,7 +311,8 @@ void externalizeProjectMedia(QJsonObject &manifest, QMap<QString, QByteArray> &m
     // 10. customMusic: tracks[*].payload -> media/audio/<sha256>.lcbgm
     if (manifest.value("customMusic").isObject()) {
         QJsonValue v = manifest.value("customMusic");
-        externalizeNamedKeysRecursive(v, {{"payload", {"audio", "lcbgm"}}}, media);
+        externalizeNamedKeysRecursive(
+            v, {{"payload", {"audio", "lcbgm"}}, {"midiSource", {"audio", "mid"}}}, media);
         manifest["customMusic"] = v;
     }
 

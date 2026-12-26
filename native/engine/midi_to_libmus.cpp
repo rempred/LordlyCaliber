@@ -32,7 +32,10 @@ struct ParsedMidi {
     QVector<MidiNote> notes;
     QVector<TempoChange> tempos;
     QMap<int, int> firstProgram;
+    QMap<int, int> dominantProgram;
     QMap<int, int> noteCounts;
+    QMap<int, int> minKey;
+    QMap<int, int> maxKey;
 };
 
 // Verified OB64 bgmBank (0x2B8BA0) unity MIDI note for all 124 samples:
@@ -51,32 +54,73 @@ constexpr int kOb64UnityNote[124] = {
 
 struct ZoneFamily {
     int count;
-    int insts[6];
+    int insts[11];
 };
 
-// Multi-sampled octave families in OB64 bgmBank (sorted low -> high unity note).
+// Ear-verified & ROM-verified disjoint multi-sample families in OB64 bgmBank (0x2B8BA0).
+// Several orchestral sections in OB64 are sampled every 6 semitones (half-octave zones)
+// so pitch shifting stays within +/-3 semitones across 4 to 5 octaves.
 constexpr ZoneFamily kOb64ZoneFamilies[] = {
-    {5, {16, 18, 17, 14, 15, -1}},      // Plucked Harp / Acoustic (D3..D7)
-    {5, {28, 29, 30, 31, 32, -1}},      // Piano / Bright Keys (D3..D7)
-    {6, {49, 50, 51, 52, 53, 54}},      // Organ / Bright Lead (G2..G7)
-    {5, {77, 78, 79, 80, 81, -1}},      // Orchestral Strings (D2..D6)
-    {6, {82, 83, 84, 85, 86, 87}},      // Brass Ensemble (Ab1..Ab6)
-    {4, {88, 89, 90, 91, -1, -1}},      // Woodwind / Horn (D2..D5)
-    {3, {92, 93, 94, -1, -1, -1}},      // Warm Horn / Reed (Ab2..Ab4)
-    {4, {95, 96, 97, 98, -1, -1}},      // Soft Flute / Wind (D2..D5)
-    {3, {99, 100, 101, -1, -1, -1}},    // Warm Pad / Choir (Ab2..Ab4)
-    {4, {104, 105, 106, 107, -1, -1}},  // Choir / Ensemble (D3..D6)
-    {3, {108, 109, 110, -1, -1, -1}},   // Strings / Choir B (F3..F5)
+    // 11-zone half-octave Orchestral Strings (Ab1=32 to Ab6=92)
+    {11, {82, 77, 83, 78, 84, 79, 85, 80, 86, 81, 87}},
+    // 7-zone half-octave Orchestral Brass / French Horn (D2=38 to D5=74)
+    {7, {88, 92, 89, 93, 90, 94, 91, -1, -1, -1, -1}},
+    // 7-zone half-octave Warm Horn / Mellow Brass (D2=38 to D5=74)
+    {7, {95, 99, 96, 100, 97, 101, 98, -1, -1, -1, -1}},
+    // 6-zone Cathedral Pipe Organ (G2=43 to G7=103)
+    {6, {49, 50, 51, 52, 53, 54, -1, -1, -1, -1, -1}},
+    // 6-zone Fanfare Brass / Tuba-Trombone-Trumpet (Ab2=44 to Bb5=82)
+    {6, {67, 68, 69, 66, 114, 115, -1, -1, -1, -1, -1}},
+    // 5-zone Concert Harp / Plucked Keys (D3=50 to D7=98)
+    {5, {28, 29, 30, 31, 32, -1, -1, -1, -1, -1, -1}},
+    // 5-zone Pizzicato Strings (one-shot, D3=50 to D7=98)
+    {5, {16, 18, 17, 14, 15, -1, -1, -1, -1, -1, -1}},
+    // 4-zone Operatic Choir "AAH" (D3=50 to D6=86)
+    {4, {104, 105, 106, 107, -1, -1, -1, -1, -1, -1, -1}},
+    // 5-zone Soft Choir "OOH" & Soprano (F3=53 to Ab5=80)
+    {5, {108, 109, 113, 110, 112, -1, -1, -1, -1, -1, -1}},
+    // 5-zone Solo Violin / Expressive High Strings (Bb4=70 to G6=91)
+    {5, {60, 57, 59, 56, 58, -1, -1, -1, -1, -1, -1}},
+    // 3-zone Concert Flute (Db4=61, F#4=66, C5=72)
+    {3, {8, 9, 5, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 3-zone Clarinet / Woodwind (B3=59, F4=65, F#5=78)
+    {3, {2, 3, 4, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 3-zone Bassoon / Oboe (Ab3=56, Db4=61, F#4=66)
+    {3, {35, 36, 37, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 3-zone Warm Solo Trumpet / Cornet (Db4=61, E4=64, E5=76)
+    {3, {116, 117, 118, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 2-zone Punchy Bass / Low Brass (Db2=37, Eb3=51)
+    {2, {12, 13, -1, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 2-zone Contrabass / Double Bass (G2=43, A2=45)
+    {2, {48, 47, -1, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 2-zone Solo Trumpet / Bright Horn (Eb4=63, Eb5=75)
+    {2, {10, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 2-zone Orchestral Timpani (Bb2=46, Db3=49)
+    {2, {103, 102, -1, -1, -1, -1, -1, -1, -1, -1, -1}},
+    // 2-zone Pipe Organ Pad (Ab3=56, Ab5=80)
+    {2, {71, 72, -1, -1, -1, -1, -1, -1, -1, -1, -1}},
 };
 
-bool isOb64PercussionSample(int inst) {
-    return inst == 55 || (inst >= 73 && inst <= 75) || (inst >= 119 && inst <= 123);
+bool isInZoneFamily(int inst) {
+    for (const auto &fam : kOb64ZoneFamilies) {
+        for (int i = 0; i < fam.count; ++i) {
+            if (fam.insts[i] == inst)
+                return true;
+        }
+    }
+    return false;
 }
 
-bool isMidiPercussionChannel(int midiChannel, int firstProgram) {
+bool isOb64PercussionSample(int inst) {
+    return inst == 0 || inst == 19 || inst == 20 || inst == 33 || inst == 55 ||
+           inst == 64 || inst == 65 || (inst >= 73 && inst <= 76) ||
+           (inst >= 119 && inst <= 123);
+}
+
+bool isMidiPercussionChannel(int midiChannel, int program) {
     // Channel 9 is standard GM percussion; GBA SequenceRipper 2.0 / Sappy MIDIs
     // also store drum kits on arbitrary channels with GM program 127.
-    return midiChannel == 9 || firstProgram == 127;
+    return midiChannel == 9 || program == 127;
 }
 
 struct ResolvedNote {
@@ -85,55 +129,70 @@ struct ResolvedNote {
 };
 
 // Resolves the exact OB64 sample zone and safe libmus key (0..95) for a MIDI note,
-// automatically switching octave zones inside multi-sampled OB64 families and never
+// optionally switching octave zones inside multi-sampled OB64 families and never
 // exceeding libmus's +12 semitone hardware pitch ceiling (pitch > 2.0f -> silence).
-ResolvedNote resolveOb64Note(int chosenInst, int midiKey, bool percussion, bool useAutoDrumKit) {
+ResolvedNote resolveOb64Note(int chosenInst, int midiKey, bool percussion, bool useAutoDrumKit,
+                             bool allowAutoZone) {
     chosenInst = std::clamp(chosenInst, 0, 123);
     if (percussion) {
         if (useAutoDrumKit) {
             if (midiKey == 35 || midiKey == 36)
-                return {123, 68}; // Kick / Bass Drum (unity 70)
-            if (midiKey == 37 || midiKey == 38 || midiKey == 39 || midiKey == 40)
-                return {74, 48}; // Snare / Rim / Clap (unity 48)
-            if (midiKey == 42 || midiKey == 44 || midiKey == 46)
-                return {55, 48}; // Hi-Hat (unity 48)
-            if (midiKey == 49 || midiKey == 51 || midiKey == 52 || midiKey == 55 ||
-                midiKey == 57 || midiKey == 59)
-                return {55, 43}; // Crash / Ride Cymbal (pitched down slightly)
-            if (midiKey == 41 || midiKey == 43 || midiKey == 45 || midiKey == 47 ||
-                midiKey == 48 || midiKey == 50)
-                return {73, std::clamp(44 + (midiKey - 41) / 2, 40, 54)}; // Toms (unity 48)
-            return {75, 48}; // Heavy Drum / Percussion (unity 48)
+                return {75, 48}; // Heavy Kick / Bass Drum (unity 48)
+            if (midiKey == 38 || midiKey == 40)
+                return {74, 48}; // Marching Snare Drum (unity 48)
+            if (midiKey == 37 || midiKey == 39)
+                return {121, 68}; // Rimshot / Hand Clap (unity 68)
+            if (midiKey == 42 || midiKey == 44)
+                return {55, 48}; // Closed / Pedal Hi-Hat (unity 48)
+            if (midiKey == 46)
+                return {55, 44}; // Open Hi-Hat (pitched slightly lower for longer decay)
+            if (midiKey == 49 || midiKey == 52 || midiKey == 55 || midiKey == 57)
+                return {73, 48}; // Crash / Splash Cymbal (unity 48)
+            if (midiKey == 51 || midiKey == 53 || midiKey == 59)
+                return {0, 72}; // Ride Cymbal / Shimmer (unity 72)
+            if (midiKey == 41 || midiKey == 43)
+                return {119, std::clamp(64 + (midiKey - 41), 58, 72)}; // Low Tom (unity 66)
+            if (midiKey == 45 || midiKey == 47)
+                return {120, std::clamp(66 + (midiKey - 45), 60, 74)}; // Mid Tom (unity 68)
+            if (midiKey == 48 || midiKey == 50)
+                return {122, std::clamp(68 + (midiKey - 48), 62, 76)}; // High Tom (unity 69)
+            if (midiKey == 54 || midiKey == 69 || midiKey == 70 || midiKey == 82)
+                return {55, 52}; // Tambourine / Shaker
+            if (midiKey == 56 || midiKey == 75 || midiKey == 76 || midiKey == 77)
+                return {123, 70}; // Woodblock / Claves / Cowbell (unity 70)
+            return {75, 48}; // Heavy Drum / Bass Drum fallback
         }
         return {chosenInst, std::clamp(kOb64UnityNote[chosenInst], 12, 95)};
     }
 
     int inst = chosenInst;
-    for (const auto &fam : kOb64ZoneFamilies) {
-        bool inFamily = false;
-        for (int i = 0; i < fam.count; ++i) {
-            if (fam.insts[i] == chosenInst) {
-                inFamily = true;
-                break;
+    if (allowAutoZone) {
+        for (const auto &fam : kOb64ZoneFamilies) {
+            bool inFamily = false;
+            for (int i = 0; i < fam.count; ++i) {
+                if (fam.insts[i] == chosenInst) {
+                    inFamily = true;
+                    break;
+                }
             }
-        }
-        if (!inFamily)
-            continue;
-        int bestInst = fam.insts[fam.count - 1];
-        int bestScore = 100000;
-        for (int i = 0; i < fam.count; ++i) {
-            const int cand = fam.insts[i];
-            const int u = kOb64UnityNote[cand];
-            const int diff = midiKey - u;
-            // Strictly prefer zones safely below N64's +12 semitone mute threshold.
-            const int penalty = (diff > 10) ? (1000 + diff) : std::abs(diff);
-            if (penalty < bestScore) {
-                bestScore = penalty;
-                bestInst = cand;
+            if (!inFamily)
+                continue;
+            int bestInst = fam.insts[fam.count - 1];
+            int bestScore = 100000;
+            for (int i = 0; i < fam.count; ++i) {
+                const int cand = fam.insts[i];
+                const int u = kOb64UnityNote[cand];
+                const int diff = midiKey - u;
+                // Strictly prefer zones safely below N64's +12 semitone mute threshold.
+                const int penalty = (diff > 10) ? (1000 + diff) : std::abs(diff);
+                if (penalty < bestScore) {
+                    bestScore = penalty;
+                    bestInst = cand;
+                }
             }
+            inst = bestInst;
+            break;
         }
-        inst = bestInst;
-        break;
     }
 
     // OB64 BGM bank unity notes are exact standard MIDI keys (C4 = 60, D4 = 62, A4 = 69).
@@ -144,24 +203,48 @@ ResolvedNote resolveOb64Note(int chosenInst, int midiKey, bool percussion, bool 
     return {inst, std::clamp(key, 12, 95)};
 }
 
-QString gmProgramName(int prog, bool percussion) {
-    if (percussion) return "Percussion Kit";
-    if (prog < 8) return "Piano";
-    if (prog < 16) return "Chromatic Percussion";
-    if (prog < 24) return "Organ";
-    if (prog < 32) return "Guitar / Lute";
-    if (prog < 40) return "Bass";
-    if (prog < 48) return "Strings";
-    if (prog < 56) return "Ensemble / Choir";
-    if (prog < 64) return "Brass";
-    if (prog < 72) return "Reed";
-    if (prog < 80) return "Flute / Pipe";
-    if (prog < 88) return "Synth Lead";
-    if (prog < 96) return "Synth Pad";
-    if (prog < 104) return "Synth FX";
-    if (prog < 112) return "Ethnic";
-    if (prog < 120) return "Percussive";
-    return "Sound FX";
+constexpr const char *kGmNames[128] = {
+    "Acoustic Grand Piano", "Bright Acoustic Piano", "Electric Grand Piano", "Honky-tonk Piano",
+    "Electric Piano 1", "Electric Piano 2", "Harpsichord", "Clavinet",
+    "Celesta", "Glockenspiel", "Music Box", "Vibraphone",
+    "Marimba", "Xylophone", "Tubular Bells", "Dulcimer",
+    "Drawbar Organ", "Percussive Organ", "Rock Organ", "Church Organ",
+    "Reed Organ", "Accordion", "Harmonica", "Tango Accordion",
+    "Acoustic Guitar (Nylon)", "Acoustic Guitar (Steel)", "Electric Guitar (Jazz)", "Electric Guitar (Clean)",
+    "Electric Guitar (Muted)", "Overdriven Guitar", "Distortion Guitar", "Guitar Harmonics",
+    "Acoustic Bass", "Electric Bass (Finger)", "Electric Bass (Pick)", "Fretless Bass",
+    "Slap Bass 1", "Slap Bass 2", "Synth Bass 1", "Synth Bass 2",
+    "Violin", "Viola", "Cello", "Contrabass",
+    "Tremolo Strings", "Pizzicato Strings", "Orchestral Harp", "Timpani",
+    "String Ensemble 1", "String Ensemble 2", "SynthStrings 1", "SynthStrings 2",
+    "Choir Aahs", "Voice Oohs", "Synth Voice", "Orchestra Hit",
+    "Trumpet", "Trombone", "Tuba", "Muted Trumpet",
+    "French Horn", "Brass Section", "SynthBrass 1", "SynthBrass 2",
+    "Soprano Sax", "Alto Sax", "Tenor Sax", "Baritone Sax",
+    "Oboe", "English Horn", "Bassoon", "Clarinet",
+    "Piccolo", "Flute", "Recorder", "Pan Flute",
+    "Blown Bottle", "Shakuhachi", "Whistle", "Ocarina",
+    "Lead 1 (Square)", "Lead 2 (Sawtooth)", "Lead 3 (Calliope)", "Lead 4 (Chiff)",
+    "Lead 5 (Charang)", "Lead 6 (Voice)", "Lead 7 (Fifths)", "Lead 8 (Bass + Lead)",
+    "Pad 1 (New Age)", "Pad 2 (Warm)", "Pad 3 (Polysynth)", "Pad 4 (Choir)",
+    "Pad 5 (Bowed)", "Pad 6 (Metallic)", "Pad 7 (Halo)", "Pad 8 (Sweep)",
+    "FX 1 (Rain)", "FX 2 (Soundtrack)", "FX 3 (Crystal)", "FX 4 (Atmosphere)",
+    "FX 5 (Brightness)", "FX 6 (Goblins)", "FX 7 (Echoes)", "FX 8 (Sci-Fi)",
+    "Sitar", "Banjo", "Shamisen", "Koto",
+    "Kalimba", "Bagpipe", "Fiddle", "Shanai",
+    "Tinkle Bell", "Agogo", "Steel Drums", "Woodblock",
+    "Taiko Drum", "Melodic Tom", "Synth Drum", "Reverse Cymbal",
+    "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet",
+    "Telephone Ring", "Helicopter", "Applause", "Gunshot",
+};
+
+QString gmProgramName(int prog, bool percussion, int midiChannel = 0) {
+    if (percussion) {
+        if (midiChannel != 9 && prog == 127)
+            return "Drum Kit (GBA / Sappy)";
+        return "Percussion Kit";
+    }
+    return QString::fromLatin1(kGmNames[std::clamp(prog, 0, 127)]);
 }
 
 quint32 readVarLen(const QByteArray &b, qsizetype &pos, qsizetype end) {
@@ -188,6 +271,7 @@ ParsedMidi parseSmf(const QByteArray &b) {
     ParsedMidi out;
     out.ppqn = int(division);
     qsizetype pos = 8 + qsizetype(hdrLen);
+    QMap<int, QMap<int, int>> programNoteCounts;
 
     for (int trk = 0; trk < numTracks && pos + 8 <= b.size(); ++trk) {
         if (b.mid(pos, 4) != "MTrk")
@@ -283,6 +367,10 @@ ParsedMidi parseSmf(const QByteArray &b) {
                     }
                     active[ch][d1] = {tick, d2, curProgram[ch], curPan[ch], effVol, true};
                     out.noteCounts[ch] = out.noteCounts.value(ch, 0) + 1;
+                    programNoteCounts[ch][curProgram[ch]] =
+                        programNoteCounts[ch].value(curProgram[ch], 0) + 1;
+                    out.minKey[ch] = out.minKey.contains(ch) ? std::min(out.minKey[ch], d1) : d1;
+                    out.maxKey[ch] = out.maxKey.contains(ch) ? std::max(out.maxKey[ch], d1) : d1;
                     if (!out.firstProgram.contains(ch))
                         out.firstProgram.insert(ch, curProgram[ch]);
                 } else if (hi == 0x80U || (hi == 0x90U && d2 == 0)) {
@@ -311,6 +399,21 @@ ParsedMidi parseSmf(const QByteArray &b) {
 
     if (out.notes.isEmpty())
         throw Error("MIDI file contains no playable notes");
+
+    for (auto it = out.noteCounts.cbegin(); it != out.noteCounts.cend(); ++it) {
+        const int ch = it.key();
+        int bestProg = out.firstProgram.value(ch, 0);
+        int bestCount = -1;
+        const auto &counts = programNoteCounts.value(ch);
+        for (auto pit = counts.cbegin(); pit != counts.cend(); ++pit) {
+            if (pit.value() > bestCount) {
+                bestCount = pit.value();
+                bestProg = pit.key();
+            }
+        }
+        out.dominantProgram.insert(ch, bestProg);
+    }
+
     std::stable_sort(out.notes.begin(), out.notes.end(), [](const MidiNote &a, const MidiNote &b) {
         if (a.startTick != b.startTick) return a.startTick < b.startTick;
         if (a.midiChannel != b.midiChannel) return a.midiChannel < b.midiChannel;
@@ -359,51 +462,260 @@ void writeNote(QByteArray &out, int libmusKey, int vel, int ticks) {
         writeRest(out, ticks - first);
 }
 
+QString instrumentFamilyLabel(int index) {
+    if (isOb64PercussionSample(index)) return "Percussion";
+    if (index == 102 || index == 103 || index == 22 || index == 23) return "Timpani / Drums";
+    if (index == 21 || index == 46 || index == 70 || (index >= 24 && index <= 27) || index == 1) return "Bells / Chimes";
+    if (index >= 28 && index <= 32) return "Harp / Keys";
+    if (index == 34) return "Harpsichord";
+    if (index >= 14 && index <= 18) return "Pizzicato";
+    if (index == 47 || index == 48 || index == 12 || index == 13) return "Bass";
+    if ((index >= 49 && index <= 54) || index == 71 || index == 72) return "Organ";
+    if (index >= 77 && index <= 87) return "Strings";
+    if (index >= 56 && index <= 60) return "Solo Strings";
+    if ((index >= 88 && index <= 101) || (index >= 66 && index <= 69) ||
+        index == 10 || index == 11 || (index >= 114 && index <= 118))
+        return "Brass";
+    if ((index >= 2 && index <= 9) || (index >= 35 && index <= 37) || index == 61) return "Woodwinds";
+    if ((index >= 38 && index <= 45) || (index >= 104 && index <= 113) || index == 62 || index == 63) return "Choir / Pad";
+    return "Other";
+}
+
 } // namespace
+
+QJsonObject MidiChannelTweak::json() const {
+    QJsonObject o;
+    if (ob64Instrument >= 0) o["ob64Instrument"] = ob64Instrument;
+    if (!autoZone) o["autoZone"] = false;
+    if (volumePercent != 100) o["volumePercent"] = volumePercent;
+    if (transposeSemitones != 0) o["transposeSemitones"] = transposeSemitones;
+    if (panOverride >= 0) o["panOverride"] = panOverride;
+    if (muted) o["muted"] = true;
+    return o;
+}
+
+MidiChannelTweak MidiChannelTweak::fromJson(const QJsonObject &obj) {
+    MidiChannelTweak t;
+    if (obj.contains("ob64Instrument"))
+        t.ob64Instrument = std::clamp(obj["ob64Instrument"].toInt(-1), -1, 123);
+    t.autoZone = obj["autoZone"].toBool(true);
+    t.volumePercent = std::clamp(obj["volumePercent"].toInt(100), 0, 200);
+    t.transposeSemitones = std::clamp(obj["transposeSemitones"].toInt(0), -24, 24);
+    if (obj.contains("panOverride"))
+        t.panOverride = std::clamp(obj["panOverride"].toInt(-1), -1, 127);
+    t.muted = obj["muted"].toBool(false);
+    return t;
+}
+
+QJsonObject MidiCompileOptions::json() const {
+    QJsonObject o{
+        {"loop", loop},
+        {"tempoPercent", std::clamp(tempoPercent, 50, 200)},
+        {"globalTranspose", std::clamp(globalTranspose, -12, 12)},
+        {"normalizeQuiet", normalizeQuiet},
+    };
+    if (loopStartTick >= 0)
+        o["loopStartTick"] = loopStartTick;
+    QJsonObject chObj;
+    for (auto it = channelTweaks.cbegin(); it != channelTweaks.cend(); ++it) {
+        if (!it.value().isDefault())
+            chObj[QString::number(it.key())] = it.value().json();
+    }
+    for (auto it = channelInstrumentOverrides.cbegin(); it != channelInstrumentOverrides.cend(); ++it) {
+        const QString key = QString::number(it.key());
+        if (!chObj.contains(key)) {
+            MidiChannelTweak tw;
+            tw.ob64Instrument = std::clamp(it.value(), 0, 123);
+            chObj[key] = tw.json();
+        }
+    }
+    if (!chObj.isEmpty())
+        o["channelTweaks"] = chObj;
+    return o;
+}
+
+MidiCompileOptions MidiCompileOptions::fromJson(const QJsonObject &obj) {
+    MidiCompileOptions o;
+    if (obj.isEmpty())
+        return o;
+    o.loop = obj["loop"].toBool(true);
+    o.loopStartTick = obj.contains("loopStartTick") ? std::max(-1, obj["loopStartTick"].toInt(-1)) : -1;
+    o.tempoPercent = std::clamp(obj["tempoPercent"].toInt(100), 50, 200);
+    o.globalTranspose = std::clamp(obj["globalTranspose"].toInt(0), -12, 12);
+    o.normalizeQuiet = obj["normalizeQuiet"].toBool(true);
+    const auto legacy = obj["channelInstrumentOverrides"].toObject();
+    for (auto it = legacy.begin(); it != legacy.end(); ++it) {
+        bool ok = false;
+        const int ch = it.key().toInt(&ok);
+        if (ok && ch >= 0 && ch < 16)
+            o.channelInstrumentOverrides[ch] = std::clamp(it.value().toInt(), 0, 123);
+    }
+    const auto tweaks = obj["channelTweaks"].toObject();
+    for (auto it = tweaks.begin(); it != tweaks.end(); ++it) {
+        bool ok = false;
+        const int ch = it.key().toInt(&ok);
+        if (ok && ch >= 0 && ch < 16 && it.value().isObject())
+            o.channelTweaks[ch] = MidiChannelTweak::fromJson(it.value().toObject());
+    }
+    return o;
+}
 
 QString ob64InstrumentName(int index) {
     if (index < 0 || index >= 124)
         return QString("Instrument %1").arg(index);
-    if (index == 0) return "00 · Harp / Bright Pluck";
-    if (index >= 14 && index <= 18) return QString("%1 · Plucked Harp / Lute (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 28 && index <= 32) return QString("%1 · Piano / Bright Keys (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index == 47) return "47 · Low Strings / Harp";
-    if (index == 48) return "48 · Low Organ / Choir";
-    if (index >= 49 && index <= 54) return QString("%1 · Organ / Bright Lead (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index == 55) return "55 · Hi-Hat / Cymbal";
-    if (index == 73) return "73 · Tom / Mid Drum";
-    if (index == 74) return "74 · Snare / Percussion Kit";
-    if (index == 75) return "75 · Heavy Drum / Timpani";
-    if (index >= 77 && index <= 81) return QString("%1 · Orchestral Strings (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 82 && index <= 87) return QString("%1 · Brass Ensemble (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 88 && index <= 91) return QString("%1 · Woodwind / Horn (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 92 && index <= 94) return QString("%1 · Warm Horn / Reed (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 95 && index <= 98) return QString("%1 · Soft Flute / Wind (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 99 && index <= 101) return QString("%1 · Warm Pad / Choir (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 104 && index <= 107) return QString("%1 · Choir / Ensemble (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 108 && index <= 110) return QString("%1 · Ensemble Strings (auto-zone)").arg(index, 2, 10, QChar('0'));
-    if (index >= 119 && index <= 123) return QString("%1 · Kick / Timpani / Percussion").arg(index, 2, 10, QChar('0'));
-    return QString("%1 · OB64 Bank Voice %1").arg(index, 2, 10, QChar('0'));
+    auto fmt = [&](const char *label) {
+        return QString("%1 · %2").arg(index, 2, 10, QChar('0')).arg(QString::fromLatin1(label));
+    };
+    switch (index) {
+    case 0: return fmt("Ride / Crash Cymbal (Shimmer)");
+    case 1: return fmt("High Metallic Bell / Shimmer");
+    case 2: case 3: case 4: return fmt("Clarinet / Woodwind (auto-zone)");
+    case 5: case 8: case 9: return fmt("Concert Flute (auto-zone)");
+    case 6: case 7: return fmt("Low Woodwind / Bassoon");
+    case 10: case 11: return fmt("Solo Trumpet / Bright Horn (auto-zone)");
+    case 12: return fmt("Punchy Bass / Low Brass (auto-zone)");
+    case 13: return fmt("Punchy Bass / Trombone Lead (auto-zone)");
+    case 14: case 15: case 16: case 17: case 18: return fmt("Pizzicato Strings (auto-zone)");
+    case 19: return fmt("Suspended Cymbal Swell");
+    case 20: return fmt("Snare Roll / Cymbal Sizzle");
+    case 21: return fmt("Tubular Bells / Church Chime");
+    case 22: return fmt("Deep Tom / Woodblock");
+    case 23: return fmt("Low Timpani / Taiko");
+    case 24: case 25: case 26: case 27: return fmt("High Chime / Bell");
+    case 28: case 29: case 30: case 31: case 32: return fmt("Concert Harp / Plucked Keys (auto-zone)");
+    case 33: return fmt("Bass Drum / Deep Timpani Hit");
+    case 34: return fmt("Harpsichord / Clavinet");
+    case 35: case 36: case 37: return fmt("Bassoon / Oboe (auto-zone)");
+    case 38: case 39: case 40: return fmt("Deep Male Choir \"OOH\"");
+    case 41: case 42: case 44: case 45: return fmt("Warm Vocal Choir \"AAH\"");
+    case 43: return fmt("Ethereal High Flute / Voice");
+    case 46: return fmt("Glockenspiel / Triangle Chime");
+    case 47: case 48: return fmt("Contrabass / Double Bass (auto-zone)");
+    case 49: case 50: case 51: case 52: case 53: case 54: return fmt("Cathedral Pipe Organ (auto-zone)");
+    case 55: return fmt("Closed Hi-Hat / Shaker");
+    case 56: case 57: case 58: case 59: case 60: return fmt("Solo Violin / High Strings (auto-zone)");
+    case 61: return fmt("High Flute / Piccolo");
+    case 62: case 63: return fmt("Soprano Voice / Soft Lead");
+    case 64: return fmt("Cymbal / Metallic Swell");
+    case 65: return fmt("Crash Cymbal / Sizzle");
+    case 66: return fmt("Fanfare Trumpet (auto-zone)");
+    case 67: return fmt("Tuba / Low Fanfare Brass (auto-zone)");
+    case 68: return fmt("Trombone / Mid Fanfare Brass (auto-zone)");
+    case 69: return fmt("Fanfare Brass Section (auto-zone)");
+    case 70: return fmt("High Bell / Chime");
+    case 71: case 72: return fmt("Pipe Organ Pad (auto-zone)");
+    case 73: return fmt("Crash / Splash Cymbal");
+    case 74: return fmt("Marching Snare / Auto Drum Kit");
+    case 75: return fmt("Heavy Kick / Bass Drum");
+    case 76: return fmt("Short Percussion Click");
+    case 77: case 78: case 82: case 83: case 84: return fmt("Orchestral Strings Low / Cello (auto-zone)");
+    case 79: case 85: return fmt("Orchestral Strings Ensemble (auto-zone)");
+    case 80: case 81: case 86: case 87: return fmt("Orchestral Strings Violins (auto-zone)");
+    case 88: case 89: case 90: case 91: case 92: case 93: case 94:
+        return fmt("Orchestral Brass / French Horn (auto-zone)");
+    case 95: case 96: case 97: case 98: case 99: case 100: case 101:
+        return fmt("Warm French Horn / Mellow Brass (auto-zone)");
+    case 102: case 103: return fmt("Orchestral Timpani (auto-zone)");
+    case 104: case 105: case 106: case 107: return fmt("Operatic Choir \"AAH\" (auto-zone)");
+    case 108: case 109: case 110: case 112: case 113: return fmt("Soft Choir \"OOH\" (auto-zone)");
+    case 111: return fmt("Deep Warm Pad");
+    case 114: case 115: return fmt("Bright Fanfare Trumpet (auto-zone)");
+    case 116: case 117: case 118: return fmt("Warm Solo Trumpet / Cornet (auto-zone)");
+    case 119: return fmt("Low Tom / Soft Kick");
+    case 120: return fmt("Mid Tom / Frame Drum");
+    case 121: return fmt("Rimshot / Hand Clap");
+    case 122: return fmt("High Tom / Bongo");
+    case 123: return fmt("Woodblock / High Percussion");
+    default: return QString("%1 · OB64 Bank Voice %1").arg(index, 2, 10, QChar('0'));
+    }
+}
+
+Ob64InstrumentInfo ob64InstrumentInfo(int index) {
+    const int i = std::clamp(index, 0, 123);
+    return {i, kOb64UnityNote[i], isOb64PercussionSample(i), isInZoneFamily(i),
+            ob64InstrumentName(i), instrumentFamilyLabel(i)};
+}
+
+QVector<Ob64InstrumentInfo> ob64InstrumentCatalog() {
+    QVector<Ob64InstrumentInfo> out;
+    out.reserve(124);
+    for (int i = 0; i < 124; ++i)
+        out.append(ob64InstrumentInfo(i));
+    return out;
 }
 
 int defaultOb64InstrumentForGm(int gmProgram, bool percussion) {
-    if (percussion || gmProgram == 127) return 74; // Snare / Auto Percussion Kit (Kick 123, Snare 74, Hat 55, Toms 73)
-    if (gmProgram < 8) return 29;   // Piano -> Piano / Bright Keys (28..32)
-    if (gmProgram < 16) return 18;  // Chromatic perc -> Plucked Harp (16,18,17,14,15)
-    if (gmProgram < 24) return 50;  // Organ -> Organ / Bright Lead (49..54)
-    if (gmProgram < 32) return 18;  // Guitar / Lute -> Plucked Harp (16,18,17,14,15)
-    if (gmProgram < 40) return 77;  // Bass -> Low Strings D2 (77..81)
-    if (gmProgram < 48) return 79;  // Strings -> Orchestral Strings (77..81)
-    if (gmProgram < 56) return 105; // Ensemble / Choir -> Choir / Ensemble (104..107)
-    if (gmProgram < 64) return 84;  // Brass -> Brass Ensemble (82..87)
-    if (gmProgram < 72) return 90;  // Reed -> Woodwind / Horn (88..91)
-    if (gmProgram < 80) return 96;  // Flute / Pipe -> Soft Flute / Wind (95..98)
-    if (gmProgram < 88) return 51;  // Synth Lead -> Bright Lead (49..54)
-    if (gmProgram < 96) return 100; // Synth Pad -> Warm Pad (99..101)
-    if (gmProgram < 104) return 105;// Synth FX -> Ensemble
-    if (gmProgram < 112) return 18; // Ethnic -> Plucked Harp
-    if (gmProgram < 120) return 75; // Percussive -> Timpani / Heavy Drum
-    return 74;                      // Sound FX / GBA drum kit -> Percussion Kit
+    if (percussion || gmProgram == 127)
+        return 74; // Auto Drum Kit (Kick 75, Snare 74, Rim/Clap 121, Hat 55, Crash 73, Toms 119/120/122)
+    gmProgram = std::clamp(gmProgram, 0, 127);
+
+    // 0..7 Piano / Harpsichord / Clav
+    if (gmProgram == 6 || gmProgram == 7) return 34; // Harpsichord / Clavinet
+    if (gmProgram < 8) return 29;                    // Piano -> Concert Harp / Plucked Keys (28..32)
+
+    // 8..15 Chromatic Percussion
+    if (gmProgram == 9 || gmProgram == 10) return 46; // Glockenspiel / Music Box
+    if (gmProgram == 14) return 21;                   // Tubular Bells
+    if (gmProgram < 16) return 30;                    // Celesta / Vibraphone / Marimba -> Concert Harp
+
+    // 16..23 Organ
+    if (gmProgram < 24) return 50; // Cathedral Pipe Organ (49..54)
+
+    // 24..31 Guitar / Lute
+    if (gmProgram == 28) return 18; // Muted Guitar -> Pizzicato
+    if (gmProgram < 29) return 29;  // Acoustic / Clean Guitar -> Concert Harp
+    if (gmProgram < 32) return 50;  // Overdriven / Distortion Guitar -> Pipe Organ / Bright Lead
+
+    // 32..39 Bass
+    if (gmProgram == 32) return 48; // Acoustic Bass -> Contrabass (48, 47)
+    if (gmProgram < 40) return 12;  // Electric / Picked / Synth Bass -> Punchy Bass (12, 13)
+
+    // 40..47 Strings & Timpani
+    if (gmProgram == 45) return 18; // Pizzicato Strings (14..18)
+    if (gmProgram == 46) return 29; // Orchestral Harp (28..32)
+    if (gmProgram == 47) return 102;// Timpani (103, 102)
+    if (gmProgram == 43) return 48; // Contrabass (48, 47)
+    if (gmProgram < 48) return 79;  // Violin / Viola / Cello / Tremolo -> 11-zone Orchestral Strings
+
+    // 48..55 Ensemble (48..51 are STRINGS, NOT Choir! 52..54 are Choir/Voice!)
+    if (gmProgram <= 51) return 79; // String Ensemble 1/2, SynthStrings 1/2 -> 11-zone Orchestral Strings
+    if (gmProgram == 53) return 109;// Voice Oohs -> Soft Choir "OOH" (108..113)
+    if (gmProgram <= 54) return 105;// Choir Aahs, Synth Voice -> Operatic Choir "AAH" (104..107)
+    if (gmProgram == 55) return 69; // Orchestra Hit -> Fanfare Brass Section
+
+    // 56..63 Brass
+    if (gmProgram == 56 || gmProgram == 59) return 114; // Trumpet -> Bright Fanfare Trumpet
+    if (gmProgram == 57 || gmProgram == 58) return 90;  // Trombone / Tuba -> Orchestral Brass / Horn
+    if (gmProgram == 60) return 97;                     // French Horn -> Warm French Horn
+    if (gmProgram < 64) return 69;                      // Brass Section / SynthBrass -> Fanfare Brass
+
+    // 64..71 Reed
+    if (gmProgram >= 68 && gmProgram <= 70) return 36; // Oboe / English Horn / Bassoon
+    if (gmProgram < 72) return 3;                      // Clarinet / Sax -> Clarinet / Woodwind
+
+    // 72..79 Flute / Pipe
+    if (gmProgram < 80) return 5; // Concert Flute (8, 9, 5)
+
+    // 80..87 Synth Lead
+    if (gmProgram < 88) return 51; // Pipe Organ / Bright Lead
+
+    // 88..95 Synth Pad
+    if (gmProgram == 91) return 109; // Pad 4 (Choir) -> Soft Choir "OOH"
+    if (gmProgram < 96) return 97;   // Warm Horn / Mellow Pad
+
+    // 96..103 Synth FX
+    if (gmProgram < 104) return 71; // Pipe Organ Pad
+
+    // 104..111 Ethnic
+    if (gmProgram < 112) return 29; // Plucked Concert Harp
+
+    // 112..119 Percussive
+    if (gmProgram == 112) return 46; // Tinkle Bell -> Glockenspiel
+    if (gmProgram == 115) return 123;// Woodblock
+    if (gmProgram == 116 || gmProgram == 117) return 102; // Taiko / Melodic Tom -> Timpani
+    if (gmProgram < 120) return 75;  // Heavy Drum
+
+    return 74; // Sound FX / GBA Drum Kit -> Auto Drum Kit
 }
 
 QVector<MidiChannelSummary> inspectMidiChannels(const QByteArray &midiBytes) {
@@ -411,10 +723,12 @@ QVector<MidiChannelSummary> inspectMidiChannels(const QByteArray &midiBytes) {
     QVector<MidiChannelSummary> result;
     for (auto it = parsed.noteCounts.cbegin(); it != parsed.noteCounts.cend(); ++it) {
         const int ch = it.key();
-        const int gm = parsed.firstProgram.value(ch, 0);
+        const int gm = parsed.dominantProgram.value(ch, parsed.firstProgram.value(ch, 0));
         const bool perc = isMidiPercussionChannel(ch, gm);
         const int ob = defaultOb64InstrumentForGm(gm, perc);
-        result.append({ch, gm, it.value(), ob, gmProgramName(gm, perc), ob64InstrumentName(ob)});
+        result.append({ch, gm, it.value(), ob, parsed.minKey.value(ch, 60),
+                       parsed.maxKey.value(ch, 60), perc, gmProgramName(gm, perc, ch),
+                       ob64InstrumentName(ob)});
     }
     return result;
 }
@@ -426,6 +740,11 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
     // OB64 libmus v2.15 (tu_00014530.c:45) runs at 48 ticks per quarter note:
     // tempo = (bpm * 0x6000 / 120) / 60 -> 96 ticks/sec at 120 BPM (2 beats/sec) = 48 PPQN.
     constexpr double kLibmusPpqn = 48.0;
+    const int tempoPercent = std::clamp(options.tempoPercent, 50, 200);
+    const int globalTranspose = std::clamp(options.globalTranspose, -12, 12);
+    auto scaleBpm = [&](int bpm) -> int {
+        return std::clamp(int(std::llround(double(bpm) * double(tempoPercent) / 100.0)), 20, 250);
+    };
     auto toMusTick = [&](int midiTick) -> int {
         return int(std::llround(double(midiTick) * kLibmusPpqn / double(parsed.ppqn)));
     };
@@ -441,35 +760,59 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
     else if (parsed.loopMarkerTick >= 0)
         loopMusTick = std::clamp(toMusTick(parsed.loopMarkerTick), 0, std::max(0, totalMusTicks - 12));
 
-    // Summarize channels and allocate up to 22 monophonic libmus voices (stealing polyphony across voices).
-    QMap<int, int> chToOb64;
-    QMap<int, bool> chIsPerc;
-    QMap<int, bool> chUseAutoKit;
+    // Resolve per-channel tweaks (supporting both channelTweaks and legacy channelInstrumentOverrides).
+    struct ResolvedChannel {
+        MidiChannelTweak tweak;
+        int defaultOb64 = 79;
+        bool defaultPerc = false;
+        bool effectivePerc = false;
+        bool useAutoKit = false;
+        bool followMidiProgram = true;
+        int fixedOb64 = 79;
+    };
+    QMap<int, ResolvedChannel> chCfg;
     for (auto it = parsed.noteCounts.cbegin(); it != parsed.noteCounts.cend(); ++it) {
         const int ch = it.key();
-        const int gm = parsed.firstProgram.value(ch, 0);
+        const int gm = parsed.dominantProgram.value(ch, parsed.firstProgram.value(ch, 0));
         const bool defaultPerc = isMidiPercussionChannel(ch, gm);
-        const bool overridden = options.channelInstrumentOverrides.contains(ch);
-        const int ob = std::clamp(
-            overridden ? options.channelInstrumentOverrides.value(ch)
-                       : defaultOb64InstrumentForGm(gm, defaultPerc),
-            0, 123);
-        const bool perc = defaultPerc ? (!overridden || isOb64PercussionSample(ob))
-                                      : (overridden && isOb64PercussionSample(ob));
-        const bool autoKit = defaultPerc && (!overridden || ob == 74);
-        chToOb64[ch] = ob;
-        chIsPerc[ch] = perc;
-        chUseAutoKit[ch] = autoKit;
-        result.channels.append({ch, gm, it.value(), ob, gmProgramName(gm, perc), ob64InstrumentName(ob)});
+        MidiChannelTweak tw = options.channelTweaks.value(ch);
+        if (tw.ob64Instrument < 0 && options.channelInstrumentOverrides.contains(ch))
+            tw.ob64Instrument = std::clamp(options.channelInstrumentOverrides.value(ch), 0, 123);
+        tw.volumePercent = std::clamp(tw.volumePercent, 0, 200);
+        tw.transposeSemitones = std::clamp(tw.transposeSemitones, -24, 24);
+        if (tw.panOverride >= 0)
+            tw.panOverride = std::clamp(tw.panOverride, 0, 127);
+
+        const bool overridden = (tw.ob64Instrument >= 0);
+        const int defOb = defaultOb64InstrumentForGm(gm, defaultPerc);
+        const int effOb = overridden ? std::clamp(tw.ob64Instrument, 0, 123) : defOb;
+        const bool effPerc = defaultPerc ? (!overridden || isOb64PercussionSample(effOb))
+                                         : (overridden && isOb64PercussionSample(effOb));
+        const bool autoKit = defaultPerc && tw.autoZone && (!overridden || effOb == 74);
+
+        ResolvedChannel rc;
+        rc.tweak = tw;
+        rc.defaultOb64 = defOb;
+        rc.defaultPerc = defaultPerc;
+        rc.effectivePerc = effPerc;
+        rc.useAutoKit = autoKit;
+        rc.followMidiProgram = !overridden && !defaultPerc;
+        rc.fixedOb64 = effOb;
+        chCfg[ch] = rc;
+
+        result.channels.append({ch, gm, it.value(), effOb, parsed.minKey.value(ch, 60),
+                                parsed.maxKey.value(ch, 60), effPerc,
+                                gmProgramName(gm, defaultPerc, ch), ob64InstrumentName(effOb)});
     }
 
     // Normalize overall MIDI CC7 loudness cleanly for quiet GBA/SNES rips while preserving relative channel mix.
+    // Computed over ALL parsed notes so muting or soloing one channel never jumps its mix volume.
     int maxNoteVol = 0;
     for (const auto &n : parsed.notes)
         maxNoteVol = std::max(maxNoteVol, n.volume);
-    const double volScale = (maxNoteVol > 0 && maxNoteVol < 100)
-                                ? std::min(2.0, 108.0 / double(maxNoteVol))
-                                : 1.0;
+    const double globalNormScale = (options.normalizeQuiet && maxNoteVol > 0 && maxNoteVol < 100)
+                                       ? std::min(2.0, 108.0 / double(maxNoteVol))
+                                       : 1.0;
 
     struct VoiceTrack {
         int midiChannel = 0;
@@ -483,12 +826,17 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
     int droppedNotes = 0;
 
     for (const auto &rawNote : parsed.notes) {
+        const auto &cfg = chCfg[rawNote.midiChannel];
+        if (cfg.tweak.muted || cfg.tweak.volumePercent <= 0)
+            continue;
         const int sTick = toMusTick(rawNote.startTick);
         if (sTick >= totalMusTicks)
             continue;
         const int eTick = std::min(totalMusTicks, std::max(sTick + 2, toMusTick(rawNote.endTick)));
-        const int obInst = chToOb64.value(rawNote.midiChannel, 79);
-        const bool perc = chIsPerc.value(rawNote.midiChannel, false);
+        const int obInst = cfg.followMidiProgram
+                               ? defaultOb64InstrumentForGm(rawNote.program, false)
+                               : cfg.fixedOb64;
+        const bool perc = cfg.effectivePerc;
 
         // Reuse a free voice already assigned to this MIDI channel & instrument.
         int chosen = -1;
@@ -527,9 +875,32 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
         MidiNote scaled = rawNote;
         scaled.startTick = sTick;
         scaled.endTick = eTick;
-        scaled.volume = std::clamp(int(std::llround(double(rawNote.volume) * volScale)), 1, 127);
+        if (!perc) {
+            scaled.key = std::clamp(rawNote.key + globalTranspose + cfg.tweak.transposeSemitones, 12, 108);
+        }
+        if (cfg.tweak.panOverride >= 0)
+            scaled.pan = cfg.tweak.panOverride;
+
+        // Apply global normalization + per-channel gain. Carry any >127 channel gain overflow into velocity
+        // so boosting a channel above 100% produces real audible lift even when CC7 is already near 100.
+        const double gain = globalNormScale * (double(cfg.tweak.volumePercent) / 100.0);
+        const double rawScaledVol = double(rawNote.volume) * gain;
+        if (rawScaledVol > 127.0) {
+            const double overflow = rawScaledVol / 127.0;
+            scaled.volume = 127;
+            scaled.velocity = std::clamp(int(std::llround(double(rawNote.velocity) * overflow)), 1, 127);
+        } else {
+            scaled.volume = std::clamp(int(std::llround(rawScaledVol)), 1, 127);
+        }
+
         voices[chosen].notes.append(scaled);
         voices[chosen].endMusTick = eTick;
+    }
+
+    if (voices.isEmpty()) {
+        // Keep libmus valid even if every channel is temporarily muted during live preview audition.
+        voices.append({0, 79, false, 0, {}});
+        result.warnings << "All MIDI channels are currently muted (compiling silent placeholder).";
     }
 
     if (droppedNotes > 0) {
@@ -540,7 +911,7 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
     // Build master track (tempo changes + loop or stop).
     QByteArray masterTrack;
     int mCursor = 0;
-    int lastBpm = parsed.tempos.first().bpm;
+    int lastBpm = scaleBpm(parsed.tempos.first().bpm);
     result.initialBpm = lastBpm;
     masterTrack.append(char(0x85));
     masterTrack.append(char(lastBpm));
@@ -549,6 +920,7 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
 
     for (const auto &tc : parsed.tempos) {
         const int t = std::min(totalMusTicks, toMusTick(tc.tick));
+        const int bpm = scaleBpm(tc.bpm);
         if (!masterLoopSet && t >= loopMusTick) {
             if (loopMusTick > mCursor) {
                 writeRest(masterTrack, loopMusTick - mCursor);
@@ -561,10 +933,10 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
             writeRest(masterTrack, t - mCursor);
             mCursor = t;
         }
-        if (tc.bpm != lastBpm) {
+        if (bpm != lastBpm) {
             masterTrack.append(char(0x85));
-            masterTrack.append(char(tc.bpm));
-            lastBpm = tc.bpm;
+            masterTrack.append(char(bpm));
+            lastBpm = bpm;
         }
     }
     if (!masterLoopSet) {
@@ -637,10 +1009,12 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
 
         for (int ni = 0; ni < vt.notes.size(); ++ni) {
             const auto &n = vt.notes[ni];
-            const int chosenInst = chToOb64.value(n.midiChannel, vt.ob64Inst);
-            const bool perc = chIsPerc.value(n.midiChannel, vt.percussion);
-            const bool autoKit = chUseAutoKit.value(n.midiChannel, false);
-            const auto resolved = resolveOb64Note(chosenInst, n.key, perc, autoKit);
+            const auto &cfg = chCfg[n.midiChannel];
+            const int chosenInst = cfg.followMidiProgram
+                                       ? defaultOb64InstrumentForGm(n.program, false)
+                                       : cfg.fixedOb64;
+            const auto resolved = resolveOb64Note(
+                chosenInst, n.key, cfg.effectivePerc, cfg.useAutoKit, cfg.tweak.autoZone);
             if (!loopOffCaptured && n.startTick >= loopMusTick) {
                 if (loopMusTick > curTick) {
                     writeRest(trk, loopMusTick - curTick);
@@ -684,18 +1058,6 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
     }
 
     // Assemble native libmus v2.15 MusSong binary.
-    // Header: 44 bytes (11 x u32):
-    //   +00: 0x00000215 (version)
-    //   +04: count (channels)
-    //   +08: 124 (wavetable entries)
-    //   +0C: channels table offset
-    //   +10: volumes table offset
-    //   +14: pitchbends table offset
-    //   +18: envelopes (0)
-    //   +1C: drums (0)
-    //   +20: wavetable offset (124 x u16 identity map 0..123)
-    //   +24: master track offset
-    //   +28: relocated = 0
     const int count = int(chStreams.size());
     const quint32 channelsOff = 0x30U;
     const quint32 volumesOff = channelsOff + quint32(count * 4);
@@ -732,20 +1094,20 @@ MidiCompileResult compileMidiToLibmus(const QByteArray &midiBytes, const MidiCom
 
     if (song.size() > 40960) {
         throw Error(QString("Compiled MIDI song (%1 bytes) exceeds the 40 KiB N64 song buffer. "
-                            "Simplify the MIDI or upload a WAV stream instead.")
+                            "Mute unused channels, simplify the MIDI, or upload a WAV stream instead.")
                         .arg(song.size()));
     }
 
-    // Estimate duration from tempo map (libmus v2.15 = 48 ticks per quarter note).
+    // Estimate duration from scaled tempo map (libmus v2.15 = 48 ticks per quarter note).
     double totalSec = 0.0;
     int prevTick = 0;
-    int curBpm = parsed.tempos.first().bpm;
+    int curBpm = scaleBpm(parsed.tempos.first().bpm);
     for (const auto &tc : parsed.tempos) {
         const int t = std::min(totalMusTicks, toMusTick(tc.tick));
         if (t > prevTick)
             totalSec += double(t - prevTick) / (kLibmusPpqn * double(curBpm) / 60.0);
         prevTick = t;
-        curBpm = tc.bpm;
+        curBpm = scaleBpm(tc.bpm);
     }
     if (totalMusTicks > prevTick)
         totalSec += double(totalMusTicks - prevTick) / (kLibmusPpqn * double(curBpm) / 60.0);

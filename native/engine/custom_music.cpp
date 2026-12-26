@@ -174,16 +174,21 @@ std::pair<quint8, quint8> rateToPtrTablesPitch(int sampleRate) {
 } // namespace
 
 QJsonObject CustomTrackEntry::json() const {
-    return {{"name", name},
-            {"kind", kind == CustomTrackKind::VadpcmStream ? "vadpcmStream" : "libmusMidi"},
-            {"volume", volume},
-            {"sampleRate", sampleRate},
-            {"stereo", stereo},
-            {"loop", loop},
-            {"loopStartMs", loopStartMs},
-            {"loopEndMs", loopEndMs},
-            {"durationMs", durationMs},
-            {"payload", QString::fromLatin1(payload.toBase64())}};
+    QJsonObject obj{{"name", name},
+                    {"kind", kind == CustomTrackKind::VadpcmStream ? "vadpcmStream" : "libmusMidi"},
+                    {"volume", volume},
+                    {"sampleRate", sampleRate},
+                    {"stereo", stereo},
+                    {"loop", loop},
+                    {"loopStartMs", loopStartMs},
+                    {"loopEndMs", loopEndMs},
+                    {"durationMs", durationMs},
+                    {"payload", QString::fromLatin1(payload.toBase64())}};
+    if (kind == CustomTrackKind::LibmusMidi && !midiSource.isEmpty())
+        obj["midiSource"] = QString::fromLatin1(midiSource.toBase64());
+    if (kind == CustomTrackKind::LibmusMidi && !midiTweaks.isEmpty())
+        obj["midiTweaks"] = midiTweaks;
+    return obj;
 }
 
 CustomTrackEntry CustomTrackEntry::fromJson(int slot, const QJsonObject &obj) {
@@ -217,6 +222,17 @@ CustomTrackEntry CustomTrackEntry::fromJson(int slot, const QJsonObject &obj) {
         (void)CustomMusicLibrary::unpackStream(e.payload);
     } else if (e.payload.size() < 48 || u32(e.payload, 0) != 0x00000215U || e.payload.size() > 40960) {
         throw Error(QString("Invalid libmus v2.15 song binary on slot %1").arg(slot));
+    }
+    if (e.kind == CustomTrackKind::LibmusMidi) {
+        if (obj["midiSource"].isString() && !obj["midiSource"].toString().isEmpty()) {
+            const auto srcDecoded = QByteArray::fromBase64Encoding(
+                obj["midiSource"].toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+            if (srcDecoded.decodingStatus != QByteArray::Base64DecodingStatus::Ok)
+                throw Error(QString("Corrupt MIDI source data on slot %1").arg(slot));
+            e.midiSource = srcDecoded.decoded;
+        }
+        if (obj["midiTweaks"].isObject())
+            e.midiTweaks = obj["midiTweaks"].toObject();
     }
     return e;
 }
@@ -403,7 +419,9 @@ CustomTrackEntry CustomMusicLibrary::importWav(int slot, const QString &name,
 
 CustomTrackEntry CustomMusicLibrary::importCompiledMidi(int slot, const QString &name,
                                                         const QByteArray &libmusSong,
-                                                        int durationMs, bool loop, int volume) {
+                                                        int durationMs, bool loop, int volume,
+                                                        const QByteArray &midiSource,
+                                                        const QJsonObject &midiTweaks) {
     if (slot < 0 || slot >= maxSlots)
         throw Error("Custom music track slot must be between 0 and 127");
     if (libmusSong.size() < 48 || u32(libmusSong, 0) != 0x00000215U || libmusSong.size() > 40960)
@@ -418,6 +436,8 @@ CustomTrackEntry CustomMusicLibrary::importCompiledMidi(int slot, const QString 
     entry.loop = loop;
     entry.durationMs = std::max(0, durationMs);
     entry.payload = libmusSong;
+    entry.midiSource = midiSource;
+    entry.midiTweaks = midiTweaks;
     return entry;
 }
 
