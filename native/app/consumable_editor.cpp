@@ -27,6 +27,12 @@
 
 namespace lordly {
 namespace {
+struct NonTreeDetail {
+    const char *category;
+    const char *trigger;
+    const char *behavior;
+};
+
 int identity(const QTreeWidgetItem *item) {
     return item ? item->data(0, ConsumableIdentityRole).toInt() : 0;
 }
@@ -464,11 +470,6 @@ void ConsumableEditor::refresh() {
         }
         updateLivePreview();
     } else if (selected_ > 0 && nonTreeBody_) {
-        struct NonTreeDetail {
-            const char *category;
-            const char *trigger;
-            const char *behavior;
-        };
         static const QMap<int, NonTreeDetail> details{
             {8, {"Map Tactical", "Used on the battlefield map (single squad)",
                  "Returns the target squad immediately back to the player's headquarters stronghold."}},
