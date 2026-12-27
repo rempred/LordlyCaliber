@@ -1531,11 +1531,14 @@ reference. The relocation catalog marks this operand fixed; the linker and
 canonicalizer recognize and repair the exact misplaced operand from older exports.
 
 The normal main heap starts at 0x80243DB0; the title/new-game reset starts at
-0x801BA710. Both end at 0x80400000. The maintained initializer always reserves
-class data at 0x80243DB0, keeps the upper span as the primary heap, and registers
-any lower span as a secondary pool. The original secondary reset discards that
-pool before overlay-specific gaps are registered again. This preserves capacity
-without allowing image decompression to overwrite classes or portrait routes.
+0x801BA710. Both end at 0x80400000 in retail. The maintained initializer anchors
+relocated permanent class/item/attack/save data flush at the top of 4 MiB RAM
+(on a 16 KiB boundary below 0x80400000) and clamps every Arena 0 reset below
+lc_class_data_start, while Stock 4 MiB shiftable overflow stacks immediately
+below lc_class_data_start. Both gameplay (0x80243DB0..arenaTop) and ovl_15
+hi-res scenes (0x801BA710..arenaTop) therefore keep a single unbroken contiguous
+Arena 0 with no middle-of-RAM split. Legacy exports with indexBase 0x80243DB0
+remain readable on reopen and upgrade automatically on re-export.
 
 
 ## Expandable encounter pools

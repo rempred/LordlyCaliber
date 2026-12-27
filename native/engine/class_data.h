@@ -77,6 +77,9 @@ struct ClassPlacement {
     static constexpr quint32 codeRomOffset = 0x5db14, codeRamAddress = 0x80187c14;
     static constexpr quint32 codeCapacity = descriptorRomOffset - codeRomOffset;
     static std::optional<ClassPlacement> read(const Rom &rom);
+    // Lightweight authenticated header-only read of {indexBase, end} for layout validation
+    // before LCBF0001 manifest finalization.
+    static std::optional<QPair<quint32, quint32>> readRamRange(const QByteArray &image);
     QByteArray descriptor(const QByteArray &data, const QByteArray &code) const;
     QByteArray canonicalReferences(const QByteArray &owner, qsizetype romStart) const;
     QByteArray placedReferences(const QByteArray &owner, qsizetype romStart) const;

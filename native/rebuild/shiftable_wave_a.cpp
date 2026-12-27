@@ -3271,6 +3271,197 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"        selector = state->actor->secondary_class_id.word;",
               "        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->primary_class_id.word, state->actor->secondary_class_id.word), state->actor->secondary_class_id.word);"}});
     }
+
+    // 15. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
+    // On Stock 4 MiB, vanilla State 10 (1,967 KiB) and State 8 (1,428.6 KiB) fit natively
+    // whenever Arena 0's effective ceiling stays >= 0x803B4000. Enable proactively when
+    // top-of-RAM class/capacity data or relocated classes + shiftable edits can push the
+    // ceiling below 0x803B4000 (linkPatches also enforces a safety-net relink if overflow
+    // alone ever crosses below 0x803B4000).
+    const bool stock4mbTarget =
+        tools.hardwareTarget() == HardwareTarget::Stock4MiB &&
+        project.expansionPakRequirements().isEmpty();
+    const bool enableArena4mbLifetime =
+        stock4mbTarget &&
+        (options.expandedArmies || (options.relocateClasses && !composer.empty()));
+    if (enableArena4mbLifetime) {
+        addArena4mbLifetimeRules(composer, manifest);
+    }
+}
+
+void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &manifest) {
+    if (manifest.arena4mbLifetime.value_or(false))
+        return;
+    manifest.arena4mbLifetime = true;
+
+    // 15.1 State 10 (ovl_15): campaign_intro_scene.c
+    addRuleTransform(
+        composer, "builtin:arena4mb:intro_decl",
+        "src/overlays/descriptor_15/campaign_intro_scene.c", {},
+        {{"extern u8 D_801BA6E1;",
+          "extern u8 D_801BA6E1;\nextern u8 D_800AEE72;"}});
+    addRuleTransform(
+        composer, "builtin:arena4mb:intro_lazy_stills",
+        "src/overlays/descriptor_15/campaign_intro_scene.c", "func_001D8850",
+        {{"    D_801B848C->images[0] = resource_load_decompressed(0x1A90644);\n"
+          "    D_801B848C->images[1] = resource_load_decompressed(0x1A933C4);",
+          "    D_801B848C->images[0] = 0;\n"
+          "    D_801B848C->images[1] = 0;"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:intro_cleanup_guards",
+            "src/overlays/descriptor_15/campaign_intro_scene.c", "campaign_intro_cleanup",
+            {{"    resource_free(D_801B848C->images[0]);\n"
+              "    D_801B848C->images[0] = 0;\n"
+              "    resource_free(D_801B848C->images[1]);\n"
+              "    D_801B848C->images[1] = 0;",
+              "    if (D_801B848C->images[0] != 0) {\n"
+              "        resource_free(D_801B848C->images[0]);\n"
+              "        D_801B848C->images[0] = 0;\n"
+              "    }\n"
+              "    if (D_801B848C->images[1] != 0) {\n"
+              "        resource_free(D_801B848C->images[1]);\n"
+              "        D_801B848C->images[1] = 0;\n"
+              "    }"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:intro_phase_lifetimes",
+            "src/overlays/descriptor_15/campaign_intro_scene.c", "campaign_intro_update",
+            {{"    case 0:\n"
+              "        D_801BA6E0 = 1;\n"
+              "        D_801BA6F0 = 0;\n"
+              "        D_801BA6EC++;\n"
+              "        break;",
+              "    case 0:\n"
+              "        if (D_800AEE72 != 0) break;\n"
+              "        if (D_801B848C->images[1] == 0)\n"
+              "            D_801B848C->images[1] = resource_load_decompressed(0x1A933C4);\n"
+              "        D_801BA6E0 = 1;\n"
+              "        D_801BA6F0 = 0;\n"
+              "        D_801BA6EC++;\n"
+              "        break;"},
+             {"    case 4:\n"
+              "        /* Reaching zero and disabling the pass take separate calls. */\n"
+              "        if (D_801B848C->field1114 == 0) {\n"
+              "            D_801BA6E0 = 0;\n"
+              "            D_801BA6F0 = 0;\n"
+              "            D_801B848C->field1114 = 0;\n"
+              "            D_801BA6EC++;\n"
+              "        }",
+              "    case 4:\n"
+              "        /* Reaching zero and disabling the pass take separate calls. */\n"
+              "        if (D_801B848C->field1114 == 0) {\n"
+              "            D_801BA6E0 = 0;\n"
+              "            D_801BA6F0 = 0;\n"
+              "            D_801B848C->field1114 = 0;\n"
+              "            if (D_801B848C->images[1] != 0) {\n"
+              "                resource_free(D_801B848C->images[1]);\n"
+              "                D_801B848C->images[1] = 0;\n"
+              "            }\n"
+              "            D_801BA6EC++;\n"
+              "        }"},
+             {"    case 5:\n"
+              "        D_801BA70C = 1;\n"
+              "        D_801BA6F0 = 0;\n"
+              "        D_801BA6EC++;\n"
+              "        break;",
+              "    case 5:\n"
+              "        if (D_801B848C->images[0] == 0)\n"
+              "            D_801B848C->images[0] = resource_load_decompressed(0x1A90644);\n"
+              "        D_801BA70C = 1;\n"
+              "        D_801BA6F0 = 0;\n"
+              "        D_801BA6EC++;\n"
+              "        break;"},
+             {"    case 9:\n"
+              "        if (D_801B848C->field1114 == 0) {\n"
+              "            D_801BA70C = 0;\n"
+              "            D_801BA6F0 = 0;\n"
+              "            /*\n"
+              "             * The subtraction below still runs on this path, leaving 223 for the later\n"
+              "             * exit fade.\n"
+              "             */\n"
+              "            D_801B848C->field1114 = 255;\n"
+              "            D_801BA6EC++;\n"
+              "        }",
+              "    case 9:\n"
+              "        if (D_801B848C->field1114 == 0) {\n"
+              "            D_801BA70C = 0;\n"
+              "            D_801BA6F0 = 0;\n"
+              "            if (D_801B848C->images[0] != 0) {\n"
+              "                resource_free(D_801B848C->images[0]);\n"
+              "                D_801B848C->images[0] = 0;\n"
+              "            }\n"
+              "            if (D_801B848C->images[1] != 0) {\n"
+              "                resource_free(D_801B848C->images[1]);\n"
+              "                D_801B848C->images[1] = 0;\n"
+              "            }\n"
+              "            /*\n"
+              "             * The subtraction below still runs on this path, leaving 223 for the later\n"
+              "             * exit fade.\n"
+              "             */\n"
+              "            D_801B848C->field1114 = 255;\n"
+              "            D_801BA6EC++;\n"
+              "        }"}});
+
+        // 15.2 State 10 (ovl_15): defer 600.1 KiB Z-buffer until D_801BA6E1 != 0.
+        addRuleTransform(
+            composer, "builtin:arena4mb:intro_defer_aux_init",
+            "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c",
+            "campaign_init_double_framebuffers_with_aux_buffer",
+            {{"    D_801B8090 = 1;\n"
+              "    D_801B8094 = (s32)resource_alloc(0x9603F);",
+              "    D_801B8090 = 1;"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:intro_alloc_aux_on_3d",
+            "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c",
+            "campaign_prepare_aux_buffer_and_clear",
+            {{"        if (g_resource_state_word == 0) {\n"
+              "            g_resource_state_word = (D_801B8094 + 0x3F) & ~0x3F;\n"
+              "        }",
+              "        if (D_801BA6E1 != 0 && D_801B8094 == 0) {\n"
+              "            D_801B8094 = (s32)resource_alloc(0x9603F);\n"
+              "        }\n"
+              "        if (g_resource_state_word == 0) {\n"
+              "            g_resource_state_word = (D_801B8094 + 0x3F) & ~0x3F;\n"
+              "        }"}});
+
+        // 15.3 State 8 (Chronicle / People Grid): move D_800A81C0[0..1] into Secondary Arena 1.
+        addRuleTransform(
+            composer, "builtin:arena4mb:chronicle_decl",
+            "src/engine/battle_and_cutscene_launch.c", {},
+            {{"#include \"game/resource_arena.h\"",
+              "#include \"game/resource_arena.h\"\n"
+              "#include \"game/boot_display_frame_buffers.h\"\n"
+              "extern BootFrameBuffers D_800A81C0[2];\n"
+              "extern u8 D_800AEE72;"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:chronicle_paired_buffers",
+            "src/engine/battle_and_cutscene_launch.c", "cutscene_prepare_paired_buffers",
+            {{"    u16 *request = &D_8018F1A0;\n"
+              "    *request = 0;\n"
+              "    func_0004ec3c();\n"
+              "    func_00003564(0, 8, 8, 0x80, 8, 0x80, 0x2800);\n"
+              "    cutscene_dispatch_scene_request(-5, *request & 0xFFF);",
+              "    u16 *request = &D_8018F1A0;\n"
+              "    s32 i;\n"
+              "    *request = 0;\n"
+              "    func_0004ec3c();\n"
+              "    func_00003564(0, 8, 8, 0x80, 8, 0x80, 0x2800);\n"
+              "    D_800AEE72 = 0;\n"
+              "    for (i = 0; i < 2; i++) {\n"
+              "        BootFrameBuffers *fb = &D_800A81C0[i];\n"
+              "        if (fb->lookat != 0) resource_free(fb->lookat);\n"
+              "        fb->lookat = resource_alloc(8 << 5);\n"
+              "        if (fb->hilite != 0) resource_free(fb->hilite);\n"
+              "        fb->hilite = resource_alloc(8 * 0x10);\n"
+              "        if (fb->matrix_slots != 0) resource_free(fb->matrix_slots);\n"
+              "        fb->matrix_slots = resource_alloc(0x80 << 6);\n"
+              "        if (fb->slot3 != 0) resource_free(fb->slot3);\n"
+              "        fb->slot3 = resource_alloc(8 * 0x78);\n"
+              "        if (fb->slot4 != 0) resource_free(fb->slot4);\n"
+              "        fb->slot4 = resource_alloc(0x80 * 0x10);\n"
+              "        if (fb->display_list != 0) resource_free(fb->display_list);\n"
+              "        fb->display_list = resource_alloc(0x2800 * 8);\n"
+              "    }\n"
+              "    cutscene_dispatch_scene_request(-5, *request & 0xFFF);"}});
 }
 
 QString waveARuleScope(const QString &name) {

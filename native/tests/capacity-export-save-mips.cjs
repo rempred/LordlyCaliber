@@ -33,7 +33,7 @@ const dataAt=rom.readUInt32BE(0x5dc8c),dataBytes=rom.readUInt32BE(0x5dc90),dataA
 assert(dataAt>=0x2800000&&dataAddress+dataBytes<=0x80400000);
 m.load(dataAddress,rom.subarray(dataAt,dataAt+dataBytes));
 m.load(0x800a824c,rom.subarray(0x3864c,0x3864c+13*28));m.load(0x800a8240,rom.subarray(0x38640,0x38648));m.w8(0x800c4800,0);
-const recordAt=0x80300000,sp=0x803f0000,read=(at,n)=>Buffer.from(m.ram.slice(m.phys(at),m.phys(at)+n));
+const recordAt=0x80300000,sp=0x80350000,read=(at,n)=>Buffer.from(m.ram.slice(m.phys(at),m.phys(at)+n));
 function call(name,...args){m.set('sp',sp);args.forEach((v,i)=>i<4?m.set('a'+i,v):m.w32(sp+16+4*(i-4),v));m.call(entries[name]||name,0x80000100,200000000);assert.equal(m.get('sp'),sp);return m.get('v0');}
 const heapCalls=[],poolCalls=[],dmas=[],invalidations=[];
 m.trap(0x80070c60,c=>heapCalls.push([c.get('a0'),c.get('a1')]));
@@ -41,7 +41,7 @@ m.trap(0x80070d20,c=>poolCalls.push([c.get('a0'),c.get('a1')]));
 m.trap(0x80070f14,()=>{});
 m.trap(0x8009da50,c=>{const at=c.get('a0'),to=c.get('a1'),n=c.get('a2');dmas.push([at,to,n]);c.load(to,rom.subarray(at,at+n));});
 m.trap(0x800900c0,c=>invalidations.push([c.get('a0'),c.get('a1')]));
-const descriptorAt=0x5dc80,heapEnd=rom.readUInt32BE(descriptorAt+48),
+const descriptorAt=0x5dc80,dataBase=rom.readUInt32BE(descriptorAt+24),heapEnd=rom.readUInt32BE(descriptorAt+48),
  reclaimStart=rom.readUInt32BE(descriptorAt+108)?rom.readUInt32BE(descriptorAt+104)+rom.readUInt32BE(descriptorAt+108)
  :0x80187f00+((rom.readUInt32BE(descriptorAt+84)+15)&~15);
 const reclaimed=[];
@@ -49,8 +49,8 @@ if(reclaimStart<0x8018aa70)reclaimed.push([reclaimStart,0x8018aa70-reclaimStart]
 reclaimed.push([0x8018ece0,0x3d0],[0x8018fec0,0x4b0]);
 for(const [entry,start] of [[60,0x80243db0],[64,0x801ba710],[64,0x80243db0]]){
  heapCalls.length=poolCalls.length=0;call(rom.readUInt32BE(descriptorAt+entry),start,0x80400000-start);
- assert.deepEqual(heapCalls,[[heapEnd,0x80400000-heapEnd]]);
- assert.deepEqual(poolCalls,[...reclaimed,...(start<0x80243db0?[[start,0x80243db0-start]]:[])]);
+ assert.deepEqual(heapCalls,[[start,dataBase-start]]);
+ assert.deepEqual(poolCalls,reclaimed);
 }
 heapCalls.length=poolCalls.length=0;call(rom.readUInt32BE(descriptorAt+68));
 assert.deepEqual(poolCalls,reclaimed);assert.equal(heapCalls.length,0);
@@ -78,8 +78,8 @@ assert.deepEqual(quick.map(g=>[g.count,g.each,g.bit]),[[256,273,0],[31,137,69888
 assert.equal(main.find(g=>g.base===sources).count,30);
 assert.equal(main.find(g=>g.base===storage.lc_enemy_soldier_hp+200).count,120);
 function setBits(b,at,n,value){for(let j=0;j<n;j++){const bit=at+j,mask=1<<(7-(bit&7));b[bit>>3]=(b[bit>>3]&~mask)|(((value>>>(n-j-1))&1)?mask:0);}}
-const cartridge=Buffer.alloc(32768),live=new Map(),cacheAt=0x80360000,bufferAt=0x80370000,
- scratchAt=0x80390000,summaryAt=0x80380000,flushAt=0x80381000,
+const cartridge=Buffer.alloc(32768),live=new Map(),cacheAt=0x802c0000,bufferAt=0x802d0000,
+ scratchAt=0x802f0000,summaryAt=0x802e0000,flushAt=0x802e1000,
  scratchBytes=20224+2*(4096+27256);
 let failSize=0,writes=0,peakLiveBytes=0,largestRequest=0;
 const maximumAllocation=90000;

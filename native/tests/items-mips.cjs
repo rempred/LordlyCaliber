@@ -9,7 +9,7 @@ if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
 const header = rom.subarray(0x5dc80, 0x5dd00);
 assert.equal(header.toString('ascii', 0, 8), 'LC05CLAS');
 assert.equal(header.readUInt32BE(120), fixture.records.length);
-const m = new Mips(); m.ram = new Uint8Array(0x400000); m.set('sp', 0x803f0000);
+const m = new Mips(); m.ram = new Uint8Array(0x400000); m.set('sp', 0x80340000);
 m.load(0x80070c00, rom.subarray(0x1000, 0x2f000));
 m.load(0x8016af80, rom.subarray(0x40e80, 0x66e10));
 const base = header.readUInt32BE(24), end = header.readUInt32BE(48);
@@ -19,9 +19,9 @@ m.trap(0x8009da50, c => {
   assert.equal(c.get('a1'), base); assert.equal(c.get('a2'), end - base);
   c.load(base, rom.subarray(c.get('a0'), c.get('a0') + c.get('a2'))); transfers++;
 });
-m.trap(0x80070c60, c => { assert.equal(c.get('a0'), end); assert.equal(c.get('a1'), 0x80400000-end); heaps++; });
+m.trap(0x80070c60, c => { assert.equal(c.get('a0'), 0x80243db0); assert.equal(c.get('a1'), base - 0x80243db0); heaps++; });
 m.trap(0x80070d20, () => {});
-m.set('a0', base); m.set('a1', 0x80400000-base); m.call(header.readUInt32BE(60));
+m.set('a0', 0x80243db0); m.set('a1', 0x80400000 - 0x80243db0); m.call(header.readUInt32BE(60));
 assert.equal(transfers, 1); assert.equal(heaps, 1);
 let getters = 0;
 for (const id of [1, 277, ...Array.from({length:fixture.records.length-278}, (_,n)=>n+278)]) {

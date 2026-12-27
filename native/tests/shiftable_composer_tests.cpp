@@ -528,14 +528,15 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(w.isValid());
                 const auto built = rebuild(p, tools, w.path());
                 QVERIFY(built.linkedLayout.has_value());
-                // Even with 26 custom portals + 113 waves across 10 stages, RAM overflow must stay in 4 MiB Tier 1!
-                QCOMPARE(built.linkedLayout->overflow.ramBase, 0x803FC000U);
-                QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
-
                 // Reopen exported ROM and verify portal, custom flag defaults, and ScenarioSeeder.
                 const auto outRom = Rom::fromBytes(built.image);
                 const auto cp = ClassPlacement::read(outRom);
                 QVERIFY(cp.has_value() && cp->layout.customFlags != 0U);
+                QVERIFY(cp->layout.indexBase > 0x80243DB0U && (cp->layout.indexBase & 0x3FFFU) == 0U &&
+                        cp->layout.end <= 0x80400000U);
+                // Even with 26 custom portals + 113 waves across 10 stages, RAM overflow must stay in 4 MiB Tier 1 (16 KiB) directly beneath top-of-RAM LC05CLAS!
+                QCOMPARE(built.linkedLayout->overflow.ramBase, cp->layout.indexBase - 0x4000U);
+                QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
                 const qsizetype bankAt =
                     cp->dataRomOffset + cp->layout.customFlags - cp->layout.indexBase;
                 QCOMPARE(int(u8(built.image, bankAt)), 1);
@@ -618,7 +619,8 @@ class ShiftableComposerTests final : public QObject {
                         built.linkedLayout->overflow.ramBase < 0x80400000U);
                 QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
                 // Enforce the 1,344 KiB (0x150000) heap guardrail.
-                QVERIFY(constraints.permanentRamEnd + 0x150000U <= built.linkedLayout->overflow.ramBase);
+                QVERIFY(constraints.arenaFloor + 0x150000U <= built.linkedLayout->overflow.ramBase);
+                QVERIFY(built.linkedLayout->overflow.ramBase < constraints.arenaCeiling);
 
                 // Verify MIPS behavior of all 5 shiftable 4 MiB routines + zero legacy 8 MiB caves.
                 const QString outRom = wk.filePath("kitchen_sink_4mb.z64");
@@ -674,7 +676,8 @@ class ShiftableComposerTests final : public QObject {
                 ShiftableFeatureConstraints capConstraints;
                 const auto capBuilt = rebuild(pCap, tools, wk.path(), {}, nullptr, nullptr, &capConstraints);
                 QVERIFY(capBuilt.linkedLayout.has_value());
-                QVERIFY(capConstraints.permanentRamEnd + 0x150000U <= capBuilt.linkedLayout->overflow.ramBase);
+                QVERIFY(capConstraints.arenaFloor + 0x150000U <= capBuilt.linkedLayout->overflow.ramBase);
+                QVERIFY(capBuilt.linkedLayout->overflow.ramBase < capConstraints.arenaCeiling);
                 QCOMPARE(capBuilt.image.mid(0x27C3000, 4096), QByteArray(4096, char(-1)));
                 auto capReopened = Project::fromRom(Rom::fromBytes(capBuilt.image));
                 capReopened.loadTools();
@@ -773,7 +776,8 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(built.linkedLayout.has_value());
                 QVERIFY(built.linkedLayout->overflow.ramBase >= 0x80240000U &&
                         built.linkedLayout->overflow.ramBase < 0x80400000U);
-                QVERIFY(constraints.permanentRamEnd + 0x150000U <= built.linkedLayout->overflow.ramBase);
+                QVERIFY(constraints.arenaFloor + 0x150000U <= built.linkedLayout->overflow.ramBase);
+                QVERIFY(built.linkedLayout->overflow.ramBase < constraints.arenaCeiling);
 
                 auto reopened = Project::fromRom(Rom::fromBytes(built.image));
                 reopened.loadTools();

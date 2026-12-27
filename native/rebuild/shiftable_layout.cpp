@@ -1,5 +1,6 @@
 #include "rebuild/shiftable_internal.h"
 #include "rebuild/elf_linker.h"
+#include "engine/class_data.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <algorithm>
@@ -464,12 +465,20 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
         const bool is4mb = (ov.arenaInitHookRom == shift::resourceArenaInitRom);
         if (is4mb) {
             const quint32 codeSize = ov.romEnd - ov.romStart;
-            const quint32 bssStart = ov.bssBytes ? ov.bssBase : shift::overflow4mbCeiling;
-            if (ov.ramBase < shift::overflow4mbCeiling - shift::overflow4mbTiers[std::size(shift::overflow4mbTiers) - 1] ||
-                ov.ramBase >= shift::overflow4mbCeiling || (ov.ramBase & 0x3FFFU) != 0 ||
+            const auto classRange = ClassPlacement::readRamRange(image);
+            const quint32 ceiling =
+                (classRange && classRange->first > 0x80243DB0U) ? classRange->first : shift::overflow4mbCeiling;
+            const quint32 bssStart = ov.bssBytes ? ov.bssBase : ceiling;
+            const quint32 minRamBase =
+                shift::aligned(quint64(0x80243DB0U) + shift::overflow4mbMinHeapHeadroom, 0x4000U);
+            const bool legacyOverlap =
+                classRange && classRange->first == 0x80243DB0U && classRange->second > ov.ramBase;
+            if (ov.ramBase < minRamBase || ov.ramBase >= ceiling || (ov.ramBase & 0x3FFFU) != 0 ||
+                legacyOverlap ||
                 ov.romStart < shift::retailSize || ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
                 quint64(ov.ramBase) + codeSize > bssStart ||
-                quint64(ov.bssBase) + ov.bssBytes > shift::overflow4mbCeiling ||
+                (ov.bssBytes ? (quint64(ov.bssBase) + ov.bssBytes > ceiling)
+                             : (quint64(ov.ramBase) + codeSize > ceiling)) ||
                 sha256(image.mid(ov.romStart, codeSize)) != ov.payloadSha256 ||
                 u32(image, ov.bootHookRom) != (0x0C000000U | ((shift::overflowBootCaveRam >> 2) & 0x03FFFFFFU)) ||
                 u32(image, ov.arenaInitHookRom) != (0x08000000U | ((ov.ramBase >> 2) & 0x03FFFFFFU)) ||

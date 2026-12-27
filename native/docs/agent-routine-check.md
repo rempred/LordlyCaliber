@@ -19,7 +19,7 @@ Use the same named entry for both images. Compare `entryAddress` with `candidate
    - Pass `{"symbol": "battle_set_result_phase"}` or `{"owner": "func_0022F580"}` for accepted C owners (automatically mounting both `.text` and `.rodata` switch jump tables!) **and** unmatched US Rev 0 ASM routines from `rom-index.json`.
    - Or pass explicit `{"offset": "0x...", "address": "0x80...", "size": 64}` (normalized `.z64` ROM offset + runtime KSEG0 RAM address).
 3. **One-line overlay & Expansion Pak mounting (`placements`):**
-   - Pass `"placements": ["cold-boot-loader-00040e80", "resource-loader-00213b10", "expansionPak"]` to mount entire named ROM placements from `rom-index.json`, `"expansionPak"` (`0x80500000+` payload + writable `.bss`), or `"classRuntime"` (`0x80243db0+` relocated class data).
+   - Pass `"placements": ["cold-boot-loader-00040e80", "resource-loader-00213b10", "expansionPak"]` to mount entire named ROM placements from `rom-index.json`, `"expansionPak"` (`0x80500000+` payload + writable `.bss`), or `"classRuntime"` (relocated permanent class data anchored at top of 4 MiB, or `0x80243db0+` on legacy exports).
    - Compatible mappings from `entry`, `mappings` and `placements` are coalesced. Declare writable runtime memory separately.
 4. **Full MIPS III single & double FPU support:**
    - COP1 instructions (`lwc1`, `swc1`, `ldc1`, `sdc1`, `mfc1`, `mtc1`, `bc1f`/`bc1t`/`bc1fl`/`bc1tl`, single/double `add`/`sub`/`mul`/`div`/`sqrt`/`abs`/`mov`/`neg`/`trunc.w`/`cvt.s`/`cvt.d`/`c.eq`/`c.lt`/`c.le`) are enabled by default! (Pass `"strictIntegerOnly": true` only if you want FPU opcodes rejected.)

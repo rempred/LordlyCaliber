@@ -164,8 +164,10 @@ let checks = 0;
   if (rom.subarray(0x5dc80, 0x5dc88).toString('ascii') === 'LC05CLAS') {
     const dataRom = rom.readUInt32BE(0x5dc80 + 12);
     const dataSize = rom.readUInt32BE(0x5dc80 + 16);
-    m.load(0x80243db0, rom.subarray(dataRom, dataRom + dataSize));
-    eqBase = 0x80243db0 + 72 + 46; // l.records + 46 (relocated D_80187C42)
+    const dataBase = rom.readUInt32BE(0x5dc80 + 24);
+    const recordsBase = rom.readUInt32BE(0x5dc80 + 28);
+    m.load(dataBase, rom.subarray(dataRom, dataRom + dataSize));
+    eqBase = recordsBase + 46; // l.records + 46 (relocated D_80187C42)
   }
   // Make D_80187C42[class][0] return non-zero item 1 so equipment overrides match slot 0
   for (let c = 0; c < 180; c++) m.w16(eqBase + c * 72, 1);

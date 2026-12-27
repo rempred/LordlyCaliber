@@ -275,19 +275,21 @@ void Build::converge() {
     for (int tier = startTier; tier < tierCount; ++tier) {
         if (require4mbOverflow) {
             const quint32 tierSize = overflow4mbTiers[tier];
-            const quint32 sliceBase = overflow4mbCeiling - tierSize;
-            if (quint64(permanentRamEnd) + overflow4mbMinHeapHeadroom > sliceBase) {
+            if (tierSize >= active4mbCeiling - arenaFloor ||
+                quint64(arenaFloor) + overflow4mbMinHeapHeadroom > active4mbCeiling - tierSize) {
                 throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
-                                    "(permanent RAM ends at %1, slice needs %2 KiB below 0x80400000). "
+                                    "(heap starts at %1, ceiling %2, slice needs %3 KiB). "
                                     "Switch Target N64 Hardware to 8 MiB Expansion Pak or disable some features.")
-                                .arg(hex(permanentRamEnd))
+                                .arg(hex(arenaFloor))
+                                .arg(hex(active4mbCeiling))
                                 .arg(tierSize / 1024U));
             }
+            const quint32 sliceBase = active4mbCeiling - tierSize;
             overflowIn4mb = true;
             activeOverflowRamBase = sliceBase;
-            activeOverflowCodeLimit = overflow4mbCeiling;
-            activeOverflowBssBase = overflow4mbCeiling;
-            activeOverflowBssLimit = overflow4mbCeiling;
+            activeOverflowCodeLimit = active4mbCeiling;
+            activeOverflowBssBase = active4mbCeiling;
+            activeOverflowBssLimit = active4mbCeiling;
         } else {
             overflowIn4mb = false;
             activeOverflowRamBase = overflowRamBase;
@@ -303,12 +305,12 @@ void Build::converge() {
             overflowBssAllocs.clear();
             if (overflowIn4mb) {
                 overflowCodeCursor = activeOverflowRamBase + overflow4mbArenaStubBytes;
-                overflowBssCursor = overflow4mbCeiling;
-                overflowBssFloor = overflow4mbCeiling;
+                overflowBssCursor = active4mbCeiling;
+                overflowBssFloor = active4mbCeiling;
             } else {
                 overflowCodeCursor = activeOverflowRamBase;
                 overflowBssCursor = activeOverflowBssBase;
-                overflowBssFloor = overflow4mbCeiling;
+                overflowBssFloor = active4mbCeiling;
             }
         };
 
@@ -575,7 +577,7 @@ void Build::converge() {
         }
         if (tierExhausted && tier + 1 < tierCount) {
             const quint64 minReq = quint64(overflowCodeCursor - activeOverflowRamBase) +
-                                   quint64(overflow4mbCeiling - overflowBssFloor) +
+                                   quint64(active4mbCeiling - overflowBssFloor) +
                                    quint64(exhaustedInfo.needed);
             while (tier + 1 < tierCount - 1 && overflow4mbTiers[tier + 1] < minReq)
                 ++tier;
@@ -583,7 +585,7 @@ void Build::converge() {
         }
         if (tierExhausted) {
             const quint32 usedBytes =
-                (overflowCodeCursor - activeOverflowRamBase) + (overflow4mbCeiling - overflowBssFloor);
+                (overflowCodeCursor - activeOverflowRamBase) + (active4mbCeiling - overflowBssFloor);
             QStringList allocSummary;
             for (auto it = overflowCodeAllocs.cbegin(); it != overflowCodeAllocs.cend(); ++it)
                 allocSummary << QString("%1(%2B)").arg(it.key()).arg(it.value().second);
@@ -614,7 +616,12 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     headerOverrides = features.headerOverrides;
     allowOverflowArena = features.allowOverflowArena;
     require4mbOverflow = features.require4mbOverflow;
-    permanentRamEnd = std::max(0x80243DB0U, features.permanentRamEnd);
+    arenaFloor = std::max(0x80243DB0U, features.arenaFloor);
+    active4mbCeiling = features.arenaCeiling ? features.arenaCeiling : overflow4mbCeiling;
+    if (require4mbOverflow &&
+        (active4mbCeiling > overflow4mbCeiling || active4mbCeiling <= arenaFloor ||
+         (active4mbCeiling & 0x3FFFU) != 0))
+        throw Error("Invalid 4 MiB Arena 0 ceiling " + hex(active4mbCeiling));
     expandedArenaDir = features.expandedArenaDirectory;
     fixedRamPinnedScopes.clear();
     fixedRamPinnedRanges.clear();
@@ -747,7 +754,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         overflowCodePayload.resize(qsizetype(ovfBytes), 0);
         const quint32 ovfBssBase = overflowIn4mb ? overflowBssFloor : activeOverflowBssBase;
         const quint32 ovfBssBytes =
-            overflowIn4mb ? (overflow4mbCeiling - overflowBssFloor) : (overflowBssCursor - activeOverflowBssBase);
+            overflowIn4mb ? (active4mbCeiling - overflowBssFloor) : (overflowBssCursor - activeOverflowBssBase);
         const quint32 ovfRomStart = tailOffset(size, ovfBytes);
         if (ovfRomStart > size)
             result.writes.append({quint32(size), QByteArray(ovfRomStart - size, char(-1))});

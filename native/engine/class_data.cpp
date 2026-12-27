@@ -106,7 +106,7 @@ static void validatePlacement(const ClassPlacement &p) {
     } else if (p.customFlagsGetter || p.customFlagsSetter) {
         throw Error("Custom flag services have no bank");
     }
-    if (l.count < 165 || l.count > 256 || l.indexBase != 0x80243db0 ||
+    if (l.count < 165 || l.count > 256 || l.indexBase < 0x80243db0 || l.indexBase % 16 ||
         l.records != l.indexBase + 72 || l.appearances % 16 || l.aliases % 16 || l.names % 16 ||
         l.discovery % 16 || l.end % 16 || l.end > 0x80400000 ||
         l.appearances < quint64(l.records) + l.count * 72 ||
@@ -174,6 +174,22 @@ QByteArray ClassPlacement::descriptor(const QByteArray &data, const QByteArray &
     put32(header, 120, layout.itemCount);
     put32(header, 124, crc32(header.first(124)));
     return header;
+}
+std::optional<QPair<quint32, quint32>> ClassPlacement::readRamRange(const QByteArray &image) {
+    if (image.size() < qsizetype(descriptorRomOffset + descriptorSize))
+        return std::nullopt;
+    const auto header = image.mid(qsizetype(descriptorRomOffset), qsizetype(descriptorSize));
+    if (!header.startsWith("LC05CLAS"))
+        return std::nullopt;
+    const auto version = u32(header, 8);
+    if (version < 1 || version > 7 || u32(header, 124) != crc32(header.first(124)))
+        throw Error("Unrecognized or damaged relocated class descriptor");
+    const quint32 indexBase = u32(header, 24);
+    const quint32 end = u32(header, 48);
+    if (indexBase < 0x80243db0U || (indexBase & 15U) || end <= indexBase ||
+        end > 0x80400000U || u32(header, 16) != end - indexBase)
+        throw Error("Relocated class descriptor has an invalid RAM range");
+    return QPair<quint32, quint32>{indexBase, end};
 }
 std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     const auto header = rom.bytes().mid(descriptorRomOffset, descriptorSize);

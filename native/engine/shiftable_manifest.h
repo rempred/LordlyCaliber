@@ -30,6 +30,7 @@ struct ShiftableManifest {
     std::optional<bool> highAttack;
     std::optional<bool> fatigueTierHud;
     std::optional<bool> fortressSiteRemap;
+    std::optional<bool> arena4mbLifetime;
     QByteArray animationOverridesTable;
     std::optional<QString> hardwareTarget;
     std::optional<int> bgmVolumePercent;

@@ -96,7 +96,10 @@ struct BuiltinShiftableOptions {
     bool movementActive = false;
     int movementRows = 8;
     int movementCount = 7;
+    bool relocateClasses = false;
 };
+
+void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &manifest);
 
 void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &composer,
                                      ShiftableManifest &manifest,

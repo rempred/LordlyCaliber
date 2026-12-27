@@ -191,6 +191,10 @@ QJsonObject agentExtensionOptions(const Project &project, const QString &tools,
             {"exportedSymbols", symbolsObj}});
     }
 
+    const quint32 classStart = classes ? classes->layout.indexBase : 0x80400000U;
+    const quint32 classEnd = classes ? classes->layout.end : 0x80400000U;
+    const quint32 arenaCeil =
+        (classes && classes->layout.indexBase > 0x80243db0U) ? classes->layout.indexBase : 0x80400000U;
     const QJsonObject memoryMap{
         {"base4MiB",
          QJsonObject{
@@ -198,10 +202,13 @@ QJsonObject agentExtensionOptions(const Project &project, const QString &tools,
              {"ramEnd", qint64(0x80400000U)},
              {"summary",
               "Retail 4 MiB RDRAM: permanent kernel/boot (0x80070000..0x80190F10), mutually "
-              "exclusive gameplay overlays (0x801BA710..0x80243DB0), relocated permanent class "
-              "payload (0x80243DB0..lc_class_data_end), and dynamic heap ending at 0x80400000."},
-             {"relocatedClassPayloadEnd",
-              classes ? qint64(classes->layout.end) : qint64(0x80243db0U)}}},
+              "exclusive gameplay overlays (0x801BA710..0x80243DB0), contiguous dynamic Arena 0 "
+              "(0x80243DB0..arenaCeiling, or 0x801BA710..arenaCeiling during ovl_15), optional 4 MiB "
+              "shiftable overflow stacked below permanent class data, and relocated permanent class "
+              "payload flush at top of 4 MiB (lc_class_data_start..0x80400000)."},
+             {"arenaCeiling", qint64(arenaCeil)},
+             {"relocatedClassPayloadStart", qint64(classStart)},
+             {"relocatedClassPayloadEnd", qint64(classEnd)}}},
         {"editorToolsExpansion",
          QJsonObject{{"ramStart", qint64(0x80400000U)},
                      {"ramEnd", qint64(0x80500000U)},

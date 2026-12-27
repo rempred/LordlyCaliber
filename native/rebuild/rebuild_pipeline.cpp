@@ -291,7 +291,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
              bagCapacity, itemTrees, relocateShops, cursorBoundaryKeys,
              movementInput.has_value(),
              movementInput ? movementInput->types.entries().lastKey() + 1 : 8,
-             movementInput ? int(movementInput->types.entries().size()) : 7});
+             movementInput ? int(movementInput->types.entries().size()) : 7,
+             relocateClasses});
         if (!shiftableComposer.empty()) {
             WaveAPoseOptions poseOpts;
             if (p.animationSequences()) {
@@ -349,7 +350,13 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         }
     }
     const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
-    const bool needsShiftableLink = !overrides.isEmpty() || relocateConsumables || bagCapacity > 40;
+    const bool explicitShiftableLink = !overrides.isEmpty() || relocateConsumables || bagCapacity > 40;
+    const bool stock4mbClassCandidate =
+        p.rom().revision() == 0 && relocateClasses &&
+        (p.tools() ? p.tools()->hardwareTarget() : ToolSettings::load(p.rom()).hardwareTarget()) ==
+            HardwareTarget::Stock4MiB &&
+        p.expansionPakRequirements().isEmpty();
+    const bool needsShiftableLink = explicitShiftableLink || stock4mbClassCandidate;
     if (needsShiftableLink || activeFeatures) {
         compiler.observeBindings([this](quint32 address, quint32 retailRomStart, const QMap<QString, quint32> &symbols) {
             bindings[exportPlan.currentStep()].append({address, retailRomStart, symbols});
@@ -372,9 +379,25 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                                  "encounters", "custom-rewards", "custom-encounters",
                                  "shops", "army-capacity", "item-icons"};
         if (extension.moduleCount) dependencies << "user-extension";
-        exportPlan.add("shiftable-scopes", dependencies, [this, overrides, activeFeatures](QByteArray &image) {
+        exportPlan.add("shiftable-scopes", dependencies,
+                       [this, overrides, activeFeatures, explicitShiftableLink](QByteArray &image) {
             auto features = featureConstraints(image);
-            linkPatches(image, overrides, std::move(features), activeFeatures);
+            QVector<ShiftableOverride> activeOverrides = overrides;
+            if (features.require4mbOverflow && !shiftableManifest.arena4mbLifetime.value_or(false) &&
+                features.arenaCeiling < 0x803B4000U) {
+                addArena4mbLifetimeRules(shiftableComposer, shiftableManifest);
+                activeOverrides = shiftableComposer.compose();
+                features = featureConstraints(image);
+            }
+            if (!explicitShiftableLink && activeOverrides.isEmpty()) {
+                if (activeFeatures) *activeFeatures = std::move(features);
+                if (!shiftableManifest.empty()) {
+                    ShiftableManifest::write(image, shiftableManifest);
+                    result.report << "Wrote LCBF0001 shiftable manifest";
+                }
+                return;
+            }
+            linkPatches(image, activeOverrides, std::move(features), activeFeatures);
         });
         // Allow freshly shiftable-linked C units to supersede pure Wave C data-reference patch
         // words that ShiftableLinker natively binds via externalSymbols.
@@ -893,11 +916,19 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
                 features.noFullRelinkScopes.insert(s);
         }
     }
-    features.permanentRamEnd = classPlacement ? std::max(0x80243DB0U, classPlacement->layout.end) : 0x80243DB0U;
-    if (capacityRuntime && capacityRuntime->codeAddress) {
-        features.permanentRamEnd = std::max(
-            features.permanentRamEnd,
-            capacityRuntime->codeAddress + quint32(capacityRuntime->code.size()));
+    if (classPlacement && classPlacement->layout.indexBase > 0x80243DB0U) {
+        // Top-of-RAM permanent placement: Arena 0 runs unbroken from 0x80243DB0 up to
+        // classPlacement->layout.indexBase, and 4 MiB shiftable overflow stacks below it.
+        features.arenaFloor = 0x80243DB0U;
+        features.arenaCeiling = classPlacement->layout.indexBase;
+    } else {
+        features.arenaFloor = classPlacement ? std::max(0x80243DB0U, classPlacement->layout.end) : 0x80243DB0U;
+        if (capacityRuntime && capacityRuntime->codeAddress) {
+            features.arenaFloor = std::max(
+                features.arenaFloor,
+                capacityRuntime->codeAddress + quint32(capacityRuntime->code.size()));
+        }
+        features.arenaCeiling = 0x80400000U;
     }
     if (p.rom().revision() == 0) {
         const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
@@ -1140,6 +1171,22 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         [this](const QString &activity, int completed, int total) {
             reporter.activity(activity, completed, total);
         });
+    if (features.require4mbOverflow && !shiftableManifest.arena4mbLifetime.value_or(false)) {
+        const quint32 effectiveCeiling =
+            (linked.layout.overflow.romStart && linked.layout.overflow.arenaInitHookRom)
+                ? linked.layout.overflow.ramBase
+                : features.arenaCeiling;
+        if (effectiveCeiling < 0x803B4000U) {
+            addArena4mbLifetimeRules(shiftableComposer, shiftableManifest);
+            const auto retryOverrides = shiftableComposer.compose();
+            image = before;
+            linked = ShiftableLinker(compiler.toolsRoot()).link(
+                p.rom().bytes(), image, retryOverrides, features, false,
+                [this](const QString &activity, int completed, int total) {
+                    reporter.activity(activity, completed, total);
+                });
+        }
+    }
     result.invalidatedRetailSpans = linked.invalidatedRetailSpans;
     if (!linked.skippedWaveCSymbols.isEmpty()) {
         result.report << QString("Preserved %1 Wave C hook symbol(s) during shiftable overflow linking: %2")
@@ -2039,9 +2086,38 @@ void RebuildPipeline::addClassRuntime() {
                                   rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10;
                 return army;
             };
-            if(expandedArmies) {
-                const auto capacityBase=(classImage.layout.indexBase+quint32(dataSize)+65535U)&~65535U;
-                capacityRuntime=prepareArmy(capacityBase);
+            const bool fixPetrifiedLeader =
+                p.tools() && p.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
+            const QByteArray customFlagDefaults =
+                p.sceneEvents() ? p.sceneEvents()->customFlagDefaultBytes() : QByteArray(64, 0);
+            const bool needExpandedSaves =
+                customStoryFlags || expandedClasses || relocateConsumables || bagCapacity > 40 ||
+                (priorClassPlacement && priorClassPlacement->saves.installed());
+            quint32 classRamBase = 0;
+            if (expandedArmies) {
+                const auto probeCapBase = (classImage.layout.indexBase + quint32(dataSize) + 65535U) & ~65535U;
+                auto probeCap = prepareArmy(probeCapBase);
+                const auto probe = probeClassRuntimeSizes(
+                    data, compiler, directory, offset, needExpandedSaves,
+                    itemData ? &*itemData : nullptr, &probeCap,
+                    relocateAttacks ? &*p.attacks() : nullptr,
+                    relocateAffinity ? &affinity : nullptr, customStoryFlags,
+                    itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart,
+                    wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic,
+                    hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey,
+                    0x80243db0U);
+                if (probe.postCapacityBytes + 64U > 0x80400000U - 0x80250000U)
+                    throw Error("Expanded army permanent storage exceeds 4 MiB RAM");
+                const quint32 targetCapacityBase =
+                    (0x80400000U - (probe.postCapacityBytes + 64U)) & ~0xFFFFU;
+                if (targetCapacityBase < 0x80250000U ||
+                    probe.preCapacityBytes + 64U > targetCapacityBase - 0x80243db0U)
+                    throw Error("Expanded army and class permanent storage exceed 4 MiB RAM");
+                classRamBase = (targetCapacityBase - (probe.preCapacityBytes + 64U)) & ~0x3FFFU;
+                if (classRamBase < 0x80243db0U)
+                    throw Error("Expanded army and class permanent storage exceed available 4 MiB RAM");
+                capacityRuntime = prepareArmy(targetCapacityBase);
             }
             if (priorClassPlacement &&
                 dataSize > priorClassPlacement->layout.end - priorClassPlacement->layout.indexBase &&
@@ -2124,18 +2200,12 @@ void RebuildPipeline::addClassRuntime() {
                     return bytes;
                 };
             }
-            const bool fixPetrifiedLeader =
-                p.tools() && p.tools()->bugfixes().isEnabled("fix_leader_affinity_fallthrough_and_petrify");
-            const QByteArray customFlagDefaults =
-                p.sceneEvents() ? p.sceneEvents()->customFlagDefaultBytes() : QByteArray(64, 0);
-            const bool needExpandedSaves =
-                customStoryFlags || expandedClasses || relocateConsumables || bagCapacity > 40 ||
-                (priorClassPlacement && priorClassPlacement->saves.installed());
             auto classes = buildClassRuntime(
                 data, compiler, directory, offset, needExpandedSaves,
-                residentBuilder, itemData ? &*itemData : nullptr,capacityRuntime?&*capacityRuntime:nullptr,
+                residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
                 relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey);
+                consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase);
+            classRamBase = classes.data.layout.indexBase;
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
             // a whole and relink its ROM loader and optional encounter library.
@@ -2149,7 +2219,7 @@ void RebuildPipeline::addClassRuntime() {
                     needExpandedSaves,residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
                     relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey);
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -2163,7 +2233,20 @@ void RebuildPipeline::addClassRuntime() {
                     needExpandedSaves,
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
                     relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey);
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase);
+            }
+            if (p.rom().revision() == 0) {
+                const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+                if (currentTools.hardwareTarget() == HardwareTarget::Stock4MiB &&
+                    p.expansionPakRequirements().isEmpty() &&
+                    classes.data.layout.indexBase < 0x80243DB0U + 0x00150000U) {
+                    throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
+                                        "(permanent class/item/attack/save data anchored at 0x%1 leaves %2 KiB "
+                                        "above 0x80243db0; need at least 1344 KiB). Switch Target N64 Hardware "
+                                        "to 8 MiB Expansion Pak or reduce permanent features.")
+                                    .arg(classes.data.layout.indexBase, 0, 16)
+                                    .arg((classes.data.layout.indexBase - 0x80243DB0U) / 1024U));
+                }
             }
             if(custom && custom->indexRomOffset >= offset && quint64(offset)+classes.data.bytes.size()>custom->indexRomOffset)
                 throw Error("Expanded army data overlaps the custom encounter library");
@@ -3077,7 +3160,13 @@ void RebuildPipeline::verifyExport() {
                 }
             }
             Rom::updateChecksum(unpatched);
-            verifyReopenedImage(unpatched);
+            try {
+                verifyReopenedImage(unpatched);
+            } catch (const Error &unpatchedErr) {
+                throw Error(QString("%1 (fallback reopen also failed: %2)")
+                                .arg(QString::fromUtf8(reopenErr.what()),
+                                     QString::fromUtf8(unpatchedErr.what())));
+            }
             result.report << QString("Verified structured domains cleanly; user patch span bypassed "
                                      "reverse-reopen reader (%1)")
                                  .arg(QString::fromUtf8(reopenErr.what()));

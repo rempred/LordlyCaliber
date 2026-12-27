@@ -144,7 +144,9 @@ IconArtwork IconArtwork::load(const Rom &rom) {
                        reg = (high >> 16) & 31;
             if ((high & 0xffe00000U) != 0x3c000000U || !reg || (low >> 26) != 13 ||
                 ((low >> 21) & 31) != reg || ((low >> 16) & 31) != reg)
-                throw Error("Unsupported " + spec.label + " icon resource owner");
+                throw Error(QString("Unsupported %1 icon resource owner at 0x%2")
+                                .arg(spec.label)
+                                .arg(hi, 0, 16));
             const auto key = ((high & 0xffff) << 16) | (low & 0xffff);
             if (!key || key >= 0x10000000 || key % 2 || (pack.key && pack.key != key))
                 throw Error(spec.label + " icon resource owners disagree");

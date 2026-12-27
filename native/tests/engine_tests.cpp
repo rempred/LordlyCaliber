@@ -1031,17 +1031,17 @@ class EngineTests : public QObject {
             QVERIFY(QDir().mkpath(directory));
             const auto rom=Rom::open(path);Compiler compiler(tools);compiler.authenticate();
             const auto classData=ClassData::loadRetail(rom);
-            const auto classes=classData.build(0x80243db0);
-            auto build=prepareCapacityRuntime(0x80250000,rom);
+            const auto classes=classData.build(0x803b0000);
+            auto build=prepareCapacityRuntime(0x803d0000,rom);
             auto unknown=rom.bytes();put32(unknown,0x128ee4,0x34420002);
-            QVERIFY_THROWS_EXCEPTION(Error,prepareCapacityRuntime(0x80250000,Rom::fromBytes(unknown)));
+            QVERIFY_THROWS_EXCEPTION(Error,prepareCapacityRuntime(0x803d0000,Rom::fromBytes(unknown)));
             std::optional<CustomRuntimeBuild> custom;
             const auto built=buildClassRuntime(classData,compiler,directory,0x2800000,true,
                 [&](quint32 address,quint32 capacity) {
                     custom=buildCustomRuntime(compiler,directory,address,capacity,0x2900000,10,1,build.symbols);
                     build.custom=custom->code.entries;build.custom["lc_custom_state"]=custom->stateAddress;
                     return custom->bytes;
-                },nullptr,&build);
+                },nullptr,&build,nullptr,nullptr,false,nullptr,{},nullptr,false,nullptr,false,false,false,false,{},nullptr,40,0,0x803b0000U);
             qInfo()<<"Capacity code bytes"<<build.code.size()<<"Save runtime bytes"<<built.saves->code.bytes.size()
                    <<"Custom encounter bytes"<<custom->bytes.size()<<"Total permanent bytes"<<built.data.bytes.size();
             const auto linked=linkClassRuntime(rom,built);
@@ -2632,7 +2632,7 @@ class EngineTests : public QObject {
                          saves ? placement->saves.endAddress() : ClassPlacement::residentBegin);
                 QCOMPARE(placement->residentBytes, quint32(runtime.resident.size()));
                 QCOMPARE(placement->residentChecksum, crc32(runtime.resident));
-                auto expectedData = ClassData::load(reopened).build(0x80243db0);
+                auto expectedData = ClassData::load(reopened).build(placement->layout.indexBase);
                 const int namesHashOffset =
                     int(expectedData.layout.names - expectedData.layout.indexBase) + 32;
                 const auto namesHash = QByteArray::fromHex(sha256(runtime.personalNamesCode));
@@ -4683,12 +4683,15 @@ class EngineTests : public QObject {
         QCOMPARE(original[5].name, QByteArray("Knight"));
         QCOMPARE(original[164].name, QByteArray::fromHex("0e44656174681063426168616d75740f"));
         QCOMPARE(classes.append(5, "Silver Knight"), 165);
-        const auto result = classes.build(0x80243db0);
         QTemporaryDir work;
         QVERIFY(work.isValid());
         Compiler compiler(tools);
         compiler.authenticate();
         const auto runtime = buildClassRuntime(classes, compiler, work.path(), 0x2800000);
+        QVERIFY(runtime.data.layout.indexBase > 0x80243db0U);
+        QCOMPARE(runtime.data.layout.indexBase & 0x3FFFU, 0U);
+        QVERIFY(runtime.data.layout.end <= 0x80400000U);
+        const auto result = classes.build(runtime.data.layout.indexBase);
         auto expectedBytes = result.bytes;
         const int namesHashOffset = int(result.layout.names - result.layout.indexBase) + 32;
         const auto namesHash = QByteArray::fromHex(sha256(runtime.personalNamesCode));
@@ -4789,6 +4792,50 @@ class EngineTests : public QObject {
         qInfo().noquote() << "Relocated-data candidate (remaining class consumers not expanded):"
                           << output;
         QCOMPARE(Rom::open(path).bytes(), rom.bytes());
+    }
+    void legacyLowClassPlacementReopen() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
+        if (path.isEmpty() || tools.isEmpty())
+            QSKIP("Set LORDLY_TEST_ROM and LORDLY_N64_TOOLCHAIN for legacy class placement reopen");
+        const auto rom = Rom::open(path);
+        auto classes = ClassData::loadRetail(rom);
+        auto edited = classes.entries()[5];
+        edited.name = "LegacyKnight";
+        classes.set(5, edited);
+        QTemporaryDir work;
+        QVERIFY(work.isValid());
+        Compiler compiler(tools);
+        compiler.authenticate();
+        // Build a legacy v0.8.3 ROM with indexBase pinned at 0x80243db0 (no expanded saves).
+        const auto legacy = buildClassRuntime(
+            classes, compiler, work.path(), 0x2800000U, false, {}, nullptr, nullptr, nullptr,
+            nullptr, false, nullptr, {}, nullptr, false, nullptr, false, false, false, false, {},
+            nullptr, 40, 0, 0x80243db0U);
+        QCOMPARE(legacy.data.layout.indexBase, 0x80243db0U);
+        QVERIFY(!legacy.saves.has_value());
+        const auto legacyBytes = linkClassRuntime(rom, legacy);
+        const auto legacyRom = Rom::fromBytes(legacyBytes);
+        const auto legacyPlacement = ClassPlacement::read(legacyRom);
+        QVERIFY(legacyPlacement.has_value());
+        QCOMPARE(legacyPlacement->layout.indexBase, 0x80243db0U);
+        const auto legacyRange = ClassPlacement::readRamRange(legacyBytes);
+        QVERIFY(legacyRange.has_value());
+        QCOMPARE(legacyRange->first, 0x80243db0U);
+        QCOMPARE(legacyRange->second, legacyPlacement->layout.end);
+        const auto legacyLoaded = ClassData::load(legacyRom);
+        QCOMPARE(legacyLoaded.entries()[5].name, QByteArray("LegacyKnight"));
+        // Upgrade the reopened legacy ROM to top-of-RAM placement (ramBase = 0 auto).
+        const auto upgraded = buildClassRuntime(legacyLoaded, compiler, work.path(), 0x2800000U, false);
+        QVERIFY(upgraded.data.layout.indexBase > 0x80243db0U);
+        QCOMPARE(upgraded.data.layout.indexBase & 0x3FFFU, 0U);
+        QVERIFY(upgraded.data.layout.end <= 0x80400000U);
+        const auto upgradedBytes = linkClassRuntime(legacyRom, upgraded);
+        const auto upgradedPlacement = ClassPlacement::read(Rom::fromBytes(upgradedBytes));
+        QVERIFY(upgradedPlacement.has_value());
+        QCOMPARE(upgradedPlacement->layout.indexBase, upgraded.data.layout.indexBase);
+        QCOMPARE(ClassData::load(Rom::fromBytes(upgradedBytes)).entries()[5].name,
+                 QByteArray("LegacyKnight"));
     }
     void sourcePreprocessing() {
         auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");

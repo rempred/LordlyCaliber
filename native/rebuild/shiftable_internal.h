@@ -137,7 +137,8 @@ class Build {
     bool allowOverflowArena = false;
     bool require4mbOverflow = false;
     bool expandedArenaDir = false;
-    quint32 permanentRamEnd = 0x80243DB0U;
+    quint32 arenaFloor = 0x80243DB0U;
+    quint32 active4mbCeiling = overflow4mbCeiling;
     QSet<QString> fixedRamPinnedScopes;
     QMap<QString, QVector<QPair<quint32, quint32>>> fixedRamPinnedRanges;
     QSet<QString> fixedRomPinnedScopes;

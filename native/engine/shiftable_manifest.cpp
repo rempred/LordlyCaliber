@@ -17,6 +17,7 @@ bool ShiftableManifest::empty() const {
     return bugfixes.isEmpty() && gameRules.isEmpty() && !experiencePercent.has_value() &&
            !chaosCounter.has_value() && !displayLuck.has_value() && !displayAlignment.has_value() &&
            !highAttack.has_value() && !fatigueTierHud.has_value() && !fortressSiteRemap.has_value() &&
+           !arena4mbLifetime.has_value() &&
            animationOverridesTable.isEmpty() && !bgmVolumePercent.has_value() &&
            !poseBattleWide.has_value() && !poseBattleDuration.has_value() &&
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
@@ -61,6 +62,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["fatigueTierHud"] = *fatigueTierHud;
     if (fortressSiteRemap.has_value())
         obj["fortressSiteRemap"] = *fortressSiteRemap;
+    if (arena4mbLifetime.has_value())
+        obj["arena4mbLifetime"] = *arena4mbLifetime;
     if (!animationOverridesTable.isEmpty())
         obj["animationOverridesTable"] = QString::fromLatin1(animationOverridesTable.toHex());
     if (hardwareTarget.has_value())
@@ -160,6 +163,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.fatigueTierHud = json["fatigueTierHud"].toBool();
     if (json.contains("fortressSiteRemap"))
         out.fortressSiteRemap = json["fortressSiteRemap"].toBool();
+    if (json.contains("arena4mbLifetime"))
+        out.arena4mbLifetime = json["arena4mbLifetime"].toBool();
     if (json.contains("animationOverridesTable"))
         out.animationOverridesTable =
             QByteArray::fromHex(json["animationOverridesTable"].toString().toLatin1());

@@ -18,7 +18,8 @@ for (const f of fixtures) {
   assert.equal(begin, f.expandedSaves ? ((0x80187f00 + field(84) + 15) & 0xfffffff0) >>> 0 : 0x80187f00);
   assert(end >= state + 144); assert(end <= 0x8018aa70);
   const m = new Mips(); m.ram = new Uint8Array(0x400000); m.ram.fill(0xa5);
-  m.load(0x80071eb0, rom.subarray(0x22b0, 0x2798)); m.set('sp', 0x803ffe00);
+  const dataBase = field(24);
+  m.load(0x80071eb0, rom.subarray(0x22b0, 0x2798)); m.set('sp', 0x80300000);
   const cache = [], dma = [], heaps = [], pools = []; let secondary = 0;
   m.trap(0x800900c0, c => {cache.push(['instruction',c.get('a0'),c.get('a1')]);clobber(c);});
   m.trap(0x80090010, c => {cache.push(['data',c.get('a0'),c.get('a1')]);clobber(c);});
@@ -41,10 +42,10 @@ for (const f of fixtures) {
   m.trap(0x80070d20,c=>{pools.push([c.get('a0'),c.get('a1')]);clobber(c);});
   m.trap(0x80070f14,c=>{secondary++;clobber(c);});
   const call = (entry, start = 0x80243db0) => {
-    m.set('a0',start);m.set('a1',0x80400000-start);m.set('sp',0x803ffe00);
+    m.set('a0',start);m.set('a1',0x80400000-start);m.set('sp',0x80300000);
     ['s0','s1','s2','s3','s4','s5','s6','s7','fp'].forEach((r,i)=>m.set(r,0xaaaa0000+i));
     m.call(entry);
-    assert.equal(m.get('sp'),0x803ffe00);
+    assert.equal(m.get('sp'),0x80300000);
     ['s0','s1','s2','s3','s4','s5','s6','s7','fp'].forEach((r,i)=>assert.equal(m.get(r),0xaaaa0000+i));
   };
   for (const entry of [field(60), field(64), field(68)]) {
@@ -55,16 +56,15 @@ for (const f of fixtures) {
     assert.deepEqual(read(state,144),stateBytes);
   }
   assert.equal(secondary,1);
-  assert.deepEqual(heaps,Array(2).fill([field(48),0x80400000-field(48)]));
-  assert.deepEqual(dma.slice(1),[[field(12),0x80243db0,field(16)]]);
-  assert.deepEqual(read(0x80243db0,field(16)),rom.subarray(field(12),field(12)+field(16)));
+  assert.deepEqual(heaps,Array(2).fill([0x80243db0,dataBase-0x80243db0]));
+  assert.deepEqual(dma.slice(1),[[field(12),dataBase,field(16)]]);
+  assert.deepEqual(read(dataBase,field(16)),rom.subarray(field(12),field(12)+field(16)));
   // The title/new-game reset uses a lower start, unlike the ordinary reset.
-  // Both live heap spans must exclude the persistent data, with no lost lower RAM.
+  // Top-of-RAM permanent class placement keeps the entire span contiguous below dataBase.
   pools.length=0; call(field(64),0x801ba710);
-  assert.deepEqual(heaps.at(-1),[field(48),0x80400000-field(48)]);
-  assert.deepEqual(pools.at(-1),[0x801ba710,0x80243db0-0x801ba710]);
+  assert.deepEqual(heaps.at(-1),[0x801ba710,dataBase-0x801ba710]);
   for(const [a,n] of [...pools,heaps.at(-1)])
-    assert(a+n<=0x80243db0 || a>=field(48), 'heap exposes persistent class data');
+    assert(a+n<=dataBase || a>=field(48), 'heap exposes persistent class data');
   call(f.entries.lc_custom_message);assert.equal(m.get('v0'),state+16+68);
   m.w32(state+4,0);call(f.entries.lc_custom_message);assert.equal(m.get('v0'),0);
 }

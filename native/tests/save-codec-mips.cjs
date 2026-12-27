@@ -297,12 +297,13 @@ if(process.argv[3]) {
   m.trap(0x80070C60,c=>heaps.push([c.get('a0'),c.get('a1')]));
   m.trap(0x80070D20,c=>pools.push([c.get('a0'),c.get('a1')]));
   m.trap(0x80070F14,()=>{});
+  const dataBase=header.readUInt32BE(24);
   call(header.readUInt32BE(60),0x80243DB0,0x1BC250);
-  assert.deepEqual(heaps,[[header.readUInt32BE(48),0x80400000-header.readUInt32BE(48)]]);
+  assert.deepEqual(heaps,[[0x80243DB0,dataBase-0x80243DB0]]);
   if(header.readUInt32BE(96)>=4) {
     assert.equal(cacheRanges.length,2);
-    assert.deepEqual(cacheRanges[1],[0x80243db0,header.readUInt32BE(48)-0x80243db0]);
-    assert.deepEqual(read(0x80243db0,cacheRanges[1][1]),candidate.subarray(header.readUInt32BE(12),header.readUInt32BE(12)+cacheRanges[1][1]));
+    assert.deepEqual(cacheRanges[1],[dataBase,header.readUInt32BE(48)-dataBase]);
+    assert.deepEqual(read(dataBase,cacheRanges[1][1]),candidate.subarray(header.readUInt32BE(12),header.readUInt32BE(12)+cacheRanges[1][1]));
   }
   const reclaimed=(codeEnd+15)&~15;
   assert.deepEqual(pools,[[reclaimed>>>0,0x8018AA70-(reclaimed>>>0)],[0x8018ECE0,0x3D0],[0x8018FEC0,0x4B0]]);

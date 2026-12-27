@@ -29,10 +29,10 @@ m.trap(dmaService,c=>{
 });
 m.trap(romSymbols.disable_interrupts,c=>{assert.equal(dma,1);assert(!masked);masked=true;c.set('v0',0x1234);});
 m.trap(romSymbols.restore_interrupts,c=>{assert(masked);assert.equal(c.get('a0'),0x1234);masked=false;});
-m.trap(romSymbols.original_heap_init,c=>{assert(!masked);assert.equal(c.get('a0'),end);assert.equal(c.get('a1'),0x80400000-end);});
+m.trap(romSymbols.original_heap_init,c=>{assert(!masked);assert.equal(c.get('a0'),0x80243db0);assert.equal(c.get('a1'),base-0x80243db0);});
 m.trap(0x80070d20,()=>{});
 const write=m.w32.bind(m);m.w32=(a,v)=>{if(expected.has(a)||expected.has(a-4)){assert(masked);assert.equal(dma,1);writes++;}write(a,v);};
-const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===romSymbols.writeback||pc===romSymbols.invalidate){assert(masked);assert(expected.has(m.get('a0')));assert.equal(m.get('a1'),8);caches.push([pc,m.get('a0')]);}return exec(pc,next);};
+const exec=m.exec.bind(m);m.exec=(pc,next)=>{if(pc===romSymbols.writeback||pc===romSymbols.invalidate){if(pc===romSymbols.invalidate&&!masked&&m.get('a0')===base&&m.get('a1')===size){caches.push([pc,m.get('a0')]);return exec(pc,next);}assert(masked);assert(expected.has(m.get('a0')));assert.equal(m.get('a1'),8);caches.push([pc,m.get('a0')]);}return exec(pc,next);};
 m.set('sp',0x807ff000);m.set('a0',0x80243db0);m.set('a1',0x80400000-0x80243db0);m.call(boot);
 assert.equal(m.get('sp'),0x807ff000);assert.equal(dma,1);assert.equal(writes,6);assert(!masked);
 for(const [at,value]of expected){assert.equal(m.r32(at),value);assert.equal(m.r32(at+4),0);assert(caches.some(x=>x[0]===romSymbols.writeback&&x[1]===at));assert(caches.some(x=>x[0]===romSymbols.invalidate&&x[1]===at));}

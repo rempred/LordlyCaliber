@@ -27,7 +27,8 @@ struct ShiftableFeatureConstraints {
     bool expandedArenaDirectory = false;
     bool allowOverflowArena = false;
     bool require4mbOverflow = false;
-    quint32 permanentRamEnd = 0x80243DB0U;
+    quint32 arenaFloor = 0x80243DB0U;
+    quint32 arenaCeiling = 0x80400000U;
     // Pure data-reference ROM writes from Wave C (class-runtime, attack-references)
     // whose relocated addresses are injected via externalSymbols and may be superseded
     // by freshly compiled shiftable C code.

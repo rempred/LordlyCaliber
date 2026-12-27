@@ -26,19 +26,33 @@
 #include <algorithm>
 
 namespace lordly {
+namespace {
+struct ClassRamCeilingOverflow {};
+
 ClassRuntimeBuild
-buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QString &directory,
-                  quint32 dataRomOffset, bool expandedSaves,
-                  const std::function<QByteArray(quint32, quint32)> &residentBuilder,
-                  const ItemData *items, CapacityRuntimeBuild *capacity, const AttackData *attacks,
-                  const LeaderAffinity *affinity, bool customStoryFlags, const ConsumableTreeInput *consumableTrees,
-                  const QByteArray &missionTables, const NewCampaignInput *campaign,
-                  bool wideIdleHeight, const MovementInput *movement, bool sceneLogic,
-                  bool userExtension, bool fixPetrifiedLeader, bool zeroSmcHighAttack,
-                  const QByteArray &customFlagDefaults, const ConsumableData *consumables,
-                  int bagCapacity, quint32 sortNamesKey) {
+buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const QString &directory,
+                      quint32 dataRomOffset, bool expandedSaves,
+                      const std::function<QByteArray(quint32, quint32)> &residentBuilder,
+                      const ItemData *items, CapacityRuntimeBuild *capacity, const AttackData *attacks,
+                      const LeaderAffinity *affinity, bool customStoryFlags,
+                      const ConsumableTreeInput *consumableTrees, const QByteArray &missionTables,
+                      const NewCampaignInput *campaign, bool wideIdleHeight,
+                      const MovementInput *movement, bool sceneLogic, bool userExtension,
+                      bool fixPetrifiedLeader, bool zeroSmcHighAttack,
+                      const QByteArray &customFlagDefaults, const ConsumableData *consumables,
+                      int bagCapacity, quint32 sortNamesKey, quint32 ramBase, bool probeOnly,
+                      bool throwCeilingOverflow) {
+    if ((ramBase & 15U) || ramBase < 0x80243db0U || ramBase >= 0x80400000U)
+        throw Error("Class runtime RAM base is outside the 4 MiB permanent range");
+    auto checkCeiling = [&](quint32 end, const char *message) {
+        if (end > 0x80400000U) {
+            if (throwCeilingOverflow)
+                throw ClassRamCeilingOverflow{};
+            throw Error(message);
+        }
+    };
     ClassRuntimeBuild result;
-    result.data = classes.build(0x80243db0);
+    result.data = classes.build(ramBase);
     if (items) {
         result.data.layout.items = result.data.layout.end;
         result.data.layout.itemCount = int(items->entries().size());
@@ -62,6 +76,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.attacks = placed;
         if (capacity) capacity->attackRecords = placed.records;
     }
+    result.preCapacityBytes = quint32(result.data.bytes.size());
     if(capacity) {
         if(capacity->base<result.data.layout.end || capacity->storage.isEmpty())
             throw Error("Capacity storage overlaps class or item data");
@@ -119,8 +134,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
             while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
         }
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Save compression exceeds permanent class storage");
+        checkCeiling(result.data.layout.end, "Save compression exceeds permanent class storage");
         result.placement.saves = result.saves->placement;
     }
     if (!missionTables.isEmpty()) {
@@ -128,13 +142,12 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         result.missionTableAddress = result.data.layout.indexBase + quint32(result.data.bytes.size());
         result.data.bytes += missionTables;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Extended mission tables exceed permanent class storage");
+        checkCeiling(result.data.layout.end, "Extended mission tables exceed permanent class storage");
         if (capacity) capacity->missionWorldTable = MissionTables::worldAddress(result.missionTableAddress);
     }
     auto reclaimStart =
         result.saves ? result.saves->placement.endAddress() : ClassRuntimeBuild::reclaimedStart;
-    if (residentBuilder) {
+    if (residentBuilder && !probeOnly) {
         if (reclaimStart > ClassRuntimeBuild::reclaimedEnd)
             throw Error("Expanded saves leave no resident extension allocation");
         result.resident =
@@ -180,8 +193,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
             dataRomOffset + quint32(result.data.bytes.size()), compiler, directory, fixPetrifiedLeader);
         result.data.bytes += payload.data;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Combat affinity exceeds permanent class storage");
+        checkCeiling(result.data.layout.end, "Combat affinity exceeds permanent class storage");
         result.affinityOwner = payload.owner;
     }
     if(consumableTrees){
@@ -205,15 +217,14 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
             result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : ConsumableData::retailBagCapacity);
         result.data.bytes+=module.bytes;result.campaignAction=module.entries.value("lc_campaign_action");
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
-        if(result.data.layout.end>0x80400000U)throw Error("Starting armies exceed permanent game storage");
+        checkCeiling(result.data.layout.end, "Starting armies exceed permanent game storage");
     }
     if (wideIdleHeight) {
         while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
         result.bodyHeight = result.data.layout.indexBase + quint32(result.data.bytes.size()) + poseHeightHeaderSize;
         result.data.bytes += buildPoseHeightRuntime(result.bodyHeight, compiler, directory);
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Wide idle-frame height support exceeds permanent class storage");
+        checkCeiling(result.data.layout.end, "Wide idle-frame height support exceeds permanent class storage");
     }
     if (sceneLogic) {
         if(!result.saves)throw Error("Cutscene flags require the saved story-flag runtime");
@@ -222,7 +233,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
             result.saves->code.entries.value("lc_event_story_flag_get"),result.saves->code.entries.value("lc_event_story_flag_set"));
         result.sceneLogic=module.entries.value("func_00284288");result.data.bytes+=module.bytes;
         result.data.layout.end=result.data.layout.indexBase+result.data.bytes.size();
-        if(result.data.layout.end>0x80400000U)throw Error("Cutscene story logic exceeds permanent game storage");
+        checkCeiling(result.data.layout.end, "Cutscene story logic exceeds permanent game storage");
     }
     quint32 userExtLoaderEntry = 0;
     if (userExtension) {
@@ -258,8 +269,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
             throw Error("Failed to link User Expansion Pak boot loader");
         result.data.bytes += loaderMod.bytes;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("User Expansion Pak boot loader exceeds permanent class storage");
+        checkCeiling(result.data.layout.end, "User Expansion Pak boot loader exceeds permanent class storage");
     }
     if (customStoryFlags) {
         while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
@@ -275,8 +285,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         put32(metadata, 28, crc32(metadata.first(28)));
         result.data.bytes += metadata;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Custom story flags exceed permanent class storage");
+        checkCeiling(result.data.layout.end, "Custom story flags exceed permanent class storage");
     }
     if (needsBagRuntime) {
         while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
@@ -290,9 +299,10 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         put32(bagMeta, 28, crc32(bagMeta.first(28)));
         result.data.bytes += bagMeta;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (result.data.layout.end > 0x80400000U)
-            throw Error("Expanded consumables and bag exceed permanent class storage");
+        checkCeiling(result.data.layout.end, "Expanded consumables and bag exceed permanent class storage");
     }
+    if (probeOnly)
+        return result;
     result.dataRomOffset = dataRomOffset;
     if ((dataRomOffset & 15) || dataRomOffset < 0x2800000 ||
         quint64(dataRomOffset) + result.data.bytes.size() > 0x4000000)
@@ -333,7 +343,6 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                       .toLatin1();
     QMap<QString, quint32> runtimeSymbols{
         {"lc_original_heap_init", result.attacks ? result.attacks->audioInstallEntry : 0x80070c60},
-        {"lc_class_data_end", result.data.layout.end},
         {"lc_class_data_start", result.data.layout.indexBase},
         {"lc_reclaimed_classes", reclaimStart},
         {"lc_old_appearances", 0x8018ece0},
@@ -341,6 +350,11 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         {"lc_original_pool_add", 0x80070d20},
         {"lc_original_secondary_reset", 0x80070f14},
         {"lc_dma_read", result.saves ? result.saves->code.entries.value("lc_save_load_data") : 0x8009da50}};
+    if (result.saves) {
+        header += "#define LC_DMA_INVALIDATES_ICACHE 1\n";
+    } else {
+        runtimeSymbols.insert("lc_inval_icache", 0x800900c0U);
+    }
     if (userExtension) {
         header += "#define LC_USER_EXT 1\n";
         runtimeSymbols.insert("lc_load_user_ext", userExtLoaderEntry);
@@ -375,6 +389,89 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         compiler.compileData(result.placement.descriptor(result.compiledData, result.code.bytes),
                              directory, "class_placement");
     return result;
+}
+} // namespace
+
+ClassRuntimeSizeProbe
+probeClassRuntimeSizes(const ClassData &classes, const Compiler &compiler, const QString &directory,
+                       quint32 dataRomOffset, bool expandedSaves, const ItemData *items,
+                       CapacityRuntimeBuild *capacity, const AttackData *attacks,
+                       const LeaderAffinity *affinity, bool customStoryFlags,
+                       const ConsumableTreeInput *consumableTrees, const QByteArray &missionTables,
+                       const NewCampaignInput *campaign, bool wideIdleHeight,
+                       const MovementInput *movement, bool sceneLogic, bool userExtension,
+                       bool fixPetrifiedLeader, bool zeroSmcHighAttack,
+                       const QByteArray &customFlagDefaults, const ConsumableData *consumables,
+                       int bagCapacity, quint32 sortNamesKey, quint32 probeRamBase) {
+    std::optional<CapacityRuntimeBuild> capCopy;
+    if (capacity) capCopy = *capacity;
+    const auto probed = buildClassRuntimeImpl(
+        classes, compiler, directory, dataRomOffset, expandedSaves, {}, items,
+        capCopy ? &*capCopy : nullptr, attacks, affinity, customStoryFlags, consumableTrees,
+        missionTables, campaign, wideIdleHeight, movement, sceneLogic, userExtension,
+        fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables, bagCapacity,
+        sortNamesKey, probeRamBase, true, false);
+    ClassRuntimeSizeProbe out;
+    out.totalBytes = quint32(probed.data.bytes.size());
+    out.preCapacityBytes = probed.preCapacityBytes;
+    if (capCopy)
+        out.postCapacityBytes = probed.data.layout.end - capCopy->base;
+    return out;
+}
+
+ClassRuntimeBuild
+buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QString &directory,
+                  quint32 dataRomOffset, bool expandedSaves,
+                  const std::function<QByteArray(quint32, quint32)> &residentBuilder,
+                  const ItemData *items, CapacityRuntimeBuild *capacity, const AttackData *attacks,
+                  const LeaderAffinity *affinity, bool customStoryFlags,
+                  const ConsumableTreeInput *consumableTrees, const QByteArray &missionTables,
+                  const NewCampaignInput *campaign, bool wideIdleHeight,
+                  const MovementInput *movement, bool sceneLogic, bool userExtension,
+                  bool fixPetrifiedLeader, bool zeroSmcHighAttack,
+                  const QByteArray &customFlagDefaults, const ConsumableData *consumables,
+                  int bagCapacity, quint32 sortNamesKey, quint32 ramBase) {
+    if ((dataRomOffset & 15U) || dataRomOffset < 0x2800000U)
+        throw Error("Class data needs an aligned allocation within the cartridge address range");
+    if (ramBase == 0) {
+        if (capacity) {
+            ramBase = 0x80243db0U;
+        } else {
+            const auto probe = probeClassRuntimeSizes(
+                classes, compiler, directory, dataRomOffset, expandedSaves, items, nullptr,
+                attacks, affinity, customStoryFlags, consumableTrees, missionTables, campaign,
+                wideIdleHeight, movement, sceneLogic, userExtension, fixPetrifiedLeader,
+                zeroSmcHighAttack, customFlagDefaults, consumables, bagCapacity, sortNamesKey,
+                0x80243db0U);
+            if (probe.totalBytes > 0x80400000U - 0x80243db0U)
+                throw Error("Permanent class runtime exceeds 4 MiB RAM");
+            const quint32 paddedBytes =
+                (probe.totalBytes + 64U <= 0x80400000U - 0x80243db0U) ? (probe.totalBytes + 64U) : probe.totalBytes;
+            quint32 targetBase = (0x80400000U - paddedBytes) & ~0x3FFFU;
+            if (targetBase < 0x80243db0U)
+                throw Error("Permanent class runtime exceeds available 4 MiB RAM");
+            for (int attempt = 0; attempt < 2; ++attempt) {
+                try {
+                    return buildClassRuntimeImpl(
+                        classes, compiler, directory, dataRomOffset, expandedSaves, residentBuilder,
+                        items, nullptr, attacks, affinity, customStoryFlags, consumableTrees,
+                        missionTables, campaign, wideIdleHeight, movement, sceneLogic, userExtension,
+                        fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables,
+                        bagCapacity, sortNamesKey, targetBase, false, attempt == 0);
+                } catch (const ClassRamCeilingOverflow &) {
+                    if (targetBase < 0x80243db0U + 0x4000U)
+                        throw Error("Permanent class runtime exceeds available 4 MiB RAM");
+                    targetBase -= 0x4000U;
+                }
+            }
+            throw Error("Permanent class runtime exceeds 4 MiB RAM");
+        }
+    }
+    return buildClassRuntimeImpl(
+        classes, compiler, directory, dataRomOffset, expandedSaves, residentBuilder, items,
+        capacity, attacks, affinity, customStoryFlags, consumableTrees, missionTables, campaign,
+        wideIdleHeight, movement, sceneLogic, userExtension, fixPetrifiedLeader, zeroSmcHighAttack,
+        customFlagDefaults, consumables, bagCapacity, sortNamesKey, ramBase, false, false);
 }
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const PromotionRuntimeBuild *menus) {
