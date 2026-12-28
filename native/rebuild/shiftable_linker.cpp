@@ -391,9 +391,52 @@ void Build::converge() {
                         }
                         if (outputs.contains(id) && placements.value(id).start == scope.start && previousInputs.value(id) == external)
                             continue;
+                        auto banFullRelinkFeeders = [&]() -> bool {
+                            if (!allowOverflowArena || external.isEmpty())
+                                return false;
+                            QSet<QString> roots;
+                            for (auto it = outputs.cbegin(); it != outputs.cend(); ++it) {
+                                if (it->scope.mode != "full-relink") continue;
+                                for (auto sym = it->moved.cbegin(); sym != it->moved.cend(); ++sym) {
+                                    if (external.contains(sym.key())) {
+                                        roots.insert(it.key());
+                                        break;
+                                    }
+                                }
+                            }
+                            bool bannedAny = false;
+                            QStringList queue = roots.values();
+                            QSet<QString> visited = roots;
+                            while (!queue.isEmpty()) {
+                                const QString cur = queue.takeFirst();
+                                if (!noFullRelink.contains(cur)) {
+                                    noFullRelink.insert(cur);
+                                    bannedAny = true;
+                                }
+                                for (const auto &[a, b] : cat.overlayPairs) {
+                                    if (b == cur && !visited.contains(a) &&
+                                        outputs.value(a).scope.mode == "full-relink" &&
+                                        predecessorEnd(placements.value(a), b) > cat.retail.value(b).start) {
+                                        visited.insert(a);
+                                        queue.append(a);
+                                    }
+                                }
+                            }
+                            return bannedAny;
+                        };
                         Output next;
                         next.scope = scope;
-                        if (!tryLinkScopeInPlace(next, external, false)) {
+                        bool inPlaceOk = false;
+                        try {
+                            inPlaceOk = tryLinkScopeInPlace(next, external, false);
+                        } catch (const Error &) {
+                            if (banFullRelinkFeeders()) {
+                                restart = true;
+                                break;
+                            }
+                            throw;
+                        }
+                        if (!inPlaceOk) {
                             const bool preferFullRelink =
                                 !allowOverflowArena ||
                                 (!noFullRelink.contains(id) && scope.overlayId >= 0 &&
@@ -475,8 +518,16 @@ void Build::converge() {
                                 }
                                 next = {};
                                 next.scope = scope;
-                                if (!tryLinkScopeInPlace(next, external, true))
-                                    throw Error("Overflow arena linking failed for " + id);
+                                try {
+                                    if (!tryLinkScopeInPlace(next, external, true))
+                                        throw Error("Overflow arena linking failed for " + id);
+                                } catch (const Error &) {
+                                    if (banFullRelinkFeeders()) {
+                                        restart = true;
+                                        break;
+                                    }
+                                    throw;
+                                }
                             }
                         }
                         for (auto it = next.moved.cbegin(); it != next.moved.cend(); ++it) {

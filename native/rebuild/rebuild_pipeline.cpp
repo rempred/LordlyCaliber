@@ -33,7 +33,6 @@
 #include "engine/status_rules.h"
 #include "engine/user_extension.h"
 #include "rebuild/accepted_rom.h"
-#include "rebuild/animation_overrides.h"
 #include "rebuild/attack_runtime.h"
 #include "rebuild/body_markers.h"
 #include "rebuild/body_selection.h"
@@ -41,7 +40,6 @@
 #include "rebuild/bugfix_transforms.h"
 #include "rebuild/campaign.h"
 #include "rebuild/capacity_runtime.h"
-#include "rebuild/chaos_counter.h"
 #include "rebuild/class_runtime.h"
 #include "rebuild/compiler.h"
 #include "rebuild/creature_rewards.h"
@@ -50,12 +48,10 @@
 #include "engine/display_tool.h"
 #include "engine/goth_runtime.h"
 #include "engine/tool_artwork.h"
-#include "rebuild/display_tools.h"
 #include "rebuild/elf_linker.h"
 #include "rebuild/encounter_owners.h"
 #include "rebuild/export_contracts.h"
 #include "rebuild/export_plan.h"
-#include "rebuild/goth_runtime.h"
 #include "rebuild/high_attack.h"
 #include "rebuild/mission_runtime.h"
 #include "rebuild/new_campaign_runtime.h"
@@ -72,7 +68,6 @@
 #include "rebuild/shiftable_composer.h"
 #include "rebuild/shiftable_internal.h"
 #include "rebuild/shiftable_wave_a.h"
-#include "rebuild/weapon_status.h"
 #include "rebuild/weapon_types.h"
 #include <QByteArray>
 #include <QChar>
@@ -335,6 +330,16 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         const bool attackVisualEdits = relocateAttacks && p.attacks() && p.attacks()->hasVisualEdits();
         const bool attackCustomAudio = relocateAttacks && p.attacks() && p.attacks()->hasCustomAudio();
         const bool attackSharedPhysical = relocateAttacks && p.attacks() && p.attacks()->hasSharedPhysical();
+        const int shopCount = p.shops() ? p.shops()->size()
+                                        : (priorShopPlacement ? priorShopPlacement->count : 36);
+        const bool rewardsActive =
+            (p.encounters() && p.encounters()->rewards().modified()) || priorRewards.has_value();
+        const int customPoolSlots =
+            p.encounters() ? p.encounters()->slotsPerPool()
+                           : (priorCustom ? priorCustom->slotCount : 10);
+        const bool hasRelocatedIcons =
+            (p.iconArtwork() && p.iconArtwork()->modified()) ||
+            p.rom().bytes().mid(IconArtwork::descriptorOffset, 8) == "LC05ICON";
 
         composeBuiltinShiftableFeatures(
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
@@ -342,7 +347,9 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
              expandedArmies, relocatePersuasionTable2, graduationTemplates,
              relocateConsumables,
              consumableData ? int(consumableData->entries().size()) : ConsumableData::retailCount,
-             bagCapacity, itemTrees, relocateShops, cursorBoundaryKeys,
+             bagCapacity, itemTrees, relocateShops, shopCount, relocatePersuasion,
+             rewardsActive, customPoolSlots, hasRelocatedIcons, expandedClasses, !missionTables.isEmpty(),
+             cursorBoundaryKeys,
              movementInput.has_value(),
              movementInput ? movementInput->types.entries().lastKey() + 1 : 8,
              movementInput ? int(movementInput->types.entries().size()) : 7,
@@ -358,8 +365,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             poseOpts.bodyPolicies = bodyConstructionPolicies;
             WaveAEncounterOptions encOpts;
             encOpts.customSquads = customSquads;
-            encOpts.rewardsActive =
-                (p.encounters() && p.encounters()->rewards().modified()) || priorRewards.has_value();
+            encOpts.rewardsActive = rewardsActive;
             encOpts.relocatePersuasion = relocatePersuasion;
             encOpts.persuasionTable2Modified = relocatePersuasionTable2;
             encOpts.relocateAttacks = relocateAttacks;
@@ -369,9 +375,6 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                 consumableData ? int(consumableData->entries().size()) : ConsumableData::retailCount;
             encOpts.bagCapacity = bagCapacity;
             encOpts.hasConsumableTrees = itemTrees;
-            const bool hasRelocatedIcons =
-                (p.iconArtwork() && p.iconArtwork()->modified()) ||
-                p.rom().bytes().mid(IconArtwork::descriptorOffset, 8) == "LC05ICON";
             encOpts.relocateEquipmentIcons = hasRelocatedIcons;
             encOpts.relocateConsumableIcons = hasRelocatedIcons;
             encOpts.relocateClasses = relocateClasses;
@@ -410,6 +413,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         QStringList dependencies{"scene-logic", "mission-runtime", "persuasion",
                                  "encounters", "custom-rewards", "custom-encounters",
                                  "shops", "army-capacity", "item-icons",
+                                 "army-artwork", "category-icons", "dialogue",
                                  "animation-sequences", "animation-routes"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies,
@@ -434,7 +438,11 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         });
         // Earlier tail-allocating steps may shrink/truncate freed ROM-tail allocations when
         // content is removed; allow shiftable-scopes to append into space strictly past image.size().
-        for (const auto *earlier : {"animation-sequences", "animation-routes"}) {
+        for (const auto *earlier :
+             {"animation-sequences", "animation-routes", "item-icons", "army-artwork",
+              "category-icons", "portraits", "class-runtime", "custom-encounters", "shops",
+              "persuasion", "encounters", "scenarios", "towns", "events", "dialogue",
+              "descriptions"}) {
             exportPlan.compose("shiftable-scopes", earlier, [](const QByteArray &image) {
                 ExportPlan::Ranges ranges;
                 if (image.size() < 0x4000000)
@@ -672,117 +680,61 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto liveRom = Rom::fromBytes(image);
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.headerOverrides = shiftableHeaderOverrides;
-    if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
-        features.supersedableFixedWrites.append(
-            {Persuasion::ownerOffset, Persuasion::ownerOffset + Persuasion::ownerSize});
-        if (waveAPlan.shiftedPersuasion && persuasionInfo.offset) {
-            features.externalSymbols.append(
-                {"lc_persuasion_key", persuasionInfo.offset - 0x594280U, "slab:resource-loader-00213b10"});
-        }
-        if (waveAPlan.shiftedPersuasionTable2 && persuasionInfo.table2Offset) {
-            features.externalSymbols.append(
-                {"lc_persuasion_table2_key", persuasionInfo.table2Offset - 0x594280U,
-                 "slab:resource-loader-00213b10"});
+    if (persuasionInfo.offset) {
+        features.externalSymbols.append(
+            {"lc_persuasion_key", persuasionInfo.offset - 0x594280U, "slab:resource-loader-00213b10"});
+    }
+    if (persuasionInfo.table2Offset) {
+        features.externalSymbols.append(
+            {"lc_persuasion_table2_key", persuasionInfo.table2Offset - 0x594280U,
+             "slab:resource-loader-00213b10"});
+    }
+    if (image.mid(CreatureRewards::descriptorOffset, 8) == "LC05REWD") {
+        const quint32 rewOff = u32(image, CreatureRewards::descriptorOffset + 12);
+        features.externalSymbols.append({"lc_reward_rows", rewOff, "ovl_07"});
+    }
+    if (const auto sr = ScenarioRates::placement(liveRom)) {
+        features.externalSymbols.append({"lc_scenario_rates_rom", sr->offset, "ovl_07"});
+    }
+    if (custom) {
+        features.externalSymbols.append({"lc_custom_state", custom->stateAddress, {}});
+        features.externalSymbols.append({"lc_custom_index", custom->indexRomOffset, "ovl_07"});
+        const int poolSlots = p.encounters() ? p.encounters()->slotsPerPool() : 10;
+        if (poolSlots > 10) {
+            const quint32 pairsRom =
+                custom->indexRomOffset + quint32(256 * poolSlots * 4) +
+                quint32(p.encounters()->customSquads().profiles().size()) * CustomPlacement::profileBytes;
+            features.externalSymbols.append({"lc_custom_pairs_rom", pairsRom, "ovl_07"});
         }
     }
-    if (waveAPlan.shiftedCustomBattlePhases || waveAPlan.shiftedCapacityBattlePhases) {
+    if (const auto sp = ShopPlacement::read(liveRom)) {
+        features.externalSymbols.append({"lc_shop_rows", sp->offset, "slab:scenario-loader-001977e0"});
+    }
+    if (waveAPlan.shiftedCapacityBattlePhases && capacityRuntime) {
         features.supersedableFixedWrites.append({0x2142c4, 0x2142c4 + 668});
-        features.supersedableFixedWrites.append({0x21495c, 0x21495c + 640});
-        features.supersedableFixedWrites.append({0x214bdc, 0x214bdc + 340});
-        features.supersedableFixedWrites.append({0x2159d0, 0x2159d0 + 800});
-        features.supersedableFixedWrites.append({0x215cf0, 0x215cf0 + 3400});
-        if (waveAPlan.shiftedCustomBattlePhases && custom) {
-            for (const auto *sym : {"lc_talk_target", "lc_free_player_slot", "lc_custom_persuade",
-                                    "lc_talk_result", "lc_custom_retreat", "lc_action_budget",
-                                    "lc_menu_iterator"}) {
-                features.externalSymbols.append(
-                    {QString::fromLatin1(sym), custom->code.entries.value(QString::fromLatin1(sym)),
-                     "slab:resource-loader-00213b10"});
-            }
-        }
-        if (waveAPlan.shiftedCapacityBattlePhases && capacityRuntime) {
+        features.externalSymbols.append(
+            {"lc_capacity_talk_target", capacityRuntime->entries.value("lc_capacity_talk_target"),
+             "slab:resource-loader-00213b10"});
+        features.externalSymbols.append(
+            {"lc_enemy_types", capacityRuntime->symbols.value("lc_enemy_types"), {}});
+    }
+    if (waveAPlan.shiftedCapacityTalkSeq && capacityRuntime) {
+        features.supersedableFixedWrites.append({0x219a14, 0x219a14 + 1272});
+        features.externalSymbols.append(
+            {"lc_capacity_persuasion", capacityRuntime->entries.value("lc_capacity_persuasion"),
+             "slab:resource-loader-00213b10"});
+        if (!waveAPlan.shiftedCapacityBattlePhases) {
             features.externalSymbols.append(
                 {"lc_capacity_talk_target", capacityRuntime->entries.value("lc_capacity_talk_target"),
                  "slab:resource-loader-00213b10"});
-            features.externalSymbols.append(
-                {"lc_enemy_types", capacityRuntime->symbols.value("lc_enemy_types"),
-                 "slab:resource-loader-00213b10"});
         }
     }
-    if (waveAPlan.shiftedCustomTalkSeq || waveAPlan.shiftedCapacityTalkSeq) {
-        features.supersedableFixedWrites.append({0x219a14, 0x219a14 + 1272});
-        if (waveAPlan.shiftedCustomTalkSeq && custom && !waveAPlan.shiftedCustomBattlePhases) {
-            features.externalSymbols.append(
-                {"lc_talk_target", custom->code.entries.value("lc_talk_target"),
-                 "slab:resource-loader-00213b10"});
-        }
-        if (waveAPlan.shiftedCapacityTalkSeq && capacityRuntime) {
-            features.externalSymbols.append(
-                {"lc_capacity_persuasion", capacityRuntime->entries.value("lc_capacity_persuasion"),
-                 "slab:resource-loader-00213b10"});
-            if (!waveAPlan.shiftedCapacityBattlePhases) {
-                features.externalSymbols.append(
-                    {"lc_capacity_talk_target", capacityRuntime->entries.value("lc_capacity_talk_target"),
-                     "slab:resource-loader-00213b10"});
-            }
-        }
-    }
-    if (waveAPlan.shiftedCustomRound && custom) {
-        features.supersedableFixedWrites.append({0x21ebbc, 0x21ebbc + 10272});
-        features.externalSymbols.append(
-            {"lc_round_mode", custom->code.entries.value("lc_round_mode"),
-             "slab:resource-loader-00213b10"});
-    }
-    if (waveAPlan.shiftedCustomMaterializer || waveAPlan.shiftedCapacityMaterializer) {
+    if (waveAPlan.shiftedCapacityMaterializer && capacityRuntime) {
         features.supersedableFixedWrites.append({0x23b048, 0x23b048 + 456});
-        if (waveAPlan.shiftedCapacityMaterializer && capacityRuntime) {
-            features.externalSymbols.append(
-                {"lc_capacity_neutral_construct",
-                 capacityRuntime->entries.value("lc_capacity_neutral_construct"),
-                 "slab:cold-boot-loader-0023a3a0"});
-        } else if (waveAPlan.shiftedCustomMaterializer && custom) {
-            features.externalSymbols.append(
-                {"lc_custom_materialize", custom->code.entries.value("lc_custom_materialize"),
-                 "slab:cold-boot-loader-0023a3a0"});
-        }
-    }
-    if (waveAPlan.shiftedCustomCardMessage && custom) {
-        features.supersedableFixedWrites.append({0x10ddb4, 0x10ddb4 + 9128});
         features.externalSymbols.append(
-            {"lc_card_message", custom->code.entries.value("lc_card_message"), "ovl_07"});
-    }
-    if (waveAPlan.shiftedEncounterRewards) {
-        features.supersedableFixedWrites.append(
-            {CreatureRewards::ownerOffset, CreatureRewards::ownerOffset + CreatureRewards::ownerSize});
-        if (image.mid(CreatureRewards::descriptorOffset, 8) == "LC05REWD") {
-            const quint32 rewOff = u32(image, CreatureRewards::descriptorOffset + 12);
-            features.externalSymbols.append({"lc_reward_rows", rewOff, "ovl_07"});
-        }
-        features.externalSymbols.append(
-            {"lc_read_rewards", custom ? custom->code.entries.value("lc_read_rewards") : 0x8009da50U,
-             "ovl_07"});
-        features.externalSymbols.append(
-            {"lc_roll_reward", custom ? custom->code.entries.value("lc_roll_reward") : 0x80092a60U,
-             "ovl_07"});
-    }
-    if (waveAPlan.shiftedCustomCardText && custom) {
-        features.supersedableFixedWrites.append({0xe5968, 0xe5968 + 3124});
-        features.externalSymbols.append(
-            {"lc_card_text", custom->code.entries.value("lc_card_text"), "ovl_02"});
-    }
-    if (waveAPlan.shiftedShopPurchase) {
-        features.supersedableFixedWrites.append({0x1977e0, 0x1977e0 + 4580});
-        features.supersedableFixedWrites.append({0x19c5c0, 0x19c5c0 + 64});
-        features.externalSymbols.append(
-            {"lc_shop_can_buy", ShopPlacement::guardOffset + ShopPlacement::slabDelta,
-             "slab:scenario-loader-001977e0"});
-    }
-    if (waveAPlan.shiftedShopStockList) {
-        features.supersedableFixedWrites.append({0x1989c4, 0x1989c4 + 2800});
-        features.supersedableFixedWrites.append({0x1994b4, 0x1994b4 + 3320});
-    }
-    if (waveAPlan.shiftedShopTotals) {
-        features.supersedableFixedWrites.append({0x19a294, 0x19a294 + 1904});
+            {"lc_capacity_neutral_construct",
+             capacityRuntime->entries.value("lc_capacity_neutral_construct"),
+             "slab:cold-boot-loader-0023a3a0"});
     }
     if (builtConsumableTrees) {
         if (builtConsumableTrees->treeHasEntry) {
@@ -800,22 +752,10 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
                 features.supersedableFixedWrites.append({0x41098, 0x41098 + 1380});
         }
     }
-    if (waveAPlan.shiftedEquipmentIcons || waveAPlan.shiftedConsumableIcons) {
+    if (image.mid(IconArtwork::descriptorOffset, 8) == "LC05ICON") {
         const auto icons = IconArtwork::load(liveRom);
-        if (waveAPlan.shiftedEquipmentIcons) {
-            features.externalSymbols.append({"lc_equipment_icon_key", icons.packKey(0), {}});
-            for (const auto &[hi, lo] : waveAIconSitesForUnits(0, waveAPlan.shiftedEquipmentIconUnits)) {
-                features.supersedableFixedWrites.append({hi, hi + 4});
-                features.supersedableFixedWrites.append({lo, lo + 4});
-            }
-        }
-        if (waveAPlan.shiftedConsumableIcons) {
-            features.externalSymbols.append({"lc_consumable_icon_key", icons.packKey(1), {}});
-            for (const auto &[hi, lo] : waveAIconSitesForUnits(1, waveAPlan.shiftedConsumableIconUnits)) {
-                features.supersedableFixedWrites.append({hi, hi + 4});
-                features.supersedableFixedWrites.append({lo, lo + 4});
-            }
-        }
+        features.externalSymbols.append({"lc_equipment_icon_key", icons.packKey(0), {}});
+        features.externalSymbols.append({"lc_consumable_icon_key", icons.packKey(1), {}});
     }
     if (classPlacement)
         features.supersedableFixedWrites.append({0x25A8, 0x25AC});
@@ -1307,7 +1247,8 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         shiftableManifest.persuasionTable2Offset = persuasionInfo.table2Offset;
         shiftableManifest.persuasionTable2Size = persuasionInfo.table2Size;
     }
-    const bool hasBuiltinShift = !shiftableManifest.empty();
+    const bool hasBuiltinShift =
+        !shiftableManifest.empty() || !shiftedScopeNames.isEmpty() || !linked.writes.isEmpty();
     if (hasBuiltinShift) {
         if (p.rom().revision() == 0) {
             const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
@@ -1612,6 +1553,110 @@ void RebuildPipeline::prepareProject() {
                 put32(image, AnimationRoutes::descriptorOffset + 8, arVer + 4U);
             }
         }
+        // Cleanly strip legacy Wave C Phase 2A code installs when upgrading older ROMs.
+        if (image.mid(Persuasion::ownerOffset + Persuasion::descriptorOffset, 8) == "LCPERS02")
+            restoreRange(Persuasion::ownerOffset, Persuasion::ownerSize);
+        if (image.mid(CreatureRewards::descriptorOffset, 8) == "LC05REWD" &&
+            u32(image, CreatureRewards::descriptorOffset + 8) == 1U) {
+            restoreRange(CreatureRewards::ownerOffset, CreatureRewards::ownerSize);
+            put32(image, CreatureRewards::descriptorOffset + 8, 2U);
+            put32(image, CreatureRewards::descriptorOffset + 32, 0U);
+            put32(image, CreatureRewards::descriptorOffset + 60,
+                  crc32(image.mid(CreatureRewards::descriptorOffset, 60)));
+        }
+        if (image.mid(IconArtwork::descriptorOffset, 8) == "LC05ICON" &&
+            u32(image, IconArtwork::descriptorOffset + 8) == 1U) {
+            for (const auto &spec : IconArtwork::specs())
+                for (const auto &[hi, lo] : spec.sites) {
+                    restoreRange(hi, 4);
+                    restoreRange(lo, 4);
+                }
+            put32(image, IconArtwork::descriptorOffset + 8, 2U);
+        }
+        if (image.mid(ShopPlacement::descriptorOffset, 8) == "LC05SHOP") {
+            const quint32 sVer = u32(image, ShopPlacement::descriptorOffset + 8);
+            if (sVer >= 1 && sVer <= 5) {
+                for (const auto &v : shopRuntimeCatalog()["owners"].toArray()) {
+                    const auto o = v.toObject();
+                    restoreRange(o["start"].toInt(), o["size"].toInt());
+                }
+                for (const auto &v : shopConsumerOwners())
+                    for (const auto &t : v.toObject()["tables"].toArray()) {
+                        const auto tb = t.toObject();
+                        restoreRange(tb["start"].toInt(), tb["size"].toInt());
+                    }
+                put32(image, ShopPlacement::descriptorOffset + 8, 6U);
+                put32(image, ShopPlacement::descriptorOffset + 32, 0U);
+                image.replace(ShopPlacement::descriptorOffset + 36, 24, QByteArray(24, 0));
+                put32(image, ShopPlacement::descriptorOffset + 60,
+                      crc32(image.mid(ShopPlacement::descriptorOffset, 60)));
+            }
+        }
+        if (image.mid(ScenarioRates::descriptorOffset, 8) == "LC05RATE" &&
+            u32(image, ScenarioRates::descriptorOffset + 8) == 1U) {
+            restoreRange(EncounterRate::romOffset, EncounterRate::codeSize);
+            put32(image, ScenarioRates::descriptorOffset + 8, 2U);
+            put32(image, ScenarioRates::descriptorOffset + 32, 0U);
+            put32(image, ScenarioRates::descriptorOffset + 60,
+                  crc32(image.mid(ScenarioRates::descriptorOffset, 60)));
+        } else if (EncounterRate::hasPolicy(image)) {
+            restoreRange(EncounterRate::romOffset, EncounterRate::codeSize);
+        }
+        if (ToolSettings::readCompiledExperience(Rom::fromBytes(image)))
+            restoreRange(ToolSettings::experienceOwnerOffset, ToolSettings::experienceOwnerSize);
+        if (GothRuntime::read(Rom::fromBytes(image))) {
+            restoreRange(GothRuntime::offset, GothRuntime::size);
+            for (const auto &v : GothRuntime::definition()["retail"].toObject()["tables"].toArray()) {
+                const auto tb = v.toObject();
+                restoreRange(tb["start"].toInt(), tb["size"].toInt());
+            }
+        }
+        // Cleanly strip recognized legacy Wave C game/status rule patches so Wave A
+        // compiles from canonical accepted C (and resetting a rule to retail yields a clean ROM).
+        {
+            const auto grNow = GameRules::load(Rom::fromBytes(image));
+            const auto ruleSites =
+                QJsonDocument::fromJson(readBuildFile(":/game/tools/game-rules.json")).object();
+            for (auto it = ruleSites.begin(); it != ruleSites.end(); ++it) {
+                const QString rName = it.key();
+                if (rName == "bgmVolume" || rName == "reserve" || rName == "trainingXp" || rName == "goth")
+                    continue;
+                const QString grp = rName.startsWith("deployment") ? QStringLiteral("deployment") : rName;
+                if (!grNow.unavailable(grp).isEmpty())
+                    continue;
+                const auto site = it->toObject();
+                const int at = site["offset"].toInt(), sz = site["size"].toInt();
+                if (at > 0 && sz > 0 && at + sz <= image.size()) {
+                    const QByteArray retail = acceptedRomBytes(at, sz);
+                    if (image.mid(at, sz) != retail)
+                        image.replace(at, sz, retail);
+                }
+            }
+            const auto statusSites =
+                QJsonDocument::fromJson(readBuildFile(":/game/tools/status-effects.json")).object();
+            for (auto it = statusSites.begin(); it != statusSites.end(); ++it) {
+                const QString sName = it.key();
+                const QString grp = sName == "statusWake" ? QStringLiteral("statusSleep") : sName;
+                if (!grNow.unavailable(grp).isEmpty())
+                    continue;
+                const auto site = it->toObject();
+                const int at = site["offset"].toInt(), sz = site["size"].toInt();
+                if (at > 0 && sz > 0 && at + sz <= image.size()) {
+                    const QByteArray retail = acceptedRomBytes(at, sz);
+                    if (image.mid(at, sz) != retail)
+                        image.replace(at, sz, retail);
+                }
+            }
+            // Strip legacy Wave C encounter table writes in ovl_07 so Wave A owns D_801ED740/D_801ED760.
+            if (image.size() >= Encounters::poolOffset + Encounters::poolCount * Encounters::slotCount * 2) {
+                const QByteArray retailTables = acceptedRomBytes(Encounters::rateOffset, 0x3d8);
+                if (image.mid(Encounters::rateOffset, 0x3d8) != retailTables) {
+                    if (!p.encounters())
+                        p.loadEncounters();
+                    image.replace(Encounters::rateOffset, 0x3d8, retailTables);
+                }
+            }
+        }
     });
     exportPlan.restore("remove-user-extension", [this](QByteArray &image) {
         if (priorUserExt)
@@ -1632,8 +1677,8 @@ void RebuildPipeline::prepareProject() {
         }
     }
     if (!p.tools() && p.rom().revision() == 0 &&
-        (!deploymentRules.builds().isEmpty() || ChaosCounter::load(p.rom()).enabled() ||
-         HighAttack::load(p.rom()).enabled()))
+        (!deploymentRules.builds().isEmpty() || GothRuntime::read(p.rom()).has_value() ||
+         ChaosCounter::load(p.rom()).enabled() || HighAttack::load(p.rom()).enabled()))
         p.loadTools(); // Upgrade recognized C-backed adapters even if Tools was never opened.
     if (p.rom().revision() == 0) {
         const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
@@ -2041,36 +2086,16 @@ void RebuildPipeline::addEncountersAndExperience() {
                                  "selection stays inside its original function and stack frame";
             }
             Encounters::verifyReader(p.rom());
-            auto write = [&](const QByteArray &bytes, int offset, const QString &name) {
-                const auto built = compiler.compileData(bytes, directory, name);
-                if (built != bytes)
-                    throw Error("Compiled encounter table differs from project");
-                image.replace(offset, bytes.size(), built);
-            };
-            write(p.encounters()->retailPoolBytes(), Encounters::poolOffset, "encounter_pools");
-            write(p.encounters()->rateBytes(), Encounters::rateOffset, "encounter_terrain_rates");
-            write(p.encounters()->slotBytes(), Encounters::slotOffset, "encounter_terrain_slots");
             if (p.encounters()->scenarioRates().modified() ||
                 (p.encounters()->globalRate().modified() && ScenarioRates::placement(p.rom()))) {
                 image =
                     rebuildScenarioRates(Rom::fromBytes(image), p.encounters()->scenarioRates(),
                                          p.encounters()->globalRate(), compiler, directory);
-                result.report << "Rebuilt independent scenario rates and inherited global values "
-                                 "inside the original dispatcher";
+                result.report << "Rebuilt independent scenario rates in Wave A shiftable C";
             } else if (p.encounters()->globalRate().modified()) {
-                const auto &rate = p.encounters()->globalRate();
-                const auto code = compileDispatcher(compiler, rate, 0,
-                                                         directory, "encounter_dispatcher");
-                if (code.size() != EncounterRate::codeSize)
-                    throw Error("Encounter dispatcher exceeds its original allocation");
-                image.replace(EncounterRate::romOffset, EncounterRate::codeSize, code);
-                if (EncounterRate::load(Rom::fromBytes(image)).json() != rate.json())
-                    throw Error("Compiled encounter rate differs from project");
-                result.report << "Rebuilt the encounter dispatcher with independent 32-bit pass counts "
-                                 "in its original instruction space";
+                result.report << "Compiled global encounter rate in Wave A shiftable C";
             }
-            result.report << "Compiled the original 45 scenario groups and 30 terrain rates/assignments into their "
-                             "original allocations";
+            result.report << "Compiled the 45 scenario groups and 30 terrain rates/assignments in Wave A shiftable C";
         }
     }, exportOwners("encounters"));
     exportPlan.add("custom-rewards", {"encounters"}, [this](QByteArray &image) {
@@ -2080,68 +2105,14 @@ void RebuildPipeline::addEncountersAndExperience() {
             result.report << "Rebuilt class reward rows alongside custom encounter rewards";
         }
     }, exportOwners("custom-rewards"));
-    exportPlan.add("experience", {}, [this](QByteArray &image) {
-        if (waveAPlan.shiftedExperience)
-            return;
-        const bool expChanged = p.tools() && p.tools()->experienceModified();
-        const bool trainChanged = p.tools() && p.tools()->gameRules().value("trainingBonus") !=
-                                                   p.tools()->gameRules().loaded("trainingBonus");
-        if (expChanged || trainChanged) {
-            const auto loadedTools = ToolSettings::load(p.rom());
-            if (expChanged && !loadedTools.available())
-                throw Error("Experience source code changed outside its supported model");
-            if (trainChanged && !loadedTools.gameRules().unavailable("trainingXp").isEmpty())
-                throw Error(loadedTools.gameRules().unavailable("trainingXp"));
-            const int percent = p.tools()->experiencePercent();
-            const int bonus = p.tools()->gameRules().value("trainingBonus");
-            constexpr int at = ToolSettings::experienceOwnerOffset;
-            constexpr int size = ToolSettings::experienceOwnerSize;
-            if (image.mid(at, size) != p.rom().bytes().mid(at, size))
-                throw Error("Another rebuild owner overlaps the experience setting");
-            QByteArray ownerBytes;
-            if (percent == 100 && bonus == 0) {
-                ownerBytes = acceptedRomBytes(at, size);
-            } else {
-                const auto baseOwner = compiler.acceptedOwner(at);
-                QMap<QString, QByteArray> headers;
-                for (const auto &hv : baseOwner["headers"].toArray()) {
-                    const auto h = hv.toObject();
-                    const auto bytes = readBuildFile(":/game/" + h["source"].toString());
-                    if (sha256(bytes) != h["sha256"].toString().toLatin1())
-                        throw Error("Accepted experience header changed: " + h["name"].toString());
-                    headers.insert(h["name"].toString(), bytes);
-                }
-                QMap<QString, quint32> symbols;
-                const auto baseSyms = baseOwner["symbols"].toObject();
-                for (auto it = baseSyms.begin(); it != baseSyms.end(); ++it)
-                    symbols.insert(it.key(), quint32(it.value().toDouble()));
-                headers.insert(gameHeaders({"game/battle_scene.h", "game/battle_clash.h"}));
-                symbols["g_battle_side0_source"] = 0x801976dc;
-                symbols["g_battle_scene_context"] = 0x801ce8bc;
-                symbols.insert("lc_xp_small_weight", 0x801e66d0u);
-                symbols.insert("lc_xp_large_weight", 0x801e66d8u);
-                symbols.insert("lc_xp_settings",
-                               ToolSettings::experienceOwnerAddress + ToolSettings::experienceFooterOffset);
-                const auto compiled = compiler.compileModule(
-                    readBuildFile(":/game/tools/experience.c"), directory, "experience_owner",
-                    ToolSettings::experienceOwnerAddress, headers, symbols);
-                if (compiled.entries.value("battle_experience_award") != ToolSettings::experienceOwnerAddress)
-                    throw Error("Compiled experience entry differs from its retail address");
-                ownerBytes = ToolSettings::wrapCompiledExperience(compiled.bytes, percent, bonus);
-                if (sha256(ownerBytes.first(ToolSettings::experienceFooterOffset)) !=
-                    ToolSettings::compiledExperienceSha256())
-                    throw Error("Compiled experience C differs from its pinned digest");
-            }
-            image.replace(at, size, ownerBytes);
-            const auto reopened = ToolSettings::load(Rom::fromBytes(image));
-            if (!reopened.available() || reopened.experiencePercent() != percent ||
-                !reopened.gameRules().unavailable("trainingXp").isEmpty() ||
-                reopened.gameRules().value("trainingBonus") != bonus)
-                throw Error("Rebuilt experience setting failed readback");
-            result.report << QString("Compiled battle XP C owner (scale %1%, training bonus +%2) in "
-                                     "its original combat allocation")
-                                 .arg(percent)
-                                 .arg(bonus);
+    exportPlan.add("experience", {}, [this](QByteArray &) {
+        if (p.tools() &&
+            (p.tools()->experienceModified() ||
+             p.tools()->gameRules().value("trainingBonus") !=
+                 p.tools()->gameRules().loaded("trainingBonus"))) {
+            result.report << QString("Compiled battle XP in shiftable C (scale %1%, training bonus +%2)")
+                                 .arg(p.tools()->experiencePercent())
+                                 .arg(p.tools()->gameRules().value("trainingBonus"));
         }
     }, exportOwners("experience"));
 }
@@ -2172,10 +2143,9 @@ void RebuildPipeline::addItemsAndPromotion() {
         if (!expandedClasses)
             rebuildPromotion(p, compiler, directory, image, result.report);
     }, exportOwners("promotion"));
-    exportPlan.add("automatic-promotion", {"promotion"}, [this](QByteArray &image) {
+    exportPlan.add("automatic-promotion", {"promotion"}, [this](QByteArray &) {
         if (p.promotion() && p.promotion()->automatic.modified()) {
-            image = p.promotion()->automatic.rebuild(image, waveAPlan.shiftedAngelPromotion);
-            result.report << "Updated class requirements in the game's evolution, attack-transformation and mission-end consumers";
+            result.report << "Updated automatic class-change requirements in Wave A shiftable C";
         }
     }, exportOwners("automatic-promotion"));
     exportPlan.add("portraits", {"descriptions"}, [this](QByteArray &image) {
@@ -2346,7 +2316,7 @@ void RebuildPipeline::addClassRuntime() {
                                                 capacityRuntime?capacityRuntime->symbols:QMap<QString,quint32>{},
                                                 zeroSmcHighAttack);
                     if(capacityRuntime) {
-                        capacityRuntime->custom=custom->code.entries;
+                        capacityRuntime->custom.clear();
                         capacityRuntime->custom["lc_custom_state"]=custom->stateAddress;
                     }
                     return custom->bytes;
@@ -2711,6 +2681,21 @@ void RebuildPipeline::addArtworkAndAnimations() {
             auto packs=p.iconArtwork()->decodedPacks();
             for(int i=0;i<2;++i)packs[i]=compiler.compileData(packs[i],directory,QString("icon_pack_%1").arg(i));
             image=p.iconArtwork()->rebuild(Rom::fromBytes(image),packs);
+            if (expandedClasses &&
+                image.mid(IconArtwork::descriptorOffset, 8) == "LC05ICON" &&
+                u32(image, IconArtwork::descriptorOffset + 8) == 2U) {
+                const auto icons = IconArtwork::load(Rom::fromBytes(image));
+                const auto &specs = IconArtwork::specs();
+                for (int pIdx = 0; pIdx < 2; ++pIdx) {
+                    const quint32 key = icons.packKey(pIdx);
+                    for (const auto &[hi, lo] : specs[pIdx].sites) {
+                        if (hi >= 0xaeb8c && lo + 4 <= 0xaf1c8) {
+                            put32(image, hi, (u32(image, hi) & 0xffff0000U) | (key >> 16));
+                            put32(image, lo, (u32(image, lo) & 0xffff0000U) | (key & 65535U));
+                        }
+                    }
+                }
+            }
             result.report << "Compiled and rebuilt both shared item-icon packs through their original resource loaders";
         }
     }, exportOwners("item-icons"));
@@ -2840,118 +2825,39 @@ void RebuildPipeline::addGameRules() {
         if (relocateAffinity)
             result.report << "Compiled combat-affinity groups and leader strengths into permanent storage";
         if (p.encounters() && p.encounters()->persuasion().modified()) {
-            const bool priorShiftedBattle =
-                priorShiftableManifest &&
-                priorShiftableManifest->shiftedScopes.contains("slab:resource-loader-00213b10");
-            if (!priorShiftedBattle &&
-                image.mid(Persuasion::ownerOffset, Persuasion::ownerSize) !=
-                    p.rom().bytes().mid(Persuasion::ownerOffset, Persuasion::ownerSize))
-                throw Error("Another export owner overlaps persuasion affinity");
             image = rebuildPersuasion(Rom::fromBytes(image), p.encounters()->persuasion(), compiler,
                                       directory, &persuasionInfo,
                                       priorPersuasion ? &*priorPersuasion : nullptr);
-            result.report << "Compiled the persuasion starting-score table and preserved health, temperament and custom squad overrides";
+            result.report << "Compiled the persuasion starting-score table in Wave A shiftable C";
         }
     }, exportOwners("persuasion"));
     exportPlan.add("game-rules", {"remove-shiftable-manifest", "class-runtime"}, [this](QByteArray &image) {
+        // All 22 shiftable game rules compile unconditionally in Wave A (composeWaveAPhase2A);
+        // only bgmVolume lives in non-shiftable early boot (0x012f64).
         const auto allRuleBuilds = p.tools() ? p.tools()->gameRules().builds() : QVector<RuleBuild>{};
-        QVector<RuleBuild> ruleBuilds;
-        for (const auto &rb : allRuleBuilds) {
-            if (waveAPlan.shiftedRuleNames.contains(rb.name))
+        for (const auto &owner : allRuleBuilds) {
+            if (owner.name != "bgmVolume")
                 continue;
-            if (rb.name == "reserve")
-                continue;
-            ruleBuilds.append(rb);
-        }
-        if (!ruleBuilds.isEmpty()) {
-            for (const auto &owner : ruleBuilds) {
-                if (owner.name == "goth") {
-                    BuildResult staged{image, {}};
-                    rebuildGothRuntime(p, compiler, directory, staged);
-                    image = std::move(staged.image);
-                    result.report += staged.report;
-                    continue;
-                }
-                if (image.mid(owner.offset, owner.size) != p.rom().bytes().mid(owner.offset, owner.size))
-                    throw Error("Another rebuild owner overlaps the " + owner.name + " rule");
-                QByteArray bytes;
-                if (owner.name == "reserve" && !owner.data) {
-                    const auto module = compiler.compileModule(
-                        readBuildFile(":/game/tools/reserve-xp.c"), directory, "reserve_xp",
-                        owner.address + 16, gameHeaders({"common/types.h", "game/army_records.h",
-                                                        "game/character_record.h"}),
-                        {{"lc_reserve_settings", owner.address}, {"award_mission_item", 0x801dc720},
-                         {"character_apply_level_up", 0x8016eba4}, {"g_squad_records", 0x801971f0},
-                         {"g_player_character_records", 0x80193bc0}});
-                    if (module.entries.value("lc_reserve_entry") != owner.address + 16)
-                        throw Error("Reserve XP entry moved outside its configuration header");
-                    bytes = QByteArray(16, 0);
-                    bytes.replace(0, 8, "LCRESXP1");
-                    put32(bytes, 8, p.tools()->gameRules().value("reserveXp"));
-                    bytes += module.fitOwner(owner.size - 16);
-                } else if (owner.name == "clock") {
-                    const auto &rules = p.tools()->gameRules();
-                    const int day = rules.value("dayLength") * 60 / 100;
-                    const int night = rules.value("nightLength") * 60 / 100;
-                    if (day == 60 && night == 60) {
-                        bytes = acceptedRomBytes(owner.offset, owner.size);
-                    } else {
-                        const auto sites = QJsonDocument::fromJson(readBuildFile(":/game/tools/game-rules.json")).object();
-                        const auto recipe = sites["clock"].toObject()["compiled"].toObject();
-                        bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_clock").code;
-                        bytes.append(static_cast<char>(0xc2)).append(char(0)).append(static_cast<char>(night)).append(static_cast<char>(day));
-                    }
-                } else if (owner.name == "bgmVolume") {
-                    const int percent = p.tools()->gameRules().value("bgmVolume");
-                    if (percent == 100) {
-                        bytes = acceptedRomBytes(owner.offset, owner.size);
-                    } else {
-                        const auto sites = QJsonDocument::fromJson(readBuildFile(":/game/tools/game-rules.json")).object();
-                        const auto recipe = sites["bgmVolume"].toObject()["compiled"].toObject();
-                        bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_bgm_volume").code;
-                        const int scale = int(std::round(percent * 128.0 / 100.0));
-                        bytes.append('L').append('B').append(char(percent)).append(char(scale));
-                    }
-                } else if (owner.acceptedOwner) {
-                    const auto &rules = p.tools()->gameRules();
-                    const int compileStart = owner.ownerStart ? owner.ownerStart : owner.offset;
-                    bytes = compiler.compileAcceptedOwner(compileStart, directory, "rule_" + owner.name);
-                    if (owner.ownerStart)
-                        bytes = bytes.mid(owner.offset - owner.ownerStart, owner.size);
-                    if (owner.name == "statusAttributes")
-                        bytes = withStatusAttributes(bytes, rules.value("poisonStrength") != 10 ||
-                            rules.value("powerUpStrength") != 10 || rules.value("powerDownStrength") != 10);
-                    else if (owner.name == "statusPowerUp" || owner.name == "statusPowerDown")
-                        bytes = withStatusStrength(bytes, owner.name,
-                            rules.value(owner.name == "statusPowerUp" ? "powerUpStrength" : "powerDownStrength"));
-                    else {
-                        const QString key = owner.name == "recovery" ? QString("recoveryRate")
-                            : owner.name == "fatigue" ? QString("fatigueRate")
-                            : owner.name.startsWith("deployment") ? QString("deploymentLimit")
-                            : owner.name == "trainingXp" ? QString("trainingBonus")
-                            : owner.name == "resistance" ? QString("resistanceStrength")
-                            : owner.name;
-                        applyCompiledGameRule(owner.name, rules.value(key), bytes);
-                    }
-                } else bytes = owner.compiledRecovery ? compileStatusRecovery(owner, compiler, directory) : owner.data
-                    ? compiler.compileData(owner.expected, directory, "rule_" + owner.name)
-                    : throw Error("Missing C owner for rule " + owner.name);
-                if (bytes.size() != owner.size || (!owner.expected.isEmpty() && bytes != owner.expected))
-                    throw Error("Compiled game rule exceeds or differs from its authored allocation: " + owner.name);
-                image.replace(owner.offset, owner.size, bytes);
-                result.report << "Compiled " + owner.name + " rule within its original allocation";
+            if (image.mid(owner.offset, owner.size) != p.rom().bytes().mid(owner.offset, owner.size))
+                throw Error("Another rebuild owner overlaps the bgmVolume rule");
+            const int percent = p.tools()->gameRules().value("bgmVolume");
+            QByteArray bytes;
+            if (percent == 100) {
+                bytes = acceptedRomBytes(owner.offset, owner.size);
+            } else {
+                const auto sites = QJsonDocument::fromJson(readBuildFile(":/game/tools/game-rules.json")).object();
+                const auto recipe = sites["bgmVolume"].toObject()["compiled"].toObject();
+                bytes = compiler.compileQualifiedOwner(recipe, directory, "rule_bgm_volume").code;
+                const int scale = int(std::round(percent * 128.0 / 100.0));
+                bytes.append('L').append('B').append(char(percent)).append(char(scale));
             }
+            if (bytes.size() != owner.size)
+                throw Error("Compiled bgmVolume rule exceeds its authored allocation");
+            image.replace(owner.offset, owner.size, bytes);
             const auto reopenedRules = GameRules::load(Rom::fromBytes(image));
-            for (const auto &rule : GameRules::definitions()) {
-                if (waveAPlan.shiftedRuleNames.contains(rule.group) ||
-                    (rule.group == "reserve" && waveAPlan.shiftedReserveXpHook))
-                    continue;
-                if (reopenedRules.value(rule.key) != p.tools()->gameRules().value(rule.key))
-                    throw Error("Rebuilt game rules differ from the project: " + rule.label);
-                if (p.tools()->gameRules().value(rule.key) != p.tools()->gameRules().loaded(rule.key) &&
-                    !reopenedRules.unavailable(rule.group).isEmpty())
-                    throw Error("Rebuilt game rule failed authentication: " + rule.label);
-            }
+            if (reopenedRules.value("bgmVolume") != percent)
+                throw Error("Rebuilt bgmVolume rule differs from the project");
+            result.report << "Compiled bgmVolume rule within its original early-boot allocation";
         }
     }, exportOwners("game-rules"));
 }
@@ -3017,13 +2923,9 @@ void RebuildPipeline::addCapacityAndAttacks() {
             result.report<<"Compiled 30 enemy/allied squad slots and a separate temporary encounter slot; retained the 99-character player roster, all 30 organized player squads and 32 KB battery saves.";
         }
     }, exportOwners("army-capacity"));
-    exportPlan.add("weapon-status", {"army-capacity", "game-rules"}, [this](QByteArray &image) {
-        if (waveAPlan.shiftedWeaponStatus)
-            return;
-        BuildResult staged{image, {}};
-        rebuildWeaponStatus(p, compiler, directory, staged);
-        image = std::move(staged.image);
-        result.report += staged.report;
+    exportPlan.add("weapon-status", {"army-capacity", "game-rules"}, [this](QByteArray &) {
+        if (shiftableManifest.weaponStatus.value_or(false))
+            result.report << "Compiled Poison, Power Up and Power Down weapon hits in Wave A shiftable C";
     }, exportOwners("weapon-status"));
     exportPlan.add("weapon-types", {"army-capacity", "class-runtime", "shops"}, [this](QByteArray &image) {
         BuildResult staged{image, {}};

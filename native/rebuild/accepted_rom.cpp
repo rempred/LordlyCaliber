@@ -39,14 +39,26 @@ const QVector<Region> &acceptedRegions() {
 }
 }
 QByteArray acceptedRomBytes(int offset, int size) {
+    if (size < 0) throw Error("Accepted C region exceeds owner");
+    if (size == 0) return {};
     const auto &regions = acceptedRegions();
     auto it = std::upper_bound(regions.cbegin(), regions.cend(), offset,
                                [](int at, const Region &r) { return qint64(at) < r.start; });
     if (it == regions.cbegin()) throw Error("Missing accepted C region");
     --it;
-    if (size < 0 || qint64(offset) + size > it->start + it->bytes.size())
-        throw Error("Accepted C region exceeds owner");
-    return it->bytes.mid(offset - it->start, size);
+    QByteArray out;
+    out.reserve(size);
+    qint64 cursor = offset;
+    const qint64 end = qint64(offset) + size;
+    while (cursor < end) {
+        if (it == regions.cend() || cursor < it->start || cursor >= it->start + it->bytes.size())
+            throw Error("Accepted C region exceeds owner");
+        const qint64 take = std::min(end, qint64(it->start) + it->bytes.size()) - cursor;
+        out.append(it->bytes.mid(qsizetype(cursor - it->start), qsizetype(take)));
+        cursor += take;
+        ++it;
+    }
+    return out;
 }
 void restoreAcceptedRomRange(QByteArray &image, quint32 offset, quint32 size) {
     if (!size)

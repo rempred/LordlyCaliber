@@ -35,8 +35,4 @@ struct MovementDataRuntime {
 MovementDataRuntime buildMovementDataRuntime(const MovementInput &, quint32 address, quint32 offset,
                                              const Compiler &, const QString &,
                                              const std::function<quint32(quint32)> &relocate);
-MovementPlacement buildMovementRuntime(const MovementInput &, quint32 address, quint32 offset,
-                                       const Compiler &, const QString &,
-                                       const std::function<quint32(quint32)> &relocate);
-void installMovementRuntime(QByteArray &, const MovementPlacement &);
 } // namespace lordly

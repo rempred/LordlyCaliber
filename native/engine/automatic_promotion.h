@@ -23,6 +23,10 @@ class AutomaticPromotion {
     bool modified() const;
     bool angelModified() const { return angel_ != originalAngel_; }
     bool angelDiffersFromRetail() const;
+    bool evolutionDiffersFromRetail() const;
+    bool attacksDiffersFromRetail() const;
+    const QByteArray &evolutionBytes() const { return evolution_; }
+    const QByteArray &attacksBytes() const { return attacks_; }
     bool available() const { return !evolution_.isEmpty(); }
     // Only data tables and the five proven Angel Knight threshold operands change.
     QByteArray rebuild(const QByteArray &image, bool skipAngel = false) const;

@@ -3917,6 +3917,12 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         composeWaveAAttacks(project, composer, manifest, options);
     }
 
+    // 15c. Phase 2A Unconditional Wave A features:
+    //      GameRules (all 22 shiftable rules), Experience, WeaponStatus, AutomaticPromotion,
+    //      ScenarioBgm, Persuasion, CreatureRewards, EncounterRate/ScenarioRates,
+    //      CustomEncounters, Shops, ItemIcons.
+    composeWaveAPhase2A(project, composer, manifest, options);
+
     // 16. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
     // On Stock 4 MiB, vanilla State 10 (1,967 KiB) and State 8 (1,428.6 KiB) fit natively
     // whenever Arena 0's effective ceiling stays >= 0x803B4000. Enable proactively when
@@ -4115,7 +4121,7 @@ QString waveARuleScope(const QString &name) {
     if (name == "fallenTransform")
         return QStringLiteral("slab:scenario-loader-001b2670");
     if (name == "fatigue" || name == "recovery" || name == "restHealing" ||
-        name == "goth" || name == "soldierPopulation" || name == "soldierMinimum" ||
+        name == "goth" || name == "reserve" || name == "soldierPopulation" || name == "soldierMinimum" ||
         name.startsWith("deployment"))
         return QStringLiteral("ovl_07");
     if (name == "tactics" || name == "elements" || name == "weapons" ||
@@ -4141,13 +4147,8 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
     const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
     const auto &rules = tools.gameRules();
 
-    // 1. GameRules whose target scope overlaps a shiftable-compiled scope
     const bool ovl07Active = activeScopes.contains("ovl_07");
-    const bool ovl10Active = activeScopes.contains("ovl_10");
-    const bool s040e80Active = activeScopes.contains("slab:cold-boot-loader-00040e80");
-    const bool s213b10Active = activeScopes.contains("slab:resource-loader-00213b10");
-    const bool s22a280Active = activeScopes.contains("slab:resource-loader-0022a280");
-    const bool s1b2670Active = activeScopes.contains("slab:scenario-loader-001b2670");
+    (void)pose;
 
     plan.shiftedChaosCounter = tools.chaosCounter().enabled();
     plan.shiftedDisplayLuck = tools.displayTool(ToolLabel::Luck).enabled();
@@ -4155,67 +4156,19 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
     plan.shiftedAnimationOverrides =
         project.animationOverrides() && !project.animationOverrides()->entries().isEmpty();
     plan.shiftedReserveXpHook = (rules.value("reserveXp") > 0);
-    if (plan.shiftedReserveXpHook)
-        plan.shiftedRuleNames.insert("goth");
-
-    // Compose AutomaticPromotion Angel Knight thresholds whenever slab:scenario-loader-001b2670 shifts
-    // (e.g. Bugfix 1.13, Bugfix 1.15, or Option B fallenTransform rules) so they never conflict.
-    if (s1b2670Active) {
-        const auto autoPromo =
-            project.promotion() ? project.promotion()->automatic : AutomaticPromotion::load(project.rom());
-        if (autoPromo.angelDiffersFromRetail()) {
-            const int minInt = autoPromo.value(AutomaticPromotion::angelRoute, 2);
-            const int minMen = autoPromo.value(AutomaticPromotion::angelRoute, 3);
-            const int minDex = autoPromo.value(AutomaticPromotion::angelRoute, 5);
-            const int minAli = autoPromo.value(AutomaticPromotion::angelRoute, 6);
-            const int maxAli = autoPromo.value(AutomaticPromotion::angelRoute, 7);
-            const int span = maxAli - minAli + 1;
-            addRuleTransform(
-                composer, "builtin:rule:angel_knight_thresholds",
-                "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", {},
-                {{"#define ANGEL_KNIGHT_MIN_INTELLIGENCE 60\n"
-                  "#define ANGEL_KNIGHT_MIN_MENTALITY    61\n"
-                  "#define ANGEL_KNIGHT_MIN_DEXTERITY    57\n"
-                  "#define ANGEL_KNIGHT_MIN_ALIGNMENT    50\n"
-                  "#define ANGEL_KNIGHT_ALIGNMENT_SPAN   51 /* Alignment 50..100 inclusive */",
-                  QString("#define ANGEL_KNIGHT_MIN_INTELLIGENCE %1\n"
-                          "#define ANGEL_KNIGHT_MIN_MENTALITY    %2\n"
-                          "#define ANGEL_KNIGHT_MIN_DEXTERITY    %3\n"
-                          "#define ANGEL_KNIGHT_MIN_ALIGNMENT    %4\n"
-                          "#define ANGEL_KNIGHT_ALIGNMENT_SPAN   %5")
-                      .arg(minInt)
-                      .arg(minMen)
-                      .arg(minDex)
-                      .arg(minAli)
-                      .arg(span)
-                      .toLatin1()}});
-            plan.shiftedAngelPromotion = true;
-            manifest.angelPromotion = QJsonObject{
-                {"minInt", minInt}, {"minMen", minMen}, {"minDex", minDex},
-                {"minAli", minAli}, {"maxAli", maxAli},
-            };
-        }
-    }
-
-    // Helper: check if a rule differs from retail
-    auto ruleChanged = [&](const QString &key, int retail) { return rules.value(key) != retail; };
-
-    if (s040e80Active && (ruleChanged("dayLength", 100) || ruleChanged("nightLength", 100))) {
-        const int day = rules.value("dayLength") * 60 / 100;
-        const int night = rules.value("nightLength") * 60 / 100;
-        addRuleTransform(
-            composer, "builtin:rule:clock", "src/engine/calendar_and_play_time.c",
-            "calendar_step_stage_clock",
-            {{"if (++*ticks >= D_80196A34) {",
-              QString("u8 lc_step = (u32)(g_stage_clock_hour.hours - 6) < 12 ? %1U : %2U;\n"
-                      "    if (++*ticks >= (u32)(D_80196A34 * lc_step + 30U) / 60U) {")
-                  .arg(day)
-                  .arg(night)
-                  .toLatin1()}});
-        plan.shiftedRuleNames.insert("clock");
-        manifest.gameRules["dayLength"] = rules.value("dayLength");
-        manifest.gameRules["nightLength"] = rules.value("nightLength");
-    }
+    plan.shiftedPoseRuntime = true;
+    plan.shiftedExperience = true;
+    plan.shiftedWeaponStatus = true;
+    plan.shiftedAngelPromotion = true;
+    plan.shiftedScenarioBgm = !manifest.scenarioBgmTracks.isEmpty();
+    plan.shiftedPersuasion = enc.relocatePersuasion;
+    plan.shiftedPersuasionTable2 = enc.persuasionTable2Modified;
+    plan.shiftedEncounterRewards = enc.rewardsActive || enc.customSquads;
+    plan.shiftedShopPurchase = enc.relocateShops;
+    plan.shiftedShopStockList = enc.relocateShops;
+    plan.shiftedShopTotals = enc.relocateShops;
+    plan.shiftedEquipmentIcons = enc.relocateEquipmentIcons;
+    plan.shiftedConsumableIcons = enc.relocateConsumableIcons;
 
     if (ovl07Active) {
         // Shiftability hygiene: stage_map_dispatch_unit_updates.c uses a synthetic hi-16
@@ -4234,113 +4187,6 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
             };
             composer.add(std::move(c));
         }
-        if (ruleChanged("fatigueRate", 100)) {
-            const int period = ruleCycle(rules.value("fatigueRate"));
-            addRuleTransform(
-                composer, "builtin:rule:fatigue",
-                "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c",
-                "stage_unit_tick_fatigue",
-                {{"if (record->half_b6 > 180) {\n        record->half_b6 -= 180;",
-                  QString("if (record->half_b6 > %1) {\n        record->half_b6 -= %1;").arg(period).toLatin1(),
-                  true},
-                 {"if (record->half_b6 > 180) {\n            record->half_b6 -= 180;",
-                  QString("if (record->half_b6 > %1) {\n            record->half_b6 -= %1;").arg(period).toLatin1(),
-                  true}});
-            plan.shiftedRuleNames.insert("fatigue");
-            manifest.gameRules["fatigueRate"] = rules.value("fatigueRate");
-        }
-        if (ruleChanged("recoveryRate", 100)) {
-            const int period = ruleCycle(rules.value("recoveryRate"));
-            addRuleTransform(
-                composer, "builtin:rule:recovery",
-                "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c",
-                "stage_unit_tick_rest_recovery",
-                {{"((MapUnit *)u)->half_b6 = 180;",
-                  QString("((MapUnit *)u)->half_b6 = %1;").arg(period).toLatin1(),
-                  true}});
-            plan.shiftedRuleNames.insert("recovery");
-            manifest.gameRules["recoveryRate"] = rules.value("recoveryRate");
-        }
-        if (ruleChanged("restHealing", 1)) {
-            const int heal = rules.value("restHealing");
-            addRuleTransform(
-                composer, "builtin:rule:restHealing",
-                "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c",
-                "stage_unit_recover_fatigue_and_hp",
-                {{"*p = v + 1;", QString("*p = (u16)((u32)v + %1U);").arg(heal).toLatin1(), true},
-                 {"if (*p < *cap) {\n            *p += 1;\n            if (*cap < *p) {\n                *p = *cap;\n            }\n        }",
-                  QString("if (*p < *cap) {\n            u32 healed = (u32)*p + %1U;\n            *p = healed > *cap ? *cap : (u16)healed;\n        }").arg(heal).toLatin1()}});
-            plan.shiftedRuleNames.insert("restHealing");
-            manifest.gameRules["restHealing"] = heal;
-        }
-        if (ruleChanged("deploymentLimit", 10)) {
-            const int limit = rules.value("deploymentLimit");
-            addRuleTransform(
-                composer, "builtin:rule:deployment",
-                "src/overlays/descriptor_07/stage_map_command_handlers.c",
-                "stage_map_count_free_deployment_slots",
-                {{"limit = unit_limit();", QString("limit = %1;").arg(limit).toLatin1()}});
-            addRuleTransform(
-                composer, "builtin:rule:deploymentMenu",
-                "src/overlays/descriptor_07/stage_map_command_handlers.c",
-                "stage_map_open_deployment_list",
-                {{"if (func_00131984()) limit = 10;\n        else limit = 10;",
-                  QString("if (func_00131984()) limit = %1;\n        else limit = %1;").arg(limit).toLatin1()}});
-            addRuleTransform(
-                composer, "builtin:rule:deploymentMessage",
-                "src/overlays/descriptor_07/stage_map_selection_and_event_handlers.c",
-                "stage_map_handle_deployment_selection",
-                {{"stage_map_format_two_digit_count(10 - available, text + 8);",
-                  QString("stage_map_format_two_digit_count(%1 - available, text + 8);").arg(limit).toLatin1()}});
-            plan.shiftedRuleNames.insert("deployment");
-            plan.shiftedRuleNames.insert("deploymentMenu");
-            plan.shiftedRuleNames.insert("deploymentMessage");
-            manifest.gameRules["deploymentLimit"] = limit;
-        }
-        if (ruleChanged("soldierPopulationScale", 100) || ruleChanged("soldierMinimum", 1)) {
-            const int scale = rules.value("soldierPopulationScale");
-            const int minSol = rules.value("soldierMinimum");
-            QVector<ShiftableAnchoredEdit> edits;
-            if (scale != 100) {
-                edits.append(ShiftableAnchoredEdit{"amount = (s32)(fraction * D_801EE7F0);",
-                              QString("amount = (s32)(fraction * (%1 / 10000.0));").arg(scale).toLatin1()});
-                plan.shiftedRuleNames.insert("soldierPopulation");
-                manifest.gameRules["soldierPopulationScale"] = scale;
-            }
-            if (minSol != 1) {
-                edits.append(ShiftableAnchoredEdit{"if (amount == 0) {\n                amount = 1;\n            }",
-                              QString("if (amount < %1) {\n                amount = %1;\n            }").arg(minSol).toLatin1()});
-                plan.shiftedRuleNames.insert("soldierMinimum");
-                manifest.gameRules["soldierMinimum"] = minSol;
-            }
-            addRuleTransform(
-                composer, "builtin:rule:soldiers",
-                "src/overlays/descriptor_07/stage_site_records_and_unit_pursuit.c",
-                "stage_site_calc_bonus_soldiers", std::move(edits));
-        }
-        if (ruleChanged("gothLowDivisor", 25) || ruleChanged("gothHighDivisor", 50) ||
-            ruleChanged("reserveXp", 0)) {
-            const int low = rules.value("gothLowDivisor");
-            const int high = rules.value("gothHighDivisor");
-            QVector<ShiftableAnchoredEdit> edits;
-            if (low != 25) {
-                edits.append(ShiftableAnchoredEdit{"* amount / 25) + base_value;",
-                              QString("* amount / %1) + base_value;").arg(low).toLatin1()});
-            }
-            if (high != 50) {
-                edits.append(ShiftableAnchoredEdit{"* amount / 50) + base_value;",
-                              QString("* amount / %1) + base_value;").arg(high).toLatin1()});
-            }
-            if (!edits.isEmpty()) {
-                addRuleTransform(
-                    composer, "builtin:rule:goth_divisors",
-                    "src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
-                    "func_001390F0", std::move(edits));
-            }
-            plan.shiftedRuleNames.insert("goth");
-            manifest.gameRules["gothLowDivisor"] = low;
-            manifest.gameRules["gothHighDivisor"] = high;
-        }
         if (!project.scenarioBattlefields().isEmpty()) {
             addRuleTransform(
                 composer, "builtin:mission:victory_decl",
@@ -4355,618 +4201,83 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
                   "event_state = lc_authored_mission_victory();"}});
             plan.shiftedMissionVictory = true;
         }
-        {
-            const QByteArray retailWorld = acceptedRomBytes(0x13c550, 67 * 12);
-            QMap<int, int> bgmOverrides;
-            if (const auto &sc = project.scenarios()) {
-                for (auto it = sc->entries().cbegin(); it != sc->entries().cend(); ++it) {
-                    const int k = it.key();
-                    if (k < 0 || k >= 67 || it->bgmTrack < 0) continue;
-                    if (it->bgmTrack != int(u8(retailWorld, k * 12 + 7)))
-                        bgmOverrides[k] = it->bgmTrack;
-                }
-            } else if (const auto prior = ShiftableManifest::read(project.rom())) {
-                for (auto it = prior->scenarioBgmTracks.cbegin(); it != prior->scenarioBgmTracks.cend(); ++it) {
-                    const int k = it.key();
-                    if (k >= 0 && k < 67 && it.value() != int(u8(retailWorld, k * 12 + 7)))
-                        bgmOverrides[k] = it.value();
-                }
-            }
-            if (!bgmOverrides.isEmpty()) {
-                auto formatTable = [&](bool applyOverrides) {
-                    QByteArray out = "StageMapParameters D_801E7E10[67] = {\n";
-                    for (int k = 0; k < 67; ++k) {
-                        const int off = k * 12;
-                        const int b7 = (applyOverrides && bgmOverrides.contains(k))
-                                           ? bgmOverrides.value(k)
-                                           : int(u8(retailWorld, off + 7));
-                        out += QString("    { { %1, %2, %3 }, { %4, %5 }, %6, %7, %8, %9, %10, %11 },\n")
-                                   .arg(u8(retailWorld, off + 0))
-                                   .arg(u8(retailWorld, off + 1))
-                                   .arg(u8(retailWorld, off + 2))
-                                   .arg(u8(retailWorld, off + 3))
-                                   .arg(u8(retailWorld, off + 4))
-                                   .arg(u8(retailWorld, off + 5))
-                                   .arg(u8(retailWorld, off + 6))
-                                   .arg(b7)
-                                   .arg(u8(retailWorld, off + 8))
-                                   .arg(u8(retailWorld, off + 9))
-                                   .arg(u16(retailWorld, off + 10))
-                                   .toLatin1();
-                    }
-                    out += "};";
-                    return out;
-                };
-                addRuleTransform(
-                    composer, "builtin:scenario_bgm",
-                    "src/overlays/descriptor_07/stage_map_commands_and_routes.c", {},
-                    {{formatTable(false), formatTable(true)}});
-                plan.shiftedScenarioBgm = true;
-                manifest.scenarioBgmTracks = bgmOverrides;
-            }
-        }
     }
 
-    if (s213b10Active) {
-        const int expPct = tools.experiencePercent();
-        const int trainBonus = rules.value("trainingBonus");
-        if (expPct != 100 || trainBonus != 0) {
-            QVector<ShiftableAnchoredEdit> edits;
-            if (trainBonus != 0) {
-                edits.append(ShiftableAnchoredEdit{"if (battle_get_clash_flag_08() || battle_get_session_flags())\n            base_xp = 0;",
-                              QString("if (battle_get_clash_flag_08() || battle_get_session_flags())\n"
-                                      "            base_xp = %1;").arg(trainBonus).toLatin1()});
-                manifest.gameRules["trainingBonus"] = trainBonus;
-                plan.shiftedRuleNames.insert("trainingXp");
-            }
-            if (expPct != 100) {
-                edits.append(ShiftableAnchoredEdit{"if (xp != 0.0f)\n            xp = CLAMP_XP(xp);",
-                              QString("xp = xp * (%1.0f / 100.0f);\n"
-                                      "        if (xp != 0.0f)\n            xp = CLAMP_XP(xp);")
-                                  .arg(expPct)
-                                  .toLatin1()});
-                manifest.experiencePercent = expPct;
-            }
-            addRuleTransform(composer, "builtin:rule:experience",
-                             "src/lib/func_002190AC.c", "func_002190AC", std::move(edits));
-            plan.shiftedExperience = true;
-            if (!manifest.experiencePercent.has_value())
-                manifest.experiencePercent = expPct;
-        }
-        const int poison = rules.value("poisonStrength");
-        const int powerUp = rules.value("powerUpStrength");
-        const int powerDown = rules.value("powerDownStrength");
-        if (poison != 10 || powerUp != 10 || powerDown != 10) {
-            if (poison != 10) {
-                addRuleTransform(
-                    composer, "builtin:rule:statusPoison",
-                    "src/battle/loader_00213b10/battle_effect_pool_and_animations.c", {},
-                    {{"const double float_00229ef8 = 0.1;",
-                      QString("const double float_00229ef8 = %1 / 100.0;").arg(poison).toLatin1()}});
-                plan.shiftedRuleNames.insert("statusPoison");
-                manifest.gameRules["poisonStrength"] = poison;
-            }
-            if (powerUp != 10) {
-                addRuleTransform(
-                    composer, "builtin:rule:statusPowerUp",
-                    "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
-                    "battle_actor_increase_stat_modifier",
-                    {{"battle_actor_apply_stat_modifier(record, 0.1f);",
-                      QString("battle_actor_apply_stat_modifier(record, %1.0f / 100.0f);").arg(powerUp).toLatin1()}});
-                plan.shiftedRuleNames.insert("statusPowerUp");
-                manifest.gameRules["powerUpStrength"] = powerUp;
-            }
-            if (powerDown != 10) {
-                addRuleTransform(
-                    composer, "builtin:rule:statusPowerDown",
-                    "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
-                    "battle_actor_decrease_stat_modifier",
-                    {{"battle_actor_apply_stat_modifier(record, -0.1f);",
-                      QString("battle_actor_apply_stat_modifier(record, -%1.0f / 100.0f);").arg(powerDown).toLatin1()}});
-                plan.shiftedRuleNames.insert("statusPowerDown");
-                manifest.gameRules["powerDownStrength"] = powerDown;
-            }
-            // Widen clamp_stat/adjusted_stat so high percentages do not wrap signed 16-bit intermediates
-            addRuleTransform(
-                composer, "builtin:rule:statusAttributes",
-                "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c", {},
-                {{"static inline s16 clamp_stat(s16 value, s16 minimum, s16 maximum)",
-                  "static inline s16 clamp_stat(s32 value, s32 minimum, s32 maximum)"},
-                 {"static inline s16 adjusted_stat(s32 base, float adjustment, s16 maximum)\n"
-                  "{\n"
-                  "    s16 scaled = (s16)(s32)(base + base * adjustment);",
-                  "static inline s16 adjusted_stat(s32 base, float adjustment, s16 maximum)\n"
-                  "{\n"
-                  "    s32 scaled = (s32)(base + base * adjustment);"}});
-            plan.shiftedRuleNames.insert("statusAttributes");
-        }
-    }
-
-    if (s22a280Active) {
-        if (ruleChanged("alignmentCap", 5)) {
-            const int cap = rules.value("alignmentCap");
-            addRuleTransform(
-                composer, "builtin:rule:alignmentCap",
-                "src/battle/loader_0022a280/battle_roster_rules_and_modifiers.c",
-                "battle_compute_alignment_delta",
-                {{"if (da > 5) {\n        da = 5;\n    }\n    if (da < -5) {\n        da = -5;\n    }",
-                  QString("if (da > %1) {\n        da = %1;\n    }\n    if (da < -%1) {\n        da = -%1;\n    }")
-                      .arg(cap)
-                      .toLatin1()}});
-            plan.shiftedRuleNames.insert("alignmentCap");
-            manifest.gameRules["alignmentCap"] = cap;
-        }
-        if (ruleChanged("resistanceStrength", 100)) {
-            const int resPct = rules.value("resistanceStrength");
-            const QByteArray expr =
-                resPct == 0
-                    ? QByteArray("amount = (power - defense + luck_difference) * variation;")
-                    : QString("amount = (power - defense + luck_difference) * (100.0f - resistance * (%1.0f / 100.0f)) / 100.0f * variation;")
-                          .arg(resPct)
-                          .toLatin1();
-            addRuleTransform(
-                composer, "builtin:rule:resistance",
-                "src/battle/loader_0022a280/battle_attack_amount.c",
-                "battle_compute_attack_amount",
-                {{"amount = (power - defense + luck_difference) * (100.0f - resistance) / 100.0f * variation;",
-                  expr}});
-            plan.shiftedRuleNames.insert("resistance");
-            manifest.gameRules["resistanceStrength"] = resPct;
-        }
-        if (ruleChanged("tacticAuto", -1) || ruleChanged("tacticStrong", 0) ||
-            ruleChanged("tacticLeader", 1) || ruleChanged("tacticWeak", 0)) {
-            addRuleTransform(
-                composer, "builtin:rule:tactics",
-                "src/battle/loader_0022a280/battle_action_targets_and_effects.c", {},
-                {{"s8 D_801F6A00[4] = { -1, 0, 1, 0 };",
-                  QString("s8 D_801F6A00[4] = { %1, %2, %3, %4 };")
-                      .arg(rules.value("tacticAuto"))
-                      .arg(rules.value("tacticStrong"))
-                      .arg(rules.value("tacticLeader"))
-                      .arg(rules.value("tacticWeak"))
-                      .toLatin1()}});
-            plan.shiftedRuleNames.insert("tactics");
-            manifest.gameRules["tacticAuto"] = rules.value("tacticAuto");
-            manifest.gameRules["tacticStrong"] = rules.value("tacticStrong");
-            manifest.gameRules["tacticLeader"] = rules.value("tacticLeader");
-            manifest.gameRules["tacticWeak"] = rules.value("tacticWeak");
-        }
-        if (ruleChanged("elementAffinity", 4)) {
-            const int amt = rules.value("elementAffinity");
-            addRuleTransform(
-                composer, "builtin:rule:elements",
-                "src/battle/loader_0022a280/battle_action_targets_and_effects.c", {},
-                {{"s8 g_battle_element_affinity_table[5][5] = {\n"
-                  "    { 0, 0, 0, 0, 0 },\n"
-                  "    { 0, 4, 0, -4, 0 },\n"
-                  "    { 0, 0, 4, 0, -4 },\n"
-                  "    { 0, -4, 0, 4, 0 },\n"
-                  "    { 0, 0, -4, 0, 4 },\n"
-                  "};",
-                  "s8 g_battle_element_affinity_table[5][5] = " + formatMatchupRows(5, amt) + ";"}});
-            plan.shiftedRuleNames.insert("elements");
-            manifest.gameRules["elementAffinity"] = amt;
-        }
-        if (ruleChanged("weaponAffinity", 2)) {
-            const int amt = rules.value("weaponAffinity");
-            addRuleTransform(
-                composer, "builtin:rule:weapons",
-                "src/battle/loader_0022a280/battle_action_targets_and_effects.c", {},
-                {{"s8 D_801F6A44[7][7] = {\n"
-                  "    { 0, 0, 0, 0, 0, 0, 0 },\n"
-                  "    { 0, 2, 0, -2, 0, 0, 0 },\n"
-                  "    { 0, 0, 2, 0, -2, 0, 0 },\n"
-                  "    { 0, -2, 0, 2, 0, 0, 0 },\n"
-                  "    { 0, 0, -2, 0, 2, 0, 0 },\n"
-                  "    { 0, 0, 0, 0, 0, 2, -2 },\n"
-                  "    { 0, 0, 0, 0, 0, -2, 2 },\n"
-                  "};",
-                  "s8 D_801F6A44[7][7] = " + formatMatchupRows(7, amt) + ";"}});
-            plan.shiftedRuleNames.insert("weapons");
-            manifest.gameRules["weaponAffinity"] = amt;
-        }
-        if (ruleChanged("paralysisRecoveryChance", -1)) {
-            const int chance = rules.value("paralysisRecoveryChance");
-            addRuleTransform(
-                composer, "builtin:rule:statusParalysis",
-                "src/battle/loader_0022a280/battle_turn_resolution.c",
-                "func_0022EC08",
-                {{"chance = ((BattleRosterRecord *)record)->luck;\n"
-                  "    ((BattleRosterRecord *)record)->actions_used += 1;\n"
-                  "    random0 = rand();\n"
-                  "    random1 = rand();\n"
-                  "    /*\n"
-                  "     * Three draws produce a residue from 0 to 99. Equality succeeds, so luck 99 always\n"
-                  "     * passes this comparison.\n"
-                  "     */\n"
-                  "    if (chance >= ((((random0 << 18) & 0x0C000000U) |\n"
-                  "                    (random1 << 15) | (u32)rand()) % 100U)) {",
-                  QString("chance = %1U;\n"
-                          "    ((BattleRosterRecord *)record)->actions_used += 1;\n"
-                          "    random0 = rand();\n"
-                          "    random1 = rand();\n"
-                          "    if (chance > ((((random0 << 18) & 0x0C000000U) |\n"
-                          "                    (random1 << 15) | (u32)rand()) % 100U)) {")
-                      .arg(chance)
-                      .toLatin1()}});
-            plan.shiftedRuleNames.insert("statusParalysis");
-            manifest.gameRules["paralysisRecoveryChance"] = chance;
-        }
-        if (ruleChanged("sleepRecoveryChance", -1)) {
-            const int chance = rules.value("sleepRecoveryChance");
-            addRuleTransform(
-                composer, "builtin:rule:statusSleep",
-                "src/battle/loader_0022a280/battle_turn_resolution.c",
-                "func_0022EDD4",
-                {{"chance = ((BattleRosterRecord *)record)->luck;\n"
-                  "    ((BattleRosterRecord *)record)->actions_used += 1;\n"
-                  "    random0 = rand();\n"
-                  "    random1 = rand();\n"
-                  "    if (chance >= ((((random0 << 18) & 0x0C000000U) |\n"
-                  "                    (random1 << 15) | (u32)rand()) % 100U)) {",
-                  QString("chance = %1U;\n"
-                          "    ((BattleRosterRecord *)record)->actions_used += 1;\n"
-                          "    random0 = rand();\n"
-                          "    random1 = rand();\n"
-                          "    if (chance > ((((random0 << 18) & 0x0C000000U) |\n"
-                          "                    (random1 << 15) | (u32)rand()) % 100U)) {")
-                      .arg(chance)
-                      .toLatin1()}});
-            addRuleTransform(
-                composer, "builtin:rule:statusWake",
-                "src/battle/loader_0022a280/battle_turn_resolution.c",
-                "func_0022A964",
-                {{"field30 = ((BattleRosterRecord *)record)->luck;\n"
-                  "                    sample0 = rand();\n"
-                  "                    sample1 = rand();\n"
-                  "                    if (field30 >= (u32) ((((sample0 << 0x12) & 0x0C000000) | (sample1 << 0xF) | rand()) % 100)) {",
-                  QString("field30 = %1U;\n"
-                          "                    sample0 = rand();\n"
-                          "                    sample1 = rand();\n"
-                          "                    if (field30 > (u32) ((((sample0 << 0x12) & 0x0C000000) | (sample1 << 0xF) | rand()) % 100)) {")
-                      .arg(chance)
-                      .toLatin1()}});
-            plan.shiftedRuleNames.insert("statusSleep");
-            plan.shiftedRuleNames.insert("statusWake");
-            manifest.gameRules["sleepRecoveryChance"] = chance;
-        }
-        bool needsWeaponStatus = false;
-        for (const auto &item : project.records(Table::Items)) {
-            if (WeaponStatus::isWeapon(item.bytes) &&
-                (u8(item.bytes, WeaponStatus::offset) & WeaponStatus::extensionMask)) {
-                needsWeaponStatus = true;
-                break;
-            }
-        }
-        if (needsWeaponStatus) {
-            addRuleTransform(
-                composer, "builtin:rule:weaponStatus",
-                "src/battle/loader_0022a280/battle_turn_resolution.c",
-                "func_0022A964",
-                {{"            return;\n        }\n    }\n    if (battle_actor_has_flag_1(record) == 0) {",
-                  "            return;\n        }\n    } else if (flags & 0xE0) {\n"
-                  "        u8 lc_eff = (flags & 0x20) ? 10 : (flags & 0x40) ? 5 : (flags & 0x80) ? 6 : 0;\n"
-                  "        if (lc_eff) {\n"
-                  "            func_0022B06C(record, &lc_eff);\n"
-                  "            if (lc_eff)\n"
-                  "                battle_command_insert_1_payload_word(lc_eff == 10 ? 0x27 : lc_eff + 0x24, time, record, 0xFF);\n"
-                  "        }\n"
-                  "    }\n    if (battle_actor_has_flag_1(record) == 0) {"}});
-            plan.shiftedWeaponStatus = true;
-        }
-    }
-
-    // 2. Display tools (Luck / Alignment), Chaos Frame, and all 6 Body/Sprite systems
-    //    (body-height, body-markers, pose-runtime, body-selection, body-visual-policy,
-    //    animation-routes, direct-descriptors) are now compiled unconditionally in
-    //    composeBuiltinShiftableFeatures (Wave A).
-    (void)ovl10Active;
-    (void)pose;
-    plan.shiftedPoseRuntime = true;
-
-    // 4. Neutral Encounters composition across all 7 encounter owner TUs whenever any bugfix,
-    //    High Attack, Battle BGM, Table 2 Persuasion, or user patch touches that TU.
+    // Conditional Phase 4 Capacity-only overrides on battle/encounter TUs (when !enc.customSquads;
+    // when enc.customSquads is active, composeWaveAPhase2A already composed them unconditionally).
     const bool bugfix211 = tools.bugfixes().isEnabled("wild_monster_talk_table_and_target_fixes");
 
     const QString phasesUnit = "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c";
-    if (composer.touchesUnit(phasesUnit)) {
-        if (enc.relocatePersuasion) {
-            ShiftableSourceContribution c;
-            c.sourceId = "builtin:encounters:persuasion_table1";
-            c.unitPath = phasesUnit;
-            c.symbol = "func_00214750";
-            c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
-            c.kind = ShiftableSourceContribution::Kind::BodyReplace;
-            c.replacement =
-                "{\n"
-                "    extern u8 lc_persuasion_key[];\n"
-                "    u8 *data;\n"
-                "    int group;\n"
-                "    int row;\n"
-                "    int score;\n"
-                "\n"
-                "    if (!first_class || (u32)first_class >= 256U || (u32)second_class >= 256U) {\n"
-                "        return 0;\n"
-                "    }\n"
-                "    data = (u8 *)resource_dma_read(0, (u32)lc_persuasion_key);\n"
-                "    if (!data) {\n"
-                "        return 0;\n"
-                "    }\n"
-                "    group = data[16 + second_class];\n"
-                "    row = ((const u16 *)(data + 272))[first_class];\n"
-                "    score = data[row + group];\n"
-                "    resource_free(data);\n"
-                "    return score;\n"
-                "}\n";
-            composer.add(std::move(c));
-            plan.shiftedPersuasion = true;
-        }
-        if (enc.persuasionTable2Modified)
-            plan.shiftedPersuasionTable2 = true;
-        if (enc.customSquads || expandedArmies) {
-            QByteArray decls;
-            if (enc.customSquads) {
-                decls += "extern void *lc_talk_target(void);\n";
-                decls += "extern int lc_free_player_slot(void);\n";
-                decls += "extern int lc_custom_persuade(BattleRosterRecord *, u32, const BattleRosterRecord *);\n";
-                decls += "extern int lc_talk_result(int);\n";
-                decls += "extern int lc_custom_retreat(const BattleRosterRecord *);\n";
-                decls += "extern void lc_action_budget(BattleSceneContext *, int);\n";
-                decls += "extern u32 lc_menu_iterator(u32);\n";
-            }
-            if (expandedArmies) {
-                decls += "extern void *lc_capacity_talk_target(void);\n";
-                decls += "extern u8 lc_enemy_types[];\n";
-            }
-            addRuleTransform(composer, "builtin:encounters:phases_decls", phasesUnit, {},
-                             {{"int battle_is_special_encounter(void)",
-                               decls + "int battle_is_special_encounter(void)"}});
-
-            QVector<ShiftableAnchoredEdit> recruitEdits;
-            if (enc.customSquads) {
-                recruitEdits.append(ShiftableAnchoredEdit{
-                    "    destination_index = find_empty_player_character_slot();",
-                    "    destination_index = lc_free_player_slot();\n    if (!destination_index) return;"});
-            }
-            QByteArray actorGuard;
-            if (enc.customSquads && expandedArmies) {
-                if (bugfix211) {
-                    actorGuard =
-                        "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
-                        "      if (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) actor = lc_t; }\n"
-                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
-                        "    destination = &g_player_character_records[destination_index];";
-                } else {
-                    actorGuard =
-                        "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
-                        "      actor = (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one())\n"
-                        "          ? lc_t : (BattleRosterRecord *)lc_capacity_talk_target(); }\n"
-                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
-                        "    destination = &g_player_character_records[destination_index];";
-                }
-            } else if (enc.customSquads) {
-                if (bugfix211) {
-                    actorGuard =
-                        "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
-                        "      if (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) actor = lc_t; }\n"
-                        "    destination = &g_player_character_records[destination_index];";
-                } else {
-                    actorGuard =
-                        "    actor = (BattleRosterRecord *)lc_talk_target();\n"
-                        "    destination = &g_player_character_records[destination_index];";
-                }
-            } else {
-                if (bugfix211) {
-                    actorGuard =
-                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
-                        "    destination = &g_player_character_records[destination_index];";
-                } else {
-                    actorGuard =
-                        "    actor = (BattleRosterRecord *)lc_capacity_talk_target();\n"
-                        "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
-                        "    destination = &g_player_character_records[destination_index];";
-                }
-            }
-            recruitEdits.append(ShiftableAnchoredEdit{
-                "    destination = &g_player_character_records[destination_index];",
-                actorGuard});
-            addRuleTransform(composer, "builtin:encounters:recruit", phasesUnit,
-                             "battle_recruit_side_one_member", std::move(recruitEdits));
-
-            if (enc.customSquads) {
-                addRuleTransform(
-                    composer, "builtin:encounters:persuade", phasesUnit,
-                    "battle_roll_persuasion_outcome",
-                    {{"    u8 hp_target, chance;", "    u8 hp_target, chance;\n    int result;"},
-                     {"        /* A missing leader",
-                      "        result = lc_custom_persuade(actor, index, leader);\n"
-                      "        if (result >= 0) return lc_talk_result(result);\n"
-                      "        /* A missing leader"},
-                     {"return 0;", "return lc_talk_result(0);", true}});
-                addRuleTransform(
-                    composer, "builtin:encounters:retreat", phasesUnit,
-                    "battle_actor_can_trigger_persuasion",
-                    {{"    u8 threshold;", "    u8 threshold;\n    int result;"},
-                     {"    lookup_class_values(actor->primary_class_id.bytes.low, 0, &threshold, 0);",
-                      "    result = lc_custom_retreat(actor);\n"
-                      "    if (result >= 0) return result;\n"
-                      "    lookup_class_values(actor->primary_class_id.bytes.low, 0, &threshold, 0);"}});
-                addRuleTransform(
-                    composer, "builtin:encounters:menu_iterator", phasesUnit, "func_002159D0",
-                    {{"cmd_offset = (s32)battle_command_next_offset((u32)cmd_offset))",
-                      "cmd_offset = (s32)lc_menu_iterator((u32)cmd_offset))"}});
-                addRuleTransform(
-                    composer, "builtin:encounters:action_budget", phasesUnit, "func_00215CF0",
-                    {{"                    g_battle_scene_context->field_01B0--;\n"
-                      "                    if ((f64)g_battle_scene_context->field_01AC == D_801E66A8) {\n"
-                      "                        g_battle_scene_context->field_01AC = 0.0f;\n"
-                      "                    }",
-                      "                    lc_action_budget(g_battle_scene_context, 1);"},
-                     {"                    g_battle_scene_context->field_01B0 -= 2;\n"
-                      "                    if ((f64)g_battle_scene_context->field_01AC == D_801E66B0) {\n"
-                      "                        g_battle_scene_context->field_01AC = 0.0f;\n"
-                      "                    }",
-                      "                    lc_action_budget(g_battle_scene_context, 2);"},
-                     {"                g_battle_scene_context->field_01B0--;\n"
-                      "                if ((f64)g_battle_scene_context->field_01AC == D_801E66B8) {\n"
-                      "                    g_battle_scene_context->field_01AC = 0.0f;\n"
-                      "                }",
-                      "                lc_action_budget(g_battle_scene_context, 1);"}});
-            }
-            plan.shiftedCustomBattlePhases = enc.customSquads;
-            plan.shiftedCapacityBattlePhases = expandedArmies;
-        }
+    if (composer.touchesUnit(phasesUnit) && expandedArmies && !enc.customSquads) {
+        QByteArray decls =
+            "extern void *lc_capacity_talk_target(void);\n"
+            "extern u8 lc_enemy_types[];\n";
+        addRuleTransform(composer, "builtin:encounters:phases_decls", phasesUnit, {},
+                         {{"int battle_is_special_encounter(void)",
+                           decls + "int battle_is_special_encounter(void)"}});
+        QByteArray actorGuard = bugfix211
+            ? QByteArray("    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
+                         "    destination = &g_player_character_records[destination_index];")
+            : QByteArray("    actor = (BattleRosterRecord *)lc_capacity_talk_target();\n"
+                         "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
+                         "    destination = &g_player_character_records[destination_index];");
+        addRuleTransform(composer, "builtin:encounters:recruit", phasesUnit,
+                         "battle_recruit_side_one_member",
+                         {{"    destination = &g_player_character_records[destination_index];", actorGuard}});
+        plan.shiftedCapacityBattlePhases = true;
+    } else if (enc.customSquads) {
+        plan.shiftedCustomBattlePhases = true;
+        plan.shiftedCapacityBattlePhases = expandedArmies;
     }
 
     const QString talkSeqUnit = "src/battle/battle_update_persuasion_sequence.c";
-    if (composer.touchesUnit(talkSeqUnit) && (enc.customSquads || expandedArmies)) {
-        QByteArray decls;
-        if (enc.customSquads)
-            decls += "extern void *lc_talk_target(void);\n";
-        if (expandedArmies) {
-            decls += "extern s32 lc_capacity_persuasion(void);\n";
-            decls += "extern void *lc_capacity_talk_target(void);\n";
-        }
+    if (composer.touchesUnit(talkSeqUnit) && expandedArmies && !enc.customSquads) {
+        QByteArray decls =
+            "extern s32 lc_capacity_persuasion(void);\n"
+            "extern void *lc_capacity_talk_target(void);\n";
         addRuleTransform(composer, "builtin:encounters:talk_seq_decls", talkSeqUnit, {},
                          {{"extern s32 battle_roll_persuasion_outcome(void);",
                            "extern s32 battle_roll_persuasion_outcome(void);\n" + decls}});
         QVector<ShiftableAnchoredEdit> talkEdits;
-        if (expandedArmies) {
-            talkEdits.append(ShiftableAnchoredEdit{"battle_roll_persuasion_outcome()", "lc_capacity_persuasion()"});
-        }
+        talkEdits.append(ShiftableAnchoredEdit{"battle_roll_persuasion_outcome()", "lc_capacity_persuasion()"});
         if (bugfix211) {
-            if (expandedArmies) {
-                talkEdits.append(ShiftableAnchoredEdit{
-                    "persuasion_actor = (BattleRosterRecord *)battle_roster_find_first_side_one();",
-                    "persuasion_actor = (BattleRosterRecord *)lc_capacity_talk_target();"});
-            }
-            if (enc.customSquads) {
-                talkEdits.append(ShiftableAnchoredEdit{
-                    "    switch (g_battle_scene_context->phase_timer) {",
-                    "    { BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target();\n"
-                    "      if (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) persuasion_actor = lc_t; }\n"
-                    "    switch (g_battle_scene_context->phase_timer) {"});
-            }
+            talkEdits.append(ShiftableAnchoredEdit{
+                "persuasion_actor = (BattleRosterRecord *)battle_roster_find_first_side_one();",
+                "persuasion_actor = (BattleRosterRecord *)lc_capacity_talk_target();"});
         } else {
-            if (enc.customSquads && expandedArmies) {
-                talkEdits.append(ShiftableAnchoredEdit{
-                    "(BattleRosterRecord *)battle_roster_find_first_side_one()",
-                    "({ BattleRosterRecord *lc_t = (BattleRosterRecord *)lc_talk_target(); (lc_t && lc_t != (BattleRosterRecord *)battle_roster_find_first_side_one()) ? lc_t : (BattleRosterRecord *)lc_capacity_talk_target(); })",
-                    true});
-            } else if (enc.customSquads) {
-                talkEdits.append(ShiftableAnchoredEdit{
-                    "(BattleRosterRecord *)battle_roster_find_first_side_one()",
-                    "(BattleRosterRecord *)lc_talk_target()", true});
-            } else {
-                talkEdits.append(ShiftableAnchoredEdit{
-                    "(BattleRosterRecord *)battle_roster_find_first_side_one()",
-                    "(BattleRosterRecord *)lc_capacity_talk_target()", true});
-            }
+            talkEdits.append(ShiftableAnchoredEdit{
+                "(BattleRosterRecord *)battle_roster_find_first_side_one()",
+                "(BattleRosterRecord *)lc_capacity_talk_target()", true});
         }
         addRuleTransform(composer, "builtin:encounters:talk_seq", talkSeqUnit,
                          "battle_update_persuasion_sequence", std::move(talkEdits));
-        plan.shiftedCustomTalkSeq = enc.customSquads;
+        plan.shiftedCapacityTalkSeq = true;
+    } else if (enc.customSquads) {
+        plan.shiftedCustomTalkSeq = true;
         plan.shiftedCapacityTalkSeq = expandedArmies;
     }
 
-    const QString playbackUnit = "src/battle/battle_command_playback.c";
-    if (composer.touchesUnit(playbackUnit) && enc.customSquads) {
-        addRuleTransform(
-            composer, "builtin:encounters:playback_custom_proto", playbackUnit, {},
-            {{"extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void);",
-              "extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void), lc_round_mode(void);"}});
-        addRuleTransform(
-            composer, "builtin:encounters:playback_round", playbackUnit, "func_0021EBBC",
-            {{"if ((battle_get_clash_flag_08() != 0 || battle_get_session_flags() != 0)",
-              "if ((battle_get_clash_flag_08() != 0 || lc_round_mode() != 0)"}});
-        plan.shiftedCustomRound = true;
-    }
-
     const QString matUnit = "src/lib/loader_0023a3a0/battle_scenario_squad_setup.c";
-    if (composer.touchesUnit(matUnit) && (enc.customSquads || expandedArmies)) {
-        if (expandedArmies) {
-            ShiftableSourceContribution c;
-            c.sourceId = "builtin:encounters:capacity_materializer";
-            c.unitPath = matUnit;
-            c.symbol = "func_0023B048";
-            c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
-            c.kind = ShiftableSourceContribution::Kind::BodyReplace;
-            c.replacement =
-                "{\n"
-                "    extern void lc_capacity_neutral_construct(void);\n"
-                "    lc_capacity_neutral_construct();\n"
-                "}\n";
-            composer.add(std::move(c));
-            plan.shiftedCapacityMaterializer = true;
-            plan.shiftedCustomMaterializer = enc.customSquads;
-        } else {
-            addRuleTransform(
-                composer, "builtin:encounters:custom_materializer", matUnit, "func_0023B048",
-                {{"    squad->flags = 0x81;",
-                  "    squad->flags = 0x81;\n"
-                  "    { extern int lc_custom_materialize(SquadRecord *, int); if (lc_custom_materialize(squad, level)) return; }"}});
-            plan.shiftedCustomMaterializer = true;
-        }
-    }
-
-    const QString camUnit = "src/overlays/descriptor_07/stage_map_camera_actions.c";
-    if (composer.touchesUnit(camUnit) && enc.customSquads) {
-        addRuleTransform(
-            composer, "builtin:encounters:card_message_decl", camUnit, {},
-            {{"s32 func_0010DDB4(",
-              "extern void lc_card_message(int, int, int, int, int, int, int, int, int);\ns32 func_0010DDB4("}});
-        addRuleTransform(
-            composer, "builtin:encounters:card_message", camUnit, "func_0010DDB4",
-            {{"                D_801F36D0 = 0x1B9U;\n"
-              "                stage_map_clear_all_unit_paths();\n"
-              "                func_000ec838(",
-              "                D_801F36D0 = 0x1B9U;\n"
-              "                stage_map_clear_all_unit_paths();\n"
-              "                lc_card_message("}});
-        plan.shiftedCustomCardMessage = true;
+    if (composer.touchesUnit(matUnit) && expandedArmies && !enc.customSquads) {
+        ShiftableSourceContribution c;
+        c.sourceId = "builtin:encounters:capacity_materializer";
+        c.unitPath = matUnit;
+        c.symbol = "func_0023B048";
+        c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
+        c.kind = ShiftableSourceContribution::Kind::BodyReplace;
+        c.replacement =
+            "{\n"
+            "    extern void lc_capacity_neutral_construct(void);\n"
+            "    lc_capacity_neutral_construct();\n"
+            "}\n";
+        composer.add(std::move(c));
+        plan.shiftedCapacityMaterializer = true;
+    } else if (enc.customSquads) {
+        plan.shiftedCustomMaterializer = true;
+        plan.shiftedCapacityMaterializer = expandedArmies;
     }
 
     const QString rewardUnit = "src/lib/stage_map_initialize_and_resume.c";
-    if (composer.touchesUnit(rewardUnit) && (enc.rewardsActive || enc.customSquads)) {
-        addRuleTransform(
-            composer, "builtin:encounters:rewards_decl", rewardUnit, {},
-            {{"void func_00101DDC(void)",
-              "typedef struct { u16 item[3], weight[3]; u32 reserved; } LcRewardRow;\n"
-              "extern u8 lc_reward_rows[];\n"
-              "extern void lc_read_rewards(u32, LcRewardRow *, u32);\n"
-              "extern u32 lc_roll_reward(void);\n"
-              "void func_00101DDC(void)"}});
-        addRuleTransform(
-            composer, "builtin:encounters:rewards_roll", rewardUnit, "func_00101DDC",
-            {{"                const u16 *row = D_801EDB18[0];\n"
-              "                u16 value;\n"
-              "                index = 0;\n"
-              "                if (*row != 0) {\n"
-              "                    /* KMC barrier: preserves loop weighting and read/compare backedge codegen. */\n"
-              "                    /* The original has a separate first comparison read. */\n"
-              "                    value = *(volatile u16 *)row;\n"
-              "                    do {\n"
-              "                        if (value != source_index) {\n"
-              "                            row += 4;\n"
-              "                            value = *row;\n"
-              "                            ++index;\n"
-              "                        } else {\n"
-              "                            break;\n"
-              "                        }\n"
-              "                    } while (value != 0);\n"
-              "                }\n"
-              "                code = ((const u16 *)D_801EDB18 + 1)[index * 4 + (s32)func_00022e60() % 3];",
-              "                LcRewardRow lc_reward;\n"
-              "                u32 lc_first, lc_second, lc_total, lc_roll;\n"
-              "                lc_read_rewards((u32)lc_reward_rows + (u32)source_index * 16U, &lc_reward, 16U);\n"
-              "                lc_roll = lc_roll_reward();\n"
-              "                lc_first = lc_reward.weight[0];\n"
-              "                lc_second = lc_first + lc_reward.weight[1];\n"
-              "                lc_total = lc_second + lc_reward.weight[2];\n"
-              "                lc_roll %= lc_total;\n"
-              "                code = lc_reward.item[lc_roll < lc_first ? 0 : lc_roll < lc_second ? 1 : 2];"}});
-        plan.shiftedEncounterRewards = true;
-    }
     if (composer.touchesUnit(rewardUnit) && expandedArmies) {
         addRuleTransform(
             composer, "builtin:encounters:rewards_capacity_limit", rewardUnit, "func_00101DDC",
@@ -4974,60 +4285,6 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
               "        if (D_801971F1[index][0] & 1)",
               "    for (index = 0; index < 61; ++index) {\n"
               "        if (D_801971F1[index][0] & 1)"}});
-    }
-
-    const QString dlgUnit = "src/overlays/descriptor_02/dialogue_window_and_text_playback.c";
-    if (composer.touchesUnit(dlgUnit) && enc.customSquads) {
-        addRuleTransform(
-            composer, "builtin:encounters:card_text_decl", dlgUnit, {},
-            {{"void func_000E5968(s16 windowId)",
-              "extern u8 *lc_card_text(u8 *archive, u32 index);\nvoid func_000E5968(s16 windowId)"}});
-        addRuleTransform(
-            composer, "builtin:encounters:card_text", dlgUnit, "func_000E5968",
-            {{"        u8 *text = archive + ((u32 *)archive)[\n"
-              "            ((D_800E7A58.command & 0x3F) << 8) | D_800E7A58.textIndex];",
-              "        u8 *text = lc_card_text(archive,\n"
-              "            ((D_800E7A58.command & 0x3F) << 8) | D_800E7A58.textIndex);"}});
-        plan.shiftedCustomCardText = true;
-    }
-
-    if (enc.relocateShops) {
-        const QString shopMenuUnit = "src/lib/shop_update_purchase_menu.c";
-        if (composer.touchesUnit(shopMenuUnit)) {
-            addRuleTransform(
-                composer, "builtin:shops:purchase_menu_decls", shopMenuUnit, {},
-                {{"    u32 consumables[15];",
-                  "    u16 consumables[30];"},
-                 {"extern u32 D_8021A0D8[15];",
-                  "extern u16 D_8021A0D8[30];\nextern unsigned int lc_shop_can_buy(unsigned int, unsigned int);"}});
-            addRuleTransform(
-                composer, "builtin:shops:purchase_menu_body", shopMenuUnit, "func_001977E0",
-                {{"        u32 *consumable_base = D_8021A0D8;",
-                  "        u16 *consumable_base = D_8021A0D8;"},
-                 {"        u32 *consumable_cursor;",
-                  "        u16 *consumable_cursor;"},
-                 {"        if (D_8021A0D8[0] != 0) {",
-                  "        /* Keep the final consumable category even when empty. */\n        {"},
-                 {"        if (input_mask & input_words[0]) {",
-                  "        if (lc_shop_can_buy(input_mask & input_words[0], category)) {"}});
-            plan.shiftedShopPurchase = true;
-        }
-        const QString shopStockUnit = "src/lib/shop_draw_stock_list.c";
-        if (composer.touchesUnit(shopStockUnit)) {
-            addRuleTransform(
-                composer, "builtin:shops:stock_list_decls", shopStockUnit, {},
-                {{"extern u32 D_8021A0D8[], D_8021A010[];",
-                  "extern u16 D_8021A0D8[];\nextern u32 D_8021A010[];"}});
-            plan.shiftedShopStockList = true;
-        }
-        const QString shopTotalsUnit = "src/lib/shop_draw_purchase_totals.c";
-        if (composer.touchesUnit(shopTotalsUnit)) {
-            addRuleTransform(
-                composer, "builtin:shops:purchase_totals_decls", shopTotalsUnit, {},
-                {{"extern u32 D_8021A0D8[], D_8021A010[];",
-                  "extern u16 D_8021A0D8[];\nextern u32 D_8021A010[];"}});
-            plan.shiftedShopTotals = true;
-        }
     }
 
     // 5. ConsumableTree tail-call composition whenever a tree-hooked TU is touched by ShiftableComposer.
@@ -5107,70 +4364,7 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         }
     }
 
-    // 6. Icon pack key composition whenever shifted TUs load relocated equipment/consumable icon packs.
-    if (enc.relocateEquipmentIcons || enc.relocateConsumableIcons) {
-        struct IconTu {
-            const char *unit;
-            const char *incAnchor;
-            bool hasEq;
-            bool hasCon;
-        };
-        static constexpr IconTu iconTus[] = {
-            {"src/ui/dma_00087200/army_org_menu_controller.c", "#include \"common/bcopy.h\"", true, true},
-            {"src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c", "#include \"common/bcopy.h\"", true, false},
-            {"src/lib/stage_map_initialize_and_resume.c", "#include \"game/ovl09_draw.h\"", false, true},
-            {"src/lib/shop_load_icons_and_class_sprite.c", "#include \"common/bcopy.h\"", true, false},
-            {"src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c", "#include \"common/bcopy.h\"", false, true},
-            {"src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", "#include \"common/bcopy.h\"", true, false},
-            {"src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", "#include \"common/bcopy.h\"", false, true},
-            {"src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c", "#include \"common/bcopy.h\"", true, true},
-        };
-        for (const auto &tu : iconTus) {
-            const QString unit = QString::fromLatin1(tu.unit);
-            if (!composer.touchesUnit(unit))
-                continue;
-            const bool doEq = enc.relocateEquipmentIcons && tu.hasEq;
-            const bool doCon = enc.relocateConsumableIcons && tu.hasCon;
-            if (!doEq && !doCon)
-                continue;
-            QByteArray decls;
-            if (doEq) {
-                decls += "extern unsigned char lc_equipment_icon_key[];\n";
-                plan.shiftedEquipmentIcons = true;
-                plan.shiftedEquipmentIconUnits.insert(unit);
-            }
-            if (doCon) {
-                decls += "extern unsigned char lc_consumable_icon_key[];\n";
-                plan.shiftedConsumableIcons = true;
-                plan.shiftedConsumableIconUnits.insert(unit);
-            }
-            QVector<ShiftableAnchoredEdit> edits;
-            edits.push_back(ShiftableAnchoredEdit{QByteArray(tu.incAnchor), decls + QByteArray(tu.incAnchor)});
-            if (doEq) {
-                if (unit.endsWith("army_org_menu_controller.c"))
-                    edits.push_back(ShiftableAnchoredEdit{"0x01DEE82CU", "(u32)lc_equipment_icon_key"});
-                else if (unit.endsWith("cutscene_opening_choices_and_equipment.c")) {
-                    edits.push_back(ShiftableAnchoredEdit{"0x01DEE82C", "(u32)lc_equipment_icon_key", true});
-                    edits.push_back(ShiftableAnchoredEdit{"0x1DEE82C", "(u32)lc_equipment_icon_key", true});
-                } else if (unit.endsWith("scenario_end_results_and_transformations.c"))
-                    edits.push_back(ShiftableAnchoredEdit{"0x1DEE82C", "(u32)lc_equipment_icon_key"});
-                else
-                    edits.push_back(ShiftableAnchoredEdit{"0x01DEE82C", "(u32)lc_equipment_icon_key"});
-            }
-            if (doCon) {
-                if (unit.endsWith("army_org_menu_controller.c"))
-                    edits.push_back(ShiftableAnchoredEdit{"0x01DF7BF8U", "(u32)lc_consumable_icon_key"});
-                else if (unit.endsWith("cutscene_opening_choices_and_equipment.c")) {
-                    edits.push_back(ShiftableAnchoredEdit{"0x01DF7BF8", "(u32)lc_consumable_icon_key", true});
-                    edits.push_back(ShiftableAnchoredEdit{"0x1DF7BF8", "(u32)lc_consumable_icon_key", true});
-                } else if (unit.endsWith("stage_map_initialize_and_resume.c"))
-                    edits.push_back(ShiftableAnchoredEdit{"0x01DF7BF8", "(u32)lc_consumable_icon_key"});
-                else
-                    edits.push_back(ShiftableAnchoredEdit{"0x1DF7BF8", "(u32)lc_consumable_icon_key"});
-            }
-            addRuleTransform(composer, "builtin:icons:" + unit, unit, {}, std::move(edits));
-        }
-    }
+    // 6. Item icons are now composed unconditionally in composeWaveAPhase2A (shiftable_wave_a_phase2.cpp).
 
     // 7. Trap B: class_table_queries.c defines g_class_records[] in its own .data section.
     //    Whenever it is edited while classes are relocated (LC05CLAS), redirect every getter

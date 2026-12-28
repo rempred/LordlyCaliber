@@ -123,7 +123,8 @@ std::optional<ScenarioRatePlacement> ScenarioRates::placement(const Rom &rom) {
     if (!header.startsWith("LC05RATE"))
         return std::nullopt;
     rom.requireSupported();
-    if (rom.revision() != 0 || header.size() != descriptorSize || u32(header, 8) != 1 ||
+    const quint32 version = header.size() == descriptorSize ? u32(header, 8) : 0;
+    if (rom.revision() != 0 || header.size() != descriptorSize || (version != 1 && version != 2) ||
         u32(header, 16) != dataSize || u32(header, 20) != count || u32(header, 24) != rowSize ||
         header.mid(48, 12) != QByteArray(12, 0) || u32(header, 60) != crc32(header.first(60)))
         throw Error("Damaged scenario-rate descriptor");
@@ -142,7 +143,7 @@ std::optional<ScenarioRatePlacement> ScenarioRates::placement(const Rom &rom) {
     const auto data = rom.bytes().mid(offset, dataSize);
     if (crc32(data) != u32(header, 28))
         throw Error("Scenario rates differ from their declared allocation");
-    if (!shiftedOvl07) {
+    if (version == 1 && !shiftedOvl07) {
         auto code = MissionTables::canonicalCode(rom,EncounterRate::romOffset,EncounterRate::codeSize);
         if (const auto custom = CustomPlacement::read(rom))
             code = custom->canonicalReferences(code, EncounterRate::romOffset);

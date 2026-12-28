@@ -69,11 +69,17 @@ EncounterRate EncounterRate::load(const Rom &rom) {
         result.original_ = result.json();
         return result;
     }
+    const auto manifest = ShiftableManifest::read(rom);
+    if (manifest && !manifest->encounterRate.isEmpty()) {
+        EncounterRate result;
+        result.apply(manifest->encounterRate);
+        result.original_ = result.json();
+        return result;
+    }
     auto source = MissionTables::canonicalCode(rom,romOffset,codeSize);
     if (const auto custom = CustomPlacement::read(rom))
         source = custom->canonicalReferences(source, romOffset);
     EncounterRate result;
-    const auto manifest = ShiftableManifest::read(rom);
     const bool shiftedOvl07 = manifest && manifest->shiftedScopes.contains("ovl_07");
     if (sha256(source) != spec["retailSha256"].toString().toLatin1()) {
         if (hasPolicy(rom.bytes())) {

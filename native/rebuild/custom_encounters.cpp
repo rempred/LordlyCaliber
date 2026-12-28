@@ -15,7 +15,8 @@ QByteArray removeCustomInstallation(const Rom &rom, const CustomPlacement &previ
     if (!actual || actual->dataOffset != previous.dataOffset ||
         actual->dataSize != previous.dataSize || actual->entries != previous.entries)
         throw Error("Custom encounter removal disagrees with its installed allocation");
-    auto image = rebuildCustomCallers(rom, compiler, directory, {}, actual);
+    auto image = previous.waveA ? rom.bytes()
+                                : rebuildCustomCallers(rom, compiler, directory, {}, actual);
     image.replace(CustomPlacement::descriptorOffset, CustomPlacement::descriptorSize,
                   QByteArray(CustomPlacement::descriptorSize, char(-1)));
     if (quint64(previous.dataOffset) + previous.dataSize == quint64(image.size()))
@@ -62,24 +63,22 @@ QByteArray installCustomEncounters(const Rom &rom, const CustomSquads &squads,
     if (data != expected)
         throw Error("Compiled custom squads disagree with their source");
     CustomPlacement placed;
+    placed.waveA = true;
     placed.slotCount = poolSlots;
     placed.dataOffset = at;
     placed.dataSize = quint32(data.size());
     placed.profileCount = quint32(squads.profiles().size());
-    placed.codeAddress = runtime.code.address;
-    placed.codeBytes = quint32(runtime.code.bytes.size());
+    placed.codeAddress = runtime.stateAddress;
+    placed.codeBytes = 0;
     placed.residentBytes = quint32(runtime.bytes.size());
     placed.stateAddress = runtime.stateAddress;
-    for (const auto &name : customRuntimeEntries())
-        placed.entries[name] = runtime.code.entries.value(name);
-    auto image = rebuildCustomCallers(rom, compiler, directory, placed.entries);
+    auto image = rom.bytes();
     if (quint64(at) + data.size() > quint64(image.size()))
         image.append(QByteArray(at + data.size() - image.size(), char(-1)));
     image.replace(at, data.size(), data);
     image.replace(CustomPlacement::descriptorOffset, CustomPlacement::descriptorSize,
                   placed.descriptor(data, runtime.bytes));
     const auto reopened = Rom::fromBytes(image);
-    verifyCustomCallers(reopened, CustomPlacement::read(reopened));
     if (CustomSquads::load(reopened, classes->layout.count).json() != squads.json())
         throw Error("Custom squad export failed readback");
     return image;
@@ -141,10 +140,10 @@ QMap<QString, quint32> customEncounterServices() {
             {"lc_persuasion_eligible", 0x801c8b68},
             {"lc_persuasion_random", 0x8009c7cc}};
 }
-CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &directory,
+CustomRuntimeBuild buildCustomRuntime(const Compiler &, const QString &,
                                       quint32 address, quint32 capacity, quint32 indexRomOffset, int poolSlots, int profileCount,
-                                      const QMap<QString,quint32> &capacitySymbols,
-                                      bool zeroSmcHighAttack) {
+                                      const QMap<QString,quint32> &,
+                                      bool) {
     if (poolSlots < 10 || poolSlots > 32 || profileCount < 0 || profileCount > 256 * poolSlots ||
         address < ClassPlacement::residentBegin || address % 16 || capacity % 16 ||
         capacity < CustomRuntimeBuild::stateSize ||
@@ -152,52 +151,11 @@ CustomRuntimeBuild buildCustomRuntime(const Compiler &compiler, const QString &d
         indexRomOffset < 0x2800000 || quint64(indexRomOffset) + 256 * poolSlots * 4 + profileCount * 128 +
             (poolSlots > 10 ? ((45 * poolSlots * 2 + 3) & ~3) : 0) > 0x4000000)
         throw Error("Custom encounter runtime requires bounded resident and ROM allocations");
-    auto read = [](const QString &name) {
-        QFile file(":/game/encounters/" + name);
-        if (!file.open(QIODevice::ReadOnly))
-            throw Error("Missing maintained custom encounter source: " + name);
-        return file.readAll();
-    };
-    auto source = QString("#define LC_POOL_SLOTS %1\n#define LC_POOL_PAIRS %2U\n")
-                      .arg(poolSlots).arg(poolSlots > 10 ? indexRomOffset + 256 * poolSlots * 4 + profileCount * 128 : 0)
-                      .toLatin1() + read("custom.c");
-    if(!capacitySymbols.isEmpty())source="#define LC_ENEMY_CAPACITY 1\n"+source;
-    if(zeroSmcHighAttack)source="#define LC_ZERO_SMC_HIGH_ATTACK 1\n"+source;
-    auto symbols = customEncounterServices();
-    if(!capacitySymbols.isEmpty()) {
-        symbols.insert(capacitySymbols);
-        symbols["g_scenario_character_records"]=capacitySymbols.value("lc_enemy_characters");
-        symbols["g_squad_records"]=capacitySymbols.value("lc_capacity_sources");
-    }
-    symbols["lc_custom_state"] = address + capacity - CustomRuntimeBuild::stateSize;
-    symbols["lc_custom_index"] = indexRomOffset;
-    auto headers = gameHeaders({"common/types.h", "game/battle_clash.h", "game/battle_scene.h",
-                                "game/battle_roster_record.h", "game/battle_roster_types.h",
-                                "game/army_records.h", "game/character_record.h"});
-    if (zeroSmcHighAttack)
-        headers["game/battle_scene.h"] = HighAttack::zeroSmcBattleSceneHeader();
-    headers["custom.h"] = read("custom.h");
-    headers["rewards.h"] = read("rewards.h");
-    if(!capacitySymbols.isEmpty()) {
-        QFile header(":/game/scenarios/enemy-capacity.h");
-        if(!header.open(QIODevice::ReadOnly))throw Error("Missing capacity encounter header");
-        headers["enemy-capacity.h"]=header.readAll();
-    }
-    auto code =
-        compiler.compileModule(source, directory, "custom_encounters", address, headers, symbols);
-    const auto size = (quint32(code.bytes.size()) + 15) & ~15U;
-    if (size + CustomRuntimeBuild::stateSize > capacity)
-        throw Error("Custom encounter code and state exceed the reserved resident allocation");
-    symbols["lc_custom_state"] = address + size;
-    code =
-        compiler.compileModule(source, directory, "custom_encounters", address, headers, symbols);
-    if (code.bytes.size() > size)
-        throw Error("Relinking custom encounter state changed its code allocation");
-    for (const auto &entry : customRuntimeEntries())
-        if (!code.entries.contains(entry))
-            throw Error("Missing linked custom encounter entry " + entry);
-    const auto bytes =
-        code.bytes + QByteArray(size + CustomRuntimeBuild::stateSize - code.bytes.size(), 0);
-    return {code, bytes, address + size, indexRomOffset};
+    // Wave A v5: all 15 custom-encounter functions compile natively inside their
+    // owning shiftable scopes (ovl_07, ovl_02, 0023a3a0, 00213b10); permanent RAM
+    // holds only the 144-byte zeroed LcCustomState struct.
+    CompiledModule empty;
+    empty.address = address;
+    return {empty, QByteArray(CustomRuntimeBuild::stateSize, 0), address, indexRomOffset};
 }
 } // namespace lordly

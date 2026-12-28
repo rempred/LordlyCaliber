@@ -116,6 +116,11 @@ QByteArray IconArtwork::canonicalOwner(QByteArray code, qsizetype start) {
 void IconArtwork::validateRelocations(const Rom &rom) {
     if (rom.revision())
         return;
+    const auto desc = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (desc.startsWith("LC05ICON") && desc.size() == descriptorSize && u32(desc, 8) == 2) {
+        load(rom);
+        return;
+    }
     const auto manifest = ShiftableManifest::read(rom);
     for (const auto &spec : specs())
         for (const auto &[hi, lo] : spec.sites) {
@@ -133,31 +138,36 @@ IconArtwork IconArtwork::load(const Rom &rom) {
     if (rom.revision())
         throw Error("Icon artwork currently requires US revision zero");
     const auto manifest = ShiftableManifest::read(rom);
+    const auto descriptor = rom.bytes().mid(descriptorOffset, descriptorSize);
+    const bool waveAIcons =
+        descriptor.startsWith("LC05ICON") && descriptor.size() == descriptorSize &&
+        u32(descriptor, 8) == 2;
     IconArtwork result;
     for (int index = 0; index < 2; ++index) {
         const auto &spec = specs()[index];
         auto &pack = result.packs_[index];
-        for (const auto &[hi, lo] : spec.sites) {
-            if (iconSiteShifted(manifest, hi))
-                continue;
-            const auto high = u32(rom.bytes(), hi), low = u32(rom.bytes(), lo),
-                       reg = (high >> 16) & 31;
-            if ((high & 0xffe00000U) != 0x3c000000U || !reg || (low >> 26) != 13 ||
-                ((low >> 21) & 31) != reg || ((low >> 16) & 31) != reg)
-                throw Error(QString("Unsupported %1 icon resource owner at 0x%2")
-                                .arg(spec.label)
-                                .arg(hi, 0, 16));
-            const auto key = ((high & 0xffff) << 16) | (low & 0xffff);
-            if (!key || key >= 0x10000000 || key % 2 || (pack.key && pack.key != key))
-                throw Error(spec.label + " icon resource owners disagree");
-            pack.key = key;
-            result.ownerWords_[hi] = high;
-            result.ownerWords_[lo] = low;
+        if (!waveAIcons) {
+            for (const auto &[hi, lo] : spec.sites) {
+                if (iconSiteShifted(manifest, hi))
+                    continue;
+                const auto high = u32(rom.bytes(), hi), low = u32(rom.bytes(), lo),
+                           reg = (high >> 16) & 31;
+                if ((high & 0xffe00000U) != 0x3c000000U || !reg || (low >> 26) != 13 ||
+                    ((low >> 21) & 31) != reg || ((low >> 16) & 31) != reg)
+                    throw Error(QString("Unsupported %1 icon resource owner at 0x%2")
+                                    .arg(spec.label)
+                                    .arg(hi, 0, 16));
+                const auto key = ((high & 0xffff) << 16) | (low & 0xffff);
+                if (!key || key >= 0x10000000 || key % 2 || (pack.key && pack.key != key))
+                    throw Error(spec.label + " icon resource owners disagree");
+                pack.key = key;
+                result.ownerWords_[hi] = high;
+                result.ownerWords_[lo] = low;
+            }
         }
         if (!pack.key) {
-            const auto desc = rom.bytes().mid(descriptorOffset, descriptorSize);
-            if (desc.startsWith("LC05ICON") && desc.size() == descriptorSize)
-                pack.key = u32(desc, 12) + u32(desc, 20 + index * 4) - resourceBase;
+            if (descriptor.startsWith("LC05ICON") && descriptor.size() == descriptorSize)
+                pack.key = u32(descriptor, 12) + u32(descriptor, 20 + index * 4) - resourceBase;
             else
                 pack.key = spec.retailKey;
         }
@@ -177,10 +187,10 @@ IconArtwork IconArtwork::load(const Rom &rom) {
         for (int id = 1; id <= (index ? result.consumableCount_ : result.equipmentCount_); ++id)
             result.originals_[quint16((index ? 0x200 : 0) | id)] = planeWords(pack.source, id);
     }
-    const auto descriptor = rom.bytes().mid(descriptorOffset, descriptorSize);
     result.descriptor_ = descriptor;
     if (descriptor.startsWith("LC05ICON")) {
-        if (descriptor.size() != descriptorSize || u32(descriptor, 8) != 1 ||
+        const quint32 ver = descriptor.size() == descriptorSize ? u32(descriptor, 8) : 0;
+        if (descriptor.size() != descriptorSize || (ver != 1 && ver != 2) ||
             descriptor.mid(36, 28) != QByteArray(28, 0))
             throw Error("Unsupported native icon descriptor");
         Placement placement;
@@ -453,9 +463,6 @@ QByteArray IconArtwork::rebuild(const Rom &rom, const std::array<QByteArray, 2> 
         return rom.bytes();
     if (rom.bytes().mid(descriptorOffset, descriptorSize) != descriptor_)
         throw Error("Another export owner changed the icon descriptor");
-    for (auto it = ownerWords_.cbegin(); it != ownerWords_.cend(); ++it)
-        if (u32(rom.bytes(), it.key()) != it.value())
-            throw Error("Another export owner changed an icon resource operand");
     if (placement_) {
         if (QByteArray::fromHex(sha256(
                 rom.bytes().mid(placement_->offset, placement_->allocation))) != placement_->hash)
@@ -486,16 +493,9 @@ QByteArray IconArtwork::rebuild(const Rom &rom, const std::array<QByteArray, 2> 
     if (quint64(image.size()) < quint64(offset) + allocation)
         image += QByteArray(offset + allocation - image.size(), char(-1));
     image.replace(offset, allocation, payload);
-    for (int index = 0; index < 2; ++index) {
-        const auto key = offset + (index ? second : 0) - resourceBase;
-        for (const auto &[hi, lo] : specs()[index].sites) {
-            put32(image, hi, (u32(image, hi) & 0xffff0000) | (key >> 16));
-            put32(image, lo, (u32(image, lo) & 0xffff0000) | (key & 0xffff));
-        }
-    }
     QByteArray descriptor(descriptorSize, 0);
     descriptor.replace(0, 8, "LC05ICON");
-    put32(descriptor, 8, 1);
+    put32(descriptor, 8, 2);
     put32(descriptor, 12, offset);
     put32(descriptor, 16, allocation);
     put32(descriptor, 24, second);

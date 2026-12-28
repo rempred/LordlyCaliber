@@ -147,7 +147,7 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
         const auto o=v.toObject();const auto at=number(o["start"]);
         const auto bytes=ownerBytes(at,number(o["size"]));
         if(sha256(bytes)!=o["retailSha256"].toString().toLatin1()) {
-            if (at == 0x23b048 && custom) {
+            if (at == 0x23b048 && custom && !custom->waveA) {
                 verifyCustomCallers(rom, custom);
                 b.ownerGuards[at] = bytes;
                 guardEntry(at);
@@ -186,7 +186,7 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
         if (sha256(bytes) != owner["retailSha256"].toString().toLatin1()) {
             if (start == 0x15e498 && classes && classes->descriptionEntry) {
                 verifyClassDescriptionRouting(rom.bytes(), classes->descriptionEntry);
-            } else if ((start == 0x2142c4 || start == 0x219a14) && custom) {
+            } else if ((start == 0x2142c4 || start == 0x219a14) && custom && !custom->waveA) {
                 verifyCustomCallers(rom, custom);
             } else if (start == 0x133be0 || start == 0x21d450) {
                 auto expected = acceptedRomBytes(start, size);
@@ -598,20 +598,23 @@ CapacityRuntimeBuild resolveCapacitySelection(const QByteArray &rom, const Capac
         replacePair(0x13c114, 0x13c11c, 0x13c114, 0x13c11c, 0x3c03801f, 0x8c630cb0, "pointers");
         replacePair(0x13c2b8, 0x13c2c0, 0x13c2ac, 0x13c2b0, 0x3c08801f, 0x25080cb0, "pointers");
     }
-    if (selected.words.contains(0x101e78) && CreatureRewards::placement(input)) {
+    if (selected.words.contains(0x101e78) &&
+        input.bytes().mid(CreatureRewards::descriptorOffset, 8) == "LC05REWD" &&
+        u32(input.bytes(), CreatureRewards::descriptorOffset + 8) == 1U &&
+        CreatureRewards::placement(input)) {
         replacePair(0x101e78, 0x101e7c, 0x101e78, 0x101e7c, 0x3c118019, 0x263171f0, "sources");
         selected.expected[0x101eac] = 0x2a420032;
         selected.words[0x101eac] = (selected.words.value(0x101eac) & 0xffffU) | 0x2a420000U;
     }
     if (selected.words.contains(0x216418)) {
-        if (const auto custom = CustomPlacement::read(input)) {
+        if (const auto custom = CustomPlacement::read(input); custom && !custom->waveA) {
             verifyCustomCallers(input, custom);
             replacePair(0x216418, 0x216420, 0x2163d0, 0x2163d8, 0x3c028019, 0x90427207, "sources", 23);
             replacePair(0x21642c, 0x216434, 0x2163e4, 0x2163ec, 0x3c018019, 0xa0247207, "sources", 23);
         }
     }
     if (selected.words.contains(0x197bc8)) {
-        if (const auto shop = ShopPlacement::read(input); shop && shop->version >= 5)
+        if (const auto shop = ShopPlacement::read(input); shop && shop->version == 5)
             linkShopCapacity(selected);
     }
     if (const auto goth = GothRuntime::read(input)) {
@@ -657,7 +660,7 @@ void applyCapacityRuntime(QByteArray &rom,const CapacityRuntimeBuild &b) {
         if(it.key()==0x19554c && scenarioMemberRuntimeInstalled(input)){memberVariant=true;continue;}
         if(it.key()==0x23a5ec && bytes==b.trainingVariant){trainingVariant=true;continue;}
         if(it.key()==0x23b048) {
-            if (const auto custom = CustomPlacement::read(input)) {
+            if (const auto custom = CustomPlacement::read(input); custom && !custom->waveA) {
                 verifyCustomCallers(input, custom);
                 materializerVariant = true;
                 continue;

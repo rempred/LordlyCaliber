@@ -18,6 +18,7 @@ struct CustomPlacement {
     int pairsSize() const { return slotCount > 10 ? (45 * slotCount * 2 + 3) & ~3 : 0; }
     quint32 dataOffset = 0, dataSize = 0, profileCount = 0;
     quint32 codeAddress = 0, codeBytes = 0, residentBytes = 0, stateAddress = 0;
+    bool waveA = false;
     QMap<QString, quint32> entries;
     static std::optional<CustomPlacement> read(const Rom &rom);
     QByteArray descriptor(const QByteArray &data, const QByteArray &resident) const;

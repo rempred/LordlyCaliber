@@ -233,17 +233,8 @@ class IconArtworkTests : public QObject {
             auto checksum = built.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, built.image);
-            auto preserved = rom.bytes();
-            preserved.replace(
-                IconArtwork::descriptorOffset, IconArtwork::descriptorSize,
-                built.image.mid(IconArtwork::descriptorOffset, IconArtwork::descriptorSize));
-            for (const auto &spec : IconArtwork::specs())
-                for (const auto &[hi, lo] : spec.sites) {
-                    put32(preserved, hi, u32(built.image, hi));
-                    put32(preserved, lo, u32(built.image, lo));
-                }
-            Rom::updateChecksum(preserved);
-            QCOMPARE(built.image.first(rom.bytes().size()), preserved);
+            QVERIFY(built.linkedLayout.has_value());
+            QCOMPARE(u32(built.image, IconArtwork::descriptorOffset + 8), 2U);
             QCOMPARE(rebuild(project, tools, work.path()).image, built.image);
             auto again = Project::fromRom(loaded);
             again.loadIconArtwork();
@@ -318,8 +309,8 @@ class IconArtworkTests : public QObject {
             foreignOwner[0xaeb8c + 8] ^= 1;
             QVERIFY_THROWS_EXCEPTION(Error, Project::fromRom(Rom::fromBytes(foreignOwner)));
             auto foreignIcon = combined.image;
-            foreignIcon[0xaee98 + 3] ^= 2;
-            QVERIFY_THROWS_EXCEPTION(Error, Project::fromRom(Rom::fromBytes(foreignIcon)));
+            foreignIcon[IconArtwork::descriptorOffset + 12] ^= 2;
+            QVERIFY_THROWS_EXCEPTION(Error, IconArtwork::load(Rom::fromBytes(foreignIcon)));
             const auto combinedDir = output.filePath("with-class");
             QDir().mkpath(combinedDir);
             exportRom(project, combined, QDir(combinedDir).filePath(QFileInfo(path).fileName()));

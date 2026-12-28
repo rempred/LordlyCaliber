@@ -139,20 +139,27 @@ std::optional<ShopPlacement> ShopPlacement::read(const Rom &rom) {
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (!header.startsWith("LC05SHOP"))
         return std::nullopt;
-    if (header.size() != descriptorSize || (u32(header, 8) < 1 || u32(header, 8) > 5) ||
+    const quint32 version = u32(header, 8);
+    if (header.size() != descriptorSize || (version < 1 || version > 6) ||
         u32(header, 20) < rowCount || u32(header, 20) > 256 ||
-        (u32(header, 8) < 3 && u32(header, 20) != rowCount) ||
+        (version < 3 && u32(header, 20) != rowCount) ||
         u32(header, 16) != rowSize * u32(header, 20) || u32(header, 24) != rowSize ||
-        (u32(header, 8) < 4 ? header.mid(36, 24) != QByteArray(24, 0)
-                           : header.mid(44, 16) != QByteArray(16, 0)) ||
+        (version < 4 || version == 6 ? header.mid(36, 24) != QByteArray(24, 0)
+                                     : header.mid(44, 16) != QByteArray(16, 0)) ||
         u32(header, 60) != crc32(header.first(60)))
         throw Error("Damaged shop placement descriptor");
-    ShopPlacement result{u32(header, 12), int(u32(header, 8)), int(u32(header, 20))};
+    ShopPlacement result{u32(header, 12), int(version), int(u32(header, 20))};
     if (result.offset < 0x2800000 || result.offset % 16 ||
         quint64(result.offset) + result.byteSize() > 0x4000000 ||
         quint64(result.offset) + result.byteSize() > quint64(rom.bytes().size()) ||
-        crc32(rom.bytes().mid(result.offset, result.byteSize())) != u32(header, 28) ||
-        crc32(MissionTables::canonicalCode(rom, result.version < 4 ? producerOffset : stockOffset,
+        crc32(rom.bytes().mid(result.offset, result.byteSize())) != u32(header, 28))
+        throw Error("Shop data or producer differs from its declared placement");
+    if (result.version == 6) {
+        if (u32(header, 32) != 0)
+            throw Error("Damaged Wave A shop placement descriptor");
+        return result;
+    }
+    if (crc32(MissionTables::canonicalCode(rom, result.version < 4 ? producerOffset : stockOffset,
                                            result.version < 4 ? producerSize : stockSize)) != u32(header, 32))
         throw Error("Shop data or producer differs from its declared placement");
     if (result.version >= 4) {

@@ -50,6 +50,45 @@ static unsigned int clear_neutral(void)
     return class_id;
 }
 
+#ifdef LC_CAPACITY_CUSTOM
+static int lc_capacity_custom_materialize(SquadRecord *source, int base_level)
+{
+    LcCustomState *state = &lc_custom_state;
+    u32 available, id, member, count, free_id[5];
+    CharacterRecord *record;
+    const LcCustomMember *spec;
+    if (!state->pending || !state->active) return 0;
+    state->pending = 0;
+    count = state->profile.member_count;
+    if (count < 2 || count > 5) {
+        state->active = 0;
+        return 0;
+    }
+    available = 0;
+    for (id = 1; id < LC_CUSTOM_CHARACTER_END && available < count; ++id)
+        if (lc_enemy_types[id] == LC_MEMBER_FREE) free_id[available++] = id;
+    if (available < count) {
+        state->active = 0;
+        return 0;
+    }
+    for (member = 0; member < count; ++member) {
+        int lvl;
+        id = free_id[member];
+        lc_enemy_types[id] = LC_MEMBER_ORDINARY;
+        record = &g_scenario_character_records[id];
+        spec = &state->profile.member[member];
+        lvl = base_level + (int)spec->level_offset;
+        if (lvl < 1) lvl = 1;
+        else if (lvl > 255) lvl = 255;
+        lc_capacity_create_record(record, spec->class_id, lvl, spec->equipment_a, spec->equipment_b);
+        if (member == 0) record->status_flags |= CHARACTER_STATUS_SQUAD_LEADER;
+        source->members[member] = (unsigned char)id;
+        source->positions[member] = spec->cell;
+    }
+    return 1;
+}
+#endif
+
 /* The old backwards search could choose player source29 when map sources were
  * full. Source60 has independent storage, is saved, and is never authorable.
  * A valid map uses at most150 of254 handles; even a five-member encounter fits.
@@ -64,7 +103,7 @@ void lc_capacity_neutral_construct(void)
     source->flags = 0x81;
     if (special) level += 15;
 #ifdef LC_CAPACITY_CUSTOM
-    if (lc_custom_materialize((SquadRecord *)source, level)) return;
+    if (lc_capacity_custom_materialize((SquadRecord *)source, level)) return;
 #endif
     handle = lc_enemy_allocate(class_id == 1 ? LC_MEMBER_SOLDIER : LC_MEMBER_ORDINARY);
     /* Never index record0 after a corrupt/exhausted pool. Valid full armies have

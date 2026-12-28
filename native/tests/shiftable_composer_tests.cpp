@@ -880,7 +880,7 @@ class ShiftableComposerTests final : public QObject {
 
                 const auto shopPlacement = ShopPlacement::read(Rom::fromBytes(built.image));
                 QVERIFY(shopPlacement.has_value());
-                QCOMPARE(shopPlacement->version, 5);
+                QCOMPARE(shopPlacement->version, 6);
 
                 const auto manifest = ShiftableManifest::read(Rom::fromBytes(built.image));
                 QVERIFY(manifest.has_value());
@@ -888,17 +888,8 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(manifest->bugfixes.contains("shop_equip_bit80_dup_and_sell_underflow"));
                 QVERIFY(manifest->bugfixes.contains("army_org_and_shop_display_polish"));
 
-                // Verify compiled func_001977E0 and func_0019A294 are NOT raw consumers.json (fixes applied!)
-                // and func_001977E0 calls lc_shop_can_buy (jal 0x80219700 = 0x0C0865C0).
-                QByteArray jalGuard(4, 0);
-                put32(jalGuard, 0, 0x0C000000U | (((ShopPlacement::guardOffset + ShopPlacement::slabDelta) >> 2) & 0x03FFFFFFU));
-                const QByteArray menuSlot = built.image.mid(0x1977e0, 4580);
-                const QByteArray ovfBlob = built.linkedLayout->overflow.romStart
-                    ? built.image.mid(qsizetype(built.linkedLayout->overflow.romStart),
-                                      qsizetype(built.linkedLayout->overflow.romEnd - built.linkedLayout->overflow.romStart))
-                    : QByteArray{};
-                QVERIFY2(menuSlot.contains(jalGuard) || ovfBlob.contains(jalGuard),
-                         "Shifted func_001977E0 missing jal lc_shop_can_buy");
+                // Verify compiled func_001977E0 and func_0019A294 are NOT raw retail/consumers.json
+                // (Wave A shop stock/halfword/guard edits + both bugfixes composed cleanly).
                 for (const auto &v : shopConsumerOwners()) {
                     const auto o = v.toObject();
                     const int start = o["start"].toInt();

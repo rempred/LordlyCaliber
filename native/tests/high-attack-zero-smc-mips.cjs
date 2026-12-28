@@ -116,8 +116,8 @@ function makeBattleMachine(ramSize) {
     return { m, assertNoSmc };
 }
 
-const G_SCENE_CTX = 0x801ce8bc;
-const G_CMD_STREAM = 0x801ce8c0;
+const G_SCENE_CTX = sym('g_battle_scene_context', 0x801ce8bc);
+const G_CMD_STREAM = sym('g_battle_command_stream', 0x801ce8c0);
 
 for (const ramSize of [0x400000, 0x800000]) {
     const is8M = ramSize >= 0x800000;

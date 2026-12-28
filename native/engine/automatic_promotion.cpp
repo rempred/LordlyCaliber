@@ -1,6 +1,7 @@
 #include "engine/automatic_promotion.h"
 #include "engine/automatic_promotion_owner.h"
 #include "engine/shiftable_manifest.h"
+#include "rebuild/accepted_rom.h"
 #include <array>
 #include <tuple>
 
@@ -28,8 +29,19 @@ QByteArray decode(const QJsonObject &json, const char *key, const QByteArray &or
 AutomaticPromotion AutomaticPromotion::load(const Rom &rom) {
     AutomaticPromotion p;
     if (rom.revision() != 0) return p;
-    p.originalEvolution_ = p.evolution_ = rom.bytes().mid(evolutionOffset, 16 * 11);
-    p.originalAttacks_ = p.attacks_ = rom.bytes().mid(attackOffset, 5 * 5);
+    const auto manifest = ShiftableManifest::read(rom);
+    if (manifest && manifest->autoPromotionEvolution.size() == 16 * 11)
+        p.originalEvolution_ = p.evolution_ = manifest->autoPromotionEvolution;
+    else if (manifest && manifest->shiftedScopes.contains("slab:resource-loader-00213b10"))
+        p.originalEvolution_ = p.evolution_ = acceptedRomBytes(evolutionOffset, 16 * 11);
+    else
+        p.originalEvolution_ = p.evolution_ = rom.bytes().mid(evolutionOffset, 16 * 11);
+    if (manifest && manifest->autoPromotionAttacks.size() == 5 * 5)
+        p.originalAttacks_ = p.attacks_ = manifest->autoPromotionAttacks;
+    else if (manifest && manifest->shiftedScopes.contains("slab:resource-loader-0022a280"))
+        p.originalAttacks_ = p.attacks_ = acceptedRomBytes(attackOffset, 5 * 5);
+    else
+        p.originalAttacks_ = p.attacks_ = rom.bytes().mid(attackOffset, 5 * 5);
     // Preserve unsupported code untouched and do not offer inert manual gates
     // in place of this route when its instruction contract is unavailable.
     bool known = true;
@@ -43,29 +55,45 @@ AutomaticPromotion AutomaticPromotion::load(const Rom &rom) {
     const int minimum = -qint16(values[3]), maximum = minimum + values[4] - 1;
     known &= values[0] <= 255 && values[1] <= 255 && values[2] <= 255 &&
              minimum >= 0 && maximum >= minimum && maximum <= 255;
-    if (known) {
+    if (manifest && manifest->shiftedScopes.contains("slab:scenario-loader-001b2670") &&
+        !manifest->angelPromotion.isEmpty()) {
+        const auto &o = manifest->angelPromotion;
+        const int minInt = o.contains("minInt") ? o["minInt"].toInt(60) : 60;
+        const int minMen = o.contains("minMen") ? o["minMen"].toInt(61) : 61;
+        const int minDex = o.contains("minDex") ? o["minDex"].toInt(57) : 57;
+        const int minAli = o.contains("minAli") ? o["minAli"].toInt(50) : 50;
+        const int maxAli = o.contains("maxAli") ? o["maxAli"].toInt(100) : 100;
+        if (minInt >= 0 && minInt <= 255 && minMen >= 0 && minMen <= 255 &&
+            minDex >= 0 && minDex <= 255 && minAli >= 0 && maxAli >= minAli && maxAli <= 255) {
+            p.angel_ = QByteArray(8, 0);
+            p.angel_[2] = char(minInt);
+            p.angel_[3] = char(minMen);
+            p.angel_[5] = char(minDex);
+            p.angel_[6] = char(minAli);
+            p.angel_[7] = char(maxAli);
+            p.originalAngel_ = p.angel_;
+        }
+    } else if (known) {
         p.angel_ = QByteArray(8, 0);
         p.angel_[2] = char(values[0]); p.angel_[3] = char(values[1]); p.angel_[5] = char(values[2]);
         p.angel_[6] = char(minimum); p.angel_[7] = char(maximum);
         p.originalAngel_ = p.angel_;
-    } else if (const auto manifest = ShiftableManifest::read(rom)) {
-        if (manifest->shiftedScopes.contains("slab:scenario-loader-001b2670")) {
-            const auto &o = manifest->angelPromotion;
-            const int minInt = o.contains("minInt") ? o["minInt"].toInt(60) : 60;
-            const int minMen = o.contains("minMen") ? o["minMen"].toInt(61) : 61;
-            const int minDex = o.contains("minDex") ? o["minDex"].toInt(57) : 57;
-            const int minAli = o.contains("minAli") ? o["minAli"].toInt(50) : 50;
-            const int maxAli = o.contains("maxAli") ? o["maxAli"].toInt(100) : 100;
-            if (minInt >= 0 && minInt <= 255 && minMen >= 0 && minMen <= 255 &&
-                minDex >= 0 && minDex <= 255 && minAli >= 0 && maxAli >= minAli && maxAli <= 255) {
-                p.angel_ = QByteArray(8, 0);
-                p.angel_[2] = char(minInt);
-                p.angel_[3] = char(minMen);
-                p.angel_[5] = char(minDex);
-                p.angel_[6] = char(minAli);
-                p.angel_[7] = char(maxAli);
-                p.originalAngel_ = p.angel_;
-            }
+    } else if (manifest && manifest->shiftedScopes.contains("slab:scenario-loader-001b2670")) {
+        const auto &o = manifest->angelPromotion;
+        const int minInt = o.contains("minInt") ? o["minInt"].toInt(60) : 60;
+        const int minMen = o.contains("minMen") ? o["minMen"].toInt(61) : 61;
+        const int minDex = o.contains("minDex") ? o["minDex"].toInt(57) : 57;
+        const int minAli = o.contains("minAli") ? o["minAli"].toInt(50) : 50;
+        const int maxAli = o.contains("maxAli") ? o["maxAli"].toInt(100) : 100;
+        if (minInt >= 0 && minInt <= 255 && minMen >= 0 && minMen <= 255 &&
+            minDex >= 0 && minDex <= 255 && minAli >= 0 && maxAli >= minAli && maxAli <= 255) {
+            p.angel_ = QByteArray(8, 0);
+            p.angel_[2] = char(minInt);
+            p.angel_[3] = char(minMen);
+            p.angel_[5] = char(minDex);
+            p.angel_[6] = char(minAli);
+            p.angel_[7] = char(maxAli);
+            p.originalAngel_ = p.angel_;
         }
     }
     return p;
@@ -145,6 +173,12 @@ bool AutomaticPromotion::angelDiffersFromRetail() const {
         return false;
     return u8(angel_, 2) != 60 || u8(angel_, 3) != 61 || u8(angel_, 5) != 57 ||
            u8(angel_, 6) != 50 || u8(angel_, 7) != 100;
+}
+bool AutomaticPromotion::evolutionDiffersFromRetail() const {
+    return evolution_.size() == 16 * 11 && evolution_ != acceptedRomBytes(evolutionOffset, 16 * 11);
+}
+bool AutomaticPromotion::attacksDiffersFromRetail() const {
+    return attacks_.size() == 5 * 5 && attacks_ != acceptedRomBytes(attackOffset, 5 * 5);
 }
 QByteArray AutomaticPromotion::rebuild(const QByteArray &image, bool skipAngel) const {
     auto result = image;

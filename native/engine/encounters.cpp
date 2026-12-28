@@ -1,6 +1,8 @@
 #include "engine/encounters.h"
 #include "engine/custom_runtime.h"
 #include "engine/mission_tables.h"
+#include "engine/shiftable_manifest.h"
+#include "rebuild/accepted_rom.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -64,11 +66,25 @@ Encounters Encounters::load(const Rom &rom, int classCount) {
     result.scenarioRates_ = ScenarioRates::load(rom);
     result.customSquads_ = CustomSquads::load(rom, classCount);
     result.persuasion_ = Persuasion::load(rom);
-    result.pools_ = rom.bytes().mid(poolOffset, poolCount * slotCount * 2);
+    const auto shiftManifest = ShiftableManifest::read(rom);
+    const bool shiftedOvl07 = shiftManifest && shiftManifest->shiftedScopes.contains("ovl_07");
+    if (shiftedOvl07) {
+        result.pools_ = shiftManifest->encounterPools.size() == poolCount * slotCount * 2
+                            ? shiftManifest->encounterPools
+                            : acceptedRomBytes(poolOffset, poolCount * slotCount * 2);
+        result.rates_ = shiftManifest->encounterRates.size() == terrainCount
+                            ? shiftManifest->encounterRates
+                            : acceptedRomBytes(rateOffset, terrainCount);
+        result.slots_ = shiftManifest->encounterSlots.size() == terrainCount
+                            ? shiftManifest->encounterSlots
+                            : acceptedRomBytes(slotOffset, terrainCount);
+    } else {
+        result.pools_ = rom.bytes().mid(poolOffset, poolCount * slotCount * 2);
+        result.rates_ = rom.bytes().mid(rateOffset, terrainCount);
+        result.slots_ = rom.bytes().mid(slotOffset, terrainCount);
+    }
     if (const auto placement = CustomPlacement::read(rom); placement && placement->slotCount > 10)
         result.pools_ = rom.bytes().mid(placement->pairsOffset(), poolCount * placement->slotCount * 2);
-    result.rates_ = rom.bytes().mid(rateOffset, terrainCount);
-    result.slots_ = rom.bytes().mid(slotOffset, terrainCount);
     // Validate every reference without changing any source data.
     result.apply(result.json(), classCount);
     result.originalPools_ = result.pools_;

@@ -1,7 +1,4 @@
-#include "rebuild/encounter_owners.h"
-#include "engine/art_resource_links.h"
 #include "rebuild/creature_rewards.h"
-#include <QFile>
 namespace lordly {
 QByteArray rebuildCreatureRewards(const Rom &rom, const CreatureRewards &rewards,
                                   const Compiler &compiler, const QString &directory) {
@@ -17,23 +14,19 @@ QByteArray rebuildCreatureRewards(const Rom &rom, const CreatureRewards &rewards
     const auto data = compiler.compileData(rows, directory, "creature_reward_rows");
     if (data != rows)
         throw Error("Compiled creature rewards differ from their authored rows");
-    const auto code = compileRewards(compiler, offset, directory);
-    if (code.size() != CreatureRewards::ownerSize)
-        throw Error("Creature reward source exceeds its original owner");
     auto image = rom.bytes();
     if (qsizetype(offset) + data.size() > image.size())
         image.append(QByteArray(offset + data.size() - image.size(), char(-1)));
     image.replace(offset, data.size(), data);
-    image.replace(CreatureRewards::ownerOffset, code.size(), retainArtReferences(rom, code, CreatureRewards::ownerOffset));
     QByteArray header(CreatureRewards::descriptorSize, 0);
     header.replace(0, 8, "LC05REWD");
-    put32(header, 8, 1);
+    put32(header, 8, 2); // Wave A: func_00101DDC linked natively in ovl_07
     put32(header, 12, offset);
     put32(header, 16, CreatureRewards::dataSize);
     put32(header, 20, CreatureRewards::count);
     put32(header, 24, CreatureRewards::rowSize);
     put32(header, 28, crc32(data));
-    put32(header, 32, crc32(CreatureRewards::verifiedCode(code)));
+    put32(header, 32, 0);
     put32(header, 60, crc32(header.first(60)));
     image.replace(CreatureRewards::descriptorOffset, header.size(), header);
     if (CreatureRewards::load(Rom::fromBytes(image)).json() != rewards.json())

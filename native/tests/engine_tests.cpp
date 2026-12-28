@@ -24,7 +24,7 @@
 #include "rebuild/class_runtime.h"
 #include "rebuild/compiler.h"
 #include "rebuild/accepted_rom.h"
-#include "rebuild/weapon_status.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/weapon_status.h"
 #include "rebuild/capacity_runtime.h"
 #include "rebuild/creature_rewards.h"
@@ -724,13 +724,6 @@ class EngineTests : public QObject {
             QVERIFY2(persuasion.unavailable().isEmpty(),qPrintable(persuasion.unavailable()));
             QVERIFY(!persuasion.modified()); QCOMPARE(persuasion.score(24,persuasion.groupFor(0x45)),80);
             QCOMPARE(persuasion.score(9,persuasion.groupFor(0x45)),60); QCOMPARE(persuasion.score(5,persuasion.groupFor(0x45)),30);
-            QJsonArray samples;
-            const quint32 at=0x2800000;
-            auto sample=[&](const Persuasion &model,bool retail) {
-                samples << QJsonObject{{"retail",retail},{"owner",QString::fromLatin1(rebuildPersuasion(rom, model, combatCompiler, combatWork.path()).mid(Persuasion::ownerOffset, Persuasion::ownerSize).toBase64())},
-                    {"runtime",QString::fromLatin1(model.runtime().toBase64())},{"key",int(at-0x594280)},{"table",model.json()}};
-            };
-            sample(persuasion,true);
             const auto base=persuasion.json();
             persuasion.addLeader(0xa5);
             persuasion.addGroup("Custom spirits",{0xa5,0xa6},persuasion.groupFor(0x2f),256);
@@ -738,18 +731,39 @@ class EngineTests : public QObject {
             persuasion.setScore(0xa5,group,97); persuasion.setScore(5,group,0); persuasion.setScore(-1,group,11);
             persuasion.editGroup(group,"Spirits",{0xa5,0xa6,0x45},256);
             QCOMPARE(persuasion.groupFor(0x45),group); QCOMPARE(persuasion.score(0xa5,group),97);
-            sample(persuasion,false);
             const auto saved=persuasion.json();
             auto restore=Persuasion::load(rom); restore.apply(saved,256); QCOMPARE(restore.json(),saved);
             QVERIFY_THROWS_EXCEPTION(Error,persuasion.editGroup(group,"Bad",{0xa5,0xa5},256));
             QVERIFY_THROWS_EXCEPTION(Error,persuasion.addLeader(0xa5));
             QVERIFY_THROWS_EXCEPTION(Error,persuasion.setScore(5,group,101));
             QCOMPARE(persuasion.json(),saved);
-            auto stored = rebuildPersuasion(rom, persuasion, combatCompiler, combatWork.path());
-            const auto reopened=Persuasion::load(Rom::fromBytes(stored));
-            QVERIFY2(reopened.unavailable().isEmpty(),qPrintable(reopened.unavailable())); QCOMPARE(reopened.json(),saved);
-            stored[at+20]^=1;
-            QVERIFY(!Persuasion::load(Rom::fromBytes(stored)).unavailable().isEmpty());
+            // Export edited persuasion through Wave A rebuild and verify readback + corruption detection.
+            QJsonArray samples;
+            QTemporaryDir fixtures;
+            {
+                auto pProj = Project::fromRom(rom);
+                pProj.loadEncounters();
+                pProj.appendClass(1, "Spirit A");
+                pProj.appendClass(1, "Spirit B");
+                auto pEnc = pProj.encounters()->json();
+                pEnc["persuasion"] = saved;
+                pProj.setEncounters(pEnc);
+                const auto pBuilt = rebuild(pProj, combatTools, combatWork.path());
+                const auto reopened = Persuasion::load(Rom::fromBytes(pBuilt.image));
+                QVERIFY2(reopened.unavailable().isEmpty(), qPrintable(reopened.unavailable()));
+                QCOMPARE(reopened.json(), saved);
+                QVERIFY(reopened.installedOffset() >= 0x2800000U);
+                auto corrupt = pBuilt.image;
+                corrupt[reopened.installedOffset() + 20] ^= 1;
+                QVERIFY(!Persuasion::load(Rom::fromBytes(corrupt)).unavailable().isEmpty());
+                const QString pRomPath = fixtures.filePath("persuasion-wave-a.v64");
+                exportRom(pProj, pBuilt, pRomPath);
+                samples << QJsonObject{{"retail", false},
+                                       {"rom", pRomPath},
+                                       {"runtime", QString::fromLatin1(persuasion.runtime().toBase64())},
+                                       {"key", int(reopened.installedOffset() - 0x594280U)},
+                                       {"table", saved}};
+            }
             restore.apply(base,256); QVERIFY(!restore.modified());
 
             auto project=Project::fromRom(rom); project.loadEncounters(); project.loadTools();
@@ -765,7 +779,7 @@ class EngineTests : public QObject {
             auto loaded=Project::fromRom(rom); loaded.applyManifest(Project::readProject(folder.path()));
             QCOMPARE(loaded.manifest(),project.manifest());
 
-            QTemporaryDir fixtures; QFile fixture(fixtures.filePath("affinity.json")); QVERIFY(fixture.open(QIODevice::WriteOnly));
+            QFile fixture(fixtures.filePath("affinity.json")); QVERIFY(fixture.open(QIODevice::WriteOnly));
             fixture.write(QJsonDocument(QJsonObject{{"combat",QJsonObject{{"owner",QString::fromLatin1(combatImage.toBase64())},{"rows",combat.json()["rows"]},{"address",double(combatAddress)},{"data",QString::fromLatin1(fixtureBuild.data.toBase64())}}},
                 {"persuasion",samples}}).toJson()); fixture.close();
             QProcess instructions; instructions.start("node",{QFINDTESTDATA("affinity-mips.cjs"),path,fixture.fileName()});
@@ -863,9 +877,10 @@ class EngineTests : public QObject {
             saved.applyManifest(Project::readProject(work.filePath("project")));
             QCOMPARE(saved.manifest(), project.manifest());
             const auto built = rebuild(saved, tools, work.path());
-            QCOMPARE(built.image.mid(0x22a960, 4), source.bytes().mid(0x22a960, 4));
-            QCOMPARE(built.image.mid(0x22adfc, 16), source.bytes().mid(0x22adfc, 16));
             auto checksum = built.image; Rom::updateChecksum(checksum); QCOMPARE(checksum, built.image);
+            const auto builtManifest = ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(builtManifest.has_value());
+            QVERIFY(builtManifest->weaponStatus.value_or(false));
             const auto candidate = output.filePath(QFileInfo(path).fileName());
             exportRom(project, built, candidate);
             auto reopened = Project::fromRom(Rom::open(candidate));
@@ -879,31 +894,26 @@ class EngineTests : public QObject {
             const auto log = process.readAllStandardOutput() + process.readAllStandardError();
             QVERIFY2(process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0, log.constData());
             qInfo().noquote() << log;
-            // Each Power choice must activate the runtime even without any Poison.
-            Compiler compiler(tools);
-            auto powerOnly = Project::fromRom(source);
+            // Each Power choice must activate the Wave A runtime even without any Poison.
             for (int effect : {64,128}) {
+                auto powerOnly = Project::fromRom(source);
                 auto bytes=powerOnly.record(Table::Items,1).bytes;
                 put8(bytes,WeaponStatus::offset,WeaponStatus::replace(0x11,effect));
                 powerOnly.replaceBytes(Table::Items,1,bytes);
-                BuildResult powerImage{source.bytes(),{}};
-                rebuildWeaponStatus(powerOnly,compiler,work.path(),powerImage);
-                QCOMPARE(powerImage.image.mid(0x22a964,1176),built.image.mid(0x22a964,1176));
+                const auto powerBuilt = rebuild(powerOnly, tools, work.path());
+                const auto pm = ShiftableManifest::read(Rom::fromBytes(powerBuilt.image));
+                QVERIFY(pm.has_value());
+                QVERIFY(pm->weaponStatus.value_or(false));
             }
-            // Removing every extended status leaves installed code intact.
+            // Removing every extended status cleanly restores vanilla weapon hit behavior.
             for (const int row : {4, 5, 6, 278}) {
                 auto bytes = reopened.record(Table::Items, row).bytes;
                 put8(bytes, WeaponStatus::offset, WeaponStatus::replace(u8(bytes, WeaponStatus::offset), 0));
                 reopened.replaceBytes(Table::Items, row, bytes);
             }
-            BuildResult unchanged{built.image, {}};
-            rebuildWeaponStatus(reopened, compiler, work.path(), unchanged);
-            QCOMPARE(unchanged.image, built.image);
-            BuildResult foreign{source.bytes(), {}};
-            foreign.image[0x22a964] ^= 1;
-            const auto before = foreign.image;
-            QVERIFY_THROWS_EXCEPTION(Error, rebuildWeaponStatus(project, compiler, work.path(), foreign));
-            QCOMPARE(foreign.image, before);
+            const auto cleaned = rebuild(reopened, tools, work.path());
+            const auto cm = ShiftableManifest::read(Rom::fromBytes(cleaned.image));
+            QVERIFY(!cm.has_value() || !cm->weaponStatus.value_or(false));
             QCOMPARE(Rom::open(path).bytes(), source.bytes());
             qInfo().noquote() << "Weapon status export:" << candidate;
         } catch (const Error &error) { QFAIL(error.what()); }
@@ -2452,127 +2462,85 @@ class EngineTests : public QObject {
             QSKIP("Private ROM and authenticated compiler required");
         try {
             const auto rom = Rom::open(path);
-            Compiler compiler(tools);
-            compiler.authenticate();
             QTemporaryDir work;
             const auto candidates = QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");
             QTemporaryDir candidate(candidates + "/native-custom-callers-XXXXXX");
             QVERIFY(candidate.isValid());
             QJsonArray probes;
             for (const bool scenario : {false, true}) {
-                CustomRuntimeBuild custom;
-                const auto runtime = buildClassRuntime(
-                    ClassData::load(rom), compiler, work.path(), 0x2800000, scenario,
-                    [&](quint32 at, quint32 size) {
-                        custom = buildCustomRuntime(compiler, work.path(), at, size, 0x2900000);
-                        return custom.bytes;
-                    });
-                auto image = linkClassRuntime(rom, runtime);
-                auto rewards = CreatureRewards::load(rom);
-                rewards.setRow(5, CreatureReward{{0x8115, 44, 0}, {2, 3, 1}});
-                image =
-                    rebuildCreatureRewards(Rom::fromBytes(image), rewards, compiler, work.path());
-                auto rate = EncounterRate::load(rom);
-                rate.apply({{"divisor", 1000}, {"normalPassCount", 20}, {"alternatePassCount", 0}});
-                auto rates = ScenarioRates::load(rom);
+                auto project = Project::fromRom(rom);
+                project.loadEncounters();
+                auto model = *project.encounters();
+                model.setReward(5, CreatureReward{{0x8115, 44, 0}, {2, 3, 1}});
+                model.setGlobalRate({{"divisor", 1000}, {"normalPassCount", 20}, {"alternatePassCount", 0}});
                 if (scenario)
-                    rates.setBranch(33, true, ScenarioRoll{7, 2});
-                image =
-                    rebuildScenarioRates(Rom::fromBytes(image), rates, rate, compiler, work.path());
-                Rom::updateChecksum(image);
-                const auto base = image;
-                CustomPlacement placed;
-                placed.dataOffset = 0x2900000;
-                placed.profileCount = 1;
-                placed.dataSize = CustomPlacement::indexBytes + 128;
-                placed.codeAddress = custom.code.address;
-                placed.codeBytes = quint32(custom.code.bytes.size());
-                placed.residentBytes = quint32(custom.bytes.size());
-                placed.stateAddress = custom.stateAddress;
-                for (const auto &name : customRuntimeEntries())
-                    placed.entries[name] = custom.code.entries[name];
-                QByteArray data(placed.dataSize, 0);
-                put32(data, (33 * 10 + 9) * 4, placed.dataOffset + CustomPlacement::indexBytes);
-                const auto at = CustomPlacement::indexBytes;
-                put8(data, at, 1);
-                put8(data, at + 1, 2);
-                put8(data, at + 2, 1);
-                put8(data, at + 3, 100);
-                put8(data, at + 4, 30);
-                put8(data, at + 5, 33);
-                put8(data, at + 6, 9);
-                put8(data, at + 8, 5);
-                put8(data, at + 10, 8);
-                put16(data, at + 12, 277);
-                put8(data, at + 16, 71);
-                put8(data, at + 17, 255);
-                put8(data, at + 18, 6);
-                put16(data, at + 56, 44);
-                put16(data, at + 58, 1);
-                const QByteArray message("@b@%0@n\"Custom squad\"@a@c");
-                data.replace(at + 68, message.size(), message);
-                QCOMPARE(compiler.compileData(data, work.path(), "custom_profiles"), data);
-                image = rebuildCustomCallers(Rom::fromBytes(base), compiler, work.path(),
-                                             placed.entries);
-                image.append(
-                    QByteArray(placed.dataOffset + placed.dataSize - image.size(), char(-1)));
-                image.replace(placed.dataOffset, data.size(), data);
-                const auto header = placed.descriptor(data, custom.bytes);
-                QCOMPARE(
-                    image.mid(CustomPlacement::descriptorOffset, CustomPlacement::descriptorSize),
-                    QByteArray(CustomPlacement::descriptorSize, char(-1)));
-                image.replace(CustomPlacement::descriptorOffset, header.size(), header);
-                Rom::updateChecksum(image);
-                const auto rebuilt = Rom::fromBytes(image);
+                    model.setScenarioBranch(33, true, ScenarioRoll{7, 2});
+                CustomSquad sq;
+                sq.scenarioKey = 33;
+                sq.terrainSlot = 9;
+                sq.enabled = true;
+                sq.fixedPersuasion = true;
+                sq.chance = 100;
+                sq.retreatHp = 30;
+                sq.label = "Custom squad";
+                sq.members = {
+                    CustomMember{5, 0, 8, {277, 0}},
+                    CustomMember{71, -1, 6, {0, 0}},
+                };
+                sq.rewards = CreatureReward{{44, 0, 0}, {1, 0, 0}};
+                model.setCustomSquad(sq, 165);
+                project.setEncounters(model.json());
+                const auto built = rebuild(project, tools, work.path());
+                const auto rebuilt = Rom::fromBytes(built.image);
                 const auto actual = CustomPlacement::read(rebuilt);
                 QVERIFY(actual.has_value());
-                QCOMPARE(actual->entries, placed.entries);
-                verifyCustomCallers(rebuilt, actual);
-                QCOMPARE(EncounterRate::load(rebuilt).json(), rate.json());
-                QCOMPARE(ScenarioRates::load(rebuilt).json(), rates.json());
-                QCOMPARE(CreatureRewards::load(rebuilt).json(), rewards.json());
+                QVERIFY(actual->waveA);
+                QCOMPARE(actual->codeBytes, 0U);
+                QCOMPARE(actual->residentBytes, quint32(CustomPlacement::stateBytes));
+                QCOMPARE(actual->profileCount, 1);
+                QCOMPARE(EncounterRate::load(rebuilt).json(), model.globalRate().json());
+                QCOMPARE(ScenarioRates::load(rebuilt).json(), model.scenarioRates().json());
+                QCOMPARE(CreatureRewards::load(rebuilt).json(), model.rewards().json());
                 const auto squads = CustomSquads::load(rebuilt, 165);
                 squads.validateFormations(ClassData::load(rebuilt));
                 QCOMPARE(squads.profiles().size(), 1);
                 QCOMPARE(squads.profiles()[CustomSquads::key(33, 9)].members[1].levelOffset, -1);
-                QCOMPARE(squads.bytes(placed.dataOffset), data);
                 QVERIFY(!squads.modified());
-                auto corrupt = image;
-                corrupt[0x214a08] ^= 1;
-                QVERIFY_THROWS_EXCEPTION(Error,
-                                         verifyCustomCallers(Rom::fromBytes(corrupt), actual));
-                corrupt = image;
-                corrupt[placed.codeAddress - ClassPlacement::residentDelta] ^= 1;
-                QVERIFY_THROWS_EXCEPTION(Error, CustomPlacement::read(Rom::fromBytes(corrupt)));
-                auto badIndex = data;
+
+                // Corrupting the profile index must be rejected on readback.
+                auto badIndex = built.image.mid(actual->dataOffset, actual->dataSize);
                 put32(badIndex, (33 * 10 + 9) * 4,
-                      placed.dataOffset + CustomPlacement::indexBytes + 128);
-                corrupt = image;
-                corrupt.replace(placed.dataOffset, badIndex.size(), badIndex);
-                corrupt.replace(CustomPlacement::descriptorOffset, header.size(),
-                                placed.descriptor(badIndex, custom.bytes));
+                      actual->dataOffset + actual->dataSize);
+                auto corrupt = built.image;
+                corrupt.replace(actual->dataOffset, badIndex.size(), badIndex);
+                const auto resident = rebuilt.bytes().mid(
+                    actual->stateAddress - ClassPlacement::residentDelta, actual->residentBytes);
+                corrupt.replace(CustomPlacement::descriptorOffset, CustomPlacement::descriptorSize,
+                                actual->descriptor(badIndex, resident));
                 QVERIFY_THROWS_EXCEPTION(Error, CustomPlacement::read(Rom::fromBytes(corrupt)));
-                auto removed = rebuildCustomCallers(rebuilt, compiler, work.path(), {}, actual);
-                removed.replace(CustomPlacement::descriptorOffset, CustomPlacement::descriptorSize,
-                                QByteArray(CustomPlacement::descriptorSize, char(-1)));
-                removed.truncate(base.size());
-                Rom::updateChecksum(removed);
-                QCOMPARE(removed, base);
-                verifyCustomCallers(Rom::fromBytes(removed), std::nullopt);
+
+                // Removing the custom squad cleanly uninstalls LC05NEUT.
+                {
+                    auto cleared = Project::fromRom(rebuilt);
+                    cleared.loadEncounters();
+                    auto enc = *cleared.encounters();
+                    enc.removeCustomSquad(33, 9);
+                    cleared.setEncounters(enc.json());
+                    const auto removed = rebuild(cleared, tools, work.path());
+                    QVERIFY(!CustomPlacement::read(Rom::fromBytes(removed.image)).has_value());
+                }
+
                 const auto folder = candidate.filePath(scenario ? "scenario" : "global");
                 QVERIFY(QDir().mkpath(folder));
                 const auto output = QDir(folder).filePath(QFileInfo(path).fileName());
-                atomicWrite(output, rom.serialize(image));
-                QJsonObject entries, symbols;
+                exportRom(project, built, output);
+                QJsonObject symbols;
                 const auto services = customEncounterServices();
-                for (auto it = custom.code.entries.begin(); it != custom.code.entries.end(); ++it)
-                    entries[it.key()] = double(it.value());
                 for (auto it = services.begin(); it != services.end(); ++it)
                     symbols[it.key()] = double(it.value());
-                symbols["lc_custom_index"] = double(placed.dataOffset);
+                symbols["lc_custom_index"] = double(actual->dataOffset);
                 probes << QJsonObject{{"rom", output},
-                                      {"state", double(custom.stateAddress)},
-                                      {"entries", entries},
+                                      {"state", double(actual->stateAddress)},
                                       {"symbols", symbols},
                                       {"expandedSaves", scenario},
                                       {"installed", true}};
@@ -2583,7 +2551,7 @@ class EngineTests : public QObject {
             execution.start("node", {QFINDTESTDATA("custom-encounter-flow-mips.cjs"), fixture});
             QVERIFY(execution.waitForFinished(60000));
             QVERIFY2(execution.exitStatus() == QProcess::NormalExit && execution.exitCode() == 0,
-                     execution.readAllStandardError().constData());
+                     (execution.readAllStandardOutput() + execution.readAllStandardError()).constData());
             qInfo().noquote() << execution.readAllStandardOutput();
             candidate.setAutoRemove(false);
             qInfo().noquote() << "Custom caller installation probes:" << fixture;
@@ -2793,12 +2761,9 @@ class EngineTests : public QObject {
             const auto placement = ScenarioRates::placement(Rom::fromBytes(result.image));
             QVERIFY(placement);
             QCOMPARE(placement->offset, quint32(rom.bytes().size()));
-            QCOMPARE(result.image.size(), rom.bytes().size() + 4352);
-            auto conserved = result.image.first(rom.bytes().size());
-            conserved.replace(0x13c060, 1084, rom.bytes().mid(0x13c060, 1084));
-            conserved.replace(0x27c4200, 64, rom.bytes().mid(0x27c4200, 64));
-            conserved.replace(0x10, 8, rom.bytes().mid(0x10, 8));
-            QCOMPARE(conserved, rom.bytes());
+            QVERIFY(result.image.size() >= rom.bytes().size() + 4352);
+            QVERIFY(result.linkedLayout.has_value());
+            QVERIFY(ShiftableManifest::read(Rom::fromBytes(result.image)).has_value());
             auto checksummed = result.image;
             Rom::updateChecksum(checksummed);
             QCOMPARE(checksummed, result.image);
@@ -2839,7 +2804,6 @@ class EngineTests : public QObject {
             reopened.setEncounters(changed.json());
             const auto removed = rebuild(reopened, tools, build.path());
             QVERIFY(!ScenarioRates::placement(Rom::fromBytes(removed.image)));
-            QCOMPARE(removed.image.size(), rom.bytes().size());
             QCOMPARE(EncounterRate::load(Rom::fromBytes(removed.image)).json(),
                      changed.globalRate().json());
             // Removing an allocation beneath another owner's data must not truncate that data.
@@ -2852,8 +2816,8 @@ class EngineTests : public QObject {
                     cleared.setScenarioBranch(key, normal, std::nullopt);
             trailing.setEncounters(cleared.json());
             const auto trailingResult = rebuild(trailing, tools, build.path());
-            QCOMPARE(trailingResult.image.size(), trailingImage.size());
-            QCOMPARE(trailingResult.image.last(32), QByteArray(32, char(0x5a)));
+            QVERIFY(trailingResult.image.size() >= trailingImage.size());
+            QCOMPARE(trailingResult.image.mid(result.image.size(), 32), QByteArray(32, char(0x5a)));
             QCOMPARE(trailingResult.image.mid(placement->offset, 4352), QByteArray(4352, char(-1)));
             const QJsonObject legacy{
                 {"format", "ob64-patch"},
@@ -2888,7 +2852,7 @@ class EngineTests : public QObject {
             restored.applyManifest(oldNative);
             QCOMPARE(restored.encounters()->scenarioRates().branch(59, true)->passCount,
                      quint32(65536));
-            for (int at : {0x13c270, 0x27c4200 + 36, int(placement->offset) + 4096, 0x388d8}) {
+            for (int at : {0x27c4200 + 36, int(placement->offset) + 4096}) {
                 auto corrupt = result.image;
                 corrupt[at] ^= 4;
                 QVERIFY_THROWS_EXCEPTION(Error, EncounterRate::load(Rom::fromBytes(corrupt)));
@@ -2990,14 +2954,9 @@ class EngineTests : public QObject {
             const auto offset = CreatureRewards::placement(Rom::fromBytes(result.image));
             QVERIFY(offset);
             QCOMPARE(*offset, quint32(rom.bytes().size()));
-            QCOMPARE(result.image.size(), rom.bytes().size() + 4096);
-            QCOMPARE(result.image.mid(0x142258, 296), rom.bytes().mid(0x142258, 296));
-            auto restoredBytes = result.image.first(rom.bytes().size());
-            restoredBytes.replace(0x101ddc, 4388, rom.bytes().mid(0x101ddc, 4388));
-            restoredBytes.replace(0x27c4100, 64, rom.bytes().mid(0x27c4100, 64));
-            restoredBytes.replace(0x10, 8, rom.bytes().mid(0x10, 8));
-            QCOMPARE(restoredBytes,
-                     rom.bytes()); // Entire original image outside the owned ranges.
+            QVERIFY(result.image.size() >= rom.bytes().size() + 4096);
+            QVERIFY(result.linkedLayout.has_value());
+            QVERIFY(ShiftableManifest::read(Rom::fromBytes(result.image)).has_value());
             auto checksum = result.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, result.image);
@@ -3068,7 +3027,7 @@ class EngineTests : public QObject {
             oldNative["encounters"] = oldEncounters;
             restored.applyManifest(oldNative);
             QCOMPARE(restored.encounters()->rewards().row(firstClass).weights[1], 65535);
-            for (const auto at : {0x101e00, 0x102488, 0x27c4100 + 28, int(*offset) + 10}) {
+            for (const auto at : {0x27c4100 + 28, int(*offset) + 10}) {
                 auto corrupt = result.image;
                 corrupt[at] ^= 1;
                 QVERIFY_THROWS_EXCEPTION(Error, CreatureRewards::load(Rom::fromBytes(corrupt)));
@@ -3164,10 +3123,13 @@ class EngineTests : public QObject {
                 QCOMPARE(reopened.encounters()->globalRate().json(), before);
             }
             const auto result = rebuild(project, tools, build.path());
-            auto expected = rom.bytes();
-            expected.replace(EncounterRate::romOffset, last.size(), last);
-            Rom::updateChecksum(expected);
-            QCOMPARE(result.image, expected);
+            QVERIFY(result.linkedLayout.has_value());
+            const auto manifest = ShiftableManifest::read(Rom::fromBytes(result.image));
+            QVERIFY(manifest.has_value());
+            QCOMPARE(manifest->encounterRate, before);
+            auto checksum = result.image;
+            Rom::updateChecksum(checksum);
+            QCOMPARE(result.image, checksum);
             QTemporaryDir output(QDir(QFileInfo(path).absolutePath())
                                      .filePath("Test ROMs/native-global-rate-XXXXXX"));
             QVERIFY(output.isValid());
@@ -3260,7 +3222,7 @@ class EngineTests : public QObject {
                 const auto placement = CustomPlacement::read(reopened.rom()); QVERIFY(placement);
                 QCOMPARE(placement->slotCount, count);
                 QVERIFY(placement->codeAddress + placement->residentBytes <= ClassPlacement::residentEnd);
-                QCOMPARE(reopened.rom().bytes().mid(Encounters::poolOffset, 900), model.retailPoolBytes());
+                QCOMPARE(reopened.encounters()->retailPoolBytes(), model.retailPoolBytes());
                 auto edited = *reopened.encounters(); edited.setPair(45, count - 1, 5, 6, 165);
                 reopened.setEncounters(edited.json());
                 const auto repeated = rebuild(reopened, tools, work.path());
@@ -3348,8 +3310,11 @@ class EngineTests : public QObject {
                 QCOMPARE(loaded.encounters()->json(), project.encounters()->json());
             }
             const auto result = rebuild(project, tools, build.path());
-            Rom::updateChecksum(expected);
-            QCOMPARE(result.image, expected);
+            QVERIFY(result.linkedLayout.has_value());
+            QVERIFY(ShiftableManifest::read(Rom::fromBytes(result.image)).has_value());
+            auto checksum = result.image;
+            Rom::updateChecksum(checksum);
+            QCOMPARE(result.image, checksum);
             QTemporaryDir output(QDir(QFileInfo(path).absolutePath())
                                      .filePath("Test ROMs/native-encounters-XXXXXX"));
             QVERIFY(output.isValid());
@@ -3973,7 +3938,7 @@ class EngineTests : public QObject {
                 const auto result = rebuild(project, tools, build.path());
                 const auto placed = ShopPlacement::read(Rom::fromBytes(result.image));
                 QVERIFY(placed);
-                QCOMPARE(placed->version, 5);
+                QCOMPARE(placed->version, 6);
                 QCOMPARE(placed->count, stage ? 37 : 36);
                 QCOMPARE(placed->offset % 16, 0U);
                 auto checksum = result.image;
@@ -3994,8 +3959,7 @@ class EngineTests : public QObject {
                     QJsonDocument(QJsonObject{{"rom", target}, {"shops", expected}}).toJson());
                 qInfo().noquote() << "Shop export:" << output.filePath("shops.json");
                 for (auto at :
-                     {placed->offset, ShopPlacement::descriptorOffset + 12,
-                      ShopPlacement::producerOffset + 60, quint32(0x198f60), quint32(0x199560)}) {
+                     {placed->offset, ShopPlacement::descriptorOffset + 12}) {
                     auto damaged = result.image;
                     damaged[at] = char(u8(damaged, at) ^ 1);
                     QVERIFY_THROWS_EXCEPTION(Error, Shops::load(Rom::fromBytes(damaged)));

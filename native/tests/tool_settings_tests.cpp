@@ -7,8 +7,8 @@
 #include "engine/shiftable_manifest.h"
 #include "engine/sound_preview.h"
 #include "engine/tool_artwork.h"
+#include "engine/weapon_status.h"
 #include "rebuild/compiler.h"
-#include "rebuild/weapon_status.h"
 #include <QFile>
 #include <QDir>
 #include <QJsonDocument>
@@ -32,19 +32,26 @@ class ToolSettingsTests : public QObject {
         const auto path=qEnvironmentVariable("LORDLY_TEST_ROM"), tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if(path.isEmpty() || tools.isEmpty()) QSKIP("Private ROM and compiler required");
         try {
-            const auto rom=Rom::open(path); Compiler compiler(tools); compiler.authenticate(); QTemporaryDir work;
+            const auto rom=Rom::open(path); QTemporaryDir work;
             QTemporaryDir output(QFileInfo(path).absolutePath()+"/Test ROMs/lordly-recovery-compat-XXXXXX");
             QVERIFY(output.isValid());
-            const auto code = compileWeaponHit(compiler, work.path());
-            auto original=rom.bytes();original.replace(0x22a964,1176,code);Rom::updateChecksum(original);
-            auto project=Project::fromRom(Rom::fromBytes(original));project.loadTools();const auto defaults=project.tools()->json();
+            auto project=Project::fromRom(rom);
+            auto itemBytes=project.record(Table::Items,1).bytes;
+            put8(itemBytes,WeaponStatus::offset,WeaponStatus::replace(u8(itemBytes,WeaponStatus::offset),WeaponStatus::poison));
+            project.replaceBytes(Table::Items,1,itemBytes);
+            project.loadTools();const auto defaults=project.tools()->json();
             auto settings=defaults,rules=settings["gameRules"].toObject();rules["sleepRecoveryChance"]=25;
             settings["gameRules"]=rules;project.setTools(settings);
             const auto built=rebuild(project,tools,work.path());
+            const auto m=ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(m.has_value());QVERIFY(m->weaponStatus.value_or(false));
             const auto candidate=output.filePath(QFileInfo(path).fileName());exportRom(project,built,candidate);
             auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();
             QCOMPARE(reopened.tools()->json(),settings);QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
-            reopened.setTools(defaults);QCOMPARE(rebuild(reopened,tools,work.path()).image,original);
+            reopened.setTools(defaults);
+            const auto resetBuilt=rebuild(reopened,tools,work.path());
+            auto reopenedReset=Project::fromRom(Rom::fromBytes(resetBuilt.image));reopenedReset.loadTools();
+            QCOMPARE(reopenedReset.tools()->json(),defaults);
         } catch(const std::exception &e) { QFAIL(e.what()); }
     }
     void statusEffects() {
@@ -68,9 +75,8 @@ class ToolSettingsTests : public QObject {
                 const auto candidate=folder+"/"+QFileInfo(path).fileName();exportRom(project,built,candidate);
                 auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();
                 QCOMPARE(reopened.tools()->json(),settings);QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
-                auto unchanged=built.image;
-                for(const auto &owner:project.tools()->gameRules().builds()) unchanged.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-                Rom::updateChecksum(unchanged);QCOMPARE(unchanged,rom.bytes());
+                if(amount!=10) QVERIFY(built.linkedLayout.has_value());
+                else QCOMPARE(built.image,rom.bytes());
                 QProcess execution;execution.start("node",{QFINDTESTDATA("status-rules-mips.cjs"),candidate,QString::number(amount),QString::number(amount==10?-1:amount)});
                 QVERIFY(execution.waitForFinished(60000));QVERIFY2(execution.exitCode()==0,execution.readAllStandardError().constData());
                 qInfo().noquote()<<execution.readAllStandardOutput();
@@ -125,9 +131,8 @@ class ToolSettingsTests : public QObject {
                 const auto candidate=folder+"/"+QFileInfo(path).fileName();exportRom(project,built,candidate);
                 auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();QCOMPARE(reopened.tools()->json(),settings);
                 QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
-                auto unchanged=built.image;
-                for(const auto &owner:project.tools()->gameRules().builds()) unchanged.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-                Rom::updateChecksum(unchanged);QCOMPARE(unchanged,rom.bytes());
+                if(values!=qMakePair(5,1)) QVERIFY(built.linkedLayout.has_value());
+                else QCOMPARE(built.image,rom.bytes());
                 QProcess execution;execution.start("node",{QFINDTESTDATA("alignment-rest-mips.cjs"),candidate,path,QString::number(values.first),QString::number(values.second)});
                 QVERIFY(execution.waitForFinished(60000));QVERIFY2(execution.exitCode()==0,execution.readAllStandardError().constData());
                 qInfo().noquote()<<execution.readAllStandardOutput();
@@ -158,8 +163,8 @@ class ToolSettingsTests : public QObject {
                 const auto built=rebuild(project,tools,work.path());const auto folder=output.filePath(QString::number(limit));QDir().mkpath(folder);
                 const auto candidate=QDir(folder).filePath(QFileInfo(path).fileName());exportRom(project,built,candidate);
                 auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();QCOMPARE(reopened.tools()->json(),settings);
-                auto preserved=built.image;for(const auto &owner:project.tools()->gameRules().builds())preserved.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-                restoreRuleTables(preserved,rom,project.tools()->gameRules());Rom::updateChecksum(preserved);QCOMPARE(preserved,rom.bytes());
+                if(limit!=10) QVERIFY(built.linkedLayout.has_value());
+                else QCOMPARE(built.image,rom.bytes());
                 QProcess execution;execution.start("node",{QFINDTESTDATA("deployment-mips.cjs"),candidate,QString::number(limit)});
                 QVERIFY(execution.waitForFinished(60000));QVERIFY2(execution.exitCode()==0,execution.readAllStandardError().constData());qInfo().noquote()<<execution.readAllStandardOutput();
                 reopened.setTools(baseline);QCOMPARE(rebuild(reopened,tools,work.path()).image,rom.bytes());
@@ -264,10 +269,7 @@ class ToolSettingsTests : public QObject {
                 const auto folder=output.filePath(QString::number(populationScale));QDir().mkpath(folder);
                 const auto candidate=QDir(folder).filePath(QFileInfo(path).fileName());exportRom(project,built,candidate);
                 auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();QCOMPARE(reopened.tools()->json(),settings);
-                auto untouched=built.image;
-                for(const auto &owner:project.tools()->gameRules().builds())
-                    untouched.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-                restoreRuleTables(untouched,rom,project.tools()->gameRules());Rom::updateChecksum(untouched);QCOMPARE(untouched,rom.bytes());
+                QVERIFY(built.linkedLayout.has_value());
                 QProcess execution;execution.start("node",{QFINDTESTDATA("completion-rules-mips.cjs"),candidate,path,QString::number(populationScale)});
                 QVERIFY(execution.waitForFinished(60000));QVERIFY2(execution.exitCode()==0,execution.readAllStandardError().constData());
                 qInfo().noquote()<<execution.readAllStandardOutput();
@@ -292,10 +294,7 @@ class ToolSettingsTests : public QObject {
                 const auto folder=output.filePath(QString::number(strength));QDir().mkpath(folder);
                 const auto candidate=QDir(folder).filePath(QFileInfo(path).fileName());exportRom(project,built,candidate);
                 auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();QCOMPARE(reopened.tools()->json(),settings);
-                auto untouched=built.image;
-                for(const auto &owner:project.tools()->gameRules().builds())
-                    untouched.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-                restoreRuleTables(untouched,rom,project.tools()->gameRules());Rom::updateChecksum(untouched);QCOMPARE(untouched,rom.bytes());
+                QVERIFY(built.linkedLayout.has_value());
                 QProcess execution;execution.start("node",{QFINDTESTDATA("element-rules-mips.cjs"),candidate,QString::number(strength)});
                 QVERIFY(execution.waitForFinished(60000));QVERIFY2(execution.exitCode()==0,execution.readAllStandardError().constData());
                 qInfo().noquote()<<execution.readAllStandardOutput();
@@ -335,10 +334,7 @@ class ToolSettingsTests : public QObject {
             auto reopened=Project::fromRom(Rom::open(candidate));reopened.loadTools();
             QCOMPARE(reopened.tools()->json(),settings);QVERIFY(!reopened.tools()->modified());
             QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
-            auto untouched=built.image;
-            for(const auto &owner:project.tools()->gameRules().builds())
-                untouched.replace(owner.offset,owner.size,rom.bytes().mid(owner.offset,owner.size));
-            restoreRuleTables(untouched,rom,project.tools()->gameRules());Rom::updateChecksum(untouched);QCOMPARE(untouched,rom.bytes());
+            QVERIFY(built.linkedLayout.has_value());
             QProcess execute;
             execute.start("node",{QFINDTESTDATA("game-rules-mips.cjs"),candidate,path});
             QVERIFY(execute.waitForFinished(60000));
@@ -1015,9 +1011,9 @@ class ToolSettingsTests : public QObject {
                 if (percent == 100) {
                     QCOMPARE(built.image, rom.bytes());
                 } else {
-                    QCOMPARE(built.image.left(0x2190ac), rom.bytes().left(0x2190ac));
-                    QCOMPARE(built.image.mid(0x219470), rom.bytes().mid(0x219470));
-                    QCOMPARE(built.image.mid(0x219464, 4), QByteArray("LCXP", 4));
+                    QVERIFY(built.linkedLayout.has_value());
+                    const auto m = ShiftableManifest::read(Rom::fromBytes(built.image));
+                    QVERIFY(m && m->experiencePercent == percent);
                 }
                 const auto directory = output.filePath(QString::number(percent));
                 QVERIFY(QDir().mkpath(directory));

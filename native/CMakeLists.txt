@@ -21,7 +21,7 @@ target_sources(lordly_engine PRIVATE
   engine/shiftable_manifest.cpp engine/shiftable_manifest.h
   rebuild/bugfix_transforms.cpp rebuild/bugfix_transforms.h
   rebuild/shiftable_composer.cpp rebuild/shiftable_composer.h
-  rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a_attacks.cpp rebuild/shiftable_wave_a.h
+  rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a_attacks.cpp rebuild/shiftable_wave_a_phase2.cpp rebuild/shiftable_wave_a.h
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
   rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
   rebuild/elf_linker.cpp rebuild/elf_linker.h
@@ -41,7 +41,7 @@ target_sources(lordly_engine PRIVATE engine/sound_preview.cpp engine/audio_expor
 target_sources(lordly_engine PRIVATE engine/movement_types.cpp engine/movement_runtime.cpp engine/project_movement.cpp rebuild/movement_runtime.cpp game/movement/save-cache.c)
 set_property(SOURCE game/movement/save-cache.c game/classes/save-format.c APPEND PROPERTY INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/game/accepted/library/include")
-target_sources(lordly_engine PRIVATE engine/cursor_boundary.cpp rebuild/cursor_boundary.cpp)
+target_sources(lordly_engine PRIVATE engine/cursor_boundary.cpp)
 target_sources(lordly_engine PRIVATE engine/weapon_types.cpp engine/personal_names.cpp engine/deleted_content.cpp engine/project_content.cpp engine/day_night_transforms.cpp rebuild/day_night_runtime.cpp)
 lordly_embed_engine_files(game/classes/personal-names.c game/classes/day-night-transforms.c game/classes/world-day-night-cleanup.c)
 target_sources(lordly_engine PRIVATE rebuild/leader_affinity.cpp)
@@ -168,7 +168,6 @@ lordly_embed_engine_files(${capacity_c_sources} game/scenarios/capacity/owners.j
   game/scenarios/capacity-bounds.json game/scenarios/capacity/patches.json
   game/scenarios/capacity/member.h game/scenarios/capacity/battle-members.h)
 target_include_directories(lordly_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_sources(lordly_engine PRIVATE rebuild/weapon_status.cpp)
 target_sources(lordly_engine PRIVATE engine/status_rules.cpp engine/recovery_store.cpp engine/leader_affinity.cpp engine/persuasion.cpp rebuild/persuasion.cpp)
 lordly_embed_engine_files(game/items/weapon-hit.c game/items/weapon-hit.json game/tools/status-effects.json)
 target_link_libraries(lordly_engine PRIVATE Qt6::ZlibPrivate)
@@ -183,9 +182,9 @@ target_sources(lordly_engine PRIVATE engine/item_icons.cpp)
 target_sources(lordly_engine PRIVATE engine/icon_artwork.cpp engine/category_icons.cpp)
 target_sources(lordly_engine PRIVATE engine/avatar_library.cpp engine/avatar_artwork.cpp engine/avatar_image.cpp engine/army_artwork.cpp engine/army_artwork_export.cpp)
 target_sources(lordly_engine PRIVATE engine/art_resource_links.cpp)
-target_sources(lordly_engine PRIVATE engine/tool_settings.cpp engine/training.cpp engine/game_rules.cpp engine/tool_artwork.cpp engine/chaos_counter.cpp rebuild/chaos_counter.cpp)
-target_sources(lordly_engine PRIVATE engine/goth_runtime.cpp rebuild/goth_runtime.cpp)
-target_sources(lordly_engine PRIVATE engine/display_tool.cpp rebuild/display_tools.cpp)
+target_sources(lordly_engine PRIVATE engine/tool_settings.cpp engine/training.cpp engine/game_rules.cpp engine/tool_artwork.cpp engine/chaos_counter.cpp)
+target_sources(lordly_engine PRIVATE engine/goth_runtime.cpp)
+target_sources(lordly_engine PRIVATE engine/display_tool.cpp)
 target_sources(lordly_engine PRIVATE engine/high_attack.cpp rebuild/high_attack.cpp)
 target_sources(lordly_engine PRIVATE engine/save_document.cpp engine/save_document_tables.cpp engine/save_document_roster.cpp engine/save_document_formation.cpp engine/save_document_legions.cpp game/army/soldier_reserve.c game/army/leader.c game/army/character.c)
 target_sources(lordly_engine PRIVATE engine/change_report.cpp engine/project_references.cpp)
@@ -229,7 +228,6 @@ file(GLOB body_policy_c CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/art/
 lordly_embed_engine_files(${body_policy_c} game/art/body-policy-c.json)
 lordly_embed_engine_files(game/art/body-height.c game/art/body-height-entry.c)
 target_sources(lordly_engine PRIVATE engine/animation_overrides.cpp)
-target_sources(lordly_engine PRIVATE rebuild/animation_overrides.cpp)
 lordly_embed_engine_files(game/art/animation-overrides.json game/art/animation-override.c game/art/battle-command.c)
 lordly_embed_engine_files(game/art/combat-import.json)
 target_sources(lordly_engine PRIVATE game/images/sepia.c)

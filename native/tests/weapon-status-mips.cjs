@@ -4,61 +4,66 @@
 const fs = require('fs'), assert = require('assert/strict');
 const { Mips } = require('./support/mips-interpreter.cjs');
 const { FloatMips } = require('./float-mips.cjs');
-const original = fs.readFileSync(process.argv[2]), patched = fs.readFileSync(process.argv[3]);
+const { parseLayout, loadScope, loadOverflow } = require('./support/linked-layout.cjs');
+const origPath = process.argv[2], patchedPath = process.argv[3];
+const original = fs.readFileSync(origPath), patched = fs.readFileSync(patchedPath);
 for (const image of [original, patched]) {
   if (image.readUInt32BE(0) === 0x37804012) image.swap16();
   assert.equal(image.readUInt32BE(0), 0x80371240);
 }
-const entry = 0x801e7694, record = 0x80300000, context = 0x80400000, stack = 0x807fe000;
-function machine(image, actualAttributes=false) {
+const patchedLayout = fs.existsSync(patchedPath + '.layout.json') ? parseLayout(patchedPath + '.layout.json') : null;
+const record = 0x80700000, context = 0x80710000, stack = 0x807fe000;
+function machine(image, layout, actualAttributes=false) {
+  const sym = (a, sc) => layout ? layout.sym(a, sc) : a;
   const m = actualAttributes ? new FloatMips() : new Mips();
-  m.load(entry, image.subarray(0x22a964, 0x22b1f4)); // hit, damage and secondary status dispatcher
-  m.load(0x801f6bf0, original.subarray(0x239ec0,0x239ee8)); // dispatcher jump table
-  m.load(0x801f45c0, original.subarray(0x237890, 0x2379ac)); // actual immunity filter
+  m.ram = new Uint8Array(0x800000);
+  m.sym = sym;
+  loadScope(m, image, layout, 'slab:resource-loader-0022a280', 0x801e6fb0, 0x22a280, 0x23a3a0);
+  loadOverflow(m, image, layout);
   m.load(0x801c8e30, original.subarray(0x20c2c0, 0x20c364)); // actual status predicates
   m.trap(0x801c8fe8, c => c.set('v0', record + c.get('a0') * 0x100));
   for (const [address, count] of [[0x801d9f30,3], [0x801d9f60,4], [0x801d9f8c,5], [0x801d9fbc,6], [0x801d9ff0,7]])
-    m.trap(address, c => {
+    m.trap(sym(address, 'slab:resource-loader-00213b10'), c => {
       const args = ['a0','a1','a2','a3'].slice(0, Math.min(count,4)).map(r => c.get(r));
       for (let i=4; i<count; i++) args.push(c.r32(c.get('sp')+i*4));
       c.events.push(args);
     });
-  m.trap(0x801df2ac, c => { c.poses.push(c.get('a1')); c.set('v0', 3 + c.get('a1') % 11); });
+  m.trap(sym(0x801df2ac, 'slab:resource-loader-00213b10'), c => { c.poses.push(c.get('a1')); c.set('v0', 3 + c.get('a1') % 11); });
   m.trap(0x8009c7cc, c => { c.set('v0', [0x123, 0x456, 0x789][c.random++ % 3]); });
-  m.trap(0x801df224, c => c.set('v0', c.scan));
-  m.trap(0x801f67d4, c => c.set('v0', c.scan === 1 ? 1 : 0));
-  m.trap(0x801da4fc, c => {
+  m.trap(sym(0x801df224, 'slab:resource-loader-00213b10'), c => c.set('v0', c.scan));
+  m.trap(sym(0x801f67d4, 'slab:resource-loader-0022a280'), c => c.set('v0', c.scan === 1 ? 1 : 0));
+  const addrPoison = sym(0x801da4fc, 'slab:resource-loader-00213b10');
+  const addrPowUp = sym(0x801da4b4, 'slab:resource-loader-00213b10');
+  const addrPowDn = sym(0x801da4d8, 'slab:resource-loader-00213b10');
+  m.trap(addrPoison, c => {
     assert.equal(c.r32(c.get('a0')+0x40) & 0x10, 0x10, 'Poison flag precedes attribute rebuild');
     c.rebuilt++;
   });
-  for(const [address, step] of [[0x801da4b4,1],[0x801da4d8,-1]])
+  for(const [address, step] of [[addrPowUp,1],[addrPowDn,-1]])
     m.trap(address,c=>{c.power+=step;c.rebuilt++;});
   if(actualAttributes) {
-    m.load(0x801da180,original.subarray(0x21d450,0x21d7e8)); // real baseline attribute arithmetic + wrappers
+    loadScope(m, image, layout, 'slab:resource-loader-00213b10', 0x801d0840, 0x213b10, 0x22a280);
+    loadOverflow(m, image, layout);
     m.load(0x801c8b68,original.subarray(0x20bff8,0x20c050)); // side predicates
-    m.load(0x801e6c28,original.subarray(0x229ef8,0x229f00)); // Poison double constant
-    for(const address of [0x801da4b4,0x801da4d8,0x801da4fc])m.traps.delete(address);
+    for(const address of [addrPowUp,addrPowDn,addrPoison])m.traps.delete(address);
     const execute=m.exec.bind(m);
     m.exec=(pc,next)=>{
-      if([0x801da4b4,0x801da4d8,0x801da4fc].includes(pc)) {
-        m.rebuilt++;m.power+=pc===0x801da4b4?1:pc===0x801da4d8?-1:0;
+      if([addrPowUp,addrPowDn,addrPoison].includes(pc)) {
+        m.rebuilt++;m.power+=pc===addrPowUp?1:pc===addrPowDn?-1:0;
       }
       return execute(pc,next);
     };
-    // Execute the retail Power display-event bodies, with only the renderer and
-    // enclosing dispatch-loop exit trapped. Prediction and playback start from
-    // independent copies of the same actor, as the game's event pipeline does.
     m.load(0x801dd65c,original.subarray(0x22092c,0x220960));
     m.trap(0x801e34d8,c=>c.displayed.push(c.get('a1')));
     m.trap(0x801ddf10,c=>c.set('ra',0x80000100));
   }
-  m.trap(0x801c8c74, c => c.set('v0', c.soldiers)); // actual ADfc group predicate call
+  m.trap(0x801c8c74, c => c.set('v0', c.soldiers));
   m.trap(0x801c9fb4, c => c.set('v0', Math.ceil(c.get('a0') / c.get('a1'))));
-  m.trap(0x801e6fb0, c => { c.killed++; c.w16(record+0x20,0); });
-  m.trap(0x801e7144, () => { throw Error('Unexpected damage adjust path'); });
+  m.trap(sym(0x801e6fb0, 'slab:resource-loader-0022a280'), c => { c.killed++; c.w16(record+0x20,0); });
+  m.trap(sym(0x801e7144, 'slab:resource-loader-0022a280'), () => { throw Error('Unexpected damage adjust path'); });
   m.trap(0x801c8fb8, c => c.set('v0', c.weapon));
-  m.trap(0x8016f580, c => c.set('v0', c.weaponFlags));
-  m.trap(0x8016f598, c => c.set('v0', c.equipmentImmunity[c.get('a0')] || 0));
+  m.trap(sym(0x8016f580, 'slab:cold-boot-loader-00040e80'), c => c.set('v0', c.weaponFlags));
+  m.trap(sym(0x8016f598, 'slab:cold-boot-loader-00040e80'), c => c.set('v0', c.equipmentImmunity[c.get('a0')] || 0));
   m.trap(0x801cd19c, c => c.set('v0', (c.classImmunity & c.get('a2')) ? 1 : 0));
   return m;
 }
@@ -68,7 +73,7 @@ function setup(m, status=0, luck=0, scan=0, end=0) {
   m.w32(0x801ce8bc, context); m.w16(context+0x606a, 0);
   for (let i=0; i<20; i++) {
     const p=record+i*0x100;
-    m.w32(p,0x80500000); m.w32(p+0x40, i ? (i%3 ? 0:1) : status);
+    m.w32(p,0x80720000); m.w32(p+0x40, i ? (i%3 ? 0:1) : status);
     m.w32(p+0x6c, 100+i); m.w32(p+0x70, 200+i);
   }
   m.w8(record+0x30, luck); m.w32(record+0x94,end); m.w16(record+0x20,30); m.w16(record+0x22,10);
@@ -79,14 +84,12 @@ function setup(m, status=0, luck=0, scan=0, end=0) {
 }
 function hit(m, flags, mode=1) {
   m.set('a0',record); m.set('a1',17); m.set('a2',mode); m.set('a3',0x17f);
-  m.w32(stack+16,flags); m.call(entry);
+  m.w32(stack+16,flags); m.call(m.sym(0x801e7694, 'slab:resource-loader-0022a280'));
   return {actors: Buffer.from(m.ram.subarray(m.phys(record),m.phys(record)+0x1400)),
     mask:m.r16(context+0x606a), events:m.events,poses:m.poses,random:m.random,rebuilt:m.rebuilt};
 }
-const retail=machine(original), built=machine(patched);
+const retail=machine(original,null), built=machine(patched,patchedLayout);
 let cases=0;
-// All original weapon bits/combinations. The three formerly unused bits now
-// select Poison/Power Up/Power Down and have dedicated tests below.
 for(let flags=0;flags<256;flags++) {
   if(flags&0xe0)continue;
   for(let status=0;status<32;status++) for(const mode of [0,1]) for(const luck of [0,100]) {
@@ -124,13 +127,12 @@ for(let status=0;status<32;status++) for(const mode of [0,1]) for(const luck of 
   if(expected)assert.deepEqual(built.events.at(-1),[0x27,built.r32(record+0x94),record,0xff]);
   poisonCases++;
 }
-// Original immunity code, exercising every target equipment slot and class immunity.
 for(const [flag,immune] of [[2,4],[4,8],[8,2],[0x20,0x10],[0x40,0],[0x80,0]]) {
   for(const slot of [-2,-1,0,1,2,3]) {
     setup(built);built.weaponFlags=flag;
     if(slot===-1)built.classImmunity=immune;
     if(slot>=0){built.w16(record+0x36+slot*2,7);built.equipmentImmunity[7]=flag;}
-    built.set('a0',record+0x100);built.set('a1',record);built.call(0x801f45c0);
+    built.set('a0',record+0x100);built.set('a1',record);built.call(built.sym(0x801f45c0, 'slab:resource-loader-0022a280'));
     const allowed=slot===-2 || (slot===-1 && !immune);
     assert.equal(built.get('v0'),allowed?flag:0);
     hit(built,built.get('v0'));
@@ -138,16 +140,15 @@ for(const [flag,immune] of [[2,4],[4,8],[8,2],[0x20,0x10],[0x40,0],[0x80,0]]) {
     if(flag&0xc0)assert.equal(built.power,allowed?(flag===0x40?1:-1):0);
   }
 }
-// Actual retail damage wrapper: only a surviving target reaches the new routine.
 for(const flag of [0x20,0x40,0x80])for(const soldiers of [0,1])for(const damage of [0,5,15,30,40]) {
   setup(built);built.soldiers=soldiers;
   built.set('a0',record);built.set('a1',0);built.set('a2',10);built.set('a3',damage);
   for(const [index,value] of [[4,0],[5,flag],[6,1],[7,0]])built.w32(stack+index*4,value);
-  built.call(0x801e7b2c);
+  built.call(built.sym(0x801e7b2c, 'slab:resource-loader-0022a280'));
   assert.equal(built.rebuilt,damage<30?1:0,`damage=${damage} soldiers=${soldiers}`);
   assert.equal(built.killed,damage>=30?1:0);
 }
-const actual=machine(patched,true), playback=machine(patched,true);
+const actual=machine(patched,patchedLayout,true), playback=machine(patched,patchedLayout,true);
 let arithmeticCases=0;
 for(const [flag,event,step] of [[0x40,0x29,1],[0x80,0x2a,-1]])for(const status of [0,0x10]) {
   setup(actual,status);setup(playback,status);

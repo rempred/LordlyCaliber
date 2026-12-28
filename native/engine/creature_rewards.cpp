@@ -4,6 +4,7 @@
 #include "engine/custom_runtime.h"
 #include "engine/promotion.h"
 #include "engine/shiftable_manifest.h"
+#include "rebuild/accepted_rom.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -83,8 +84,9 @@ std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
             throw Error("Creature reward selection has an unsupported runtime modification");
         return std::nullopt;
     }
-    if (header.size() != descriptorSize || u32(header, 8) != 1 || u32(header, 16) != dataSize ||
-        u32(header, 20) != count || u32(header, 24) != rowSize ||
+    const quint32 version = header.size() == descriptorSize ? u32(header, 8) : 0;
+    if (header.size() != descriptorSize || (version != 1 && version != 2) ||
+        u32(header, 16) != dataSize || u32(header, 20) != count || u32(header, 24) != rowSize ||
         header.mid(36, 24) != QByteArray(24, 0) || u32(header, 60) != crc32(header.first(60)))
         throw Error("Damaged creature reward descriptor");
     const auto offset = u32(header, 12);
@@ -92,7 +94,7 @@ std::optional<quint32> CreatureRewards::placement(const Rom &rom) {
         quint64(offset) + dataSize > quint64(rom.bytes().size()) ||
         crc32(rom.bytes().mid(offset, dataSize)) != u32(header, 28))
         throw Error("Creature reward data differs from its declared allocation");
-    if (shiftedOvl07)
+    if (version == 2 || shiftedOvl07)
         return offset;
     validateArtOwnerLinks(rom, ownerOffset, ownerSize);
     auto code = canonicalArtOwner(MissionTables::canonicalCode(rom,ownerOffset,ownerSize), ownerOffset);
@@ -141,7 +143,10 @@ CreatureRewards::decodeRetail(const QByteArray &table,
 CreatureRewards CreatureRewards::load(const Rom &rom) {
     const auto offset = placement(rom);
     CreatureRewards result;
-    result.retail_ = rom.bytes().mid(tableOffset, tableSize);
+    const auto manifest = ShiftableManifest::read(rom);
+    result.retail_ = (manifest && manifest->shiftedScopes.contains("ovl_07"))
+                         ? acceptedRomBytes(tableOffset, tableSize)
+                         : rom.bytes().mid(tableOffset, tableSize);
     if (offset) {
         for (int id = 0; id < count; ++id) {
             auto &row = result.rows_[id];

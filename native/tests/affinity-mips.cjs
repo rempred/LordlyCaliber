@@ -3,6 +3,7 @@
 // comes from the C++ models, not a second implementation of the emitters.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
+const {parseLayout,loadScope,loadOverflow}=require('./support/linked-layout.cjs');
 const rom=fs.readFileSync(process.argv[2]); if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 const exported=process.argv[3]==='--export'?fs.readFileSync(process.argv[4]):null;
 if(exported && exported.readUInt32BE(0)===0x37804012)exported.swap16();
@@ -49,16 +50,26 @@ if(exported) {
 const resource=rom.subarray(0x8b15b0,0x8b15b0+rom.readUInt32BE(0x8b15ac)),ranks=new Map;
 for(let at=resource.readUInt32BE(0);resource[at]!==255;at+=2)ranks.set(resource[at],resource[at+1]);
 const originalScore=(leader,member)=>{if(!leader)return 0;const a=ranks.get(leader)??255,b=ranks.get(member)??255;return a===99?60:a===b?80:Math.abs(a-b)===1?60:30;};
-function persuasion(owner,resource,key,expected,loadsPerCall) {
-    const m=new Mips(),ptr=0x80300000,sp=0x803fff00; let loads=0,frees=0,calls=0;
-    m.load(0x801d1480,owner);m.load(ptr,resource);
+function persuasion(owner,resource,key,expected,loadsPerCall,romPath=null) {
+    const m=new Mips(),ptr=0x80700000,sp=0x807fff00; m.ram=new Uint8Array(0x800000); let loads=0,frees=0,calls=0;
+    let entry=0x801d1480;
+    if(romPath) {
+        const pRom=fs.readFileSync(romPath); if(pRom.readUInt32BE(0)===0x37804012)pRom.swap16();
+        const layout=fs.existsSync(romPath+'.layout.json')?parseLayout(romPath+'.layout.json'):null;
+        loadScope(m,pRom,layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x220400);
+        loadOverflow(m,pRom,layout);
+        entry=layout?layout.sym(0x801d1480,'slab:resource-loader-00213b10'):0x801d1480;
+    } else {
+        m.load(0x801d1480,owner);
+    }
+    m.load(ptr,resource);
     function clobber(c) {for(const reg of ['v0','v1','a0','a1','a2','a3','t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'])c.set(reg,0xdeadbeef);}
     m.trap(0x8009dbb8,c=>{assert.equal(c.get('a0'),0);assert.equal(c.get('a1'),key);clobber(c);c.set('v0',ptr);loads++;});
     m.trap(0x800712c4,c=>{assert.equal(c.get('a0'),ptr);clobber(c);frees++;});
     for(let leader=0;leader<256;++leader)for(let member=0;member<256;++member) {
         const before=loads; m.r.fill(0);m.set('a0',leader);m.set('a1',member);m.set('sp',sp);
         for(let s=0;s<8;++s)m.set('s'+s,0x12345678+s);
-        m.call(0x801d1480);assert.equal(m.get('v0'),expected(leader,member),JSON.stringify({leader,member}));
+        m.call(entry);assert.equal(m.get('v0'),expected(leader,member),JSON.stringify({leader,member}));
         assert.equal(loads-before,loadsPerCall(leader));assert.equal(loads,frees);assert.equal(m.get('sp'),sp);
         for(let s=0;s<8;++s)assert.equal(m.get('s'+s),0x12345678+s);
         assert.deepEqual(Buffer.from(m.ram.subarray(m.phys(ptr),m.phys(ptr)+resource.length)),resource);calls++;
@@ -72,5 +83,5 @@ if(fixture)for(const sample of fixture.persuasion) {
         const group=data.groups.findIndex((g,i)=>i>0&&g.members.includes(member));
         return (data.leaders[leader]||data.fallback)[Math.max(group,0)];
     };
-    console.log(`PASS ${sample.retail?'equivalent':'edited'} persuasion: ${persuasion(from64(sample.owner),from64(sample.runtime),sample.key,expected,l=>l?1:0)} calls; allocated data released, saved registers and input data preserved.`);
+    console.log(`PASS ${sample.retail?'equivalent':'edited'} persuasion: ${persuasion(sample.owner?from64(sample.owner):null,from64(sample.runtime),sample.key,expected,l=>l?1:0,sample.rom||null)} calls; allocated data released, saved registers and input data preserved.`);
 }

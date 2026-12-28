@@ -30,12 +30,15 @@ static void validate(const CustomPlacement &p, const QStringList &names) {
         p.dataSize !=
             p.indexSize() + p.profileCount * CustomPlacement::profileBytes + p.pairsSize() ||
         p.dataOffset < 0x2800000 || p.dataOffset % 16 ||
-        quint64(p.dataOffset) + p.dataSize > 0x4000000 || p.codeBytes % 16 || !p.codeBytes ||
+        quint64(p.dataOffset) + p.dataSize > 0x4000000 || p.codeBytes % 16 ||
+        (!p.waveA && !p.codeBytes) || (p.waveA && p.codeBytes != 0) ||
         p.residentBytes != p.codeBytes + CustomPlacement::stateBytes ||
         p.codeAddress < ClassPlacement::residentBegin || p.codeAddress % 16 ||
         quint64(p.codeAddress) + p.residentBytes > ClassPlacement::residentEnd ||
         p.stateAddress != p.codeAddress + p.codeBytes)
         throw Error("Unsupported custom encounter data or resident allocation");
+    if (p.waveA)
+        return;
     QSet<quint32> addresses;
     if (p.entries.size() != names.size())
         throw Error("Incomplete custom encounter entry directory");
@@ -54,7 +57,7 @@ QByteArray CustomPlacement::descriptor(const QByteArray &data, const QByteArray 
         throw Error("Custom encounter payload disagrees with its allocation");
     QByteArray h(descriptorSize, 0);
     h.replace(0, 8, "LC05NEUT");
-    put32(h, 8, 4);
+    put32(h, 8, waveA ? 5 : 4);
     put32(h, 44, slotCount);
     put32(h, 12, dataOffset);
     put32(h, 16, dataSize);
@@ -65,8 +68,9 @@ QByteArray CustomPlacement::descriptor(const QByteArray &data, const QByteArray 
     put32(h, 36, residentBytes);
     put32(h, 40, crc32(data));
     put32(h, 48, crc32(resident));
-    for (int i = 0; i < names.size(); ++i)
-        put32(h, 64 + i * 4, entries[names[i]]);
+    if (!waveA)
+        for (int i = 0; i < names.size(); ++i)
+            put32(h, 64 + i * 4, entries[names[i]]);
     put32(h, 124, crc32(h.first(124)));
     return h;
 }
@@ -76,11 +80,12 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
         return std::nullopt;
     rom.requireSupported();
     const auto version = h.size() == descriptorSize ? u32(h, 8) : 0;
-    if (rom.revision() != 0 || version != 4 || u32(h, 44) < 10 || u32(h, 44) > 32 ||
+    if (rom.revision() != 0 || (version != 4 && version != 5) || u32(h, 44) < 10 || u32(h, 44) > 32 ||
         h.mid(52, 12) != QByteArray(12, 0) ||
         u32(h, 124) != crc32(h.first(124)))
         throw Error("Damaged custom encounter descriptor");
     CustomPlacement p;
+    p.waveA = (version == 5);
     p.slotCount = int(u32(h, 44));
     p.dataOffset = u32(h, 12);
     p.dataSize = u32(h, 16);
@@ -90,8 +95,10 @@ std::optional<CustomPlacement> CustomPlacement::read(const Rom &rom) {
     p.codeBytes = u32(h, 32);
     p.residentBytes = u32(h, 36);
     const auto names = customRuntimeEntries();
-    for (int i = 0; i < names.size(); ++i)
-        p.entries[names[i]] = u32(h, 64 + i * 4);
+    if (!p.waveA) {
+        for (int i = 0; i < names.size(); ++i)
+            p.entries[names[i]] = u32(h, 64 + i * 4);
+    }
     validate(p, names);
     const auto classes = ClassPlacement::read(rom);
     if (!classes || classes->residentAddress != p.codeAddress ||
@@ -133,6 +140,8 @@ QByteArray verifiedEncounterCalls(QByteArray code, const QJsonObject &spec,
     return code;
 }
 QByteArray CustomPlacement::canonicalReferences(const QByteArray &owner, qsizetype start) const {
+    if (waveA)
+        return owner;
     auto result = owner;
     if (start == EncounterRate::romOffset) {
         const int at = EncounterRate::policyOffset + 20;
@@ -155,6 +164,8 @@ QByteArray CustomPlacement::canonicalReferences(const QByteArray &owner, qsizety
     return result;
 }
 void verifyCustomCallers(const Rom &rom, const std::optional<CustomPlacement> &placement) {
+    if (placement && placement->waveA)
+        return;
     const auto classes = ClassPlacement::read(rom);
     const auto attacks = AttackPlacement::read(rom);
     const auto highAttack = HighAttack::load(rom);

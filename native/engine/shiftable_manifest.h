@@ -52,6 +52,13 @@ struct ShiftableManifest {
     QJsonObject customMusic;
     QJsonObject portalSpawner;
     QJsonObject angelPromotion;
+    QByteArray autoPromotionEvolution;
+    QByteArray autoPromotionAttacks;
+    std::optional<bool> weaponStatus;
+    QJsonObject encounterRate;
+    QByteArray encounterPools;
+    QByteArray encounterRates;
+    QByteArray encounterSlots;
     QJsonObject graduationOath;
     QSet<int> cursorBoundaryKeys;
     QJsonObject movementTypes;

@@ -1,5 +1,6 @@
 #include "rebuild/promotion_runtime.h"
 #include "engine/art_resource_links.h"
+#include "engine/icon_artwork.h"
 #include "engine/class_data.h"
 #include "engine/class_runtime_inventory.h"
 #include "engine/promotion.h"
@@ -108,7 +109,25 @@ PromotionRuntimeBuild buildPromotionRuntime(const Rom &source, const ClassDataLa
             throw Error("Expanded class code exceeds its owner");
         result.inventory.owners.append(
             ClassRuntimeInventory::capture(start, built, references, nextBases));
-        result.owners.insert(start, retainArtReferences(source, built, start));
+        auto finalOwner = retainArtReferences(source, built, start);
+        if (start == 0xaeb8cU &&
+            source.bytes().mid(IconArtwork::descriptorOffset, 8) == "LC05ICON" &&
+            u32(source.bytes(), IconArtwork::descriptorOffset + 8) == 2U) {
+            const auto icons = IconArtwork::load(source);
+            const auto &specs = IconArtwork::specs();
+            for (int pIdx = 0; pIdx < 2; ++pIdx) {
+                const quint32 key = icons.packKey(pIdx);
+                for (const auto &[hi, lo] : specs[pIdx].sites) {
+                    if (hi >= qsizetype(start) && lo + 4 <= qsizetype(start) + finalOwner.size()) {
+                        put32(finalOwner, hi - qsizetype(start),
+                              (u32(finalOwner, hi - qsizetype(start)) & 0xffff0000U) | (key >> 16));
+                        put32(finalOwner, lo - qsizetype(start),
+                              (u32(finalOwner, lo - qsizetype(start)) & 0xffff0000U) | (key & 65535U));
+                    }
+                }
+            }
+        }
+        result.owners.insert(start, std::move(finalOwner));
     }
     const auto tables = compiler.compileData(data.bytes, directory, "expanded_promotion_tables");
     result.container = ExpandedPromotionResource::encode(promotion, tables, result.inventory);

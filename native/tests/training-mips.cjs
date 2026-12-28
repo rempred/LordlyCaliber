@@ -1,8 +1,11 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
+const {parseLayout,loadScope,loadOverflow}=require('./support/linked-layout.cjs');
 function read(p){const b=fs.readFileSync(p);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b;}
-const edited=read(process.argv[2]),retail=read(process.argv[3]);
+const editedPath=process.argv[2],retailPath=process.argv[3];
+const edited=read(editedPath),retail=read(retailPath);
+const editedLayout=fs.existsSync(editedPath+'.layout.json')?parseLayout(editedPath+'.layout.json'):null;
 function run(image,record,levels,mode,already=false){
  const m=new Mips(),calls=[],transitions=[],frees=[];
  m.load(0x801d0a8c,image.subarray(0x23a5ec,0x23b048));m.set('sp',0x803fff00);
@@ -18,8 +21,6 @@ function run(image,record,levels,mode,already=false){
  m.trap(0x801d0840,c=>{const args=['a0','a1','a2','a3'].map(n=>c.get(n));args.push(c.r32(c.get('sp')+16));calls.push(args);
   c.w8(args[0]+17,args[1]);c.w16(args[0]+22,100);});
  for(const a of [0x80172394,0x8017223c,0x801707f4])m.trap(a,c=>transitions.push([a,a===0x8017223c?c.get('a0'):0]));
- // A Soldier leader has ID 100. Treating it as a CharacterRecord index
- // would set the last byte of player legion 3 in the next allocation.
  const legionEnd = 0x801969b8 + 4 * 11 - 1;
  m.w8(legionEnd, 0xa5);
  m.call(0x801d0a8c);assert.equal(m.get('sp'),0x803fff00);
@@ -54,14 +55,15 @@ for(const price of [0,1,15,20,255])for(let level=1;level<=99;level++){
 console.log('PASS 495 native training price calculations, including both level boundaries and free training.');
 
 const {FloatMips}=require('./float-mips.cjs');let xpCases=0;
-function setupXpCpu(image,memberAddr,allyAddr,foeCount,foeLevel,memberLevel){
- const m=new FloatMips();
- m.load(0x801d5ddc,image.subarray(0x2190ac,0x219470));
- m.set('sp',0x803fff00);
+function setupXpCpu(image,layout,memberAddr,allyAddr,foeCount,foeLevel,memberLevel){
+ const m=new FloatMips();m.ram=new Uint8Array(0x800000);
+ loadScope(m,image,layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x22a280);
+ loadOverflow(m,image,layout);
+ m.set('sp',0x807ff000);
  m.w8(0x801976dc,0);
- m.w32(0x801ce8bc,0x80320000);
- m.w8(0x8032608d,foeCount);
- m.w8(0x8032608e,foeLevel);
+ m.w32(0x801ce8bc,0x80720000);
+ m.w8(0x8072608d,foeCount);
+ m.w8(0x8072608e,foeLevel);
  m.w8(memberAddr+0x31,memberLevel);
  m.w8(allyAddr+0x31,10);
  m.trap(0x801c8fe8,c=>c.set('v0',c.get('a0')===0?memberAddr:(c.get('a0')===1?allyAddr:0)));
@@ -70,10 +72,10 @@ function setupXpCpu(image,memberAddr,allyAddr,foeCount,foeLevel,memberLevel){
  m.trap(0x8009f3d0,c=>c.setSingle(0,Math.ceil(c.single(12))));
  return m;
 }
-for(const [image,bonus] of [[retail,0],[edited,20]])for(const training of [0,8])for(const story of [0,1])for(const manual of [0,1])for(const [foeCount,diff] of [[0,0],[1,1],[1,5],[1,10]]) {
- const m=setupXpCpu(image,0x80310000,0x80310100,foeCount,10+diff-8,10);
- // Single recipient (only memberAddr is side 0; allyAddr absent for clean denominator = 1).
- m.trap(0x801c8fe8,c=>c.set('v0',c.get('a0')===0?0x80310000:0));
+for(const [image,layout,bonus] of [[retail,null,0],[edited,editedLayout,20]])for(const training of [0,8])for(const story of [0,1])for(const manual of [0,1])for(const [foeCount,diff] of [[0,0],[1,1],[1,5],[1,10]]) {
+ const entry=layout?layout.sym(0x801d5ddc,'slab:resource-loader-00213b10'):0x801d5ddc;
+ const m=setupXpCpu(image,layout,0x80710000,0x80710100,foeCount,10+diff-8,10);
+ m.trap(0x801c8fe8,c=>c.set('v0',c.get('a0')===0?0x80710000:0));
  m.trap(0x801c8b84,c=>c.set('v0',1));
  m.trap(0x801c8e30,c=>c.set('v0',0));
  m.trap(0x801c8c74,c=>c.set('v0',0));
@@ -81,23 +83,22 @@ for(const [image,bonus] of [[retail,0],[edited,20]])for(const training of [0,8])
  m.trap(0x801c8aec,c=>c.set('v0',training));
  m.trap(0x801c8afc,c=>c.set('v0',story));
  m.trap(0x801cc51c,c=>c.set('v0',manual));
- m.set('a0',0x80310000);
- m.call(0x801d5ddc);
+ m.set('a0',0x80710000);
+ m.call(entry);
  const rawBase=foeCount?Math.min(100,Math.max(1,Math.ceil(diff*diff*(manual?2:1)))):0;
  const extra=training?bonus:story?0:1;
  assert.equal(m.get('v0'),Math.min(100,rawBase+extra*(manual?2:1)));xpCases++;
- // Existing eligibility gates still short-circuit with zero award.
  for(const blocked of [0,1,2,3,4]){
-  const g=setupXpCpu(image,0x80310000,0x80310100,1,15,blocked===4?99:10);
-  g.trap(0x801c8b84,c=>c.set('v0',c.get('a0')===0x80310100?1:(blocked!==0?1:0)));
-  g.trap(0x801c8e30,c=>c.set('v0',c.get('a0')===0x80310100?0:(blocked===1?1:0)));
-  g.trap(0x801c8c74,c=>c.set('v0',c.get('a0')===0x80310100?0:(blocked===2?1:0)));
-  g.trap(0x801c8e9c,c=>c.set('v0',c.get('a0')===0x80310100?0:(blocked===3?1:0)));
+  const g=setupXpCpu(image,layout,0x80710000,0x80710100,1,15,blocked===4?99:10);
+  g.trap(0x801c8b84,c=>c.set('v0',c.get('a0')===0x80710100?1:(blocked!==0?1:0)));
+  g.trap(0x801c8e30,c=>c.set('v0',c.get('a0')===0x80710100?0:(blocked===1?1:0)));
+  g.trap(0x801c8c74,c=>c.set('v0',c.get('a0')===0x80710100?0:(blocked===2?1:0)));
+  g.trap(0x801c8e9c,c=>c.set('v0',c.get('a0')===0x80710100?0:(blocked===3?1:0)));
   g.trap(0x801c8aec,c=>c.set('v0',training));
   g.trap(0x801c8afc,c=>c.set('v0',story));
   g.trap(0x801cc51c,c=>c.set('v0',manual));
-  g.set('a0',0x80310000);
-  g.call(0x801d5ddc);assert.equal(g.get('v0'),0);xpCases++;
+  g.set('a0',0x80710000);
+  g.call(entry);assert.equal(g.get('v0'),0);xpCases++;
  }
 }
 console.log(`PASS ${xpCases} training XP decisions, normal/story behavior, Manual of Warfare, cap and eligibility exits.`);

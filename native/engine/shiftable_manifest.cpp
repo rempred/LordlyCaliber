@@ -27,6 +27,9 @@ bool ShiftableManifest::empty() const {
            !animationRoutesKey && !directDescriptorKey && !waveAAttacks.has_value() &&
            battleBgm.isEmpty() && situationBgm.isEmpty() &&
            customMusic.isEmpty() && portalSpawner.isEmpty() && angelPromotion.isEmpty() &&
+           autoPromotionEvolution.isEmpty() && autoPromotionAttacks.isEmpty() &&
+           !weaponStatus.has_value() && encounterRate.isEmpty() &&
+           encounterPools.isEmpty() && encounterRates.isEmpty() && encounterSlots.isEmpty() &&
            graduationOath.isEmpty() && cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
            scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
            shiftedScopes.isEmpty();
@@ -110,6 +113,20 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["portalSpawner"] = portalSpawner;
     if (!angelPromotion.isEmpty())
         obj["angelPromotion"] = angelPromotion;
+    if (!autoPromotionEvolution.isEmpty())
+        obj["autoPromotionEvolution"] = QString::fromLatin1(autoPromotionEvolution.toHex());
+    if (!autoPromotionAttacks.isEmpty())
+        obj["autoPromotionAttacks"] = QString::fromLatin1(autoPromotionAttacks.toHex());
+    if (weaponStatus.has_value())
+        obj["weaponStatus"] = *weaponStatus;
+    if (!encounterRate.isEmpty())
+        obj["encounterRate"] = encounterRate;
+    if (!encounterPools.isEmpty())
+        obj["encounterPools"] = QString::fromLatin1(encounterPools.toHex());
+    if (!encounterRates.isEmpty())
+        obj["encounterRates"] = QString::fromLatin1(encounterRates.toHex());
+    if (!encounterSlots.isEmpty())
+        obj["encounterSlots"] = QString::fromLatin1(encounterSlots.toHex());
     if (!graduationOath.isEmpty())
         obj["graduationOath"] = graduationOath;
     if (!cursorBoundaryKeys.isEmpty()) {
@@ -243,6 +260,22 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.portalSpawner = json["portalSpawner"].toObject();
     if (json["angelPromotion"].isObject())
         out.angelPromotion = json["angelPromotion"].toObject();
+    if (json.contains("autoPromotionEvolution"))
+        out.autoPromotionEvolution =
+            QByteArray::fromHex(json["autoPromotionEvolution"].toString().toLatin1());
+    if (json.contains("autoPromotionAttacks"))
+        out.autoPromotionAttacks =
+            QByteArray::fromHex(json["autoPromotionAttacks"].toString().toLatin1());
+    if (json.contains("weaponStatus"))
+        out.weaponStatus = json["weaponStatus"].toBool();
+    if (json["encounterRate"].isObject())
+        out.encounterRate = json["encounterRate"].toObject();
+    if (json.contains("encounterPools"))
+        out.encounterPools = QByteArray::fromHex(json["encounterPools"].toString().toLatin1());
+    if (json.contains("encounterRates"))
+        out.encounterRates = QByteArray::fromHex(json["encounterRates"].toString().toLatin1());
+    if (json.contains("encounterSlots"))
+        out.encounterSlots = QByteArray::fromHex(json["encounterSlots"].toString().toLatin1());
     if (json["graduationOath"].isObject())
         out.graduationOath = json["graduationOath"].toObject();
     for (const auto &v : json["cursorBoundaryKeys"].toArray())
@@ -351,30 +384,34 @@ std::optional<ShiftableManifest> ShiftableManifest::read(const Rom &rom) {
 void ShiftableManifest::remove(QByteArray &image) {
     if (image.size() < qsizetype(reservedEnd))
         return;
-    if (image.mid(qsizetype(descriptorOffset), 8) == QByteArray(kMagic, 8)) {
-        const auto h = image.mid(qsizetype(descriptorOffset), qsizetype(headerSize));
-        if (crc32(h.first(92)) == u32(h, 92)) {
-            const quint32 payloadOffset = u32(h, 12);
-            const quint32 payloadSize = u32(h, 16);
-            const quint32 padded = (payloadSize + 15U) & ~15U;
-            if (payloadOffset >= 0x2800000U && quint64(payloadOffset) + padded <= quint64(image.size()))
-                image.replace(qsizetype(payloadOffset), qsizetype(padded), QByteArray(qsizetype(padded), char(-1)));
+    if (image.mid(qsizetype(descriptorOffset), 8) != QByteArray(kMagic, 8))
+        return;
+    quint32 tailStart = 0, tailSize = 0;
+    const auto h = image.mid(qsizetype(descriptorOffset), qsizetype(headerSize));
+    if (crc32(h.first(92)) == u32(h, 92)) {
+        const quint32 payloadOffset = u32(h, 12);
+        const quint32 payloadSize = u32(h, 16);
+        const quint32 padded = (payloadSize + 15U) & ~15U;
+        if (payloadOffset >= 0x2800000U && quint64(payloadOffset) + padded <= quint64(image.size())) {
+            image.replace(qsizetype(payloadOffset), qsizetype(padded), QByteArray(qsizetype(padded), char(-1)));
+            tailStart = payloadOffset;
+            tailSize = padded;
         }
     }
     image.replace(qsizetype(descriptorOffset), qsizetype(reservedEnd - descriptorOffset),
                   QByteArray(qsizetype(reservedEnd - descriptorOffset), char(-1)));
-    while (image.size() > 0x2800000 && quint8(image.back()) == 0xff)
-        image.chop(1);
-    while (image.size() % 16)
-        image.append(char(-1));
+    if (tailStart && quint64(tailStart) + tailSize == quint64(image.size()))
+        image.truncate(qsizetype(tailStart));
 }
 
 void ShiftableManifest::restoreShiftedWrites(QByteArray &image, const ShiftableManifest &manifest) {
+    QVector<QPair<quint32, quint32>> tailSpans;
     for (const auto &[off, sz] : manifest.shiftedWriteSpans) {
         if (!sz || quint64(off) + sz > quint64(image.size()))
             continue;
         if (off >= 0x2800000U) {
             image.replace(qsizetype(off), qsizetype(sz), QByteArray(qsizetype(sz), char(-1)));
+            tailSpans.append({off, sz});
         } else if (off == 0x25A8U && sz == 4U && manifest.overflowBootChainedTarget) {
             put32(image, 0x25A8, 0x0C000000U | ((manifest.overflowBootChainedTarget >> 2) & 0x03FFFFFFU));
         } else if (off == 0x34f70U && sz == 144U) {
@@ -393,6 +430,14 @@ void ShiftableManifest::restoreShiftedWrites(QByteArray &image, const ShiftableM
             image.replace(qsizetype(it.key()), it.value().size(), it.value());
     }
     remove(image);
+    std::sort(tailSpans.begin(), tailSpans.end(),
+              [](const auto &a, const auto &b) {
+                  return quint64(a.first) + a.second > quint64(b.first) + b.second;
+              });
+    for (const auto &[off, sz] : std::as_const(tailSpans)) {
+        if (quint64(off) + sz == quint64(image.size()))
+            image.truncate(qsizetype(off));
+    }
 }
 
 void ShiftableManifest::write(QByteArray &image, const ShiftableManifest &manifest) {

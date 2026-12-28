@@ -92,6 +92,13 @@ struct BuiltinShiftableOptions {
     int bagCapacity = 40;
     bool hasConsumableTrees = false;
     bool relocateShops = false;
+    int shopCount = 36;
+    bool relocatePersuasion = false;
+    bool rewardsActive = false;
+    int customPoolSlots = 10;
+    bool relocateIcons = false;
+    bool expandedClasses = false;
+    bool relocateMissionTables = false;
     QSet<int> cursorBoundaryKeys;
     bool movementActive = false;
     int movementRows = 8;
@@ -114,6 +121,9 @@ struct BuiltinShiftableOptions {
 };
 
 void composeWaveAAttacks(const Project &project, ShiftableComposer &composer,
+                         ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
+
+void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
                          ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
 
 void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &manifest);

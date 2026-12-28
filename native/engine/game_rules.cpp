@@ -292,6 +292,10 @@ GameRules GameRules::load(const Rom &input) {
                 if (!scope.isEmpty() && shifted.contains(scope)) {
                     result.values_[rule.key] = rule.retail;
                     result.unavailable_.remove(rule.group);
+                    if (rule.group == "deployment") {
+                        result.unavailable_.remove("deploymentMenu");
+                        result.unavailable_.remove("deploymentMessage");
+                    }
                 }
             }
         }
@@ -335,58 +339,17 @@ void GameRules::apply(const QJsonObject &settings) {
     values_=next;
 }
 QVector<RuleBuild> GameRules::builds() const {
-    QVector<RuleBuild> result;const auto sites=catalog();
-    for(auto it=sites.begin();it!=sites.end();++it) {
-        const auto name=it.key(); bool changed=false;
-        for(const auto &rule:definitions()) if(rule.group==name) changed|=value(rule.key)!=loaded(rule.key);
-        if(name.startsWith("deployment")) changed|=value("deploymentLimit")!=loaded("deploymentLimit");
-        if(name=="goth") changed|=(gothConfigured_ && unavailable(name).isEmpty()) || value("reserveXp")!=loaded("reserveXp");
-        if(!changed) continue;
-        if(!unavailable(name).isEmpty()) throw Error(unavailable(name));
-        const auto site=it->toObject();
-        RuleBuild build{name,site["offset"].toInt(),site["size"].toInt(),quint32(site["address"].toInteger()),{},owners_[name],{},name=="tactics" || name=="elements" || name=="weapons" || name=="soldierPopulation"};
-        if(name=="alignmentCap" || name=="restHealing") {
-            if(name=="alignmentCap") alignmentCap(build.expected,value(name)); else restHealing(build.expected,value(name));
-            build.acceptedOwner=true;
-        } else if(name.startsWith("deployment")) {
-            put16(build.expected,2,quint16(value("deploymentLimit")));
-            build.acceptedOwner=true;
-            build.ownerStart = name=="deployment" ? 0x10d1e8 : name=="deploymentMenu" ? 0x10d2b0 : 0x120080;
-        } else if(name=="reserve") {
-            if(value("reserveXp")) {
-                build.expected.clear();
-            } else {build.expected=QByteArray(4096,char(-1));build.data=true;}
-        } else if(name=="trainingXp") {
-            // Compiled with experience scale inside complete func_002190AC C owner.
-            continue;
-        } else if(name=="goth") {
-            // The exporter compiles the complete qualified C owner and table.
-            build.offset = GothRuntime::offset;
-            build.size = GothRuntime::size;
-            build.expected.clear();
-        } else if(name=="soldierPopulation") {
-            build.expected=soldierScale(value("soldierPopulationScale"));
-        } else if(name=="soldierMinimum") {
-            soldierMinimum(build.expected,value("soldierMinimum"));
-            build.acceptedOwner=true;
-        } else if(name=="elements" || name=="weapons") {
-            build.expected=matchup(name=="elements"?5:7,value(name=="elements"?"elementAffinity":"weaponAffinity"));
-        } else if(name=="resistance") {
-            build.expected=resistanceCode(value("resistanceStrength"));
-            build.acceptedOwner=true;
-            build.ownerStart=0x23697c;
-        } else if(name=="clock" || name=="bgmVolume") {
-            build.expected.clear();
-        } else if(name=="tactics") {
-            const QStringList keys{"tacticAuto","tacticStrong","tacticLeader","tacticWeak"};
-            for(int i=0;i<4;++i) put8(build.expected,i,quint8(value(keys[i])));
-        } else {
-            period(build.expected,name,cycle(value(name=="fatigue"?"fatigueRate":"recoveryRate")));
-            build.acceptedOwner=true;
-        }
-        result<<build;
-    }
-    result += buildStatusRules(*this,owners_);
+    // All 22 shiftable game rules compile unconditionally in Wave A (composeWaveAPhase2A);
+    // only bgmVolume lives in non-shiftable early boot (0x012f64).
+    QVector<RuleBuild> result;
+    if (value("bgmVolume") == loaded("bgmVolume"))
+        return result;
+    if (!unavailable("bgmVolume").isEmpty())
+        throw Error(unavailable("bgmVolume"));
+    const auto site = catalog()["bgmVolume"].toObject();
+    RuleBuild build{"bgmVolume", site["offset"].toInt(), site["size"].toInt(),
+                    quint32(site["address"].toInteger()), {}, owners_["bgmVolume"], {}, false};
+    result << build;
     return result;
 }
 void applyCompiledGameRule(const QString &name, int setting, QByteArray &bytes) {
