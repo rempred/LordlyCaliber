@@ -1,13 +1,11 @@
 #pragma once
 #include "rebuild/compiler.h"
 namespace lordly {
-struct MissionRuntimeBuild {
-    QByteArray bytes;
-    QMap<QString, quint32> symbols;
+struct MissionObjectiveTables {
+    QByteArray rules;
+    QByteArray briefingObjectives;
     bool hasBattlefields = false;
 };
-MissionRuntimeBuild buildMissionRuntime(const Project &, const Compiler &, const QString &directory,
-                                       quint32 address, quint32 capacity, quint32 mapUnitPointers);
-QByteArray linkMissionRuntime(const Rom &, const Project &, const MissionRuntimeBuild &,
-                             const Compiler &, const QString &directory);
+MissionObjectiveTables buildMissionObjectiveTables(const Project &project);
+quint32 installMissionEntryTitlesData(QByteArray &image, quint32 priorKey = 0);
 }

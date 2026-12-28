@@ -6,6 +6,7 @@
 #include "engine/tool_artwork.h"
 #include "rebuild/class_menu_layout.h"
 #include "rebuild/compiler.h"
+#include "rebuild/shiftable_linker.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -121,6 +122,8 @@ class IconArtworkTests : public QObject {
                                 {"current", double(layout.currentCounts)},
                                 {"eligible", double(layout.eligibleCounts)},
                                 {"ownerBytes", double(layout.ownerBytes)}};
+            if (built.linkedLayout)
+                context["layout"] = built.linkedLayout->toJson();
             const auto contextPath = work.filePath("tabs.json");
             QFile contextFile(contextPath);
             QVERIFY(contextFile.open(QIODevice::WriteOnly));
@@ -305,9 +308,14 @@ class IconArtworkTests : public QObject {
             const auto extendedRom = Rom::fromBytes(extended.image);
             QCOMPARE(Project::fromRom(extendedRom).records(Table::Classes).size(), 167);
             QCOMPARE(IconArtwork::load(extendedRom).words(3), original.words(4));
+            QVERIFY(combined.linkedLayout.has_value());
             auto foreignOwner = combined.image;
             foreignOwner[0xaeb8c + 8] ^= 1;
-            QVERIFY_THROWS_EXCEPTION(Error, Project::fromRom(Rom::fromBytes(foreignOwner)));
+            QVERIFY_THROWS_EXCEPTION(Error,
+                                     validateShiftedRomImage(foreignOwner, *combined.linkedLayout));
+            auto foreignEarlyBoot = combined.image;
+            foreignEarlyBoot[ClassPlacement::codeRomOffset + 8] ^= 1;
+            QVERIFY_THROWS_EXCEPTION(Error, Project::fromRom(Rom::fromBytes(foreignEarlyBoot)));
             auto foreignIcon = combined.image;
             foreignIcon[IconArtwork::descriptorOffset + 12] ^= 2;
             QVERIFY_THROWS_EXCEPTION(Error, IconArtwork::load(Rom::fromBytes(foreignIcon)));

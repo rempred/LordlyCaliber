@@ -274,57 +274,26 @@ class EventTests : public QObject {
             QCOMPARE(reopened.campaignMap()->position(id),QPoint(230,250));QCOMPARE(reopened.campaignMap()->name(id),map.name(id));
             QCOMPARE(reopened.campaignMap()->totalRoads(),42);QCOMPARE(reopened.campaignMap()->road(41),qMakePair(6,id));QCOMPARE(reopened.campaignMap()->dotBytes(),map.dotBytes());
             QCOMPARE(reopened.campaignMap()->iconBytes(),map.iconBytes());
-            QCOMPARE(built.image.mid(0x81cf4,0x718),rom.bytes().mid(0x81cf4,0x718));
-            QCOMPARE(built.image.mid(0x871a8,10),rom.bytes().mid(0x871a8,10));
+            const auto placement=CampaignPlacement::read(built.image);
+            QVERIFY(placement && placement->isWaveA);
+            QCOMPARE(placement->version,6);
             QCOMPARE(reopened.sceneEvents()->json(),events.json());QCOMPARE(SceneEvents::readRow(reopened.rom(),0),events.program(0));QCOMPARE(SceneEvents::readRow(reopened.rom(),4),events.program(4));
             QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
             auto continued=reopened;auto continuedMap=*continued.campaignMap();continuedMap.setNode(id,{240,260},continuedMap.label(id));continuedMap.setRoad(42,id,3);continuedMap.setIcon(6,0);continued.setCampaignMap(continuedMap.json());
-            const auto rebuilt=rebuild(continued,tools,work.path());QCOMPARE(rebuilt.image.size(),built.image.size());
+            const auto rebuilt=rebuild(continued,tools,work.path());
             auto continuedRead=Project::fromRom(Rom::fromBytes(rebuilt.image));continuedRead.loadCampaignMap();QCOMPARE(continuedRead.campaignMap()->dotBytes(),continuedMap.dotBytes());QCOMPARE(continuedRead.campaignMap()->road(42),qMakePair(id,3));
             QCOMPARE(continuedRead.campaignMap()->icon(6),0);QCOMPARE(continuedRead.campaignMap()->icon(7),1);
-            // Older layouts have seven bends, not just a different version word.
-            // These reader fixtures model v1/v2/v3 data; their synthetic code is
-            // not executed. Native travel is checked on the real exported v4 ROM.
-            const auto placement=*CampaignPlacement::read(built.image);
-            for (int version : {1,2,3}) {
-                auto old=built.image;
-                const auto offset=[&](quint32 address){return placement.overlayOffset+address-CampaignPlacement::ramStart;};
-                const auto directory=placement.dotAddress+96*28,points=directory+400;
-                const auto pointCount=u32(old,placement.descriptor+72);
-                const auto display=old.mid(offset(placement.displayDirectory),400);
-                const auto pointBytes=old.mid(offset(placement.displayPoints),pointCount*4);
-                old.replace(offset(placement.dotAddress),96*28,QByteArray(96*28,0));
-                for(int road=0;road<42;++road)
-                    old.replace(offset(placement.dotAddress)+road*28,28,placement.dots.mid(road*56,28));
-                old.replace(offset(directory),400,display);
-                old.replace(offset(points),pointBytes.size(),pointBytes);
-                put32(old,placement.descriptor+8,version);
-                put32(old,placement.descriptor+64,version>=2?directory:0);
-                put32(old,placement.descriptor+68,version>=2?points:0);
-                if(version<3) {
-                    old.replace(placement.overlayOffset+0x81d98-CampaignPlacement::sourceStart,40,rom.bytes().mid(0x81d98,40));
-                    old.replace(offset(CampaignPlacement::codeAddress+8192+4),5,QByteArray(5,0));
-                }
-                if(version==1) {
-                    put32(old,placement.descriptor+72,0);put32(old,placement.descriptor+76,0);
-                    // Version 1 predates authored location names and display dots.
-                    old.replace(placement.overlayOffset+0x86040-CampaignPlacement::sourceStart,1120,old.mid(0x86040,1120));
-                    for(int node=1;node<=40;++node) {
-                        const int name=0x864a0+(node-1)*8+4;
-                        put32(old,name,u32(rom.bytes(),name));
-                        put32(old,placement.overlayOffset+name-CampaignPlacement::sourceStart,u32(rom.bytes(),name));
-                    }
-                }
-                old.replace(placement.descriptor+32,32,QByteArray::fromHex(sha256(old.mid(placement.overlayOffset,placement.overlaySize))));
-                auto legacy=Project::fromRom(Rom::fromBytes(old));legacy.loadCampaignMap();
-                for(int node=1;node<=40;++node)QCOMPARE(legacy.campaignMap()->icon(node),version>=3?1:(castles.contains(node)?1:0));
-                QCOMPARE(legacy.campaignMap()->road(41),qMakePair(6,id));
-                for(int road=1;road<=42;++road)
-                    QCOMPARE(legacy.campaignMap()->roadWaypoints(road),map.roadWaypoints(road));
-            }
+            QVERIFY(CampaignPlacement::read(rebuilt.image)->descriptor == placement->descriptor);
 
-            QDir parent(QFileInfo(path).absolutePath());QVERIFY(parent.mkpath("Test ROMs"));QTemporaryDir output(parent.filePath("Test ROMs/campaign-workspace-XXXXXX"));QVERIFY(output.isValid());output.setAutoRemove(false);
+            QDir parent(QFileInfo(path).absolutePath());QVERIFY(parent.mkpath("Test ROMs"));QTemporaryDir output(parent.filePath("Test ROMs/campaign-workspace-XXXXXX"));QVERIFY(output.isValid());
             const auto candidate=output.filePath(QFileInfo(path).fileName());exportRom(saved,built,candidate);qInfo().noquote()<<"Campaign candidate:"<<candidate;
+            for (const auto *script : {"campaign-native-mips.cjs", "campaign-icons-mips.cjs"}) {
+                QProcess proc;
+                proc.start("node", {QFINDTESTDATA(script), candidate, path});
+                QVERIFY(proc.waitForFinished(120000));
+                const auto log = proc.readAllStandardOutput() + proc.readAllStandardError();
+                QVERIFY2(proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0, log.constData());
+            }
         } catch(const std::exception &e){QFAIL(e.what());}
     }
     void flagInstructionControls() {

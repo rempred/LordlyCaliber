@@ -288,6 +288,7 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
             publish(s.name, s.section, address, s.size, "LOCAL", original);
             continue;
         }
+        if (s.name.startsWith("__lc_retail_")) continue;
         const auto value = exports.value(s.name);
         const bool common = s.section == "COMMON";
         if (!value || (common ? value % s.value != 0 : !base.contains(s.section) || value != base.value(s.section) + s.value))
@@ -2000,6 +2001,40 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         }
         return bytes;
     };
+    Addresses rebindMap;
+    for (const auto &sym : std::as_const(rebindSymbolOverrides)) {
+        if (!sym.coexistWithScope.isEmpty() && !cat.coexist(s.id, sym.coexistWithScope))
+            continue;
+        rebindMap[sym.name] = sym.vram;
+    }
+    QSet<QString> renamedGlobals;
+    auto renameReboundGlobals = [&](QByteArray bytes) {
+        if (rebindMap.isEmpty()) return bytes;
+        const Elf e(bytes);
+        QVector<QPair<quint32, QByteArray>> toRename;
+        for (const auto &sym : std::as_const(e.symbols)) {
+            if (!sym.binding || sym.section.isEmpty() || sym.section == "ABS") continue;
+            if (!rebindMap.contains(sym.name)) continue;
+            toRename.append({sym.at, QByteArray("__lc_retail_") + sym.name.toLatin1()});
+            renamedGlobals.insert(sym.name);
+        }
+        if (toRename.isEmpty()) return bytes;
+        const auto strSec = e.sections.value(".strtab");
+        if (!strSec.header || !strSec.size) return bytes;
+        QByteArray newStr = bytes.mid(qsizetype(strSec.offset), qsizetype(strSec.size));
+        for (const auto &[symAt, renamed] : std::as_const(toRename)) {
+            const quint32 nameOff = quint32(newStr.size());
+            newStr.append(renamed);
+            newStr.append('\0');
+            put32(bytes, qsizetype(symAt), nameOff);
+        }
+        while (bytes.size() % 4) bytes.append('\0');
+        const quint32 newStrOffset = quint32(bytes.size());
+        bytes.append(newStr);
+        put32(bytes, qsizetype(strSec.header + 16), newStrOffset);
+        put32(bytes, qsizetype(strSec.header + 20), quint32(newStr.size()));
+        return bytes;
+    };
     auto append = [&](const QByteArray &bytes) {
         const Elf input(bytes);
         if (defined.intersects(input.defined)) throw Error("Duplicate global definition in " + s.id);
@@ -2008,8 +2043,11 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         inputs.append(input);
         objects.append(input.bytes);
     };
-    for (const auto &unit : std::as_const(units)) append(compactForFullLink(raw.value(unit), unit));
-    const auto storage = retained(s.id, defined);
+    for (const auto &unit : std::as_const(units))
+        append(renameReboundGlobals(compactForFullLink(raw.value(unit), unit)));
+    QSet<QString> definedOrRebound = defined;
+    definedOrRebound.unite(renamedGlobals);
+    const auto storage = retained(s.id, definedOrRebound);
     if (!storage.isEmpty()) {
         append(storage);
         units << "retained:" + s.id;
@@ -2023,8 +2061,14 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         for (auto i = aliases.begin(); i != aliases.end(); ++i) {
             const auto a = i->toObject();
             const auto target = a["symbol"].toString();
-            if (defined.contains(target) && undefined.remove(i.key()))
-                script += i.key() + " = " + target + " + " + hex(number(a["offset"])) + ";\n";
+            if (!external.contains(i.key()) &&
+                (defined.contains(target) || rebindMap.contains(target)) &&
+                undefined.remove(i.key())) {
+                if (rebindMap.contains(target))
+                    script += i.key() + " = " + hex(rebindMap.value(target) + number(a["offset"])) + ";\n";
+                else
+                    script += i.key() + " = " + target + " + " + hex(number(a["offset"])) + ";\n";
+            }
         }
     }
     const auto linked = linkObjects(objects, script + assignments(out, undefined, external));

@@ -2,7 +2,9 @@
 #include "engine/encounter_rate.h"
 #include "engine/promotion.h"
 #include "engine/class_data.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/shop_runtime.h"
+#include "rebuild/accepted_rom.h"
 #include <QList>
 #include <array>
 
@@ -20,11 +22,12 @@ constexpr TableLayout layouts[] = {
     {0x13c874, 4, 21, boundaryRuntimeOffset, 67},
     {0x13c980, 12, 25, cameraRuntimeOffset, 67}
 };
-struct Placement { int offset = 0; quint32 runtime = 0; };
+struct Placement { int offset = 0; quint32 runtime = 0; quint32 version = 0; };
 Placement placement(const QByteArray &bytes) {
     const auto h = bytes.mid(MissionTables::descriptorOffset, headerSize);
     if (h == QByteArray(headerSize, char(-1))) return {};
-    if (h.size() != headerSize || !h.startsWith("LCMSTBL1") || u32(h, 8) != 1 ||
+    const auto ver = u32(h, 8);
+    if (h.size() != headerSize || !h.startsWith("LCMSTBL1") || (ver != 1 && ver != 2) ||
         u32(h, 60) != crc32(h.first(60)))
         throw Error("Unrecognized extended mission table descriptor");
     const auto offset = u32(h, 12), runtime = u32(h, 16);
@@ -35,12 +38,12 @@ Placement placement(const QByteArray &bytes) {
               (runtime >= 0x80243db0 && runtime <= 0x80400000 - runtimeSize)))) ||
         u32(h, 20) != crc32(bytes.mid(offset, allocationSize)))
         throw Error("Extended mission tables differ from their recorded allocation");
-    return {int(offset), runtime};
+    return {int(offset), runtime, ver};
 }
 void record(QByteArray &bytes, Placement p) {
     QByteArray h(headerSize, 0);
     h.replace(0, 8, "LCMSTBL1");
-    put32(h, 8, 1);
+    put32(h, 8, p.version ? p.version : 2U);
     put32(h, 12, p.offset);
     put32(h, 16, p.runtime);
     put32(h, 20, crc32(bytes.mid(p.offset, allocationSize)));
@@ -52,7 +55,8 @@ int at(MissionTables::Table table, int key, Placement p) {
     return MissionTables::newKey(key) ? p.offset + (key - MissionTables::firstKey) * rowSize + t.offset
                                        : t.original + key * t.width;
 }
-QByteArray readRow(const QByteArray &bytes, MissionTables::Table table, int key, Placement p) {
+QByteArray readRow(const QByteArray &bytes, MissionTables::Table table, int key, Placement p,
+                   const std::optional<ShiftableManifest> &manifest = std::nullopt) {
     const auto &t = layouts[table];
     if (key < 0 || key >= MissionTables::keyCount)
         throw Error("Mission key exceeds its native table");
@@ -61,6 +65,21 @@ QByteArray readRow(const QByteArray &bytes, MissionTables::Table table, int key,
                                                 : QByteArray(t.width, 0);
     if (!MissionTables::newKey(key) && key >= t.nativeCount)
         return QByteArray(t.width, 0);
+    if (!MissionTables::newKey(key) && manifest) {
+        const QString mKey = QString("%1:%2").arg(int(table)).arg(key);
+        const auto it = manifest->retailMissionTableRows.constFind(mKey);
+        if (it != manifest->retailMissionTableRows.cend() && it->size() == t.width)
+            return *it;
+        const QString ownerScope = table == MissionTables::Scenario
+                                       ? QStringLiteral("slab:cold-boot-loader-00040e80")
+                                       : QStringLiteral("ovl_07");
+        if (manifest->shiftedScopes.contains(ownerScope)) {
+            QByteArray row = acceptedRomBytes(t.original + key * t.width, t.width);
+            if (table == MissionTables::World && manifest->scenarioBgmTracks.contains(key))
+                put8(row, 7, quint8(manifest->scenarioBgmTracks.value(key)));
+            return row;
+        }
+    }
     return bytes.mid(at(table, key, p), t.width);
 }
 struct Reference {
@@ -171,7 +190,10 @@ bool MissionTables::hasScenario(const Rom &rom, int key) {
     return newKey(key) && u8(row(rom, Scenario, key), 3) != 0;
 }
 QByteArray MissionTables::row(const Rom &rom, Table table, int key) {
-    return readRow(rom.bytes(), table, key, newKey(key) ? placement(rom.bytes()) : Placement{});
+    const auto manifest =
+        (!newKey(key) && rom.revision() == 0) ? ShiftableManifest::read(rom) : std::nullopt;
+    return readRow(rom.bytes(), table, key, newKey(key) ? placement(rom.bytes()) : Placement{},
+                   manifest);
 }
 void MissionTables::ensure(QByteArray &bytes, int key) {
     if (!newKey(key) || placement(bytes).offset) return;
@@ -181,7 +203,7 @@ void MissionTables::ensure(QByteArray &bytes, int key) {
     bytes += QByteArray(offset - bytes.size() + allocationSize, 0);
     for (int k = firstKey; k < keyCount; ++k)
         put8(bytes, at(Scenario, k, {int(offset), 0}) + 6, 255);
-    record(bytes, {int(offset), 0});
+    record(bytes, {int(offset), 0, 2U});
 }
 void MissionTables::replace(QByteArray &bytes, Table table, int key, const QByteArray &value) {
     if (key < 0 || key >= keyCount || value.size() != layouts[table].width)
@@ -213,7 +235,7 @@ quint32 MissionTables::worldAddress(quint32 runtime) {
 }
 QVector<ExportRange> MissionTables::referenceSites(const QByteArray &image) {
     const auto p = placement(image);
-    if (!p.offset) return {};
+    if (!p.offset || p.version >= 2U) return {};
     QVector<ExportRange> sites;
     auto addRef = [&](const Reference &ref) {
         if (ref.highOffset) sites.append({qsizetype(ref.highOffset), qsizetype(ref.highOffset) + 4});
@@ -231,16 +253,22 @@ QByteArray MissionTables::runtimeData(const Rom &rom) {
     const auto &bytes = rom.bytes();
     const auto p = placement(bytes);
     if (!p.offset) return {};
+    const auto manifest = rom.revision() == 0 ? ShiftableManifest::read(rom) : std::nullopt;
     QByteArray result(runtimeSize, 0);
     for (int n = Scenario; n <= Camera; ++n) {
         const auto table = Table(n);
         const auto &t = layouts[n];
+        const QString ownerScope = table == Scenario
+                                       ? QStringLiteral("slab:cold-boot-loader-00040e80")
+                                       : QStringLiteral("ovl_07");
+        const bool scopeShifted = manifest && manifest->shiftedScopes.contains(ownerScope);
         for (int key = 0; key < keyCount; ++key) {
             // Keep the exact effective reads for hidden native keys, including
             // the adjacent bytes beyond the public world/camera directories.
             const auto value = key >= t.nativeCount && key < firstKey
-                ? bytes.mid(t.original + key * t.width, t.width)
-                : readRow(bytes, table, key, p);
+                ? (scopeShifted ? acceptedRomBytes(t.original + key * t.width, t.width)
+                                : bytes.mid(t.original + key * t.width, t.width))
+                : readRow(bytes, table, key, p, manifest);
             result.replace(t.runtime + key * t.width, t.width, value);
         }
     }
@@ -248,7 +276,8 @@ QByteArray MissionTables::runtimeData(const Rom &rom) {
 }
 QByteArray MissionTables::canonicalCode(const Rom &rom, int offset, int length) {
     auto out = rom.bytes().mid(offset, length);
-    const auto runtime = placement(rom.bytes()).runtime;
+    const auto p = placement(rom.bytes());
+    const auto runtime = p.runtime;
     if (!runtime) return out;
     auto restore = [&](quint32 at, quint32 relocated, quint32 original) {
         if (at >= quint32(offset) && at + 4 <= quint32(offset + length) &&
@@ -259,6 +288,10 @@ QByteArray MissionTables::canonicalCode(const Rom &rom, int offset, int length) 
         if (ref.highOffset) restore(ref.highOffset, highWord(ref, runtime), ref.originalHigh);
         restore(ref.lowOffset, lowWord(ref, runtime), ref.originalLow);
     };
+    if (p.version >= 2U) {
+        restoreReference(references[0]);
+        return out;
+    }
     for (const auto &ref : references) restoreReference(ref);
     for (const auto &ref : dispatcherReferences(rom.bytes())) restoreReference(ref);
     if (offset < ShopPlacement::stockOffset + ShopPlacement::stockSize &&
@@ -286,8 +319,8 @@ void MissionTables::linkRuntime(QByteArray &bytes, quint32 address) {
     if (!resident || address < resident->layout.indexBase ||
         address + data.size() > resident->layout.end)
         throw Error("Extended mission tables need a declared permanent allocation");
-    const auto payout = payoutReference(bytes, p.runtime);
-    const auto shop = shopReference(bytes, p.runtime);
+    // Only early-boot 0x0062b4/0x0062bc sits outside shiftable scopes.
+    // All shiftable consumers are bound natively by Wave A (rebindExternalSymbols + ovl_03 edits).
     auto link = [&](quint32 at, quint32 original, quint32 prior, quint32 next) {
         const auto current = u32(bytes, at);
         if (current != original && current != prior && current != next)
@@ -301,11 +334,22 @@ void MissionTables::linkRuntime(QByteArray &bytes, quint32 address) {
         link(ref.lowOffset, ref.originalLow, p.runtime ? lowWord(ref, p.runtime) : ref.originalLow,
              lowWord(ref, address));
     };
-    for (const auto &ref : references) relocate(ref);
-    for (const auto &ref : dispatcherReferences(bytes)) relocate(ref);
-    relocate(payout);
-    relocate(shop);
-    link(modelSearchLimit, originalSearch, expandedSearch, expandedSearch);
+    relocate(references[0]);
+    if (p.version == 1U && p.runtime) {
+        // Cleanly restore legacy v1 Wave C patch sites when upgrading to Wave A v2.
+        auto restoreOne = [&](const Reference &ref) {
+            if (ref.highOffset && u32(bytes, ref.highOffset) == highWord(ref, p.runtime))
+                put32(bytes, ref.highOffset, ref.originalHigh);
+            if (u32(bytes, ref.lowOffset) == lowWord(ref, p.runtime))
+                put32(bytes, ref.lowOffset, ref.originalLow);
+        };
+        for (size_t i = 1; i < std::size(references); ++i) restoreOne(references[i]);
+        for (const auto &ref : dispatcherReferences(bytes)) restoreOne(ref);
+        restoreOne(payoutReference(bytes, p.runtime));
+        restoreOne(shopReference(bytes, p.runtime));
+        if (u32(bytes, modelSearchLimit) == expandedSearch)
+            put32(bytes, modelSearchLimit, originalSearch);
+    }
     bytes.replace(resident->dataRomOffset + address - resident->layout.indexBase, data.size(), data);
     resident->residentChecksum = crc32(bytes.mid(resident->residentAddress - ClassPlacement::residentDelta,
                                                  resident->residentBytes));
@@ -314,6 +358,7 @@ void MissionTables::linkRuntime(QByteArray &bytes, quint32 address) {
         bytes.mid(ClassPlacement::codeRomOffset, resident->codeBytes));
     bytes.replace(ClassPlacement::descriptorRomOffset, ClassPlacement::descriptorSize, descriptor);
     p.runtime = address;
+    p.version = 2U;
     record(bytes, p);
 }
 } // namespace lordly

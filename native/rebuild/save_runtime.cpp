@@ -115,48 +115,9 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
     }
     result.placement.codeBytes = quint32(result.code.bytes.size());
     result.placement.codeChecksum = crc32(result.code.bytes);
-    result.placement.version = itemInventoryRam ? 6 : (customFlagsRam ? 5 : 4);
+    // Version 7 = Wave A shiftable save hooks (no bag), Version 8 = Wave A with consumable bag.
+    result.placement.version = itemInventoryRam ? 8 : 7;
     result.placement.validate();
-    for (const auto value : saveRuntimeCatalog()["pakOwners"].toArray()) {
-        const auto row = value.toObject();
-        const auto symbol = row["symbol"].toString();
-        const int start = row["start"].toInt();
-        const int size = row["size"].toInt();
-        const auto delta = quint32(row["delta"].toDouble());
-        if (!result.code.entries.contains(symbol))
-            throw Error("Missing compiled Controller Pak runtime service: " + symbol);
-        const auto acceptedOwner = compiler.acceptedOwner(start);
-        QMap<QString, QByteArray> pakHeaders;
-        for (const auto &hv : acceptedOwner["headers"].toArray()) {
-            const auto h = hv.toObject();
-            QFile hf(":/game/" + h["source"].toString());
-            if (!hf.open(QIODevice::ReadOnly))
-                throw Error("Missing accepted Controller Pak header: " + h["name"].toString());
-            const auto hBytes = hf.readAll();
-            if (sha256(hBytes) != h["sha256"].toString().toLatin1())
-                throw Error("Accepted Controller Pak header changed: " + h["name"].toString());
-            pakHeaders.insert(h["name"].toString(), hBytes);
-        }
-        QMap<QString, quint32> pakSymbols;
-        const auto baseSyms = acceptedOwner["symbols"].toObject();
-        for (auto it = baseSyms.begin(); it != baseSyms.end(); ++it)
-            pakSymbols.insert(it.key(), quint32(it.value().toDouble()));
-        pakSymbols.insert(symbol, result.code.entries.value(symbol));
-        const quint32 ownerAddress = delta + quint32(start);
-        auto pakSource = source(row["source"].toString());
-        if (acceptedOwner["symbol"] == "save_menu_import_pak_note_to_slot" &&
-            acceptedOwner["ownerSymbol"] == "func_00074a9c")
-            pakSource.prepend("#define func_00074a9c save_menu_import_pak_note_to_slot\n");
-        const auto compiled = compiler.compileModule(
-            pakSource, directory, symbol, ownerAddress, pakHeaders,
-            pakSymbols);
-        const auto entryName = acceptedOwner["symbol"].toString();
-        if (compiled.entries.value(entryName) != ownerAddress || compiled.bytes.isEmpty() ||
-            compiled.bytes.size() > size)
-            throw Error("Controller Pak C owner exceeds or shifts its original allocation");
-        result.pakFragments[start] =
-            compiled.bytes + QByteArray(size - compiled.bytes.size(), 0);
-    }
     return result;
 }
 SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
@@ -179,27 +140,6 @@ SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
                             QString::number(row["start"].toInt(), 16));
         }
     }
-    if (prior.version < 2)
-        for (const auto value : catalog["pakOwners"].toArray()) {
-            const auto row = value.toObject();
-            if (sha256(rom.mid(row["start"].toInt(), row["size"].toInt())) !=
-                row["retailSha256"].toString().toLatin1())
-                throw Error("Unrecognized Controller Pak runtime owner");
-        }
-    if (prior.version < 3)
-        for (const auto value : catalog["lifecycleOwners"].toArray()) {
-            const auto row = value.toObject();
-            if (sha256(rom.mid(row["start"].toInt(), row["size"].toInt())) !=
-                row["retailSha256"].toString().toLatin1())
-                throw Error("Unrecognized new-game reset owner");
-        }
-    if (prior.version < 4)
-        for (const auto value : catalog["suspendMenuOwners"].toArray()) {
-            const auto row = value.toObject();
-            if (sha256(rom.mid(row["start"].toInt(), row["size"].toInt())) !=
-                row["retailSha256"].toString().toLatin1())
-                throw Error("Unrecognized suspend menu owner");
-        }
     auto entry = [&](const QString &name) {
         if (!build.code.entries.contains(name))
             throw Error("Missing save entry " + name);
@@ -220,36 +160,21 @@ SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
     put32(rom, table + 4 * 28 + 4, entry("lc_discovery_load"));
     put32(rom, table + 4 * 28 + 8, entry("lc_discovery_save"));
     put32(rom, table + 4 * 28 + 12, 0x1844);
-    if (next.version == 5 || (next.version >= 6 && build.code.entries.contains("lc_custom_flags_init"))) {
+    if (build.code.entries.contains("lc_custom_flags_init")) {
         put32(rom, table + 5 * 28, entry("lc_custom_flags_init"));
         put32(rom, table + 5 * 28 + 4, entry("lc_custom_flags_load"));
         put32(rom, table + 5 * 28 + 8, entry("lc_custom_flags_save"));
         put32(rom, table + 5 * 28 + 12, 0x1864);
-    } else if (next.version >= 6) {
+    } else {
         rom.replace(table + 5 * 28, 28, QByteArray(28, 0));
     }
-    if (next.version >= 6) {
+    if (next.version == 6 || next.version >= 8) {
         put32(rom, table + 6 * 28, entry("lc_consumable_bag_init"));
         put32(rom, table + 6 * 28 + 4, entry("lc_consumable_bag_load"));
         put32(rom, table + 6 * 28 + 8, entry("lc_consumable_bag_save"));
         put32(rom, table + 6 * 28 + 12, 0x18a4);
-    }
-    for (const auto value : catalog["pakOwners"].toArray()) {
-        const auto row = value.toObject();
-        const auto start = row["start"].toInt(), size = row["size"].toInt();
-        if (!build.pakFragments.contains(start) || build.pakFragments[start].size() != size)
-            throw Error("Missing Controller Pak rebuild fragment");
-        rom.replace(start, size, build.pakFragments[start]);
-    }
-    for (const auto value : catalog["lifecycleOwners"].toArray()) {
-        const auto row = value.toObject();
-        put32(rom, row["call"].toInt(),
-              0x0c000000U | ((entry(row["symbol"].toString()) >> 2) & 0x3ffffffU));
-    }
-    for (const auto value : catalog["suspendMenuOwners"].toArray()) {
-        const auto row = value.toObject();
-        put32(rom, row["call"].toInt(), 0x0c000000U | ((entry(row["symbol"].toString()) >> 2) & 0x3ffffffU));
-        put32(rom, row["resultDelay"].toInt(), 0);
+    } else {
+        rom.replace(table + 6 * 28, 28, QByteArray(28, 0));
     }
     next.ownerChecksum = saveRuntimeOwnerChecksum(rom, next.version);
     next.verify(rom);

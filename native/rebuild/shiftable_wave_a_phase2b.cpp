@@ -738,7 +738,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
     // -------------------------------------------------------------------------
     // 7. Category Icons (00087200/army_org_menu_controller.c -> Wave A)
     // -------------------------------------------------------------------------
-    if (options.relocateCategoryIcons && !options.expandedClasses) {
+    if (options.relocateCategoryIcons) {
         const QString armyUnit = "src/ui/dma_00087200/army_org_menu_controller.c";
         addTransform(composer, "builtin:category_icons:decls", armyUnit, {},
                      {{"#include \"common/bcopy.h\"",
@@ -757,13 +757,8 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                        "extern unsigned char lc_portrait_dir_key[];\nvoid *class_load_sprite("}});
         addTransform(composer, "builtin:portraits:class_load_sprite", spriteUnit, "class_load_sprite",
                      {{"0x1DFB6EA", "(u32)lc_portrait_dir_key", true}});
-        QVector<ShiftableAnchoredEdit> becEdits{{"0x01DFB6EA", "(u32)lc_portrait_dir_key"}};
-        if (options.relocateClasses) {
-            becEdits.append({"[(unsigned char)identity]",
-                             "[identity & 0x1FFU]", true});
-        }
         addTransform(composer, "builtin:portraits:func_00045bec", spriteUnit, "func_00045bec",
-                     std::move(becEdits));
+                     {{"0x01DFB6EA", "(u32)lc_portrait_dir_key"}});
     }
 
     // -------------------------------------------------------------------------
@@ -795,8 +790,6 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
         };
         for (const auto &tu : armyTus) {
             const QString unit = QString::fromLatin1(tu.unit);
-            if (options.expandedClasses && unit.endsWith("army_org_menu_controller.c"))
-                continue;
             QByteArray decls =
                 "extern unsigned char lc_army_atlas_key_0[];\n"
                 "extern unsigned char lc_army_atlas_key_2[];\n"
@@ -841,6 +834,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             project.consumableEffects() ? *project.consumableEffects()
                                         : ConsumableEffects::load(project.rom());
         const QString invUnit = "src/engine/inventory_and_roster.c";
+        manifest.consumableEffects = effects.models();
         QByteArray invDecls;
         if (options.hasConsumableTrees) {
             invDecls =
@@ -848,7 +842,6 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                 "extern int lc_tree_has(int);\n"
                 "extern s32 lc_tree_effect(u8, s32, u16, u8);\n";
         } else {
-            manifest.consumableEffects = effects.models();
             QByteArray paramInit;
             for (const auto &v : ConsumableEffects::definitions()) {
                 const auto d = v.toObject();

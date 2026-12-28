@@ -19,6 +19,7 @@
 #include "engine/item_data.h"
 #include "engine/leader_affinity.h"
 #include "engine/location_text.h"
+#include "engine/mission_runtime.h"
 #include "engine/mission_tables.h"
 #include "engine/pose_runtime.h"
 #include "engine/project.h"
@@ -57,8 +58,7 @@
 #include "rebuild/new_campaign_runtime.h"
 #include "rebuild/persuasion.h"
 #include "rebuild/pose_runtime.h"
-#include "rebuild/promotion_runtime.h"
-#include "rebuild/rebuild_promotion.h"
+#include "engine/expanded_promotion_resource.h"
 #include "rebuild/retail_event_gate_runtime.h"
 #include "rebuild/scenario_members.h"
 #include "rebuild/scenario_rates.h"
@@ -188,8 +188,12 @@ class RebuildPipeline {
     std::optional<Persuasion> priorPersuasion;
     PersuasionBuildInfo persuasionInfo;
     std::optional<quint32> priorRewards;
-    bool relocatePersuasion = false, relocatePersuasionTable2 = false;
-    bool priorEventGates = false, priorCampaign = false, priorSceneLogic = false;
+    std::optional<CampaignPlacement> priorCampaignPlacement;
+    CampaignDataBuild campaignDataBuild;
+    bool priorEventGates = false, priorLegacyEventGates = false, priorCampaign = false, priorSceneLogic = false;
+    bool priorLegacyMissionRuntime = false;
+    bool expandedEventDirectory = false, worldMapRuntime = false, relocatedBattlefieldRoots = false;
+    quint32 missionTitlesKey = 0;
 
     ShiftableComposer shiftableComposer;
     ShiftableManifest shiftableManifest;
@@ -209,6 +213,9 @@ class RebuildPipeline {
     bool avatarEdits = false, armyRoutes = false, relocateAffinity = false;
     bool retailEventGates = false, sceneLogic = false, customStoryFlags = false;
     bool itemTrees = false, customMissionVictory = false, needsMissionRuntime = false;
+    bool promotionFamily = false, promotionMasks = false, promotionFlags = false;
+    bool waveASaveRuntime = false;
+    QMap<QString, quint32> saveRuntimeEntries;
     ClassData runtimeClasses;
     LeaderAffinity affinity;
     NewCampaignInput campaignStart;
@@ -225,9 +232,9 @@ class RebuildPipeline {
 
     std::optional<CapacityRuntimeBuild> capacityRuntime;
     ExportPlan::Ranges appliedCapacityPureReferenceRanges;
-    std::optional<MissionRuntimeBuild> missionRuntime;
     std::optional<CustomRuntimeBuild> custom;
     std::optional<MovementDataRuntime> movementRuntime;
+    bool relocatePersuasion = false, relocatePersuasionTable2 = false;
     quint32 campaignAction = 0, eventGateLookup = 0, sceneLogicEntry = 0;
     quint32 battlefieldModelAddress = 0, missionTableAddress = 0, bodyHeight = 0;
     quint32 affinityRomOffset = 0, affinityAddress = 0, affinitySize = 0;
@@ -401,6 +408,71 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
 
         const bool relocateConsumableEffects =
             (p.consumableEffects() && p.consumableEffects()->needsCBuild()) || itemTrees;
+        expandedEventDirectory = false;
+        if (p.sceneEvents()) {
+            for (int row : SceneEvents::flagRows(p.sceneEvents()->flagEdits()))
+                if (row >= SceneEvents::firstCustomRow)
+                    expandedEventDirectory = true;
+        } else if (SceneProgramResources::eventRowCount(p.rom()) == SceneEvents::rowCapacity ||
+                   (priorShiftableManifest &&
+                    priorShiftableManifest->expandedEventDirectory.value_or(false))) {
+            expandedEventDirectory = true;
+        }
+        worldMapRuntime =
+            !campaignStart.settings.isEmpty() ||
+            (p.campaignMap() && p.campaignMap()->changedNodes() > 0) ||
+            priorCampaignPlacement.has_value();
+        relocatedBattlefieldRoots =
+            !battlefieldModels.isEmpty() || BattlefieldClone::hasRelocatedRoots(p.rom());
+        if (!relocatedBattlefieldRoots && p.mapEdits() && p.mapEdits()->modified()) {
+            const auto maps = p.mapEdits()->json()["maps"].toObject();
+            for (auto it = maps.cbegin(); it != maps.cend(); ++it) {
+                const auto m = it.value().toObject();
+                if (!m["addedSites"].toArray().isEmpty() || !m["removedSites"].toArray().isEmpty() ||
+                    !m["sites"].toObject().isEmpty()) {
+                    relocatedBattlefieldRoots = true;
+                    break;
+                }
+            }
+        }
+        promotionFamily = false;
+        promotionMasks = false;
+        promotionFlags = false;
+        if (!expandedClasses) {
+            if (p.promotion() && (p.promotion()->modified() || p.promotion()->expanded)) {
+                const auto &promo = *p.promotion();
+                promotionFamily =
+                    promo.expanded || (promo.directGates && promo.modified()) ||
+                    promo.families != promo.originalFamilies ||
+                    (promo.modified() &&
+                     encodeLzss(promo.gates).size() > promo.retailResource.capacity);
+                promotionMasks =
+                    promo.masks != promo.originalMasks ||
+                    (priorShiftableManifest && !priorShiftableManifest->promotionMasks.isEmpty());
+                promotionFlags =
+                    promo.flags != promo.originalFlags ||
+                    (priorShiftableManifest && !priorShiftableManifest->promotionFlags.isEmpty());
+            } else {
+                const bool hadLegacyFamily =
+                    p.rom().bytes().size() >= 0x27d0000 + 65536 &&
+                    u32(p.rom().bytes(), 0x27d0000 + 65536 - 64) == 0x4c43464dU &&
+                    u32(p.rom().bytes(), 0x27d0000 + 65536 - 60) == 1U;
+                promotionFamily =
+                    hadLegacyFamily ||
+                    (priorShiftableManifest && priorShiftableManifest->promotionFamily.value_or(false));
+                if (priorShiftableManifest && (!priorShiftableManifest->promotionMasks.isEmpty() ||
+                                               !priorShiftableManifest->promotionFlags.isEmpty())) {
+                    p.loadPromotion();
+                    promotionMasks = !priorShiftableManifest->promotionMasks.isEmpty();
+                    promotionFlags = !priorShiftableManifest->promotionFlags.isEmpty();
+                }
+            }
+        }
+        const bool needExpandedSaves =
+            expandedArmies || customStoryFlags || expandedClasses || relocateConsumables ||
+            bagCapacity > 40 || (priorClassPlacement && priorClassPlacement->saves.installed()) ||
+            p.records(Table::Classes).size() > 165;
+        waveASaveRuntime = relocateClasses && needExpandedSaves;
         composeBuiltinShiftableFeatures(
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
             {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap,
@@ -419,7 +491,13 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
              relocateClasses, wideIdleHeight, bodyMarkersWide, bodyVisualPolicies,
              bodyConstructionPolicies, visualPoliciesSha, poseWide, poseDuration, poseMappings,
              relocateAnimationRoutes, relocateDirectDescriptors,
-             attackCustomVisuals, attackVisualEdits, attackCustomAudio, attackSharedPhysical});
+             attackCustomVisuals, attackVisualEdits, attackCustomAudio, attackSharedPhysical,
+             retailEventGates, !campaignStart.settings.isEmpty() ? &campaignStart : nullptr,
+             customStoryFlags, sceneLogic, expandedEventDirectory,
+             worldMapRuntime, needsMissionRuntime, customMissionVictory, relocatedBattlefieldRoots,
+             relocateItems, p.records(Table::Classes).size() > 165,
+             int(p.records(Table::Classes).size()), familyTabs, promotionFamily,
+             promotionMasks, promotionFlags, waveASaveRuntime});
         if (!shiftableComposer.empty()) {
             WaveAPoseOptions poseOpts;
             poseOpts.wide = poseWide;
@@ -448,7 +526,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         }
     }
     const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
-    const bool explicitShiftableLink = !overrides.isEmpty() || relocateConsumables || bagCapacity > 40;
+    const bool explicitShiftableLink =
+        !overrides.isEmpty() || relocateClasses || relocateConsumables || bagCapacity > 40;
     const bool stock4mbClassCandidate =
         p.rom().revision() == 0 && relocateClasses &&
         (p.tools() ? p.tools()->hardwareTarget() : ToolSettings::load(p.rom()).hardwareTarget()) ==
@@ -479,7 +558,9 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                                  "army-artwork", "category-icons", "dialogue",
                                  "animation-sequences", "animation-routes",
                                  "descriptions", "portraits", "weapon-types",
-                                 "day-night-transforms", "scenarios"};
+                                 "day-night-transforms", "scenarios",
+                                 "world-map-runtime", "battlefield-loaders",
+                                 "battlefield-metadata", "deleted-content"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies,
                        [this, overrides, activeFeatures, explicitShiftableLink](QByteArray &image) {
@@ -488,6 +569,12 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             if (features.require4mbOverflow && !shiftableManifest.arena4mbLifetime.value_or(false) &&
                 features.arenaCeiling < 0x803B4000U) {
                 addArena4mbLifetimeRules(shiftableComposer, shiftableManifest);
+                activeOverrides = shiftableComposer.compose();
+                features = featureConstraints(image);
+            }
+            if (p.rom().revision() == 0 &&
+                syncShiftedRetailMissionTables(image, shiftableComposer, shiftableManifest,
+                                               missionTableAddress != 0U)) {
                 activeOverrides = shiftableComposer.compose();
                 features = featureConstraints(image);
             }
@@ -506,8 +593,9 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         for (const auto *earlier :
              {"animation-sequences", "animation-routes", "item-icons", "army-artwork",
               "category-icons", "portraits", "class-runtime", "custom-encounters", "shops",
-              "persuasion", "encounters", "scenarios", "towns", "events", "dialogue",
-              "descriptions"}) {
+              "persuasion", "encounters", "scenarios", "towns", "maps", "events", "dialogue",
+              "descriptions", "world-map-runtime", "mission-tables", "mission-runtime",
+              "battlefield-loaders", "battlefield-metadata", "deleted-content"}) {
             exportPlan.compose("shiftable-scopes", earlier, [](const QByteArray &image) {
                 ExportPlan::Ranges ranges;
                 if (image.size() < 0x4000000)
@@ -515,41 +603,11 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                 return ranges;
             });
         }
-        // Allow freshly shiftable-linked C units to supersede pure Wave C data-reference patch
-        // words that ShiftableLinker natively binds via externalSymbols.
-        exportPlan.compose("shiftable-scopes", "class-runtime", [this](const QByteArray &image) {
+        // Allow shiftable overflow boot loader to chain the cold-boot heap-init call.
+        exportPlan.compose("shiftable-scopes", "class-runtime", [](const QByteArray &image) {
             ExportPlan::Ranges ranges;
-            if (!ClassPlacement::read(Rom::fromBytes(image))) return ranges;
-            // Allow shiftable overflow boot loader to chain the cold-boot heap-init call.
-            ranges.append({0x25A8, 0x25AC});
-            const auto relocCatalog = classRelocationCatalog();
-            for (const auto &ov : relocCatalog["owners"].toArray()) {
-                const auto o = ov.toObject();
-                const qsizetype start = o["start"].toInt();
-                if (start == 0x45bec) {
-                    if (!relocatePortraits) continue;
-                    for (const auto &rv : o["references"].toArray()) {
-                        const auto ref = rv.toObject();
-                        const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
-                        ranges.append({hi, hi + 4});
-                        ranges.append({lo, lo + 4});
-                    }
-                    for (const auto &pv : o["portraitWords"].toArray()) {
-                        const auto at = start + pv.toObject()["offset"].toInt();
-                        ranges.append({at, at + 4});
-                    }
-                    continue;
-                }
-                if (!o["calls"].toArray().isEmpty() || !o["constants"].toArray().isEmpty() ||
-                    !o["portraitWords"].toArray().isEmpty())
-                    continue;
-                for (const auto &rv : o["references"].toArray()) {
-                    const auto ref = rv.toObject();
-                    const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
-                    ranges.append({hi, hi + 4});
-                    ranges.append({lo, lo + 4});
-                }
-            }
+            if (ClassPlacement::read(Rom::fromBytes(image)))
+                ranges.append({0x25A8, 0x25AC});
             return ranges;
         });
         exportPlan.compose("shiftable-scopes", "attack-references", [](const QByteArray &image) {
@@ -619,9 +677,6 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             exportPlan.compose("shiftable-scopes", "custom-encounters", txtRanges);
             exportPlan.compose("shiftable-scopes", "class-runtime", txtRanges);
         }
-        if (waveAPlan.shiftedMissionVictory) {
-            exportPlan.compose("shiftable-scopes", "mission-runtime", {{0x1390f0, 0x139c10}});
-        }
         if (waveAPlan.shiftedShopPurchase) {
             ExportPlan::Ranges shopPurchaseRanges{{0x1977e0, 0x1977e0 + 4580}, {0x19c5c0, 0x19c5c0 + 64}};
             exportPlan.compose("shiftable-scopes", "shops", shopPurchaseRanges);
@@ -654,6 +709,17 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         exportPlan.compose("shiftable-scopes", "mission-tables", [](const QByteArray &image) {
             return MissionTables::referenceSites(image);
         });
+        {
+            const ExportPlan::Ranges retailMissionRanges{
+                {0x654a0, 0x654a0 + 69 * 9},
+                {0x13c550, 0x13c550 + 67 * 12},
+                {0x13c874, 0x13c874 + 67 * 4},
+                {0x13c980, 0x13c980 + 67 * 12},
+            };
+            for (const auto *earlier :
+                 {"scenarios", "towns", "maps", "battlefield-loaders", "mission-tables"})
+                exportPlan.compose("shiftable-scopes", earlier, retailMissionRanges);
+        }
         exportPlan.compose("shiftable-scopes", "army-capacity", [this](const QByteArray &) {
             ExportPlan::Ranges ranges = appliedCapacityPureReferenceRanges;
             if (waveAPanelText)
@@ -871,6 +937,27 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             features.externalSymbols.append({QString("lc_army_atlas_key_%1").arg(i), key, {}});
         }
     }
+    if (!campaignStart.settings.isEmpty()) {
+        const quint32 squadsRam = capacityRuntime ? (capacityRuntime->base + 0x3800U) : 0x801971f0U;
+        const quint32 squadOrderRam = capacityRuntime ? (capacityRuntime->base + 0x3e00U) : 0x801977d8U;
+        const quint32 itemsRam = (classPlacement && classPlacement->layout.itemInventory)
+                                     ? classPlacement->layout.itemInventory
+                                     : 0x80193ac0U;
+        features.externalSymbols.append(
+            {"lc_campaign_squads", squadsRam, "slab:cold-boot-loader-00040e80"});
+        features.externalSymbols.append(
+            {"lc_campaign_squad_order", squadOrderRam, "slab:cold-boot-loader-00040e80"});
+        features.externalSymbols.append(
+            {"lc_campaign_items", itemsRam, "slab:cold-boot-loader-00040e80"});
+    }
+    if (sceneLogic) {
+        if (!classPlacement || !classPlacement->customFlagsGetter || !classPlacement->customFlagsSetter)
+            throw Error("Cutscene story logic requires saved story-flag services");
+        features.externalSymbols.append(
+            {"lc_scene_flag_get", classPlacement->customFlagsGetter, "ovl_14"});
+        features.externalSymbols.append(
+            {"lc_scene_flag_set", classPlacement->customFlagsSetter, "ovl_14"});
+    }
     if (classPlacement)
         features.supersedableFixedWrites.append({0x25A8, 0x25AC});
     auto isSupersededObs = [&](quint32 romStart) {
@@ -1041,6 +1128,18 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             features.externalSymbols.append({name, newBase + (addr - lo), coexistScope});
         }
     };
+    auto injectRebindSymbols = [&](quint32 lo, quint32 hi, quint32 newBase, const QString &coexistScope = {}) {
+        for (auto it = cat.fallback.cbegin(); it != cat.fallback.cend(); ++it) {
+            const auto &name = it.key();
+            if (name.startsWith("__ob64_")) continue;
+            const auto addr = it.value();
+            if (addr < lo || addr >= hi) continue;
+            const auto symOwner = cat.symbolOwners.value(name);
+            if (!symOwner.isEmpty() && symOwner != "slab:cold-boot-loader-00040e80" && symOwner != "ovl_07")
+                continue;
+            features.rebindExternalSymbols.append({name, newBase + (addr - lo), coexistScope});
+        }
+    };
     if (classPlacement) {
         const auto &l = classPlacement->layout;
         features.externalSymbols.append({"lc_class_records", l.records, {}});
@@ -1048,11 +1147,16 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             {"lc_class_sprite_table", l.appearances, "slab:cold-boot-loader-00040e80"});
         features.externalSymbols.append(
             {"lc_dialogue_sprite_table", l.dialogueAppearances(), "slab:cold-boot-loader-00040e80"});
-        injectRangeSymbols(0x80187bccU, 0x8018aa70U, l.indexBase);
-        injectRangeSymbols(0x8018ece0U, 0x8018f0beU, l.appearances);
+        features.externalSymbols.append({"lc_secondary_reset", classPlacement->secondaryEntry, {}});
+        features.externalSymbols.append({"lc_heap_reset", classPlacement->heapEntry, {}});
+        features.externalSymbols.append(
+            {"lc_identity_names", l.names + PersonalNames::pointerOffset,
+             "slab:cold-boot-loader-00040e80"});
+        injectRebindSymbols(0x80187bccU, 0x8018aa70U, l.indexBase);
+        injectRebindSymbols(0x8018ece0U, 0x8018f0beU, l.appearances);
         if (l.items) {
             features.externalSymbols.append({"lc_equipment_table", l.items + 12U, {}});
-            injectRangeSymbols(0x8018c400U, 0x8018e6ccU, l.items);
+            injectRebindSymbols(0x8018c400U, 0x8018e6ccU, l.items);
             const auto liveItems = ItemData::load(liveRom);
             if (!liveItems.weaponTypes().empty()) {
                 const quint32 metaAddr = l.items + quint32(liveItems.weaponTypesOffset());
@@ -1069,12 +1173,39 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             }
         }
         if (l.fieldSprites() != ClassDataLayout::retailFieldSprites) {
-            for (auto it = cat.fallback.cbegin(); it != cat.fallback.cend(); ++it)
-                if (it.value() == ClassDataLayout::retailFieldSprites)
-                    features.externalSymbols.append({it.key(), l.fieldSprites(), "ovl_07"});
+            features.externalSymbols.append({"lc_field_sprites", l.fieldSprites(), "ovl_08"});
         }
-        if (l.customFlags)
+        if (l.customFlags) {
             features.externalSymbols.append({"lc_custom_story_flags", l.customFlags, {}});
+            features.externalSymbols.append(
+                {"lc_event_story_flag_get", classPlacement->customFlagsGetter,
+                 "slab:cold-boot-loader-00040e80"});
+            features.externalSymbols.append(
+                {"lc_event_story_flag_set", classPlacement->customFlagsSetter,
+                 "slab:cold-boot-loader-00040e80"});
+        }
+        if (expandedClasses) {
+            features.externalSymbols.append(
+                {"lc_named_class_map", l.aliases, "slab:loader-dma-00087200"});
+            features.externalSymbols.append(
+                {"lc_discovery_flags", l.discovery, "slab:loader-dma-00087200"});
+            features.rebindExternalSymbols.append(
+                {"D_801EF3B8", l.aliases, "slab:loader-dma-00087200"});
+        }
+        if (waveASaveRuntime && !saveRuntimeEntries.isEmpty()) {
+            features.externalSymbols.append(
+                {"lc_pak_import", saveRuntimeEntries.value("lc_pak_import"),
+                 "slab:cold-boot-loader-00071280"});
+            features.externalSymbols.append(
+                {"lc_pak_export", saveRuntimeEntries.value("lc_pak_export"),
+                 "slab:cold-boot-loader-00071280"});
+            features.externalSymbols.append(
+                {"lc_clear_game_state", saveRuntimeEntries.value("lc_clear_game_state"),
+                 "slab:cold-boot-loader-00040e80"});
+            features.externalSymbols.append(
+                {"lc_save_suspend_menu", saveRuntimeEntries.value("lc_save_suspend_menu"),
+                 "ovl_03"});
+        }
         if (l.consumables) {
             features.externalSymbols.append({"lc_consumable_table", l.consumables, {}});
             features.rebindExternalSymbols.append({"D_8018E6CC", l.consumables, {}});
@@ -1088,35 +1219,6 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         if (l.sortNamesKey) {
             features.externalSymbols.append(
                 {"lc_consumable_sort_names_key", l.sortNamesKey, "slab:loader-dma-00087200"});
-        }
-        // Pure data-reference patch words in classRelocationCatalog (plus 0x45bec when Wave A portraits are active).
-        const auto relocCatalog = classRelocationCatalog();
-        for (const auto &ov : relocCatalog["owners"].toArray()) {
-            const auto o = ov.toObject();
-            const qsizetype start = o["start"].toInt();
-            if (start == 0x45bec) {
-                if (!relocatePortraits) continue;
-                for (const auto &rv : o["references"].toArray()) {
-                    const auto ref = rv.toObject();
-                    const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
-                    features.supersedableFixedWrites.append({hi, hi + 4});
-                    features.supersedableFixedWrites.append({lo, lo + 4});
-                }
-                for (const auto &pv : o["portraitWords"].toArray()) {
-                    const auto at = start + pv.toObject()["offset"].toInt();
-                    features.supersedableFixedWrites.append({at, at + 4});
-                }
-                continue;
-            }
-            if (!o["calls"].toArray().isEmpty() || !o["constants"].toArray().isEmpty() ||
-                !o["portraitWords"].toArray().isEmpty())
-                continue;
-            for (const auto &rv : o["references"].toArray()) {
-                const auto ref = rv.toObject();
-                const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
-                features.supersedableFixedWrites.append({hi, hi + 4});
-                features.supersedableFixedWrites.append({lo, lo + 4});
-            }
         }
     }
     if (const auto attackPlacement = AttackPlacement::read(liveRom)) {
@@ -1234,23 +1336,40 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     }
     if (missionTableAddress) {
         const quint32 world = MissionTables::worldAddress(missionTableAddress);
-        features.externalSymbols.append({"g_map_resources", missionTableAddress, {}});
-        features.externalSymbols.append({"D_801E7E10", world, "ovl_07"});
-        features.externalSymbols.append(
+        features.rebindExternalSymbols.append({"g_map_resources", missionTableAddress, {}});
+        features.rebindExternalSymbols.append({"D_801E7E10", world, "ovl_07"});
+        features.rebindExternalSymbols.append(
             {"D_801E8134", world + quint32(MissionTables::keyCount) * 12U, "ovl_07"});
-        features.externalSymbols.append(
+        features.rebindExternalSymbols.append(
             {"D_801E8240", world + quint32(MissionTables::keyCount) * 16U, "ovl_07"});
-        features.supersedableFixedWrites += MissionTables::referenceSites(image);
     }
-    if (missionRuntime && missionRuntime->hasBattlefields && waveAPlan.shiftedMissionVictory) {
+    if (!battlefieldModels.isEmpty() && battlefieldModelAddress) {
+        features.rebindExternalSymbols.append({"D_8018F810", battlefieldModelAddress, {}});
+    }
+    if (relocatedBattlefieldRoots) {
+        const auto bfKeys = BattlefieldClone::resourceKeys(liveRom);
+        for (int i = 0; i < 5; ++i)
+            features.externalSymbols.append({QString("lc_bf_root_%1").arg(i), bfKeys[i], {}});
+    }
+    if (campaignDataBuild.active) {
         features.externalSymbols.append(
-            {"lc_authored_mission_victory", missionRuntime->symbols.value("lc_authored_mission_victory"), "ovl_07"});
-        features.fixedRamBindings.append({"ovl_07", 0x801e54d0U, 4});
-        features.supersedableFixedWrites.append({0x1390f0, 0x139c10});
+            {"lc_campaign_data_rom", campaignDataBuild.payloadRom, "slab:cold-boot-loader-00079730"});
+        features.externalSymbols.append(
+            {"lc_campaign_data_size", campaignDataBuild.payloadSize, "slab:cold-boot-loader-00079730"});
     }
-    if (owners.contains("promotion") || expandedClasses) {
-        record("slab:loader-dma-00087200", 0x801cf2f0);
-        record("slab:loader-dma-00087200", 0x801d2358);
+    if (customMissionVictory && missionTitlesKey) {
+        features.externalSymbols.append(
+            {"lc_mission_titles_key", missionTitlesKey, "slab:resource-dispatcher-00286bd0"});
+    }
+    {
+        const auto scopes = shiftableComposer.touchedScopes();
+        if (scopes.contains("slab:cold-boot-loader-00040e80"))
+            features.supersedableFixedWrites.append({0x654a0, 0x654a0 + 69 * 9});
+        if (scopes.contains("ovl_07")) {
+            features.supersedableFixedWrites.append({0x13c550, 0x13c550 + 67 * 12});
+            features.supersedableFixedWrites.append({0x13c874, 0x13c874 + 67 * 4});
+            features.supersedableFixedWrites.append({0x13c980, 0x13c980 + 67 * 12});
+        }
     }
     const auto nonComposable = exportPlan.nonComposableClaimsFor("shiftable-scopes");
     if (!nonComposable.isEmpty())
@@ -1264,8 +1383,20 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                                   ShiftableFeatureConstraints *activeFeatures) {
     quint32 portalTableRom = 0;
     quint32 portalTableBytes = 0;
+    quint32 newCampaignRom = 0;
+    quint32 newCampaignSize = 0;
     CustomMusicRomLayout customMusicLayout;
     if (p.rom().revision() == 0) {
+        if (!campaignStart.settings.isEmpty()) {
+            writeNewCampaignData(image, campaignStart, &newCampaignRom, &newCampaignSize);
+            if (newCampaignRom && newCampaignSize) {
+                features.externalSymbols.append(
+                    {"lc_campaign_table_rom", newCampaignRom, "slab:cold-boot-loader-00040e80"});
+                result.report << QString("Wrote ROM-streamed starting armies table (%1 bytes at 0x%2)")
+                                     .arg(newCampaignSize)
+                                     .arg(newCampaignRom, 0, 16);
+            }
+        }
         const auto ps = p.portalSpawner() ? *p.portalSpawner() : PortalSpawner::load(p.rom());
         if (ps.hasActiveGeneralizedPortals()) {
             const QByteArray blob = ps.buildRomTable();
@@ -1366,6 +1497,17 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                              .arg(linked.movedSymbolCounts.value(s.id));
     }
 
+    if (campaignDataBuild.active) {
+        for (const auto &s : std::as_const(linked.layout.scopes)) {
+            if (s.id == "slab:cold-boot-loader-00079730" && s.bssEnd > CampaignPlacement::dataRamBase)
+                throw Error("World-map code exceeds its memory allocation below campaign data (0x801B0000)");
+        }
+        shiftableManifest.campaignDataRom = campaignDataBuild.descriptor;
+        shiftableManifest.campaignDataSize = campaignDataBuild.totalSize;
+        shiftableManifest.campaignVersion = campaignDataBuild.version;
+    }
+    if (customMissionVictory && missionTitlesKey)
+        shiftableManifest.missionTitlesKey = missionTitlesKey;
     // Write authoritative LCBF0001 manifest (structural layout hash excludes candidateSha256).
     if (p.rom().revision() == 0) {
         shiftableManifest.animationRoutesKey =
@@ -1407,6 +1549,11 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         }
         shiftableManifest.shiftedScopes = shiftedScopeNames;
         shiftableManifest.shiftedWriteSpans.clear();
+        if (newCampaignRom && newCampaignSize) {
+            shiftableManifest.newCampaignRom = newCampaignRom;
+            shiftableManifest.newCampaignSize = newCampaignSize;
+            shiftableManifest.shiftedWriteSpans.append({newCampaignRom, newCampaignSize});
+        }
         if (portalTableRom && portalTableBytes)
             shiftableManifest.shiftedWriteSpans.append({portalTableRom, portalTableBytes});
         if (customMusicLayout.totalSpanStart && customMusicLayout.totalSpanBytes)
@@ -1797,8 +1944,9 @@ void RebuildPipeline::prepareProject() {
                 restoreRange(ConsumableEffects::romOffset, ConsumableEffects::codeSize);
             if (image.mid(LeaderAffinity::offset + LeaderAffinity::directoryOffset, 8) == "LCAF0003")
                 restoreRange(LeaderAffinity::offset, LeaderAffinity::size);
-            if (scenarioMemberRuntimeInstalled(Rom::fromBytes(image)) &&
-                image.mid(0x19554c, 0x284) != acceptedRomBytes(0x19554c, 0x284)) {
+            if (!(priorShiftableManifest && priorShiftableManifest->classRuntime.value_or(false)) &&
+                image.mid(0x19554c, 0x284) != acceptedRomBytes(0x19554c, 0x284) &&
+                scenarioMemberRuntimeInstalled(Rom::fromBytes(image))) {
                 restoreRange(0x19554c, 0x284);
             }
             if (image.size() >= 0x23a5ec + 0xa5c &&
@@ -1861,6 +2009,103 @@ void RebuildPipeline::prepareProject() {
                     }
                 if (!(p.armyArtwork() && p.armyArtwork()->pixelsModified()))
                     put32(image, ArmyArtwork::descriptorOffset + 8, 2U);
+            }
+            // Strip legacy Wave C Phase 3A installs (LCEVTVM1, LC05SCPT v7 refs, LCSCLOG1)
+            // when upgrading older ROMs to Wave A.
+            if (eventVmFeatures(image) != 0) {
+                restoreRange(0x46854, 4672);
+                restoreRange(0x66638, 1308);
+            }
+            if (image.mid(SceneProgramResources::descriptorOffset, 8) == "LC05SCPT" &&
+                u32(image, SceneProgramResources::descriptorOffset + 8) == 7U) {
+                for (const int at : {0x47f40, 0x47f44, 0x480c4, 0x480cc, 0x483a4, 0x483ac, 0x48448, 0x48458})
+                    restoreRange(at, 4);
+                put32(image, SceneProgramResources::descriptorOffset + 8, 8U);
+                put32(image, SceneProgramResources::descriptorOffset + 92,
+                      crc32(image.mid(SceneProgramResources::descriptorOffset, 92)));
+            }
+            if ((u32(image, 0x284288) >> 26) == 2U && hasSceneLogicRuntime(p.rom())) {
+                restoreRange(0x284288, 8);
+                restoreRange(0x2a0738, 4);
+            }
+            // Strip legacy Wave C Phase 3B installs (LCCAMP01, LCMISN01/02, LC08FLDS v1-v3)
+            // when upgrading older ROMs to Wave A.
+            if (priorCampaignPlacement && !priorCampaignPlacement->isWaveA) {
+                restoreRange(0x514ec, 0xc4);
+                restoreRange(0x48a68, 0x88);
+                restoreRange(0x858e4, 80);
+                restoreRange(0x86040, 1120);
+                restoreRange(0x864a0, 320);
+            }
+            if (priorLegacyMissionRuntime) {
+                restoreRange(0x1390f0, 0xb20);
+                for (int at : missionBriefingCalls)
+                    restoreRange(at, 8);
+                restoreRange(missionExitDispatch, 16);
+                restoreRange(0x289404, 8);
+            }
+            if (image.mid(BattlefieldClone::descriptorOffset, 8) == "LC08FLDS" &&
+                u32(image, BattlefieldClone::descriptorOffset + 8) < 4U) {
+                BattlefieldClone::restoreLegacyCodeSites(image);
+            }
+            // Strip legacy Wave C Phase 3C installs (class-runtime shiftable owners,
+            // personal-names, custom story flag slots, save-runtime shiftable owners,
+            // and legacy promotion code owners) when upgrading older ROMs to Wave A.
+            if (priorClassPlacement &&
+                !(priorShiftableManifest && priorShiftableManifest->classRuntime.value_or(false))) {
+                restoreRange(PersonalNames::ownerOffset, PersonalNames::ownerSize);
+                if (priorClassPlacement->layout.customFlags) {
+                    restoreRange(ClassPlacement::flagGetterSlot, 4);
+                    restoreRange(ClassPlacement::flagSetterSlot, 4);
+                }
+                const auto relocCatalog = classRelocationCatalog();
+                for (const auto &ov : relocCatalog["owners"].toArray()) {
+                    const auto o = ov.toObject();
+                    const int st = o["start"].toInt(), sz = o["size"].toInt();
+                    if (st >= 0x39810)
+                        restoreRange(st, sz);
+                }
+                if (priorClassPlacement->saves.installed() &&
+                    priorClassPlacement->saves.version < 7) {
+                    const auto sc = saveRuntimeCatalog();
+                    for (const auto *key : {"pakOwners", "lifecycleOwners", "suspendMenuOwners"}) {
+                        for (const auto &v : sc[key].toArray()) {
+                            const auto o = v.toObject();
+                            restoreRange(o["start"].toInt(), o["size"].toInt());
+                        }
+                    }
+                    const quint32 newSaveVer = priorClassPlacement->saves.version == 6 ? 8U : 7U;
+                    const quint32 newOwnerCrc = saveRuntimeOwnerChecksum(image, newSaveVer);
+                    const qsizetype cOff = ClassPlacement::descriptorRomOffset;
+                    put32(image, cOff + 92, newOwnerCrc);
+                    put32(image, cOff + 96, newSaveVer);
+                    put32(image, cOff + 124, crc32(image.mid(cOff, 124)));
+                }
+            }
+            if (!(priorShiftableManifest &&
+                  (priorShiftableManifest->promotionExpanded.value_or(false) ||
+                   priorShiftableManifest->promotionFamily.value_or(false)))) {
+                if (priorClassPlacement && !priorClassPlacement->runtimeInventory.isEmpty()) {
+                    for (const auto &v : expandedPromotionOwners()) {
+                        const auto o = v.toObject();
+                        restoreRange(o["start"].toInt(), o["size"].toInt());
+                    }
+                } else if (image.size() >= 0x27d0000 + 65536 &&
+                           u32(image, 0x27d0000 + 65536 - 64) == 0x4c43464dU &&
+                           u32(image, 0x27d0000 + 65536 - 60) == 1U) {
+                    for (const auto &v : promotionOwners()["owners"].toArray()) {
+                        const auto o = v.toObject();
+                        restoreRange(o["start"].toInt(), o["size"].toInt());
+                    }
+                }
+            }
+            if ((promotionFamily || expandedClasses) && p.promotion() && p.promotion()->directGates &&
+                p.promotion()->modified()) {
+                for (const auto &v : promotionOwners()["owners"].toArray()) {
+                    const auto o = v.toObject();
+                    if (o.contains("keySite"))
+                        restoreRange(o["keySite"].toInt(), 8);
+                }
             }
         }
     });
@@ -2043,7 +2288,8 @@ void RebuildPipeline::prepareClasses() {
     }
     expandedClasses = p.records(Table::Classes).size() > 165 ||
                       (p.promotion() && p.promotion()->classCount() != 81) ||
-                      (priorClassPlacement && !priorClassPlacement->runtimeInventory.isEmpty());
+                      (priorClassPlacement && (priorClassPlacement->waveAPromotion ||
+                                               !priorClassPlacement->runtimeInventory.isEmpty()));
     if (expandedClasses) {
         p.loadPromotion();
         p.loadTexts();
@@ -2096,10 +2342,24 @@ void RebuildPipeline::prepareClasses() {
 }
 
 void RebuildPipeline::prepareRuntime() {
+    if (!p.rom().revision()) {
+        priorCampaignPlacement = CampaignPlacement::read(p.rom().bytes());
+        if (priorCampaignPlacement && !p.campaignMap())
+            p.loadCampaignMap();
+        if (priorClassPlacement && priorClassPlacement->residentBytes) {
+            const auto res = p.rom().bytes().mid(
+                priorClassPlacement->residentAddress - ClassPlacement::residentDelta,
+                priorClassPlacement->residentBytes);
+            priorLegacyMissionRuntime = res.contains("LCMISN0");
+        }
+    }
     const auto priorVm = p.rom().revision() ? 0 : eventVmFeatures(p.rom().bytes());
-    priorEventGates = priorVm & 1;
-    priorCampaign = priorVm & 2;
-    if (priorVm) p.loadSceneEvents();
+    priorLegacyEventGates = (priorVm & 1) != 0;
+    priorEventGates = priorLegacyEventGates ||
+                      (priorShiftableManifest && priorShiftableManifest->eventGates.value_or(false));
+    priorCampaign = ((priorVm & 2) != 0) ||
+                    (priorShiftableManifest && priorShiftableManifest->newCampaign.value_or(false));
+    if (priorEventGates || priorCampaign) p.loadSceneEvents();
     campaignStart = prepareNewCampaign(p);
     retailEventGates =
         p.sceneEvents() && RetailEventGate::needsRuntime(p.sceneEvents()->flagEdits());
@@ -2189,8 +2449,7 @@ void RebuildPipeline::prepareRuntime() {
         movementInput = MovementInput{p.movementTypes(), p.rom(), expandedArmies, {}};
     relocateClasses =
         hasUserExt || movementInput.has_value() ||
-        !campaignStart.settings.isEmpty() || retailEventGates ||
-        !missionTables.isEmpty() || !battlefieldModels.isEmpty() || needsMissionRuntime ||
+        !missionTables.isEmpty() || !battlefieldModels.isEmpty() ||
         itemTrees || customStoryFlags || relocateAffinity || relocateItems ||
         relocateConsumables || bagCapacity > 40 ||
         priorClassPlacement.has_value() || p.classNamesModified() || p.personalNamesModified() ||
@@ -2342,8 +2601,38 @@ void RebuildPipeline::addItemsAndPromotion() {
     }, exportOwners("shops"));
     exportPlan.add("promotion", {"consumable-effects", "shops"}, [this](QByteArray &image) {
         if(itemTrees)itemTreeInput=ConsumableTreeInput{*p.consumableEffects(),Rom::fromBytes(image)};
-        if (!expandedClasses)
-            rebuildPromotion(p, compiler, directory, image, result.report);
+        if (!expandedClasses && p.promotion() && p.promotion()->modified()) {
+            const auto &promotion = *p.promotion();
+            if (promotion.classCount() != 81)
+                throw Error("Expanded promotion data must use the coordinated class runtime builder");
+            if (promotionFamily) {
+                const auto &bytes = p.rom().bytes();
+                if (!promotion.expanded) {
+                    auto free = bytes.mid(0x27d0000, 65536);
+                    if (free.size() != 65536 ||
+                        std::any_of(free.begin(), free.end(), [](char c) { return quint8(c) != 255; }))
+                        throw Error("Promotion rebuild allocation is occupied");
+                }
+                const auto legacy = bytes.mid(0x27b0800, 1024);
+                if (!promotion.directGates &&
+                    std::any_of(legacy.begin(), legacy.end(), [](char c) { return quint8(c) != 255; }))
+                    throw Error("Legacy promotion allocation needs migration before this export");
+                if (promotion.directGates)
+                    image.replace(0x27b0800, 1024, QByteArray(1024, char(-1)));
+                auto compiled =
+                    compiler.compileData(promotion.decodedFamilies(), directory, "class_families");
+                image.replace(0x27d0000, 65536, promotion.familyContainer(compiled));
+                result.report << "Compiled promotion data, menu, selection, discovery and class-row C in Wave A shiftable C";
+            } else if (promotion.gates != promotion.originalGates) {
+                auto compiled = compiler.compileData(promotion.gates, directory, "promotion_gates");
+                auto container = promotion.retailResource.container(compiled);
+                image.replace(promotion.retailResource.romOffset, container.size(), container);
+                result.report << "Compiled promotion requirements into the retail resource";
+            }
+            if (promotionMasks || promotionFlags) {
+                result.report << "Compiled class-line compatibility data and C readers in Wave A shiftable C";
+            }
+        }
     }, exportOwners("promotion"));
     exportPlan.add("automatic-promotion", {"promotion"}, [this](QByteArray &) {
         if (p.promotion() && p.promotion()->automatic.modified()) {
@@ -2524,30 +2813,6 @@ void RebuildPipeline::addClassRuntime() {
                     return custom->bytes;
                 };
             }
-            if (retailEventGates) {
-                const auto priorBuilder = residentBuilder;
-                residentBuilder = [&, priorBuilder](quint32 address, quint32 capacity) {
-                    const auto gate = buildRetailEventGateRuntime(compiler, directory, address);
-                    auto bytes = gate.bytes;
-                    eventGateLookup = gate.entries.value("lc_event_gate_lookup");
-                    if (!eventGateLookup || bytes.isEmpty() || bytes.size() % 16 || quint32(bytes.size()) > capacity)
-                        throw Error("The editable event condition helper exceeds resident storage");
-                    if (priorBuilder) bytes += priorBuilder(address + quint32(bytes.size()), capacity - quint32(bytes.size()));
-                    return bytes;
-                };
-            }
-            if (needsMissionRuntime) {
-                const auto priorBuilder = residentBuilder;
-                residentBuilder = [&, priorBuilder](quint32 address, quint32 capacity) {
-                    const auto pointers = capacityRuntime ? capacityRuntime->symbols.value("lc_capacity_pointers") : 0x801f0cb0U;
-                    missionRuntime = buildMissionRuntime(p, compiler, directory, address, capacity, pointers);
-                    auto bytes = missionRuntime->bytes;
-                    if (bytes.isEmpty() || bytes.size() % 16 || quint32(bytes.size()) > capacity)
-                        throw Error("The authored mission runtime exceeds resident storage");
-                    if (priorBuilder) bytes += priorBuilder(address + quint32(bytes.size()), capacity - quint32(bytes.size()));
-                    return bytes;
-                };
-            }
             if (!battlefieldModels.isEmpty()) {
                 const auto priorBuilder = residentBuilder;
                 residentBuilder = [&, priorBuilder](quint32 address, quint32 capacity) {
@@ -2634,20 +2899,23 @@ void RebuildPipeline::addClassRuntime() {
                 shiftableManifest.leaderAffinitySha256 = affinitySha256;
             }
             classes.removeResident = (priorCustom.has_value() && !customSquads) ||
-                                     (priorEventGates && !retailEventGates);
-            const auto menus = expandedClasses
-                                   ? std::optional<PromotionRuntimeBuild>(buildPromotionRuntime(
-                                         Rom::fromBytes(image), classes.data.layout, *p.promotion(),
-                                         compiler, directory, familyTabs))
-                                   : std::nullopt;
-            image =
-                linkClassRuntime(Rom::fromBytes(image), classes, menus ? &*menus : nullptr);
+                                     priorLegacyEventGates || priorLegacyMissionRuntime;
+            saveRuntimeEntries =
+                classes.saves ? classes.saves->code.entries : QMap<QString, quint32>{};
+            QByteArray expandedPromoSlot;
+            if (expandedClasses) {
+                const auto promoData = p.promotion()->buildExpandedData();
+                const auto tables = compiler.compileData(promoData.bytes, directory,
+                                                         "expanded_promotion_tables");
+                expandedPromoSlot = ExpandedPromotionResource::encodeWaveA(*p.promotion(), tables);
+            }
+            image = linkClassRuntime(Rom::fromBytes(image), classes, expandedPromoSlot);
             bodyHeight = classes.bodyHeight;
-            if (menus)
+            if (!expandedPromoSlot.isEmpty())
                 result.report
                     << QString(
-                           "Compiled expanded promotion, selection and category menus for %1 classes; "
-                           "rebuilt description routing and SRAM/Controller Pak conversion")
+                           "Compiled expanded promotion, selection and category menus for %1 classes "
+                           "in Wave A shiftable C; rebuilt description routing and SRAM/Controller Pak conversion")
                            .arg(classes.data.layout.count);
             result.report << QString("Rebuilt %1 classes with relocated names, appearance data and "
                                      "source-built initialization (%2 bytes of RAM)")
@@ -2669,26 +2937,11 @@ void RebuildPipeline::addClassRuntime() {
             result.report << "Removed custom squad callers and returned their resident allocation to the heap";
         }
     }, exportOwners("custom-encounters"));
-    exportPlan.add("class-family", {"class-runtime"}, [this](QByteArray &image) {
+    exportPlan.add("class-family", {"class-runtime"}, [this](QByteArray &) {
         if (relocateItems)
             result.report << QString("Rebuilt %1 equipment records, names and their runtime references "
                                      "within 4 MB RAM")
                                  .arg(itemData->entries().size());
-        if (p.rom().revision() == 0 &&
-            !(p.promotion() && (p.promotion()->expanded || p.promotion()->modified())) &&
-            p.manifest().value("records").toObject().value("classes").toObject().size() > 0) {
-            TuPatch getter{quint32(0xbbd50)};
-            getter.headers["class_menu_config.h"] = readBuildFile(":/game/promotion/class_menu_config.h");
-            getter.data["lc_class_lines"] = 0x801ef2cc;
-            const auto function = compiler.compileTuPatch(classPatchSource(0xbbd50), directory,
-                                                          "func_000bbd50", getter).bytes;
-            if (function.size() != 0x30 || function != p.rom().bytes().mid(0xbbd50, 0x30))
-                throw Error("Source-built class-family getter differs from the loaded ROM; this "
-                            "runtime needs its own source owner");
-            image.replace(0xbbd50, 0x30, function);
-            result.report << "Compiled accepted class-family C at Army RAM 0x801CF2F0; verified its "
-                             "complete 48-byte owner";
-        }
     }, exportOwners("class-family"));
 }
 
@@ -2723,8 +2976,6 @@ void RebuildPipeline::addScenariosAndStory() {
                     compiler.compileData(it.value(), directory, QString("scenario_%1").arg(it.key()));
             image = resources.rebuild(Rom::fromBytes(image), plan.enemies, plan.esets);
             for (auto it = plan.bgmTracks.cbegin(); it != plan.bgmTracks.cend(); ++it) {
-                if (waveAPlan.shiftedScenarioBgm && it.key() < 67)
-                    continue;
                 auto worldRow = MissionTables::row(Rom::fromBytes(image), MissionTables::World, it.key());
                 put8(worldRow, 7, quint8(it.value()));
                 MissionTables::replace(image, MissionTables::World, it.key(), worldRow);
@@ -2875,15 +3126,6 @@ void RebuildPipeline::addArtworkAndAnimations() {
             image = p.categoryIcons()->rebuild(Rom::fromBytes(image), pack);
             result.report << "Compiled class category icons and family tab assignments";
         }
-        if (expandedClasses &&
-            image.mid(CategoryIcons::descriptorOffset, 8) == "LC05CATS" &&
-            u32(image, CategoryIcons::descriptorOffset + 8) == 2U) {
-            const quint32 catKey = u32(image, CategoryIcons::descriptorOffset + 12) - 0x594280U;
-            put32(image, CategoryIcons::ownerHigh,
-                  (u32(image, CategoryIcons::ownerHigh) & 0xffff0000U) | (catKey >> 16));
-            put32(image, CategoryIcons::ownerLow,
-                  (u32(image, CategoryIcons::ownerLow) & 0xffff0000U) | (catKey & 65535U));
-        }
     }, exportOwners("category-icons"));
     exportPlan.add("item-icons", {"class-runtime", "scenarios"}, [this](QByteArray &image) {
         if(p.iconArtwork() && p.iconArtwork()->modified()) {
@@ -2892,21 +3134,6 @@ void RebuildPipeline::addArtworkAndAnimations() {
             image=p.iconArtwork()->rebuild(Rom::fromBytes(image),packs);
             result.report << "Compiled and rebuilt both shared item-icon packs through their original resource loaders";
         }
-        if (expandedClasses &&
-            image.mid(IconArtwork::descriptorOffset, 8) == "LC05ICON" &&
-            u32(image, IconArtwork::descriptorOffset + 8) == 2U) {
-            const auto icons = IconArtwork::load(Rom::fromBytes(image));
-            const auto &specs = IconArtwork::specs();
-            for (int pIdx = 0; pIdx < 2; ++pIdx) {
-                const quint32 key = icons.packKey(pIdx);
-                for (const auto &[hi, lo] : specs[pIdx].sites) {
-                    if (hi >= 0xaeb8c && lo + 4 <= 0xaf1c8) {
-                        put32(image, hi, (u32(image, hi) & 0xffff0000U) | (key >> 16));
-                        put32(image, lo, (u32(image, lo) & 0xffff0000U) | (key & 65535U));
-                    }
-                }
-            }
-        }
     }, exportOwners("item-icons"));
     exportPlan.add("army-artwork", {"class-runtime", "scenarios"}, [this](QByteArray &image) {
         if(p.armyArtwork() && p.armyArtwork()->pixelsModified()) {
@@ -2914,22 +3141,6 @@ void RebuildPipeline::addArtworkAndAnimations() {
             for(int i=0;i<6;++i)packs[i]=compiler.compileData(packs[i],directory,QString("army_atlas_%1").arg(i));
             image=p.armyArtwork()->rebuild(Rom::fromBytes(image),packs);
             result.report << "Compiled all six Army/formation atlases and retained shared front/back resource operands";
-        }
-        if (expandedClasses &&
-            image.mid(ArmyArtwork::descriptorOffset, 8) == "LC05ARMY" &&
-            u32(image, ArmyArtwork::descriptorOffset + 8) == 2U) {
-            const quint32 baseOff = u32(image, ArmyArtwork::descriptorOffset + 12);
-            const auto &specs = ArmyArtwork::specs();
-            for (int a = 0; a < 6; ++a) {
-                const quint32 key = baseOff + u32(image, ArmyArtwork::descriptorOffset + 32 + a * 4) -
-                                    ArmyArtwork::resourceBase;
-                for (const auto &[hi, lo] : specs[a].sites) {
-                    if (hi >= 0xaeb8c && lo + 4 <= 0xaf1c8) {
-                        put32(image, hi, (u32(image, hi) & 0xffff0000U) | (key >> 16));
-                        put32(image, lo, (u32(image, lo) & 0xffff0000U) | (key & 65535U));
-                    }
-                }
-            }
         }
     }, exportOwners("army-artwork"));
     exportPlan.add("animation-overrides", {"remove-shiftable-manifest", "custom-encounters", "body-height"}, [this](QByteArray &) {
@@ -3204,29 +3415,31 @@ void RebuildPipeline::addWorldAndMissionRuntime() {
         }
     }, exportOwners("day-night-transforms"));
     exportPlan.add("world-map", {"accepted-baseline"}, [this](QByteArray &image) {
-        if (p.campaignMap()) {
+        if (p.campaignMap() && p.rom().revision() != 0) {
             image = p.campaignMap()->rebuild(image);
         }
     }, exportOwners("world-map"));
     exportPlan.add("world-map-runtime", {"world-map", "events", "day-night-transforms"}, [this](QByteArray &image) {
-        if(!p.rom().revision())image = rebuildCampaignRuntime(p,image,compiler,directory);
-    }, exportOwners("world-map-runtime"));
-    exportPlan.add("campaign-start", {"class-runtime", "world-map-runtime"}, [this](QByteArray &image) {
-        if (eventGateLookup || campaignAction || priorEventGates || priorCampaign) {
-            linkEventVm(image, p.rom(), compiler, directory, eventGateLookup, campaignAction);
-            result.report << "Linked story event interpreter and opcode table";
+        if (!p.rom().revision() && worldMapRuntime) {
+            campaignDataBuild = buildCampaignDataPack(p, image, priorCampaignPlacement);
+            if (campaignDataBuild.active)
+                result.report << QString("Built Wave A world-map data pack (%1 bytes at 0x%2)")
+                                     .arg(campaignDataBuild.payloadSize)
+                                     .arg(campaignDataBuild.payloadRom, 0, 16);
         }
+    }, exportOwners("world-map-runtime"));
+    exportPlan.add("campaign-start", {"class-runtime", "world-map-runtime"}, [this](QByteArray &) {
+        if (retailEventGates || !campaignStart.settings.isEmpty())
+            result.report << "Compiled story event interpreter extensions in Wave A shiftable C";
     }, exportOwners("campaign-start"));
     exportPlan.add("mission-runtime", {"army-capacity", "mission-tables", "game-rules", "campaign-start"}, [this](QByteArray &image) {
-        if (needsMissionRuntime && !missionRuntime)
-            throw Error("The authored mission runtime was not allocated");
-        image = linkMissionRuntime(Rom::fromBytes(image), p,
-                                          missionRuntime.value_or(MissionRuntimeBuild{}), compiler, directory);
         if (customMissionVictory) {
-            result.report << "Compiled native victory checks for independently created scenarios";
+            const quint32 priorKey = priorShiftableManifest ? priorShiftableManifest->missionTitlesKey : 0U;
+            missionTitlesKey = installMissionEntryTitlesData(image, priorKey);
+            result.report << "Compiled native victory, briefing and title checks for independently created scenarios in Wave A shiftable C";
         }
         if (needsMissionRuntime)
-            result.report << "Linked authored mission victory returns to the world map";
+            result.report << "Compiled authored mission victory returns to the world map in Wave A shiftable C";
     }, exportOwners("mission-runtime"));
     exportPlan.add("battlefield-loaders", {"class-runtime", "mission-tables", "mission-runtime"}, [this](QByteArray &image) {
         if (!battlefieldModels.isEmpty()) {
@@ -3248,8 +3461,9 @@ void RebuildPipeline::addWorldAndMissionRuntime() {
         if (image != p.rom().bytes() || p.deletedContent()!=readDeletedContent(p.rom()))
             image=writeDeletedContent(image,p.deletedContent());
     }, exportOwners("deleted-content"));
-    exportPlan.add("scene-logic", {"class-runtime", "campaign-start"}, [this](QByteArray &image) {
-        if(sceneLogicEntry||priorSceneLogic){installSceneLogicRuntime(image,p.rom(),sceneLogicEntry);result.report << "Linked cutscene choices to saved story flags";}
+    exportPlan.add("scene-logic", {"class-runtime", "campaign-start"}, [this](QByteArray &) {
+        if (sceneLogic)
+            result.report << "Compiled cutscene choices and sprite motion in Wave A shiftable C";
     }, exportOwners("scene-logic"));
 }
 

@@ -2,8 +2,6 @@
 #include "engine/mission_tables.h"
 #include "engine/squad_members.h"
 #include "engine/scenario_member_runtime.h"
-#include "engine/shiftable_manifest.h"
-#include "rebuild/accepted_rom.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -53,21 +51,12 @@ Scenarios Scenarios::load(const Rom &rom, bool uncompiledSnapshot) {
     QJsonObject names;
     if (labels.open(QIODevice::ReadOnly))
         names = QJsonDocument::fromJson(labels.readAll()).object()["labels"].toObject();
-    const auto shiftManifest = rom.revision() == 0 ? ShiftableManifest::read(rom) : std::nullopt;
-    const bool shiftedOvl07 = shiftManifest && shiftManifest->shiftedScopes.contains("ovl_07");
-    const QByteArray retailWorld = shiftedOvl07 ? acceptedRomBytes(0x13c550, 67 * 12) : QByteArray{};
     for (int key = 1; key < ScenarioResources::keyCount; ++key) {
         if (key == 54 || !ScenarioResources::hasScenario(rom, key))
             continue;
         int bgmTrack = -1;
-        if (rom.revision() == 0) {
-            if (shiftManifest && shiftManifest->scenarioBgmTracks.contains(key))
-                bgmTrack = shiftManifest->scenarioBgmTracks.value(key);
-            else if (shiftedOvl07 && key < 67)
-                bgmTrack = int(u8(retailWorld, key * 12 + 7));
-            else
-                bgmTrack = int(u8(MissionTables::row(rom, MissionTables::World, key), 7));
-        }
+        if (rom.revision() == 0)
+            bgmTrack = int(u8(MissionTables::row(rom, MissionTables::World, key), 7));
         Scenario s{key,
                    names[QString::number(key)].toString(QString("Scenario %1").arg(key)),
                    Eset::decode(resources.scenario(rom, key)),

@@ -40,8 +40,24 @@ CampaignMap::CampaignMap(const Rom &rom, const StoryRoutes *cachedRoutes) {
         originalDisplayDots_ = placement->displayDots;
         if(!placement->locationIcons.isEmpty())for(int id=1;id<=nodeCount;++id)
             icons_[id-1]=char((quint8(placement->locationIcons[(id-1)/8])>>((id-1)%8))&1);
-        for(auto it=placement->locationNames.begin();it!=placement->locationNames.end();++it)
-            ownedNamePointers_[u32(original_,(it.key()-1)*8+4)]=it.value();
+        if (placement->isWaveA && placement->nodePositions.size() == nodeCount &&
+            placement->nodeLabels.size() == nodeCount) {
+            for (int id = 1; id <= nodeCount; ++id) {
+                const QPoint pt = placement->nodePositions[id - 1];
+                put16(nodes_, (id - 1) * 8, quint16(pt.x()));
+                put16(nodes_, (id - 1) * 8 + 2, quint16(pt.y()));
+                const int lbl = placement->nodeLabels[id - 1];
+                if (lbl >= 1 && lbl <= 53) {
+                    const quint32 ptr = u32(rom.bytes(), nodeOffset + (lbl - 1) * 8 + 4);
+                    put32(nodes_, (id - 1) * 8 + 4, ptr);
+                }
+            }
+            original_ = nodes_;
+            originalNames_ = placement->locationNames;
+        } else {
+            for(auto it=placement->locationNames.begin();it!=placement->locationNames.end();++it)
+                ownedNamePointers_[u32(original_,(it.key()-1)*8+4)]=it.value();
+        }
     }
     auto resource = [&](int relative) {
         const int at = 0x594280 + relative;
@@ -79,7 +95,11 @@ int CampaignMap::label(int id) const {
     return -1;
 }
 QString CampaignMap::name(int id) const {
-    return names_.value(id,labels_.value(label(id), QString("Unused map location %1").arg(id)));
+    if (names_.contains(id))
+        return names_.value(id);
+    if (originalNames_.contains(id))
+        return originalNames_.value(id);
+    return labels_.value(label(id), QString("Unused map location %1").arg(id));
 }
 QString CampaignMap::displayName(int id) const {
     const QString base = name(id);
@@ -104,13 +124,19 @@ void CampaignMap::setName(int id,const QString &text) {
     if(clean.isEmpty() || clean.size()>48)throw Error("Use 1–48 characters for a map location name");
     for(const auto ch:clean)if(ch.unicode()<32 || ch.unicode()>126)
         throw Error("Use printable game characters for a map location name");
-    if(clean==labels_.value(label(id)))names_.remove(id);else names_[id]=clean;
+    const QString baseline = originalNames_.value(id, labels_.value(label(id)));
+    if(clean==baseline)names_.remove(id);else names_[id]=clean;
 }
 QMap<int,QString> CampaignMap::relocatedNames() const {
     auto result=names_;
     for(int id=1;id<=nodeCount;++id) {
+        if (result.contains(id)) continue;
+        if (originalNames_.contains(id)) {
+            result[id] = originalNames_.value(id);
+            continue;
+        }
         const auto pointer=u32(nodes_,(id-1)*8+4);
-        if(!result.contains(id) && ownedNamePointers_.contains(pointer))result[id]=ownedNamePointers_[pointer];
+        if(ownedNamePointers_.contains(pointer))result[id]=ownedNamePointers_[pointer];
     }
     return result;
 }

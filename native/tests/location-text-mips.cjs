@@ -1,6 +1,6 @@
 'use strict';
 const {decodeLz}=require('./support/resources.cjs');
-const {parseLayout,loadScope,loadOverflow}=require('./support/linked-layout.cjs');
+const {parseLayout,loadScope,loadOverflow,readShiftableManifest}=require('./support/linked-layout.cjs');
 // Read-only native lookup checks. No console/emulator is started. Resource I/O
 // and release are traps; the world-map ID selection and record scan are retail
 // instructions. Pass a newly exported ROM to cover relocated text as well.
@@ -11,6 +11,7 @@ const image=fs.readFileSync(romPath);
 if(image.readUInt32BE(0)===0x37804012)image.swap16();
 assert.equal(image.readUInt32BE(0),0x80371240);
 const layout=fs.existsSync(romPath+'.layout.json')?parseLayout(romPath+'.layout.json'):null;
+const manifest=readShiftableManifest(image);
 const waveALoc=image.length>=0x237cb4a+64&&image.subarray(0x237cb4a,0x237cb4a+8).toString('ascii')==='LCLOCT01'&&image.readUInt32BE(0x237cb4a+8)===2;
 const key=waveALoc?((image.readUInt32BE(0x237cb4a+12)-0x594280)>>>0):image.readUInt32BE(0x66d78),at=0x594280+key;
 assert.ok(at+image.readUInt32BE(at)+4<=image.length);
@@ -22,18 +23,26 @@ function machine(){
  m.load(0x80163910,image.subarray(0x39810,0x66e10));
  if(layout){
   loadScope(m,image,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+  loadScope(m,image,layout,'slab:cold-boot-loader-00079730',0x8019a7a0,0x79730,0x87200);
   loadOverflow(m,image,layout);
+ } else {
+  m.load(0x8019a7a0,image.subarray(0x79730,0x87200));
  }
- m.load(0x8019a7a0,image.subarray(0x79730,0x87200));
- const header=image.lastIndexOf('LCCAMP01');
- if(header>=0)m.load(0x8019a7a0,image.subarray(image.readUInt32BE(header+12),image.readUInt32BE(header+12)+image.readUInt32BE(header+16)));
+ if(manifest&&manifest.campaignDataRom&&manifest.campaignDataSize){
+  const h=manifest.campaignDataRom;
+  m.load(0x801b0000,image.subarray(image.readUInt32BE(h+12),image.readUInt32BE(h+12)+image.readUInt32BE(h+16)));
+ } else {
+  const header=image.lastIndexOf('LCCAMP01');
+  if(header>=0)m.load(0x8019a7a0,image.subarray(image.readUInt32BE(header+12),image.readUInt32BE(header+12)+image.readUInt32BE(header+16)));
+ }
  m.set('sp',0x807ff000);return m;
 }
+const fn79=a=>layout?layout.sym(a,'slab:cold-boot-loader-00079730'):a;
 for(let location=1;location<=40;location++){
  const m=machine(),context=0x80700000;let selector;
  m.set('v0',context);m.w16(context+0x1da,0);m.w8(context+0x1de,location);
- m.trap(0x8019e294,()=>{selector=m.get('a0');m.set('ra',0x80000100);});
- m.call(0x8019b0c0);assert.equal(selector,0x3b000|(location-1),'native location ID selects its own description');
+ m.trap(fn79(0x8019e294),()=>{selector=m.get('a0');m.set('ra',0x80000100);});
+ m.call(fn79(0x8019b0c0));assert.equal(selector,0x3b000|(location-1),'native location ID selects its own description');
 }
 const fn559f8=layout?layout.sym(0x8017faf8,'slab:cold-boot-loader-00040e80'):0x8017faf8;
 let runtimeKey=key;

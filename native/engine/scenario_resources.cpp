@@ -1,6 +1,7 @@
 #include "engine/scenario_resources.h"
 #include "engine/eset.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -50,10 +51,15 @@ ScenarioResources ScenarioResources::load(const Rom &rom) {
     QFile owners(":/game/scenarios/resource-owners.json");
     if (!owners.open(QIODevice::ReadOnly))
         throw Error("Missing scenario resource reader catalog");
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool ovl03Shifted = manifest && manifest->shiftedScopes.contains("ovl_03");
     for (const auto &value :
          QJsonDocument::fromJson(owners.readAll()).object()["spans"].toArray()) {
         const auto span = value.toObject();
-        if (sha256(MissionTables::canonicalCode(rom, span["start"].toInt(), span["size"].toInt())) !=
+        const int start = span["start"].toInt();
+        if (ovl03Shifted && start >= 0xebbb0 && start < 0xfa000)
+            continue;
+        if (sha256(MissionTables::canonicalCode(rom, start, span["size"].toInt())) !=
             span["sha256"].toString().toLatin1())
             throw Error(span["name"].toString() +
                         " differs from the supported resource path; redirected archives cannot "

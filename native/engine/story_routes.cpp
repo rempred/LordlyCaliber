@@ -40,11 +40,21 @@ StoryRoutes::StoryRoutes(const Rom &rom) {
     const auto campaign=CampaignPlacement::read(b);
     for (int node = 1; node < 54; ++node) {
         const int at = 0x864a0 + (node - 1) * 8;
+        const bool waveANode = campaign && campaign->isWaveA && node <= 40 &&
+                               campaign->nodePositions.size() == 40 &&
+                               campaign->nodeLabels.size() == 40;
+        const QPoint pos = waveANode ? campaign->nodePositions[node - 1]
+                                     : QPoint(qint16(u16(b, at)), qint16(u16(b, at + 2)));
         if(campaign && campaign->locationNames.contains(node)) {
-            nodes[node]={campaign->locationNames[node],{qint16(u16(b,at)),qint16(u16(b,at+2))}};
+            nodes[node]={campaign->locationNames[node], pos};
             continue;
         }
-        const qint64 text = qint64(u32(b, at + 4)) - 0x80121070LL;
+        const int labelNode = (waveANode && campaign->nodeLabels[node - 1] >= 1 &&
+                               campaign->nodeLabels[node - 1] <= 53)
+                                  ? campaign->nodeLabels[node - 1]
+                                  : node;
+        const int labelAt = 0x864a0 + (labelNode - 1) * 8;
+        const qint64 text = qint64(u32(b, labelAt + 4)) - 0x80121070LL;
         if (text < 0 || text >= b.size() || u8(b, text) != 14)
             continue;
         const auto end = b.indexOf(char(15), text);
@@ -53,7 +63,7 @@ StoryRoutes::StoryRoutes(const Rom &rom) {
         nodes[node] = {
             QString::fromLatin1(
                 b.mid(text + 1, end - text - 1).replace(QByteArray::fromHex("1034"), " ")),
-            {qint16(u16(b, at)), qint16(u16(b, at + 2))}};
+            pos};
     }
     const auto roads = campaign ? campaign->roads : b.mid(0x858e4, 80);
     for (int at = 0; at < roads.size(); at += 2) {

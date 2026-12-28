@@ -89,7 +89,8 @@ static void validatePlacement(const ClassPlacement &p) {
                                quint64(l.end) - trailerBytes)) ||
         (!l.consumables && l.consumableCount))
         throw Error("Invalid expanded consumable allocation");
-    if ((l.itemInventory && (!p.saves.installed() || p.saves.version < 6 || l.itemInventory % 16 ||
+    if ((l.itemInventory && (!p.saves.installed() ||
+                             (p.saves.version != 6 && p.saves.version < 8) || l.itemInventory % 16 ||
                              l.itemInventory < l.discovery + 32 || l.itemInventoryCapacity < 40 ||
                              l.itemInventoryCapacity > 254 ||
                              quint64(l.itemInventory) + quint64(l.itemInventoryCapacity) * 4 >
@@ -138,7 +139,8 @@ QByteArray ClassPlacement::descriptor(const QByteArray &data, const QByteArray &
     header.replace(0, 8, "LC05CLAS");
     const bool hasBag = layout.consumables != 0 || layout.itemInventory != 0;
     put32(header, 8,
-          hasBag               ? 7
+          waveA                ? 8
+          : hasBag             ? 7
           : layout.customFlags ? 6
           : layout.items       ? 5
           : residentBytes      ? 4
@@ -183,7 +185,7 @@ std::optional<QPair<quint32, quint32>> ClassPlacement::readRamRange(const QByteA
     if (!header.startsWith("LC05CLAS"))
         return std::nullopt;
     const auto version = u32(header, 8);
-    if (version < 1 || version > 7 || u32(header, 124) != crc32(header.first(124)))
+    if (version < 1 || version > 8 || u32(header, 124) != crc32(header.first(124)))
         throw Error("Unrecognized or damaged relocated class descriptor");
     const quint32 indexBase = u32(header, 24);
     const quint32 end = u32(header, 48);
@@ -197,7 +199,7 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     if (!header.startsWith("LC05CLAS"))
         return std::nullopt;
     const auto version = u32(header, 8);
-    if (rom.revision() != 0 || header.size() != descriptorSize || version < 1 || version > 7 ||
+    if (rom.revision() != 0 || header.size() != descriptorSize || version < 1 || version > 8 ||
         u32(header, 124) != crc32(header.first(124)) ||
         (version < 5 && header.mid(116, 8) != QByteArray(8, 0)) ||
         (version == 5 && !u32(header, 116)) ||
@@ -209,6 +211,7 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         (version >= 4 && !u32(header, 84) && header.mid(84, 16) != QByteArray(16, 0)))
         throw Error("Unrecognized or damaged relocated class descriptor");
     ClassPlacement result;
+    result.waveA = (version >= 8);
     auto &l = result.layout;
     result.dataRomOffset = u32(header, 12);
     l.count = int(u32(header, 20));
@@ -233,6 +236,11 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     result.residentAddress = u32(header, 104);
     result.residentBytes = u32(header, 108);
     result.residentChecksum = u32(header, 112);
+    const auto shift = ShiftableManifest::read(rom);
+    const bool waveACustomFlags =
+        result.waveA || result.saves.version >= 7 ||
+        (shift && (shift->customStoryFlags.value_or(false) ||
+                   shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80")));
     auto readCustomFlagsTrailer = [&](quint32 trailerEnd) {
         if (trailerEnd < l.indexBase + 32 ||
             quint64(result.dataRomOffset) + trailerEnd - l.indexBase > quint64(rom.bytes().size()))
@@ -244,8 +252,9 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         l.customFlags = u32(metadata, 8);
         result.customFlagsGetter = u32(metadata, 12);
         result.customFlagsSetter = u32(metadata, 16);
-        if (!l.customFlags || u32(rom.bytes(), flagGetterSlot) != result.customFlagsGetter ||
-            u32(rom.bytes(), flagSetterSlot) != result.customFlagsSetter)
+        if (!l.customFlags ||
+            (!waveACustomFlags && (u32(rom.bytes(), flagGetterSlot) != result.customFlagsGetter ||
+                                   u32(rom.bytes(), flagSetterSlot) != result.customFlagsSetter)))
             throw Error("Custom flag service table differs from its owner metadata");
         const qsizetype bankAt = result.dataRomOffset + l.customFlags - l.indexBase;
         const QByteArray bank = rom.bytes().mid(bankAt, 64);
@@ -257,23 +266,31 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     };
     if (version == 6) {
         readCustomFlagsTrailer(l.end);
-    } else if (version == 7) {
-        if (l.end < l.indexBase + 32 ||
-            quint64(result.dataRomOffset) + l.end - l.indexBase > quint64(rom.bytes().size()))
-            throw Error("Missing consumable bag metadata");
-        const auto bagMeta = rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 32, 32);
-        if (!bagMeta.startsWith("LCBAG001") || u32(bagMeta, 28) != crc32(bagMeta.first(28)))
-            throw Error("Damaged consumable bag metadata");
-        l.consumables = u32(bagMeta, 8);
-        l.consumableCount = int(u32(bagMeta, 12));
-        l.itemInventory = u32(bagMeta, 16);
-        l.itemInventoryCapacity = int(u32(bagMeta, 20));
-        l.sortNamesKey = u32(bagMeta, 24);
-        if (!l.consumables && !l.itemInventory)
-            throw Error("Empty consumable bag metadata");
-        if (l.end >= l.indexBase + 64 &&
-            rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 64, 8) == "LCFLAGS1")
-            readCustomFlagsTrailer(l.end - 32);
+    } else if (version == 7 || version == 8) {
+        const bool hasTail32 =
+            l.end >= l.indexBase + 32 &&
+            quint64(result.dataRomOffset) + l.end - l.indexBase <= quint64(rom.bytes().size());
+        const QByteArray tail32 =
+            hasTail32 ? rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 32, 32)
+                      : QByteArray{};
+        if (version == 7 || tail32.startsWith("LCBAG001")) {
+            if (!hasTail32)
+                throw Error("Missing consumable bag metadata");
+            if (!tail32.startsWith("LCBAG001") || u32(tail32, 28) != crc32(tail32.first(28)))
+                throw Error("Damaged consumable bag metadata");
+            l.consumables = u32(tail32, 8);
+            l.consumableCount = int(u32(tail32, 12));
+            l.itemInventory = u32(tail32, 16);
+            l.itemInventoryCapacity = int(u32(tail32, 20));
+            l.sortNamesKey = u32(tail32, 24);
+            if (!l.consumables && !l.itemInventory)
+                throw Error("Empty consumable bag metadata");
+            if (l.end >= l.indexBase + 64 &&
+                rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 64, 8) == "LCFLAGS1")
+                readCustomFlagsTrailer(l.end - 32);
+        } else if (tail32.startsWith("LCFLAGS1")) {
+            readCustomFlagsTrailer(l.end);
+        }
     }
     validatePlacement(result);
     if (result.residentBytes &&
@@ -282,10 +299,10 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         throw Error("Resident extension differs from its declared allocation");
     result.saves.verify(rom.bytes());
     if (result.descriptionEntry) {
-        const auto shift = ShiftableManifest::read(rom);
         const bool waveADesc =
-            shift && (shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80") ||
-                      shift->shiftedScopes.contains("ovl_09"));
+            result.waveA ||
+            (shift && (shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80") ||
+                       shift->shiftedScopes.contains("ovl_09")));
         if (!waveADesc) {
             const auto capacity = CapacityPlacement::read(rom);
             verifyClassDescriptionRouting(capacity ? capacity->canonical(rom).bytes() : rom.bytes(),
@@ -304,9 +321,13 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         const auto expanded = ExpandedPromotionResource::decode(slot);
         if (expanded.data.classCount != l.count)
             throw Error("Expanded class records and menus have different counts");
-        expanded.inventory.requireComplete();
-        expanded.inventory.verify(rom, ClassRuntimeInventory::dataBases(l));
-        result.runtimeInventory = expanded.inventory.encode();
+        if (expanded.isWaveA) {
+            result.waveAPromotion = true;
+        } else {
+            expanded.inventory.requireComplete();
+            expanded.inventory.verify(rom, ClassRuntimeInventory::dataBases(l));
+            result.runtimeInventory = expanded.inventory.encode();
+        }
     }
     return result;
 }
@@ -379,6 +400,43 @@ static QByteArray transformReferences(const ClassPlacement &placement, const QBy
             continue;
         if (owner["size"].toInt() != bytes.size())
             throw Error("Class reference owner extent has changed");
+        QMap<QString, quint32> bases = current;
+        if (!canonical)
+            for (auto it = bases.begin(); it != bases.end(); ++it)
+                it.value() = quint32(original[it.key()].toDouble());
+        const auto refs = classOwnerReferences(owner, bytes, bases, original);
+        // Under Wave A classRuntime, shiftable owners (>= 0x39810) are bound by
+        // ShiftableLinker rather than linkClassRuntime. Before shiftable-scopes runs
+        // (or after restoreShiftedWrites), their bytes are already retail canonical.
+        if (placement.waveA && canonical && romStart >= 0x39810) {
+            bool allRetail = true;
+            if (placement.layout.hasClassDialoguePortraits()) {
+                for (const auto &v : owner["portraitWords"].toArray()) {
+                    const auto rule = v.toObject();
+                    if (u32(bytes, rule["offset"].toInt()) != quint32(rule["original"].toInteger())) {
+                        allRetail = false;
+                        break;
+                    }
+                }
+            }
+            for (const auto entry : refs) {
+                if (!allRetail) break;
+                const auto ref = entry.toObject();
+                const auto group = ref["group"].toString();
+                const auto hi = ref["high"].toInt(), lo = ref["low"].toInt();
+                const auto high = u32(bytes, hi), low = u32(bytes, lo);
+                const auto retail =
+                    quint32(original[group].toDouble()) + quint32(ref["addend"].toInt());
+                const quint32 carry = low >> 26 == 13 ? 0 : 0x8000;
+                if (!current.contains(group) || high >> 26 != 15 ||
+                    (high & 65535) != ((retail + carry) >> 16) ||
+                    (low & 65535) != (retail & 65535)) {
+                    allRetail = false;
+                }
+            }
+            if (allRetail)
+                return result;
+        }
         if (placement.layout.hasClassDialoguePortraits()) {
             for (const auto &v : owner["portraitWords"].toArray()) {
                 const auto rule = v.toObject();
@@ -388,11 +446,7 @@ static QByteArray transformReferences(const ClassPlacement &placement, const QBy
                 put32(result, at, quint32(rule[canonical ? "original" : "expanded"].toInteger()));
             }
         }
-        QMap<QString, quint32> bases = current;
-        if (!canonical)
-            for (auto it = bases.begin(); it != bases.end(); ++it)
-                it.value() = quint32(original[it.key()].toDouble());
-        for (const auto entry : classOwnerReferences(owner, bytes, bases, original)) {
+        for (const auto entry : refs) {
             const auto ref = entry.toObject();
             const auto group = ref["group"].toString();
             const auto hi = ref["high"].toInt(), lo = ref["low"].toInt();

@@ -11,6 +11,7 @@ struct ClassMenuLayout {
     quint32 ownerBytes = 0, categoryTabs = 0x1e00;
     QByteArray cHeader;
     QMap<QString, quint32> dataSymbols;
+    static ClassMenuLayout buildLayout(int count, bool familyTabs = false);
     static ClassMenuLayout build(const ClassDataLayout &classes, const PromotionData &promotion,
                                  bool familyTabs = false);
 };

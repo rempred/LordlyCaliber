@@ -3,6 +3,7 @@
 #include "engine/class_data.h"
 #include "engine/expanded_promotion_resource.h"
 #include "engine/shiftable_manifest.h"
+#include "rebuild/accepted_rom.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -134,10 +135,17 @@ Promotion Promotion::load(const Rom &rom) {
     for (int i = 0; i <= 10; ++i)
         list << QJsonObject{
             {"id", i}, {"name", i ? QString("Family %1").arg(i) : "None"}, {"behavior", i}};
+    const auto shiftManifest = ShiftableManifest::read(rom);
+    const QByteArray retailTable =
+        (shiftManifest && shiftManifest->overlapsWriteSpan(0xdbd2cU, 162U))
+            ? acceptedRomBytes(0xdbd2c, 162)
+            : rom.bytes().mid(0xdbd2c, 162);
+    const bool hasManifestMasks = shiftManifest && shiftManifest->promotionMasks.size() == 81;
+    const bool hasManifestFlags = shiftManifest && shiftManifest->promotionFlags.size() == 81;
     for (int i = 0; i < 81; ++i) {
-        assignments << (u8(rom.bytes(), 0xdbd2c + i * 2) & 15);
-        p.masks += char(u8(rom.bytes(), 0xdbd2d + i * 2));
-        p.flags += char(u8(rom.bytes(), 0xdbd2c + i * 2) & 0xf0);
+        assignments << (u8(retailTable, i * 2) & 15);
+        p.masks += hasManifestMasks ? shiftManifest->promotionMasks[i] : char(u8(retailTable, i * 2 + 1));
+        p.flags += hasManifestFlags ? shiftManifest->promotionFlags[i] : char(u8(retailTable, i * 2) & 0xf0);
     }
     p.families = {{"schemaVersion", 1}, {"families", list}, {"assignments", assignments}};
     const auto slot = rom.bytes().mid(familyStart, familySize);
@@ -158,7 +166,7 @@ Promotion Promotion::load(const Rom &rom) {
     bool hasDirectGateCode = false;
     const auto classPlacement = ClassPlacement::read(rom);
     if (p.expanded && u32(descriptor, 4) == 2) {
-        if (!classPlacement || classPlacement->runtimeInventory.isEmpty())
+        if (!classPlacement || (!classPlacement->waveAPromotion && classPlacement->runtimeInventory.isEmpty()))
             throw Error("Expanded promotion menus require their relocated class table");
         if (!filled(gateSlot, char(-1)))
             throw Error("Conflicting legacy promotion allocation");
@@ -174,13 +182,17 @@ Promotion Promotion::load(const Rom &rom) {
         p.originalFlags = p.flags;
         return p;
     }
-    const auto shiftManifest = ShiftableManifest::read(rom);
+    const bool waveAPromotion =
+        shiftManifest && (shiftManifest->promotionFamily.value_or(false) ||
+                          shiftManifest->promotionExpanded.value_or(false) ||
+                          hasManifestMasks || hasManifestFlags);
     const auto owners = promotionOwners()["owners"].toArray();
     for (const auto &v : owners) {
         const auto owner = v.toObject();
-        if (shiftManifest &&
-            shiftManifest->overlapsWriteSpan(quint32(owner["start"].toInt()),
-                                             quint32(owner["size"].toInt())))
+        if (waveAPromotion ||
+            (shiftManifest &&
+             shiftManifest->overlapsWriteSpan(quint32(owner["start"].toInt()),
+                                              quint32(owner["size"].toInt()))))
             continue;
         auto code = rom.bytes().mid(owner["start"].toInt(), owner["size"].toInt());
         if (classPlacement)

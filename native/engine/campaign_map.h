@@ -85,6 +85,7 @@ class CampaignMap {
     void initializeArtwork();
     QMap<int, QString> labels_;
     QMap<int, QString> names_;
+    QMap<int, QString> originalNames_;
     QMap<quint32,QString> ownedNamePointers_;
     QMap<int, quint32> pointers_;
     struct RoadShape { QPoint from, to; QVector<QPoint> points; };

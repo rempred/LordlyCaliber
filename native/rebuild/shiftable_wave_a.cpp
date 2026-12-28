@@ -3923,6 +3923,8 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     //      CustomEncounters, Shops, ItemIcons.
     composeWaveAPhase2A(project, composer, manifest, options);
     composeWaveAPhase2B(project, composer, manifest, options);
+    composeWaveAPhase3(project, composer, manifest, options);
+    composeWaveAPhase3C(project, composer, manifest, options);
 
     // 16. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
     // On Stock 4 MiB, vanilla State 10 (1,967 KiB) and State 8 (1,428.6 KiB) fit natively
@@ -4188,20 +4190,6 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
             };
             composer.add(std::move(c));
         }
-        if (!project.scenarioBattlefields().isEmpty()) {
-            addRuleTransform(
-                composer, "builtin:mission:victory_decl",
-                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c", {},
-                {{"extern f32 D_801F0D80;",
-                  "extern f32 D_801F0D80;\nextern s32 lc_authored_mission_victory(void);"}});
-            addRuleTransform(
-                composer, "builtin:mission:victory",
-                "src/overlays/descriptor_07/stage_map_events_and_outcomes.c",
-                "func_001390F0",
-                {{"event_state = stage_is_boss_defeated();",
-                  "event_state = lc_authored_mission_victory();"}});
-            plan.shiftedMissionVictory = true;
-        }
     }
 
     // Conditional Phase 4 Capacity-only overrides on battle/encounter TUs (when !enc.customSquads;
@@ -4293,86 +4281,8 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         plan.shiftedConsumables = true;
 
     // 6. Item icons are now composed unconditionally in composeWaveAPhase2A (shiftable_wave_a_phase2.cpp).
-
-    // 7. Trap B: class_table_queries.c defines g_class_records[] in its own .data section.
-    //    Whenever it is edited while classes are relocated (LC05CLAS), redirect every getter
-    //    to extern lc_class_records[] while leaving the retail g_class_records[] definition untouched.
-    const QString classQueriesUnit = "src/engine/class_table_queries.c";
-    if (enc.relocateClasses && composer.touchesUnit(classQueriesUnit)) {
-        addRuleTransform(
-            composer, "builtin:classes:relocated_queries_macro", classQueriesUnit, {},
-            {{"#define RETURN_CLASS_FIELD(primary_id, secondary_id, field) \\\n"
-              "    int primary = (primary_id) & 0xFF; \\\n"
-              "    int alternate = (secondary_id) & 0xFF; \\\n"
-              "    if (g_class_records[primary].related_class_id == alternate) { \\\n"
-              "        return g_class_records[primary].field; \\\n"
-              "    } \\\n"
-              "    return g_class_records[alternate].field",
-              "extern CharacterClassRecord lc_class_records[];\n"
-              "#define RETURN_CLASS_FIELD(primary_id, secondary_id, field) \\\n"
-              "    int primary = (primary_id) & 0xFF; \\\n"
-              "    int alternate = (secondary_id) & 0xFF; \\\n"
-              "    if (lc_class_records[primary].related_class_id == alternate) { \\\n"
-              "        return lc_class_records[primary].field; \\\n"
-              "    } \\\n"
-              "    return lc_class_records[alternate].field"}});
-        if (!tools.bugfixes().isEnabled("middle_row_attack_primary_class_lookup")) {
-            addRuleTransform(
-                composer, "builtin:classes:relocated_middle_row_attack", classQueriesUnit,
-                "class_get_middle_row_attack_id",
-                {{"related_class = g_class_records[primary_class_id & 0xFF].related_class_id;",
-                  "related_class = lc_class_records[primary_class_id & 0xFF].related_class_id;"},
-                 {"return ((CharacterClassRecord *)((u8 *)g_class_records + entry_offset))->middle_row_attack_id;",
-                  "return ((CharacterClassRecord *)((u8 *)lc_class_records + entry_offset))->middle_row_attack_id;"}});
-        }
-    }
-
-    // 7b. Trap B2: item_and_equipment_queries.c defines g_equipment_table[] and D_8018E6CC[]
-    //     in its own .rodata section. Redirect getters to extern lc_equipment_table / lc_consumable_table
-    //     while leaving the retail definitions untouched.
-    const QString itemQueriesUnit = "src/engine/item_and_equipment_queries.c";
-    if (enc.relocateItems && composer.touchesUnit(itemQueriesUnit)) {
-        addRuleTransform(
-            composer, "builtin:items:relocated_equipment_table", itemQueriesUnit, {},
-            {{"#include \"game/resident_names.h\"",
-              "#include \"game/resident_names.h\"\n"
-              "extern const EquipmentRecord lc_equipment_table[];\n"
-              "#define g_equipment_table lc_equipment_table"},
-             {"const EquipmentRecord g_equipment_table[] = {",
-              "#undef g_equipment_table\n"
-              "const EquipmentRecord g_equipment_table[] = {"}});
-    }
-    if (enc.relocateConsumables && composer.touchesUnit(itemQueriesUnit)) {
-        addRuleTransform(
-            composer, "builtin:consumables:relocated_item_table", itemQueriesUnit, {},
-            {{"extern const ItemRecord D_8018E6CC[];",
-              "extern const ItemRecord D_8018E6CC[];\n"
-              "extern const ItemRecord lc_consumable_table[];\n"
-              "#define D_8018E6CC lc_consumable_table"},
-             {"const ItemRecord D_8018E6CC[] = {",
-              "#undef D_8018E6CC\n"
-              "const ItemRecord D_8018E6CC[] = {"}});
-    }
-    // 7c. Trap B3: class_sprite_loader.c defines g_class_sprite_table[] in its own .data section.
-    //     class_load_sprite reads roster appearances (l.appearances);
-    //     func_00045bec reads dialogue appearances (l.dialogueAppearances()).
-    const QString spriteLoaderUnit = "src/engine/class_sprite_loader.c";
-    if (enc.relocateClasses && composer.touchesUnit(spriteLoaderUnit)) {
-        addRuleTransform(
-            composer, "builtin:classes:relocated_sprite_table_decl", spriteLoaderUnit, {},
-            {{"void *class_load_sprite(",
-              "extern ClassSpriteInfo lc_class_sprite_table[];\n"
-              "extern ClassSpriteInfo lc_dialogue_sprite_table[];\n"
-              "void *class_load_sprite("}});
-        addRuleTransform(
-            composer, "builtin:classes:relocated_sprite_table_class", spriteLoaderUnit,
-            "class_load_sprite",
-            {{"g_class_sprite_table", "lc_class_sprite_table", true}});
-        addRuleTransform(
-            composer, "builtin:classes:relocated_sprite_table_dialogue", spriteLoaderUnit,
-            "func_00045bec",
-            {{"g_class_sprite_table", "lc_dialogue_sprite_table", true}});
-    }
+    // 7. Trap B1/B2/B3 (class_table_queries.c, item_and_equipment_queries.c, class_sprite_loader.c)
+    //    are now composed unconditionally in composeWaveAPhase3C (shiftable_wave_a_phase3c.cpp).
 
     // 8. Expanded Army Capacity (LC07CAPA) Wave A composition on ovl_07 TUs with LOCAL helpers
     //    (stage_unit_fatigue_and_recovery.c and eset_unit_orders_and_supplies.c).

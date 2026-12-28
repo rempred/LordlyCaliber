@@ -15,13 +15,13 @@ quint32 saveRuntimeOwnerChecksum(const QByteArray &rom, quint32 version) {
     const auto catalog = saveRuntimeCatalog();
     auto ranges = catalog["owners"].toArray();
     ranges.append(catalog["callbacks"]);
-    if (version >= 2)
+    if (version >= 2 && version < 7)
         for (const auto value : catalog["pakOwners"].toArray())
             ranges.append(value);
-    if (version >= 3)
+    if (version >= 3 && version < 7)
         for (const auto value : catalog["lifecycleOwners"].toArray())
             ranges.append(value);
-    if (version >= 4)
+    if (version >= 4 && version < 7)
         for (const auto value : catalog["suspendMenuOwners"].toArray())
             ranges.append(value);
     QByteArray data;
@@ -39,7 +39,7 @@ quint32 saveRuntimeOwnerChecksum(const QByteArray &rom, quint32 version) {
 }
 void SavePlacement::validate() const {
     if ((!codeBytes && (codeChecksum || ownerChecksum || version)) || codeBytes > capacity ||
-        codeBytes % 4 || (codeBytes && (version < 1 || version > 6)))
+        codeBytes % 4 || (codeBytes && (version < 1 || version > 8)))
         throw Error("Unsupported expanded save code allocation");
 }
 void SavePlacement::verify(const QByteArray &rom) const {
@@ -75,14 +75,14 @@ void SavePlacement::verify(const QByteArray &rom) const {
             rom.mid(table + 5 * 28 + 16, 12) != QByteArray(12, 0))
             throw Error("Custom story flag callback has an invalid record allocation");
     }
-    if (version >= 6) {
+    if (version == 6 || version >= 8) {
         for (int i = 0; i < 3; ++i)
             entry(u32(rom, table + 6 * 28 + i * 4));
         if (u32(rom, table + 6 * 28 + 12) != 0x18a4 ||
             rom.mid(table + 6 * 28 + 16, 12) != QByteArray(12, 0))
             throw Error("Consumable bag callback has an invalid record allocation");
     }
-    if (version >= 2)
+    if (version >= 2 && version < 7)
         for (const auto value : catalog["pakOwners"].toArray()) {
             const auto row = value.toObject();
             const auto start = row["start"].toInt(), size = row["size"].toInt();
@@ -98,14 +98,14 @@ void SavePlacement::verify(const QByteArray &rom) const {
             if (calls != 1)
                 throw Error("Controller Pak owner is missing its compiled save call");
         }
-    if (version >= 3)
+    if (version >= 3 && version < 7)
         for (const auto value : catalog["lifecycleOwners"].toArray()) {
             const auto word = u32(rom, value.toObject()["call"].toInt());
             if (word >> 26 != 3)
                 throw Error("Invalid expanded new-game reset call");
             entry(0x80000000U | ((word & 0x3ffffffU) << 2));
         }
-    if (version >= 4)
+    if (version >= 4 && version < 7)
         for (const auto value : catalog["suspendMenuOwners"].toArray()) {
             const auto row = value.toObject();
             const auto word = u32(rom, row["call"].toInt());

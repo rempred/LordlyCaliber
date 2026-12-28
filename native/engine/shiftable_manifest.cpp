@@ -33,8 +33,16 @@ bool ShiftableManifest::empty() const {
            dayNightTransforms.isEmpty() && !scenarioMembers.has_value() &&
            !trainingConstructor.has_value() && !leaderAffinityRom &&
            consumableEffects.isEmpty() &&
-           graduationOath.isEmpty() && cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
-           scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
+           graduationOath.isEmpty() && !eventGates.has_value() && !newCampaign.has_value() &&
+           !newCampaignRom && !sceneLogic.has_value() && !expandedEventDirectory.has_value() &&
+           !worldMapRuntime.has_value() && !campaignDataRom && !missionRuntime.has_value() &&
+           !missionTitlesKey && !missionTables.has_value() && !battlefieldLoaders.has_value() &&
+           !promotionExpanded.has_value() && !promotionFamily.has_value() &&
+           promotionMasks.isEmpty() && promotionFlags.isEmpty() &&
+           !classRuntime.has_value() && !saveRuntime.has_value() && !customStoryFlags.has_value() &&
+           cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
+           scenarioBgmTracks.isEmpty() && retailMissionTableRows.isEmpty() &&
+           !persuasionOffset && !persuasionTable2Offset &&
            shiftedScopes.isEmpty();
 }
 
@@ -147,6 +155,48 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["consumableEffects"] = consumableEffects;
     if (!graduationOath.isEmpty())
         obj["graduationOath"] = graduationOath;
+    if (eventGates.has_value())
+        obj["eventGates"] = *eventGates;
+    if (newCampaign.has_value())
+        obj["newCampaign"] = *newCampaign;
+    if (newCampaignRom && newCampaignSize) {
+        obj["newCampaignRom"] = qint64(newCampaignRom);
+        obj["newCampaignSize"] = qint64(newCampaignSize);
+    }
+    if (sceneLogic.has_value())
+        obj["sceneLogic"] = *sceneLogic;
+    if (expandedEventDirectory.has_value())
+        obj["expandedEventDirectory"] = *expandedEventDirectory;
+    if (worldMapRuntime.has_value())
+        obj["worldMapRuntime"] = *worldMapRuntime;
+    if (campaignDataRom && campaignDataSize) {
+        obj["campaignDataRom"] = qint64(campaignDataRom);
+        obj["campaignDataSize"] = qint64(campaignDataSize);
+        if (campaignVersion)
+            obj["campaignVersion"] = campaignVersion;
+    }
+    if (missionRuntime.has_value())
+        obj["missionRuntime"] = *missionRuntime;
+    if (missionTitlesKey)
+        obj["missionTitlesKey"] = qint64(missionTitlesKey);
+    if (missionTables.has_value())
+        obj["missionTables"] = *missionTables;
+    if (battlefieldLoaders.has_value())
+        obj["battlefieldLoaders"] = *battlefieldLoaders;
+    if (promotionExpanded.has_value())
+        obj["promotionExpanded"] = *promotionExpanded;
+    if (promotionFamily.has_value())
+        obj["promotionFamily"] = *promotionFamily;
+    if (!promotionMasks.isEmpty())
+        obj["promotionMasks"] = QString::fromLatin1(promotionMasks.toHex());
+    if (!promotionFlags.isEmpty())
+        obj["promotionFlags"] = QString::fromLatin1(promotionFlags.toHex());
+    if (classRuntime.has_value())
+        obj["classRuntime"] = *classRuntime;
+    if (saveRuntime.has_value())
+        obj["saveRuntime"] = *saveRuntime;
+    if (customStoryFlags.has_value())
+        obj["customStoryFlags"] = *customStoryFlags;
     if (!cursorBoundaryKeys.isEmpty()) {
         QList<int> sortedKeys = cursorBoundaryKeys.values();
         std::sort(sortedKeys.begin(), sortedKeys.end());
@@ -162,6 +212,12 @@ QJsonObject ShiftableManifest::toJson() const {
         for (auto it = scenarioBgmTracks.cbegin(); it != scenarioBgmTracks.cend(); ++it)
             tracks[QString::number(it.key())] = it.value();
         obj["scenarioBgmTracks"] = tracks;
+    }
+    if (!retailMissionTableRows.isEmpty()) {
+        QJsonObject rows;
+        for (auto it = retailMissionTableRows.cbegin(); it != retailMissionTableRows.cend(); ++it)
+            rows[it.key()] = QString::fromLatin1(it.value().toHex());
+        obj["retailMissionTableRows"] = rows;
     }
     if (persuasionOffset && persuasionSize) {
         obj["persuasionOffset"] = qint64(persuasionOffset);
@@ -312,6 +368,48 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.consumableEffects = json["consumableEffects"].toObject();
     if (json["graduationOath"].isObject())
         out.graduationOath = json["graduationOath"].toObject();
+    if (json.contains("eventGates"))
+        out.eventGates = json["eventGates"].toBool();
+    if (json.contains("newCampaign"))
+        out.newCampaign = json["newCampaign"].toBool();
+    if (json.contains("newCampaignRom"))
+        out.newCampaignRom = quint32(json["newCampaignRom"].toInteger());
+    if (json.contains("newCampaignSize"))
+        out.newCampaignSize = quint32(json["newCampaignSize"].toInteger());
+    if (json.contains("sceneLogic"))
+        out.sceneLogic = json["sceneLogic"].toBool();
+    if (json.contains("expandedEventDirectory"))
+        out.expandedEventDirectory = json["expandedEventDirectory"].toBool();
+    if (json.contains("worldMapRuntime"))
+        out.worldMapRuntime = json["worldMapRuntime"].toBool();
+    if (json.contains("campaignDataRom"))
+        out.campaignDataRom = quint32(json["campaignDataRom"].toInteger());
+    if (json.contains("campaignDataSize"))
+        out.campaignDataSize = quint32(json["campaignDataSize"].toInteger());
+    if (json.contains("campaignVersion"))
+        out.campaignVersion = json["campaignVersion"].toInt();
+    if (json.contains("missionRuntime"))
+        out.missionRuntime = json["missionRuntime"].toBool();
+    if (json.contains("missionTitlesKey"))
+        out.missionTitlesKey = quint32(json["missionTitlesKey"].toInteger());
+    if (json.contains("missionTables"))
+        out.missionTables = json["missionTables"].toBool();
+    if (json.contains("battlefieldLoaders"))
+        out.battlefieldLoaders = json["battlefieldLoaders"].toBool();
+    if (json.contains("promotionExpanded"))
+        out.promotionExpanded = json["promotionExpanded"].toBool();
+    if (json.contains("promotionFamily"))
+        out.promotionFamily = json["promotionFamily"].toBool();
+    if (json.contains("promotionMasks"))
+        out.promotionMasks = QByteArray::fromHex(json["promotionMasks"].toString().toLatin1());
+    if (json.contains("promotionFlags"))
+        out.promotionFlags = QByteArray::fromHex(json["promotionFlags"].toString().toLatin1());
+    if (json.contains("classRuntime"))
+        out.classRuntime = json["classRuntime"].toBool();
+    if (json.contains("saveRuntime"))
+        out.saveRuntime = json["saveRuntime"].toBool();
+    if (json.contains("customStoryFlags"))
+        out.customStoryFlags = json["customStoryFlags"].toBool();
     for (const auto &v : json["cursorBoundaryKeys"].toArray())
         out.cursorBoundaryKeys.insert(v.toInt());
     if (json["movementTypes"].isObject())
@@ -320,6 +418,12 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         const auto tracks = json["scenarioBgmTracks"].toObject();
         for (auto it = tracks.begin(); it != tracks.end(); ++it)
             out.scenarioBgmTracks.insert(it.key().toInt(), it.value().toInt());
+    }
+    if (json["retailMissionTableRows"].isObject()) {
+        const auto rows = json["retailMissionTableRows"].toObject();
+        for (auto it = rows.begin(); it != rows.end(); ++it)
+            out.retailMissionTableRows.insert(
+                it.key(), QByteArray::fromHex(it.value().toString().toLatin1()));
     }
     if (json.contains("persuasionOffset"))
         out.persuasionOffset = quint32(json["persuasionOffset"].toInteger());
@@ -462,6 +566,30 @@ void ShiftableManifest::restoreShiftedWrites(QByteArray &image, const ShiftableM
     for (auto it = manifest.retailGapSpans.cbegin(); it != manifest.retailGapSpans.cend(); ++it) {
         if (quint64(it.key()) + quint64(it.value().size()) <= quint64(image.size()))
             image.replace(qsizetype(it.key()), it.value().size(), it.value());
+    }
+    for (auto it = manifest.scenarioBgmTracks.cbegin(); it != manifest.scenarioBgmTracks.cend(); ++it) {
+        if (it.key() >= 0 && it.key() < 67 && 0x13c550 + it.key() * 12 + 8 <= image.size())
+            put8(image, 0x13c550 + it.key() * 12 + 7, quint8(it.value()));
+    }
+    if (!manifest.retailMissionTableRows.isEmpty()) {
+        struct TableMeta { int base, width, count; };
+        constexpr TableMeta metas[4] = {
+            {0x654a0, 9, 69}, {0x13c550, 12, 67}, {0x13c874, 4, 67}, {0x13c980, 12, 67}
+        };
+        for (auto it = manifest.retailMissionTableRows.cbegin();
+             it != manifest.retailMissionTableRows.cend(); ++it) {
+            const auto parts = it.key().split(':');
+            if (parts.size() != 2) continue;
+            bool okT = false, okK = false;
+            const int tableIdx = parts[0].toInt(&okT);
+            const int key = parts[1].toInt(&okK);
+            if (!okT || !okK || tableIdx < 0 || tableIdx > 3) continue;
+            const auto &m = metas[tableIdx];
+            if (key < 0 || key >= m.count || it.value().size() != m.width) continue;
+            const qsizetype off = qsizetype(m.base) + qsizetype(key) * m.width;
+            if (off + m.width <= image.size())
+                image.replace(off, m.width, it.value());
+        }
     }
     remove(image);
     std::sort(tailSpans.begin(), tailSpans.end(),

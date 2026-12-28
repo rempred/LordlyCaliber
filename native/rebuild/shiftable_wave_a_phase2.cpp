@@ -633,59 +633,6 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
     }
 
     // -------------------------------------------------------------------------
-    // 4. Scenario Stage Map BGM (D_801E7E10[67] in ovl_07 when mission tables aren't relocated)
-    // -------------------------------------------------------------------------
-    if (!options.relocateMissionTables) {
-        const QByteArray retailWorld = acceptedRomBytes(0x13c550, 67 * 12);
-        QMap<int, int> bgmOverrides;
-        if (const auto &sc = project.scenarios()) {
-            for (auto it = sc->entries().cbegin(); it != sc->entries().cend(); ++it) {
-                const int k = it.key();
-                if (k < 0 || k >= 67 || it->bgmTrack < 0)
-                    continue;
-                if (it->bgmTrack != int(u8(retailWorld, k * 12 + 7)))
-                    bgmOverrides[k] = it->bgmTrack;
-            }
-        } else if (const auto prior = ShiftableManifest::read(project.rom())) {
-            for (auto it = prior->scenarioBgmTracks.cbegin(); it != prior->scenarioBgmTracks.cend(); ++it) {
-                const int k = it.key();
-                if (k >= 0 && k < 67 && it.value() != int(u8(retailWorld, k * 12 + 7)))
-                    bgmOverrides[k] = it.value();
-            }
-        }
-        if (!bgmOverrides.isEmpty()) {
-            auto formatTable = [&](bool applyOverrides) {
-                QByteArray out = "StageMapParameters D_801E7E10[67] = {\n";
-                for (int k = 0; k < 67; ++k) {
-                    const int off = k * 12;
-                    const int b7 = (applyOverrides && bgmOverrides.contains(k))
-                                       ? bgmOverrides.value(k)
-                                       : int(u8(retailWorld, off + 7));
-                    out += QString("    { { %1, %2, %3 }, { %4, %5 }, %6, %7, %8, %9, %10, %11 },\n")
-                               .arg(u8(retailWorld, off + 0))
-                               .arg(u8(retailWorld, off + 1))
-                               .arg(u8(retailWorld, off + 2))
-                               .arg(u8(retailWorld, off + 3))
-                               .arg(u8(retailWorld, off + 4))
-                               .arg(u8(retailWorld, off + 5))
-                               .arg(u8(retailWorld, off + 6))
-                               .arg(b7)
-                               .arg(u8(retailWorld, off + 8))
-                               .arg(u8(retailWorld, off + 9))
-                               .arg(u16(retailWorld, off + 10))
-                               .toLatin1();
-                }
-                out += "};";
-                return out;
-            };
-            addTransform(composer, "builtin:scenario_bgm",
-                         "src/overlays/descriptor_07/stage_map_commands_and_routes.c", {},
-                         {{formatTable(false), formatTable(true)}});
-            manifest.scenarioBgmTracks = bgmOverrides;
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // 5. Persuasion Table 1 (func_00214750 in 00213b10 -> unconditional Wave A)
     // -------------------------------------------------------------------------
     const QString phasesUnit = "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c";
@@ -1504,8 +1451,6 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
         };
         for (const auto &tu : iconTus) {
             const QString unit = QString::fromLatin1(tu.unit);
-            if (options.expandedClasses && unit.endsWith("army_org_menu_controller.c"))
-                continue;
             QByteArray decls;
             if (tu.hasEq)
                 decls += "extern unsigned char lc_equipment_icon_key[];\n";

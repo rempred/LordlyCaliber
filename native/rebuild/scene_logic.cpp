@@ -1,5 +1,6 @@
 #include "rebuild/scene_logic.h"
 #include "engine/class_data.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/compiler.h"
 #include "rebuild/tu_patch_compiler.h"
 #include "engine/rom.h"
@@ -43,7 +44,10 @@ bool needsSceneLogic(const Project &p){
     return false;
 }
 bool hasSceneLogicRuntime(const Rom &rom){
-    if(rom.revision()||(u32(rom.bytes(),originalStart)>>26)!=2U)return false;
+    if(rom.revision())return false;
+    if(const auto manifest=ShiftableManifest::read(rom); manifest && manifest->sceneLogic.value_or(false))
+        return true;
+    if((u32(rom.bytes(),originalStart)>>26)!=2U)return false;
     const auto classes=ClassPlacement::read(rom);if(!classes)return false;
     const auto target=jumpTarget(rom.bytes());
     if(target<classes->layout.indexBase+32||target>=classes->layout.end)return false;

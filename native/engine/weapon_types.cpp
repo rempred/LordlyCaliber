@@ -125,10 +125,11 @@ WeaponTypes WeaponTypes::load(const Rom &rom, qsizetype metadata, qsizetype limi
         }
         const Rom &ownerRom = restoredRom ? *restoredRom : rom;
         const auto placement = ClassPlacement::read(ownerRom);
+        const bool skipWaveARestored = restoredRom.has_value() && placement && placement->waveA;
         for (const auto [at, size] : {qMakePair(0x458f0U, 0x44), qMakePair(0x45934U, 0x11c),
                                     qMakePair(0x19b1b0U, 0x6c), qMakePair(0x19b800U, 0x2b4)}) {
             auto bytes = ownerRom.bytes().mid(at, size);
-            if (placement) bytes = placement->canonicalReferences(bytes, at);
+            if (placement && !skipWaveARestored) bytes = placement->canonicalReferences(bytes, at);
             result.originalOwners_[at] = bytes;
         }
     }

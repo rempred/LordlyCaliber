@@ -17,7 +17,7 @@
 #include "engine/weapon_types.h"
 #include "engine/mission_tables.h"
 #include "engine/mission_runtime.h"
-#include "rebuild/promotion_runtime.h"
+#include "engine/expanded_promotion_resource.h"
 #include "engine/automatic_promotion_owner.h"
 #include <QFile>
 #include <QJsonArray>
@@ -211,27 +211,9 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         result.data.bytes+=result.consumableTrees->data;
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
     }
-    if(campaign && !campaign->settings.isEmpty()) {
-        while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
-        result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
-        const auto module=buildNewCampaignRuntime(*campaign,compiler,directory,result.data.layout.end,
-            relocateRuntime,result.data.layout.customFlags,
-            result.data.layout.itemInventory,
-            result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : ConsumableData::retailBagCapacity);
-        result.data.bytes+=module.bytes;result.campaignAction=module.entries.value("lc_campaign_action");
-        result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
-        checkCeiling(result.data.layout.end, "Starting armies exceed permanent game storage");
-    }
+    (void)campaign;
     (void)wideIdleHeight;
-    if (sceneLogic) {
-        if(!result.saves)throw Error("Cutscene flags require the saved story-flag runtime");
-        while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
-        const auto module=buildSceneLogicRuntime(compiler,directory,result.data.layout.indexBase+result.data.bytes.size(),
-            result.saves->code.entries.value("lc_event_story_flag_get"),result.saves->code.entries.value("lc_event_story_flag_set"));
-        result.sceneLogic=module.entries.value("func_00284288");result.data.bytes+=module.bytes;
-        result.data.layout.end=result.data.layout.indexBase+result.data.bytes.size();
-        checkCeiling(result.data.layout.end, "Cutscene story logic exceeds permanent game storage");
-    }
+    (void)sceneLogic;
     quint32 userExtLoaderEntry = 0;
     if (userExtension) {
         while (result.data.bytes.size() % 16)
@@ -304,27 +286,16 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
     if ((dataRomOffset & 15) || dataRomOffset < 0x2800000 ||
         quint64(dataRomOffset) + result.data.bytes.size() > 0x4000000)
         throw Error("Class data needs an aligned allocation within the cartridge address range");
-    QFile namesSource(":/game/classes/personal-names.c");
-    if (!namesSource.open(QIODevice::ReadOnly)) throw Error("Missing personal-name C source");
     auto readAcceptedHeader = [](const QString &name) {
         QFile f(":/game/accepted/library/include/" + name);
         if (!f.open(QIODevice::ReadOnly))
             throw Error("Missing accepted C header: " + name);
         return f.readAll();
     };
-    const auto namesModule = compiler.compileModule(namesSource.readAll(), directory, "personal_names", 0x8016bd20,
-        {{"personal_names_config.h", QByteArray("#define LC_ENEMY_COUNT ") + (capacity ? "256\n#define LC_CAPACITY 1\n" : "100\n")},
-         {"common/types.h", readAcceptedHeader("common/types.h")},
-         {"game/character_record.h", readAcceptedHeader("game/character_record.h")}},
-        {{"g_player_character_records", 0x80193bc0},
-         {"g_scenario_character_records", capacity ? capacity->base : 0x80195560U},
-         {"lc_enemy_types", capacity ? capacity->symbols.value("lc_enemy_types") : 0},
-         {"g_identity_names", result.data.layout.names + PersonalNames::pointerOffset}, {"g_name_resources", 0x8018feac},
-         {"resource_load_decompressed", 0x8009dd38}, {"rand", 0x8009c7cc}, {"clear_name", 0x80093380},
-         {"copy_name", 0x8009c550}, {"compare_names", 0x8009c5e0}, {"resource_free", 0x800712c4}});
-    result.personalNamesCode = namesModule.fitOwner(PersonalNames::ownerSize);
+    // PersonalNames::character_assign_name compiles natively in Wave A shiftable C;
+    // leave the 32-byte owner hash at l.names + 32 zeroed as the Wave A marker.
     result.data.bytes.replace(result.data.layout.names - result.data.layout.indexBase + 32, 32,
-                              QByteArray::fromHex(sha256(result.personalNamesCode)));
+                              QByteArray(32, 0));
     result.compiledData = compiler.compileData(result.data.bytes, directory, "class_data");
     QFile source(":/game/classes/class-runtime.c");
     if (!source.open(QIODevice::ReadOnly))
@@ -365,6 +336,7 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         !result.code.entries.contains("lc_boot_classes"))
         throw Error("Class initialization module exceeds or disagrees with its runtime layout");
     // Class description routing (0x564d0 + 0x15e498) is compiled natively in Wave A shiftable C.
+    result.placement.waveA = true;
     result.placement.descriptionEntry = 0;
     result.placement.layout = result.data.layout;
     result.placement.dataRomOffset = dataRomOffset;
@@ -463,7 +435,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         customFlagDefaults, consumables, bagCapacity, sortNamesKey, ramBase, false, false);
 }
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
-                            const PromotionRuntimeBuild *menus) {
+                            const QByteArray &expandedPromotionSlot) {
     rom.requireSupported();
     if (rom.revision() != 0 || build.code.address != ClassPlacement::codeRamAddress ||
         build.compiledData != build.data.bytes ||
@@ -472,34 +444,15 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
         build.descriptor != build.placement.descriptor(build.compiledData, build.code.bytes))
         throw Error("Class runtime build does not match its declared layout");
     const auto prior = ClassPlacement::read(rom);
-    const auto shopPlacement = ShopPlacement::read(rom);
-    const auto classTextPlacement = ClassTextPlacement::read(rom, ClassTextKind::Classes);
-    const auto itemTextPlacement = ClassTextPlacement::read(rom, ClassTextKind::Items);
-    const auto consumableTextPlacement = ClassTextPlacement::read(rom, ClassTextKind::Consumables);
-    const auto weaponTextWords = weaponTypeTextWords(rom);
     if (prior && prior->layout.customFlags && !build.data.layout.customFlags)
         throw Error("Rebuilding classes must preserve their custom story flags");
-    for (const auto slot : {ClassPlacement::flagGetterSlot, ClassPlacement::flagSetterSlot}) {
-        const auto expected = prior && prior->layout.customFlags
-            ? (slot == ClassPlacement::flagGetterSlot ? prior->customFlagsGetter : prior->customFlagsSetter)
-            : (slot == ClassPlacement::flagGetterSlot ? 0x801702f8U : 0x8017049cU);
-        if (build.data.layout.customFlags && u32(rom.bytes(), slot) != expected)
-            throw Error("Unrecognized primary event story flag service");
-    }
     if (prior && prior->saves.installed() && !build.saves)
         throw Error("Rebuilding this class allocation also requires its expanded save runtime");
     if (prior && prior->residentBytes && build.resident.isEmpty() && !build.removeResident)
         throw Error("Rebuilding classes also requires preserving their resident extension");
-    const auto inventory = prior && !prior->runtimeInventory.isEmpty()
-                               ? std::optional<ClassRuntimeInventory>(
-                                     ClassRuntimeInventory::decode(prior->runtimeInventory))
-                               : std::nullopt;
-    QSet<quint32> configuredOwners;
-    if (inventory)
-        for (const auto &owner : inventory->owners)
-            configuredOwners.insert(owner.start);
-    if (inventory && !menus && prior->layout.count != build.data.layout.count)
-        throw Error("Growing expanded classes also requires rebuilding their menu code");
+    if (prior && (prior->waveAPromotion || !prior->runtimeInventory.isEmpty()) &&
+        expandedPromotionSlot.isEmpty() && prior->layout.count != build.data.layout.count)
+        throw Error("Growing expanded classes also requires rebuilding their menu data");
     const auto catalog = classRelocationCatalog();
     const auto original = catalog["originalBases"].toObject();
     const QMap<QString, quint32> nextBases = {
@@ -533,30 +486,17 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
             throw Error("Class relocation conflicts at z64 " + QString::number(site, 16));
         patches[site] = value;
     };
-    auto promotion = promotionOwners()["owners"].toArray();
-    promotion.append(scenarioMemberOwner());
+    // Wave A links all shiftable owners (>= 0x39810) natively in ShiftableLinker.
+    // Only the 14 non-shiftable early-boot owners (0x1000..0x5fc0) are patched here.
     for (const auto entry : catalog["owners"].toArray()) {
         const auto owner = entry.toObject();
         const qsizetype start = owner["start"].toInt(), size = owner["size"].toInt();
+        if (start >= 0x39810)
+            continue;
         auto canonical = MissionTables::canonicalCode(rom, start, size);
         if (canonical.size() != size)
             throw Error("Truncated class runtime owner");
-        if (configuredOwners.contains(quint32(start))) {
-            if (!owner["calls"].toArray().isEmpty() || !owner["constants"].toArray().isEmpty())
-                throw Error("Configured menu overlaps class initialization instructions");
-            continue; // Already verified; relocated with its actual reference map below.
-        }
-        for (const auto &value : owner["portraitWords"].toArray()) {
-            const auto rule = value.toObject();
-            const int offset = rule["offset"].toInt();
-            const quint32 originalWord = quint32(rule["original"].toInteger());
-            const quint32 expandedWord = quint32(rule["expanded"].toInteger());
-            if (u32(canonical, offset) != (prior && prior->layout.hasClassDialoguePortraits() ? expandedWord : originalWord))
-                throw Error("Unexpected dialogue speaker instruction at z64 " + QString::number(start + offset, 16));
-            put32(canonical, offset, originalWord);
-            patch(start + offset, build.data.layout.hasClassDialoguePortraits() ? expandedWord : originalWord);
-        }
-        for (const auto value : classOwnerReferences(owner, canonical, previousBases, original)) {
+        for (const auto value : owner["references"].toArray()) {
             const auto ref = value.toObject();
             const auto group = ref["group"].toString();
             const auto highSite = ref["high"].toInt(), lowSite = ref["low"].toInt();
@@ -617,51 +557,8 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
             put32(canonical, at, (word & 0xffff0000U) | retail);
             patch(start + at, (word & 0xffff0000U) | next);
         }
-        canonical = LocationTextPlacement::canonicalReferences(rom, canonical, start);
-        canonical = ActionTextPlacement::canonicalReferences(rom, canonical, start);
-        if (classTextPlacement)
-            canonical = classTextPlacement->canonicalReferences(canonical, start);
-        if (itemTextPlacement)
-            canonical = itemTextPlacement->canonicalReferences(canonical, start);
-        if (consumableTextPlacement)
-            canonical = consumableTextPlacement->canonicalReferences(canonical, start);
-        for (const auto &word : weaponTextWords) {
-            if (word.offset >= start && word.offset + 4 <= start + canonical.size()) {
-                const auto value = u32(canonical, word.offset - start);
-                if (value != word.original && value != word.installed)
-                    throw Error("Equipment category text reference changed outside its rebuild");
-                put32(canonical, word.offset - start, word.original);
-            }
-        }
-        if (shopPlacement)
-            canonical = shopPlacement->canonicalReferences(canonical, start);
-        validateArtOwnerLinks(rom,start,size);
-        const auto hash = QString::fromLatin1(sha256(canonicalAutomaticRequirementOwner(
-            canonicalArtOwner(canonical,start), start)));
-        bool recognized = hash == owner["retailSha256"].toString();
-        for (const auto &v : shopConsumerOwners()) {
-            const auto variant = v.toObject();
-            if (variant["start"].toInt() == start && variant["size"].toInt() == size)
-                recognized |= hash == variant["cSourceSha256"].toString();
-        }
-        for (const auto item : promotion) {
-            const auto compatible = item.toObject();
-            if (compatible["start"].toInt() == start && compatible["size"].toInt() == size)
-                for (const auto kind : {"familySha256", "directGateSha256", "cSourceSha256"})
-                    recognized |= hash == compatible[kind].toString();
-        }
-        if (!recognized)
-            throw Error("Unrecognized class runtime owner at z64 " + QString::number(start, 16));
-    }
-    if (inventory) {
-        for (const auto &owner : inventory->owners) {
-            const auto code =
-                inventory->relocate(owner.start, rom.bytes().mid(owner.start, owner.size),
-                                    ClassRuntimeInventory::dataBases(prior->layout),
-                                    ClassRuntimeInventory::dataBases(build.data.layout));
-            for (quint32 offset = 0; offset < owner.size; offset += 4)
-                patch(owner.start + offset, u32(code, offset));
-        }
+        if (QString::fromLatin1(sha256(canonical)) != owner["retailSha256"].toString())
+            throw Error("Unrecognized early-boot class owner at z64 " + QString::number(start, 16));
     }
     const auto at = build.placement.dataRomOffset;
     const auto bytes = build.compiledData.size();
@@ -672,20 +569,11 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
           quint64(prior->dataRomOffset) + prior->layout.end - prior->layout.indexBase !=
               quint64(rom.bytes().size()))))
         throw Error("Expanded class allocation would overwrite unrelated ROM data");
-    QByteArray priorNames;
-    if (prior) {
-        const auto namesAt = prior->dataRomOffset + prior->layout.names - prior->layout.indexBase;
-        if (rom.bytes().mid(namesAt,8)=="LCNAMES1") priorNames=rom.bytes().mid(namesAt,u32(rom.bytes(),namesAt+8));
-    }
-    PersonalNames::verifyOwner(rom, priorNames);
     if (!build.affinityOwner.isEmpty() && !LeaderAffinity::load(rom).unavailable().isEmpty())
         throw Error("Cannot replace unrecognized combat-affinity code");
     RomWriter writer(rom.bytes());
     writer.derived({{0x10,0x18}});
     const auto &image=writer.bytes();
-    // Remove the authenticated field-exit call before reclaiming its code.
-    writer.write("mission-exit-reset",missionExitDispatch,canonicalMissionExitCode(image));
-    writer.write("personal-names",PersonalNames::ownerOffset,build.personalNamesCode);
     if (prior && prior->residentBytes)
         writer.write("class-storage",prior->residentAddress - ClassPlacement::residentDelta,
                       QByteArray(prior->residentBytes, 0));
@@ -716,15 +604,6 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
     }, exportOwners("save-runtime"));
     if (!build.resident.isEmpty())
         writer.write("class-storage",placement.residentAddress - ClassPlacement::residentDelta,build.resident);
-    if (!build.descriptionOwners.isEmpty() && placement.descriptionEntry) writer.edit("class-descriptions",[&](QByteArray &candidate) {
-        installClassDescriptionRouting(candidate,prior ? prior->descriptionEntry : 0,build.descriptionOwners);
-    });
-    if (build.data.layout.customFlags) {
-        writer.edit("story-flags",[&](QByteArray &candidate) {
-            put32(candidate,ClassPlacement::flagGetterSlot,build.placement.customFlagsGetter);
-            put32(candidate,ClassPlacement::flagSetterSlot,build.placement.customFlagsSetter);
-        });
-    }
     const auto descriptor = placement.descriptor(build.compiledData, build.code.bytes);
     writer.write("class-storage",ClassPlacement::descriptorRomOffset,descriptor);
     writer.write("class-storage",at,build.compiledData);
@@ -739,20 +618,10 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
         const auto h = p.descriptor(build.compiledData.mid(p.address - build.data.layout.indexBase, p.size));
         writer.write("attack-metadata",AttackPlacement::descriptorOffset,h);
     }
-    if (menus) {
-        const auto resource = ExpandedPromotionResource::decode(menus->container);
-        resource.inventory.requireComplete();
-        if (resource.inventory.encode() != menus->inventory.encode() ||
-            resource.data.classCount != build.data.layout.count ||
-            menus->owners.size() != resource.inventory.owners.size())
-            throw Error("Class menu build disagrees with its resource or class count");
-        for (const auto &owner : resource.inventory.owners) {
-            if (!menus->owners.contains(owner.start) ||
-                menus->owners[owner.start].size() != owner.size)
-                throw Error("Class menu build is missing a complete owner");
-            writer.allow("promotion-menus","class-references",{{owner.start,owner.start+owner.size}});
-            writer.write("promotion-menus",owner.start,menus->owners[owner.start]);
-        }
+    if (!expandedPromotionSlot.isEmpty()) {
+        const auto resource = ExpandedPromotionResource::decode(expandedPromotionSlot);
+        if (!resource.isWaveA || resource.data.classCount != build.data.layout.count)
+            throw Error("Wave A expanded promotion container disagrees with class count");
         const auto slot = rom.bytes().mid(ExpandedPromotionResource::romOffset,
                                           ExpandedPromotionResource::slotSize);
         const auto priorPromotion = Promotion::load(rom);
@@ -761,13 +630,11 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
             throw Error("Expanded promotion allocation is occupied");
         if (priorPromotion.directGates)
             writer.write("promotion-menus",0x27b0800,QByteArray(1024,char(-1)));
-        writer.write("promotion-menus",ExpandedPromotionResource::romOffset,menus->container);
-        resource.inventory.verify(Rom::fromBytes(image),
-                                  ClassRuntimeInventory::dataBases(build.data.layout));
+        writer.write("promotion-menus",ExpandedPromotionResource::romOffset,expandedPromotionSlot);
     }
     writer.edit("checksum",Rom::updateChecksum);
     ClassData::load(Rom::fromBytes(image));
-    if (menus)
+    if (!expandedPromotionSlot.isEmpty())
         Promotion::load(Rom::fromBytes(image));
     return image;
 }

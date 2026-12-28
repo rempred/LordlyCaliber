@@ -16,8 +16,8 @@ constexpr quint32 originalModelAddress=0x8018f810;
 constexpr int originalModelCount = 45, legacySlots = 4;
 constexpr int modelSlots = legacySlots + MissionTables::keyCount - MissionTables::firstKey;
 constexpr int bindingSize = 20 + modelSlots;
-struct Description { quint32 table=0, count=45, runtime=0,priorOffset=0; std::array<quint32,5> keys=roots;
-    std::array<int,modelSlots> targets{};std::array<quint32,5> priorKeys=roots; };
+struct Description { quint32 version=0, table=0, count=45, runtime=0, priorOffset=0; std::array<quint32,5> keys=roots;
+    std::array<int,modelSlots> targets{}; std::array<quint32,5> priorKeys=roots; };
 Description description(const Rom &rom) {
     const auto header=rom.bytes().mid(BattlefieldClone::descriptorOffset,64);
     if(!header.startsWith("LC08FLDS")){
@@ -25,9 +25,9 @@ Description description(const Rom &rom) {
         return {};
     }
     const auto version = u32(header,8);
-    if((version!=1 && version!=2 && version!=3)||u32(header,60)!=crc32(header.first(60)))throw Error("Custom battlefield directory metadata is damaged");
-    Description out;out.table=u32(header,12);out.count=u32(header,16);out.runtime=u32(header,40);
-    if (version == 3) {
+    if(version<1||version>5||u32(header,60)!=crc32(header.first(60)))throw Error("Custom battlefield directory metadata is damaged");
+    Description out;out.version=version;out.table=u32(header,12);out.count=u32(header,16);out.runtime=u32(header,40);
+    if (version == 3 || version == 5) {
         if (out.table != 0 || out.count != originalModelCount || out.runtime != 0 || u32(header, 44) != 0)
             throw Error("Relocated site placement metadata is damaged");
         for (int i = 0; i < 5; ++i) {
@@ -110,7 +110,7 @@ void header(QByteArray &image,const Description &d){
     if (!d.table) {
         QByteArray h(64, 0);
         h.replace(0, 8, "LC08FLDS");
-        put32(h, 8, 3);
+        put32(h, 8, 5);
         put32(h, 12, 0);
         put32(h, 16, originalModelCount);
         for (int i = 0; i < 5; ++i)
@@ -129,17 +129,12 @@ void header(QByteArray &image,const Description &d){
         image.replace(BattlefieldClone::descriptorOffset, 64, h);
         return;
     }
-    const bool expanded = d.count > originalModelCount + legacySlots ||
-        std::any_of(d.targets.begin(), d.targets.end(), MissionTables::newKey);
-    QByteArray h(64,0);h.replace(0,8,"LC08FLDS");put32(h,8,expanded ? 2 : 1);put32(h,12,d.table);put32(h,16,d.count);
+    QByteArray h(64,0);h.replace(0,8,"LC08FLDS");put32(h,8,4);put32(h,12,d.table);put32(h,16,d.count);
     for(int i=0;i<5;++i)put32(h,20+i*4,d.keys[i]);put32(h,40,d.runtime);
     put32(h,44,crc32(image.mid(d.table,d.count*12)));
-    if (!expanded)
-        for (int i = 0; i < legacySlots; ++i) put8(h, 48 + i, d.targets[i]);
-    QByteArray prior(expanded ? bindingSize : 20, 0);
+    QByteArray prior(bindingSize, 0);
     for (int i = 0; i < 5; ++i) put32(prior, i * 4, d.priorKeys[i]);
-    if (expanded)
-        for (int i = 0; i < modelSlots; ++i) put8(prior, 20 + i, d.targets[i]);
+    for (int i = 0; i < modelSlots; ++i) put8(prior, 20 + i, d.targets[i]);
     quint32 priorOffset=d.priorOffset;
     if(!priorOffset||image.mid(priorOffset,prior.size())!=prior)priorOffset=append(image,prior)+base+4;
     put32(h,52,priorOffset);put32(h,56,crc32(prior));
@@ -150,6 +145,59 @@ void header(QByteArray &image,const Description &d){
 quint32 BattlefieldClone::resourceKey(const Rom &rom,quint32 original){
     const auto d=description(rom);for(int i=0;i<5;++i)if(original==roots[i])return d.keys[i];return original;
 }
+std::array<quint32, 5> BattlefieldClone::resourceKeys(const Rom &rom) {
+    return description(rom).keys;
+}
+bool BattlefieldClone::hasRelocatedRoots(const Rom &rom) {
+    return description(rom).keys != roots;
+}
+bool BattlefieldClone::restoreLegacyCodeSites(QByteArray &image) {
+    auto d = description(Rom::fromBytes(image));
+    if (!d.version || d.version >= 4)
+        return false;
+    if (d.version == 3) {
+        for (const auto &use : resourceUses) {
+            if (use.root != 2)
+                continue;
+            const auto hi = u32(image, use.high), lo = u32(image, use.low);
+            if ((hi & 0xffff0000U) == (use.originalHigh & 0xffff0000U) &&
+                (lo & 0xffff0000U) == (use.originalLow & 0xffff0000U)) {
+                const auto cur = ((hi & 65535U) << 16) | (lo & 65535U);
+                if (cur == d.keys[2] || cur == d.priorKeys[2]) {
+                    put32(image, use.high, use.originalHigh);
+                    put32(image, use.low, use.originalLow);
+                }
+            }
+        }
+        d.version = 5;
+        header(image, d);
+        return true;
+    }
+    for (const auto &use : resourceUses) {
+        const auto hi = u32(image, use.high), lo = u32(image, use.low);
+        if ((hi & 0xffff0000U) == (use.originalHigh & 0xffff0000U) &&
+            (lo & 0xffff0000U) == (use.originalLow & 0xffff0000U)) {
+            const auto cur = ((hi & 65535U) << 16) | (lo & 65535U);
+            if (cur == d.keys[use.root] || cur == d.priorKeys[use.root]) {
+                put32(image, use.high, use.originalHigh);
+                put32(image, use.low, use.originalLow);
+            }
+        }
+    }
+    if (d.runtime) {
+        for (size_t i = 0; i < std::size(modelLoads); ++i) {
+            const auto at = modelLoads[i], instruction = u32(image, at);
+            if ((instruction & 0xffff0000U) != (modelInstructions[i] & 0xffff0000U))
+                continue;
+            const int delta = qint16(instruction & 65535U) - qint16(d.runtime & 65535U);
+            if (delta >= 0 && delta <= 8 && (delta % 4) == 0)
+                put32(image, at, modelInstructions[i]);
+        }
+    }
+    d.version = 4;
+    header(image, d);
+    return true;
+}
 QByteArray BattlefieldClone::modelTable(const Rom &rom){const auto d=description(rom);return d.table?rom.bytes().mid(d.table,d.count*12):QByteArray{};}
 int BattlefieldClone::modelCount(const Rom &rom){return int(description(rom).count);}
 void BattlefieldClone::replaceCollection(QByteArray &image,quint32 original,const QByteArray &payload){
@@ -159,16 +207,24 @@ void BattlefieldClone::replaceCollection(QByteArray &image,quint32 original,cons
     if (!d.table) {
         if (index != 2)
             throw Error("A private battlefield collection needs its ownership metadata");
-        const auto codeRoot = (u32(image, resourceUses[7].high) & 65535) << 16 |
-                              (u32(image, resourceUses[7].low) & 65535);
-        if (codeRoot == d.keys[2])
+        if (d.version >= 1 && d.version <= 3) {
+            const auto codeRoot = (u32(image, resourceUses[7].high) & 65535) << 16 |
+                                  (u32(image, resourceUses[7].low) & 65535);
+            if (codeRoot == d.keys[2])
+                d.priorKeys[2] = d.keys[2];
+        } else {
             d.priorKeys[2] = d.keys[2];
+        }
         d.keys[2] = append(image, payload);
         header(image, d);
         return;
     }
-    const auto codeRoot=(u32(image,resourceUses[0].high)&65535)<<16|(u32(image,resourceUses[0].low)&65535);
-    if(codeRoot==d.keys[0])d.priorKeys=d.keys;
+    if (d.version >= 1 && d.version <= 3) {
+        const auto codeRoot=(u32(image,resourceUses[0].high)&65535)<<16|(u32(image,resourceUses[0].low)&65535);
+        if(codeRoot==d.keys[0])d.priorKeys=d.keys;
+    } else {
+        d.priorKeys=d.keys;
+    }
     d.keys[index]=append(image,payload);header(image,d);
 }
 QByteArray BattlefieldClone::modelRow(const Rom &rom,int model){const auto d=description(rom);if(model<0||quint32(model)>=d.count)throw Error("Battlefield model ID exceeds its native table");return rom.bytes().mid((d.table?d.table:0x65710)+model*12,12);}
@@ -216,8 +272,12 @@ QByteArray BattlefieldClone::apply(const Rom &rom,int target,const QJsonObject &
     if(!MissionTables::authoringKey(target)||snapshot["version"]!=1)throw Error("Invalid new battlefield target");
     auto image=rom.bytes();auto d=description(rom);
     MissionTables::ensure(image, target);
-    const auto codeRoot=(u32(image,resourceUses[0].high)&65535)<<16|(u32(image,resourceUses[0].low)&65535);
-    if(codeRoot==d.keys[0])d.priorKeys=d.keys;
+    if (d.version >= 1 && d.version <= 3) {
+        const auto codeRoot=(u32(image,resourceUses[0].high)&65535)<<16|(u32(image,resourceUses[0].low)&65535);
+        if(codeRoot==d.keys[0])d.priorKeys=d.keys;
+    } else {
+        d.priorKeys=d.keys;
+    }
     int model=-1;
     for (int i = 0; i < modelSlots; ++i)
         if (d.targets[i] == target) model = originalModelCount + i;
@@ -285,18 +345,10 @@ void BattlefieldClone::linkRuntime(QByteArray &image,quint32 tableAddress){
     auto d=description(Rom::fromBytes(image));if(!d.table)return;
     if(tableAddress<0x80188000||quint64(tableAddress)+d.count*12>0x8018aa70||tableAddress%16)
         throw Error("Extended battlefield model table exceeds its resident allocation");
-    for(const auto &use:resourceUses){
-        const auto hi=u32(image,use.high),lo=u32(image,use.low);
-        if((hi&0xffff0000)!=(use.originalHigh&0xffff0000)||(lo&0xffff0000)!=(use.originalLow&0xffff0000))throw Error("Battlefield resource loader differs from its supported instructions");
-        const auto previous=(hi&65535)<<16|(lo&65535);
-        if(previous!=roots[use.root]&&previous!=d.keys[use.root]&&previous!=d.priorKeys[use.root])throw Error("Battlefield resource loader has an unrelated redirect");
-        put32(image,use.high,(hi&0xffff0000)|(d.keys[use.root]>>16));put32(image,use.low,(lo&0xffff0000)|(d.keys[use.root]&65535));
-    }
-    for(size_t i=0;i<std::size(modelLoads);++i){const auto at=modelLoads[i],instruction=u32(image,at);const int low=qint16(instruction&65535);
-        if((instruction&0xffff0000)!=(modelInstructions[i]&0xffff0000))throw Error("Battlefield model consumer differs from its supported instruction");
-        int delta=low-qint16(originalModelAddress&65535);
-        if(delta<0||delta>8||delta%4){delta=low-qint16(d.runtime&65535);if(!d.runtime||delta<0||delta>8||delta%4)throw Error("Battlefield model consumer differs from its supported table");}
-        put32(image,at,(instruction&0xffff0000)|((tableAddress+delta)&65535));
+    // All battlefield root-key and model-table consumers are bound natively by Wave A.
+    if (d.version < 4) {
+        restoreLegacyCodeSites(image);
+        d = description(Rom::fromBytes(image));
     }
     d.runtime=tableAddress;header(image,d);
 }
@@ -304,19 +356,8 @@ bool BattlefieldClone::linkPointsRuntime(QByteArray &image) {
     const auto d = description(Rom::fromBytes(image));
     if (d.table || d.keys[2] == roots[2])
         return false;
-    for (const auto &use : resourceUses) {
-        if (use.root != 2)
-            continue;
-        const auto hi = u32(image, use.high), lo = u32(image, use.low);
-        if ((hi & 0xffff0000) != (use.originalHigh & 0xffff0000) ||
-            (lo & 0xffff0000) != (use.originalLow & 0xffff0000))
-            throw Error("Battlefield points loader differs from its supported instructions");
-        const auto previous = (hi & 65535) << 16 | (lo & 65535);
-        if (previous != roots[2] && previous != d.keys[2] && previous != d.priorKeys[2])
-            throw Error("Battlefield points loader has an unrelated redirect");
-        put32(image, use.high, (hi & 0xffff0000) | (d.keys[2] >> 16));
-        put32(image, use.low, (lo & 0xffff0000) | (d.keys[2] & 65535));
-    }
+    if (d.version == 3)
+        restoreLegacyCodeSites(image);
     return true;
 }
 }

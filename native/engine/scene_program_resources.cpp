@@ -34,15 +34,17 @@ void checkEventReferences(const QByteArray &image, bool expanded) {
             throw Error("The native event directory loader has unrecognized changes");
     }
 }
-void changeEventDirectory(QByteArray &image, bool expanded) {
-    checkEventReferences(image, !expanded);
+void changeEventDirectory(QByteArray &image, bool expanded, bool hadLegacyV7Refs) {
+    if (hadLegacyV7Refs) {
+        checkEventReferences(image, true);
+        for (const auto &ref : eventReferences) {
+            put32(image, ref.high, retailHigh);
+            put32(image, ref.low, retailLow);
+        }
+    }
     if (expanded && image.mid(SceneProgramResources::expandedEventDirectory, eventDirectoryBytes) !=
                         QByteArray(eventDirectoryBytes, char(-1)))
         throw Error("The expanded event directory allocation is occupied");
-    for (const auto &ref : eventReferences) {
-        put32(image, ref.high, expanded ? expandedHigh : retailHigh);
-        put32(image, ref.low, expanded ? expandedLow : retailLow);
-    }
     image.replace(SceneProgramResources::expandedEventDirectory, eventDirectoryBytes,
                   QByteArray(eventDirectoryBytes, expanded ? 0 : char(-1)));
     if (expanded)
@@ -87,7 +89,8 @@ int SceneProgramResources::eventRowCount(const Rom &rom) {
     if (u32(image, SceneEvents::directory) != retailEventBytes)
         throw Error("Event directory differs from the supported layout");
     const auto header = image.mid(descriptorOffset, descriptorSize);
-    if (header.first(8) != "LC05SCPT" || u32(header, 8) != 7)
+    const auto version = header.size() == descriptorSize ? u32(header, 8) : 0U;
+    if (header.first(8) != "LC05SCPT" || (version != 7 && version != 8))
         return SceneEvents::retailRowCount;
     const auto directory = image.mid(expandedEventDirectory, eventDirectoryBytes);
     if (u32(header, 92) != crc32(header.first(92)) ||
@@ -95,7 +98,8 @@ int SceneProgramResources::eventRowCount(const Rom &rom) {
         u32(header, 36) != crc32(directory) ||
         directory.mid(4, retailEventBytes) != image.mid(SceneEvents::directory + 4, retailEventBytes))
         throw Error("The expanded event directory is damaged");
-    checkEventReferences(image, true);
+    if (version == 7)
+        checkEventReferences(image, true);
     return SceneEvents::rowCapacity;
 }
 std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom &rom) {
@@ -106,9 +110,9 @@ std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom 
     if (header == QByteArray(descriptorSize, char(-1)))
         return {};
     const auto version = u32(header, 8);
-    const int reserved = version == 1 ? 28 : version == 7 ? 40 : 36;
+    const int reserved = version == 1 ? 28 : version >= 7 ? 40 : 36;
     if (header.size() != descriptorSize || header.first(8) != "LC05SCPT" ||
-        (version < 1 || version > 7) ||
+        (version < 1 || version > 8) ||
         header.mid(reserved, 92 - reserved) != QByteArray(92 - reserved, 0) ||
         u32(header, 92) != crc32(header.first(92)))
         throw Error("Scene allocation descriptor is damaged or occupied");
@@ -232,7 +236,7 @@ std::optional<SceneProgramPlacement> SceneProgramResources::placement(const Rom 
         }
         metadataEnd += size;
     }
-    if (version == 7) {
+    if (version >= 7) {
         bool occupied = false;
         for (int row = SceneEvents::firstCustomRow; row < SceneEvents::rowCapacity; ++row) {
             const bool present = u32(rom.bytes(), eventWord(row)) != 0;
@@ -416,6 +420,9 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
         bindingMetadata[it.key()] = it.value();
     }
     const bool hadExpanded = eventRowCount(rom) == SceneEvents::rowCapacity;
+    const bool hadLegacyV7Refs =
+        hadExpanded && rom.bytes().mid(descriptorOffset, 8) == "LC05SCPT" &&
+        u32(rom.bytes(), descriptorOffset + 8) == 7U;
     bool expanded = false;
     for (int row : eventRows)
         expanded |= row >= SceneEvents::firstCustomRow;
@@ -475,7 +482,7 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
         for (auto it = restored.cbegin(); it != restored.cend(); ++it)
             put32(image, it.key(), it.value());
         if (hadExpanded)
-            changeEventDirectory(image, false);
+            changeEventDirectory(image, false, hadLegacyV7Refs);
         if (prior) {
             if (quint64(prior->offset) + prior->allocation == quint64(image.size()))
                 image.resize(prior->offset);
@@ -522,7 +529,14 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
         throw Error("Rebuilt scenes exceed the cartridge");
     auto image = rom.bytes();
     if (hadExpanded != expanded)
-        changeEventDirectory(image, expanded);
+        changeEventDirectory(image, expanded, hadLegacyV7Refs);
+    else if (hadLegacyV7Refs) {
+        checkEventReferences(image, true);
+        for (const auto &ref : eventReferences) {
+            put32(image, ref.high, retailHigh);
+            put32(image, ref.low, retailLow);
+        }
+    }
     if (prior)
         image.replace(prior->offset, prior->allocation, QByteArray(prior->allocation, char(-1)));
     if (tail && offset == prior->offset)
@@ -543,7 +557,7 @@ SceneProgramResources::rebuild(const Rom &rom, const QMap<quint32, QByteArray> &
                       image.mid(SceneEvents::directory + 4, retailEventBytes));
     QByteArray header(descriptorSize, 0);
     header.replace(0, 8, "LC05SCPT");
-    put32(header, 8, expanded ? 7 : SceneEvents::hasCampaignEdits(eventFlags) ? 6 : eventFlags.isEmpty() ? 4 : 5);
+    put32(header, 8, expanded ? 8 : SceneEvents::hasCampaignEdits(eventFlags) ? 6 : eventFlags.isEmpty() ? 4 : 5);
     put32(header, 12, offset);
     put32(header, 16, allocation);
     put32(header, 20, quint32(members.size()));

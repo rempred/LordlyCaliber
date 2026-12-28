@@ -15,19 +15,18 @@ add_library(lordly_catalog_resource STATIC)
 set_target_properties(lordly_catalog_resource PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(lordly_catalog_resource PRIVATE Qt6::Core)
 qt_add_resources(lordly_catalog_resource catalog PREFIX "/" BASE assets FILES assets/catalog.json)
-add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/consumable_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_fields.cpp engine/project_classes_items.cpp engine/project_preload.cpp engine/project_manifest.cpp engine/project_legacy_import.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/promotion_runtime.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
+add_library(lordly_engine STATIC engine/rom.cpp engine/archive.cpp engine/shops.cpp engine/resource.cpp engine/text.cpp engine/action_text.cpp engine/class_text.cpp engine/location_text.cpp engine/promotion.cpp engine/class_data.cpp engine/item_data.cpp engine/consumable_data.cpp engine/class_runtime_inventory.cpp engine/expanded_promotion_resource.cpp engine/save_runtime.cpp engine/project.cpp engine/project_fields.cpp engine/project_classes_items.cpp engine/project_preload.cpp engine/project_manifest.cpp engine/project_legacy_import.cpp engine/project_archive.cpp game/classes/save-format.c game/classes/save-compression.c game/classes/save-image.c rebuild/compiler.cpp rebuild/compilation_cache.cpp rebuild/class_runtime.cpp rebuild/class_menu_layout.cpp rebuild/save_runtime.cpp rebuild/elf_references.cpp)
 target_sources(lordly_engine PRIVATE
   engine/bugfix_pack.cpp engine/bugfix_pack.h
   engine/shiftable_manifest.cpp engine/shiftable_manifest.h
   rebuild/bugfix_transforms.cpp rebuild/bugfix_transforms.h
   rebuild/shiftable_composer.cpp rebuild/shiftable_composer.h
-  rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a_attacks.cpp rebuild/shiftable_wave_a_phase2.cpp rebuild/shiftable_wave_a_phase2b.cpp rebuild/shiftable_wave_a.h
+  rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a_attacks.cpp rebuild/shiftable_wave_a_phase2.cpp rebuild/shiftable_wave_a_phase2b.cpp rebuild/shiftable_wave_a_phase3.cpp rebuild/shiftable_wave_a_phase3c.cpp rebuild/shiftable_wave_a.h
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
   rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
   rebuild/elf_linker.cpp rebuild/elf_linker.h
   rebuild/tu_patch_compiler.cpp rebuild/tu_patch_compiler.h
-  rebuild/rebuild_pipeline.cpp rebuild/rebuild_pipeline.h
-  rebuild/rebuild_promotion.cpp rebuild/rebuild_promotion.h)
+  rebuild/rebuild_pipeline.cpp rebuild/rebuild_pipeline.h)
 target_compile_definitions(lordly_engine PUBLIC LORDLY_VERSION="${PROJECT_VERSION}")
 target_link_libraries(lordly_engine PRIVATE lordly_catalog_resource)
 target_sources(lordly_engine PRIVATE rebuild/capacity_runtime.cpp engine/capacity_placement.cpp)

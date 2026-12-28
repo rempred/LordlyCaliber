@@ -62,11 +62,15 @@ WorldResources WorldResources::load(const Rom &rom) {
         throw Error("Missing world resource reader catalog");
     const auto manifest = ShiftableManifest::read(rom);
     const bool ovl07Shifted = manifest && manifest->shiftedScopes.contains("ovl_07");
+    const bool loader195410Shifted =
+        manifest && manifest->shiftedScopes.contains("slab:scenario-loader-00195410");
     for (const auto &value :
          QJsonDocument::fromJson(owners.readAll()).object()["spans"].toArray()) {
         const auto span = value.toObject();
         const int start = span["start"].toInt();
         if (ovl07Shifted && start >= 0x104740 && start < 0x145000)
+            continue;
+        if (loader195410Shifted && start >= 0x195410 && start < 0x1977e0)
             continue;
         if (sha256(MissionTables::canonicalCode(rom, start, span["size"].toInt())) !=
             span["sha256"].toString().toLatin1())

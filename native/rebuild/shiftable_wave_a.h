@@ -11,6 +11,7 @@
 namespace lordly {
 
 class Project;
+struct NewCampaignInput;
 
 struct WaveACompositionPlan {
     // Names of legacy GameRules builds superseded by ShiftableComposer in this export.
@@ -26,7 +27,6 @@ struct WaveACompositionPlan {
     bool shiftedScenarioBgm = false;
     bool shiftedPoseRuntime = false;
     bool shiftedAngelPromotion = false;
-    bool shiftedMissionVictory = false;
     bool shiftedPersuasion = false;
     bool shiftedPersuasionTable2 = false;
     bool shiftedEncounterRewards = false;
@@ -131,6 +131,23 @@ struct BuiltinShiftableOptions {
     bool attackVisualEdits = false;
     bool attackCustomAudio = false;
     bool attackSharedPhysical = false;
+    bool retailEventGates = false;
+    const NewCampaignInput *campaignStart = nullptr;
+    bool customStoryFlags = false;
+    bool sceneLogic = false;
+    bool expandedEventDirectory = false;
+    bool worldMapRuntime = false;
+    bool needsMissionRuntime = false;
+    bool customMissionVictory = false;
+    bool relocatedBattlefieldRoots = false;
+    bool relocateItems = false;
+    bool hasClassDialoguePortraits = false;
+    int classCount = 165;
+    bool familyTabs = false;
+    bool promotionFamily = false;
+    bool promotionMasks = false;
+    bool promotionFlags = false;
+    bool waveASaveRuntime = false;
 };
 
 void composeWaveAAttacks(const Project &project, ShiftableComposer &composer,
@@ -141,6 +158,15 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
 
 void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                          ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
+
+void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
+                        ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
+
+void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
+                         ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
+
+bool syncShiftedRetailMissionTables(const QByteArray &liveImage, ShiftableComposer &composer,
+                                    ShiftableManifest &manifest, bool relocateMissionTables);
 
 void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &manifest);
 

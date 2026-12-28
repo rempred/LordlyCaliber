@@ -2,6 +2,7 @@
 #include "engine/rom.h"
 #include <QJsonObject>
 #include <QVector>
+#include <array>
 
 namespace lordly {
 // Native field resources for independently editable, newly authored missions.
@@ -14,6 +15,9 @@ class BattlefieldClone {
     static QByteArray apply(const Rom &, int target, const QJsonObject &);
     static void validate(const Rom &, int target, const QJsonObject &);
     static quint32 resourceKey(const Rom &, quint32 original);
+    static std::array<quint32, 5> resourceKeys(const Rom &);
+    static bool hasRelocatedRoots(const Rom &);
+    static bool restoreLegacyCodeSites(QByteArray &);
     static QByteArray modelTable(const Rom &);
     static QByteArray modelRow(const Rom &, int model);
     static int modelCount(const Rom &);

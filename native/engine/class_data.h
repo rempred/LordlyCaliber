@@ -73,6 +73,8 @@ struct ClassPlacement {
     // Validated V2 promotion metadata, loaded from its separate ROM container.
     // Not part of the resident class descriptor or game RAM.
     QByteArray runtimeInventory;
+    bool waveA = false;
+    bool waveAPromotion = false;
     static constexpr quint32 descriptorRomOffset = 0x5dc80, descriptorSize = 128;
     static constexpr quint32 codeRomOffset = 0x5db14, codeRamAddress = 0x80187c14;
     static constexpr quint32 codeCapacity = descriptorRomOffset - codeRomOffset;

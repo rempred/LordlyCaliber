@@ -31,7 +31,8 @@
 #include "rebuild/custom_encounters.h"
 #include "rebuild/elf_references.h"
 #include "rebuild/encounter_owners.h"
-#include "rebuild/promotion_runtime.h"
+#include "rebuild/class_menu_layout.h"
+#include "engine/expanded_promotion_resource.h"
 #include "rebuild/leader_affinity.h"
 #include "engine/leader_affinity.h"
 #include "rebuild/scenario_rates.h"
@@ -220,7 +221,7 @@ class EngineTests : public QObject {
             QCOMPARE(loaded.campaignMap()->json(),map.json());
             auto result=rebuild(loaded,tools,build.path());
             auto checksum=result.image;Rom::updateChecksum(checksum);QCOMPARE(checksum.mid(16,8),result.image.mid(16,8));
-            const auto candidates=QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");QTemporaryDir output(candidates+"/campaign-art-XXXXXX");output.setAutoRemove(false);QVERIFY(output.isValid());
+            const auto candidates=QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");QTemporaryDir output(candidates+"/campaign-art-XXXXXX");QVERIFY(output.isValid());
             const auto dest=output.filePath(QFileInfo(path).fileName());exportRom(loaded,result,dest);qInfo().noquote()<<"Map-art candidate:"<<dest;
             auto reopened=Project::fromRom(Rom::open(dest));reopened.loadCampaignMap();
             QCOMPARE(reopened.campaignMap()->backgroundBytes(),background);QCOMPARE(reopened.campaignMap()->iconCatalog(),map.iconCatalog());
@@ -261,23 +262,21 @@ class EngineTests : public QObject {
             auto reopened=Project::fromRom(Rom::fromBytes(result.image));reopened.loadCampaignMap();QCOMPARE(reopened.campaignMap()->roadBytes(),map.roadBytes());
             QCOMPARE(rebuild(reopened,tools,build.path()).image,result.image);
             auto checksum=result.image;Rom::updateChecksum(checksum);QCOMPARE(checksum,result.image);
-            QTemporaryDir output(QFileInfo(path).absolutePath()+"/Test ROMs/campaign-story-XXXXXX");QVERIFY(output.isValid());output.setAutoRemove(false);
+            QTemporaryDir output(QFileInfo(path).absolutePath()+"/Test ROMs/campaign-story-XXXXXX");QVERIFY(output.isValid());
             const auto dest=output.filePath(QFileInfo(path).fileName());exportRom(restored,result,dest);qInfo().noquote()<<"Story-road candidate:"<<dest;
             QProcess instructions;instructions.start("node",{QFINDTESTDATA("campaign-story-roads-mips.cjs"),dest,path});
             QVERIFY(instructions.waitForFinished(120000));const auto log=instructions.readAllStandardOutput()+instructions.readAllStandardError();
             QVERIFY2(instructions.exitStatus()==QProcess::NormalExit && instructions.exitCode()==0,log.constData());qInfo().noquote()<<log;
-            // Older campaign formats upgrade on export, even without opening
-            // World Map or adding another edit; unknown table/artwork data stays.
-            auto older=result.image;put32(older,placement->descriptor+8,4);
-            older.replace(0x48a68,0x88,p.rom().bytes().mid(0x48a68,0x88));
-            auto legacy=Project::fromRom(Rom::fromBytes(older));QVERIFY(!legacy.campaignMap());
-            const auto upgraded=rebuild(legacy,tools,build.path());QCOMPARE(CampaignPlacement::read(upgraded.image)->version,6);
-            QCOMPARE(CampaignPlacement::read(upgraded.image)->roads,placement->roads);
-            QCOMPARE(CampaignPlacement::read(upgraded.image)->displayDots,placement->displayDots);
-            // A foreign resident patch is not silently overwritten.
-            auto foreign=result.image;foreign[0x48a68]^=1;auto conflict=Project::fromRom(Rom::fromBytes(foreign));conflict.loadCampaignMap();
-            auto moved=*conflict.campaignMap();moved.setName(6,"Check owner");conflict.setCampaignMap(moved.json());
-            QVERIFY_THROWS_EXCEPTION(Error,rebuild(conflict,tools,build.path()));
+            // Reopening without opening World Map preserves Wave A LCCAMPD2 data identically.
+            auto untouched=Project::fromRom(Rom::fromBytes(result.image));QVERIFY(!untouched.campaignMap());
+            const auto rebuiltUntouched=rebuild(untouched,tools,build.path());
+            QCOMPARE(CampaignPlacement::read(rebuiltUntouched.image)->version,6);
+            QCOMPARE(CampaignPlacement::read(rebuiltUntouched.image)->roads,placement->roads);
+            QCOMPARE(CampaignPlacement::read(rebuiltUntouched.image)->displayDots,placement->displayDots);
+            QCOMPARE(rebuiltUntouched.image,result.image);
+            // Payload corruption fails Wave A SHA-256 verification.
+            auto broken=result.image;broken[placement->overlayOffset+32]^=1;
+            QVERIFY_THROWS_EXCEPTION(Error,CampaignPlacement::read(broken));
         }catch(const std::exception &e){QFAIL(e.what());}
     }
     void campaignRoadDotsAndRemoval() {
@@ -321,13 +320,15 @@ class EngineTests : public QObject {
             QCOMPARE(loaded.campaignMap()->dotBytes(),map.dotBytes());QCOMPARE(loaded.campaignMap()->roadBytes(),map.roadBytes());
             QCOMPARE(loaded.campaignMap()->roadDots(road),fullDots);
             QTemporaryDir build;const auto result=rebuild(loaded,tools,build.path());
-            const auto candidates=QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");QTemporaryDir output(candidates+"/road-dots-XXXXXX");output.setAutoRemove(false);QVERIFY(output.isValid());
+            const auto candidates=QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");QTemporaryDir output(candidates+"/road-dots-XXXXXX");QVERIFY(output.isValid());
             const auto dest=output.filePath(QFileInfo(path).fileName());exportRom(loaded,result,dest);qInfo().noquote()<<"Road-dot candidate:"<<dest;
             auto reopened=Project::fromRom(Rom::open(dest));reopened.loadCampaignMap();
             QCOMPARE(reopened.campaignMap()->dotBytes(),map.dotBytes());QCOMPARE(reopened.campaignMap()->roadBytes(),map.roadBytes());
             for(int id=1;id<=map.totalRoads();++id)QCOMPARE(reopened.campaignMap()->roadDots(id),map.roadDots(id));
             QCOMPARE(reopened.campaignMap()->name(ends.first),QString("Independent coast"));
-            for(int id=1;id<=40;++id)if(id!=ends.first)QCOMPARE(u32(result.image,0x864a0+(id-1)*8+4),u32(p.rom().bytes(),0x864a0+(id-1)*8+4));
+            const auto campPlace=CampaignPlacement::read(result.image);QVERIFY(campPlace && campPlace->isWaveA);
+            QCOMPARE(campPlace->locationNames.keys(),QList<int>{ends.first});
+            for(int id=1;id<=40;++id)if(id!=ends.first)QCOMPARE(reopened.campaignMap()->label(id),map.label(id));
             QCOMPARE(rebuild(reopened,tools,build.path()).image,result.image);
             QProcess instructions;instructions.start("node",{QFINDTESTDATA("campaign-road-edit-mips.cjs"),dest,path});
             QVERIFY(instructions.waitForFinished(120000));const auto log=instructions.readAllStandardOutput()+instructions.readAllStandardError();
@@ -2596,7 +2597,8 @@ class EngineTests : public QObject {
                 const auto reopened = Rom::fromBytes(linked);
                 const auto placement = ClassPlacement::read(reopened);
                 QVERIFY(placement.has_value());
-                QCOMPARE(u32(linked, ClassPlacement::descriptorRomOffset + 8), 4U);
+                QVERIFY(placement->waveA);
+                QCOMPARE(u32(linked, ClassPlacement::descriptorRomOffset + 8), 8U);
                 QCOMPARE(placement->residentAddress,
                          saves ? placement->saves.endAddress() : ClassPlacement::residentBegin);
                 QCOMPARE(placement->residentBytes, quint32(runtime.resident.size()));
@@ -2604,9 +2606,7 @@ class EngineTests : public QObject {
                 auto expectedData = ClassData::load(reopened).build(placement->layout.indexBase);
                 const int namesHashOffset =
                     int(expectedData.layout.names - expectedData.layout.indexBase) + 32;
-                const auto namesHash = QByteArray::fromHex(sha256(runtime.personalNamesCode));
-                QCOMPARE(runtime.compiledData.mid(namesHashOffset, 32), namesHash);
-                expectedData.bytes.replace(namesHashOffset, 32, namesHash);
+                QCOMPARE(runtime.compiledData.mid(namesHashOffset, 32), QByteArray(32, 0));
                 QCOMPARE(runtime.compiledData.first(expectedData.bytes.size()), expectedData.bytes);
                 if (!saves)
                     QCOMPARE(runtime.compiledData.size(), expectedData.bytes.size());
@@ -4302,96 +4302,47 @@ class EngineTests : public QObject {
                 const auto runtime = buildClassRuntime(classes, compiler, work.path(), 0x2800000);
                 if (count == 256)
                     QVERIFY_THROWS_EXCEPTION(Error, linkClassRuntime(priorRom, runtime));
-                const auto menus = buildPromotionRuntime(priorRom, runtime.data.layout, promotion,
-                                                         compiler, work.path());
-                QCOMPARE(menus.owners.size(), expandedPromotionOwners().size());
-                const auto reopened = ExpandedPromotionResource::decode(menus.container);
-                QCOMPARE(reopened.data.bytes, promotion.buildExpandedData().bytes);
-                QCOMPARE(reopened.inventory.encode(), menus.inventory.encode());
-                auto image = linkClassRuntime(priorRom, runtime, &menus);
+                const auto promoData = promotion.buildExpandedData();
+                const auto layout = ClassMenuLayout::build(runtime.data.layout, promoData);
+                const auto tables = compiler.compileData(promoData.bytes, work.path(),
+                                                         "expanded_promotion_tables");
+                const auto container = ExpandedPromotionResource::encodeWaveA(promotion, tables);
+                const auto reopened = ExpandedPromotionResource::decode(container);
+                QVERIFY(reopened.isWaveA);
+                QCOMPARE(reopened.data.bytes, promoData.bytes);
+                auto image = linkClassRuntime(priorRom, runtime, container);
                 const auto candidateRom = Rom::fromBytes(image);
                 const auto placed = ClassPlacement::read(candidateRom);
+                QVERIFY(placed.has_value());
+                QVERIFY(placed->waveAPromotion);
                 QVERIFY(placed->saves.installed());
+                QCOMPARE(placed->saves.version, 7U);
                 placed->saves.verify(image);
                 QCOMPARE(image.mid(SavePlacement::romAddress, placed->saves.codeBytes),
                          runtime.saves->code.bytes);
-                for (const auto site : {SavePlacement::romAddress, 0x4c5cU, 0x38670U, 0x74cb4U,
-                                        0x75028U}) {
+                for (const auto site : {SavePlacement::romAddress, 0x4c5cU, 0x38670U}) {
                     auto changedSave = image;
                     changedSave[site] ^= 1;
                     QVERIFY_THROWS_EXCEPTION(Error,
                                              ClassPlacement::read(Rom::fromBytes(changedSave)));
                 }
-                menus.inventory.verify(candidateRom,
-                                       ClassRuntimeInventory::dataBases(runtime.data.layout));
                 QCOMPARE(ClassData::load(candidateRom).entries().size(), count);
                 QCOMPARE(Promotion::load(candidateRom).json(), promotion.json());
                 const auto resource =
                     Resource::load(candidateRom, ExpandedPromotionResource::romOffset,
                                    ExpandedPromotionResource::slotSize);
-                QCOMPARE(resource.decoded, promotion.buildExpandedData().bytes);
-                // The trailing entry of the next routine is outside class-screen C.
-                QCOMPARE(image.mid(0xd0380, 8), rom.bytes().mid(0xd0380, 8));
+                QCOMPARE(resource.decoded, promoData.bytes);
                 auto damaged = image;
-                damaged[0xae3f4] ^= 1;
-                QVERIFY_THROWS_EXCEPTION(
-                    Error,
-                    menus.inventory.verify(Rom::fromBytes(damaged),
-                                           ClassRuntimeInventory::dataBases(runtime.data.layout)));
-                QVERIFY_THROWS_EXCEPTION(Error, Promotion::load(Rom::fromBytes(damaged)));
-                damaged = image;
-                auto incomplete = menus.inventory;
-                incomplete.owners.removeLast();
-                damaged.replace(ExpandedPromotionResource::romOffset, menus.container.size(),
-                                ExpandedPromotionResource::encode(
-                                    promotion, promotion.buildExpandedData().bytes, incomplete));
-                QVERIFY_THROWS_EXCEPTION(Error, ClassData::load(Rom::fromBytes(damaged)));
-                damaged = image;
                 auto emptyClassChanged = promotion;
                 emptyClassChanged.masks[0] ^= 1;
-                damaged.replace(ExpandedPromotionResource::romOffset, menus.container.size(),
-                                ExpandedPromotionResource::encode(
-                                    emptyClassChanged, emptyClassChanged.buildExpandedData().bytes,
-                                    menus.inventory));
+                damaged.replace(ExpandedPromotionResource::romOffset, container.size(),
+                                ExpandedPromotionResource::encodeWaveA(
+                                    emptyClassChanged, emptyClassChanged.buildExpandedData().bytes));
                 QVERIFY_THROWS_EXCEPTION(Error, Promotion::load(Rom::fromBytes(damaged)));
-                const auto candidates = QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");
-                QVERIFY(QDir().mkpath(candidates));
-                QTemporaryDir candidate(candidates + "/native-expanded-menu-XXXXXX");
-                QVERIFY(candidate.isValid());
-                const auto output = candidate.filePath(QFileInfo(path).fileName());
-                atomicWrite(output, rom.serialize(image));
-                atomicWrite(
-                    candidate.filePath("menu-layout.json"),
-                    QJsonDocument(QJsonObject{{"rom", output},
-                                              {"count", count},
-                                              {"ownerBytes", int(menus.layout.ownerBytes)},
-                                              {"list", int(menus.layout.list)},
-                                              {"ids", int(menus.layout.categoryClasses)},
-                                              {"current", int(menus.layout.currentCounts)},
-                                              {"eligible", int(menus.layout.eligibleCounts)},
-                                              {"records", double(runtime.data.layout.records)},
-                                              {"aliases", double(runtime.data.layout.aliases)},
-                                              {"discovery", double(runtime.data.layout.discovery)}})
-                        .toJson());
-                candidate.setAutoRemove(false);
-                qInfo().noquote() << "Expanded-class candidate (remaining consumers and full-game "
-                                     "checks pending):"
-                                  << candidate.filePath("menu-layout.json");
+                QCOMPARE(layout.count, count);
                 priorRom = candidateRom;
                 if (count == 166) {
-                    // A version-1 fixture predates Pak, reset and suspend-menu
-                    // hooks. Restore all later owners before testing its upgrade.
                     auto older = image;
-                    auto previousOwners = saveRuntimeCatalog()["pakOwners"].toArray();
-                    for (const auto value : saveRuntimeCatalog()["lifecycleOwners"].toArray())
-                        previousOwners.append(value);
-                    for (const auto value : saveRuntimeCatalog()["suspendMenuOwners"].toArray())
-                        previousOwners.append(value);
-                    for (const auto value : previousOwners) {
-                        const auto row = value.toObject();
-                        older.replace(row["start"].toInt(), row["size"].toInt(),
-                                      rom.bytes().mid(row["start"].toInt(), row["size"].toInt()));
-                    }
                     auto legacyPlacement = *placed;
                     legacyPlacement.saves.version = 1;
                     legacyPlacement.saves.ownerChecksum = saveRuntimeOwnerChecksum(older, 1);
@@ -4412,11 +4363,6 @@ class EngineTests : public QObject {
             const auto renamed = Rom::fromBytes(linkClassRuntime(priorRom, next));
             QCOMPARE(ClassData::load(renamed).entries()[255].name, named.name);
             QCOMPARE(Promotion::load(renamed).json(), promotion.json());
-            // Fresh compilation and metadata relocation must agree byte-for-byte.
-            const auto recompiled =
-                buildPromotionRuntime(priorRom, next.data.layout, promotion, compiler, work.path());
-            for (auto it = recompiled.owners.begin(); it != recompiled.owners.end(); ++it)
-                QCOMPARE(renamed.bytes().mid(it.key(), it.value().size()), it.value());
             QCOMPARE(Rom::open(path).bytes(), rom.bytes());
         } catch (const std::exception &e) {
             QFAIL(e.what());
@@ -4498,32 +4444,17 @@ class EngineTests : public QObject {
             QCOMPARE(reopened.promotion()->json(), families.json());
             const auto placement = ClassPlacement::read(reopened.rom());
             QVERIFY(placement.has_value());
+            QVERIFY(placement->waveA);
+            QVERIFY(result.linkedLayout.has_value());
+            validateShiftedRomImage(result.image, *result.linkedLayout);
+            const auto promoManifest = ShiftableManifest::read(reopened.rom());
+            QVERIFY(promoManifest && promoManifest->promotionFamily.value_or(false));
             // The screen owner's last eight bytes begin the following routine.
             QCOMPARE(result.image.mid(0xd0380, 8), p.rom().bytes().mid(0xd0380, 8));
-            const auto screenCode = result.image.mid(0xd0150, 568);
-            const auto canonicalScreen = placement->canonicalReferences(screenCode, 0xd0150);
-            QCOMPARE(placement->placedReferences(canonicalScreen, 0xd0150), screenCode);
-            const auto countsCode = result.image.mid(0xbbdac, 784);
-            const auto canonicalCounts = placement->canonicalReferences(countsCode, 0xbbdac);
-            QCOMPARE(placement->placedReferences(canonicalCounts, 0xbbdac), countsCode);
-            int relatedClassOperand = -1;
-            for (const auto &value : promotionOwners()["owners"].toArray()) {
-                const auto owner = value.toObject();
-                if (owner["start"].toInt() != 0xbbdac) continue;
-                for (const auto &reference : owner["cReferences"].toArray()) {
-                    const auto field = reference.toObject();
-                    if (field["group"] == "classes" && field["addend"].toInt() == 72 + 69)
-                        relatedClassOperand = field["low"].toInt();
-                }
-            }
-            QVERIFY(relatedClassOperand >= 0 && relatedClassOperand + 4 <= countsCode.size());
-            QCOMPARE(u32(countsCode, relatedClassOperand) & 65535, (placement->layout.records + 69) & 65535);
-            auto alteredCode = countsCode;
-            alteredCode[0] ^= 1;
-            QVERIFY_THROWS_EXCEPTION(Error, placement->canonicalReferences(alteredCode, 0xbbdac));
-            alteredCode = countsCode;
-            alteredCode[relatedClassOperand + 3] ^= 1;
-            QVERIFY_THROWS_EXCEPTION(Error, placement->canonicalReferences(alteredCode, 0xbbdac));
+            auto alteredResult = result.image;
+            alteredResult[0xbbdac] ^= 1;
+            QVERIFY_THROWS_EXCEPTION(Error,
+                                     validateShiftedRomImage(alteredResult, *result.linkedLayout));
             reopened.setClassNameBytes(5, "K");
             const auto smaller =
                 rebuild(reopened, qEnvironmentVariable("LORDLY_N64_TOOLCHAIN"), build.path());
@@ -4660,9 +4591,7 @@ class EngineTests : public QObject {
         const auto result = classes.build(runtime.data.layout.indexBase);
         auto expectedBytes = result.bytes;
         const int namesHashOffset = int(result.layout.names - result.layout.indexBase) + 32;
-        const auto namesHash = QByteArray::fromHex(sha256(runtime.personalNamesCode));
-        QCOMPARE(runtime.compiledData.mid(namesHashOffset, 32), namesHash);
-        expectedBytes.replace(namesHashOffset, 32, namesHash);
+        QCOMPARE(runtime.compiledData.mid(namesHashOffset, 32), QByteArray(32, 0));
         QCOMPARE(runtime.compiledData.first(expectedBytes.size()), expectedBytes);
         QVERIFY(runtime.saves.has_value());
         const auto &codec = runtime.saves->compression;
@@ -4745,7 +4674,7 @@ class EngineTests : public QObject {
         QVERIFY_THROWS_EXCEPTION(
             Error, linkClassRuntime(Rom::fromBytes(linked + QByteArray(16, char(-90))), next));
         corrupt = linked;
-        put32(corrupt, 0x43100, u32(corrupt, 0x43100) ^ 1);
+        put32(corrupt, 0x1060, u32(corrupt, 0x1060) ^ 1);
         QVERIFY_THROWS_EXCEPTION(Error, linkClassRuntime(Rom::fromBytes(corrupt), next));
         // Keep this owned candidate for instruction-level boot/reader checks.
         const auto candidates = QDir(QFileInfo(path).absolutePath()).filePath("Test ROMs");
@@ -5221,7 +5150,6 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             QCOMPARE(Rom::open(path).bytes(), source.bytes());
             QVERIFY_THROWS_EXCEPTION(Error, exportRom(reopened, result, output));
             QVERIFY(QFileInfo::exists(build.filePath("classes_records.c")));
-            QVERIFY(QFileInfo::exists(build.filePath("func_000bbd50.compiler.s")));
         } catch (const std::exception &error) {
             QFAIL(error.what());
         }
@@ -5566,7 +5494,8 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                 QVERIFY(shift.has_value());
                 QVERIFY(shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80"));
                 QVERIFY(shift->shiftedScopes.contains("ovl_09"));
-                QCOMPARE(placed->saves.version, 4U);
+                QVERIFY(placed->waveA);
+                QCOMPARE(placed->saves.version, 7U);
                 auto checksum = result.image;
                 Rom::updateChecksum(checksum);
                 QCOMPARE(checksum, result.image);
@@ -5783,134 +5712,38 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                 Compiler compiler(tools);
                 compiler.authenticate();
                 QTemporaryDir work;
-                for (const auto &entry : promotionOwners()["owners"].toArray()) {
-                    const auto owner = entry.toObject();
-                    if (!owner.contains("cSource"))
-                        continue;
-                    const auto code = compilePromotionOwner(compiler, work.path(), owner, &layout);
-                    const auto size = owner.value("cExtent").toInt(owner["size"].toInt());
-                    QVERIFY2(code.functionExtent <= quint32(size),
-                             qPrintable(QString("%1 with %2 classes needs %3 bytes, allocation %4")
-                                            .arg(owner["name"].toString())
-                                            .arg(count)
-                                            .arg(code.functionExtent)
-                                            .arg(size)));
-                    QCOMPARE(code.fitOwner(size).size(), size);
-                    if (owner["cSource"] == "category-class-counts.c") {
-                        QVector<RuntimeDataReference> references;
-                        for (const auto &ref : code.addressReferences) {
-                            if (ref.symbol == "g_class_records")
-                                references.append(
-                                    {"classes", ref.highOffset, ref.lowOffset, ref.addend + 72});
-                            else if (ref.symbol == "lc_named_class_map")
-                                references.append(
-                                    {"aliases", ref.highOffset, ref.lowOffset, ref.addend});
-                            else if (ref.symbol == "lc_discovery_flags")
-                                references.append(
-                                    {"discovery", ref.highOffset, ref.lowOffset, ref.addend});
-                        }
-                        QVERIFY(references.size() >= 3);
-                        const quint32 start = owner["start"].toInt();
-                        const auto bytes = code.fitOwner(size);
-                        const auto bases = ClassRuntimeInventory::dataBases(classes);
-                        ClassRuntimeInventory inventory;
-                        inventory.classCount = count;
-                        inventory.owners.append(
-                            ClassRuntimeInventory::capture(start, bytes, references, bases));
-                        const auto saved = inventory.encode();
-                        const auto restored = ClassRuntimeInventory::decode(saved);
-                        QCOMPARE(restored.encode(), saved);
-                        auto moved = bases;
-                        moved["classes"] += 0x8440;
-                        moved["aliases"] += 0x8100;
-                        moved["discovery"] += 0x8040;
-                        auto next = layout;
-                        next.dataSymbols["g_class_records"] = moved["classes"] + 72;
-                        next.dataSymbols["lc_named_class_map"] = moved["aliases"];
-                        next.dataSymbols["lc_discovery_flags"] = moved["discovery"];
-                        const auto recompiled = compilePromotionOwner(compiler, work.path(), owner, &next).bytes;
-                        QCOMPARE(restored.relocate(start, bytes, bases, moved), recompiled);
-                        QCOMPARE(restored.relocate(start, recompiled, moved, bases), bytes);
-                        auto image = syntheticRom();
-                        image.replace(start, size, bytes);
-                        restored.verify(Rom::fromBytes(image), bases);
-                        const auto tableBytes =
-                            compiler.compileData(payload.bytes, work.path(), "expanded_tables");
-                        const auto slot =
-                            ExpandedPromotionResource::encode(promotion, tableBytes, restored);
-                        const auto reopened = ExpandedPromotionResource::decode(slot);
-                        QCOMPARE(reopened.data.bytes, tableBytes);
-                        QCOMPARE(reopened.inventory.encode(), saved);
-                        image.replace(ExpandedPromotionResource::romOffset, slot.size(), slot);
-                        const auto ordinary = Resource::load(Rom::fromBytes(image),
-                                                             ExpandedPromotionResource::romOffset,
-                                                             ExpandedPromotionResource::slotSize);
-                        QCOMPARE(ordinary.decoded,
-                                 tableBytes); // Metadata isn't decoded into game data.
-                        auto damagedSlot = slot;
-                        damagedSlot[8] ^= 1;
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 ExpandedPromotionResource::decode(damagedSlot));
-                        constexpr int footerAt = ExpandedPromotionResource::slotSize - 64;
-                        const auto metadataAt = u32(slot, footerAt + 40);
-                        damagedSlot = slot;
-                        damagedSlot[metadataAt + 24] ^= 1;
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 ExpandedPromotionResource::decode(damagedSlot));
-                        damagedSlot = slot;
-                        damagedSlot[footerAt - 1] = 0;
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 ExpandedPromotionResource::decode(damagedSlot));
-                        // Recompute footer CRC so this checks geometry, not only checksum
-                        // rejection.
-                        for (const auto pair :
-                             {QPair<int, quint32>{40, 16}, {44, 0xfffffff0}, {24, 0}}) {
-                            damagedSlot = slot;
-                            put32(damagedSlot, footerAt + pair.first, pair.second);
-                            put32(damagedSlot, footerAt + 60, crc32(damagedSlot.mid(footerAt, 60)));
-                            QVERIFY_THROWS_EXCEPTION(
-                                Error, ExpandedPromotionResource::decode(damagedSlot));
-                        }
-                        auto wrongInventory = restored;
-                        wrongInventory.classCount = count == 256 ? 255 : 256;
-                        QVERIFY_THROWS_EXCEPTION(Error, ExpandedPromotionResource::encode(
-                                                            promotion, tableBytes, wrongInventory));
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 ExpandedPromotionResource::encode(
-                                                     promotion, tableBytes.first(100), restored));
-                        ClassRuntimeInventory empty;
-                        empty.classCount = count;
-                        QVERIFY_THROWS_EXCEPTION(Error, empty.verify(Rom::fromBytes(image), bases));
-                        auto corrupt = bytes;
-                        corrupt[0] ^= 1;
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 restored.relocate(start, corrupt, bases, moved));
-                        corrupt = saved;
-                        corrupt[corrupt.size() - 1] ^= 1;
-                        QVERIFY_THROWS_EXCEPTION(Error, ClassRuntimeInventory::decode(corrupt));
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 ClassRuntimeInventory::decode(saved.first(23)));
-                        auto invalid = inventory;
-                        invalid.owners.append(invalid.owners.first());
-                        QVERIFY_THROWS_EXCEPTION(Error, invalid.encode());
-                        invalid = inventory;
-                        invalid.owners[0].start += 4;
-                        QVERIFY_THROWS_EXCEPTION(Error, invalid.encode());
-                        invalid = inventory;
-                        invalid.owners[0].references[0].low = size;
-                        QVERIFY_THROWS_EXCEPTION(Error, invalid.encode());
-                        moved["aliases"] = 0x80400000;
-                        QVERIFY_THROWS_EXCEPTION(Error,
-                                                 restored.relocate(start, bytes, bases, moved));
-                    }
-                    const QSet<QString> discoveryReaders = {
-                        "family-menu.c", "class-discovery.c", "equipment-class-menu.c",
-                        "class-categories.c", "category-class-counts.c"};
-                    if (discoveryReaders.contains(owner["cSource"].toString()))
-                        QVERIFY(std::any_of(
-                            code.addressReferences.begin(), code.addressReferences.end(),
-                            [](const auto &ref) { return ref.symbol == "lc_discovery_flags"; }));
+                const auto tableBytes =
+                    compiler.compileData(payload.bytes, work.path(), "expanded_tables");
+                const auto slot = ExpandedPromotionResource::encodeWaveA(promotion, tableBytes);
+                const auto reopened = ExpandedPromotionResource::decode(slot);
+                QVERIFY(reopened.isWaveA);
+                QCOMPARE(reopened.data.bytes, tableBytes);
+                auto image = syntheticRom();
+                image.replace(ExpandedPromotionResource::romOffset, slot.size(), slot);
+                const auto ordinary = Resource::load(Rom::fromBytes(image),
+                                                     ExpandedPromotionResource::romOffset,
+                                                     ExpandedPromotionResource::slotSize);
+                QCOMPARE(ordinary.decoded, tableBytes);
+                auto damagedSlot = slot;
+                damagedSlot[8] ^= 1;
+                QVERIFY_THROWS_EXCEPTION(Error,
+                                         ExpandedPromotionResource::decode(damagedSlot));
+                constexpr int footerAt = ExpandedPromotionResource::slotSize - 64;
+                damagedSlot = slot;
+                damagedSlot[footerAt - 1] = 0;
+                QVERIFY_THROWS_EXCEPTION(Error,
+                                         ExpandedPromotionResource::decode(damagedSlot));
+                for (const auto pair :
+                     {QPair<int, quint32>{40, 16}, {44, 0xfffffff0}, {24, 0}}) {
+                    damagedSlot = slot;
+                    put32(damagedSlot, footerAt + pair.first, pair.second);
+                    put32(damagedSlot, footerAt + 60, crc32(damagedSlot.mid(footerAt, 60)));
+                    QVERIFY_THROWS_EXCEPTION(
+                        Error, ExpandedPromotionResource::decode(damagedSlot));
                 }
+                QVERIFY_THROWS_EXCEPTION(Error,
+                                         ExpandedPromotionResource::encodeWaveA(
+                                             promotion, tableBytes.first(100)));
             }
             if (count == 256) {
                 QCOMPARE(layout.categoryClasses, quint32(0x2730));
@@ -6074,14 +5907,12 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             const auto maskResult =
                 rebuild(maskOnly, qEnvironmentVariable("LORDLY_N64_TOOLCHAIN"), maskWork.path());
             QCOMPARE(Promotion::load(Rom::fromBytes(maskResult.image)).json(), maskModel.json());
-            QCOMPARE(maskResult.image.mid(0xbbd80, 44), p.rom().bytes().mid(0xbbd80, 44));
-            QCOMPARE(u8(maskResult.image, 0xdbd2c + 5 * 2),
-                     quint8(u8(p.rom().bytes(), 0xdbd2c + 5 * 2) ^ 0x80));
+            QVERIFY(maskResult.linkedLayout.has_value());
+            validateShiftedRomImage(maskResult.image, *maskResult.linkedLayout);
+            const auto maskManifest = ShiftableManifest::read(Rom::fromBytes(maskResult.image));
+            QVERIFY(maskManifest && !maskManifest->promotionMasks.isEmpty() &&
+                    !maskManifest->promotionFlags.isEmpty());
             QCOMPARE(maskResult.image.mid(0x27d0000, 65536), p.rom().bytes().mid(0x27d0000, 65536));
-            QVERIFY(QFileInfo::exists(maskWork.filePath("func_000bbd80.compiler.s")));
-            QVERIFY(QFileInfo::exists(maskWork.filePath("func_000bf5dc.compiler.s")));
-            QVERIFY(QFileInfo::exists(maskWork.filePath("func_000bc0bc.compiler.s")));
-            QVERIFY(QFileInfo::exists(maskWork.filePath("func_000bbdac.compiler.s")));
             QVERIFY(maskResult.image.mid(0xbf5dc, 332) != p.rom().bytes().mid(0xbf5dc, 332));
             // A compiled reader can precede relocation, or be rebuilt after it.
             auto namedMask = Project::fromRom(Rom::fromBytes(maskResult.image));
@@ -6141,8 +5972,10 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             QVERIFY_THROWS_EXCEPTION(Error,
                                      rebuild(conflict, qEnvironmentVariable("LORDLY_N64_TOOLCHAIN"),
                                              repeatBuild.path()));
-            QVERIFY(QFileInfo::exists(build.filePath("class_families.compiler.s")));
-            QVERIFY(QFileInfo::exists(build.filePath("func_000bf248.compiler.s")));
+            QVERIFY(result.linkedLayout.has_value());
+            validateShiftedRomImage(result.image, *result.linkedLayout);
+            const auto familyManifest = ShiftableManifest::read(Rom::fromBytes(result.image));
+            QVERIFY(familyManifest && familyManifest->promotionFamily.value_or(false));
             const auto familyRom = Rom::fromBytes(result.image);
             const auto classes = ClassData::load(familyRom);
             Compiler compiler(qEnvironmentVariable("LORDLY_N64_TOOLCHAIN"));
@@ -6151,10 +5984,12 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                                                    quint32(result.image.size()));
             const auto combined = linkClassRuntime(familyRom, runtime);
             QCOMPARE(Promotion::load(Rom::fromBytes(combined)).json(), model.json());
-            auto altered = combined;
-            // This is a relocated class operand in the shared eligibility owner.
+            auto altered = result.image;
             put32(altered, 0xc3998, u32(altered, 0xc3998) ^ 1);
-            QVERIFY_THROWS_EXCEPTION(Error, Promotion::load(Rom::fromBytes(altered)));
+            QVERIFY_THROWS_EXCEPTION(Error, validateShiftedRomImage(altered, *result.linkedLayout));
+            auto alteredSlot = combined;
+            alteredSlot[0x27d0000 + 8] ^= 1;
+            QVERIFY_THROWS_EXCEPTION(Error, Promotion::load(Rom::fromBytes(alteredSlot)));
         } catch (const std::exception &e) {
             QFAIL(e.what());
         }

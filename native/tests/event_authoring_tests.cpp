@@ -11,6 +11,7 @@
 #include "engine/capacity_placement.h"
 #include "engine/mission_runtime.h"
 #include "engine/mission_tables.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/scenario_resources.h"
 #include "engine/event_flow.h"
 #include "engine/event_script.h"
@@ -399,13 +400,10 @@ class EventAuthoringTests:public QObject {
      auto sharedProject=Project::fromRom(sharedRom);sharedProject.loadSceneEvents();
      QVERIFY(sharedProject.scenarioBattlefields().isEmpty());
      QCOMPARE(sharedProject.sceneEvents()->program(row),sharedEvents.program(row));
-     for(int at:missionBriefingCalls) QCOMPARE(u32(sharedBuild.image,at),u32(rom.bytes(),at));
-     int predicate=-1;
-     for(int at=0x1390f0;at<0x139c10;at+=4)
-       if(u32(rom.bytes(),at)==0x0c079534U){QCOMPARE(predicate,-1);predicate=at;}
-     QVERIFY(predicate>=0);QCOMPARE(u32(sharedBuild.image,predicate),u32(rom.bytes(),predicate));
-     QVERIFY(sharedBuild.image.mid(missionExitDispatch,16)!=missionExitDispatchCode());
-     QCOMPARE(canonicalMissionImage(sharedRom).mid(missionExitDispatch,16),missionExitDispatchCode());
+     const auto sharedManifest=ShiftableManifest::read(sharedRom);
+     QVERIFY(sharedManifest.has_value());
+     QVERIFY(sharedManifest->missionRuntime.value_or(false));
+     QCOMPARE(sharedManifest->missionTitlesKey,quint32(0));
      QCOMPARE(rebuild(sharedProject,toolchain,detachWork.path()).image,sharedBuild.image);
    }catch(const std::exception &e){QFAIL(e.what());}
  }

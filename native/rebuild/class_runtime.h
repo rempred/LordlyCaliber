@@ -10,7 +10,6 @@
 #include "rebuild/movement_runtime.h"
 
 namespace lordly {
-struct PromotionRuntimeBuild;
 struct CapacityRuntimeBuild;
 class LeaderAffinity;
 struct ClassRuntimeBuild {
@@ -23,7 +22,7 @@ struct ClassRuntimeBuild {
     std::optional<AttackPlacement> attacks;
     std::optional<ConsumableTreePlacement> consumableTrees;
     std::optional<MovementDataRuntime> movement;
-    QByteArray resident, personalNamesCode, affinityOwner;
+    QByteArray resident, affinityOwner;
     quint32 affinityRomOffset = 0, affinityAddress = 0, affinitySize = 0;
     QByteArray affinitySha256;
     QMap<quint32, QByteArray> descriptionOwners;
@@ -72,5 +71,5 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const ConsumableData *consumables = nullptr, int bagCapacity = 40,
                   quint32 sortNamesKey = 0, quint32 ramBase = 0);
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
-                            const PromotionRuntimeBuild *menus = nullptr);
+                            const QByteArray &expandedPromotionSlot = {});
 } // namespace lordly

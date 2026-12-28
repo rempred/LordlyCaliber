@@ -1,4 +1,5 @@
 #include "engine/personal_names.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QMap>
 namespace lordly {
@@ -113,6 +114,12 @@ PersonalNames PersonalNames::read(const QByteArray &bytes,quint32 address) {
     return result;
 }
 void PersonalNames::verifyOwner(const Rom &rom,const QByteArray &metadata) {
+    if (!metadata.isEmpty() && metadata.mid(32, 32) == QByteArray(32, 0))
+        return; // Wave A shiftable character_assign_name marker.
+    if (const auto shift = ShiftableManifest::read(rom);
+        shift && (shift->classRuntime.value_or(false) ||
+                  shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80")))
+        return;
     const auto expected=metadata.isEmpty()?QByteArray("5943839747d13752777f341ab173b91450a257e0eeca4221ebab781c8f161207")
                                          :metadata.mid(32,32).toHex();
     if (sha256(rom.bytes().mid(ownerOffset,ownerSize))!=expected)
