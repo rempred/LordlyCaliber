@@ -40,6 +40,7 @@ bool ShiftableManifest::empty() const {
            !promotionExpanded.has_value() && !promotionFamily.has_value() &&
            promotionMasks.isEmpty() && promotionFlags.isEmpty() &&
            !classRuntime.has_value() && !saveRuntime.has_value() && !customStoryFlags.has_value() &&
+           !armyCapacity.has_value() &&
            cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
            scenarioBgmTracks.isEmpty() && retailMissionTableRows.isEmpty() &&
            !persuasionOffset && !persuasionTable2Offset &&
@@ -197,6 +198,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["saveRuntime"] = *saveRuntime;
     if (customStoryFlags.has_value())
         obj["customStoryFlags"] = *customStoryFlags;
+    if (armyCapacity.has_value())
+        obj["armyCapacity"] = *armyCapacity;
     if (!cursorBoundaryKeys.isEmpty()) {
         QList<int> sortedKeys = cursorBoundaryKeys.values();
         std::sort(sortedKeys.begin(), sortedKeys.end());
@@ -410,6 +413,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.saveRuntime = json["saveRuntime"].toBool();
     if (json.contains("customStoryFlags"))
         out.customStoryFlags = json["customStoryFlags"].toBool();
+    if (json.contains("armyCapacity"))
+        out.armyCapacity = json["armyCapacity"].toBool();
     for (const auto &v : json["cursorBoundaryKeys"].toArray())
         out.cursorBoundaryKeys.insert(v.toInt());
     if (json["movementTypes"].isObject())

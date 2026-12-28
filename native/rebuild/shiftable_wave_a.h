@@ -13,72 +13,8 @@ namespace lordly {
 class Project;
 struct NewCampaignInput;
 
-struct WaveACompositionPlan {
-    // Names of legacy GameRules builds superseded by ShiftableComposer in this export.
-    QSet<QString> shiftedRuleNames;
-    bool shiftedExperience = false;
-    bool shiftedChaosCounter = false;
-    bool shiftedDisplayLuck = false;
-    bool shiftedDisplayAlignment = false;
-    bool shiftedAnimationOverrides = false;
-    bool shiftedReserveXpHook = false;
-    bool shiftedWeaponStatus = false;
-    bool shiftedDayNight = false;
-    bool shiftedScenarioBgm = false;
-    bool shiftedPoseRuntime = false;
-    bool shiftedAngelPromotion = false;
-    bool shiftedPersuasion = false;
-    bool shiftedPersuasionTable2 = false;
-    bool shiftedEncounterRewards = false;
-    bool shiftedCustomBattlePhases = false;
-    bool shiftedCapacityBattlePhases = false;
-    bool shiftedCustomTalkSeq = false;
-    bool shiftedCapacityTalkSeq = false;
-    bool shiftedCustomRound = false;
-    bool shiftedCustomMaterializer = false;
-    bool shiftedCapacityMaterializer = false;
-    bool shiftedCustomCardMessage = false;
-    bool shiftedCustomCardText = false;
-    bool shiftedShopPurchase = false;
-    bool shiftedShopStockList = false;
-    bool shiftedShopTotals = false;
-    bool shiftedConsumables = false;
-    bool shiftedEquipmentIcons = false;
-    bool shiftedConsumableIcons = false;
-    QSet<QString> shiftedEquipmentIconUnits;
-    QSet<QString> shiftedConsumableIconUnits;
-    bool shiftedCapacityFatigue = false;
-    bool shiftedCapacityEset = false;
-};
-
-struct WaveAEncounterOptions {
-    bool customSquads = false;
-    bool rewardsActive = false;
-    bool relocatePersuasion = false;
-    bool persuasionTable2Modified = false;
-    bool relocateAttacks = false;
-    bool relocateShops = false;
-    bool relocateConsumables = false;
-    int consumableCount = 45;
-    int bagCapacity = 40;
-    bool relocateConsumableEffects = false;
-    bool hasConsumableTrees = false;
-    bool relocateEquipmentIcons = false;
-    bool relocateConsumableIcons = false;
-    bool relocateClasses = false;
-    bool relocateItems = false;
-};
-
-struct WaveAPoseOptions {
-    bool wide = false;
-    bool duration = false;
-    bool bodyPolicies = false;
-    QByteArray mappings;
-};
-
-// Adds built-in shiftable features that originate shiftable compilation themselves
-// (Zero-SMC High Attack, Battle BGM overrides, Stage-Map Fatigue Tier HUD).
-// Must run before composeWaveAFeatures() so Wave A features see all touched scopes.
+// Adds all built-in Wave A shiftable features to ShiftableComposer and records
+// authoritative feature flags in ShiftableManifest.
 struct BuiltinShiftableOptions {
     bool hasAnimationOverrides = false;
     bool relocateAttacks = false;
@@ -165,6 +101,9 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
 void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
                          ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
 
+void composeWaveAPhase4(const Project &project, ShiftableComposer &composer,
+                        ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
+
 bool syncShiftedRetailMissionTables(const QByteArray &liveImage, ShiftableComposer &composer,
                                     ShiftableManifest &manifest, bool relocateMissionTables);
 
@@ -175,19 +114,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                                      QMap<QString, QByteArray> &headerOverrides,
                                      const BuiltinShiftableOptions &options);
 
-// Inspects active ShiftableComposer scopes and migrates any overlapping Wave A built-ins
-// (game-rules, experience/trainingXp, weapon-status, display-luck/display-alignment caller hooks,
-// reserve-xp caller hook) into Layer::BuiltinFeature ShiftableComposer contributions, recording
-// their authoritative state into manifest.
-WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableComposer &composer,
-                                          ShiftableManifest &manifest, bool expandedArmies,
-                                          const WaveAPoseOptions &pose = {},
-                                          const WaveAEncounterOptions &encounters = {});
-
 // Returns the retail shiftable scope ID owning a given Wave A GameRules build name (or empty).
 QString waveARuleScope(const QString &ruleBuildName);
-
-// Returns only the IconArtwork hi/lo ROM sites belonging to the shifted icon consumer TUs.
-QVector<QPair<int, int>> waveAIconSitesForUnits(int packIndex, const QSet<QString> &units);
 
 } // namespace lordly

@@ -300,6 +300,7 @@ int runProject(QCoreApplication &app, const QCommandLineParser &parser, bool wor
             report["output"] = parser.value("output");
             if (result.linkedLayout) report["layoutFile"] = layoutPath;
         }
+        report["buildTelemetry"] = result.telemetry.toJson();
         report["build"] = QJsonArray::fromStringList(result.report);
     }
     if (parser.isSet("save-project")) {

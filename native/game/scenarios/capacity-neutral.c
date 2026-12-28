@@ -25,6 +25,7 @@ int lc_capacity_player_count(void)
     return count;
 }
 
+#ifndef LC_CAPACITY_WAVE_A_CORE
 void *lc_capacity_talk_target(void)
 {
 #ifdef LC_CAPACITY_CUSTOM
@@ -33,8 +34,9 @@ void *lc_capacity_talk_target(void)
 #endif
     return lc_capacity_original_talk_target();
 }
+#endif
 
-static unsigned int clear_neutral(void)
+unsigned int lc_capacity_clear_neutral(void)
 {
     unsigned int slot, handle, class_id = 0;
     SquadRecord *source = &g_squad_records[LC_NEUTRAL_SOURCE];
@@ -50,6 +52,7 @@ static unsigned int clear_neutral(void)
     return class_id;
 }
 
+#ifndef LC_CAPACITY_WAVE_A_CORE
 #ifdef LC_CAPACITY_CUSTOM
 static int lc_capacity_custom_materialize(SquadRecord *source, int base_level)
 {
@@ -98,7 +101,7 @@ void lc_capacity_neutral_construct(void)
     unsigned int class_id = g_battle_side1_source.squad_index, level = lc_encounter_level, handle;
     unsigned int special = lc_special_encounter && lc_encounter_key == 63;
     SquadRecord *source = &g_squad_records[LC_NEUTRAL_SOURCE];
-    clear_neutral();
+    lc_capacity_clear_neutral();
     g_battle_side1_source.squad_index = LC_NEUTRAL_SOURCE;
     source->flags = 0x81;
     if (special) level += 15;
@@ -118,10 +121,11 @@ void lc_capacity_neutral_construct(void)
     source->members[1] = (unsigned char)handle;
     source->positions[1] = special ? 7 : 4;
 }
+#endif
 
 void lc_capacity_neutral_cleanup(void)
 {
-    unsigned int class_id = clear_neutral();
+    unsigned int class_id = lc_capacity_clear_neutral();
     g_battle_side1_source.squad_index = (unsigned char)class_id;
     lc_encounter_active = 0;
 }
@@ -158,6 +162,7 @@ unsigned int lc_capacity_find_enemy(unsigned int class_id)
     return 255;
 }
 
+#ifndef LC_CAPACITY_WAVE_A_CORE
 /* Keep the game's failed-persuasion presentation when no player slot exists.
  * The original recruitment routine otherwise falls back to overwriting slot0.
  * This runs before it reports success, not after a destructive copy begins.
@@ -183,6 +188,7 @@ int lc_capacity_persuasion(void)
 #endif
     return 2;
 }
+#endif
 
 /* Scripted copies retain their enemy originals. Preflight every actual occupied
  * member slot and provide a player ID for that same slot; holes never index an

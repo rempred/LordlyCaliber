@@ -25,18 +25,20 @@ const sp=fixture.overflow?Math.min(0x8037fe00,fixture.overflow.ramBase-0x200):0x
 const heapLimit=fixture.overflow?Math.min(0x80370000,fixture.overflow.ramBase):0x803f0000;
 m.load(tables,handles);m.w32(sym(0x801d0690),tables+handles.readUInt16BE(0));m.w32(sym(0x801d0680),tables+handles.readUInt16BE(4));m.w32(sym(0x801d0728),pool);
 m.load(sym(0x801ceee0),Buffer.from([1,3,3,2,2,2,1,1,1,1,1,1,4,3,3,2,3,3,3,3,3,4]));
-let heap=0,resourceKeys=new Map(),conversion;
+let heap=0,resourceKeys=new Map(),freed=new Set(),conversion,conversionInput=0,conversionOwnsInput=false;
 const read=(p,n)=>Buffer.from(m.ram.subarray(m.phys(p),m.phys(p)+n));
 const alloc=n=>{const p=heap;heap+=(n+15)&~15;assert(heap<heapLimit);return p;};
 for(const p of [0x80071c04,0x80070f30])m.trap(p,c=>c.set('v0',alloc(c.get('a0'))));
 m.trap(0x8009daf4,c=>c.set('v0',raw(c.get('a0')).length));
 m.trap(0x8009dbb8,c=>m.load(c.get('a0'),raw(c.get('a1'))));
 for(const p of [0x8009dd38,0x8009df48])m.trap(p,c=>{const key=c.get('a0'),bytes=decode(key),ptr=alloc(bytes.length);m.load(ptr,bytes);resourceKeys.set(ptr,key);c.set('v0',ptr);});
-m.trap(0x800712c4,()=>{});
+m.trap(0x800712c4,c=>{freed.add(c.get('a0'));});
 m.trap(0x80093380,c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1'))));
 m.trap(0x80093060,c=>m.load(c.get('a1'),read(c.get('a0'),c.get('a2'))));
 for(const p of [0x801c15e0,0x801c0f50])m.trap(sym(p),c=>{
- conversion={key:resourceKeys.get(c.get('a0')),child:c.get('a1'),paletteOffset:c.get('a2')-m.r32(pool+0x6c),flags:m.r32(c.get('sp')+16),sixteen:p===0x801c15e0};
+ const rawFlags=m.r32(c.get('sp')+16);
+ conversionInput=c.get('a0');conversionOwnsInput=Boolean(rawFlags&0x80);
+ conversion={key:resourceKeys.get(conversionInput),child:c.get('a1'),paletteOffset:c.get('a2')-m.r32(pool+0x6c),flags:rawFlags&0x7f,sixteen:p===0x801c15e0};
  assert(conversion.key);c.set('v0',0x80270000);
 });
 const call=(p,args)=>{m.set('sp',sp);args.forEach((v,i)=>i<4?m.set('a'+i,v):m.w32(sp+16+(i-4)*4,v));m.call(p,0x80000100,500000);assert.equal(m.get('sp'),sp);return m.get('v0');};
@@ -69,8 +71,9 @@ for(let flags=0;flags<4;flags++) {
     const record=read(request,36),art=record.readUInt32BE(0);
     // Force cold-load paths so expected child/palette selection is observable.
     const count=m.r32(pool+0x18);for(const offset of [0x38,0x3c,0x40])m.load(m.r32(pool+offset),Buffer.alloc(count*4));
-    m.w8(sym(0x801cef00),2|sepia);heap=baseHeap;conversion=undefined;
+    m.w8(sym(0x801cef00),2|sepia);heap=baseHeap;freed=new Set();conversion=undefined;conversionInput=0;conversionOwnsInput=false;
     assert.equal(call(sym(0x801c2eb0),[source,owner,request,b,a,item,0]),0x80270000);assert(conversion);
+    assert.equal(freed.has(conversionInput),!conversionOwnsInput);
     const desc=m.r32(pool+8);assert.equal(conversion.key,m.r32(desc+16+art*4));
     assert(read(request-16,16).equals(Buffer.alloc(16,0xa7)));assert(read(request+36,16).equals(Buffer.alloc(16,0xa7)));
     layers.push({record:record.toString('hex'),...conversion});

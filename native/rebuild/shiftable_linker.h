@@ -29,10 +29,12 @@ struct ShiftableFeatureConstraints {
     bool require4mbOverflow = false;
     quint32 arenaFloor = 0x80243DB0U;
     quint32 arenaCeiling = 0x80400000U;
-    // Pure data-reference ROM writes from Wave C (class-runtime, attack-references)
-    // whose relocated addresses are injected via externalSymbols and may be superseded
+    // Pure data-reference or retail-table ROM writes that may be superseded
     // by freshly compiled shiftable C code.
     QVector<ExportRange> supersedableFixedWrites;
+    // Explicit user-authored fixed code-patch ROM ranges allowed to override
+    // retail functions during selective overflow linking (Zero-Silent-Skip gate).
+    QVector<ExportRange> userPatchRanges;
     struct ExternalSymbol {
         QString name;
         quint32 vram = 0;

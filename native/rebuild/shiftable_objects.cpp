@@ -353,7 +353,6 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
         }
     }
     const auto retailScope = cat.retail.value(out.scope.id);
-    QVector<ExportRange> deadWaveCFunctions;
     QVector<ExportRange> protectedWaveCFunctions;
     if (liveImage) {
         for (const auto &sym : linked.symbols) {
@@ -362,16 +361,9 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
             if (sym.value < retailScope.start || sym.value >= retailScope.dataEnd)
                 continue;
             const quint32 fnRom = retailScope.romStart + (sym.value - retailScope.start);
-            if (quint64(fnRom) + 8ULL > quint64(liveImage->size()) ||
-                quint64(fnRom) + 8ULL > quint64(retail.size()))
-                continue;
-            const quint32 entryWord = u32(*liveImage, fnRom);
-            if ((entryWord >> 26) == 2U && entryWord != u32(retail, fnRom) &&
-                isProtectedLiveRange(qsizetype(fnRom), 8)) {
-                deadWaveCFunctions.append({qsizetype(fnRom), qsizetype(fnRom + sym.size)});
-            } else if (quint64(fnRom) + sym.size <= quint64(liveImage->size()) &&
-                       quint64(fnRom) + sym.size <= quint64(retail.size()) &&
-                       hasLiveModifiedRange(qsizetype(fnRom), sym.size)) {
+            if (quint64(fnRom) + sym.size <= quint64(liveImage->size()) &&
+                quint64(fnRom) + sym.size <= quint64(retail.size()) &&
+                hasLiveModifiedRange(qsizetype(fnRom), sym.size)) {
                 protectedWaveCFunctions.append({qsizetype(fnRom), qsizetype(fnRom + sym.size)});
             }
         }
@@ -396,12 +388,12 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
                 if (entry.isMoved) {
                     const quint32 current = liveImage ? u32(*liveImage, romAt) : u32(retail, romAt);
                     if (word != current) {
-                        if (byteInRangeList(qsizetype(romAt), deadWaveCFunctions)) {
-                            preservedRelocRanges.append({qsizetype(romAt), qsizetype(romAt) + 4});
-                            i += 4;
-                            continue;
-                        }
                         if (isProtectedLiveRange(qsizetype(romAt), 4)) {
+                            if (isUserPatchRange(qsizetype(romAt), 4)) {
+                                preservedRelocRanges.append({qsizetype(romAt), qsizetype(romAt) + 4});
+                                i += 4;
+                                continue;
+                            }
                             bool hasFixed = false;
                             for (quint32 b = 0; b < 4; ++b)
                                 if (isFixedRomWriteByte(qsizetype(romAt + b)) &&
@@ -835,7 +827,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
         quint32 retailVram = 0, retailRom = 0, retailSize = 0;
         quint32 newSize = 0, align = 4;
         bool hasNonZeroAlias = false, hasInteriorSymbol = false;
-        bool isDeadWaveC = false, isProtectedBody = false, hasLiveModifiedBody = false;
+        bool isProtectedBody = false, hasLiveModifiedBody = false;
         bool overlapsPinnedRam = false;
         bool modifiedLiveCollision = false;
         State state = State::TryInPlace;
@@ -987,14 +979,6 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                             break;
                         }
                     }
-                    if (liveImage && fp.retailSize >= 8 &&
-                        quint64(fp.retailRom) + 8ULL <= quint64(liveImage->size()) &&
-                        quint64(fp.retailRom) + 8ULL <= quint64(retail.size())) {
-                        const quint32 entryWord = u32(*liveImage, fp.retailRom);
-                        if ((entryWord >> 26) == 2U && entryWord != u32(retail, fp.retailRom) &&
-                            isProtectedLiveRange(qsizetype(fp.retailRom), 8))
-                            fp.isDeadWaveC = true;
-                    }
                     fp.isProtectedBody = isProtectedLiveRange(qsizetype(fp.retailRom), fp.retailSize);
                     fp.hasLiveModifiedBody = hasLiveModifiedRange(qsizetype(fp.retailRom), fp.retailSize);
                     const quint64 fnEnd = quint64(fp.retailVram) + std::max<quint32>(fp.retailSize, 1U);
@@ -1005,10 +989,9 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                         }
                     }
                 }
-                if (fp.isDeadWaveC ||
-                    (fp.hasRetailSlot &&
-                     (fp.hasLiveModifiedBody ? (fp.newSize != fp.retailSize)
-                                             : (fp.isProtectedBody && fp.newSize > fp.retailSize)))) {
+                if (fp.hasRetailSlot &&
+                    (fp.hasLiveModifiedBody ? (fp.newSize != fp.retailSize)
+                                            : (fp.isProtectedBody && fp.newSize > fp.retailSize))) {
                     fp.state = FuncPlan::State::PreserveLiveOnly;
                 } else if (fp.hasRetailSlot && fp.newSize <= fp.retailSize) {
                     fp.state = FuncPlan::State::TryInPlace;
@@ -1038,7 +1021,8 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
         Elf linked;
         Addresses secBase;
         bool hasRodata = false, hasData = false, hasBss = false;
-        bool rodataInOverflow = false, dataInOverflow = false, bssInOverflow = false;
+        bool rodataInOverflow = false, rodataInDeadHole = false, dataInOverflow = false, bssInOverflow = false;
+        quint32 rodataRom = 0;
     };
 
     struct DeadHole {
@@ -1216,7 +1200,8 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     symOffInSec.insert({s.section, s.name}, s.value);
 
             Addresses secBase;
-            bool rodataInOverflow = false, dataInOverflow = false, bssInOverflow = false;
+            bool rodataInOverflow = false, rodataInDeadHole = false, dataInOverflow = false, bssInOverflow = false;
+            quint32 rodataRom = 0;
             const auto bssContract = uw.p["bssContract"].toObject();
             const quint32 bssStaticBase =
                 bssContract["staticBaseNumber"].isNull() ? 0U : number(bssContract["staticBaseNumber"]);
@@ -1243,8 +1228,9 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                         symBase = funcs.at(fnBySec.value(rel.target)).placedVram + symOff;
                         resolved = true;
                     } else if (rel.target == ".rodata") {
-                        const quint32 roBase = rodataInOverflow ? secBase.value(".rodata")
-                                                                : uw.unitSlots.value(".rodata").vramStart;
+                        const quint32 roBase = (rodataInOverflow || rodataInDeadHole)
+                                                   ? secBase.value(".rodata")
+                                                   : uw.unitSlots.value(".rodata").vramStart;
                         if (roBase) {
                             symBase = roBase + symOff;
                             resolved = true;
@@ -1328,11 +1314,53 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     secBase[".rodata"] = slot.vramStart;
                     script += ".rodata " + hex(slot.vramStart) + " : { *(.rodata) }\n";
                 } else {
-                    overflowUsed = true;
-                    const quint32 addr = reserveOverflowCode(uw.unit + ":.rodata", s.size, s.align, uw.unit);
-                    secBase[".rodata"] = addr;
-                    rodataInOverflow = true;
-                    script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
+                    bool allowRodataHole = true;
+                    for (const auto &sym : std::as_const(input.symbols)) {
+                        if (!sym.binding || sym.section != ".rodata" || !sym.size) continue;
+                        if (cat.fallback.contains(sym.name)) continue;
+                        for (const auto &cUnit : callers.value(sym.name)) {
+                            if (cat.units.value(cUnit)["scope"].toString() != id) {
+                                allowRodataHole = false;
+                                break;
+                            }
+                        }
+                        if (!allowRodataHole) break;
+                    }
+                    const quint32 reqAlign = std::max(4U, s.align);
+                    const quint32 needed = aligned(s.size, 4);
+                    int bestHole = -1;
+                    quint32 bestSlack = 0xffffffffU;
+                    if (allowRodataHole && needed > 0) {
+                        for (int hi = 0; hi < holes.size(); ++hi) {
+                            const auto &h = holes.at(hi);
+                            const quint32 pad = aligned(h.vram, reqAlign) - h.vram;
+                            if (pad + needed <= h.free) {
+                                const quint32 slack = h.free - (pad + needed);
+                                if (bestHole < 0 || slack < bestSlack) {
+                                    bestHole = hi;
+                                    bestSlack = slack;
+                                }
+                            }
+                        }
+                    }
+                    if (bestHole >= 0) {
+                        auto &h = holes[bestHole];
+                        const quint32 pad = aligned(h.vram, reqAlign) - h.vram;
+                        const quint32 addr = h.vram + pad;
+                        rodataRom = h.rom + pad;
+                        rodataInDeadHole = true;
+                        h.vram += pad + needed;
+                        h.rom += pad + needed;
+                        h.free -= pad + needed;
+                        secBase[".rodata"] = addr;
+                        script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
+                    } else {
+                        overflowUsed = true;
+                        const quint32 addr = reserveOverflowCode(uw.unit + ":.rodata", s.size, s.align, uw.unit);
+                        secBase[".rodata"] = addr;
+                        rodataInOverflow = true;
+                        script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
+                    }
                 }
             }
             if (hasData) {
@@ -1424,10 +1452,10 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                 }
             }
 
-            // If .rodata spilled to overflow and any global .rodata symbol cannot mirror in retail
-            // ROM, publish its moved address immediately so later units in this scope see it, and
-            // retry the scope if an earlier edited unit in this scope referenced it at a stale address.
-            if (!retryScope && rodataInOverflow) {
+            // If .rodata spilled to overflow or a same-scope dead hole and any global .rodata symbol
+            // cannot mirror in retail ROM, publish its moved address immediately so later units in
+            // this scope see it, and retry the scope if an earlier edited unit referenced it stale.
+            if (!retryScope && (rodataInOverflow || rodataInDeadHole)) {
                 const auto roPay = linked.payload(".rodata");
                 QMap<QString, quint32> retailSymSizes;
                 for (const auto &sv : uw.p["symbols"].toArray()) {
@@ -1490,7 +1518,8 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
             }
 
             linkedUnits.append({std::move(workBytes), std::move(input), std::move(linked), std::move(secBase),
-                                hasRodata, hasData, hasBss, rodataInOverflow, dataInOverflow, bssInOverflow});
+                                hasRodata, hasData, hasBss, rodataInOverflow, rodataInDeadHole,
+                                dataInOverflow, bssInOverflow, rodataRom});
         }
 
         if (!retryScope) {
@@ -1546,7 +1575,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
             const auto &f = funcs.at(fi);
             if (f.state == FuncPlan::State::PreserveLiveOnly) {
                 if (f.isGlobal) {
-                    bool modified = (f.newSize != f.retailSize) || f.modifiedLiveCollision;
+                    bool modified = (f.newSize != f.retailSize);
                     if (!modified && f.newSize == f.retailSize) {
                         const auto linkedPay = lu.linked.payload(f.secName);
                         const auto retailPay = retail.mid(qsizetype(f.retailRom), qsizetype(f.retailSize));
@@ -1584,8 +1613,16 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                             }
                         }
                     }
-                    if (modified && !out.skippedWaveCSymbols.contains(f.name))
-                        out.skippedWaveCSymbols.append(f.name);
+                    if (modified) {
+                        if (!isUserPatchRange(qsizetype(f.retailRom), f.retailSize)) {
+                            throw Error(QString("Wave A edited symbol '%1' in %2 collided with unexpected "
+                                                "protected live ROM write at %3..%4 (Zero-Silent-Skip)")
+                                            .arg(f.name, f.unit, hex(f.retailRom),
+                                                 hex(f.retailRom + f.retailSize)));
+                        }
+                        if (!out.skippedWaveCSymbols.contains(f.name))
+                            out.skippedWaveCSymbols.append(f.name);
+                    }
                 }
                 continue;
             }
@@ -1718,11 +1755,30 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
         };
 
         if (lu.hasRodata) {
-            if (!lu.rodataInOverflow) {
+            if (!lu.rodataInOverflow && !lu.rodataInDeadHole) {
                 emitRetailDataSection(".rodata");
             } else {
                 const auto roPay = lu.linked.payload(".rodata");
-                writeOverflowBlock(uw.unit + ":.rodata", lu.secBase.value(".rodata"), roPay);
+                if (lu.rodataInDeadHole) {
+                    scopeWrites.append({lu.rodataRom, roPay});
+                    for (const auto &rel : std::as_const(lu.input.relocations)) {
+                        if (rel.section == ".rodata" && rel.offset + 4U <= quint32(roPay.size()))
+                            out.words[lu.secBase.value(".rodata") + rel.offset] = u32(roPay, rel.offset);
+                    }
+                } else {
+                    writeOverflowBlock(uw.unit + ":.rodata", lu.secBase.value(".rodata"), roPay);
+                }
+                auto recordSpilledRodataSym = [&](const QString &name, const QString &binding,
+                                                  quint32 origVram, quint32 placedVram,
+                                                  quint32 sz, const QByteArray &digest) {
+                    if (lu.rodataInDeadHole) {
+                        out.symbols.append({id, uw.unit, name, binding, ".rodata", "r",
+                                            origVram, placedVram, 0, sz, digest});
+                    } else {
+                        out.overflowSymbols.append({"overflow:arena", uw.unit, name, binding, ".rodata", "r",
+                                                    origVram, placedVram, 0, sz, digest});
+                    }
+                };
                 QMap<QString, quint32> retailSymSizes;
                 for (const auto &sv : uw.p["symbols"].toArray()) {
                     const auto so = sv.toObject();
@@ -1737,8 +1793,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     if (!rv) {
                         scopeMoved[sym.name] = ovfVram;
                         combined[sym.name] = ovfVram;
-                        out.overflowSymbols.append({"overflow:arena", uw.unit, sym.name, "GLOBAL", ".rodata", "r",
-                                                    0U, ovfVram, 0, sym.size, sha256(symBytes)});
+                        recordSpilledRodataSym(sym.name, "GLOBAL", 0U, ovfVram, sym.size, sha256(symBytes));
                         for (auto ai = aliases.begin(); ai != aliases.end(); ++ai) {
                             const auto a = ai->toObject();
                             if (a["symbol"].toString() != sym.name || lu.input.defined.contains(ai.key())) continue;
@@ -1746,9 +1801,9 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                             if (delta > sym.size) throw Error("Removed physical entry inside " + sym.name);
                             scopeMoved[ai.key()] = ovfVram + delta;
                             combined[ai.key()] = ovfVram + delta;
-                            out.overflowSymbols.append({"overflow:arena", uw.unit, ai.key(), "ALIAS", ".rodata", "r",
-                                                        cat.fallback.value(ai.key()), ovfVram + delta, 0,
-                                                        sym.size - delta, sha256(symBytes.mid(qsizetype(delta)))});
+                            recordSpilledRodataSym(ai.key(), "ALIAS", cat.fallback.value(ai.key()),
+                                                   ovfVram + delta, sym.size - delta,
+                                                   sha256(symBytes.mid(qsizetype(delta))));
                         }
                         continue;
                     }
@@ -1786,8 +1841,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                         checkMovableRodata(sym.name, rv, origSize);
                         scopeMoved[sym.name] = ovfVram;
                         combined[sym.name] = ovfVram;
-                        out.overflowSymbols.append({"overflow:arena", uw.unit, sym.name, "GLOBAL", ".rodata", "r",
-                                                    rv, ovfVram, 0, sym.size, sha256(symBytes)});
+                        recordSpilledRodataSym(sym.name, "GLOBAL", rv, ovfVram, sym.size, sha256(symBytes));
                         for (auto ai = aliases.begin(); ai != aliases.end(); ++ai) {
                             const auto a = ai->toObject();
                             if (a["symbol"].toString() != sym.name || lu.input.defined.contains(ai.key())) continue;
@@ -1798,9 +1852,9 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                             checkMovableRodata(ai.key(), aliasRv, aliasOrigSpan);
                             scopeMoved[ai.key()] = ovfVram + delta;
                             combined[ai.key()] = ovfVram + delta;
-                            out.overflowSymbols.append({"overflow:arena", uw.unit, ai.key(), "ALIAS", ".rodata", "r",
-                                                        aliasRv, ovfVram + delta, 0, sym.size - delta,
-                                                        sha256(symBytes.mid(qsizetype(delta)))});
+                            recordSpilledRodataSym(ai.key(), "ALIAS", aliasRv, ovfVram + delta,
+                                                   sym.size - delta,
+                                                   sha256(symBytes.mid(qsizetype(delta))));
                         }
                         continue;
                     }

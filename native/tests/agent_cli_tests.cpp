@@ -1246,6 +1246,10 @@ class AgentCliTests : public QObject {
             QCOMPARE(report["layoutFile"].toString(), output + ".layout.json");
             QVERIFY(!report["requiresExpansionPak"].toBool());
             QVERIFY(!report["shiftedScopes"].toArray().isEmpty());
+            const auto telemetry = report["buildTelemetry"].toObject();
+            QVERIFY(telemetry["shiftedScopeCount"].toInt() >= 1);
+            QVERIFY(telemetry["free4mbHeapKiB"].toInt() > 0);
+            QVERIFY(telemetry["skippedSymbols"].toArray().isEmpty());
             const auto rom = Rom::open(output);
             auto json = QJsonDocument::fromJson(readFixture(output + ".layout.json")).object();
             const auto layout = LinkedLayout::fromJson(json);
@@ -1323,12 +1327,17 @@ class AgentCliTests : public QObject {
             const auto extension = UserExtensionPlacement::read(Rom::fromBytes(built.image));
             QVERIFY(extension.has_value());
             const auto scope = built.linkedLayout->scopes.value("ovl_00");
-            QVERIFY(scope.romStart >= extension->romOffset + extension->loadBytes);
-            QCOMPARE(built.image.mid(scope.romEnd), QByteArray::fromHex("aabbccdd"));
+            const quint32 shiftedTailStart =
+                scope.mode == "full-relink" ? scope.romStart : built.linkedLayout->overflow.romStart;
+            QVERIFY(shiftedTailStart >= extension->romOffset + extension->loadBytes);
+            QCOMPARE(built.image.right(4), QByteArray::fromHex("aabbccdd"));
             validateShiftedRomImage(built.image, *built.linkedLayout);
             QStringList order;
             for (const auto &v : steps) order << v.toObject()["name"].toString();
-            QCOMPARE(order.mid(order.size() - 4), QStringList({"scene-logic", "user-extension", "shiftable-scopes", "user-last"}));
+            const int extIdx = order.indexOf("user-extension");
+            const int shiftIdx = order.indexOf("shiftable-scopes");
+            const int lastIdx = order.indexOf("user-last");
+            QVERIFY(extIdx >= 0 && shiftIdx > extIdx && lastIdx == order.size() - 1);
         }
     }
 
@@ -1342,11 +1351,12 @@ class AgentCliTests : public QObject {
             return f.call({{"op", "scopes"}, {"scope", id}}).toArray().first().toObject();
         };
         QVERIFY(scopeRow("ovl_00")["activeFeatureConflicts"].toArray().isEmpty());
-        // ClassPlacement legitimately patches g_class_records ROM references in ovl_17 and
-        // binds fixed ovl_01 symbols via army_org_update_class_change_menu.
-        QVERIFY(!scopeRow("ovl_17")["activeFeatureConflicts"].toArray().isEmpty());
-        QVERIFY(!scopeRow("ovl_01")["activeFeatureConflicts"].toArray().isEmpty());
-        QVERIFY(!scopeRow("slab:loader-dma-00087200")["activeFeatureConflicts"].toArray().isEmpty());
+        // Under 100% Wave A, ClassPlacement rebinds class/promotion references natively with
+        // zero legacy Wave C feature conflicts in ovl_17, ovl_01, and loader-dma-00087200;
+        // cold-boot-loader-00040e80 still reserves the reclaimed class-init RAM range at 0x80187c14.
+        QVERIFY(scopeRow("ovl_17")["activeFeatureConflicts"].toArray().isEmpty());
+        QVERIFY(scopeRow("ovl_01")["activeFeatureConflicts"].toArray().isEmpty());
+        QVERIFY(scopeRow("slab:loader-dma-00087200")["activeFeatureConflicts"].toArray().isEmpty());
         QVERIFY(!scopeRow("slab:cold-boot-loader-00040e80")["activeFeatureConflicts"].toArray().isEmpty());
 
         const QString unit00 = "src/overlays/descriptor_00/battle_background_selection_and_loading.c";
@@ -1364,8 +1374,9 @@ class AgentCliTests : public QObject {
         QVERIFY(ClassPlacement::read(rom).has_value());
         QVERIFY(!UserExtensionPlacement::read(rom).has_value());
         const auto ovl00 = built.linkedLayout->scopes.value("ovl_00");
-        QCOMPARE(ovl00.mode, QString("full-relink"));
-        QVERIFY(ovl00.romStart >= 0x2800000U);
+        QVERIFY((ovl00.mode == "full-relink" && ovl00.romStart >= 0x2800000U) ||
+                (ovl00.mode == "in-place" && built.linkedLayout->overflow.romStart >= 0x2800000U &&
+                 built.linkedLayout->overflow.ramBase < 0x80400000U));
         validateShiftedRomImage(built.image, *built.linkedLayout);
 
         // With overflow arena enabled, binding an unmoved entry point in ovl_00 safely composes
@@ -2386,7 +2397,7 @@ class AgentCliTests : public QObject {
             const auto built = rebuild(p, tools, buildDir.path());
             bool linkedStoryLogic = false;
             for (const auto &line : built.report)
-                linkedStoryLogic |= line.contains("Linked cutscene choices to saved story flags");
+                linkedStoryLogic |= line.contains("Compiled cutscene choices and sprite motion in Wave A shiftable C");
             QVERIFY2(linkedStoryLogic, qPrintable(built.report.join('\n')));
         } catch (const std::exception &e) {
             QFAIL(e.what());

@@ -123,7 +123,7 @@ Both forms take `id`, `language: "c"`, the producer's `sourceSha256` as `expecte
 * Use `unit: "src/engine/class_table_queries.c"` for a complete translation unit.
 * Use `owner: "class_get_movement_type"` with `shiftable: true` for a single body including its braces. `target` is an alias for `owner`.
 
-Use `patch.check` to link in the current project, `patch.put` to install and `patches` to inspect. The `--build-plan` report includes `shiftedScopes`. A shifted `--output` export writes `<output>.layout.json` and reports its path in `layoutFile`. Keep that file with the ROM for `routine.check`. See `--system workflows` for a complete request.
+Use `patch.check` to link in the current project, `patch.put` to install and `patches` to inspect. The `--build-plan` and `--output` reports include `shiftedScopes` and `buildTelemetry` (`overflowRamBase`, `overflowBytes`, `overflowBssBytes`, `permanentRamBase`, `permanentRamBytes`, `free4mbHeapKiB`, `shiftedScopeCount`, `skippedSymbols`). A shifted `--output` export writes `<output>.layout.json` and reports its path in `layoutFile`. Keep that file with the ROM for `routine.check`. See `--system workflows` for a complete request.
 
 ## Named patches and workspace readback
 

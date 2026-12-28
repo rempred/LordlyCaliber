@@ -299,9 +299,9 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
     }
 
     // -------------------------------------------------------------------------
-    // 2. Independent Scenario Members (00195410 -> Wave A when !expandedArmies)
+    // 2. Independent Scenario Members (00195410 -> Wave A, unconditional)
     // -------------------------------------------------------------------------
-    if (options.independentScenarioMembers && !options.expandedArmies) {
+    if (options.independentScenarioMembers) {
         const QString scenUnit = "src/overlays/scenario/loader_00195410/scenario_stage_setup.c";
         addBodyReplace(
             composer, "builtin:scenarios:independent_member", scenUnit, "func_0019554C",
@@ -353,11 +353,22 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
     }
 
     // -------------------------------------------------------------------------
-    // 3. Independent Training Constructor (0023a3a0 -> Wave A when !expandedArmies)
+    // 3. Independent Training Constructor (0023a3a0 -> Wave A, unconditional)
+    //    Also adapts training squad allocation to tagged enemy capacity handles
+    //    whenever expandedArmies is active.
     // -------------------------------------------------------------------------
-    if (options.independentTraining && !options.expandedArmies) {
+    if (options.independentTraining || options.expandedArmies) {
         const QString trainUnit = "src/lib/loader_0023a3a0/battle_scenario_squad_setup.c";
-        QByteArray helpers =
+        QByteArray helpers;
+        if (options.expandedArmies) {
+            helpers +=
+                "extern void lc_enemy_reset(void);\n"
+                "extern int lc_enemy_allocate(unsigned int kind);\n"
+                "extern unsigned short lc_enemy_soldier_hp[];\n"
+                "extern unsigned char lc_enemy_soldier_state[];\n"
+                "extern unsigned short lc_enemy_soldier_max_hp;\n";
+        }
+        helpers +=
             "typedef struct { u8 class_id; s8 level_delta; u8 first_high, first_low, second_high, second_low; } LcTrainingMember;\n"
             "typedef union {\n"
             "    u8 raw[0x23];\n"
@@ -413,17 +424,30 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             "}\n"
             "static int lc_training_create_member(const LcTrainingMember *member, int level)\n"
             "{\n"
-            "    int id;\n"
-            "    if (member->class_id == 1) {\n"
-            "        BattleSoldierPool *pool = &g_scenario_soldier_pool;\n"
-            "        for (id = 0; id < 120 && (pool->status_flags[id] & 1); ++id) {}\n"
-            "        if (id == 120) return 0;\n"
-            "        pool->hp[id] = pool->max_hp;\n"
-            "        pool->status_flags[id] = 1;\n"
-            "        return id + PLAYER_CHARACTER_TABLE_COUNT;\n"
-            "    }\n"
-            "    for (id = 1; id < 99 && g_scenario_character_records[id].primary_class_id; ++id) {}\n"
-            "    if (id == 99) return 0;\n"
+            "    int id;\n";
+        if (options.expandedArmies) {
+            helpers +=
+                "    id = lc_enemy_allocate(member->class_id == 1 ? 2 : 1);\n"
+                "    if (!id) return 0;\n"
+                "    if (member->class_id == 1) {\n"
+                "        lc_enemy_soldier_hp[id] = lc_enemy_soldier_max_hp;\n"
+                "        lc_enemy_soldier_state[id] = 1;\n"
+                "        return id;\n"
+                "    }\n";
+        } else {
+            helpers +=
+                "    if (member->class_id == 1) {\n"
+                "        BattleSoldierPool *pool = &g_scenario_soldier_pool;\n"
+                "        for (id = 0; id < 120 && (pool->status_flags[id] & 1); ++id) {}\n"
+                "        if (id == 120) return 0;\n"
+                "        pool->hp[id] = pool->max_hp;\n"
+                "        pool->status_flags[id] = 1;\n"
+                "        return id + PLAYER_CHARACTER_TABLE_COUNT;\n"
+                "    }\n"
+                "    for (id = 1; id < 99 && g_scenario_character_records[id].primary_class_id; ++id) {}\n"
+                "    if (id == 99) return 0;\n";
+        }
+        helpers +=
             "    character_build_from_class(&g_scenario_character_records[id], member->class_id,\n"
             "                               level + member->level_delta,\n"
             "                               (member->first_high << 8) | member->first_low,\n"
@@ -433,9 +457,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
         addTransform(composer, "builtin:training:decls", trainUnit, {},
                      {{"void story_event_free_programs(void);",
                        "void story_event_free_programs(void);\n" + helpers}});
-        addBodyReplace(
-            composer, "builtin:training:constructor", trainUnit,
-            "battle_build_side_one_squad_from_template",
+        QByteArray trainBody =
             "{\n"
             "    LcTrainingRow rows[SQUAD_MEMBER_SLOT_COUNT];\n"
             "    SquadRecord *out = &g_squad_records[SQUAD_RECORD_COUNT];\n"
@@ -445,12 +467,23 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             "    independent = lc_training_load_opponents(rows);\n"
             "    if (independent < 0) return;\n"
             "    g_battle_side1_source.squad_index = SQUAD_RECORD_COUNT;\n"
-            "    level = lc_training_strongest_level(&g_squad_records[g_battle_side0_source.squad_index]);\n"
-            "    bzero(g_scenario_character_records, 99 * sizeof(CharacterRecord));\n"
-            "    bzero(&g_scenario_soldier_pool, sizeof(BattleSoldierPool));\n"
-            "    g_scenario_soldier_pool.total_count = g_scenario_soldier_pool.reserve_count = 120;\n"
-            "    character_build_from_class(&g_scenario_character_records[0], 1, level, 0, 0);\n"
-            "    g_scenario_soldier_pool.max_hp = g_scenario_character_records[0].max_hp;\n"
+            "    level = lc_training_strongest_level(&g_squad_records[g_battle_side0_source.squad_index]);\n";
+        if (options.expandedArmies) {
+            trainBody +=
+                "    lc_enemy_reset();\n"
+                "    bzero(&g_scenario_soldier_pool, sizeof(BattleSoldierPool));\n"
+                "    g_scenario_soldier_pool.total_count = g_scenario_soldier_pool.reserve_count = 120;\n"
+                "    character_build_from_class(&g_scenario_character_records[0], 1, level, 0, 0);\n"
+                "    lc_enemy_soldier_max_hp = g_scenario_character_records[0].max_hp;\n";
+        } else {
+            trainBody +=
+                "    bzero(g_scenario_character_records, 99 * sizeof(CharacterRecord));\n"
+                "    bzero(&g_scenario_soldier_pool, sizeof(BattleSoldierPool));\n"
+                "    g_scenario_soldier_pool.total_count = g_scenario_soldier_pool.reserve_count = 120;\n"
+                "    character_build_from_class(&g_scenario_character_records[0], 1, level, 0, 0);\n"
+                "    g_scenario_soldier_pool.max_hp = g_scenario_character_records[0].max_hp;\n";
+        }
+        trainBody +=
             "    bzero(out, sizeof(*out));\n"
             "    for (group = 0; group < 3; ++group) {\n"
             "        const LcTrainingMember *member = group == 0 ? &rows->lineup.leader :\n"
@@ -466,8 +499,10 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             "            if (!id) return;\n"
             "            out->members[count] = id;\n"
             "            out->positions[count] = positions[slot] - 1;\n"
-            "            if (!count) {\n"
-            "                if (id < PLAYER_CHARACTER_TABLE_COUNT)\n"
+            "            if (!count) {\n";
+        if (!options.expandedArmies)
+            trainBody += "                if (id < PLAYER_CHARACTER_TABLE_COUNT)\n";
+        trainBody +=
             "                    g_scenario_character_records[id].status_flags = CHARACTER_STATUS_SQUAD_LEADER;\n"
             "                out->flags = 0x81;\n"
             "                out->field_0C = selector;\n"
@@ -481,8 +516,12 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             "        func_0004813C(8);\n"
             "        story_event_free_programs();\n"
             "    }\n"
-            "}\n");
-        manifest.trainingConstructor = true;
+            "}\n";
+        addBodyReplace(
+            composer, "builtin:training:constructor", trainUnit,
+            "battle_build_side_one_squad_from_template", std::move(trainBody));
+        if (options.independentTraining)
+            manifest.trainingConstructor = true;
     }
 
     // -------------------------------------------------------------------------
@@ -673,7 +712,6 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
         if (options.relocateConsumableText) decls += "extern unsigned char lc_text_key_consumables[];\n";
         if (options.relocateActionText) decls += "extern unsigned char lc_text_key_actions[];\n";
         if (options.relocateLocationText) decls += "extern unsigned char lc_text_key_locations[];\n";
-        if (options.expandedArmies) decls += "extern int lc_enemy_is_soldier(unsigned int handle);\n";
         if (!decls.isEmpty()) {
             addTransform(composer, "builtin:descriptions:decls", panelUnit, {},
                          {{"static TextBanks D_80190E4C = {{", decls + "static TextBanks D_80190E4C = {{"}});
@@ -688,9 +726,6 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             substEdits.append({"0x01DE45D4", "(s32)lc_text_key_classes", true});
         if (options.relocateActionText)
             substEdits.append({"0x01DE67C2", "(s32)lc_text_key_actions", true});
-        if (options.expandedArmies)
-            substEdits.append(ShiftableAnchoredEdit{"selected_index < 100",
-                               "!(pool ? lc_enemy_is_soldier(selected_index) : selected_index >= 100)"});
         if (!substEdits.isEmpty()) {
             addTransform(composer, "builtin:descriptions:subst", panelUnit,
                          "panel_expand_text_substitutions", std::move(substEdits));
@@ -722,15 +757,6 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
         helpEdits.append(ShiftableAnchoredEdit{"    u8 class_id;\n    u8 secondary_class_id;",
                           "    u32 class_id;\n    u8 secondary_class_id;"});
         helpEdits.append(ShiftableAnchoredEdit{"class_id = 0xE0;", "class_id = 256;"});
-        if (options.expandedArmies) {
-            addTransform(composer, "builtin:descriptions:help_cap_decl", helpUnit, {},
-                         {{"static s32 func_0015E498(u8 kind);",
-                           "extern int lc_enemy_is_soldier(unsigned int handle);\n"
-                           "static s32 func_0015E498(u8 kind);"}});
-            helpEdits.append({"D_801F401F >= PLAYER_CHARACTER_TABLE_COUNT",
-                              "((D_801F36A0 & 1) ? lc_enemy_is_soldier(D_801F401F) : D_801F401F >= PLAYER_CHARACTER_TABLE_COUNT)",
-                              true});
-        }
         addTransform(composer, "builtin:descriptions:func_0015E498", helpUnit,
                      "func_0015E498", std::move(helpEdits));
     }
@@ -1095,93 +1121,26 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                   "extern u8 *lc_item_map_pixels;\n"
                   "extern u8 *lc_item_map_palettes;"}});
 
-            // scenario_is_item_target_eligible (0x1ad8cc): preserve native probe for Heal Pack (item 3).
+            // scenario_is_item_target_eligible (0x1ad8cc): compose cleanly with bugfixes while
+            // preserving the native single-target heal probe for Heal Pack (item 3).
             addTransform(
-                composer, "builtin:consumable_tree:native_elig_helper", stageItemUnit, {},
-                {{"u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)",
-                  "static u8 lc_native_map_item_allowed(u16 item, u8 member, s32 group)\n"
-                  "{\n"
-                  "    u8 eligible = 1;\n"
-                  "    u8 *cursor;\n"
-                  "    u8 *end;\n"
-                  "    switch (item) {\n"
-                  "    case 1:\n"
-                  "    case 2:\n"
-                  "        if (member < 100) {\n"
-                  "            u16 current = g_player_character_records[member].record.hp;\n"
-                  "            eligible = 0;\n"
-                  "            if (current != 0 && !(g_player_character_records[member].record.status_flags & CHARACTER_STATUS_PETRIFIED))\n"
-                  "                eligible = current < g_player_character_records[member].record.max_hp;\n"
-                  "        } else {\n"
-                  "            u8 segments = func_00040FF4(0, member);\n"
-                  "            u16 total = D_80190F82.entries[0];\n"
-                  "            u16 third = total / 3;\n"
-                  "            s32 maximum = third * segments;\n"
-                  "            u16 current;\n"
-                  "            if (segments == 3) maximum += (u16)(total % 3);\n"
-                  "            current = D_80190F82.entries[member - 99];\n"
-                  "            eligible = 0;\n"
-                  "            if (current != 0 && !(D_80191010[member] & 4))\n"
-                  "                eligible = current < maximum;\n"
-                  "        }\n"
-                  "        break;\n"
-                  "    case 3:\n"
-                  "        cursor = D_801971F2[group].members;\n"
-                  "        end = cursor + 5;\n"
-                  "        do {\n"
-                  "            if (*cursor != 0) {\n"
-                  "                eligible = lc_native_map_item_allowed(1, *cursor, 0);\n"
-                  "                if (eligible != 0) break;\n"
-                  "            }\n"
-                  "            cursor++;\n"
-                  "        } while ((s32)cursor < (s32)end);\n"
-                  "        break;\n"
-                  "    case 6:\n"
-                  "        eligible = (D_8021E3C8 >> 2) & 1;\n"
-                  "        break;\n"
-                  "    case 7:\n"
-                  "        eligible = D_8021E3C4 == 0;\n"
-                  "        break;\n"
-                  "    case 9: case 10: case 11: case 12:\n"
-                  "    case 13: case 14: case 15: case 16:\n"
-                  "        if (member < 100) {\n"
-                  "            if (item == 9) eligible = g_player_character_records[member].record.level < 99;\n"
-                  "            else if (item == 10) eligible = g_player_character_records[member].record.max_hp < 999;\n"
-                  "            else if (stage_map_get_stored_character_stat(0, member, item - 11) >= 999) return 0;\n"
-                  "        } else { return 0; }\n"
-                  "        break;\n"
-                  "    case 17:\n"
-                  "        eligible = 0;\n"
-                  "        if (member < 100) eligible = g_player_character_records[member].record.alignment < 100;\n"
-                  "        break;\n"
-                  "    case 18:\n"
-                  "        eligible = 0;\n"
-                  "        if (member < 100) eligible = g_player_character_records[member].record.alignment != 0;\n"
-                  "        break;\n"
-                  "    case 19:\n"
-                  "        eligible = member < 100;\n"
-                  "        break;\n"
-                  "    }\n"
-                  "    return eligible;\n"
-                  "}\n\n"
-                  "u8 scenario_is_item_target_eligible(u16 item, u8 member, s32 group)"}});
-            addBodyReplace(
                 composer, "builtin:consumable_tree:001ad8cc", stageItemUnit,
                 "scenario_is_item_target_eligible",
-                "{\n"
-                "    lc_tree_context(1);\n"
-                "    if (lc_tree_has(item)) {\n"
-                "        int i;\n"
-                "        if (item_get_target_mode(item) == 2) {\n"
-                "            for (i = 0; i < 5; i++)\n"
-                "                if (lc_tree_allowed(item, D_801971F2[group].members[i], 1))\n"
-                "                    return 1;\n"
-                "            return 0;\n"
-                "        }\n"
-                "        return lc_tree_allowed(item, member, 1);\n"
-                "    }\n"
-                "    return lc_native_map_item_allowed(item, member, group);\n"
-                "}\n");
+                {{"    switch (item) {",
+                  "    lc_tree_context(1);\n"
+                  "    if (item != 0xFFFFU && lc_tree_has(item)) {\n"
+                  "        int i;\n"
+                  "        if (item_get_target_mode(item) == 2) {\n"
+                  "            for (i = 0; i < 5; i++)\n"
+                  "                if (lc_tree_allowed(item, D_801971F2[group].members[i], 1))\n"
+                  "                    return 1;\n"
+                  "            return 0;\n"
+                  "        }\n"
+                  "        return lc_tree_allowed(item, member, 1);\n"
+                  "    }\n"
+                  "    switch (item == 0xFFFFU ? 1 : item) {"},
+                 {"eligible = scenario_is_item_target_eligible(1, *cursor, 0);",
+                  "eligible = scenario_is_item_target_eligible(0xFFFFU, *cursor, 0);"}});
 
             // func_001AD0E4 (0x1ad0e4): item preview panel
             addTransform(

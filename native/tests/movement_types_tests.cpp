@@ -234,8 +234,9 @@ class MovementTypesTests : public QObject {
             const auto clsPlacement = ClassPlacement::read(Rom::fromBytes(result.image));
             QVERIFY(clsPlacement.has_value());
             if (result.linkedLayout->overflow.romStart) {
-                QVERIFY(result.linkedLayout->overflow.ramBase < 0x80400000U);
-                QVERIFY(quint64(clsPlacement->layout.end) + 0x150000U <= result.linkedLayout->overflow.ramBase);
+                QVERIFY(clsPlacement->layout.end <= 0x80400000U);
+                QVERIFY(result.linkedLayout->overflow.ramBase <= clsPlacement->layout.indexBase);
+                QVERIFY(0x80243db0U + 0x150000U <= result.linkedLayout->overflow.ramBase);
             }
             auto open = Project::fromRom(Rom::fromBytes(result.image), catalog());
             QCOMPARE(open.movementTypes().json(), p.movementTypes().json());
@@ -380,10 +381,13 @@ class MovementTypesTests : public QObject {
             auto restored = Project::fromRom(rom(), catalog());
             restored.applyManifest(Project::readProject(archive));
             const auto built = rebuild(restored, tools, work.path());
+            QVERIFY(built.linkedLayout.has_value());
             const auto output = Rom::fromBytes(built.image);
             QVERIFY(DisplayTool::load(output, ToolLabel::Alignment).enabled());
             const auto image = work.filePath("supply.z64");
             atomicWrite(image, built.image);
+            atomicWrite(image + ".layout.json",
+                        QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
             QProcess probe;
             probe.start("node", {QString::fromUtf8(LORDLY_SOURCE_DIR) + "/tests/movement-supply-mips.cjs",
                                  image, QString::number(id)});

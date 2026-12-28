@@ -3,9 +3,11 @@
 #include "engine/animation_descriptor.h"
 #include "engine/combat_artwork.h"
 #include "engine/scene_actors.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/sprite_object.h"
 #include "rebuild/compiler.h"
 #include "rebuild/pose_runtime.h"
+#include "rebuild/shiftable_linker.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -54,24 +56,38 @@ class AnimationDescriptorTests : public QObject {
             const auto candidate = candidates.filePath(QFileInfo(path).fileName());
             exportRom(project, built, candidate);
             const auto exported = Rom::open(candidate);
-            const auto placed = ClassPlacement::read(exported);
-            QVERIFY(placed);
-            const auto heightEntry = poseHeightRuntimeAddress(exported, placed);
-            QVERIFY(heightEntry);
-            QCOMPARE(u32(exported.bytes(), 0x20d5d0), heightEntry);
-            QCOMPARE(exported.bytes().mid(0x20d5d4, 128), rom.bytes().mid(0x20d5d4, 128));
-            auto damagedEntry = exported.bytes();
-            damagedEntry[0x20d590] ^= 1;
-            QCOMPARE(poseHeightRuntimeAddress(Rom::fromBytes(damagedEntry), placed), 0U);
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            const auto manifest = ShiftableManifest::read(exported);
+            QVERIFY(manifest.has_value());
+            QVERIFY(manifest->bodyHeightWide.value_or(false));
+            QVERIFY(manifest->shiftedScopes.contains("ovl_10"));
+            QVERIFY(!ClassPlacement::read(exported).has_value());
 
             const auto fixturePath = work.filePath("wide-idle.json");
             QFile fixture(fixturePath);
             QVERIFY(fixture.open(QIODevice::WriteOnly));
             const auto cases = QJsonArray{QJsonArray{2, 2, 0}, QJsonArray{5, 5, 0}, QJsonArray{257, 257, 0}};
-            fixture.write(QJsonDocument(QJsonObject{
-                {"key", qint64(AnimationRoutes::resourceKey(exported))}, {"contexts", cases},
-                {"classAddress", qint64(placed->layout.indexBase)}, {"classOffset", qint64(placed->dataRomOffset)},
-                {"classSize", qint64(placed->layout.end - placed->layout.indexBase)}}).toJson());
+            QJsonObject input{{"key", qint64(AnimationRoutes::resourceKey(exported))}, {"contexts", cases}};
+            if (built.linkedLayout->scopes.contains("ovl_10")) {
+                const auto &s = built.linkedLayout->scopes.value("ovl_10");
+                input["ovl10"] = QJsonObject{{"vram", double(s.start)},
+                                             {"romStart", double(s.romStart)},
+                                             {"romEnd", double(s.romEnd)}};
+            }
+            if (built.linkedLayout->overflow.romStart &&
+                built.linkedLayout->overflow.romEnd > built.linkedLayout->overflow.romStart) {
+                input["overflow"] = QJsonObject{{"ramBase", double(built.linkedLayout->overflow.ramBase)},
+                                                {"romStart", double(built.linkedLayout->overflow.romStart)},
+                                                {"romEnd", double(built.linkedLayout->overflow.romEnd)}};
+            }
+            QJsonObject syms;
+            for (const auto &sym : built.linkedLayout->symbols) {
+                if (sym.retailVram && (sym.scope == "ovl_10" || sym.vram != sym.retailVram))
+                    syms[QString::number(sym.retailVram)] = double(sym.vram);
+            }
+            input["symbols"] = syms;
+            fixture.write(QJsonDocument(input).toJson());
             fixture.close();
             const auto output = work.filePath("heights.json");
             QProcess node;
@@ -85,23 +101,10 @@ class AnimationDescriptorTests : public QObject {
             QCOMPARE(actual, expected);
             QCOMPARE(rebuild(Project::fromRom(exported), tools, work.path()).image, built.image);
 
-            // Even a modified helper inside a correctly checksummed class allocation
-            // must be authenticated before export replaces it.
+            // Corrupting the LCBF0001 manifest header must fail authentication on reopen.
             auto corrupt = exported.bytes();
-            const auto at = placed->dataRomOffset + heightEntry - placed->layout.indexBase;
-            put32(corrupt, at, u32(corrupt, at) ^ 1);
-            const auto classData = corrupt.mid(placed->dataRomOffset, placed->layout.end - placed->layout.indexBase);
-            const auto initializer = corrupt.mid(ClassPlacement::codeRomOffset, placed->codeBytes);
-            corrupt.replace(ClassPlacement::descriptorRomOffset, ClassPlacement::descriptorSize,
-                            placed->descriptor(classData, initializer));
-            const auto foreign = Project::fromRom(Rom::fromBytes(corrupt));
-            QString reason;
-            try {
-                rebuild(foreign, tools, work.path());
-            } catch (const Error &e) {
-                reason = QString::fromUtf8(e.what());
-            }
-            QVERIFY2(reason.contains("differs from its compiled C owner"), qPrintable(reason));
+            corrupt[ShiftableManifest::descriptorOffset + 16] ^= 1;
+            QVERIFY_THROWS_EXCEPTION(Error, ShiftableManifest::read(Rom::fromBytes(corrupt)));
         } catch (const Error &e) {
             QFAIL(e.what());
         }

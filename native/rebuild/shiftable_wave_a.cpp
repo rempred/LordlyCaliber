@@ -2417,11 +2417,10 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     }
 
     // 10. 4 MiB Shiftable Show Average Alignment on Visible Squads (caller stays in-place in 54 KiB
-    //     ovl_09 selection TU; helper lives in small sibling TU stage_map_character_help.c when
-    //     expandedArmies is off, or inside capacity_runtime's 4 MiB arena when on).
+    //     ovl_09 selection TU; helper lives in small sibling TU stage_map_character_help.c).
     if (tools.displayTool(ToolLabel::Alignment).enabled()) {
         manifest.displayAlignment = true;
-        if (!options.expandedArmies) {
+        {
             const auto alignDef = DisplayTool::definition(ToolLabel::Alignment);
             const auto alignMod = alignDef["sites"].toArray().last().toObject();
             const int alignRom = alignMod["rom"].toInt();
@@ -2760,26 +2759,24 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "army_org_count_occupied_item_inventory_slots",
             {{"for (slot = 0; slot < 0x28; slot++) {",
               "for (slot = 0; slot < " + capStr + "; slot++) {"}});
-        if (!options.expandedArmies) {
-            addRuleTransform(
-                composer, "builtin:bag_cap:unit_cleanup",
-                "src/overlays/descriptor_07/map_unit_lifecycle.c",
-                "map_unit_defeat_and_cleanup",
-                {{"end = inventory + 160;",
-                  "end = inventory + " + capBytesStr + ";"}});
-            addRuleTransform(
-                composer, "builtin:bag_cap:stage_setup_clear",
-                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
-                "func_001960A8",
-                {{"bzero((void *)((u32)g_item_inventory), 0xA0);",
-                  "bzero((void *)((u32)g_item_inventory), " + capBytesStr + ");"}});
-            addRuleTransform(
-                composer, "builtin:bag_cap:start_menu_clear",
-                "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c",
-                "func_001D207C",
-                {{"bzero(g_item_inventory, 0xA0);",
-                  "bzero(g_item_inventory, " + capBytesStr + ");"}});
-        }
+        addRuleTransform(
+            composer, "builtin:bag_cap:unit_cleanup",
+            "src/overlays/descriptor_07/map_unit_lifecycle.c",
+            "map_unit_defeat_and_cleanup",
+            {{"end = inventory + 160;",
+              "end = inventory + " + capBytesStr + ";"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:stage_setup_clear",
+            "src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
+            "func_001960A8",
+            {{"bzero((void *)((u32)g_item_inventory), 0xA0);",
+              "bzero((void *)((u32)g_item_inventory), " + capBytesStr + ");"}});
+        addRuleTransform(
+            composer, "builtin:bag_cap:start_menu_clear",
+            "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c",
+            "func_001D207C",
+            {{"bzero(g_item_inventory, 0xA0);",
+              "bzero(g_item_inventory, " + capBytesStr + ");"}});
         addRuleTransform(
             composer, "builtin:bag_cap:stage_grant",
             "src/overlays/descriptor_07/stage_unit_and_site_services.c",
@@ -3070,20 +3067,18 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"if (((MapUnit *)unit)->unit_kind == 1)",
               "if (lc_movement_rule(((MapUnit *)unit)->unit_kind, 1))", true}});
 
-        // 14.10 squad_supply_end.c: crossRegions (2) rule (LC07CAPA compiles its own #ifdef LC_MOVEMENT variant).
-        if (!options.expandedArmies) {
-            addRuleTransform(
-                composer, "builtin:movement:supply_decl",
-                "src/lib/squad_supply_end.c", {},
-                {{"#include \"game/unit_record_lookup.h\"",
-                  "#include \"game/unit_record_lookup.h\"\n"
-                  "extern int lc_movement_rule(unsigned int, unsigned int);"}});
-            addRuleTransform(
-                composer, "builtin:movement:supply_body",
-                "src/lib/squad_supply_end.c", "func_0012469C",
-                {{"                if (kind == 1)",
-                  "                if (lc_movement_rule(kind, 2))", true}});
-        }
+        // 14.10 squad_supply_end.c: crossRegions (2) rule.
+        addRuleTransform(
+            composer, "builtin:movement:supply_decl",
+            "src/lib/squad_supply_end.c", {},
+            {{"#include \"game/unit_record_lookup.h\"",
+              "#include \"game/unit_record_lookup.h\"\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:supply_body",
+            "src/lib/squad_supply_end.c", "func_0012469C",
+            {{"                if (kind == 1)",
+              "                if (lc_movement_rule(kind, 2))", true}});
 
         // 14.11 stage_map_route_search_and_movement.c: mapFlight (1) + custom baseSpeed factor & cap.
         addRuleTransform(
@@ -3230,20 +3225,18 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"    if (((MapUnit *)record)->unit_kind == 1) {",
               "    if (lc_movement_rule(((MapUnit *)record)->unit_kind, 1)) {"}});
 
-        // 14.17 scenario_stage_setup.c: mapFlight (1) initial placement height (LC07CAPA compiles its own variant).
-        if (!options.expandedArmies) {
-            addRuleTransform(
-                composer, "builtin:movement:stage_setup_decl",
-                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c", {},
-                {{"void stage_rebuild_character_recovery_exclusions(void);",
-                  "void stage_rebuild_character_recovery_exclusions(void);\n"
-                  "extern int lc_movement_rule(unsigned int, unsigned int);"}});
-            addRuleTransform(
-                composer, "builtin:movement:stage_setup_body",
-                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c", "func_001960A8",
-                {{"                        if (PLACED_UNIT->unit_kind == 1) {",
-                  "                        if (lc_movement_rule(PLACED_UNIT->unit_kind, 1)) {"}});
-        }
+        // 14.17 scenario_stage_setup.c: mapFlight (1) initial placement height.
+        addRuleTransform(
+            composer, "builtin:movement:stage_setup_decl",
+            "src/overlays/scenario/loader_00195410/scenario_stage_setup.c", {},
+            {{"void stage_rebuild_character_recovery_exclusions(void);",
+              "void stage_rebuild_character_recovery_exclusions(void);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:stage_setup_body",
+            "src/overlays/scenario/loader_00195410/scenario_stage_setup.c", "func_001960A8",
+            {{"                        if (PLACED_UNIT->unit_kind == 1) {",
+              "                        if (lc_movement_rule(PLACED_UNIT->unit_kind, 1)) {"}});
 
         // 14.18 battle_child_approach_motion.c & battle_child_return_motion.c: battle flight profile selector.
         addRuleTransform(
@@ -3288,6 +3281,13 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     if (options.bodyHeightWide) {
         manifest.bodyHeightWide = true;
         addRuleTransform(
+            composer, "builtin:body:height_wide_decl",
+            "src/overlays/descriptor_10/battle_roster_setup.c", {},
+            {{"int battle_actor_get_pose_y_offset(",
+              "extern const u8 *func_00204EE0(u32 handle, u32 index);\n"
+              "extern const u8 D_801CEEE0[];\n"
+              "int battle_actor_get_pose_y_offset("}});
+        addRuleTransform(
             composer, "builtin:body:height_wide",
             "src/overlays/descriptor_10/battle_roster_setup.c", "battle_actor_get_pose_y_offset",
             {{"    unsigned char output;\n"
@@ -3301,22 +3301,28 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "        if ((unsigned char)result == 1) break;\n"
               "        index++;\n"
               "    }\n"
-              "    bounds = func_00205378(record->resource, output);",
-              "    unsigned char output;\n"
-              "    unsigned char hi;\n"
-              "    u32 index = 0;\n"
-              "    u32 result;\n"
+              "    bounds = func_00205378(record->resource, output);\n"
+              "    return (int)(0u - (u32)bounds.low08);",
+              "    const u8 *program;\n"
+              "    int count, opcode, token;\n"
               "    if (record->field_48 == 0x101) return 0x26;\n"
-              "    for (;;) {\n"
-              "        result = func_00204F34(record->field_48, record->field_4C,\n"
-              "                              bounds_flag(record, 10), bounds_flag(record, 8),\n"
-              "                              0, index, &output, &hi, 0);\n"
-              "        if ((unsigned char)result == 0) return 0;\n"
-              "        if ((unsigned char)result == 1 || (unsigned char)result == 21) break;\n"
-              "        index++;\n"
+              "    program = func_00204EE0(\n"
+              "        (u32)func_002015C8(record->field_48, record->field_4C,\n"
+              "                           bounds_flag(record, 10), bounds_flag(record, 8)),\n"
+              "        0);\n"
+              "    if (program == 0) return 0;\n"
+              "    count = *program++;\n"
+              "    while (count--) {\n"
+              "        opcode = *program;\n"
+              "        if (opcode == 1 || opcode == 21) {\n"
+              "            token = program[1];\n"
+              "            if (opcode == 21) token += (int)program[2] << 8;\n"
+              "            bounds = func_00205378(record->resource, token);\n"
+              "            return (int)(0u - (u32)bounds.low08);\n"
+              "        }\n"
+              "        program += D_801CEEE0[opcode];\n"
               "    }\n"
-              "    bounds = func_00205378(record->resource,\n"
-              "        (unsigned char)result == 21 ? (int)output + ((int)hi << 8) : (int)output);"}});
+              "    return 0;"}});
     }
 
     if (options.bodyMarkersWide) {
@@ -3925,13 +3931,32 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     composeWaveAPhase2B(project, composer, manifest, options);
     composeWaveAPhase3(project, composer, manifest, options);
     composeWaveAPhase3C(project, composer, manifest, options);
+    composeWaveAPhase4(project, composer, manifest, options);
 
-    // 16. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
-    // On Stock 4 MiB, vanilla State 10 (1,967 KiB) and State 8 (1,428.6 KiB) fit natively
-    // whenever Arena 0's effective ceiling stays >= 0x803B4000. Enable proactively when
-    // top-of-RAM class/capacity data or relocated classes + shiftable edits can push the
-    // ceiling below 0x803B4000 (linkPatches also enforces a safety-net relink if overflow
-    // alone ever crosses below 0x803B4000).
+    // 15d. Shiftability hygiene: stage_map_dispatch_unit_updates.c uses a synthetic hi-16
+    //      base symbol D_801F0000 to address ovl_07 unowned BSS symbols D_801F0E18+2 and
+    //      D_801F1039. Rewrite to the real relocatable symbols whenever ovl_07 is touched.
+    if (composer.touchedScopes().contains("ovl_07")) {
+        ShiftableSourceContribution c;
+        c.sourceId = "builtin:shiftability:ovl07_D_801F0000";
+        c.unitPath = "src/lib/stage_map_dispatch_unit_updates.c";
+        c.layer = ShiftableSourceContribution::Layer::Bugfix;
+        c.kind = ShiftableSourceContribution::Kind::AnchoredTransform;
+        c.transforms = {
+            {"extern unsigned char D_801F0000[];", "extern unsigned char D_801F1039[];"},
+            {"D_801F0000[siteStride + 0xE1A]", "D_801F0E18[siteStride + 2]"},
+            {"D_801F0000[guardIdx + 0x1039]", "D_801F1039[guardIdx]"},
+        };
+        composer.add(std::move(c));
+    }
+
+    // 16. Hi-res scene & pose decode Arena 0 lifetime fixes (State 10 Quest Logo intro,
+    // State 8 Chronicle, and State 20/Battle/Cutscene pose decode).
+    // On Stock 4 MiB, vanilla State 10 (1,967 KiB), State 20 Recovery Shop (1,483 KiB),
+    // and State 8 (1,428.6 KiB) fit natively whenever Arena 0's effective ceiling stays
+    // >= 0x803C8000. Enable proactively when top-of-RAM class/capacity data or relocated
+    // classes + shiftable edits can push the ceiling down (linkPatches also enforces a
+    // safety-net relink if overflow alone ever crosses below 0x803C8000).
     const bool stock4mbTarget =
         tools.hardwareTarget() == HardwareTarget::Stock4MiB &&
         project.expansionPakRequirements().isEmpty();
@@ -4116,6 +4141,126 @@ void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &ma
               "        fb->display_list = resource_alloc(0x2800 * 8);\n"
               "    }\n"
               "    cutscene_dispatch_scene_request(-5, *request & 0xFFF);"}});
+
+        // 15.4 Battle / Recovery Shop (State 20) / Cutscene pose decode lifetime:
+        // func_00204A70 / func_002043E0 call func_00203664(input, ...) which allocates an
+        // independent copy `source`, then never read `input` again before allocating the
+        // large output sprite sheet (up to 312.2 KiB). Vanilla callers hold `input`
+        // (~208.1 KiB) alive across that allocation and free it immediately on return.
+        // Option bit 0x80 transfers ownership so `input` is freed right after func_00203664,
+        // cutting peak Arena 0 usage in State 20, Battles, and Cutscenes by ~208 KiB while
+        // keeping callers that do not set bit 0x80 100% vanilla-compatible.
+        addRuleTransform(
+            composer, "builtin:arena4mb:pose_free_input_rgba16",
+            "src/lib/image_decode_rgba16_with_alpha_plane.c", "func_00204A70",
+            {{"    if (source == 0) return 0;",
+              "    if (options & 0x80U) resource_free(input);\n"
+              "    if (source == 0) return 0;"},
+             {"            if (remaining & 1) {\n"
+              "                *destination++ = table[*indices++];\n"
+              "                remaining--;\n"
+              "            }\n"
+              "            if (remaining & 2) {\n"
+              "                *destination++ = table[*indices++];\n"
+              "                *destination++ = table[*indices++];\n"
+              "                remaining -= 2;\n"
+              "            }\n"
+              "            while (remaining != 0) {\n"
+              "                *destination++ = table[*indices++];\n"
+              "                *destination++ = table[*indices++];\n"
+              "                *destination++ = table[*indices++];\n"
+              "                *destination++ = table[*indices++];\n"
+              "                remaining -= 4;\n"
+              "            }",
+              "            while (remaining-- != 0) {\n"
+              "                *destination++ = table[*indices++];\n"
+              "            }"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:pose_free_input_rgba32",
+            "src/lib/image_decode_rgba32.c", "func_002043E0",
+            {{"    if (source == 0) return 0;",
+              "    if (options & 0x80U) resource_free(input);\n"
+              "    if (source == 0) return 0;"},
+             {"                    for (x = 0; x < width; x += 2) {\n"
+              "                        destination[x] = expand_alpha(*sourceRow++, *alphaRow++);\n"
+              "                        destination[x + 1] = expand_alpha(*sourceRow++, *alphaRow++);\n"
+              "                    }",
+              "                    for (x = 0; x < width; x++) {\n"
+              "                        destination[x] = expand_alpha(*sourceRow++, *alphaRow++);\n"
+              "                    }"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:pose_callers_6340",
+            "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", "func_00206340",
+            {{"                result = func_00204A70(decoded, selected < decoded[2] ? selected : 0,\n"
+              "                                      table, &record->field_58[originalIndex], (u8)flags);",
+              "                result = func_00204A70(decoded, selected < decoded[2] ? selected : 0,\n"
+              "                                      table, &record->field_58[originalIndex], (u8)flags | 0x80U);"},
+             {"                result = func_002043E0(decoded, selected < decoded[2] ? selected : 0,\n"
+              "                                      table, &record->field_58[originalIndex], (u8)flags);",
+              "                result = func_002043E0(decoded, selected < decoded[2] ? selected : 0,\n"
+              "                                      table, &record->field_58[originalIndex], (u8)flags | 0x80U);"},
+             {"                result = func_00204A70(decoded, 0, table,\n"
+              "                                      &record->field_58[originalIndex], (u8)flags);",
+              "                result = func_00204A70(decoded, 0, table,\n"
+              "                                      &record->field_58[originalIndex], (u8)flags | 0x80U);"},
+             {"                result = func_002043E0(decoded, 0, table,\n"
+              "                                      &record->field_58[originalIndex], (u8)flags);",
+              "                result = func_002043E0(decoded, 0, table,\n"
+              "                                      &record->field_58[originalIndex], (u8)flags | 0x80U);"},
+             {"        resource_free(decoded);\n"
+              "        return result;",
+              "        return result;"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:pose_callers_macros",
+            "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", {},
+            {{"#define RESOLVE_SLOT(slot, counter, convert) \\\n"
+              "    if (record->slot[index] == 0) { \\\n"
+              "        decoded = resource_load_decompressed(record->field_08[originalIndex + 4]); \\\n"
+              "        if (*(u16 *)decoded == 0x5554) { \\\n"
+              "            record->slot[index] = convert(decoded, \\\n"
+              "                selected < decoded[2] ? selected : 0, \\\n"
+              "                (u16 *)record->field_6C + (record->field_5C[originalIndex] << 8), \\\n"
+              "                &record->field_58[originalIndex], (u8)flags); \\\n"
+              "            resource_free(decoded); \\\n"
+              "        } else if (*(u16 *)decoded == 0x3634) { \\\n"
+              "            record->slot[index] = decoded; \\\n"
+              "        } \\\n"
+              "    } \\",
+              "#define RESOLVE_SLOT(slot, counter, convert) \\\n"
+              "    if (record->slot[index] == 0) { \\\n"
+              "        decoded = resource_load_decompressed(record->field_08[originalIndex + 4]); \\\n"
+              "        if (*(u16 *)decoded == 0x5554) { \\\n"
+              "            record->slot[index] = convert(decoded, \\\n"
+              "                selected < decoded[2] ? selected : 0, \\\n"
+              "                (u16 *)record->field_6C + (record->field_5C[originalIndex] << 8), \\\n"
+              "                &record->field_58[originalIndex], (u8)flags | 0x80U); \\\n"
+              "        } else if (*(u16 *)decoded == 0x3634) { \\\n"
+              "            record->slot[index] = decoded; \\\n"
+              "        } \\\n"
+              "    } \\"},
+             {"#define RESOLVE_SLOT(slot, counter, convert, argument, tableOffset) \\\n"
+              "    if (record->slot[index] == 0) { \\\n"
+              "        decoded = resource_load_decompressed(record->field_08[originalIndex + 4]); \\\n"
+              "        record->slot[index] = convert(decoded, argument, \\\n"
+              "            (u16 *)record->field_6C + (tableOffset), \\\n"
+              "            &record->field_58[originalIndex], (u8)flags); \\\n"
+              "        resource_free(decoded); \\\n"
+              "    } \\",
+              "#define RESOLVE_SLOT(slot, counter, convert, argument, tableOffset) \\\n"
+              "    if (record->slot[index] == 0) { \\\n"
+              "        decoded = resource_load_decompressed(record->field_08[originalIndex + 4]); \\\n"
+              "        record->slot[index] = convert(decoded, argument, \\\n"
+              "            (u16 *)record->field_6C + (tableOffset), \\\n"
+              "            &record->field_58[originalIndex], (u8)flags | 0x80U); \\\n"
+              "    } \\"}});
+        addRuleTransform(
+            composer, "builtin:arena4mb:pose_caller_cutscene",
+            "src/lib/loader_0029a4c0/cutscene_pose_resource_cache.c", "func_002A2718",
+            {{"                result = func_00204A70(image, kind < image[2] ? kind : 0, (u16 *)palette,\n"
+              "                                        entry->palette_indices + index, flag);\n"
+              "                resource_free(image);",
+              "                result = func_00204A70(image, kind < image[2] ? kind : 0, (u16 *)palette,\n"
+              "                                        entry->palette_indices + index, flag | 0x80);"}});
 }
 
 QString waveARuleScope(const QString &name) {
@@ -4136,277 +4281,6 @@ QString waveARuleScope(const QString &name) {
         name == "statusPowerUp" || name == "statusPowerDown" || name == "statusAttributes")
         return QStringLiteral("slab:resource-loader-00213b10");
     return {};
-}
-
-WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableComposer &composer,
-                                          ShiftableManifest &manifest, bool expandedArmies,
-                                          const WaveAPoseOptions &pose,
-                                          const WaveAEncounterOptions &enc) {
-    WaveACompositionPlan plan;
-    if (composer.empty() || project.rom().revision() != 0)
-        return plan;
-
-    const auto activeScopes = composer.touchedScopes();
-    const auto tools = project.tools() ? *project.tools() : ToolSettings::load(project.rom());
-    const auto &rules = tools.gameRules();
-
-    const bool ovl07Active = activeScopes.contains("ovl_07");
-    (void)pose;
-
-    plan.shiftedChaosCounter = tools.chaosCounter().enabled();
-    plan.shiftedDisplayLuck = tools.displayTool(ToolLabel::Luck).enabled();
-    plan.shiftedDisplayAlignment = tools.displayTool(ToolLabel::Alignment).enabled();
-    plan.shiftedAnimationOverrides =
-        project.animationOverrides() && !project.animationOverrides()->entries().isEmpty();
-    plan.shiftedReserveXpHook = (rules.value("reserveXp") > 0);
-    plan.shiftedPoseRuntime = true;
-    plan.shiftedExperience = true;
-    plan.shiftedWeaponStatus = true;
-    plan.shiftedAngelPromotion = true;
-    plan.shiftedScenarioBgm = !manifest.scenarioBgmTracks.isEmpty();
-    plan.shiftedPersuasion = enc.relocatePersuasion;
-    plan.shiftedPersuasionTable2 = enc.persuasionTable2Modified;
-    plan.shiftedEncounterRewards = enc.rewardsActive || enc.customSquads;
-    plan.shiftedShopPurchase = enc.relocateShops;
-    plan.shiftedShopStockList = enc.relocateShops;
-    plan.shiftedShopTotals = enc.relocateShops;
-    plan.shiftedEquipmentIcons = enc.relocateEquipmentIcons;
-    plan.shiftedConsumableIcons = enc.relocateConsumableIcons;
-
-    if (ovl07Active) {
-        // Shiftability hygiene: stage_map_dispatch_unit_updates.c uses a synthetic hi-16
-        // base symbol D_801F0000 to address ovl_07 unowned BSS symbols D_801F0E18+2 and
-        // D_801F1039. Rewrite to the real relocatable symbols whenever ovl_07 may full-relink.
-        {
-            ShiftableSourceContribution c;
-            c.sourceId = "builtin:shiftability:ovl07_D_801F0000";
-            c.unitPath = "src/lib/stage_map_dispatch_unit_updates.c";
-            c.layer = ShiftableSourceContribution::Layer::Bugfix;
-            c.kind = ShiftableSourceContribution::Kind::AnchoredTransform;
-            c.transforms = {
-                {"extern unsigned char D_801F0000[];", "extern unsigned char D_801F1039[];"},
-                {"D_801F0000[siteStride + 0xE1A]", "D_801F0E18[siteStride + 2]"},
-                {"D_801F0000[guardIdx + 0x1039]", "D_801F1039[guardIdx]"},
-            };
-            composer.add(std::move(c));
-        }
-    }
-
-    // Conditional Phase 4 Capacity-only overrides on battle/encounter TUs (when !enc.customSquads;
-    // when enc.customSquads is active, composeWaveAPhase2A already composed them unconditionally).
-    const bool bugfix211 = tools.bugfixes().isEnabled("wild_monster_talk_table_and_target_fixes");
-
-    const QString phasesUnit = "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c";
-    if (composer.touchesUnit(phasesUnit) && expandedArmies && !enc.customSquads) {
-        QByteArray decls =
-            "extern void *lc_capacity_talk_target(void);\n"
-            "extern u8 lc_enemy_types[];\n";
-        addRuleTransform(composer, "builtin:encounters:phases_decls", phasesUnit, {},
-                         {{"int battle_is_special_encounter(void)",
-                           decls + "int battle_is_special_encounter(void)"}});
-        QByteArray actorGuard = bugfix211
-            ? QByteArray("    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
-                         "    destination = &g_player_character_records[destination_index];")
-            : QByteArray("    actor = (BattleRosterRecord *)lc_capacity_talk_target();\n"
-                         "    if (!destination_index || !actor || lc_enemy_types[actor->member_index] != 1) return;\n"
-                         "    destination = &g_player_character_records[destination_index];");
-        addRuleTransform(composer, "builtin:encounters:recruit", phasesUnit,
-                         "battle_recruit_side_one_member",
-                         {{"    destination = &g_player_character_records[destination_index];", actorGuard}});
-        plan.shiftedCapacityBattlePhases = true;
-    } else if (enc.customSquads) {
-        plan.shiftedCustomBattlePhases = true;
-        plan.shiftedCapacityBattlePhases = expandedArmies;
-    }
-
-    const QString talkSeqUnit = "src/battle/battle_update_persuasion_sequence.c";
-    if (composer.touchesUnit(talkSeqUnit) && expandedArmies && !enc.customSquads) {
-        QByteArray decls =
-            "extern s32 lc_capacity_persuasion(void);\n"
-            "extern void *lc_capacity_talk_target(void);\n";
-        addRuleTransform(composer, "builtin:encounters:talk_seq_decls", talkSeqUnit, {},
-                         {{"extern s32 battle_roll_persuasion_outcome(void);",
-                           "extern s32 battle_roll_persuasion_outcome(void);\n" + decls}});
-        QVector<ShiftableAnchoredEdit> talkEdits;
-        talkEdits.append(ShiftableAnchoredEdit{"battle_roll_persuasion_outcome()", "lc_capacity_persuasion()"});
-        if (bugfix211) {
-            talkEdits.append(ShiftableAnchoredEdit{
-                "persuasion_actor = (BattleRosterRecord *)battle_roster_find_first_side_one();",
-                "persuasion_actor = (BattleRosterRecord *)lc_capacity_talk_target();"});
-        } else {
-            talkEdits.append(ShiftableAnchoredEdit{
-                "(BattleRosterRecord *)battle_roster_find_first_side_one()",
-                "(BattleRosterRecord *)lc_capacity_talk_target()", true});
-        }
-        addRuleTransform(composer, "builtin:encounters:talk_seq", talkSeqUnit,
-                         "battle_update_persuasion_sequence", std::move(talkEdits));
-        plan.shiftedCapacityTalkSeq = true;
-    } else if (enc.customSquads) {
-        plan.shiftedCustomTalkSeq = true;
-        plan.shiftedCapacityTalkSeq = expandedArmies;
-    }
-
-    const QString matUnit = "src/lib/loader_0023a3a0/battle_scenario_squad_setup.c";
-    if (composer.touchesUnit(matUnit) && expandedArmies && !enc.customSquads) {
-        ShiftableSourceContribution c;
-        c.sourceId = "builtin:encounters:capacity_materializer";
-        c.unitPath = matUnit;
-        c.symbol = "func_0023B048";
-        c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
-        c.kind = ShiftableSourceContribution::Kind::BodyReplace;
-        c.replacement =
-            "{\n"
-            "    extern void lc_capacity_neutral_construct(void);\n"
-            "    lc_capacity_neutral_construct();\n"
-            "}\n";
-        composer.add(std::move(c));
-        plan.shiftedCapacityMaterializer = true;
-    } else if (enc.customSquads) {
-        plan.shiftedCustomMaterializer = true;
-        plan.shiftedCapacityMaterializer = expandedArmies;
-    }
-
-    const QString rewardUnit = "src/lib/stage_map_initialize_and_resume.c";
-    if (composer.touchesUnit(rewardUnit) && expandedArmies) {
-        addRuleTransform(
-            composer, "builtin:encounters:rewards_capacity_limit", rewardUnit, "func_00101DDC",
-            {{"    for (index = 0; index < 50; ++index) {\n"
-              "        if (D_801971F1[index][0] & 1)",
-              "    for (index = 0; index < 61; ++index) {\n"
-              "        if (D_801971F1[index][0] & 1)"}});
-    }
-
-    // 5. Consumable effects and trees are now composed unconditionally in Wave A (shiftable_wave_a_phase2b.cpp).
-    if (enc.relocateConsumables || enc.bagCapacity > 40)
-        plan.shiftedConsumables = true;
-
-    // 6. Item icons are now composed unconditionally in composeWaveAPhase2A (shiftable_wave_a_phase2.cpp).
-    // 7. Trap B1/B2/B3 (class_table_queries.c, item_and_equipment_queries.c, class_sprite_loader.c)
-    //    are now composed unconditionally in composeWaveAPhase3C (shiftable_wave_a_phase3c.cpp).
-
-    // 8. Expanded Army Capacity (LC07CAPA) Wave A composition on ovl_07 TUs with LOCAL helpers
-    //    (stage_unit_fatigue_and_recovery.c and eset_unit_orders_and_supplies.c).
-    const QString fatigueUnit = "src/overlays/descriptor_07/stage_unit_fatigue_and_recovery.c";
-    if (expandedArmies && composer.touchesUnit(fatigueUnit)) {
-        addRuleTransform(
-            composer, "builtin:capacity:fatigue_decls", fatigueUnit, {},
-            {{"extern void stage_map_clear_all_unit_paths(void);",
-              "extern void stage_map_clear_all_unit_paths(void);\n"
-              "extern int lc_member_is_soldier(unsigned int source, unsigned int handle);\n"
-              "extern unsigned char lc_capacity_availability[];\n"
-              "extern unsigned char lc_enemy_types[];\n"
-              "extern unsigned short lc_enemy_soldier_max_hp;"}});
-        addRuleTransform(
-            composer, "builtin:capacity:fatigue_at_least_10", fatigueUnit,
-            "stage_unit_has_fatigue_at_least_10",
-            {{"if (id < 100) {",
-              "if (!lc_member_is_soldier(unit->squad_index, id)) {", true}});
-        addRuleTransform(
-            composer, "builtin:capacity:fatigue_below_90", fatigueUnit,
-            "stage_unit_fatigue_below_90",
-            {{"if (id < 100) {",
-              "if (!lc_member_is_soldier(unit->squad_index, id)) {", true}});
-        addRuleTransform(
-            composer, "builtin:capacity:fatigue_update_sweep", fatigueUnit,
-            "stage_update_units_fatigue_and_recovery",
-            {{"if (i >= 200) {", "if (i >= 356) {"},
-             {"if (D_801F0C3C[i - 100] == 0) {",
-              "if (!lc_capacity_availability[i] && (i < 100 || lc_enemy_types[i - 100] == 1)) {"},
-             {"if (D_801EB2E0 >= 200) {", "if (D_801EB2E0 >= 356) {"}});
-        if (tools.bugfixes().isEnabled("camp_legion_and_terrain_fixes")) {
-            addRuleTransform(
-                composer, "builtin:capacity:fatigue_apply_state_legion", fatigueUnit,
-                "stage_unit_apply_fatigue_state",
-                {{"if (id != 0 && id < 100) {",
-                  "if (id != 0 && !lc_member_is_soldier(sq, id)) {"}});
-        }
-        addRuleTransform(
-            composer, "builtin:capacity:fatigue_increment", fatigueUnit,
-            "stage_unit_increment_fatigue",
-            {{"if (id < 100) {",
-              "if (!lc_member_is_soldier(((MapUnit *)u)->squad_index, id)) {"}});
-        addRuleTransform(
-            composer, "builtin:capacity:fatigue_recover", fatigueUnit,
-            "stage_unit_recover_fatigue_and_hp",
-            {{"if (c >= 100) {",
-              "if (lc_member_is_soldier(((MapUnit *)u)->squad_index, c)) {"},
-             {"cap = &D_8019532C[99];",
-              "cap = &lc_enemy_soldier_max_hp;"}});
-        plan.shiftedCapacityFatigue = true;
-    }
-
-    const QString esetUnit = "src/overlays/descriptor_07/eset_unit_orders_and_supplies.c";
-    if (expandedArmies && composer.touchesUnit(esetUnit)) {
-        addRuleTransform(
-            composer, "builtin:capacity:eset_decls", esetUnit, {},
-            {{"#include \"game/unit_record_lookup.h\"",
-              "#include \"game/unit_record_lookup.h\"\n"
-              "extern int lc_enemy_is_soldier(unsigned int handle);\n"
-              "extern unsigned short lc_enemy_soldier_max_hp;"}});
-        addRuleTransform(
-            composer, "builtin:capacity:eset_sec3", esetUnit,
-            "eset_evaluate_section3_condition",
-            {{"if (member_index >= 100) goto next_member;",
-              "if (lc_enemy_is_soldier(member_index)) goto next_member;"}});
-        addRuleTransform(
-            composer, "builtin:capacity:eset_sec2_gate", esetUnit,
-            "eset_resolve_section2_gate",
-            {{"if (D_801F0FDE < 15) {", "if (D_801F0FDE < 30) {", true},
-             {"s32 available = 15 - D_801F0FDE;", "s32 available = 30 - D_801F0FDE;"},
-             {"return fallback & -(D_801F0FDE < 15);", "return fallback & -(D_801F0FDE < 30);"}});
-        addRuleTransform(
-            composer, "builtin:capacity:eset_cure_petrify", esetUnit, "func_00123E38",
-            {{"if (member < 100) {", "if (!lc_enemy_is_soldier(member)) {", true}});
-        addRuleTransform(
-            composer, "builtin:capacity:eset_heal", esetUnit, "func_00124018",
-            {{"if (member < 100) {", "if (!lc_enemy_is_soldier(member)) {", true},
-             {"D_8019532C[99]", "lc_enemy_soldier_max_hp"}});
-        addRuleTransform(
-            composer, "builtin:capacity:eset_fatigue_item", esetUnit, "func_00124328",
-            {{"if (member < 100) {", "if (!lc_enemy_is_soldier(member)) {", true}});
-        plan.shiftedCapacityEset = true;
-    }
-
-    const QString selEventsUnit = "src/overlays/descriptor_07/stage_map_selection_and_event_handlers.c";
-    if (expandedArmies && composer.touchesUnit(selEventsUnit)) {
-        addRuleTransform(
-            composer, "builtin:capacity:tile17_unit_limit", selEventsUnit,
-            "stage_map_shift_units_on_tile_0x17",
-            {{"    for (i = 0; i < 50; i++) {",
-              "    for (i = 0; i < 61; i++) {"}});
-    }
-
-    return plan;
-}
-
-QVector<QPair<int, int>> waveAIconSitesForUnits(int packIndex, const QSet<QString> &units) {
-    if (packIndex < 0 || packIndex >= 2 || units.isEmpty())
-        return {};
-    auto siteUnit = [](int hi) -> QString {
-        if (hi == 0xaee94 || hi == 0xaeeac)
-            return QStringLiteral("src/ui/dma_00087200/army_org_menu_controller.c");
-        if (hi == 0x132bc0)
-            return QStringLiteral("src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c");
-        if (hi == 0x102ac4)
-            return QStringLiteral("src/lib/stage_map_initialize_and_resume.c");
-        if (hi == 0x19bb80)
-            return QStringLiteral("src/lib/shop_load_icons_and_class_sprite.c");
-        if (hi == 0x1ab730)
-            return QStringLiteral("src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c");
-        if (hi == 0x1b5e30)
-            return QStringLiteral("src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c");
-        if (hi == 0x216aa4)
-            return QStringLiteral("src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c");
-        if (hi >= 0x2a53a0 && hi <= 0x2a6800)
-            return QStringLiteral("src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c");
-        return {};
-    };
-    QVector<QPair<int, int>> out;
-    for (const auto &site : IconArtwork::specs()[packIndex].sites) {
-        if (units.contains(siteUnit(site.first)))
-            out.append(site);
-    }
-    return out;
 }
 
 } // namespace lordly

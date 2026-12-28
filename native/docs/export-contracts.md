@@ -154,3 +154,29 @@ back to native setup has a safe delay slot.
 `movementPreservesSharedSetup` combines movement, weighted rewards and consumable
 artwork, checks preservation of the rest of the owner, and runs the native reward
 selector. The old whole-function movement replacement fails the entry check.
+
+## 100% Wave A Shiftable C Architecture
+
+Every built-in code feature across all 48 shiftable overlays and loader slabs
+now compiles directly from canonical accepted C through `ShiftableComposer` and
+`ShiftableLinker`, leaving zero legacy Wave C binary code patches in shiftable
+`.text`:
+
+- **Top-of-RAM packing (Stock 4 MiB default):** `LC05CLAS` permanent class,
+  item, attack, save, consumable, and `LC07CAPA` v2 (`capacity_core`, ~2.2 KiB)
+  allocations pack against `0x80400000` with 4 KiB class-base alignment and
+  16-byte capacity-base alignment. 4 MiB shiftable code overflow stacks directly
+  beneath permanent RAM in 16 KiB tiers (with shrunk-tail dead-hole donation)
+  while preserving at least 1,344 KiB of contiguous Arena 0 heap above
+  `0x80243DB0`.
+- **Zero-Silent-Skip invariant:** `ShiftableLinker` refuses to silently skip a
+  Wave A edited function that collides with an unexpected protected live ROM
+  write; only explicit `userPatchRanges` from enabled low-level user patches may
+  preserve a live function body during selective overflow linking.
+- **Zero-SMC `BattleCommandStream` ABI:** High Attack (`> 10` actions per round)
+  compiles through a shared header override (`battle_command_stream.h`) across
+  every battle scope with zero self-modifying `OBHS` code at `0x27A0000`.
+- **Headless Ares v148 live-ROM verification:** `tools/ares_verify/` drives
+  Ares v148 headlessly across 6 game states (Title, World Map, Stage Map,
+  Battle Load & Command Stream, Cutscene/Dialogue, Army Org) across vanilla,
+  real-world mod, and kitchen-sink 4 MiB / 8 MiB ROMs.

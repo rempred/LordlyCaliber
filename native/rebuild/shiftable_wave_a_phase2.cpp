@@ -1029,54 +1029,47 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
         }
 
         // 7c. 0023a3a0/battle_scenario_squad_setup.c: func_0023B048 materializer
-        {
+        //     (when expandedArmies is active, composeWaveAPhase4 emits the combined
+        //      capacity + custom materializer directly).
+        if (!options.expandedArmies) {
             const QString matUnit = "src/lib/loader_0023a3a0/battle_scenario_squad_setup.c";
-            if (options.expandedArmies) {
-                addBodyReplace(
-                    composer, "builtin:encounters:capacity_materializer", matUnit, "func_0023B048",
-                    "{\n"
-                    "    extern void lc_capacity_neutral_construct(void);\n"
-                    "    lc_capacity_neutral_construct();\n"
-                    "}\n");
-            } else {
-                QByteArray helper = customStateTypeDecls() +
-                    "static int lc_custom_materialize(SquadRecord *source, int base_level)\n"
-                    "{\n"
-                    "    LcCustomState *state = &lc_custom_state;\n"
-                    "    u32 available, id, member, count, free_id[5];\n"
-                    "    CharacterRecord *record;\n"
-                    "    const LcCustomMember *spec;\n"
-                    "    if (!state->pending || !state->active) return 0;\n"
-                    "    state->pending = 0;\n"
-                    "    count = state->profile.member_count;\n"
-                    "    if (count < 2 || count > 5) { state->active = 0; return 0; }\n"
-                    "    available = 0;\n"
-                    "    for (id = 1; id < 99U && available < count; ++id)\n"
-                    "        if (!g_scenario_character_records[id].primary_class_id) free_id[available++] = id;\n"
-                    "    if (available < count) { state->active = 0; return 0; }\n"
-                    "    for (member = 0; member < count; ++member) {\n"
-                    "        int lvl;\n"
-                    "        id = free_id[member];\n"
-                    "        record = &g_scenario_character_records[id];\n"
-                    "        spec = &state->profile.member[member];\n"
-                    "        lvl = base_level + (int)spec->level_offset;\n"
-                    "        if (lvl < 1) lvl = 1;\n"
-                    "        else if (lvl > 255) lvl = 255;\n"
-                    "        character_build_from_class(record, spec->class_id, lvl, spec->equipment_a, spec->equipment_b);\n"
-                    "        if (member == 0) record->status_flags |= CHARACTER_STATUS_SQUAD_LEADER;\n"
-                    "        source->members[member] = (u8)id;\n"
-                    "        source->positions[member] = spec->cell;\n"
-                    "    }\n"
-                    "    return 1;\n"
-                    "}\n";
-                addTransform(composer, "builtin:encounters:custom_materializer_decl", matUnit, {},
-                             {{"void func_0023B048(void)", helper + "void func_0023B048(void)"}});
-                addTransform(
-                    composer, "builtin:encounters:custom_materializer", matUnit, "func_0023B048",
-                    {{"    squad->flags = 0x81;",
-                      "    squad->flags = 0x81;\n"
-                      "    if (lc_custom_materialize(squad, level)) return;"}});
-            }
+            QByteArray helper = customStateTypeDecls() +
+                "static int lc_custom_materialize(SquadRecord *source, int base_level)\n"
+                "{\n"
+                "    LcCustomState *state = &lc_custom_state;\n"
+                "    u32 available, id, member, count, free_id[5];\n"
+                "    CharacterRecord *record;\n"
+                "    const LcCustomMember *spec;\n"
+                "    if (!state->pending || !state->active) return 0;\n"
+                "    state->pending = 0;\n"
+                "    count = state->profile.member_count;\n"
+                "    if (count < 2 || count > 5) { state->active = 0; return 0; }\n"
+                "    available = 0;\n"
+                "    for (id = 1; id < 99U && available < count; ++id)\n"
+                "        if (!g_scenario_character_records[id].primary_class_id) free_id[available++] = id;\n"
+                "    if (available < count) { state->active = 0; return 0; }\n"
+                "    for (member = 0; member < count; ++member) {\n"
+                "        int lvl;\n"
+                "        id = free_id[member];\n"
+                "        record = &g_scenario_character_records[id];\n"
+                "        spec = &state->profile.member[member];\n"
+                "        lvl = base_level + (int)spec->level_offset;\n"
+                "        if (lvl < 1) lvl = 1;\n"
+                "        else if (lvl > 255) lvl = 255;\n"
+                "        character_build_from_class(record, spec->class_id, lvl, spec->equipment_a, spec->equipment_b);\n"
+                "        if (member == 0) record->status_flags |= CHARACTER_STATUS_SQUAD_LEADER;\n"
+                "        source->members[member] = (u8)id;\n"
+                "        source->positions[member] = spec->cell;\n"
+                "    }\n"
+                "    return 1;\n"
+                "}\n";
+            addTransform(composer, "builtin:encounters:custom_materializer_decl", matUnit, {},
+                         {{"void func_0023B048(void)", helper + "void func_0023B048(void)"}});
+            addTransform(
+                composer, "builtin:encounters:custom_materializer", matUnit, "func_0023B048",
+                {{"    squad->flags = 0x81;",
+                  "    squad->flags = 0x81;\n"
+                  "    if (lc_custom_materialize(squad, level)) return;"}});
         }
 
         // 7d. 00213b10/battle_phases_menu_and_recruitment.c: all custom encounter battle helpers

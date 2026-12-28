@@ -487,10 +487,10 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
                 (classRange && classRange->first > 0x80243DB0U) ? classRange->first : shift::overflow4mbCeiling;
             const quint32 bssStart = ov.bssBytes ? ov.bssBase : ceiling;
             const quint32 minRamBase =
-                shift::aligned(quint64(0x80243DB0U) + shift::overflow4mbMinHeapHeadroom, 0x4000U);
+                shift::aligned(quint64(0x80243DB0U) + shift::overflow4mbMinHeapHeadroom, 0x1000U);
             const bool legacyOverlap =
                 classRange && classRange->first == 0x80243DB0U && classRange->second > ov.ramBase;
-            if (ov.ramBase < minRamBase || ov.ramBase >= ceiling || (ov.ramBase & 0x3FFFU) != 0 ||
+            if (ov.ramBase < minRamBase || ov.ramBase >= ceiling || (ov.ramBase & 0xFFFU) != 0 ||
                 legacyOverlap ||
                 ov.romStart < shift::retailSize || ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
                 quint64(ov.ramBase) + codeSize > bssStart ||
@@ -544,7 +544,8 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
             reason = "permission mismatch (" + sym.permissions + ")";
         } else if (text && quint64(sym.vram) + sym.size > s.textEnd) {
             reason = "exceeds textEnd";
-        } else if (sym.vram < (bss ? s.bssStart : text ? s.start : s.dataStart) ||
+        } else if (sym.vram < (bss ? s.bssStart
+                                   : (text || (s.mode == "in-place" && sym.section == ".rodata")) ? s.start : s.dataStart) ||
                    quint64(sym.vram) + sym.size > (bss ? s.bssEnd : s.dataEnd)) {
             reason = "outside section VRAM bounds";
         } else if (bss) {

@@ -137,6 +137,7 @@ class Build {
     QVector<ShiftableFeatureConstraints::ExternalSymbol> rebindSymbolOverrides;
     QVector<ExportRange> supersedableRanges;
     QVector<ExportRange> fixedRomWriteRanges;
+    QVector<ExportRange> userPatchRanges;
     QMap<QString, QByteArray> headerOverrides;
     bool allowOverflowArena = false;
     bool require4mbOverflow = false;
@@ -169,6 +170,7 @@ class Build {
     Addresses waveCExternalForScope(const QString &scope) const;
     bool isSupersedableByte(qsizetype romPos) const;
     bool isFixedRomWriteByte(qsizetype romPos) const;
+    bool isUserPatchRange(qsizetype romStart, quint32 bytes) const;
     bool isProtectedLiveByte(qsizetype romPos) const;
     bool isProtectedLiveRange(qsizetype romStart, quint32 bytes) const;
     bool hasLiveModifiedRange(qsizetype romStart, quint32 bytes) const;

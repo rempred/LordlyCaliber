@@ -231,6 +231,7 @@ QJsonValue AgentWorkspace::handle(const QJsonObject &command) {
         if (built.linkedLayout) checkAgentDestination(path + ".layout.json", inputs_);
         exportRom(snapshot, built, path);
         QJsonObject out{{"output", path},
+                        {"buildTelemetry", built.telemetry.toJson()},
                         {"build", QJsonArray::fromStringList(built.report)}};
         if (built.linkedLayout) out["layoutFile"] = path + ".layout.json";
         if (wantPlan) {

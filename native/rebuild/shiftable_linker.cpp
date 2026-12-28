@@ -90,6 +90,13 @@ bool Build::isFixedRomWriteByte(qsizetype romPos) const {
     return byteInRanges(romPos, fixedRomWriteRanges);
 }
 
+bool Build::isUserPatchRange(qsizetype romStart, quint32 bytes) const {
+    for (quint32 b = 0; b < bytes; ++b)
+        if (byteInRanges(romStart + qsizetype(b), userPatchRanges))
+            return true;
+    return false;
+}
+
 bool Build::isProtectedLiveByte(qsizetype romPos) const {
     if (romPos < 0 || isSupersedableByte(romPos))
         return false;
@@ -643,6 +650,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         externalSymbolOverrides.append(sym);
     supersedableRanges = features.supersedableFixedWrites;
     fixedRomWriteRanges = features.fixedRomWrites;
+    userPatchRanges = features.userPatchRanges;
     headerOverrides = features.headerOverrides;
     allowOverflowArena = features.allowOverflowArena;
     require4mbOverflow = features.require4mbOverflow;
@@ -650,7 +658,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     active4mbCeiling = features.arenaCeiling ? features.arenaCeiling : overflow4mbCeiling;
     if (require4mbOverflow &&
         (active4mbCeiling > overflow4mbCeiling || active4mbCeiling <= arenaFloor ||
-         (active4mbCeiling & 0x3FFFU) != 0))
+         (active4mbCeiling & 0xFFFU) != 0))
         throw Error("Invalid 4 MiB Arena 0 ceiling " + hex(active4mbCeiling));
     expandedArenaDir = features.expandedArenaDirectory;
     fixedRamPinnedScopes.clear();

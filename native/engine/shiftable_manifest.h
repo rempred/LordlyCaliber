@@ -89,6 +89,7 @@ struct ShiftableManifest {
     std::optional<bool> classRuntime;
     std::optional<bool> saveRuntime;
     std::optional<bool> customStoryFlags;
+    std::optional<bool> armyCapacity;
     QSet<int> cursorBoundaryKeys;
     QJsonObject movementTypes;
     QMap<int, int> scenarioBgmTracks;

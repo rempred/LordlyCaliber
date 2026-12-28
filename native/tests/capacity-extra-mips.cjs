@@ -8,18 +8,28 @@ module.exports = function battleMembers(f) {
     m.ram = new Uint8Array(0x400000);
     const s = f.symbols, scene = 0x80320000, stop = 0x80000100;
     const clash = 0x801976d8, playerPool = 0x80190f80;
-    m.load(f.codeAddress, Buffer.from(f.code, 'hex'));
-    m.w32(0x801ce8bc, scene);
+    if (f.segments) {
+        const want = new Set(['permanent', 'overflow', 'ovl_10']);
+        for (const seg of f.segments) if (want.has(seg.scope)) m.load(seg.vram, Buffer.from(seg.hex, 'hex'));
+    } else {
+        m.load(f.codeAddress, Buffer.from(f.code, 'hex'));
+    }
+    const e = f.entries || {};
+    const sceneCtx = e.g_battle_scene_context || 0x801ce8bc;
+    const appendPrimary = e.battle_scene_append_primary_node || 0x801adadc;
+    const initScenarioActor = e.battle_roster_init_actor_from_scenario_member || 0x801c9478;
+    const setupFormation = e.battle_roster_setup_actor_at_formation_position || 0x801c974c;
+    m.w32(sceneCtx, scene);
     m.trap(0x80093380, c => c.load(c.get('a0'), Buffer.alloc(c.get('a1'))));
-    m.trap(0x801adadc, () => {});
-    m.trap(0x801c9478, c => {
+    m.trap(appendPrimary, () => {});
+    m.trap(initScenarioActor, c => {
         const actor = c.get('a0'), id = c.get('a1'), row = s.lc_enemy_characters + id * 52;
         c.w8(actor + 246, id);
         c.w16(actor + 32, c.r16(row + 24));
         c.w16(actor + 34, c.r16(row + 22));
     });
     let actor, checks = 0;
-    m.trap(0x801c974c, c => { actor = c.get('a0'); c.set('ra', stop); });
+    m.trap(setupFormation, c => { actor = c.get('a0'); c.set('ra', stop); });
     for (const side of [0, 1]) for (const squad of [0, 29, 30, 59, 60]) {
         for (const id of [1, 7, 99, 100, 144, 219, 254]) for (const tag of [1, 2]) {
             if (squad < 30 && id >= 220) continue;
@@ -46,7 +56,7 @@ module.exports = function battleMembers(f) {
             }
             actor = 0;
             m.set('a0', 0);
-            m.set('sp', 0x803ff000);
+            m.set('sp', 0x80350000);
             m.call(f.entries.battle_roster_build_scene_actors, stop);
             assert.equal(actor, scene + 0x1c4);
             assert.deepEqual([m.r8(actor + 246), m.r16(actor + 32), m.r16(actor + 34), m.r32(actor + 64) & 2],

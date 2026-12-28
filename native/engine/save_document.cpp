@@ -6,6 +6,7 @@
 #include "engine/movement_runtime.h"
 #include "engine/movement_types.h"
 #include "engine/project.h"
+#include "engine/shiftable_manifest.h"
 #include "game/army/character.h"
 #include "game/classes/save_compression.h"
 #include "game/classes/save_format.h"
@@ -118,6 +119,16 @@ void SaveDocument::readCodec(const Rom &rom) {
     if (rom.revision() > 1)
         throw Error("Save editing supports US revision 0 and revision 1 ROMs");
     romRevision_ = rom.revision();
+    QByteArray canonicalCodecBytes;
+    const QByteArray *codecRom = &rom.bytes();
+    if (!rev1) {
+        if (const auto manifest = ShiftableManifest::read(rom);
+            manifest && manifest->shiftedScopes.contains("slab:cold-boot-loader-00040e80")) {
+            canonicalCodecBytes = rom.bytes();
+            ShiftableManifest::restoreShiftedWrites(canonicalCodecBytes, *manifest);
+            codecRom = &canonicalCodecBytes;
+        }
+    }
     // Boot-loader DMA proves 40E80 -> 8016AF80; this is resident data, not the
     // early-boot address delta. Descriptor and command arrays remain ROM inputs.
     constexpr quint32 delta = 0x8012a100;
@@ -125,11 +136,11 @@ void SaveDocument::readCodec(const Rom &rom) {
     const quint32 cmdRamEnd = rev1 ? 0x80190f30U : 0x80190f10U;
     const int cmdRomEnd = rev1 ? 0x66e30 : 0x66e10;
     int bit = 0, groups = 0;
-    for (int at = tableStart; u32(rom.bytes(), at); at += 16) {
+    for (int at = tableStart; u32(*codecRom, at); at += 16) {
         if (++groups > 32)
             throw Error("Save descriptor group limit exceeded");
-        const auto rawPointer = u32(rom.bytes(), at), step = u32(rom.bytes(), at + 4),
-                   commands = u32(rom.bytes(), at + 8), count = u32(rom.bytes(), at + 12);
+        const auto rawPointer = u32(*codecRom, at), step = u32(*codecRom, at + 4),
+                   commands = u32(*codecRom, at + 8), count = u32(*codecRom, at + 12);
         if (rawPointer < 0x80000000 || rawPointer >= 0x80400000 || !count || count > 1024 || !step ||
             step > 4096 || quint64(rawPointer) + quint64(step) * count > 0x80400000 ||
             commands < 0x8016af80 || commands >= cmdRamEnd)
@@ -139,10 +150,10 @@ void SaveDocument::readCodec(const Rom &rom) {
         const quint32 pointer = (rev1 && rawPointer >= 0x80190f10U) ? (rawPointer - 0x20U) : rawPointer;
         QVector<Cell> fields;
         for (int cmd = int(commands - delta);; cmd += 3) {
-            const int width = u8(rom.bytes(), cmd + 1) & 127;
+            const int width = u8(*codecRom, cmd + 1) & 127;
             if (!width)
                 break;
-            const int bits = u8(rom.bytes(), cmd + 2), off = u8(rom.bytes(), cmd);
+            const int bits = u8(*codecRom, cmd + 2), off = u8(*codecRom, cmd);
             if (fields.size() >= 256 || width > 4 || bits < 1 || bits > width * 8 ||
                 off + width > int(step) || cmd + 3 > cmdRomEnd)
                 throw Error("Invalid save descriptor field");

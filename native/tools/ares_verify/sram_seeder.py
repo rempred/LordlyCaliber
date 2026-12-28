@@ -203,13 +203,13 @@ def seed_lab_sram(
 
         # On expanded-bag / custom-consumable ROMs (LC10), also stock slots >= 40 and custom IDs >= 45.
         if bag_capacity > 40:
-            extra_id = min(max_consumable_id, max(45, consumable_count - 1)) if consumable_count > 45 else 1
+            extra_id = min(max_consumable_id, max(45, consumable_count - 1)) if consumable_count > 45 else 4
             edits.append(
                 {"action": "setTableValue", "table": "consumables", "row": 40, "values": {"id": extra_id, "count": 4}}
             )
             if bag_capacity > 45:
                 edits.append(
-                    {"action": "setTableValue", "table": "consumables", "row": 45, "values": {"id": 2, "count": 2}}
+                    {"action": "setTableValue", "table": "consumables", "row": 45, "values": {"id": 5, "count": 2}}
                 )
 
         edit_resp = run_cli_commands(

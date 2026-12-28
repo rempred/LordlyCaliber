@@ -1,4 +1,6 @@
 #include "engine/bugfix_pack.h"
+#include "engine/capacity_placement.h"
+#include "engine/high_attack.h"
 #include "engine/icon_artwork.h"
 #include "engine/movement_runtime.h"
 #include "engine/movement_types.h"
@@ -532,7 +534,7 @@ class ShiftableComposerTests final : public QObject {
                 const auto outRom = Rom::fromBytes(built.image);
                 const auto cp = ClassPlacement::read(outRom);
                 QVERIFY(cp.has_value() && cp->layout.customFlags != 0U);
-                QVERIFY(cp->layout.indexBase > 0x80243DB0U && (cp->layout.indexBase & 0x3FFFU) == 0U &&
+                QVERIFY(cp->layout.indexBase > 0x80243DB0U && (cp->layout.indexBase & 0xFFFU) == 0U &&
                         cp->layout.end <= 0x80400000U);
                 // Even with 26 custom portals + 113 waves across 10 stages, RAM overflow must stay in 4 MiB Tier 1 (16 KiB) directly beneath top-of-RAM LC05CLAS!
                 QCOMPARE(built.linkedLayout->overflow.ramBase, cp->layout.indexBase - 0x4000U);
@@ -1238,6 +1240,51 @@ class ShiftableComposerTests final : public QObject {
             QCOMPARE(built2.linkedLayout->overflow.payloadSha256, built.linkedLayout->overflow.payloadSha256);
             QCOMPARE(built2.linkedLayout->relocationWords, built.linkedLayout->relocationWords);
             validateShiftedRomImage(built2.image, *built2.linkedLayout);
+        });
+    }
+
+    void zeroSmcHighAttackBattleCommandStreamAbiParity() {
+        checked([&] {
+            auto p = Project::fromRom(Rom::fromBytes(retail));
+            p.loadTools();
+            auto t = p.tools()->json();
+            t["hardwareTarget"] = QStringLiteral("4mb");
+            t["highAttackStreamSplit"] = true;
+            t["bugfixes"] = QJsonArray{"battle_visual_and_timing_polish"};
+            p.setTools(t);
+
+            p.loadScenarios();
+            auto sc = *p.scenarios();
+            const auto cls = p.classData();
+            while (sc.scenario(1).squads.size() < 25)
+                sc.addSquad(1, 0, cls);
+            p.setScenarios(sc.json());
+            QVERIFY(p.expandedArmies());
+
+            p.loadAttacks();
+            auto atk = *p.attacks();
+            auto entry = atk.entries()[5];
+            entry.name = "WaveA Strike";
+            atk.set(5, entry);
+            p.setAttacks(atk.json());
+
+            QTemporaryDir wk;
+            QVERIFY(wk.isValid());
+            ShiftableFeatureConstraints active;
+            const auto built = rebuild(p, tools, wk.path(), {}, nullptr, nullptr, &active);
+            QVERIFY(built.linkedLayout.has_value());
+            QVERIFY(built.telemetry.skippedSymbols.isEmpty());
+            QVERIFY2(built.telemetry.free4mbHeapKiB >= 1344U,
+                     qPrintable(QString("Free 4 MiB heap too low: %1 KiB").arg(built.telemetry.free4mbHeapKiB)));
+            // Zero-SMC invariant: no legacy OBHS payload at 0x27a0000.
+            QVERIFY(built.image.mid(0x27a0000, 4) != "OBHS");
+            // Shared BattleCommandStream ABI override must expand the stream header consistently.
+            QCOMPARE(active.headerOverrides.value("include/game/battle_scene.h"),
+                     HighAttack::zeroSmcBattleSceneHeader());
+            const auto cap = CapacityPlacement::read(Rom::fromBytes(built.image));
+            QVERIFY(cap.has_value() && cap->waveA);
+            QVERIFY((cap->base & 15U) == 0U);
+            validateShiftedRomImage(built.image, *built.linkedLayout);
         });
     }
 };

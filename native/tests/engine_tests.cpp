@@ -1043,39 +1043,93 @@ class EngineTests : public QObject {
             QVERIFY(QDir().mkpath(directory));
             const auto rom=Rom::open(path);Compiler compiler(tools);compiler.authenticate();
             const auto classData=ClassData::loadRetail(rom);
-            const auto classes=classData.build(0x803b0000);
             auto build=prepareCapacityRuntime(0x803d0000,rom);
-            auto unknown=rom.bytes();put32(unknown,0x128ee4,0x34420002);
+            auto unknown=rom.bytes();put32(unknown,0x386b8,0x12345678U);
             QVERIFY_THROWS_EXCEPTION(Error,prepareCapacityRuntime(0x803d0000,Rom::fromBytes(unknown)));
             std::optional<CustomRuntimeBuild> custom;
             const auto built=buildClassRuntime(classData,compiler,directory,0x2800000,true,
                 [&](quint32 address,quint32 capacity) {
                     custom=buildCustomRuntime(compiler,directory,address,capacity,0x2900000,10,1,build.symbols);
-                    build.custom=custom->code.entries;build.custom["lc_custom_state"]=custom->stateAddress;
                     return custom->bytes;
                 },nullptr,&build,nullptr,nullptr,false,nullptr,{},nullptr,false,nullptr,false,false,false,false,{},nullptr,40,0,0x803b0000U);
-            qInfo()<<"Capacity code bytes"<<build.code.size()<<"Save runtime bytes"<<built.saves->code.bytes.size()
+            qInfo()<<"Capacity core bytes"<<build.code.size()<<"Save runtime bytes"<<built.saves->code.bytes.size()
                    <<"Custom encounter bytes"<<custom->bytes.size()<<"Total permanent bytes"<<built.data.bytes.size();
             const auto linked=linkClassRuntime(rom,built);
             const auto image=installCapacityRuntime(Rom::fromBytes(linked),build);
             const auto placement=CapacityPlacement::read(Rom::fromBytes(image));QVERIFY(placement);
+            QVERIFY(placement->waveA);
             QCOMPARE(placement->canonical(Rom::fromBytes(image)).bytes(),linked);
             ClassPlacement::read(Rom::fromBytes(image));
-            QCOMPARE(u32(image,0x5d354),build.symbols["lc_capacity_sources"]);
             QCOMPARE(u32(image,0x386b8),9964U);
             auto corrupted=rom.bytes();const auto site=build.expected.firstKey();
             put32(corrupted,site,u32(corrupted,site)^0x10000U);
             const auto before=corrupted;
             QVERIFY_THROWS_EXCEPTION(Error,applyCapacityRuntime(corrupted,build));
             QCOMPARE(corrupted,before);
-            QJsonObject symbols,entries;
-            for(auto it=build.symbols.cbegin();it!=build.symbols.cend();++it)symbols[it.key()]=double(it.value());
-            for(auto it=build.entries.cbegin();it!=build.entries.cend();++it)entries[it.key()]=double(it.value());
-            const QJsonObject fixture{{"base",double(build.base)},{"storage",QString::fromLatin1(build.storage.toHex())},
-                {"codeAddress",double(build.codeAddress)},{"code",QString::fromLatin1(build.code.toHex())},
-                {"symbols",symbols},{"entries",entries},{"classes",QString::fromLatin1(classes.bytes.toHex())},
-                {"classBase",double(classes.layout.indexBase)},{"customAddress",double(custom->code.address)},
-                {"custom",QString::fromLatin1(custom->bytes.toHex())}};
+
+            // Execute the Wave A linked capacity MIPS routines directly from a real rebuild().
+            auto project = Project::fromRom(rom);
+            project.loadScenarios();
+            auto scenarios = *project.scenarios();
+            while (scenarios.scenario(1).squads.size() < 25)
+                scenarios.addSquad(1, 0, classData);
+            project.setScenarios(scenarios.json());
+            QVERIFY(project.expandedArmies());
+            const auto waveABuild = rebuild(project, tools, directory);
+            QVERIFY(waveABuild.linkedLayout.has_value());
+            QVERIFY(waveABuild.telemetry.skippedSymbols.isEmpty());
+            const auto waveARom = Rom::fromBytes(waveABuild.image);
+            const auto waveACap = CapacityPlacement::read(waveARom);
+            const auto waveAClas = ClassPlacement::read(waveARom);
+            QVERIFY(waveACap && waveACap->waveA && waveAClas);
+            // Verify D_80187444[1] (g_squad_records) was rebound cleanly by Wave A ShiftableLinker.
+            QCOMPARE(u32(waveABuild.image, 0x5d354), waveACap->base + 0x3800U);
+            QJsonObject symbols, entries;
+            for (const auto &spec : capacityArraySpecs())
+                symbols[spec.symbol] = double(waveACap->base + spec.offset);
+            symbols["lc_enemy_types"] = double(waveACap->base + 0x3400U);
+            symbols["lc_enemy_soldier_max_hp"] = double(0x801953f2U);
+            symbols["lc_capacity_drops_index"] = double(waveACap->base + 0x6e80U - 60U);
+            const QSet<QString> wantEntries{
+                "func_001960A8", "func_001957D0", "map_unit_init_from_squad",
+                "stage_squad_get_movement_type", "stage_rebuild_character_recovery_exclusions",
+                "battle_roster_build_scene_actors",
+                "army_org_get_character_class_ids", "stage_map_get_character_class_ids"};
+            const QSet<QString> optionalEntries{
+                "g_battle_scene_context", "battle_scene_append_primary_node",
+                "battle_roster_init_actor_from_scenario_member",
+                "battle_roster_setup_actor_at_formation_position"};
+            for (const auto &sym : waveABuild.linkedLayout->symbols) {
+                if ((wantEntries.contains(sym.name) || optionalEntries.contains(sym.name)) && sym.vram)
+                    entries[sym.name] = double(sym.vram);
+            }
+            for (const auto &name : wantEntries)
+                QVERIFY2(entries.contains(name), qPrintable("Missing Wave A symbol: " + name));
+            QJsonArray segments;
+            auto addSeg = [&](const QString &scope, quint32 vram, const QByteArray &data) {
+                segments.append(QJsonObject{{"scope", scope}, {"vram", double(vram)}, {"hex", QString::fromLatin1(data.toHex())}});
+            };
+            addSeg("permanent", waveAClas->layout.indexBase,
+                   waveABuild.image.mid(qsizetype(waveAClas->dataRomOffset),
+                                        qsizetype(waveAClas->layout.end - waveAClas->layout.indexBase)));
+            if (waveABuild.linkedLayout->overflow.romStart) {
+                const auto &ov = waveABuild.linkedLayout->overflow;
+                addSeg("overflow", ov.ramBase,
+                       waveABuild.image.mid(qsizetype(ov.romStart), qsizetype(ov.romEnd - ov.romStart)));
+            }
+            for (const QString &scopeId : {"slab:loader-dma-00087200", "ovl_07", "ovl_09",
+                                           "slab:scenario-loader-00195410", "ovl_10"}) {
+                const auto s = waveABuild.linkedLayout->scopes.value(scopeId);
+                QVERIFY2(s.romEnd > s.romStart, qPrintable("Missing linked scope: " + scopeId));
+                addSeg(scopeId, s.start,
+                       waveABuild.image.mid(qsizetype(s.romStart), qsizetype(s.romEnd - s.romStart)));
+            }
+            const QJsonObject fixture{
+                {"base", double(waveACap->base)},
+                {"waveA", true},
+                {"segments", segments},
+                {"symbols", symbols},
+                {"entries", entries}};
             QFile file(QDir(directory).filePath("capacity-linked.json"));QVERIFY(file.open(QIODevice::WriteOnly));
             file.write(QJsonDocument(fixture).toJson());file.close();
             QProcess instructions;instructions.start("node",{QFileInfo(QString::fromUtf8(__FILE__)).absoluteDir()
@@ -4586,7 +4640,7 @@ class EngineTests : public QObject {
         compiler.authenticate();
         const auto runtime = buildClassRuntime(classes, compiler, work.path(), 0x2800000);
         QVERIFY(runtime.data.layout.indexBase > 0x80243db0U);
-        QCOMPARE(runtime.data.layout.indexBase & 0x3FFFU, 0U);
+        QCOMPARE(runtime.data.layout.indexBase & 0xFFFU, 0U);
         QVERIFY(runtime.data.layout.end <= 0x80400000U);
         const auto result = classes.build(runtime.data.layout.indexBase);
         auto expectedBytes = result.bytes;
@@ -4723,7 +4777,7 @@ class EngineTests : public QObject {
         // Upgrade the reopened legacy ROM to top-of-RAM placement (ramBase = 0 auto).
         const auto upgraded = buildClassRuntime(legacyLoaded, compiler, work.path(), 0x2800000U, false);
         QVERIFY(upgraded.data.layout.indexBase > 0x80243db0U);
-        QCOMPARE(upgraded.data.layout.indexBase & 0x3FFFU, 0U);
+        QCOMPARE(upgraded.data.layout.indexBase & 0xFFFU, 0U);
         QVERIFY(upgraded.data.layout.end <= 0x80400000U);
         const auto upgradedBytes = linkClassRuntime(legacyRom, upgraded);
         const auto upgradedPlacement = ClassPlacement::read(Rom::fromBytes(upgradedBytes));

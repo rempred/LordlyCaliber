@@ -151,11 +151,6 @@ function claims(){
  add('mission-tables','configured settlement table reference',settlement.start,settlement.size);
  for(const at of [0x19be8c,0x19be90,0x19be94,0x19be98])
   add('mission-tables','qualified retail/rebuilt shop table reference',at,4);
- const capacitySource=fs.readFileSync(path.resolve(root,'../rebuild/capacity_runtime.cpp'),'utf8');
- const shopCapacity=capacitySource.match(/void linkShopCapacity\([\s\S]+?constexpr Reference references\[\] = \{([\s\S]+?)\};/);
- if(!shopCapacity)throw Error('Rebuilt shop capacity references changed');
- for(const ref of shopCapacity[1].matchAll(/\{\s*0x[\da-f]+,\s*0x[\da-f]+,\s*(0x[\da-f]+),\s*(0x[\da-f]+),/gi))
-  for(const at of ref.slice(1))add('capacity-references','rebuilt shop pool reference',parseInt(at,16),4);
  const eventSource=fs.readFileSync(path.resolve(root,'../engine/scene_program_resources.cpp'),'utf8');
  const eventRefs=eventSource.match(/eventReferences\[\] = \{([\s\S]+?)\};/);
  if(!eventRefs)throw Error('Extended event directory references changed');

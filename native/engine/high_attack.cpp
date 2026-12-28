@@ -174,7 +174,7 @@ HighAttack HighAttack::load(const Rom &rom) {
                     u32(bytes, 44) != imports.value("lc_menu_iterator") ||
                     (capacity && enemy != capacity->base) ||
                     (enemy == 0x80195560 ? u32(bytes, 48) != 0x801971f2 :
-                     (enemy < 0x80250000 || enemy > 0x803f0000 || (enemy & 65535) ||
+                     (enemy < 0x80243db0 || enemy > 0x803f0000 || (enemy & 15) ||
                       u32(bytes, 48) != enemy + 0x3802)))
                     throw Error("Invalid High Attack battle imports");
                 bytes.replace(40, 16, QByteArray(16, 0));

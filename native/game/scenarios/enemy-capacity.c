@@ -76,6 +76,7 @@ void lc_enemy_clear_members(void)
     lc_capacity_clear(lc_enemy_soldier_state, LC_ENEMY_HANDLES);
 }
 
+#ifndef LC_CAPACITY_WAVE_A_CORE
 /* Enemy branch of accepted func_001957D0: same template selectors, formation
  * positions, faction flag, character initializer, supply clear and finalizer.
  * Preflight every member before changing the source or publishing allocations.
@@ -132,3 +133,4 @@ int lc_enemy_construct(const unsigned char *spec, unsigned int source)
     lc_capacity_clear(record->items, sizeof(record->items));
     return 1;
 }
+#endif

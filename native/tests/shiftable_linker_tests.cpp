@@ -695,8 +695,8 @@ class ShiftableLinkerTests final : public QObject {
                 validateShiftedRomImage(image, built.layout);
             }
 
-            // 2. Negative safety subcase A: protected live byte inside bigFn's interior body (0x3f758 + 16)
-            //    must prevent bigFn's dead hole from being reclaimed; smallFn falls back to overflow.
+            // 2. Negative safety subcase A: protected user-patch live byte inside bigFn's interior body
+            //    (0x3f758 + 16) must prevent bigFn's dead hole from being reclaimed; smallFn falls back to overflow.
             {
                 auto image = retail;
                 const quint32 liveRom = 0x3f758U + 16U;
@@ -705,6 +705,7 @@ class ShiftableLinkerTests final : public QObject {
                 ShiftableFeatureConstraints features;
                 features.allowOverflowArena = true;
                 features.fixedRomWrites.append({qsizetype(liveRom), qsizetype(liveRom + 4U)});
+                features.userPatchRanges.append({qsizetype(liveRom), qsizetype(liveRom + 4U)});
                 const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
                 QCOMPARE(u32(image, liveRom), liveWord);
                 quint32 smallVram = 0;
@@ -741,6 +742,36 @@ class ShiftableLinkerTests final : public QObject {
                 features.fixedRamBindings.append({scopeId, 0x800ea3bcU + 8U, 4U});
                 rejected({change}, "Stale fixed RAM", features);
             }
+
+            // 5. Spilled .rodata dead-hole reclamation: a new const table added to the same unit
+            //    spills .rodata past its retail slot and packs into bigFn's remaining dead hole
+            //    instead of consuming permanent overflow RAM.
+            {
+                auto roChange = change;
+                roChange.source +=
+                    "\nconst u32 lc_test_rodata_dh[8] = {0x11112222U, 0x33334444U, 0x55556666U, 0x77778888U,\n"
+                    "                                    0x9999AAAAU, 0xBBBBCCCCU, 0xDDDDEEEEU, 0x12345678U};\n"
+                    "u32 lc_test_rodata_reader(u32 i) { return lc_test_rodata_dh[i & 7U]; }\n";
+                auto image = retail;
+                ShiftableFeatureConstraints features;
+                features.allowOverflowArena = true;
+                const auto built = ShiftableLinker(tools).link(retail, image, {roChange}, features);
+                quint32 roVram = 0, roSize = 0;
+                QString roScope;
+                for (const auto &sym : built.layout.symbols) {
+                    if (sym.name == "lc_test_rodata_dh") {
+                        roVram = sym.vram;
+                        roSize = sym.size;
+                        roScope = sym.scope;
+                    }
+                }
+                QCOMPARE(roScope, scopeId);
+                QCOMPARE(roSize, 32U);
+                QVERIFY2(roVram >= 0x800ea1d0U && roVram + roSize <= 0x800ea3bcU,
+                         qPrintable(QString("Expected spilled .rodata in bigFn dead hole, got 0x%1")
+                                        .arg(roVram, 8, 16, QChar('0'))));
+                validateShiftedRomImage(image, built.layout);
+            }
         });
     }
     void preserveLiveWaveCSiblingInSplitUnit() {
@@ -769,7 +800,7 @@ class ShiftableLinkerTests final : public QObject {
             change.source.replace(fnBStart, 1, growB);
             change.source.replace(fnAStart, 1, growA);
 
-            // Install a protected Wave C j trampoline on fnB (func_0003f674 at ROM 0x3f674 / VRAM 0x800ea0e4).
+            // Install a protected user-patch j trampoline on fnB (func_0003f674 at ROM 0x3f674 / VRAM 0x800ea0e4).
             const quint32 fnBRom = 0x3f674U;
             const quint32 fnBVram = 0x800ea0e4U;
             const quint32 waveCJump = 0x08094000U; // j 0x80250000
@@ -780,6 +811,15 @@ class ShiftableLinkerTests final : public QObject {
             features.allowOverflowArena = true;
             features.fixedRomWrites.append({qsizetype(fnBRom), qsizetype(fnBRom + 8U)});
 
+            // Zero-Silent-Skip invariant: without an explicit userPatchRanges entry, a Wave A edit
+            // colliding with an unexpected protected live ROM write MUST throw rather than silently skip.
+            {
+                auto failImg = image;
+                QVERIFY_THROWS_EXCEPTION(Error, ShiftableLinker(tools).link(retail, failImg, {change}, features));
+            }
+
+            // With an explicit userPatchRanges entry, the user patch is preserved and reported.
+            features.userPatchRanges.append({qsizetype(fnBRom), qsizetype(fnBRom + 8U)});
             const auto built = ShiftableLinker(tools).link(retail, image, {change}, features);
             QVERIFY(built.skippedWaveCSymbols.contains("func_0003f674"));
             QCOMPARE(u32(image, fnBRom), waveCJump);

@@ -143,7 +143,6 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         result.data.bytes += missionTables;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         checkCeiling(result.data.layout.end, "Extended mission tables exceed permanent class storage");
-        if (capacity) capacity->missionWorldTable = MissionTables::worldAddress(result.missionTableAddress);
     }
     auto reclaimStart =
         result.saves ? result.saves->placement.endAddress() : ClassRuntimeBuild::reclaimedStart;
@@ -176,10 +175,6 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
             });
         result.data.bytes += result.movement->data;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        if (capacity) {
-            capacity->movementRuleEntry = result.movement->ruleEntry;
-            capacity->movementWorkingTable = result.movement->workingAddr;
-        }
     }
     if(capacity) {
         compileCapacityRuntime(*capacity,result.data.layout.end,result.data.layout,compiler,directory);
@@ -408,7 +403,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                 throw Error("Permanent class runtime exceeds 4 MiB RAM");
             const quint32 paddedBytes =
                 (probe.totalBytes + 64U <= 0x80400000U - 0x80243db0U) ? (probe.totalBytes + 64U) : probe.totalBytes;
-            quint32 targetBase = (0x80400000U - paddedBytes) & ~0x3FFFU;
+            quint32 targetBase = (0x80400000U - paddedBytes) & ~0xFFFU;
             if (targetBase < 0x80243db0U)
                 throw Error("Permanent class runtime exceeds available 4 MiB RAM");
             for (int attempt = 0; attempt < 2; ++attempt) {
@@ -420,9 +415,9 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                         fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables,
                         bagCapacity, sortNamesKey, targetBase, false, attempt == 0);
                 } catch (const ClassRamCeilingOverflow &) {
-                    if (targetBase < 0x80243db0U + 0x4000U)
+                    if (targetBase < 0x80243db0U + 0x1000U)
                         throw Error("Permanent class runtime exceeds available 4 MiB RAM");
-                    targetBase -= 0x4000U;
+                    targetBase -= 0x1000U;
                 }
             }
             throw Error("Permanent class runtime exceeds 4 MiB RAM");

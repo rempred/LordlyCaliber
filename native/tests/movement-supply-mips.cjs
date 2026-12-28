@@ -2,7 +2,10 @@
 // Linked supply routines with controlled map positions and item services.
 const assert = require("node:assert/strict");
 const {FloatMips} = require("./float-mips.cjs");
-const rom = require("node:fs").readFileSync(process.argv[2]);
+const {readRom, readLayout, symbolAddress, loadOverlay, loadClassAndOverflow} = require("./support/shiftable-rom.cjs");
+const romPath = process.argv[2];
+const rom = readRom(romPath);
+const layout = readLayout(romPath);
 const owner = require("../game/movement/owners.json").owners.find(o => o.parts[0].start === 0x124520);
 const bindings = owner.bindings;
 const m = new FloatMips();
@@ -10,14 +13,17 @@ m.ram = new Uint8Array(0x800000);
 const header = rom.indexOf("LC07CAPA", 0x2800000);
 assert.ok(header >= 0);
 const base = rom.readUInt32BE(header + 24);
-const offset = rom.readUInt32BE(0x5dc8c);
-m.load(rom.readUInt32BE(0x5dc98), rom.subarray(offset, offset + rom.readUInt32BE(0x5dc90)));
-for (const part of owner.parts) m.load(part.address, rom.subarray(part.start, part.start + 8));
+m.load(0x80070000, rom.subarray(0x400, 0x2f000));
+m.load(0x8016af80, rom.subarray(0x40e80, 0x66e10));
+loadOverlay(m, rom, 7, 0x801ad5a0, 0x101ce0, 0x145210);
+loadClassAndOverflow(m, rom, layout);
+const entryNames = {0x124520: "func_00124520", 0x12469c: "func_0012469C", 0x124b98: "func_00124B98"};
 const unit = 0x80600000, output = unit + 256, grid = output + 64;
 function run(start, ...args) {
     m.set("sp", 0x807ff000);
     [unit, ...args].forEach((v, i) => m.set("a" + i, v));
-    m.call(owner.parts.find(p => p.start === start).address);
+    const part = owner.parts.find(p => p.start === start);
+    m.call(symbolAddress(layout, entryNames[start], part.address));
     assert.equal(m.get("sp"), 0x807ff000);
     return m.get("v0");
 }

@@ -27,10 +27,14 @@ std::optional<CapacityPlacement> CapacityPlacement::read(const Rom &rom) {
         CapacityPlacement p;
         p.offset=quint32(at);p.size=u32(header,16);p.originalSize=u32(header,20);
         p.base=u32(header,24);p.codeAddress=u32(header,28);
+        const auto version=u32(header,8);
+        p.waveA=(version==2U);
         const auto payloadBytes=u32(header,32);
-        if(rom.revision() || u32(header,8)!=1 || p.size<64 || p.size%16 ||
+        const bool validBase=p.waveA?(p.base>=0x80243db0U && (p.base&15U)==0)
+                                    :(p.base>=0x80250000U && (p.base%65536U)==0);
+        if(rom.revision() || (version!=1U && version!=2U) || p.size<64 || p.size%16 ||
             quint64(at)+p.size>quint64(bytes.size()) || p.originalSize>p.offset ||
-            p.offset-p.originalSize>15 || p.base<0x80250000 || p.base%65536 ||
+            p.offset-p.originalSize>15 || !validBase ||
             p.codeAddress<p.base+0xad00 || p.codeAddress>=0x80400000 || payloadBytes>p.size-64 ||
             payloadBytes>1024*1024 || u32(header,60)!=crc32(header.first(60)) ||
             header.mid(44,16)!=QByteArray(16,0))
@@ -90,7 +94,7 @@ Rom CapacityPlacement::canonical(const Rom &rom) const {
     return Rom::fromBytes(rom.serialize(bytes),rom.sourcePath());
 }
 QByteArray CapacityPlacement::record(const QByteArray &before,const QByteArray &after,quint32 base,quint32 codeAddress,
-                                    const std::optional<CapacityPlacement> &prior) {
+                                    const std::optional<CapacityPlacement> &prior, bool waveA) {
     if(before.size()!=after.size() || before.size()<0x2800000 || before.mid(0x2800000)!=after.mid(0x2800000))
         throw Error("Capacity patch record must preserve all resource allocations");
     QJsonArray patches;
@@ -118,7 +122,7 @@ QByteArray CapacityPlacement::record(const QByteArray &before,const QByteArray &
     const auto at=reuse?prior->offset:quint32(image.size()),size=reuse?prior->size:required;
     if(quint64(at)+size>0x4000000)throw Error("Capacity metadata exceeds cartridge space");
     QByteArray header(64,0);header.replace(0,8,"LC07CAPA");
-    put32(header,8,1);put32(header,12,at);put32(header,16,size);
+    put32(header,8,waveA?2U:1U);put32(header,12,at);put32(header,16,size);
     put32(header,20,reuse?prior->originalSize:quint32(before.size()));
     put32(header,24,base);put32(header,28,codeAddress);put32(header,32,quint32(payload.size()));
     put32(header,36,crc32(payload));put32(header,40,quint32(patches.size()));put32(header,60,crc32(header.first(60)));

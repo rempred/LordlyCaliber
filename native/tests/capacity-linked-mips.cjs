@@ -22,10 +22,15 @@ for(const op of [34,38,42,46])for(let n=0;n<4;n++){
  assert.equal(t.r[8],Buffer.from(reg).readUInt32BE(0));
 }
 const read=(a,n)=>Buffer.from(m.ram.slice(m.phys(a),m.phys(a)+n));
-const call=(name,...args)=>{m.set('sp',0x803f0000);args.forEach((v,i)=>m.set('a'+i,v));m.call(e[name]||name,0x80000100,4000000);assert.equal(m.get('sp'),0x803f0000);return m.get('v0');};
-m.load(f.base,Buffer.from(f.storage,'hex'));m.load(f.codeAddress,Buffer.from(f.code,'hex'));
-m.load(f.classBase,Buffer.from(f.classes,'hex'));
-if(f.custom)m.load(f.customAddress,Buffer.from(f.custom,'hex'));
+const call=(name,...args)=>{m.set('sp',0x80350000);args.forEach((v,i)=>m.set('a'+i,v));m.call(e[name]||name,0x80000100,4000000);assert.equal(m.get('sp'),0x80350000);return m.get('v0');};
+if (f.segments) {
+ const want = new Set(['permanent', 'overflow', 'ovl_07', 'slab:scenario-loader-00195410']);
+ for (const seg of f.segments) if (want.has(seg.scope)) m.load(seg.vram, Buffer.from(seg.hex, 'hex'));
+} else {
+ m.load(f.base,Buffer.from(f.storage,'hex'));m.load(f.codeAddress,Buffer.from(f.code,'hex'));
+ m.load(f.classBase,Buffer.from(f.classes,'hex'));
+ if(f.custom)m.load(f.customAddress,Buffer.from(f.custom,'hex'));
+}
 for(const o of owners)for(const [name,a] of Object.entries(o.symbols))
  if(/^(func_|boot_|memset_)/.test(name))m.trap(a,c=>c.set('v0',0));
 const clear=c=>m.load(c.get('a0'),Buffer.alloc(c.get('a1')));
@@ -35,8 +40,10 @@ m.trap(0x801d4928,c=>c.set('v0',7));
 m.trap(setup.func_0012EA80,c=>m.load(c.get('a1'),Buffer.alloc(12)));
 // Follow the installed constructor entry into the compiled C owner.
 const constructor = setup.func_001957D0;
-m.w32(constructor, (0x08000000 | ((e.func_001957D0 >>> 2) & 0x3ffffff)) >>> 0);
-m.w32(constructor + 4, 0);
+if (!f.waveA) {
+ m.w32(constructor, (0x08000000 | ((e.func_001957D0 >>> 2) & 0x3ffffff)) >>> 0);
+ m.w32(constructor + 4, 0);
+}
 m.traps.delete(constructor);
 let made=0;
 m.trap(0x802150bc,c=>{
@@ -47,7 +54,10 @@ m.trap(0x802150bc,c=>{
 // Use the source-built map-object constructor through its normal entry.
 for(const name of ['map_unit_init_from_squad','stage_squad_get_movement_type','func_00128E80']) {
  const o=owners.find(o=>o.adaptedSource.endsWith('/'+name+'.c'));
- m.traps.delete(o.address);m.w32(o.address,(0x08000000|((e[name]>>>2)&0x3ffffff))>>>0);m.w32(o.address+4,0);
+ m.traps.delete(o.address);
+ if (!f.waveA) {
+  m.w32(o.address,(0x08000000|((e[name]>>>2)&0x3ffffff))>>>0);m.w32(o.address+4,0);
+ }
 }
 const eset=0x80360000,template=0x80361000;
 m.w8(setup.D_800E7AC6,0);m.w32(setup.D_800E7AC6-0x36,eset);
