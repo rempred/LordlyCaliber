@@ -10,11 +10,14 @@ namespace lordly {
 struct AttackPlacement {
     static constexpr quint32 descriptorOffset = 0x27c5300, descriptorSize = 96;
     static constexpr quint32 codeCapacity = 0x19000;
+    bool waveA = false;
+    quint32 waveAFlags = 0;
     quint32 romOffset = 0, address = 0, size = 0;
     quint32 records = 0, settings = 0, code = 0, codeSize = 0;
+    quint32 captionState = 0, strikeState = 0, effectState = 0, audioState = 0;
     quint32 spellIndexEntry = 0, amountEntry = 0, amountOriginal = 0;
     quint32 hooks = 0, hookCount = 0;
-    quint32 audioInstallEntry = 0;
+    quint32 audioInstallEntry = 0, audioSubmitEntry = 0;
     int count = 0;
     static std::optional<AttackPlacement> read(const Rom &);
     QByteArray descriptor(const QByteArray &) const;
@@ -65,6 +68,11 @@ class AttackData {
     bool modified() const {
         return entries_ != original_;
     }
+    bool hasCustomVisuals() const;
+    bool hasVisualEdits() const;
+    bool hasCustomAudio() const;
+    bool hasSharedPhysical() const;
+    quint32 waveAStorageEstimate() const;
     QJsonObject json() const;
     void apply(const QJsonObject &);
     static bool isTemplate(int id);

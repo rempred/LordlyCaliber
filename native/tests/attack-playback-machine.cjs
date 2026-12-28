@@ -1,5 +1,6 @@
 'use strict';
 const romSymbols = require('./support/attack-symbols.cjs');
+const { parseLayout, loadScope, loadOverflow, waveAAttackSymbols } = require('./support/linked-layout.cjs');
 // Instruction-level battle pipeline. Native command insertion, ordering, seek,
 // result consumption and HP/status playback execute from the exported ROM.
 // Both modes supply actors and scores. Queue stress uses synthetic schedules.
@@ -8,20 +9,15 @@ const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),
 const {FloatMips}=require('./float-mips.cjs');
 const {BattleBodyFixture}=require('./battle-body-fixture.cjs');
 const {BattleEffectFixture}=require('./battle-effect-fixture.cjs');
-function symbols(directory,name) {
- const b=fs.readFileSync(path.join(directory,name+'.elf')),out={};
- const at=b.readUInt32BE(32),width=b.readUInt16BE(46),count=b.readUInt16BE(48);
- for(let i=0;i<count;i++) {
-  const h=at+i*width;if(b.readUInt32BE(h+4)!==2)continue;
-  const names=b.readUInt32BE(at+b.readUInt32BE(h+24)*width+16),begin=b.readUInt32BE(h+16),size=b.readUInt32BE(h+20);
-  for(let j=begin;j<begin+size;j+=16) {const n=names+b.readUInt32BE(j);out[b.toString('utf8',n,b.indexOf(0,n))]=b.readUInt32BE(j+4);}
- }
- return out;
-}
 class AttackPlaybackMachine {
  constructor(file,{nativePoses=false,nativeEffects=nativePoses}={}) {
   const rom=fs.readFileSync(file);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-  this.rom=rom;this.e={};this.nativePoses=nativePoses;this.nativeEffects=nativeEffects;
+  this.rom=rom;this.nativePoses=nativePoses;this.nativeEffects=nativeEffects;
+  const layoutPath=file+'.layout.json';
+  this.layout=fs.existsSync(layoutPath)?parseLayout(layoutPath):null;
+  const sym=a=>this.layout?this.layout.sym(a):a;
+  this.sym=sym;
+  this.e=waveAAttackSymbols(rom,this.layout);
   let manifest=null;
   if(rom.length>=0x27c5c60 && rom.toString('ascii',0x27c5c00,0x27c5c08)==='LCBF0001') {
    const off=rom.readUInt32BE(0x27c5c0c),sz=rom.readUInt32BE(0x27c5c10),flags=rom.readUInt32BE(0x27c5c14);
@@ -37,20 +33,19 @@ class AttackPlaybackMachine {
   this.offGroup=this.zeroSmcHighAttack?0x23:0x823;
   this.offRemaining=this.zeroSmcHighAttack?0x24:0x824;
   this.offMinTime=this.zeroSmcHighAttack?0x28:0x828;
-  for(const name of ['attack_strikes','attack_runtime','attack_playback','attack_generic','attack_combined','attack_pedra'])
-   Object.assign(this.e,symbols(path.dirname(file),name));
-  if(fs.existsSync(path.join(path.dirname(file),'attack_caption.elf')))Object.assign(this.e,symbols(path.dirname(file),'attack_caption'));
   const m=this.m=new FloatMips();
+  const rawTrap=m.trap.bind(m);m.trap=(pc,fn)=>rawTrap(sym(pc),fn);
+  const rawDel=m.traps.delete.bind(m.traps);m.traps.delete=pc=>rawDel(sym(pc));
   const execute=m.exec.bind(m);m.exec=(pc,next)=>{
    if(nativeEffects&&this.phase==='playback'){
     if(this.contactReturn?.pc===pc){
      if(m.r8(this.tail+this.offRemaining)===this.contactReturn.pending)this.ignoredContacts++;
      this.contactReturn=null;
     }
-    if(pc===romSymbols.func_0025FC94)this.visualSubmission(m);
-    if(pc===this.config.cuePC && m.get('a0')===this.config.cueState)
+    if(pc===sym(romSymbols.func_0025FC94))this.visualSubmission(m);
+    if(pc===sym(this.config.cuePC) && m.get('a0')===this.config.cueState)
      this.trace.push({event:'artwork-cue',wall:this.wall});
-    if(pc===romSymbols.battle_call_callback_f4){
+    if(pc===sym(romSymbols.battle_call_callback_f4)){
      this.trace.push({event:'impact',id:m.get('a0')|0,kind:m.get('a1')|0,wall:this.wall});
      this.contactReturn={pc:m.get('ra'),pending:m.r8(this.tail+this.offRemaining)};
     }
@@ -70,11 +65,13 @@ class AttackPlaybackMachine {
    m.load(0x800aec70,rom.subarray(0x3f070,0x3f140));
    m.load(0x800aa750,rom.subarray(0x3ab50,0x3ab54));
   }
-  m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
-  m.load(0x801ad5a0,rom.subarray(0x1f0a30,0x213b10));
+  loadScope(m,rom,this.layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+  loadScope(m,rom,this.layout,'ovl_10',0x801ad5a0,0x1f0a30,0x213b10);
   // The continuation starts after descriptor10's data/BSS. Loading an earlier
   // ROM slice with this delta overwrote the pose duration jump table.
   m.load(0x801d0840,rom.subarray(0x213b10,0x24bca0));
+  loadScope(m,rom,this.layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x22a280);
+  loadScope(m,rom,this.layout,'slab:resource-loader-0022a280',0x801e6fb0,0x22a280,0x23a3a0);
   const cp=0x5dc80,base=rom.readUInt32BE(cp+24),start=rom.readUInt32BE(cp+12),end=rom.readUInt32BE(cp+48);
   m.load(base,rom.subarray(start,start+end-base));
   if(rom.readUInt32BE(0x27a0004)===23) {
@@ -82,20 +79,7 @@ class AttackPlaybackMachine {
    for(const site of sites.filter(s=>['loader','continuation','module'].includes(s.name)))
     m.load(site.ram,rom.subarray(site.rom,site.rom+site.size));
   }
-  const layoutPath=file+'.layout.json';
-  if(fs.existsSync(layoutPath)) {
-   const layout=JSON.parse(fs.readFileSync(layoutPath,'utf8'));
-   for(const row of layout.scopes||[]) {
-    const [,mode,ovlId,descHex]=row;
-    if(mode==='full-relink'&&ovlId===10) {
-     const d=Buffer.from(descHex,'hex');
-     m.load(d.readUInt32BE(0),rom.subarray(d.readUInt32BE(8),d.readUInt32BE(12)));
-    }
-   }
-   if(layout.overflow&&layout.overflow.romStart) {
-    m.load(layout.overflow.ramBase,rom.subarray(layout.overflow.romStart,layout.overflow.romEnd));
-   }
-  }
+  loadOverflow(m,rom,this.layout);
   this.records=rom.readUInt32BE(0x27c5300+28);this.settings=rom.readUInt32BE(0x27c5300+32);
   this.stack=0x807ff000;this.scratch=0x80710000;this.trace=[];
   this.phase='setup';this.wall=0;this.impacts=[];this.presentations=[];
@@ -110,7 +94,7 @@ class AttackPlaybackMachine {
  get tail(){return !this.zeroSmcHighAttack&&this.stream===romSymbols.lc_expanded_stream?romSymbols.lc_expanded_tail:this.stream;}
  id(address){return (address-this.owner-0x1c4)/0xf8;}
  call(name,args=[],limit=5000000) {
-  const m=this.m,pc=typeof name==='number'?name:this.e[name];assert(pc,`Missing entry ${name}`);
+  const m=this.m,pc=typeof name==='number'?this.sym(name):this.e[name];assert(pc,`Missing entry ${name}`);
   args.slice(0,4).forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));
   args.slice(4).forEach((v,i)=>m.w32(this.stack+16+i*4,v));
   try {m.call(pc,0x80000100,limit);}catch(error){error.message+=` [${name}, ${this.phase}, wall ${this.wall}]`;throw error;}
@@ -120,8 +104,10 @@ class AttackPlaybackMachine {
  installServices() {
   const m=this.m,e=this.e;
   const named=(name,handler)=>{
-   assert(e[name], 'Missing attack ELF symbol '+name);
-   m.trap(e[name],handler);
+   const addr=e[name]??romSymbols[name];
+   if(!addr && name==='lc_strike_round_mode')return;
+   assert(addr, 'Missing attack symbol '+name);
+   m.trap(addr,handler);
   };
   const constant=(pc,value=0)=>m.trap(pc,c=>c.set('v0',value));
   // Roster discovery is a controlled fixture; actor layout and gameplay state
@@ -165,9 +151,9 @@ class AttackPlaybackMachine {
   if(!this.nativePoses)constant(romSymbols.battle_art_get_action_pose_selector,40);
   m.trap(romSymbols.battle_roster_init_actor_from_army_member,c=>{const a=c.get('a0');c.load(a,new Uint8Array(248));c.w32(a+0x40,0x100);c.w16(a+0x20,300);c.w16(a+0x22,500);});
   constant(romSymbols.battle_command_insert_without_actor);
-  if(!this.nativePoses)for(const pc of [romSymbols.battle_pose_reset_state,0x801ad914,romSymbols.func_001F0F90,romSymbols.battle_scene_remove_secondary_node,0x801da720,romSymbols.func_0021DCA4,romSymbols.func_0021E50C,romSymbols.func_0021E99C,romSymbols.battle_actor_write_back_record,0x801cfa04])constant(pc);
+  if(!this.nativePoses)for(const pc of [romSymbols.battle_pose_reset_state,romSymbols.func_001F0F90,romSymbols.battle_scene_remove_secondary_node,0x801da520,romSymbols.func_0021DCA4,romSymbols.func_0021E50C,romSymbols.func_0021E99C,romSymbols.battle_actor_write_back_record])constant(pc);
   if(!this.nativePoses)for(const name of ['func_001F0E64','battle_pose_reset_state','func_001F0F90','battle_scene_remove_secondary_node','func_0021E50C','func_0021E99C','func_0020FA04','battle_get_clash_flag_08'])named(name,c=>c.set('v0',0));
-  for(const name of ['battle_show_attack_name_panel','func_00208DC8','func_0021AE6C','story_event_reload_programs','func_0004813C','story_event_free_programs','lc_strike_round_mode'])named(name,c=>c.set('v0',0));
+  for(const name of ['battle_show_attack_name_panel','func_00208DC8','func_0021AE6C','story_event_reload_programs','func_0004813C','story_event_free_programs','battle_get_session_flags','lc_strike_round_mode'])named(name,c=>c.set('v0',0));
   named('battle_effect_spawn',c=>this.presentations.push({actor:this.id(c.get('a0')),kind:c.get('a1'),amount:c.get('a2'),wall:this.wall}));
   if(!this.nativeEffects)named('func_0025FC94',c=>this.visualSubmission(c));
   // Keep source-first copy and destination-first move semantics explicit.

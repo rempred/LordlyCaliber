@@ -1,5 +1,6 @@
 #include "engine/direct_descriptors.h"
 #include "engine/body_visual_policy.h"
+#include "engine/shiftable_manifest.h"
 namespace lordly {
 namespace {
 quint32 keyWords(quint32 high, quint32 low) {
@@ -53,6 +54,19 @@ QVector<QPair<int, int>> DirectDescriptors::sites(const Rom &rom) {
     return result;
 }
 quint32 DirectDescriptors::resourceKey(const Rom &rom) {
+    const auto d = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (d.size() == descriptorSize && d.left(8) == "LC05DRTE" && u32(d, 8) == 2) {
+        const quint32 offset = u32(d, 12);
+        if (offset < 0x2800000 || (offset & 15) || offset < resourceBase)
+            throw Error("Direct-descriptor Wave A allocation offset is out of range");
+        return offset - resourceBase;
+    }
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && d == QByteArray(descriptorSize, char(-1)) &&
+        (manifest->directDescriptorKey || manifest->shiftedScopes.contains("ovl_10") ||
+         manifest->shiftedScopes.contains("ovl_01") || manifest->shiftedScopes.contains("ovl_15"))) {
+        return manifest->directDescriptorKey ? manifest->directDescriptorKey : retailKey;
+    }
     quint32 key = 0;
     for (const auto &[hi, lo] : sites(rom)) {
         const auto next = keyWords(u32(rom.bytes(), hi), u32(rom.bytes(), lo));
@@ -82,19 +96,23 @@ DirectDescriptors DirectDescriptors::load(const Rom &rom) {
     for (quint32 pos = 0; pos < size; pos += 4)
         result.keys_ << u32(rom.bytes(), at + 4 + pos);
     references(rom.bytes(), result.keys_);
-    for (const auto &[hi, lo] : sites(rom)) {
-        result.words_[hi] = u32(rom.bytes(), hi);
-        result.words_[lo] = u32(rom.bytes(), lo);
-    }
-    if (BodyVisualPolicyImage::usesCDirectory(rom))
-        result.words_[BodyVisualPolicyImage::directoryOffset] = key;
     const auto &d = result.descriptor_;
+    const bool waveADesc = d.size() == descriptorSize && d.left(8) == "LC05DRTE" && u32(d, 8) == 2;
+    result.loadedWaveA_ = waveADesc;
+    if (!waveADesc) {
+        for (const auto &[hi, lo] : sites(rom)) {
+            result.words_[hi] = u32(rom.bytes(), hi);
+            result.words_[lo] = u32(rom.bytes(), lo);
+        }
+        if (BodyVisualPolicyImage::usesCDirectory(rom))
+            result.words_[BodyVisualPolicyImage::directoryOffset] = key;
+    }
     if (d.left(8) != "LC05DRTE") {
         if (key != retailKey)
             throw Error("Relocated direct descriptors have no authenticated owner");
         return result;
     }
-    if (d.size() != descriptorSize || u32(d, 8) != 1)
+    if (d.size() != descriptorSize || (u32(d, 8) != 1 && u32(d, 8) != 2))
         throw Error("Invalid direct-descriptor allocation header");
     result.offset_ = u32(d, 12);
     result.size_ = u32(d, 16);
@@ -146,16 +164,22 @@ QByteArray DirectDescriptors::decoded() const {
         put32(bytes, i * 4, keys_[i]);
     return bytes;
 }
-QByteArray DirectDescriptors::rebuild(const Rom &rom, const QByteArray &compiled) const {
+QByteArray DirectDescriptors::rebuild(const Rom &rom, const QByteArray &compiled, bool waveA) const {
     if (compiled != decoded())
         throw Error("Compiled descriptor directory differs from the project");
     references(rom.bytes(), keys_);
-    if (rom.bytes().mid(descriptorOffset, descriptorSize) != descriptor_ ||
+    const auto currentDesc = rom.bytes().mid(descriptorOffset, descriptorSize);
+    QByteArray upgradedDesc = descriptor_;
+    if (waveA && upgradedDesc.left(8) == "LC05DRTE" && u32(upgradedDesc, 8) == 1)
+        put32(upgradedDesc, 8, 2U);
+    if ((currentDesc != descriptor_ && !(waveA && currentDesc == upgradedDesc)) ||
         (!offset_ && descriptor_ != QByteArray(descriptorSize, char(-1))))
         throw Error("Direct descriptor allocation is occupied or changed by another owner");
-    for (auto it = words_.cbegin(); it != words_.cend(); ++it)
-        if (u32(rom.bytes(), it.key()) != it.value())
-            throw Error("Another export owner changed a direct-descriptor operand");
+    if (!waveA && !loadedWaveA_) {
+        for (auto it = words_.cbegin(); it != words_.cend(); ++it)
+            if (u32(rom.bytes(), it.key()) != it.value())
+                throw Error("Another export owner changed a direct-descriptor operand");
+    }
     if (offset_ && rom.bytes().mid(offset_, size_) != source_.mid(offset_, size_))
         throw Error("Another export owner changed the direct-descriptor allocation");
     const auto oldKey = resourceKey(rom), oldAt = oldKey + resourceBase;
@@ -163,7 +187,8 @@ QByteArray DirectDescriptors::rebuild(const Rom &rom, const QByteArray &compiled
     if (rom.bytes().mid(oldAt, 4 + originalSize) != source_.mid(oldAt, 4 + originalSize))
         throw Error("Another export owner changed the direct-descriptor directory");
     if (u32(rom.bytes(), oldAt) == quint32(compiled.size()) &&
-        rom.bytes().mid(oldAt + 4, compiled.size()) == compiled)
+        rom.bytes().mid(oldAt + 4, compiled.size()) == compiled &&
+        (!waveA || !offset_ || loadedWaveA_))
         return rom.bytes();
     QByteArray payload(4, 0);
     put32(payload, 0, quint32(compiled.size()));
@@ -184,15 +209,17 @@ QByteArray DirectDescriptors::rebuild(const Rom &rom, const QByteArray &compiled
         image += QByteArray(offset + payload.size() - image.size(), char(-1));
     image.replace(offset, payload.size(), payload);
     const auto key = offset - resourceBase;
-    for (const auto &[hi, lo] : sites(rom)) {
-        put32(image, hi, (u32(image, hi) & 0xffff0000U) | (key >> 16));
-        put32(image, lo, (u32(image, lo) & 0xffff0000U) | (key & 65535));
+    if (!waveA) {
+        for (const auto &[hi, lo] : sites(rom)) {
+            put32(image, hi, (u32(image, hi) & 0xffff0000U) | (key >> 16));
+            put32(image, lo, (u32(image, lo) & 0xffff0000U) | (key & 65535));
+        }
+        if (BodyVisualPolicyImage::usesCDirectory(rom))
+            put32(image, BodyVisualPolicyImage::directoryOffset, key);
     }
-    if (BodyVisualPolicyImage::usesCDirectory(rom))
-        put32(image, BodyVisualPolicyImage::directoryOffset, key);
     QByteArray d(descriptorSize, 0);
     d.replace(0, 8, "LC05DRTE");
-    put32(d, 8, 1);
+    put32(d, 8, waveA ? 2U : 1U);
     put32(d, 12, offset);
     put32(d, 16, quint32(payload.size()));
     put32(d, 20, quint32(keys_.size()));

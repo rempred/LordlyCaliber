@@ -1,32 +1,41 @@
 'use strict';
 const romSymbols = require('./support/attack-symbols.cjs');
-// Exported attack hooks and original amount kernel in isolated 4 MB RAM.
+const { parseLayout, loadScope, loadOverflow } = require('./support/linked-layout.cjs');
+// Exported attack hooks and original amount kernel in isolated RAM.
 // Context services are controlled traps; animation playback and console boot
 // are not simulated. Private RAM changes below do not modify either ROM file.
 const fs = require('node:fs'), assert = require('node:assert/strict');
 const {FloatMips} = require('./float-mips.cjs');
 function read(path) { const b=fs.readFileSync(path);if(b.readUInt32BE(0)===0x37804012)b.swap16();return b; }
 const original=read(process.argv[2]), built=read(process.argv[3]);
+const layoutPath=process.argv[3]+'.layout.json';
+const builtLayout=fs.existsSync(layoutPath)?parseLayout(layoutPath):null;
 const h=built.subarray(0x27c5300,0x27c5360);
 assert.equal(h.subarray(0,8).toString(),'LCATK001');
-const records=h.readUInt32BE(28), settings=h.readUInt32BE(32), stack=0x803ff000,
-      source=0x803d0000, target=source+0x100;
+const records=h.readUInt32BE(28), settings=h.readUInt32BE(32), stack=0x807ff000,
+      source=0x807d0000, target=source+0x100;
 const f=Math.fround, bits=new DataView(new ArrayBuffer(4));
 function floatBits(n){bits.setFloat32(0,n);return bits.getUint32(0);}
-function machine(rom) {
-  const m=new FloatMips();m.ram=new Uint8Array(0x400000);
+function machine(rom, layout) {
+  const m=new FloatMips();m.ram=new Uint8Array(0x800000);
+  const sym=a=>layout?layout.sym(a):a;
+  m._sym=sym;
+  const rawTrap=m.trap.bind(m);m.trap=(pc,fn)=>rawTrap(sym(pc),fn);
   m.load(0x80070000,rom.subarray(0x400,0x2f000));
-  m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
-  m.load(0x801bdfa0,rom.subarray(0x201430,0x212590));
-  m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
-  m.load(romSymbols.battle_compute_attack_amount,rom.subarray(0x23697c,0x237750));
-  m.load(0x801f6830,rom.subarray(0x239b00,0x23a900));
-  if(rom===built){const p=rom.subarray(0x5dc80,0x5dd00);const base=p.readUInt32BE(24),at=p.readUInt32BE(12),end=p.readUInt32BE(48);m.load(base,rom.subarray(at,at+end-base));}
+  loadScope(m,rom,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+  loadScope(m,rom,layout,'ovl_10',0x801ad5a0,0x1f0a30,0x213b10);
+  loadScope(m,rom,layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x22a280);
+  loadScope(m,rom,layout,'slab:resource-loader-0022a280',0x801e6fb0,0x22a280,0x23a3a0);
+  if(rom===built){
+    const p=rom.subarray(0x5dc80,0x5dd00);const base=p.readUInt32BE(24),at=p.readUInt32BE(12),end=p.readUInt32BE(48);
+    m.load(base,rom.subarray(at,at+end-base));
+    loadOverflow(m,rom,layout);
+  }
   m.set('sp',stack);
   return m;
 }
-const m=machine(built), retail=machine(original);
-function call(c,pc,args){args.slice(0,4).forEach((v,i)=>c.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>c.w32(stack+16+4*i,v));c.call(pc);assert.equal(c.get('sp'),stack);return c.get('v0');}
+const m=machine(built, builtLayout), retail=machine(original, null);
+function call(c,pc,args){args.slice(0,4).forEach((v,i)=>c.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>c.w32(stack+16+4*i,v));c.call(c._sym(pc));assert.equal(c.get('sp'),stack);return c.get('v0');}
 for(let id=1;id<159;++id)assert.equal(call(m,romSymbols.battle_attack_id_to_effect_id,[id]),call(retail,romSymbols.battle_attack_id_to_effect_id,[id]),`retail spell index ${id}`);
 for(let donor=1;donor<159;++donor){m.w8(settings+159*32+1,donor);assert.equal(call(m,romSymbols.battle_attack_id_to_effect_id,[159]),call(retail,romSymbols.battle_attack_id_to_effect_id,[donor]),`copied spell index ${donor}`);}
 for(let token=0;token<159;token++)assert.equal(call(m,romSymbols.battle_effect_id_to_attack_id,[token]),call(retail,romSymbols.battle_effect_id_to_attack_id,[token]),`retail inverse spell index ${token}`);

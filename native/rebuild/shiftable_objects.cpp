@@ -497,173 +497,184 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
             if (!swapped) break;
         }
     }
-    for (const auto &unit : std::as_const(scopeUnits)) {
-        if (!edits.contains(unit)) {
-            for (const auto &ref : refs.value(unit)) if (movedExternal.contains(ref)) {
-                callersToBuild << unit;
-                break;
+    for (int inPlacePass = 0; inPlacePass < 2; ++inPlacePass) {
+        const Addresses passCombined = combined;
+        out.writes.clear();
+        out.symbols.clear();
+        out.words.clear();
+        out.moved.clear();
+        QSet<QString> editedRefs;
+        for (const auto &unit : std::as_const(scopeUnits)) {
+            if (!edits.contains(unit)) continue;
+            for (const auto &ref : refs.value(unit)) editedRefs.insert(ref);
+            const auto p = cat.units.value(unit);
+            const auto unitSlots = cat.inPlaceSlots.value(unit);
+            Elf input(raw.value(unit));
+            bool rodataSpill = false;
+            const auto pinnedVrams =
+                allowOverflowArena ? fixedRamPinnedRanges.value(id) : QVector<QPair<quint32, quint32>>{};
+            if (!input.fit(p, unitSlots, cat.fixed, pinnedVrams, false)) {
+                return false;
             }
-            continue;
-        }
-        const auto p = cat.units.value(unit);
-        const auto unitSlots = cat.inPlaceSlots.value(unit);
-        Elf input(raw.value(unit));
-        bool rodataSpill = false;
-        const auto pinnedVrams =
-            allowOverflowArena ? fixedRamPinnedRanges.value(id) : QVector<QPair<quint32, quint32>>{};
-        if (!input.fit(p, unitSlots, cat.fixed, pinnedVrams, false)) {
-            return false;
-        }
-        struct InPlaceAttempt {
-            Addresses base;
-            Elf linked;
-            QVector<ShiftableLinkResult::Write> unitWrites;
-            bool collidesText = false, collidesRodata = false, collidesData = false;
-        };
-        auto evaluateInPlace = [&](const Elf &candInput, bool candRodataSpill) -> InPlaceAttempt {
-            Addresses base;
-            QString script = assignments(out, candInput.refs, combined, p["bindings"].toObject()) + "SECTIONS {\n";
-            for (const auto &s : std::as_const(candInput.sections)) {
-                if (!(s.flags & 2) || !s.size) continue;
-                const bool bss = s.name == ".bss";
-                quint32 address = 0;
-                if (bss) {
-                    address = number(p["bssContract"].toObject()["staticBaseNumber"]);
-                } else if (candRodataSpill && s.name == ".rodata") {
-                    overflowUsed = true;
-                    address = reserveOverflowCode(unit + ":.rodata", s.size, s.align, unit);
-                } else {
-                    address = unitSlots.value(s.name).vramStart;
-                }
-                base[s.name] = address;
-                script += s.name + " " + hex(address) + (bss ? " (NOLOAD)" : "") + " : { *(" + s.name + ") }\n";
-            }
-            InPlaceAttempt attempt{base, linkObjects({candInput.bytes}, script + "}\n"), {}, false, false, false};
-            for (auto i = attempt.base.cbegin(); i != attempt.base.cend(); ++i) {
-                const auto s = attempt.linked.sections.value(i.key());
-                if (s.address != *i || s.size != candInput.sections.value(i.key()).size)
-                    throw Error("In-place section offset drift in " + unit + i.key());
-                if (i.key() == ".bss") continue;
-                if (candRodataSpill && i.key() == ".rodata") continue;
-                const auto slot = unitSlots.value(i.key());
-                auto block = attempt.linked.payload(i.key());
-                block.resize(slot.bytes, 0);
-                const auto retailSlice = retail.mid(slot.romStart, slot.bytes);
-                const auto liveSlice = liveImage ? liveImage->mid(slot.romStart, slot.bytes) : retailSlice;
-                // Emit minimal changed spans (word-granular in .text, byte-granular in data/rodata)
-                // so untouched sibling functions and preserved entry trampolines never collide with
-                // unrelated fixed hooks, and bytes already matching liveImage via Wave C overrides
-                // are not redundantly rewritten.
-                if (i.key() == ".text" && !(slot.romStart % 4) && !(slot.bytes % 4)) {
-                    auto wordUnchanged = [&](quint32 off) {
-                        const auto w = u32(block, off);
-                        if (w == u32(liveSlice, off)) return true;
-                        if (w != u32(retailSlice, off)) return false;
-                        for (quint32 b = 0; b < 4; ++b)
-                            if (isSupersedableByte(qsizetype(slot.romStart + off + b)))
-                                return false;
-                        return true;
-                    };
-                    quint32 off = 0;
-                    while (off < slot.bytes) {
-                        if (wordUnchanged(off)) {
-                            off += 4;
-                            continue;
-                        }
-                        const quint32 runStart = off;
-                        while (off < slot.bytes && !wordUnchanged(off)) {
-                            if (isProtectedLiveRange(qsizetype(slot.romStart + off), 4))
-                                attempt.collidesText = true;
-                            off += 4;
-                        }
-                        attempt.unitWrites.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
+            struct InPlaceAttempt {
+                Addresses base;
+                Elf linked;
+                QVector<ShiftableLinkResult::Write> unitWrites;
+                bool collidesText = false, collidesRodata = false, collidesData = false;
+            };
+            auto evaluateInPlace = [&](const Elf &candInput, bool candRodataSpill) -> InPlaceAttempt {
+                Addresses base;
+                QString script = assignments(out, candInput.refs, combined, p["bindings"].toObject()) + "SECTIONS {\n";
+                for (const auto &s : std::as_const(candInput.sections)) {
+                    if (!(s.flags & 2) || !s.size) continue;
+                    const bool bss = s.name == ".bss";
+                    quint32 address = 0;
+                    if (bss) {
+                        address = number(p["bssContract"].toObject()["staticBaseNumber"]);
+                    } else if (candRodataSpill && s.name == ".rodata") {
+                        overflowUsed = true;
+                        address = reserveOverflowCode(unit + ":.rodata", s.size, s.align, unit);
+                    } else {
+                        address = unitSlots.value(s.name).vramStart;
                     }
-                    // Never partially splice Shiftable C words into a function whose live body
-                    // already carries non-supersedable Wave C/live edits (e.g. Pass 2 reopen of a
-                    // Wave C-replaced function containing retail supersedable data-ref offsets).
-                    if (!attempt.collidesText && !attempt.unitWrites.isEmpty()) {
-                        for (const auto &sv : p["symbols"].toArray()) {
-                            const auto so = sv.toObject();
-                            if (so["section"].toString() != ".text") continue;
-                            const quint32 fnRom = slot.romStart + number(so["offset"]);
-                            const quint32 fnSize = number(so["size"]);
-                            if (!fnSize) continue;
-                            bool overlapsWrite = false;
-                            for (const auto &w : std::as_const(attempt.unitWrites)) {
-                                if (w.offset < fnRom + fnSize &&
-                                    quint64(w.offset) + quint64(w.bytes.size()) > fnRom) {
-                                    overlapsWrite = true;
+                    base[s.name] = address;
+                    script += s.name + " " + hex(address) + (bss ? " (NOLOAD)" : "") + " : { *(" + s.name + ") }\n";
+                }
+                InPlaceAttempt attempt{base, linkObjects({candInput.bytes}, script + "}\n"), {}, false, false, false};
+                for (auto i = attempt.base.cbegin(); i != attempt.base.cend(); ++i) {
+                    const auto s = attempt.linked.sections.value(i.key());
+                    if (s.address != *i || s.size != candInput.sections.value(i.key()).size)
+                        throw Error("In-place section offset drift in " + unit + i.key());
+                    if (i.key() == ".bss") continue;
+                    if (candRodataSpill && i.key() == ".rodata") continue;
+                    const auto slot = unitSlots.value(i.key());
+                    auto block = attempt.linked.payload(i.key());
+                    block.resize(slot.bytes, 0);
+                    const auto retailSlice = retail.mid(slot.romStart, slot.bytes);
+                    const auto liveSlice = liveImage ? liveImage->mid(slot.romStart, slot.bytes) : retailSlice;
+                    // Emit minimal changed spans (word-granular in .text, byte-granular in data/rodata)
+                    // so untouched sibling functions and preserved entry trampolines never collide with
+                    // unrelated fixed hooks, and bytes already matching liveImage via Wave C overrides
+                    // are not redundantly rewritten.
+                    if (i.key() == ".text" && !(slot.romStart % 4) && !(slot.bytes % 4)) {
+                        auto wordUnchanged = [&](quint32 off) {
+                            const auto w = u32(block, off);
+                            if (w == u32(liveSlice, off)) return true;
+                            if (w != u32(retailSlice, off)) return false;
+                            for (quint32 b = 0; b < 4; ++b)
+                                if (isSupersedableByte(qsizetype(slot.romStart + off + b)))
+                                    return false;
+                            return true;
+                        };
+                        quint32 off = 0;
+                        while (off < slot.bytes) {
+                            if (wordUnchanged(off)) {
+                                off += 4;
+                                continue;
+                            }
+                            const quint32 runStart = off;
+                            while (off < slot.bytes && !wordUnchanged(off)) {
+                                if (isProtectedLiveRange(qsizetype(slot.romStart + off), 4))
+                                    attempt.collidesText = true;
+                                off += 4;
+                            }
+                            attempt.unitWrites.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
+                        }
+                        // Never partially splice Shiftable C words into a function whose live body
+                        // already carries non-supersedable Wave C/live edits (e.g. Pass 2 reopen of a
+                        // Wave C-replaced function containing retail supersedable data-ref offsets).
+                        if (!attempt.collidesText && !attempt.unitWrites.isEmpty()) {
+                            for (const auto &sv : p["symbols"].toArray()) {
+                                const auto so = sv.toObject();
+                                if (so["section"].toString() != ".text") continue;
+                                const quint32 fnRom = slot.romStart + number(so["offset"]);
+                                const quint32 fnSize = number(so["size"]);
+                                if (!fnSize) continue;
+                                bool overlapsWrite = false;
+                                for (const auto &w : std::as_const(attempt.unitWrites)) {
+                                    if (w.offset < fnRom + fnSize &&
+                                        quint64(w.offset) + quint64(w.bytes.size()) > fnRom) {
+                                        overlapsWrite = true;
+                                        break;
+                                    }
+                                }
+                                if (overlapsWrite && hasLiveModifiedRange(qsizetype(fnRom), fnSize)) {
+                                    attempt.collidesText = true;
                                     break;
                                 }
                             }
-                            if (overlapsWrite && hasLiveModifiedRange(qsizetype(fnRom), fnSize)) {
-                                attempt.collidesText = true;
-                                break;
+                        }
+                    } else {
+                        auto byteUnchanged = [&](quint32 off) {
+                            if (block.at(off) == liveSlice.at(off)) return true;
+                            if (block.at(off) != retailSlice.at(off)) return false;
+                            return !isSupersedableByte(qsizetype(slot.romStart + off));
+                        };
+                        bool &sectionCollide = (i.key() == ".rodata") ? attempt.collidesRodata : attempt.collidesData;
+                        quint32 off = 0;
+                        while (off < slot.bytes) {
+                            if (byteUnchanged(off)) {
+                                ++off;
+                                continue;
                             }
+                            const quint32 runStart = off;
+                            while (off < slot.bytes && !byteUnchanged(off)) {
+                                if (isProtectedLiveByte(qsizetype(slot.romStart + off)))
+                                    sectionCollide = true;
+                                ++off;
+                            }
+                            attempt.unitWrites.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
                         }
-                    }
-                } else {
-                    auto byteUnchanged = [&](quint32 off) {
-                        if (block.at(off) == liveSlice.at(off)) return true;
-                        if (block.at(off) != retailSlice.at(off)) return false;
-                        return !isSupersedableByte(qsizetype(slot.romStart + off));
-                    };
-                    bool &sectionCollide = (i.key() == ".rodata") ? attempt.collidesRodata : attempt.collidesData;
-                    quint32 off = 0;
-                    while (off < slot.bytes) {
-                        if (byteUnchanged(off)) {
-                            ++off;
-                            continue;
-                        }
-                        const quint32 runStart = off;
-                        while (off < slot.bytes && !byteUnchanged(off)) {
-                            if (isProtectedLiveByte(qsizetype(slot.romStart + off)))
-                                sectionCollide = true;
-                            ++off;
-                        }
-                        attempt.unitWrites.append({slot.romStart + runStart, block.mid(runStart, off - runStart)});
                     }
                 }
-            }
-            return attempt;
-        };
+                return attempt;
+            };
 
-        auto attempt = evaluateInPlace(input, rodataSpill);
-        if (!attempt.collidesText && !attempt.collidesData && attempt.collidesRodata && !rodataSpill) {
-            if (allowOverflowArena) {
-                return false;
+            auto attempt = evaluateInPlace(input, rodataSpill);
+            if (!attempt.collidesText && !attempt.collidesData && attempt.collidesRodata && !rodataSpill) {
+                if (allowOverflowArena) {
+                    return false;
+                }
+            }
+            if (attempt.collidesText || attempt.collidesRodata || attempt.collidesData) {
+                if (allowOverflowArena)
+                    return false;
+            }
+            if (rodataSpill) {
+                const auto roSec = attempt.linked.sections.value(".rodata");
+                if (roSec.size) {
+                    const quint32 off = roSec.address - activeOverflowRamBase;
+                    const auto alloc = overflowCodeAllocs.value(unit + ":.rodata");
+                    const quint32 clearLen = std::max(roSec.size, alloc.second);
+                    if (quint32(overflowCodePayload.size()) < off + clearLen)
+                        overflowCodePayload.resize(qsizetype(aligned(off + clearLen, 16)), 0);
+                    overflowCodePayload.replace(qsizetype(off), qsizetype(clearLen), QByteArray(qsizetype(clearLen), 0));
+                    overflowCodePayload.replace(qsizetype(off), qsizetype(roSec.size), attempt.linked.payload(".rodata"));
+                }
+            }
+            out.writes += attempt.unitWrites;
+            const int symStart = int(out.symbols.size());
+            collect(out, input, attempt.linked, unit, attempt.base, rodataSpill);
+            for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
+                combined[mi.key()] = mi.value();
+            for (int si = symStart; si < out.symbols.size(); ++si) {
+                auto &sym = out.symbols[si];
+                if (sym.section == ".bss") continue;
+                const auto part = attempt.linked.sections.value(sym.section);
+                const QByteArray linkedBytes =
+                    attempt.linked.bytes.mid(part.offset + (sym.vram - part.address), sym.size);
+                sym.sha256 = composeInPlaceSymbolDigest(
+                    retailScope, sym, linkedBytes, attempt.unitWrites, false);
             }
         }
-        if (attempt.collidesText || attempt.collidesRodata || attempt.collidesData) {
-            if (allowOverflowArena)
-                return false;
-        }
-        if (rodataSpill) {
-            const auto roSec = attempt.linked.sections.value(".rodata");
-            if (roSec.size) {
-                const quint32 off = roSec.address - activeOverflowRamBase;
-                const auto alloc = overflowCodeAllocs.value(unit + ":.rodata");
-                const quint32 clearLen = std::max(roSec.size, alloc.second);
-                if (quint32(overflowCodePayload.size()) < off + clearLen)
-                    overflowCodePayload.resize(qsizetype(aligned(off + clearLen, 16)), 0);
-                overflowCodePayload.replace(qsizetype(off), qsizetype(clearLen), QByteArray(qsizetype(clearLen), 0));
-                overflowCodePayload.replace(qsizetype(off), qsizetype(roSec.size), attempt.linked.payload(".rodata"));
+        bool staleIntraScope = false;
+        for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi) {
+            if (editedRefs.contains(mi.key()) && passCombined.value(mi.key()) != mi.value()) {
+                staleIntraScope = true;
+                break;
             }
         }
-        out.writes += attempt.unitWrites;
-        const int symStart = int(out.symbols.size());
-        collect(out, input, attempt.linked, unit, attempt.base, rodataSpill);
-        for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
-            combined[mi.key()] = mi.value();
-        for (int si = symStart; si < out.symbols.size(); ++si) {
-            auto &sym = out.symbols[si];
-            if (sym.section == ".bss") continue;
-            const auto part = attempt.linked.sections.value(sym.section);
-            const QByteArray linkedBytes =
-                attempt.linked.bytes.mid(part.offset + (sym.vram - part.address), sym.size);
-            sym.sha256 = composeInPlaceSymbolDigest(
-                retailScope, sym, linkedBytes, attempt.unitWrites, false);
-        }
+        if (!staleIntraScope) break;
     }
     Addresses rebindMoved = movedExternal;
     for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
@@ -1062,6 +1073,15 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
             if (f.state == FuncPlan::State::PreserveLiveOnly || f.state == FuncPlan::State::TryInPlace) {
                 f.placedVram = f.retailVram;
                 f.placedRom = f.retailRom;
+                if (f.state == FuncPlan::State::TryInPlace && f.hasRetailSlot &&
+                    !f.hasNonZeroAlias && !f.hasInteriorSymbol && !f.isProtectedBody &&
+                    !f.overlapsPinnedRam && !f.hasLiveModifiedBody) {
+                    const quint32 tailOff = aligned(f.newSize, 4);
+                    if (f.retailSize >= tailOff + 8U) {
+                        holes.append({fi, f.unit, f.name, f.retailVram + tailOff,
+                                      f.retailRom + tailOff, f.retailSize - tailOff});
+                    }
+                }
             } else {
                 relocIndices.append(fi);
                 if (f.hasRetailSlot && f.retailSize >= 16 && !f.hasNonZeroAlias &&
@@ -1593,8 +1613,10 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     fnWrites.append({f.retailRom + runStart, fnBytes.mid(qsizetype(runStart), qsizetype(off - runStart))});
                 }
                 scopeWrites += fnWrites;
-                if (!f.hasLiveModifiedBody && f.newSize < f.retailSize)
-                    clearSupersedableTail(f.retailRom + f.newSize, f.retailRom + f.retailSize);
+                if (!f.hasLiveModifiedBody && f.newSize < f.retailSize) {
+                    const quint32 tailStart = donorTailStartRom.value(fi, f.retailRom + f.newSize);
+                    clearSupersedableTail(tailStart, f.retailRom + f.retailSize);
+                }
                 LinkedSymbol sym{id, uw.unit, f.name, f.isGlobal ? "GLOBAL" : "LOCAL", ".text", "rx",
                                  f.retailVram, f.retailVram, 0, f.newSize, {}};
                 sym.sha256 = composeInPlaceSymbolDigest(retailScope, sym, fnBytes, fnWrites, false);

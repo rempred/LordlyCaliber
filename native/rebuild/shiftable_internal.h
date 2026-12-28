@@ -25,9 +25,13 @@ constexpr quint32 overflowBssBase = 0x80770000U;
 constexpr quint32 overflowBssLimit = 0x80780000U;
 constexpr quint32 overflow4mbCeiling = 0x80400000U;
 constexpr quint32 overflow4mbMinHeapHeadroom = 0x00150000U; // 1,344 KiB above permanentRamEnd
-constexpr quint32 overflow4mbTiers[7] = {
-    0x00004000U, 0x00010000U, 0x00020000U, 0x00030000U,
-    0x00040000U, 0x00050000U, 0x00060000U}; // 16, 64, 128, 192, 256, 320, 384 KiB (gated by 1,344 KiB heap floor)
+constexpr quint32 overflow4mbTiers[24] = {
+    0x00004000U, 0x00008000U, 0x0000C000U, 0x00010000U,
+    0x00014000U, 0x00018000U, 0x0001C000U, 0x00020000U,
+    0x00024000U, 0x00028000U, 0x0002C000U, 0x00030000U,
+    0x00034000U, 0x00038000U, 0x0003C000U, 0x00040000U,
+    0x00044000U, 0x00048000U, 0x0004C000U, 0x00050000U,
+    0x00054000U, 0x00058000U, 0x0005C000U, 0x00060000U}; // 16..384 KiB in 16 KiB steps (gated by 1,344 KiB heap floor)
 constexpr quint32 overflow4mbArenaStubBytes = 0x40U; // 64-byte lc_arena_init_4mb trampoline
 constexpr quint32 resourceArenaInitRom = 0x00001060U;
 constexpr quint32 resourceArenaInitRam = 0x80070C60U;
@@ -142,7 +146,6 @@ class Build {
     QSet<QString> fixedRamPinnedScopes;
     QMap<QString, QVector<QPair<quint32, quint32>>> fixedRamPinnedRanges;
     QSet<QString> fixedRomPinnedScopes;
-    QSet<QString> noFullRelinkScopes;
     bool overflowIn4mb = false;
     bool overflowUsed = false;
     quint32 activeOverflowRamBase = overflowRamBase;

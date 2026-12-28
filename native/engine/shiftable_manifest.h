@@ -39,6 +39,14 @@ struct ShiftableManifest {
     std::optional<int> posePrivateCount;
     std::optional<bool> poseBodyPolicies;
     QByteArray poseMappingsSha256;
+    std::optional<bool> bodyHeightWide;
+    std::optional<bool> bodyMarkersWide;
+    std::optional<bool> bodyVisualPolicies;
+    std::optional<bool> bodyConstructionPolicies;
+    QByteArray visualPoliciesSha256;
+    quint32 animationRoutesKey = 0;
+    quint32 directDescriptorKey = 0;
+    std::optional<bool> waveAAttacks;
     QJsonObject battleBgm;
     QJsonObject situationBgm;
     QJsonObject customMusic;
@@ -56,6 +64,12 @@ struct ShiftableManifest {
     QByteArray structuralLayoutSha256; // 32 raw bytes (or empty if no shifted layout hash)
     QVector<QPair<quint32, quint32>> shiftedWriteSpans;
     quint32 overflowBootChainedTarget = 0;
+    quint32 overflowRomStart = 0;
+    quint32 overflowRamBase = 0;
+    quint32 overflowBytes = 0;
+    quint32 overflowBssBase = 0;
+    quint32 overflowBssBytes = 0;
+    QMap<QString, quint32> effectSymbols;
     QMap<int, QByteArray> retailOverlayDescriptors;
     QMap<quint32, QByteArray> retailGapSpans;
 

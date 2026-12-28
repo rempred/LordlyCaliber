@@ -314,7 +314,7 @@ void Build::converge() {
             }
         };
 
-        QSet<QString> noFullRelink = noFullRelinkScopes;
+        QSet<QString> noFullRelink;
         bool tierExhausted = false;
         OverflowTierFull exhaustedInfo;
         try {
@@ -626,7 +626,6 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     fixedRamPinnedScopes.clear();
     fixedRamPinnedRanges.clear();
     fixedRomPinnedScopes.clear();
-    noFullRelinkScopes = features.noFullRelinkScopes;
     for (const auto &b : features.fixedRamBindings) {
         fixedRamPinnedScopes.insert(b.scope);
         fixedRamPinnedRanges[b.scope].append({b.vram, b.bytes});

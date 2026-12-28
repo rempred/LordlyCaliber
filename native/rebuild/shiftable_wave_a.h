@@ -97,7 +97,24 @@ struct BuiltinShiftableOptions {
     int movementRows = 8;
     int movementCount = 7;
     bool relocateClasses = false;
+    bool bodyHeightWide = false;
+    bool bodyMarkersWide = false;
+    bool bodyVisualPolicies = false;
+    bool bodyConstructionPolicies = false;
+    QByteArray visualPoliciesSha256;
+    bool poseWide = false;
+    bool poseDuration = false;
+    QByteArray poseMappings;
+    bool relocateAnimationRoutes = false;
+    bool relocateDirectDescriptors = false;
+    bool attackCustomVisuals = false;
+    bool attackVisualEdits = false;
+    bool attackCustomAudio = false;
+    bool attackSharedPhysical = false;
 };
+
+void composeWaveAAttacks(const Project &project, ShiftableComposer &composer,
+                         ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
 
 void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &manifest);
 

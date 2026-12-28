@@ -1,54 +1,43 @@
 'use strict';
 const romSymbols = require('./support/attack-symbols.cjs');
+const { parseLayout, loadScope, loadOverflow, waveAAttackSymbols } = require('./support/linked-layout.cjs');
 // Executes compiled MIPS attack scaling and delivery paths directly from the
-// exported ROM in isolated 4 MB RAM. Power and defense providers are trapped
+// exported ROM in isolated RAM. Power and defense providers are trapped
 // with distinct sentinel return values so each matrix case proves exact
 // offense formula, exact defense formula (PDef vs. MDef), and restoration of
 // actor->action_kind.
-const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const fs = require('node:fs'), assert = require('node:assert/strict');
 const {FloatMips} = require('./float-mips.cjs');
 
 const rom = fs.readFileSync(process.argv[2]);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
 
-function elfSymbols(file) {
-  const b = fs.readFileSync(path.join(path.dirname(process.argv[2]), file)), out = {};
-  const at = b.readUInt32BE(32), width = b.readUInt16BE(46), count = b.readUInt16BE(48);
-  for (let i = 0; i < count; i++) {
-    const h = at + i * width;
-    if (b.readUInt32BE(h + 4) !== 2) continue;
-    const names = b.readUInt32BE(at + b.readUInt32BE(h + 24) * width + 16);
-    const begin = b.readUInt32BE(h + 16), size = b.readUInt32BE(h + 20);
-    for (let j = begin; j < begin + size; j += 16) {
-      const n = names + b.readUInt32BE(j), end = b.indexOf(0, n);
-      out[b.toString('utf8', n, end)] = b.readUInt32BE(j + 4);
-    }
-  }
-  return out;
-}
-
-const runtimeSyms = elfSymbols('attack_runtime.elf');
+const layout = parseLayout(process.argv[2] + '.layout.json');
+const sym = a => layout ? layout.sym(a) : a;
+const runtimeSyms = waveAAttackSymbols(rom, layout);
 assert(runtimeSyms.lc_attack_calculate, 'missing lc_attack_calculate symbol');
 assert(runtimeSyms.lc_attack_single_amount, 'missing lc_attack_single_amount symbol');
 
 const m = new FloatMips();
-m.ram = new Uint8Array(0x400000);
+m.ram = new Uint8Array(0x800000);
 m.load(0x80070000, rom.subarray(0x400, 0x2f000));
-m.load(0x8016af80, rom.subarray(0x40e80, 0x66e10));
-m.load(0x801bdfa0, rom.subarray(0x201430, 0x212590));
-m.load(0x801cf2c0, rom.subarray(0x212590, 0x23a900));
+loadScope(m, rom, layout, 'slab:cold-boot-loader-00040e80', 0x8016af80, 0x40e80, 0x66e10);
+loadScope(m, rom, layout, 'ovl_10', 0x801ad5a0, 0x1f0a30, 0x213b10);
+loadScope(m, rom, layout, 'slab:resource-loader-00213b10', 0x801d0840, 0x213b10, 0x22a280);
+loadScope(m, rom, layout, 'slab:resource-loader-0022a280', 0x801e6fb0, 0x22a280, 0x23a3a0);
 const cp = 0x5dc80;
 const base = rom.readUInt32BE(cp + 24), start = rom.readUInt32BE(cp + 12), end = rom.readUInt32BE(cp + 48);
 m.load(base, rom.subarray(start, start + end - base));
+loadOverflow(m, rom, layout);
 
-const stack = 0x803ff000;
-const source = 0x803d0000, target = source + 0x100, packet = source + 0x400;
+const stack = 0x807ff000;
+const source = 0x807d0000, target = source + 0x100, packet = source + 0x400;
 m.set('sp', stack);
 
 function call(pc, args) {
   args.slice(0, 4).forEach((v, i) => m.set(['a0', 'a1', 'a2', 'a3'][i], v));
   args.slice(4).forEach((v, i) => m.w32(stack + 16 + i * 4, v));
-  m.call(pc, 0x80000100, 200000);
+  m.call(sym(pc), 0x80000100, 200000);
   assert.equal(m.get('sp'), stack);
   return m.get('v0') | 0;
 }
@@ -56,22 +45,22 @@ function call(pc, args) {
 // Trap the 3 offense power formulas and 2 defense power formulas with unique
 // constants + call logs.
 const trace = [];
-m.trap(0x801f2484, c => { trace.push('phys_atk'); c.set('v0', 100); });
-m.trap(0x801f2af8, c => { trace.push('mag_atk');  c.set('v0', 200); });
-m.trap(0x801f28e0, c => { trace.push('dex_atk');  c.set('v0', 300); });
-m.trap(0x801f26d4, c => { trace.push('pdef');     c.set('v0', 25);  });
-m.trap(0x801f2d10, c => { trace.push('mdef');     c.set('v0', 75);  });
+m.trap(sym(0x801f2484), c => { trace.push('phys_atk'); c.set('v0', 100); });
+m.trap(sym(0x801f2af8), c => { trace.push('mag_atk');  c.set('v0', 200); });
+m.trap(sym(0x801f28e0), c => { trace.push('dex_atk');  c.set('v0', 300); });
+m.trap(sym(0x801f26d4), c => { trace.push('pdef');     c.set('v0', 25);  });
+m.trap(sym(0x801f2d10), c => { trace.push('mdef');     c.set('v0', 75);  });
 
 // Neutralize elemental resistance, variation, luck, and event overrides so
 // amount == offense - defense cleanly.
-m.trap(romSymbols.attack_get_effective_element, c => c.set('v0', 0));
-m.trap(0x8016d98c, c => c.set('v0', 0));
-m.trap(0x8016f83c, c => c.set('v0', 0));
-m.trap(0x8016f644, c => c.set('v0', 0));
-m.trap(0x801cd108, c => c.set('v0', 0));
-m.trap(0x8016fef4, c => c.set('v0', 0));
-m.trap(romSymbols.battle_compute_accuracy_power, c => c.set('v0', 88));
-m.trap(romSymbols.battle_roster_lookup_actor, c => c.set('v0', target));
+m.trap(sym(romSymbols.attack_get_effective_element), c => c.set('v0', 0));
+m.trap(sym(0x8016d98c), c => c.set('v0', 0));
+m.trap(sym(0x8016f83c), c => c.set('v0', 0));
+m.trap(sym(0x8016f644), c => c.set('v0', 0));
+m.trap(sym(0x801cd108), c => c.set('v0', 0));
+m.trap(sym(0x8016fef4), c => c.set('v0', 0));
+m.trap(sym(romSymbols.battle_compute_accuracy_power), c => c.set('v0', 88));
+m.trap(sym(romSymbols.battle_roster_lookup_actor), c => c.set('v0', target));
 
 function resetActors(actionId, kind) {
   trace.length = 0;

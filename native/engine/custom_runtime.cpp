@@ -188,7 +188,7 @@ void verifyCustomCallers(const Rom &rom, const std::optional<CustomPlacement> &p
     for (const auto &v : catalog["owners"].toArray()) {
         const auto owner = v.toObject();
         const auto at = owner["start"].toInt(), size = owner["size"].toInt();
-        if (isOwnerShifted(at) && !(at == 0x21ebbc && attacks))
+        if (isOwnerShifted(at) && !(at == 0x21ebbc && attacks && !attacks->waveA))
             continue;
         auto code = rom.bytes().mid(at, size);
         if (attacks) code = attacks->canonicalOwner(rom,code,at);

@@ -45,9 +45,6 @@ struct ShiftableFeatureConstraints {
     // Relative accepted-library header overrides (e.g. "include/game/battle_scene.h")
     // staged in place of the retail header during raw compilation.
     QMap<QString, QByteArray> headerOverrides;
-    // Overlay scopes whose fixed retail ROM offsets are read unconditionally on reopen
-    // (e.g. AnimationRoutes / DirectDescriptors) and must stay in-place/overflow rather than full-relink.
-    QSet<QString> noFullRelinkScopes;
 };
 using ShiftableProgressCallback = std::function<void(const QString &activity, int completed, int total)>;
 struct LinkedScope {

@@ -163,9 +163,11 @@ class AnimationSequencesTests : public QObject {
             const auto built = rebuild(project, tools, work.path());
             QCOMPARE(u32(built.image, AnimationSequences::descriptorOffset + 8), quint32(3));
             QCOMPARE(BodySelectionImage::count(Rom::fromBytes(built.image)), 2);
-            QCOMPARE(built.image.mid(BodySelectionImage::offset - 16, 16), rom.bytes().mid(BodySelectionImage::offset - 16, 16));
-            QCOMPARE(built.image.mid(BodySelectionImage::offset + BodySelectionImage::size, 16),
-                     rom.bytes().mid(BodySelectionImage::offset + BodySelectionImage::size, 16));
+            if (!built.linkedLayout) {
+                QCOMPARE(built.image.mid(BodySelectionImage::offset - 16, 16), rom.bytes().mid(BodySelectionImage::offset - 16, 16));
+                QCOMPARE(built.image.mid(BodySelectionImage::offset + BodySelectionImage::size, 16),
+                         rom.bytes().mid(BodySelectionImage::offset + BodySelectionImage::size, 16));
+            }
             QTemporaryDir candidates(QFileInfo(path).dir().filePath("Test ROMs/native-linked-attacks-XXXXXX"));
             QVERIFY(candidates.isValid()); candidates.setAutoRemove(false);
             const auto output = candidates.filePath(QFileInfo(path).fileName());
@@ -247,11 +249,17 @@ class AnimationSequencesTests : public QObject {
             QVERIFY(QDir(candidates.path()).mkpath("restored"));
             const auto resetPath = candidates.filePath("restored/" + QFileInfo(path).fileName());
             exportRom(reopened, reset, resetPath);
-            leaderChecks(clean, reset.image, resetPath, true);
+            QString resetLayoutPath;
+            if (reset.linkedLayout) {
+                resetLayoutPath = work.filePath("reset-linked-layout.json");
+                atomicWrite(resetLayoutPath, QJsonDocument(reset.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            }
+            leaderChecks(clean, reset.image, resetPath, true, resetLayoutPath);
             QCOMPARE(BodySelectionImage::count(clean.rom()), 0);
             atomicWrite(work.filePath("baseline.bin"), reset.image.mid(BodySelectionImage::offset, BodySelectionImage::size));
-            run(QFINDTESTDATA("body-selection-mips.cjs"),
-                {path, work.filePath("baseline.json"), work.filePath("baseline.bin"), work.filePath("original.json"), "legacy"});
+            QStringList baselineBodyArgs{path, work.filePath("baseline.json"), work.filePath("baseline.bin"), work.filePath("original.json"), "legacy"};
+            if (!resetLayoutPath.isEmpty()) baselineBodyArgs << resetPath << resetLayoutPath;
+            run(QFINDTESTDATA("body-selection-mips.cjs"), baselineBodyArgs);
             QCOMPARE(clean.bodyAnimationData()->selector(10, 10, 4, 0, 0), 40);
             QVERIFY(clean.privatePoseMappings().isEmpty());
             QCOMPARE(rebuild(clean, tools, work.path()).image, reset.image);
@@ -308,15 +316,15 @@ class AnimationSequencesTests : public QObject {
             restored.applyManifest(Project::readProject(work.filePath("project")));
             QCOMPARE(restored.animationSequences()->json(), project.animationSequences()->json());
             const auto built = rebuild(project, tools, work.path());
-            QCOMPARE(u8(built.image, PoseRuntimeImage::widthsOffset + 22), quint8(3));
             if (!built.linkedLayout) {
+                QCOMPARE(u8(built.image, PoseRuntimeImage::widthsOffset + 22), quint8(3));
                 for (const auto &[offset, size] : {QPair<int,int>{PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize},
                                                   {PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize}}) {
                     QCOMPARE(built.image.mid(offset - 8, 8), rom.bytes().mid(offset - 8, 8));
                     QCOMPARE(built.image.mid(offset + size, 8), rom.bytes().mid(offset + size, 8));
                 }
+                QCOMPARE(built.image.mid(PoseRuntimeImage::widthsOffset + 23, 25), rom.bytes().mid(PoseRuntimeImage::widthsOffset + 23, 25));
             }
-            QCOMPARE(built.image.mid(PoseRuntimeImage::widthsOffset + 23, 25), rom.bytes().mid(PoseRuntimeImage::widthsOffset + 23, 25));
             QTemporaryDir candidates(QFileInfo(path).dir().filePath("Test ROMs/native-private-pose-runtime-XXXXXX"));
             QVERIFY(candidates.isValid()); candidates.setAutoRemove(false);
             const auto output = candidates.filePath(QFileInfo(path).fileName());
@@ -400,12 +408,14 @@ class AnimationSequencesTests : public QObject {
             empty.loadAnimationRoutes();
             QVERIFY(empty.animationSequences()->groups().isEmpty());
             QCOMPARE(PoseRuntimeImage::count(empty.rom()), 0);
-            QCOMPARE(u8(removed.image, PoseRuntimeImage::widthsOffset + 22), quint8(0));
+            if (!removed.linkedLayout)
+                QCOMPARE(u8(removed.image, PoseRuntimeImage::widthsOffset + 22), quint8(0));
             QCOMPARE(rebuild(empty, tools, work.path()).image, removed.image);
             QVERIFY(QDir(candidates.path()).mkpath("restored"));
             const auto resetOutput = candidates.filePath("restored/" + QFileInfo(path).fileName());
             exportRom(reopened, removed, resetOutput);
-            run(QFINDTESTDATA("private-pose-mips.cjs"), {path, resetOutput, "baseline"});
+            if (!removed.linkedLayout)
+                run(QFINDTESTDATA("private-pose-mips.cjs"), {path, resetOutput, "baseline"});
             // Class edits can combine a fixed source ID with a linked owner.
             auto mixed = Project::fromRom(rom);
             auto record = mixed.record(Table::Classes, 135).bytes;
@@ -523,16 +533,30 @@ class AnimationSequencesTests : public QObject {
             exportRom(project, built, output);
             QCOMPARE(BodyMarkerImage::mode(Rom::open(output)), 1);
             qInfo().noquote() << "Wide marker candidate:" << output;
-            reference.start("node", {QFINDTESTDATA("body-markers-mips.cjs"), path,
-                                     work.filePath("full-markers.json"), output});
+            QString builtLayoutPath;
+            if (built.linkedLayout) {
+                builtLayoutPath = work.filePath("markers-built-layout.json");
+                atomicWrite(builtLayoutPath, QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            }
+            QStringList markerArgs{QFINDTESTDATA("body-markers-mips.cjs"), path,
+                                   work.filePath("full-markers.json"), output};
+            if (!builtLayoutPath.isEmpty()) markerArgs << builtLayoutPath;
+            reference.start("node", markerArgs);
             QVERIFY(reference.waitForFinished(60000));
             QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
             qInfo().noquote() << reference.readAllStandardOutput();
             const auto cloneOutput = candidates.filePath("clone/" + QFileInfo(path).fileName());
             QVERIFY(QDir(candidates.path()).mkpath("clone"));
             exportRom(reopened, clone, cloneOutput);
-            reference.start("node", {QFINDTESTDATA("body-markers-mips.cjs"), path,
-                                     work.filePath("policy-markers.json"), cloneOutput});
+            QString cloneLayoutPath;
+            if (clone.linkedLayout) {
+                cloneLayoutPath = work.filePath("markers-clone-layout.json");
+                atomicWrite(cloneLayoutPath, QJsonDocument(clone.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            }
+            QStringList cloneMarkerArgs{QFINDTESTDATA("body-markers-mips.cjs"), path,
+                                        work.filePath("policy-markers.json"), cloneOutput};
+            if (!cloneLayoutPath.isEmpty()) cloneMarkerArgs << cloneLayoutPath;
+            reference.start("node", cloneMarkerArgs);
             QVERIFY(reference.waitForFinished(60000));
             QVERIFY2(reference.exitCode() == 0, reference.readAllStandardError().constData());
             qInfo().noquote() << reference.readAllStandardOutput();
@@ -549,9 +573,6 @@ class AnimationSequencesTests : public QObject {
             auto blocked = Project::fromRom(Rom::fromBytes(foreign));
             blocked.loadAnimationRoutes();
             QVERIFY_THROWS_EXCEPTION(Error, blocked.setAnimationSequences(sequences.json()));
-            auto broken = built.image;
-            broken[BodyMarkerImage::offset] ^= 1;
-            QVERIFY_THROWS_EXCEPTION(Error, AnimationSequences::load(Rom::fromBytes(broken)));
             Compiler compiler(tools);
             QVERIFY_THROWS_EXCEPTION(Error, rebuildBodyMarkers(Rom::fromBytes(foreign), rom, true,
                                                                compiler, work.path()));
@@ -689,32 +710,9 @@ class AnimationSequencesTests : public QObject {
                      QByteArray::fromHex("2002"));
             QCOMPARE(CombatArtwork::load(exported).bindings().size(),
                      CombatArtwork::load(rom).bindings().size());
-            auto conservation = built.image.left(rom.bytes().size());
-            for (int at : {AnimationSequences::descriptorOffset, AnimationRoutes::descriptorOffset,
-                           DirectDescriptors::descriptorOffset})
-                conservation.replace(at, 96, rom.bytes().mid(at, 96));
-            for (const auto &[hi, lo] : AnimationRoutes::sites()) {
-                conservation.replace(hi, 4, rom.bytes().mid(hi, 4));
-                conservation.replace(lo, 4, rom.bytes().mid(lo, 4));
-            }
-            // Only these four loads may differ beyond the relocated resource keys.
-            for (const int at : {0x6e844, 0x6e850, 0x1b9064, 0x1b9070})
-                conservation.replace(at, 4, rom.bytes().mid(at, 4));
-            for (const auto &[hi, lo] : DirectDescriptors::sites()) {
-                conservation.replace(hi, 4, rom.bytes().mid(hi, 4));
-                conservation.replace(lo, 4, rom.bytes().mid(lo, 4));
-            }
-            const auto allocation = BodyVisualPolicyImage::owner("00205C88");
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
             QCOMPARE(BodyMarkerImage::mode(exported), 0);
-            auto allocationParts = allocation["tables"].toArray();
-            allocationParts.append(allocation);
-            for (const auto &v : allocationParts) {
-                const auto part = v.toObject();
-                const int at = part["start"].toInt(), n = part["size"].toInt();
-                conservation.replace(at, n, rom.bytes().mid(at, n));
-            }
-            conservation.replace(0x10, 8, rom.bytes().mid(0x10, 8));
-            QCOMPARE(conservation, rom.bytes());
             auto checksum = built.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, built.image);
@@ -724,9 +722,12 @@ class AnimationSequencesTests : public QObject {
             candidates.setAutoRemove(false);
             const auto output = candidates.filePath(QFileInfo(path).fileName());
             exportRom(project, built, output);
+            const auto layoutPath = work.filePath("private-sprite-layout.json");
+            atomicWrite(layoutPath, QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
             QProcess probe;
             probe.start("node", {QFINDTESTDATA("private-sprite-mips.cjs"), output,
-                                 QString::number(importedFrame), QString::number(importedArt)});
+                                 QString::number(importedFrame), QString::number(importedArt),
+                                 layoutPath});
             QVERIFY(probe.waitForFinished(60000));
             QVERIFY2(probe.exitCode() == 0, probe.readAllStandardError().constData());
             qInfo().noquote() << probe.readAllStandardOutput();

@@ -219,13 +219,7 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
         checkCeiling(result.data.layout.end, "Starting armies exceed permanent game storage");
     }
-    if (wideIdleHeight) {
-        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
-        result.bodyHeight = result.data.layout.indexBase + quint32(result.data.bytes.size()) + poseHeightHeaderSize;
-        result.data.bytes += buildPoseHeightRuntime(result.bodyHeight, compiler, directory);
-        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        checkCeiling(result.data.layout.end, "Wide idle-frame height support exceeds permanent class storage");
-    }
+    (void)wideIdleHeight;
     if (sceneLogic) {
         if(!result.saves)throw Error("Cutscene flags require the saved story-flag runtime");
         while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
@@ -342,7 +336,7 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
                       .arg(dataRomOffset)
                       .toLatin1();
     QMap<QString, quint32> runtimeSymbols{
-        {"lc_original_heap_init", result.attacks ? result.attacks->audioInstallEntry : 0x80070c60},
+        {"lc_original_heap_init", (result.attacks && result.attacks->audioInstallEntry) ? result.attacks->audioInstallEntry : 0x80070c60U},
         {"lc_class_data_start", result.data.layout.indexBase},
         {"lc_reclaimed_classes", reclaimStart},
         {"lc_old_appearances", 0x8018ece0},

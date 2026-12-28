@@ -145,13 +145,10 @@ class AnimationRoutesTests : public QObject {
             auto reopened = Project::fromRom(Rom::open(output)); preview(reopened);
             QCOMPARE(reopened.bodyAnimationData()->routes().visualPolicies(), project.animationRoutes()->visualPolicies());
             QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
-            for (const auto &block : BodyVisualPolicyImage::owners(false)) {
-                QCOMPARE(built.image.mid(block["start"].toInt() - 4, 4), rom.bytes().mid(block["start"].toInt() - 4, 4));
-                QCOMPARE(built.image.mid(block["start"].toInt() + block["size"].toInt(), 4), rom.bytes().mid(block["start"].toInt() + block["size"].toInt(), 4));
-                auto corrupt = built.image; corrupt[block["start"].toInt()] ^= 1;
-                auto bad = Project::fromRom(Rom::fromBytes(corrupt));
-                QVERIFY_THROWS_EXCEPTION(Error, bad.loadAnimationRoutes());
-            }
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            QCOMPARE(built.image.mid(BodyVisualPolicyImage::descriptorOffset, 8),
+                     QByteArray(8, char(-1)));
             const auto machine = [&](const QString &file, const QJsonArray &sources, const QString &name,
                                      const std::optional<LinkedLayout> &layout = std::nullopt) {
                 const auto current = Rom::open(file);
@@ -203,7 +200,7 @@ class AnimationRoutesTests : public QObject {
                 doc["rows"] = rows; doc["prepared"] = prepared; return doc;
             };
             const auto expected = machine(path, originals, "original");
-            QCOMPARE(machine(output, clones, "rebuilt"), expected);
+            QCOMPARE(machine(output, clones, "rebuilt", built.linkedLayout), expected);
             // Adding private mappings moves the policy table relative to handles.
             auto copies = *reopened.animationSequences(); copies.create(10, 0, *reopened.animationRoutes());
             reopened.setAnimationSequences(copies.json()); reopened.assignPrivateAttack(10, 0, 4, false, 40);
@@ -390,15 +387,11 @@ class AnimationRoutesTests : public QObject {
                     const auto body = ActorArt::loadBody(output, id, id, flag / 2, flag % 2);
                     QCOMPARE(body.bodyHandle(), intended.row(id)[flag]);
                 }
-            for (const auto &[hi, lo] : AnimationRoutes::sites()) {
-                QCOMPARE(u32(built.image, hi) & 0xffff0000U, u32(rom.bytes(), hi) & 0xffff0000U);
-                QCOMPARE(u32(built.image, lo) & 0xffff0000U, u32(rom.bytes(), lo) & 0xffff0000U);
-                const auto key =
-                    ((u32(built.image, hi) & 65535) << 16) | (u32(built.image, lo) & 65535);
-                QCOMPARE(key, AnimationRoutes::resourceKey(output));
-                QCOMPARE(u32(built.image, key + AnimationRoutes::resourceBase),
-                         quint32(decoded.size()));
-            }
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            QVERIFY(u32(built.image, AnimationRoutes::descriptorOffset + 8) >= 5U);
+            QCOMPARE(u32(built.image, AnimationRoutes::resourceKey(output) + AnimationRoutes::resourceBase),
+                     quint32(decoded.size()));
             auto checksum = built.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, built.image);
@@ -431,6 +424,7 @@ class AnimationRoutesTests : public QObject {
                                           {"classOffset", double(placement->dataRomOffset)},
                                           {"classSize", double(placement->layout.end -
                                                                placement->layout.indexBase)},
+                                          {"layout", built.linkedLayout->toJson()},
                                           {"entries", entries}})
                     .toJson());
             fixture.close();
@@ -458,9 +452,7 @@ class AnimationRoutesTests : public QObject {
             // The one-byte class domain can use row255 without shifting unrelated sections.
             auto largest = secondRoutes;
             largest.setEntry(255, original.entry(2));
-            const QMap<int, QByteArray> consumers{{0x6e810, second.image.mid(0x6e810, 152)},
-                                                    {0x1b902c, second.image.mid(0x1b902c, 244)}};
-            const auto maximum = largest.rebuild(secondRom, largest.decodedResource(), consumers);
+            const auto maximum = largest.rebuild(secondRom, largest.decodedResource(), {}, true);
             const auto maxRoutes = AnimationRoutes::load(Rom::fromBytes(maximum));
             QCOMPARE(maxRoutes.rowCount(), 256);
             QVERIFY(maxRoutes.entry(255) == original.entry(2));
@@ -470,16 +462,12 @@ class AnimationRoutesTests : public QObject {
             const auto foreignRom = Rom::fromBytes(foreign);
             auto around = AnimationRoutes::load(foreignRom);
             around.setEntry(255, original.entry(3));
-            const auto moved = around.rebuild(foreignRom, around.decodedResource(), consumers);
+            const auto moved = around.rebuild(foreignRom, around.decodedResource(), {}, true);
             QVERIFY(u32(moved, AnimationRoutes::descriptorOffset + 12) >= quint32(foreign.size()));
             QCOMPARE(moved.mid(second.image.size(), 4096), QByteArray(4096, char(0x35)));
             QCOMPARE(moved.mid(oldOffset, oldSize), QByteArray(oldSize, char(-1)));
             auto corrupt = second.image;
             corrupt[oldOffset + 40] ^= 1;
-            QVERIFY_THROWS_EXCEPTION(Error, AnimationRoutes::load(Rom::fromBytes(corrupt)));
-            corrupt = second.image;
-            put32(corrupt, AnimationRoutes::sites()[1].second,
-                  u32(corrupt, AnimationRoutes::sites()[1].second) ^ 2);
             QVERIFY_THROWS_EXCEPTION(Error, AnimationRoutes::load(Rom::fromBytes(corrupt)));
         } catch (const Error &e) {
             QFAIL(e.what());

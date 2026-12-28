@@ -24,12 +24,13 @@ class DirectDescriptors {
     int append(quint32 descriptorKey);
     void set(int id, quint32 descriptorKey);
     QByteArray decoded() const;
-    QByteArray rebuild(const Rom &, const QByteArray &compiled) const;
+    QByteArray rebuild(const Rom &, const QByteArray &compiled, bool waveA = true) const;
 
   private:
     QByteArray source_, descriptor_;
     QVector<quint32> keys_;
     QMap<int, quint32> words_;
     quint32 offset_ = 0, size_ = 0;
+    bool loadedWaveA_ = false;
 };
 } // namespace lordly

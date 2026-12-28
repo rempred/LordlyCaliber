@@ -42,9 +42,12 @@ std::optional<AttackPlacement> AttackPlacement::read(const Rom &rom) {
     const auto h = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (!h.startsWith("LCATK001"))
         return {};
-    if (h.size() != descriptorSize || u32(h, 8) != 1 || u32(h, 92) != crc32(h.first(92)))
+    const quint32 version = h.size() == descriptorSize ? u32(h, 8) : 0U;
+    if (h.size() != descriptorSize || (version != 1U && version != 2U) ||
+        u32(h, 92) != crc32(h.first(92)))
         throw Error("Damaged attack allocation descriptor");
     AttackPlacement p;
+    p.waveA = (version == 2U);
     p.romOffset = u32(h, 12);
     p.address = u32(h, 16);
     p.size = u32(h, 20);
@@ -53,12 +56,22 @@ std::optional<AttackPlacement> AttackPlacement::read(const Rom &rom) {
     p.count = int(u32(h, 36));
     p.code = u32(h, 40);
     p.codeSize = u32(h, 44);
-    p.spellIndexEntry = u32(h, 48);
-    p.amountEntry = u32(h, 52);
-    p.amountOriginal = u32(h, 56);
-    p.hooks = u32(h, 60);
-    p.hookCount = u32(h, 64);
-    p.audioInstallEntry = u32(h, 68);
+    if (p.waveA) {
+        p.captionState = u32(h, 48);
+        p.strikeState = u32(h, 52);
+        p.effectState = u32(h, 56);
+        p.audioState = u32(h, 60);
+        p.waveAFlags = u32(h, 64);
+        p.audioInstallEntry = u32(h, 68);
+        p.audioSubmitEntry = u32(h, 72);
+    } else {
+        p.spellIndexEntry = u32(h, 48);
+        p.amountEntry = u32(h, 52);
+        p.amountOriginal = u32(h, 56);
+        p.hooks = u32(h, 60);
+        p.hookCount = u32(h, 64);
+        p.audioInstallEntry = u32(h, 68);
+    }
     if (p.romOffset < 0x2800000 || (p.romOffset & 15) || (p.address & 15) ||
         p.address < 0x80243db0 || quint64(p.address) + p.size > 0x80400000 ||
         quint64(p.romOffset) + p.size > quint64(rom.bytes().size()) ||
@@ -67,20 +80,37 @@ std::optional<AttackPlacement> AttackPlacement::read(const Rom &rom) {
         p.count > AttackData::maximumCount ||
         (p.codeSize &&
          (p.code < p.address || quint64(p.code) + p.codeSize > quint64(p.address) + p.size)) ||
-        (!p.codeSize && p.code) || p.hookCount > 64 ||
-        (p.hookCount &&
-         (p.hooks < p.code || quint64(p.hooks) + p.hookCount * 24 > quint64(p.code) + p.codeSize)))
+        (!p.codeSize && p.code) ||
+        (!p.waveA && (p.hookCount > 64 ||
+         (p.hookCount &&
+          (p.hooks < p.code || quint64(p.hooks) + p.hookCount * 24 > quint64(p.code) + p.codeSize)))))
         throw Error("Attack allocation is outside its declared bounds");
     if (u32(h, 24) != crc32(rom.bytes().mid(p.romOffset, p.size)))
         throw Error("Attack allocation checksum mismatch");
-    for (const auto entry : {p.spellIndexEntry, p.amountEntry, p.amountOriginal})
-        if (p.codeSize && (entry < p.code || entry >= p.code + p.codeSize || entry % 4))
-            throw Error("Attack entry lies outside its code allocation");
-    if(p.audioInstallEntry && (p.audioInstallEntry<p.code || p.audioInstallEntry>=p.code+p.codeSize || p.audioInstallEntry%4))
-        throw Error("Attack audio initializer lies outside its code allocation");
+    if (p.waveA) {
+        auto inCode = [&](quint32 addr, quint32 bytes) {
+            return addr >= p.code && quint64(addr) + bytes <= quint64(p.code) + p.codeSize && !(addr & 3);
+        };
+        if (!inCode(p.captionState, 24) || !inCode(p.strikeState, 4160) ||
+            (p.effectState && !inCode(p.effectState, 8208)) ||
+            (p.audioState && !inCode(p.audioState, 9248)) ||
+            (p.audioInstallEntry && !inCode(p.audioInstallEntry, 4)) ||
+            (p.audioSubmitEntry && !inCode(p.audioSubmitEntry, 4)))
+            throw Error("Wave A attack state lies outside its allocation");
+    } else {
+        for (const auto entry : {p.spellIndexEntry, p.amountEntry, p.amountOriginal})
+            if (p.codeSize && (entry < p.code || entry >= p.code + p.codeSize || entry % 4))
+                throw Error("Attack entry lies outside its code allocation");
+        if (p.audioInstallEntry &&
+            (p.audioInstallEntry < p.code || p.audioInstallEntry >= p.code + p.codeSize ||
+             p.audioInstallEntry % 4))
+            throw Error("Attack audio initializer lies outside its code allocation");
+    }
     return p;
 }
 QByteArray AttackPlacement::canonicalOwner(const Rom &rom, const QByteArray &owner, qsizetype start) const {
+    if (waveA)
+        return owner;
     QFile file(":/game/attacks/hooks.json");
     if (!file.open(QIODevice::ReadOnly)) throw Error("Missing attack hook catalog");
     const auto catalog = QJsonDocument::fromJson(file.readAll()).object()["hooks"].toArray();
@@ -114,7 +144,7 @@ QByteArray AttackPlacement::descriptor(const QByteArray &data) const {
         throw Error("Attack allocation size mismatch");
     QByteArray h(descriptorSize, 0);
     h.replace(0, 8, "LCATK001");
-    put32(h, 8, 1);
+    put32(h, 8, waveA ? 2 : 1);
     put32(h, 12, romOffset);
     put32(h, 16, address);
     put32(h, 20, size);
@@ -124,14 +154,56 @@ QByteArray AttackPlacement::descriptor(const QByteArray &data) const {
     put32(h, 36, count);
     put32(h, 40, code);
     put32(h, 44, codeSize);
-    put32(h, 48, spellIndexEntry);
-    put32(h, 52, amountEntry);
-    put32(h, 56, amountOriginal);
-    put32(h, 60, hooks);
-    put32(h, 64, hookCount);
-    put32(h, 68, audioInstallEntry);
+    if (waveA) {
+        put32(h, 48, captionState);
+        put32(h, 52, strikeState);
+        put32(h, 56, effectState);
+        put32(h, 60, audioState);
+        put32(h, 64, waveAFlags);
+        put32(h, 68, audioInstallEntry);
+        put32(h, 72, audioSubmitEntry);
+    } else {
+        put32(h, 48, spellIndexEntry);
+        put32(h, 52, amountEntry);
+        put32(h, 56, amountOriginal);
+        put32(h, 60, hooks);
+        put32(h, 64, hookCount);
+        put32(h, 68, audioInstallEntry);
+    }
     put32(h, 92, crc32(h.first(92)));
     return h;
+}
+bool AttackData::hasCustomVisuals() const {
+    for (int id = 1; id < entries_.size(); ++id)
+        if (entries_[id].visual.frames.has_value())
+            return true;
+    return false;
+}
+bool AttackData::hasVisualEdits() const {
+    for (int id = 1; id < entries_.size(); ++id)
+        if (entries_[id].visual.nativeEdited())
+            return true;
+    return false;
+}
+bool AttackData::hasCustomAudio() const {
+    for (int id = 1; id < entries_.size(); ++id)
+        if (entries_[id].visual.audio.enabled)
+            return true;
+    return false;
+}
+bool AttackData::hasSharedPhysical() const {
+    for (int id = 1; id < entries_.size(); ++id)
+        if (entries_[id].playback == 1 && u8(entries_[id].data, 0) < 2)
+            return true;
+    return false;
+}
+quint32 AttackData::waveAStorageEstimate() const {
+    quint32 bytes = 32U + 4160U;
+    if (hasVisualEdits() || hasCustomAudio())
+        bytes += 8208U;
+    if (hasCustomAudio())
+        bytes += 9248U + 8192U;
+    return bytes;
 }
 AttackData AttackData::load(const Rom &rom) {
     auto result = loadRetail(rom);
@@ -379,8 +451,11 @@ AttackData AttackData::loadRetail(const Rom &rom) {
     }
     // Native battle captions: packed 2-bit cells, 24-byte rows, 90x15 each.
     // Preserve source artwork; only authored captions get their own allocation.
-    const auto key=(u32(rom.bytes(),0x1f0cb0)&65535)*65536u+(u32(rom.bytes(),0x1f0cb8)&65535);
-    const auto at=quint32(0x594280)+key;
+    const quint32 capHi = u32(rom.bytes(), 0x1f0cb0), capLo = u32(rom.bytes(), 0x1f0cb8);
+    const quint32 key = ((capHi >> 16) == 0x3c04U && (capLo >> 16) == 0x3484U)
+                            ? ((capHi & 65535U) * 65536U + (capLo & 65535U))
+                            : 0x00391270U;
+    const auto at = quint32(0x594280) + key;
     const auto sheet=Resource::load(rom,at,u32(rom.bytes(),at)+4).decoded;
     if(sheet.size()<8 || sheet.first(6)!=QByteArray::fromHex("36340204005a") ||
        sheet.size()<8+int(u16(sheet,6))*24)

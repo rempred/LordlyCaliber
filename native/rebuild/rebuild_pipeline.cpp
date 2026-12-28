@@ -5,6 +5,8 @@
 #include "engine/animation_routes.h"
 #include "engine/art_resource_links.h"
 #include "engine/battlefield_clone.h"
+#include "engine/body_markers.h"
+#include "engine/body_selection.h"
 #include "engine/body_visual_policy.h"
 #include "engine/class_data.h"
 #include "engine/class_text.h"
@@ -282,6 +284,58 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             const QByteArray baseEnemies = ScenarioResources::load(p.rom()).enemyData();
             graduationTemplates = gradOath.resolveTemplates(baseEnemies, &graduationEnemies);
         }
+        bool poseWide = false;
+        bool poseDuration = false;
+        bool bodyMarkersWide = false;
+        QByteArray poseMappings;
+        if (p.animationSequences()) {
+            poseWide = p.animationSequences()->requiresWideStates();
+            poseDuration = p.animationSequences()->requiresBattleDurationRuntime();
+            bodyMarkersWide = p.animationSequences()->requiresMarkerRuntime();
+            poseMappings = p.privatePoseMappings();
+        } else if (priorShiftableManifest) {
+            poseWide = priorShiftableManifest->poseBattleWide.value_or(false);
+            poseDuration = priorShiftableManifest->poseBattleDuration.value_or(false);
+            bodyMarkersWide = priorShiftableManifest->bodyMarkersWide.value_or(false);
+        }
+        if (p.animationOverrides()) {
+            for (const auto &v : p.animationOverrides()->entries()) {
+                const auto o = v.toObject();
+                if (o["normalSelector"].toInt() >= 100 || o["blockedSelector"].toInt() >= 100) {
+                    poseDuration = true;
+                    break;
+                }
+            }
+        }
+        needsBattleDuration = poseDuration || poseWide;
+        const bool bodyVisualPolicies =
+            (p.animationRoutes() && p.animationRoutes()->hasVisualPolicies()) ||
+            (priorShiftableManifest && priorShiftableManifest->bodyVisualPolicies.value_or(false));
+        const bool bodyConstructionPolicies =
+            (p.animationRoutes() && p.animationRoutes()->hasBodyPolicies()) ||
+            (priorShiftableManifest &&
+             priorShiftableManifest->bodyConstructionPolicies.value_or(false));
+        const QByteArray visualPoliciesSha =
+            p.animationRoutes() && bodyVisualPolicies
+                ? QByteArray::fromHex(sha256(p.animationRoutes()->visualPolicies()))
+                : (priorShiftableManifest ? priorShiftableManifest->visualPoliciesSha256
+                                          : QByteArray{});
+        const bool seqsWillExport =
+            p.animationSequences() &&
+            (p.animationSequences()->modified() || !p.animationSequences()->groups().isEmpty());
+        const bool routesWillExport =
+            (p.animationRoutes() && p.animationRoutes()->modified()) || seqsWillExport ||
+            !poseMappings.isEmpty() || bodyVisualPolicies || bodyConstructionPolicies;
+        const bool relocateAnimationRoutes =
+            routesWillExport || AnimationRoutes::resourceKey(p.rom()) != AnimationRoutes::retailKey;
+        const bool relocateDirectDescriptors =
+            seqsWillExport || DirectDescriptors::resourceKey(p.rom()) != DirectDescriptors::retailKey;
+
+        const bool attackCustomVisuals = relocateAttacks && p.attacks() && p.attacks()->hasCustomVisuals();
+        const bool attackVisualEdits = relocateAttacks && p.attacks() && p.attacks()->hasVisualEdits();
+        const bool attackCustomAudio = relocateAttacks && p.attacks() && p.attacks()->hasCustomAudio();
+        const bool attackSharedPhysical = relocateAttacks && p.attacks() && p.attacks()->hasSharedPhysical();
+
         composeBuiltinShiftableFeatures(
             p, shiftableComposer, shiftableManifest, shiftableHeaderOverrides,
             {hasAnimationOverrides, relocateAttacks, customSquads, fortressSiteRemap,
@@ -292,26 +346,16 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
              movementInput.has_value(),
              movementInput ? movementInput->types.entries().lastKey() + 1 : 8,
              movementInput ? int(movementInput->types.entries().size()) : 7,
-             relocateClasses});
+             relocateClasses, wideIdleHeight, bodyMarkersWide, bodyVisualPolicies,
+             bodyConstructionPolicies, visualPoliciesSha, poseWide, poseDuration, poseMappings,
+             relocateAnimationRoutes, relocateDirectDescriptors,
+             attackCustomVisuals, attackVisualEdits, attackCustomAudio, attackSharedPhysical});
         if (!shiftableComposer.empty()) {
             WaveAPoseOptions poseOpts;
-            if (p.animationSequences()) {
-                poseOpts.wide = p.animationSequences()->requiresWideStates();
-                poseOpts.duration = p.animationSequences()->requiresBattleDurationRuntime();
-                poseOpts.mappings = p.privatePoseMappings();
-            }
-            if (p.animationRoutes())
-                poseOpts.bodyPolicies = p.animationRoutes()->hasBodyPolicies();
-            if (p.animationOverrides()) {
-                for (const auto &v : p.animationOverrides()->entries()) {
-                    const auto o = v.toObject();
-                    if (o["normalSelector"].toInt() >= 100 || o["blockedSelector"].toInt() >= 100) {
-                        poseOpts.duration = true;
-                        break;
-                    }
-                }
-            }
-            needsBattleDuration = poseOpts.duration || poseOpts.wide;
+            poseOpts.wide = poseWide;
+            poseOpts.duration = poseDuration;
+            poseOpts.mappings = poseMappings;
+            poseOpts.bodyPolicies = bodyConstructionPolicies;
             WaveAEncounterOptions encOpts;
             encOpts.customSquads = customSquads;
             encOpts.rewardsActive =
@@ -335,18 +379,6 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             waveAPlan = composeWaveAFeatures(p, shiftableComposer, shiftableManifest, expandedArmies,
                                              poseOpts, encOpts);
             composerOwnedRanges = shiftableComposer.ownedRetailFunctionRanges();
-        } else {
-            if (p.animationSequences())
-                needsBattleDuration = p.animationSequences()->requiresBattleDurationRuntime();
-            if (!needsBattleDuration && p.animationOverrides()) {
-                for (const auto &v : p.animationOverrides()->entries()) {
-                    const auto o = v.toObject();
-                    if (o["normalSelector"].toInt() >= 100 || o["blockedSelector"].toInt() >= 100) {
-                        needsBattleDuration = true;
-                        break;
-                    }
-                }
-            }
         }
     }
     const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
@@ -377,7 +409,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     if (needsShiftableLink) {
         QStringList dependencies{"scene-logic", "mission-runtime", "persuasion",
                                  "encounters", "custom-rewards", "custom-encounters",
-                                 "shops", "army-capacity", "item-icons"};
+                                 "shops", "army-capacity", "item-icons",
+                                 "animation-sequences", "animation-routes"};
         if (extension.moduleCount) dependencies << "user-extension";
         exportPlan.add("shiftable-scopes", dependencies,
                        [this, overrides, activeFeatures, explicitShiftableLink](QByteArray &image) {
@@ -399,6 +432,16 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             }
             linkPatches(image, activeOverrides, std::move(features), activeFeatures);
         });
+        // Earlier tail-allocating steps may shrink/truncate freed ROM-tail allocations when
+        // content is removed; allow shiftable-scopes to append into space strictly past image.size().
+        for (const auto *earlier : {"animation-sequences", "animation-routes"}) {
+            exportPlan.compose("shiftable-scopes", earlier, [](const QByteArray &image) {
+                ExportPlan::Ranges ranges;
+                if (image.size() < 0x4000000)
+                    ranges.append({image.size(), 0x4000000});
+                return ranges;
+            });
+        }
         // Allow freshly shiftable-linked C units to supersede pure Wave C data-reference patch
         // words that ShiftableLinker natively binds via externalSymbols.
         exportPlan.compose("shiftable-scopes", "class-runtime", [](const QByteArray &image) {
@@ -425,7 +468,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
         });
         exportPlan.compose("shiftable-scopes", "attack-references", [](const QByteArray &image) {
             ExportPlan::Ranges ranges;
-            if (!AttackPlacement::read(Rom::fromBytes(image))) return ranges;
+            const auto ap = AttackPlacement::read(Rom::fromBytes(image));
+            if (!ap || ap->waveA) return ranges;
             const auto attackRelocs =
                 QJsonDocument::fromJson(readBuildFile(":/game/attacks/relocations.json")).object();
             for (const auto &ov : attackRelocs["owners"].toArray()) {
@@ -440,12 +484,6 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             }
             return ranges;
         });
-        if (zeroSmcHighAttack) {
-            // Keep the 8-byte entry trampoline at 0x2226d4..0x2226dc owned by attack-references
-            // (j lc_attack_visual_impact; nop) while composing the Zero-SMC body at 0x2226dc..0x222ca8.
-            exportPlan.compose("shiftable-scopes", "army-capacity", {{0x2226d4 + 8, 0x2226d4 + 1492}});
-            exportPlan.compose("shiftable-scopes", "attack-references", {{0x2226d4 + 8, 0x2226d4 + 1492}});
-        }
         if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
             exportPlan.compose("shiftable-scopes", "persuasion",
                                {{Persuasion::ownerOffset, Persuasion::ownerOffset + Persuasion::ownerSize}});
@@ -634,12 +672,6 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     const auto liveRom = Rom::fromBytes(image);
     const auto classPlacement = ClassPlacement::read(liveRom);
     features.headerOverrides = shiftableHeaderOverrides;
-    if (zeroSmcHighAttack) {
-        // Preserve the 8-byte attack-references entry trampoline at 0x2226d4..0x2226dc
-        // (j lc_attack_visual_impact; nop) so Zero-SMC High Attack only updates the
-        // recompiled battle_strike_contact.c body in place.
-        features.supersedableFixedWrites.append({0x2226d4 + 8, 0x2226d4 + 1492});
-    }
     if (waveAPlan.shiftedPersuasion || waveAPlan.shiftedPersuasionTable2) {
         features.supersedableFixedWrites.append(
             {Persuasion::ownerOffset, Persuasion::ownerOffset + Persuasion::ownerSize});
@@ -828,6 +860,28 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             if (!callerScope.isEmpty())
                 contextScopes.append(callerScope);
         }
+        // Opportunistically refine contextScopes using renamed Wave C symbols (e.g. lc_*)
+        // whose address uniquely identifies a single shiftable symbol owner coexisting with
+        // all already-established context scopes.
+        for (auto it = symbols.cbegin(); it != symbols.cend(); ++it) {
+            if (cat.symbolOwners.contains(it.key()))
+                continue;
+            const auto exact = exactSymbolScopes.value(it.value());
+            if (exact.size() != 1)
+                continue;
+            const QString owner = *exact.cbegin();
+            if (contextScopes.contains(owner))
+                continue;
+            bool ok = true;
+            for (const auto &ctx : std::as_const(contextScopes)) {
+                if (!cat.coexist(ctx, owner)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok)
+                contextScopes.append(owner);
+        }
         if (!callerScope.isEmpty() && address >= cat.retail.value(callerScope).start &&
             address < cat.retail.value(callerScope).bssEnd) {
             record(callerScope, address);
@@ -893,29 +947,27 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     // its own lc_persuasion_key footer; pin only its own entry address consistently on Pass 1 & 2.
     if (persuasionInfo.offset && !waveAPlan.shiftedPersuasion)
         record("slab:resource-loader-00213b10", Persuasion::ownerAddress);
-    for (auto it = owners.begin(); it != owners.end(); ++it)
-        features.fixedRomWrites += it.value();
-    if (AnimationRoutes::resourceKey(liveRom) != AnimationRoutes::retailKey) {
-        for (const auto &[hi, lo] : AnimationRoutes::sites()) {
-            features.fixedRomWrites.append({hi, hi + 4});
-            features.fixedRomWrites.append({lo, lo + 4});
+    for (auto it = owners.begin(); it != owners.end(); ++it) {
+        for (const auto &r : it.value()) {
+            // Earlier steps (e.g. AnimationSequences/Routes removal) may have freed and truncated
+            // their own ROM-tail allocations; bytes past image.size() are no longer live.
+            if (r.begin >= image.size()) continue;
+            features.fixedRomWrites.append({r.begin, std::min(r.end, image.size())});
         }
+    }
+    bool relocatedAnimKeys = false;
+    if (p.rom().revision() == 0) {
+        const quint32 arKey = AnimationRoutes::resourceKey(liveRom);
+        const quint32 ddKey = DirectDescriptors::resourceKey(liveRom);
+        features.externalSymbols.append({"lc_animation_routes_key", arKey, {}});
+        features.externalSymbols.append({"lc_direct_descriptors_key", ddKey, {}});
+        relocatedAnimKeys =
+            (arKey != AnimationRoutes::retailKey) || (ddKey != DirectDescriptors::retailKey);
     }
     features.expandedArenaDirectory = classPlacement.has_value();
     features.allowOverflowArena =
-        !shiftableManifest.empty() || persuasionInfo.offset != 0 || persuasionInfo.table2Offset != 0;
-    if (features.allowOverflowArena) {
-        for (const auto &[hi, lo] : AnimationRoutes::sites()) {
-            const auto s = cat.scopeForRom(quint32(hi));
-            if (!s.isEmpty() && cat.retail.value(s).overlayId >= 0)
-                features.noFullRelinkScopes.insert(s);
-        }
-        for (const auto &[hi, lo] : DirectDescriptors::sites()) {
-            const auto s = cat.scopeForRom(quint32(hi));
-            if (!s.isEmpty() && cat.retail.value(s).overlayId >= 0)
-                features.noFullRelinkScopes.insert(s);
-        }
-    }
+        !shiftableManifest.empty() || relocatedAnimKeys || !shiftableComposer.empty() ||
+        persuasionInfo.offset != 0 || persuasionInfo.table2Offset != 0;
     if (classPlacement && classPlacement->layout.indexBase > 0x80243DB0U) {
         // Top-of-RAM permanent placement: Arena 0 runs unbroken from 0x80243DB0 up to
         // classPlacement->layout.indexBase, and 4 MiB shiftable overflow stacks below it.
@@ -1000,18 +1052,38 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         }
     }
     if (const auto attackPlacement = AttackPlacement::read(liveRom)) {
-        injectRangeSymbols(AttackData::retailBase, AttackData::retailBase + AttackData::retailCount * 16U,
-                           attackPlacement->records);
-        const auto attackRelocs =
-            QJsonDocument::fromJson(readBuildFile(":/game/attacks/relocations.json")).object();
-        for (const auto &ov : attackRelocs["owners"].toArray()) {
-            const auto o = ov.toObject();
-            const qsizetype start = qsizetype(o["start"].toInteger());
-            for (const auto &rv : o["references"].toArray()) {
-                const auto ref = rv.toObject();
-                const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
-                features.supersedableFixedWrites.append({hi, hi + 4});
-                features.supersedableFixedWrites.append({lo, lo + 4});
+        if (attackPlacement->waveA) {
+            features.rebindExternalSymbols.append({"g_attack_table", attackPlacement->records, {}});
+            features.rebindExternalSymbols.append({"g_battle_action_table", attackPlacement->records + 4U, {}});
+            features.rebindExternalSymbols.append({"D_8018AA81", attackPlacement->records + 5U, {}});
+            features.rebindExternalSymbols.append({"D_8018AA83", attackPlacement->records + 7U, {}});
+            features.externalSymbols.append({"lc_attack_records", attackPlacement->records, {}});
+            features.externalSymbols.append({"lc_attack_settings", attackPlacement->settings, {}});
+            features.externalSymbols.append(
+                {"lc_attack_scratch", attackPlacement->address + AttackData::scratchOffset, {}});
+            features.externalSymbols.append({"lc_caption_data", attackPlacement->address, {}});
+            features.externalSymbols.append({"lc_caption_state", attackPlacement->captionState, {}});
+            features.externalSymbols.append({"lc_strike_state", attackPlacement->strikeState, {}});
+            if (attackPlacement->effectState)
+                features.externalSymbols.append({"lc_effect_state", attackPlacement->effectState, {}});
+            if (attackPlacement->audioState)
+                features.externalSymbols.append({"lc_audio_state", attackPlacement->audioState, {}});
+            if (attackPlacement->audioSubmitEntry)
+                features.externalSymbols.append({"lc_audio_submit", attackPlacement->audioSubmitEntry, {}});
+        } else {
+            injectRangeSymbols(AttackData::retailBase, AttackData::retailBase + AttackData::retailCount * 16U,
+                               attackPlacement->records);
+            const auto attackRelocs =
+                QJsonDocument::fromJson(readBuildFile(":/game/attacks/relocations.json")).object();
+            for (const auto &ov : attackRelocs["owners"].toArray()) {
+                const auto o = ov.toObject();
+                const qsizetype start = qsizetype(o["start"].toInteger());
+                for (const auto &rv : o["references"].toArray()) {
+                    const auto ref = rv.toObject();
+                    const auto hi = start + ref["high"].toInt(), lo = start + ref["low"].toInt();
+                    features.supersedableFixedWrites.append({hi, hi + 4});
+                    features.supersedableFixedWrites.append({lo, lo + 4});
+                }
             }
         }
     }
@@ -1108,14 +1180,6 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         record("slab:loader-dma-00087200", 0x801cf2f0);
         record("slab:loader-dma-00087200", 0x801d2358);
     }
-    if (owners.contains("pose-runtime") && !waveAPlan.shiftedPoseRuntime) {
-        record("slab:loader-dma-0029a4c0", 0x80230fd4);
-        record("slab:loader-dma-0029a4c0", 0x80233968);
-    }
-    if (owners.contains("body-selection") && !waveAPlan.shiftedPoseRuntime) {
-        record("slab:resource-dispatcher-002a8d20", 0x80239c04);
-        record("slab:resource-dispatcher-002a8d20", 0x8023be14);
-    }
     const auto nonComposable = exportPlan.nonComposableClaimsFor("shiftable-scopes");
     if (!nonComposable.isEmpty())
         features.supersedableFixedWrites =
@@ -1165,6 +1229,13 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
     if (activeFeatures)
         *activeFeatures = features;
     const auto before = image;
+    quint32 preLinkArKey = AnimationRoutes::retailKey;
+    quint32 preLinkDdKey = DirectDescriptors::retailKey;
+    if (p.rom().revision() == 0) {
+        const auto preLinkRom = Rom::fromBytes(before);
+        preLinkArKey = AnimationRoutes::resourceKey(preLinkRom);
+        preLinkDdKey = DirectDescriptors::resourceKey(preLinkRom);
+    }
     // The final checksum belongs to verifyExport, after any compatible fixed and tail patches.
     auto linked = ShiftableLinker(compiler.toolsRoot()).link(
         p.rom().bytes(), image, overrides, features, false,
@@ -1224,6 +1295,12 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
     }
 
     // Write authoritative LCBF0001 manifest (structural layout hash excludes candidateSha256).
+    if (p.rom().revision() == 0) {
+        shiftableManifest.animationRoutesKey =
+            (preLinkArKey != AnimationRoutes::retailKey) ? preLinkArKey : 0U;
+        shiftableManifest.directDescriptorKey =
+            (preLinkDdKey != DirectDescriptors::retailKey) ? preLinkDdKey : 0U;
+    }
     if (persuasionInfo.offset || persuasionInfo.table2Offset) {
         shiftableManifest.persuasionOffset = persuasionInfo.offset;
         shiftableManifest.persuasionSize = persuasionInfo.size;
@@ -1265,6 +1342,35 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         shiftableManifest.retailOverlayDescriptors.clear();
         shiftableManifest.retailGapSpans.clear();
         shiftableManifest.overflowBootChainedTarget = linked.layout.overflow.chainedTarget;
+        shiftableManifest.overflowRomStart = linked.layout.overflow.romStart;
+        shiftableManifest.overflowRamBase = linked.layout.overflow.ramBase;
+        shiftableManifest.overflowBytes =
+            linked.layout.overflow.romEnd > linked.layout.overflow.romStart
+                ? (linked.layout.overflow.romEnd - linked.layout.overflow.romStart)
+                : 0U;
+        shiftableManifest.overflowBssBase = linked.layout.overflow.bssBase;
+        shiftableManifest.overflowBssBytes = linked.layout.overflow.bssBytes;
+        shiftableManifest.effectSymbols.clear();
+        if (shiftedScopeNames.contains("ovl_10") || shiftedScopeNames.contains("ovl_11") ||
+            shiftedScopeNames.contains("ovl_12")) {
+            static const QSet<QString> kEffectSyms{
+                "func_0024E9BC", "func_00208DC8", "battle_call_callback_f4", "battle_actor_get_pose_y_offset",
+                "func_00260F30", "func_00263400", "func_00263120", "func_002625AC", "func_00261F84",
+                "func_00262DD4", "func_00262F50", "func_001F3790", "func_0024BF04",
+                "g_battle_scene_context", "g_battle_command_stream", "D_801D0810", "D_801D0770",
+                "D_80220D80", "D_80220D84", "D_80220D88", "D_80220D8C", "D_80220D90", "D_80220D94",
+                "D_80220E8E", "D_80220D68", "D_80220D6C", "D_80220D64", "D_80220D70",
+                "D_80220DA0", "D_80220DA4", "D_80220DA8", "D_80220DAC",
+                "D_80220D50", "D_80220D54", "D_80220D58", "D_80220E10", "D_80220E14",
+                "D_80220CA0", "D_80220CA4", "D_80220CA8", "D_80220CAC", "D_80220CB0",
+                "D_80220F20", "D_80220EE0", "D_80220FF0", "D_80220E90", "D_80220E20", "D_80220DB8"};
+            for (const auto &sym : std::as_const(linked.layout.symbols)) {
+                if ((sym.scope == "ovl_10" || sym.scope == "ovl_11" || sym.scope == "ovl_12") &&
+                    kEffectSyms.contains(sym.name) && sym.vram) {
+                    shiftableManifest.effectSymbols.insert(sym.name, sym.vram);
+                }
+            }
+        }
         for (const auto &w : std::as_const(linked.writes)) {
             if (w.offset == 16 && w.bytes.size() == 8) continue;
             shiftableManifest.shiftedWriteSpans.append({w.offset, quint32(w.bytes.size())});
@@ -1430,6 +1536,82 @@ void RebuildPipeline::prepareProject() {
                 }
             }
         }
+        // Cleanly strip any legacy Wave C body/pose/animation runtime installs before Wave A links.
+        auto restoreRange = [&](int offset, int size) {
+            image.replace(offset, size, acceptedRomBytes(offset, size));
+        };
+        if (poseHeightRuntimeAddress(p.rom(), priorClassPlacement))
+            restoreRange(0x20d590, 196);
+        const bool hadLegacyVpol =
+            image.mid(BodyVisualPolicyImage::descriptorOffset, 8) == "LC05VPOL";
+        if (hadLegacyVpol ||
+            (!priorShiftableManifest && BodyMarkerImage::mode(Rom::fromBytes(image)) == 1)) {
+            for (const auto &o : BodyVisualPolicyImage::owners(true)) {
+                const int at = o["start"].toInt(), sz = o["size"].toInt();
+                if (hadLegacyVpol || o["id"].toString() == "00205C88") {
+                    restoreRange(at, sz);
+                    for (const auto &tv : o["tables"].toArray()) {
+                        const auto t = tv.toObject();
+                        restoreRange(t["start"].toInt(), t["size"].toInt());
+                    }
+                }
+            }
+            if (hadLegacyVpol) {
+                const auto q = BodyVisualPolicyImage::catalog()["query"].toObject();
+                restoreRange(q["start"].toInt(), q["size"].toInt());
+                restoreRange(BodyVisualPolicyImage::settingsOffset, 4);
+                restoreRange(BodyVisualPolicyImage::directoryOffset, 4);
+                image.replace(BodyVisualPolicyImage::descriptorOffset,
+                              BodyVisualPolicyImage::descriptorSize,
+                              QByteArray(BodyVisualPolicyImage::descriptorSize, char(-1)));
+            }
+        }
+        if (image.mid(PoseRuntimeImage::descriptorOffset, 8) == "LC05POSE") {
+            restoreRange(PoseRuntimeImage::poseOffset, PoseRuntimeImage::poseSize);
+            restoreRange(PoseRuntimeImage::readerOffset, PoseRuntimeImage::readerSize);
+            restoreRange(PoseRuntimeImage::battleTransferOffset,
+                         PoseRuntimeImage::battleTransferSize);
+            restoreRange(PoseRuntimeImage::battleDispatchOffset,
+                         PoseRuntimeImage::battleDispatchSize);
+            restoreRange(PoseRuntimeImage::battleDurationOffset,
+                         PoseRuntimeImage::battleDurationSize);
+            restoreRange(PoseRuntimeImage::battleDurationDispatchOffset,
+                         PoseRuntimeImage::battleDurationDispatchSize);
+            restoreRange(PoseRuntimeImage::widthsOffset, PoseRuntimeImage::widthsSize);
+            image.replace(PoseRuntimeImage::descriptorOffset, PoseRuntimeImage::descriptorSize,
+                          QByteArray(PoseRuntimeImage::descriptorSize, char(-1)));
+        }
+        if (image.mid(BodySelectionImage::descriptorOffset, 8) == "LC05BSEL") {
+            restoreRange(BodySelectionImage::offset, BodySelectionImage::size);
+            image.replace(BodySelectionImage::descriptorOffset, BodySelectionImage::descriptorSize,
+                          QByteArray(BodySelectionImage::descriptorSize, char(-1)));
+        }
+        if (image.mid(LeaderSelectionImage::descriptorOffset, 8) == "LC05LEAD") {
+            restoreRange(LeaderSelectionImage::offset, LeaderSelectionImage::size);
+            image.replace(LeaderSelectionImage::descriptorOffset,
+                          LeaderSelectionImage::descriptorSize,
+                          QByteArray(LeaderSelectionImage::descriptorSize, char(-1)));
+        }
+        if (image.mid(DirectDescriptors::descriptorOffset, 8) == "LC05DRTE" &&
+            u32(image, DirectDescriptors::descriptorOffset + 8) == 1) {
+            for (const auto &[hi, lo] : DirectDescriptors::sites()) {
+                restoreRange(hi, 4);
+                restoreRange(lo, 4);
+            }
+            put32(image, DirectDescriptors::descriptorOffset + 8, 2U);
+        }
+        if (image.mid(AnimationRoutes::descriptorOffset, 8) == "LC05ARTE") {
+            const quint32 arVer = u32(image, AnimationRoutes::descriptorOffset + 8);
+            if (arVer >= 1 && arVer <= 4) {
+                restoreRange(0x6e810, 152);
+                restoreRange(0x1b902c, 244);
+                for (const auto &[hi, lo] : AnimationRoutes::sites()) {
+                    restoreRange(hi, 4);
+                    restoreRange(lo, 4);
+                }
+                put32(image, AnimationRoutes::descriptorOffset + 8, arVer + 4U);
+            }
+        }
     });
     exportPlan.restore("remove-user-extension", [this](QByteArray &image) {
         if (priorUserExt)
@@ -1549,11 +1731,23 @@ void RebuildPipeline::validateRecords() {
 
 void RebuildPipeline::prepareClasses() {
     priorClassPlacement = ClassPlacement::read(p.rom());
-    if (p.rom().bytes().mid(AnimationSequences::descriptorOffset, 8) == "LC05ASEQ" ||
-        p.rom().bytes().mid(BodyVisualPolicyImage::descriptorOffset, 8) == "LC05VPOL")
+    if (p.rom().revision() == 0 &&
+        (p.rom().bytes().mid(AnimationSequences::descriptorOffset, 8) == "LC05ASEQ" ||
+         p.rom().bytes().mid(BodyVisualPolicyImage::descriptorOffset, 8) == "LC05VPOL" ||
+         p.rom().bytes().mid(AnimationRoutes::descriptorOffset, 8) == "LC05ARTE" ||
+         p.rom().bytes().mid(DirectDescriptors::descriptorOffset, 8) == "LC05DRTE" ||
+         p.rom().bytes().mid(PoseRuntimeImage::descriptorOffset, 8) == "LC05POSE" ||
+         p.rom().bytes().mid(BodySelectionImage::descriptorOffset, 8) == "LC05BSEL" ||
+         (priorShiftableManifest &&
+          (priorShiftableManifest->bodyHeightWide.value_or(false) ||
+           priorShiftableManifest->bodyMarkersWide.value_or(false) ||
+           priorShiftableManifest->bodyVisualPolicies.value_or(false) ||
+           priorShiftableManifest->animationRoutesKey ||
+           priorShiftableManifest->directDescriptorKey))))
         p.loadAnimationRoutes();
     wideIdleHeight =
         poseHeightRuntimeAddress(p.rom(), priorClassPlacement) ||
+        (priorShiftableManifest && priorShiftableManifest->bodyHeightWide.value_or(false)) ||
         (p.animationSequences() && p.animationSequences()->requiresBodyHeightRuntime());
     priorShopPlacement = ShopPlacement::read(p.rom());
     priorCustom = CustomPlacement::read(p.rom());
@@ -1744,7 +1938,7 @@ void RebuildPipeline::prepareRuntime() {
         movementInput = MovementInput{p.movementTypes(), p.rom(), expandedArmies, {}};
     relocateClasses =
         hasUserExt || movementInput.has_value() ||
-        wideIdleHeight || !campaignStart.settings.isEmpty() || retailEventGates ||
+        !campaignStart.settings.isEmpty() || retailEventGates ||
         !missionTables.isEmpty() || !battlefieldModels.isEmpty() || needsMissionRuntime ||
         itemTrees || customStoryFlags || relocateAffinity || relocateItems ||
         relocateConsumables || bagCapacity > 40 ||
@@ -2041,7 +2235,7 @@ void RebuildPipeline::addClassRuntime() {
                                   ((relocateConsumables || bagCapacity > 40) ? ((bagCapacity * 4 + 15) & ~15) : 0);
             if (relocateAttacks)
                 dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize)).size() +
-                            AttackPlacement::codeCapacity;
+                            p.attacks()->waveAStorageEstimate();
             // Capacity authenticates the whole member panel. Its attack table
             // reference and any prior shiftable writes may be present on a repeat export.
             QByteArray armyBytes = p.rom().bytes();
@@ -2279,11 +2473,9 @@ void RebuildPipeline::addClassRuntime() {
                                  .arg(classes.data.bytes.size());
         }
     }, exportOwners("class-runtime") + (expandedClasses ? exportOwners("promotion-menus") : ExportPlan::Ranges{}));
-    exportPlan.add("body-height", {"class-runtime"}, [this](QByteArray &image) {
-        if (bodyHeight) {
-            installPoseHeightRuntime(image, p.rom(), bodyHeight, compiler, directory);
-            result.report << "Compiled body-height lookup for wide idle frames";
-        }
+    exportPlan.add("body-height", {"class-runtime"}, [this](QByteArray &) {
+        if (wideIdleHeight)
+            result.report << "Compiled body-height lookup for wide idle frames in shiftable C";
     }, exportOwners("body-height"));
     exportPlan.add("custom-encounters", {"class-runtime"}, [this](QByteArray &image) {
         if (custom) {
@@ -2550,17 +2742,12 @@ void RebuildPipeline::addArtworkAndAnimations() {
             }
         }
     }, exportOwners("animation-overrides"));
-    exportPlan.add("body-markers", {"animation-overrides"}, [this](QByteArray &image) {
-        if(p.animationSequences()&&(p.animationSequences()->modified()||!p.animationSequences()->groups().isEmpty())) {
+    exportPlan.add("body-markers", {"animation-overrides"}, [this](QByteArray &) {
+        if (p.animationSequences() &&
+            (p.animationSequences()->modified() || !p.animationSequences()->groups().isEmpty())) {
             p.loadAnimationRoutes();
-            const auto &sequences=*p.animationSequences();
-            const auto beforeMarkers=image;
-            QByteArray sourceBytes = p.rom().bytes();
-            if (priorShiftableManifest)
-                ShiftableManifest::restoreShiftedWrites(sourceBytes, *priorShiftableManifest);
-            const bool hasVisualPolicies = p.animationRoutes() && p.animationRoutes()->hasVisualPolicies();
-            image=rebuildBodyMarkers(Rom::fromBytes(image),Rom::fromBytes(sourceBytes),sequences.requiresMarkerRuntime(),compiler,directory,waveAPlan.shiftedPoseRuntime && !hasVisualPolicies);
-            if(image!=beforeMarkers)result.report<<(sequences.requiresMarkerRuntime()?"Compiled wide-frame equipment marker scans within the original code allocation":"Restored source-built original equipment marker scans");
+            if (p.animationSequences()->requiresMarkerRuntime())
+                result.report << "Compiled wide-frame equipment marker scans in shiftable C";
         }
     }, exportOwners("body-markers"));
     exportPlan.add("animation-sequences", {"body-markers"}, [this](QByteArray &image) {
@@ -2574,17 +2761,8 @@ void RebuildPipeline::addArtworkAndAnimations() {
             const auto compiled=plan.payload.isEmpty()?QByteArray{}:compiler.compileData(plan.payload,directory,"private_animation_resources");
             image=sequences.materialize(Rom::fromBytes(image),plan,compiled);
             const auto root=compiler.compileData(plan.directory.decoded(),directory,"private_animation_directory");
-            image=plan.directory.rebuild(Rom::fromBytes(image),root);
+            image=plan.directory.rebuild(Rom::fromBytes(image),root,true);
             exportAnimationRoutes=sequences.exportRoutes(*p.animationRoutes(),plan);
-            const auto actual=AnimationSequences::load(Rom::fromBytes(image));
-            if(actual.groups().size()!=sequences.groups().size())throw Error("Private sequence count differs after export");
-            for(auto it=sequences.groups().cbegin();it!=sequences.groups().cend();++it){
-                const auto *reopened=actual.find(it.key()/4,it.key()%4);
-                if(!reopened||reopened->controls()!=it->descriptor.controls()||reopened->members().size()!=it->descriptor.members().size())
-                    throw Error("Private animation controls differ after export");
-                for(int art=0;art<reopened->members().size()-4;++art)
-                    if(it->descriptor.members()[art+4]&&reopened->sprite(art)!=it->descriptor.sprite(art))throw Error("Private animation pixels differ after export");
-            }
             result.report<<QString("Compiled %1 private class/body animation descriptors and isolated their controls and sprites").arg(sequences.groups().size());
         }
     }, exportOwners("animation-sequences"));
@@ -2594,53 +2772,28 @@ void RebuildPipeline::addArtworkAndAnimations() {
         if (exportAnimationRoutes && exportAnimationRoutes->modified()) {
             const auto compiled = compiler.compileData(exportAnimationRoutes->decodedResource(),
                                                        directory, "class_animation_routes");
-            QMap<int, QByteArray> consumers;
-            for (const quint32 at : {0x6e810U, 0x1b902cU}) {
-                TuPatch patch{at};
-                patch.relocate = [](quint32 address) { return address; };
-                consumers.insert(at, compiler.compileTuPatch(battlePatch(at), directory,
-                    "animation_copy_" + QString::number(at, 16), patch).bytes);
-            }
-            image = exportAnimationRoutes->rebuild(Rom::fromBytes(image), compiled, consumers);
-            result.report << QString("Compiled class-animation routes for %1 table rows and preserved "
-                                     "the other compound-resource sections")
+            image = exportAnimationRoutes->rebuild(Rom::fromBytes(image), compiled, {}, true);
+            result.report << QString("Compiled class-animation routes for %1 table rows in shiftable C "
+                                     "and preserved the other compound-resource sections")
                                  .arg(exportAnimationRoutes->rowCount());
         }
     }, exportOwners("animation-routes"));
-    exportPlan.add("body-selection", {"animation-routes"}, [this](QByteArray &image) {
-        if (exportAnimationRoutes) {
-            const auto beforeSelection = image;
-            image = rebuildBodySelection(Rom::fromBytes(image), p.rom(),
-                                                exportAnimationRoutes->privatePoses(), compiler, directory,
-                                                waveAPlan.shiftedPoseRuntime);
-            if (image != beforeSelection)
-                result.report << "Compiled linked-body and leader selection from C within their original code allocations";
-        }
+    exportPlan.add("body-selection", {"animation-routes"}, [this](QByteArray &) {
+        if (exportAnimationRoutes && !exportAnimationRoutes->privatePoses().isEmpty())
+            result.report << "Compiled linked-body and leader selection in shiftable C";
     }, exportOwners("body-selection"));
-    exportPlan.add("pose-runtime", {"body-selection"}, [this](QByteArray &image) {
+    exportPlan.add("pose-runtime", {"body-selection"}, [this](QByteArray &) {
         if (exportAnimationRoutes || needsBattleDuration) {
-            const auto beforePose = image;
             const bool wide = p.animationSequences() && p.animationSequences()->requiresWideStates();
-            const QByteArray mappings = exportAnimationRoutes ? exportAnimationRoutes->privatePoses() : QByteArray{};
-            const bool bodyPolicies = exportAnimationRoutes ? exportAnimationRoutes->hasBodyPolicies() : false;
-            image = rebuildPoseRuntime(Rom::fromBytes(image), p.rom(),
-                mappings, wide, bodyPolicies, needsBattleDuration || wide,
-                waveAPlan.shiftedPoseRuntime, compiler, directory);
-            if (image != beforePose)
-                result.report << "Compiled private-pose execution and class record lookup within their original allocations";
+            const bool mappings = exportAnimationRoutes && !exportAnimationRoutes->privatePoses().isEmpty();
+            const bool bodyPolicies = exportAnimationRoutes && exportAnimationRoutes->hasBodyPolicies();
+            if (wide || needsBattleDuration || mappings || bodyPolicies)
+                result.report << "Compiled private-pose execution and class record lookup in shiftable C";
         }
     }, exportOwners("pose-runtime"));
-    exportPlan.add("body-visual-policy", {"pose-runtime"}, [this](QByteArray &image) {
-        if (exportAnimationRoutes) {
-            const auto beforeVisual = image;
-            QByteArray sourceBytes = p.rom().bytes();
-            if (priorShiftableManifest)
-                ShiftableManifest::restoreShiftedWrites(sourceBytes, *priorShiftableManifest);
-            image = rebuildBodyVisualPolicy(Rom::fromBytes(image), Rom::fromBytes(sourceBytes),
-                *exportAnimationRoutes, compiler, directory);
-            if (image != beforeVisual)
-                result.report << "Compiled complete body/equipment C owners within their original allocations";
-        }
+    exportPlan.add("body-visual-policy", {"pose-runtime"}, [this](QByteArray &) {
+        if (exportAnimationRoutes && exportAnimationRoutes->hasVisualPolicies())
+            result.report << "Compiled body/equipment visual policy in shiftable C";
     }, exportOwners("body-visual-policy"));
     exportPlan.add("combat-artwork", {"body-visual-policy"}, [this](QByteArray &image) {
         if (p.combatArtwork() && p.combatArtwork()->modified()) {
@@ -2991,6 +3144,23 @@ void RebuildPipeline::verifyReopenedImage(const QByteArray &candidateBytes) {
         reopened.loadAnimationRoutes();
         if (needsBattleDuration && PoseRuntimeImage::battleDurationMode(reopened.rom()) < 1)
             throw Error("Exported battle pose duration handler failed authentication");
+    }
+    if (p.animationSequences() &&
+        (p.animationSequences()->modified() || !p.animationSequences()->groups().isEmpty())) {
+        const auto &sequences = *p.animationSequences();
+        const auto actual = AnimationSequences::load(reopened.rom());
+        if (actual.groups().size() != sequences.groups().size())
+            throw Error("Private sequence count differs after export");
+        for (auto it = sequences.groups().cbegin(); it != sequences.groups().cend(); ++it) {
+            const auto *loadedSeq = actual.find(it.key() / 4, it.key() % 4);
+            if (!loadedSeq || loadedSeq->controls() != it->descriptor.controls() ||
+                loadedSeq->members().size() != it->descriptor.members().size())
+                throw Error("Private animation controls differ after export");
+            for (int art = 0; art < loadedSeq->members().size() - 4; ++art)
+                if (it->descriptor.members()[art + 4] &&
+                    loadedSeq->sprite(art) != it->descriptor.sprite(art))
+                    throw Error("Private animation pixels differ after export");
+        }
     }
     if (p.rom().revision() == 0 && reopened.movementTypes().json() != p.movementTypes().json())
         throw Error("Exported movement types differ from the project");

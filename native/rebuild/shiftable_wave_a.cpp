@@ -122,8 +122,8 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                         "src/overlays/descriptor_10/battle_scene_scenery_and_terrain.c",
                         "/* Zero-SMC High Attack recompile */");
 
-        // 1c. battle_command_playback.c (00213b10): skipped when attack-playback.c owns 0x21ebbc.
-        if (!options.relocateAttacks) {
+        // 1c. battle_command_playback.c (00213b10): composes natively with Wave A Attacks.
+        {
             QVector<ShiftableAnchoredEdit> playbackEdits{
                 {"command = (u8 *)g_battle_command_stream + (g_battle_command_stream->cursor + 0x10u);",
                  "command = g_battle_command_stream->commands + g_battle_command_stream->cursor;"},
@@ -3272,7 +3272,652 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->primary_class_id.word, state->actor->secondary_class_id.word), state->actor->secondary_class_id.word);"}});
     }
 
-    // 15. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
+    // 15. Body & Sprite Wave A systems (body-height, body-markers, pose-runtime, body-selection,
+    //     body-visual-policy, animation-routes, direct-descriptors). Zero Wave C .text writes!
+    const bool needPoseWide = options.poseWide;
+    const bool needPoseDuration = options.poseDuration || options.poseWide;
+    bool needPoseFixed = false;
+    for (int at = 0; at < options.poseMappings.size(); at += 8) {
+        const auto src = u8(options.poseMappings, at);
+        needPoseFixed |= (src == 135 || src == 136 || src == 161 || qint16(u16(options.poseMappings, at + 4)) == -1);
+    }
+    const bool needPoseRuntime =
+        needPoseWide || needPoseDuration || needPoseFixed || options.bodyConstructionPolicies ||
+        !options.poseMappings.isEmpty();
+
+    if (options.bodyHeightWide) {
+        manifest.bodyHeightWide = true;
+        addRuleTransform(
+            composer, "builtin:body:height_wide",
+            "src/overlays/descriptor_10/battle_roster_setup.c", "battle_actor_get_pose_y_offset",
+            {{"    unsigned char output;\n"
+              "    u32 index = 0;\n"
+              "    u32 result;\n"
+              "    if (record->field_48 == 0x101) return 0x26;\n"
+              "    for (;;) {\n"
+              "        result = func_00204F34(record->field_48, record->field_4C,\n"
+              "                              bounds_flag(record, 10), bounds_flag(record, 8),\n"
+              "                              0, index, &output, 0, 0);\n"
+              "        if ((unsigned char)result == 1) break;\n"
+              "        index++;\n"
+              "    }\n"
+              "    bounds = func_00205378(record->resource, output);",
+              "    unsigned char output;\n"
+              "    unsigned char hi;\n"
+              "    u32 index = 0;\n"
+              "    u32 result;\n"
+              "    if (record->field_48 == 0x101) return 0x26;\n"
+              "    for (;;) {\n"
+              "        result = func_00204F34(record->field_48, record->field_4C,\n"
+              "                              bounds_flag(record, 10), bounds_flag(record, 8),\n"
+              "                              0, index, &output, &hi, 0);\n"
+              "        if ((unsigned char)result == 0) return 0;\n"
+              "        if ((unsigned char)result == 1 || (unsigned char)result == 21) break;\n"
+              "        index++;\n"
+              "    }\n"
+              "    bounds = func_00205378(record->resource,\n"
+              "        (unsigned char)result == 21 ? (int)output + ((int)hi << 8) : (int)output);"}});
+    }
+
+    if (options.bodyMarkersWide) {
+        manifest.bodyMarkersWide = true;
+        addRuleTransform(
+            composer, "builtin:body:markers_wide",
+            "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", "func_00205C88",
+            {{"    directory = record->field_44;\n"
+              "    cursor = (u8 *)directory + directory[0x98 / 4];\n"
+              "    count = *cursor++;\n"
+              "    record->field_AC = 0xFFFF;\n"
+              "    record->field_AE = 0xFFFF;\n"
+              "    record->field_A8 = 0xFFFF;\n"
+              "    record->field_AA = 0xFFFF;\n"
+              "    for (index = 0; index < count; index++) {\n"
+              "        if (*cursor == 1) {\n"
+              "            record->field_AA = record->field_A8;\n"
+              "            record->field_A8 = cursor[1];\n"
+              "        }\n"
+              "        cursor += RECORD_BYTES(*cursor);\n"
+              "    }\n"
+              "    if (record->field_4C >= 0x58) {\n"
+              "        cursor = (u8 *)directory + directory[0x160 / 4];\n"
+              "        count = *cursor++;\n"
+              "        for (index = 0; index < count; index++) {\n"
+              "            if (*cursor == 1) {\n"
+              "                record->field_AE = record->field_AC;\n"
+              "                record->field_AC = cursor[1];\n"
+              "            }\n"
+              "            cursor += RECORD_BYTES(*cursor);\n"
+              "        }\n"
+              "    }",
+              "    directory = record->field_44;\n"
+              "    record->field_A8 = record->field_AA = record->field_AC = record->field_AE = 0xFFFF;\n"
+              "    {\n"
+              "        u16 *markers = &record->field_A8;\n"
+              "        position = 38;\n"
+              "        while (record->field_4C > position) {\n"
+              "            cursor = (u8 *)directory + directory[position];\n"
+              "            count = *cursor++;\n"
+              "            while (count--) {\n"
+              "                if (*cursor == 1 || *cursor == 21) {\n"
+              "                    markers[1] = markers[0];\n"
+              "                    markers[0] = cursor[1] | (*cursor == 21 ? cursor[2] << 8 : 0);\n"
+              "                }\n"
+              "                cursor += RECORD_BYTES(*cursor);\n"
+              "            }\n"
+              "            if (position == 88) break;\n"
+              "            position = 88;\n"
+              "            markers += 2;\n"
+              "        }\n"
+              "    }"}});
+    }
+
+    const int policyBack = 512 + int(options.poseMappings.size());
+    const QByteArray visualPolicyHelper = QString(
+        "extern u8 *D_801D0690;\n"
+        "static __inline__ unsigned int lc_visual_policy(int id) {\n"
+        "    if ((unsigned int)id >= 256U) return 511U;\n"
+        "    return ((const u16 *)(D_801D0690 - %1))[id];\n"
+        "}\n").arg(policyBack).toLatin1();
+
+    if (options.bodyVisualPolicies) {
+        manifest.bodyVisualPolicies = true;
+        manifest.bodyConstructionPolicies = options.bodyConstructionPolicies;
+        if (!options.visualPoliciesSha256.isEmpty())
+            manifest.visualPoliciesSha256 = options.visualPoliciesSha256;
+        const QString maskUnit = "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c";
+        addRuleTransform(
+            composer, "builtin:body:visual_policy_helper", maskUnit, {},
+            {{"#include \"game/combat_draw.h\"",
+              "#include \"game/combat_draw.h\"\n" + visualPolicyHelper},
+             {"static __inline__ int resolve_variant(int a, int variant)\n"
+              "{\n"
+              "    switch (a) {\n"
+              "    case 0x3B: return 11;\n"
+              "    case 0x3C: return 13;\n"
+              "    case 0x3D: return 15;\n"
+              "    case 0x3E: return 18;\n"
+              "    case 0x39:\n"
+              "    case 0x3F:\n"
+              "    case 0x40: return 2;\n"
+              "    case 0x41: return 3;\n"
+              "    case 0x42: return 4;\n"
+              "    case 0x43: return 5;\n"
+              "    case 0x44: return 6;\n"
+              "    case 0x3A:\n"
+              "    case 0x46: return 8;\n"
+              "    }\n"
+              "    return variant;\n"
+              "}",
+              "static __inline__ int resolve_variant(int a, int variant)\n"
+              "{\n"
+              "    unsigned int lc_eq = lc_visual_policy(a) & 511U;\n"
+              "    return lc_eq != 511U ? (int)lc_eq : variant;\n"
+              "}"}});
+        addRuleTransform(
+            composer, "builtin:body:visual_policy_00205C88", maskUnit, "func_00205C88",
+            {{"    switch (key) {\n"
+              "    case 0x3B: variant = 11; break;\n"
+              "    case 0x3C: variant = 13; break;\n"
+              "    case 0x3D: variant = 15; break;\n"
+              "    case 0x3E: variant = 18; break;\n"
+              "    case 0x39:\n"
+              "    case 0x3F:\n"
+              "    case 0x40: variant = 2; break;\n"
+              "    case 0x41: variant = 3; break;\n"
+              "    case 0x42: variant = 4; break;\n"
+              "    case 0x43: variant = 5; break;\n"
+              "    case 0x44: variant = 6; break;\n"
+              "    case 0x3A:\n"
+              "    case 0x46: variant = 8; break;\n"
+              "    }",
+              "    {\n"
+              "        unsigned int lc_eq = lc_visual_policy(key) & 511U;\n"
+              "        if (lc_eq != 511U) variant = (int)lc_eq;\n"
+              "    }"}});
+        const QByteArray retailResolvedSwitch =
+            "    switch (key) {\n"
+            "    case 0x3B: resolvedVariant = 11; break;\n"
+            "    case 0x3C: resolvedVariant = 13; break;\n"
+            "    case 0x3D: resolvedVariant = 15; break;\n"
+            "    case 0x3E: resolvedVariant = 18; break;\n"
+            "    case 0x39:\n"
+            "    case 0x3F:\n"
+            "    case 0x40: resolvedVariant = 2; break;\n"
+            "    case 0x41: resolvedVariant = 3; break;\n"
+            "    case 0x42: resolvedVariant = 4; break;\n"
+            "    case 0x43: resolvedVariant = 5; break;\n"
+            "    case 0x44: resolvedVariant = 6; break;\n"
+            "    case 0x3A:\n"
+            "    case 0x46: resolvedVariant = 8; break;\n"
+            "    default: resolvedVariant = variant; break;\n"
+            "    }";
+        const QByteArray waveAResolvedSwitch =
+            "    {\n"
+            "        unsigned int lc_eq = lc_visual_policy(key) & 511U;\n"
+            "        resolvedVariant = lc_eq != 511U ? (int)lc_eq : variant;\n"
+            "    }";
+        addRuleTransform(
+            composer, "builtin:body:visual_policy_00206340", maskUnit, "func_00206340",
+            {{retailResolvedSwitch, waveAResolvedSwitch},
+             {"        if ((key == 0x39 || key == 0x3F) && kind == 2)",
+              "        if ((lc_visual_policy(key) & 512U) && kind == 2)"}});
+        addRuleTransform(
+            composer, "builtin:body:visual_policy_00206BE0", maskUnit, "func_00206BE0",
+            {{retailResolvedSwitch, waveAResolvedSwitch},
+             {"        if ((key == 0x39 || key == 0x3F) && kind == 2)",
+              "        if ((lc_visual_policy(key) & 512U) && kind == 2)"}});
+        addRuleTransform(
+            composer, "builtin:body:visual_policy_00207E30", maskUnit, "func_00207E30",
+            {{"    switch (key) {\n"
+              "    case 0x3B: resolvedVariant = 11; break;\n"
+              "    case 0x3C: resolvedVariant = 13; break;\n"
+              "    case 0x3D: resolvedVariant = 15; break;\n"
+              "    case 0x3E: resolvedVariant = 18; break;\n"
+              "    case 0x39: case 0x3F: case 0x40: resolvedVariant = 2; break;\n"
+              "    case 0x41: resolvedVariant = 3; break;\n"
+              "    case 0x42: resolvedVariant = 4; break;\n"
+              "    case 0x43: resolvedVariant = 5; break;\n"
+              "    case 0x44: resolvedVariant = 6; break;\n"
+              "    case 0x3A: case 0x46: resolvedVariant = 8; break;\n"
+              "    default: resolvedVariant = variant; break;\n"
+              "    }",
+              waveAResolvedSwitch}});
+        addRuleTransform(
+            composer, "builtin:body:visual_policy_00208900", maskUnit, "func_00208900",
+            {{"    switch (key) {\n"
+              "    case 0x3B: resolved = 11; break;\n"
+              "    case 0x3C: resolved = 13; break;\n"
+              "    case 0x3D: resolved = 15; break;\n"
+              "    case 0x3E: resolved = 18; break;\n"
+              "    case 0x39: case 0x3F: case 0x40: resolved = 2; break;\n"
+              "    case 0x41: resolved = 3; break;\n"
+              "    case 0x42: resolved = 4; break;\n"
+              "    case 0x43: resolved = 5; break;\n"
+              "    case 0x44: resolved = 6; break;\n"
+              "    case 0x3A: case 0x46: resolved = 8; break;\n"
+              "    default: resolved = selected; break;\n"
+              "    }",
+              "    {\n"
+              "        unsigned int lc_eq = lc_visual_policy(key) & 511U;\n"
+              "        resolved = lc_eq != 511U ? (int)lc_eq : selected;\n"
+              "    }"}});
+        if (options.bodyConstructionPolicies) {
+            const QString rosterDrawUnit = "src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c";
+            addRuleTransform(
+                composer, "builtin:body:construction_helper", rosterDrawUnit, {},
+                {{"#include \"game/actor_queries.h\"",
+                  "#include \"game/actor_queries.h\"\n" + visualPolicyHelper}});
+            addRuleTransform(
+                composer, "builtin:body:construction_002AAC60", rosterDrawUnit,
+                "cutscene_start_roster_entry_motion",
+                {{"        } else if (unit->primary_class_id.word == 0x87) {\n"
+                  "            states[i] = 4;\n"
+                  "            continue;\n"
+                  "        } else if (unit->primary_class_id.word == 0xA1) {\n"
+                  "            states[i] = 4;\n"
+                  "            continue;\n"
+                  "        } else if (unit->primary_class_id.word == 0x88) {\n"
+                  "            states[i] = 4;\n"
+                  "            continue;\n"
+                  "        }",
+                  "        } else if (lc_visual_policy(unit->primary_class_id.word) & 0x1800U) {\n"
+                  "            states[i] = 4;\n"
+                  "            continue;\n"
+                  "        }"},
+                 {"        if (unit->primary_class_id.word == 0x87) seenLeader = 1;",
+                  "        if (lc_visual_policy(unit->primary_class_id.word) & 0x800U) seenLeader = 1;"}});
+            addRuleTransform(
+                composer, "builtin:body:construction_002AB810", rosterDrawUnit,
+                "cutscene_create_roster_actor_bodies",
+                {{"    } else if (primary_class_id == 0x87) {\n"
+                  "        if (seen_leader == 1) kind = 4;\n"
+                  "    } else if (primary_class_id == 0xA1) {\n"
+                  "        kind = 2;\n"
+                  "    } else if (primary_class_id == 0x88) {\n"
+                  "        kind = 2;\n"
+                  "    }",
+                  "    } else {\n"
+                  "        kind = (lc_visual_policy(primary_class_id) >> 11) & 3;\n"
+                  "        if (kind == 1) kind = seen_leader == 1 ? 4 : 0;\n"
+                  "    }"}});
+            addRuleTransform(
+                composer, "builtin:body:construction_002ABB3C", rosterDrawUnit,
+                "cutscene_place_filtered_battle_roster",
+                {{"        if (actor->primary_class_id.word == 0x87) {\n"
+                  "            seen_leader = 1;\n"
+                  "        }",
+                  "        seen_leader |= (lc_visual_policy(actor->primary_class_id.word) >> 11) & 1;"}});
+        }
+    }
+
+    if (needPoseRuntime || options.bodyHeightWide) {
+        addRuleTransform(
+            composer, "builtin:pose:reader_null_guard",
+            "src/lib/combat_pose_metadata.c", "func_00204F34",
+            {{"    if (directory != 0) {\n"
+              "        record = (u8 *)(directory[directoryIndex] + (u32)directory);\n"
+              "    } else {\n"
+              "        record = 0;\n"
+              "    }",
+              "    if (directory == 0) return 0;\n"
+              "    record = (u8 *)(directory[directoryIndex] + (u32)directory);"}});
+    }
+
+    if (needPoseRuntime) {
+        manifest.poseBattleWide = needPoseWide;
+        manifest.poseBattleDuration = needPoseDuration;
+        manifest.posePrivateCount = int(options.poseMappings.size() / 8);
+        manifest.poseBodyPolicies = options.bodyConstructionPolicies;
+        if (!options.poseMappings.isEmpty())
+            manifest.poseMappingsSha256 = QByteArray::fromHex(sha256(options.poseMappings));
+
+        if (needPoseWide) {
+            addRuleTransform(
+                composer, "builtin:pose:battle_wide",
+                "src/overlays/descriptor_10/battle_scene_state.c", "battle_pose_advance_script",
+                {{"            /* Dispatch only the low opcode byte. Operands arrive in byte0, byte1 and byte2. */\n"
+                  "            switch (code & 0xFF) {",
+                  "            if ((code & 0xFF) == 22) {\n"
+                  "                state->field04 = byte0 | (byte1 << 8);\n"
+                  "                state->field06 = -1;\n"
+                  "                continue;\n"
+                  "            }\n"
+                  "            /* Dispatch only the low opcode byte. Operands arrive in byte0, byte1 and byte2. */\n"
+                  "            switch (code & 0xFF) {"}});
+            addRuleTransform(
+                composer, "builtin:pose:widths",
+                "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", {},
+                {{"    4, 3, 3, 2, 3, 3, 3, 3, 3, 4, 0, 0,",
+                  "    4, 3, 3, 2, 3, 3, 3, 3, 3, 4, 3, 0,"}});
+        }
+        if (needPoseDuration) {
+            addRuleTransform(
+                composer, "builtin:pose:battle_duration",
+                "src/overlays/descriptor_10/battle_scene_state.c", "func_001F197C",
+                {{"    u8 *cursor;\n",
+                  "    u8 *cursor;\n    u16 visited[16];\n    int visited_count;\n    int code;\n"},
+                 {"    if ((s16)((s16)state->field04 % 50) != 0) {\n        do {",
+                  "    visited_count = 0;\n"
+                  "    if (state->field04 != 0 && state->field04 != 50) {\n"
+                  "        visited[visited_count++] = state->field04;\n"
+                  "        do {"},
+                 {"            switch (func_00204F34(((BattleRosterRecord *)object)->primary_class_id.word,\n"
+                  "                                  ((BattleRosterRecord *)object)->secondary_class_id.word, mode,\n"
+                  "                                  battle_actor_is_side_one(object), (s16)state->field04,\n"
+                  "                                  state->field06, &byte0, &byte1, &byte2) & 255) {",
+                  "            code = func_00204F34(((BattleRosterRecord *)object)->primary_class_id.word,\n"
+                  "                                 ((BattleRosterRecord *)object)->secondary_class_id.word, mode,\n"
+                  "                                 battle_actor_is_side_one(object), (s16)state->field04,\n"
+                  "                                 state->field06, &byte0, &byte1, &byte2) & 255;\n"
+                  "            if (code == 5 || code == 22) {\n"
+                  "                u16 target = (code == 22) ? (u16)(byte0 | (byte1 << 8)) : (u16)byte0;\n"
+                  "                u16 *vp = visited;\n"
+                  "                u16 *ve = visited + visited_count;\n"
+                  "                while (vp < ve && *vp != target) ++vp;\n"
+                  "                state->field06 = -1;\n"
+                  "                state->field46 = 0;\n"
+                  "                state->field47 = 0;\n"
+                  "                if (vp < ve || visited_count >= 16) {\n"
+                  "                    state->field04 = 0;\n"
+                  "                } else {\n"
+                  "                    *ve = target;\n"
+                  "                    ++visited_count;\n"
+                  "                    state->field04 = target;\n"
+                  "                }\n"
+                  "                continue;\n"
+                  "            }\n"
+                  "            switch (code) {"},
+                 {"            case 5: {\n"
+                  "                u8 first = byte0;\n"
+                  "                state->field06 = -1;\n"
+                  "                state->field08 = 0;\n"
+                  "                state->field10 = 0;\n"
+                  "                state->field0E = 0;\n"
+                  "                state->field0C = 0;\n"
+                  "                state->field46 = 0;\n"
+                  "                state->field47 = 0;\n"
+                  "                state->field04 = first;\n"
+                  "                func_0002CD70(state->field12, 255, 16);\n"
+                  "                bzero(state->field22, 16);\n"
+                  "                break;\n"
+                  "            }\n",
+                  ""},
+                 {"state->field04 = (s16)((s16)state->field04 / 50) * 50;",
+                  "state->field04 = (state->field04 >= 50 && state->field04 < 100) ? 50 : 0;"},
+                 {"} while ((s16)((s16)state->field04 % 50) != 0);",
+                  "} while (state->field04 != 0 && state->field04 != 50);"}});
+        }
+        if (needPoseWide || needPoseFixed || options.bodyConstructionPolicies) {
+            QVector<ShiftableAnchoredEdit> cutsceneEdits;
+            if (needPoseFixed || options.bodyConstructionPolicies) {
+                const int mapCount = int(options.poseMappings.size() / 8);
+                cutsceneEdits.append(ShiftableAnchoredEdit{
+                    "#include \"game/cutscene_panels.h\"",
+                    "#include \"game/cutscene_panels.h\"\n" +
+                        (options.bodyConstructionPolicies ? visualPolicyHelper
+                                                          : QByteArray("extern u8 *D_801D0690;\n"))});
+                const QByteArray clampBody = QString(
+                    "                testArt = actor->sourceArt;\n"
+                    "                {\n"
+                    "                    s16 lc_src = (s16)testArt;\n"
+                    "                    int lc_fixed = %1;\n"
+                    "                    if (lc_fixed) {\n"
+                    "                        int lc_reg = 0;\n"
+                    "                        if (%2 > 0 && (u32)(actor->sourceArt | actor->ownerContext | (actor->selector * 2 + actor->field13A)) <= 255U) {\n"
+                    "                            const u32 *lc_end = (const u32 *)D_801D0690;\n"
+                    "                            const u32 *lc_row = lc_end - (%2 * 2);\n"
+                    "                            u32 lc_key = ((u32)actor->sourceArt << 16) | ((u32)actor->ownerContext << 8) | (u32)(actor->selector * 2 + actor->field13A);\n"
+                    "                            u16 lc_st = (u16)actor->sequence;\n"
+                    "                            while (lc_row != lc_end) {\n"
+                    "                                u32 lc_entry = lc_row[0];\n"
+                    "                                u16 lc_sec = (u16)(lc_row[1] >> 16);\n"
+                    "                                if ((lc_entry >> 8) == lc_key && ((lc_sec != 0xFFFFU && lc_sec == lc_st) || (lc_entry & 255U) == (u32)lc_st)) {\n"
+                    "                                    lc_reg = 1;\n"
+                    "                                    break;\n"
+                    "                                }\n"
+                    "                                lc_row += 2;\n"
+                    "                            }\n"
+                    "                        }\n"
+                    "                        if (!lc_reg) {\n"
+                    "                            actor->sequence = actor->sequence >= 0x32 ? 0x32 : 0;\n"
+                    "                        }\n"
+                    "                    }\n"
+                    "                }")
+                    .arg(options.bodyConstructionPolicies
+                             ? "(lc_src == -1 || (lc_visual_policy(lc_src) & 1024U))"
+                             : "(lc_src == 0x87 || lc_src == 0xA1 || lc_src == 0x88 || lc_src == -1)")
+                    .arg(mapCount)
+                    .toLatin1();
+                cutsceneEdits.append(ShiftableAnchoredEdit{
+                    "                /* The explicit shared arm preserves KMC's three comparison branches. */\n"
+                    "                testArt = actor->sourceArt;\n"
+                    "                if (testArt == 0x87) {\n"
+                    "                    goto specialArt;\n"
+                    "                }\n"
+                    "                if (testArt == 0xA1) {\n"
+                    "                    goto specialArt;\n"
+                    "                }\n"
+                    "                if (testArt == 0x88) {\n"
+                    "specialArt:\n"
+                    "                    testArt = -1;\n"
+                    "                }\n"
+                    "                if (testArt == -1) {\n"
+                    "                    if (actor->sequence >= 0x32) {\n"
+                    "                        actor->sequence = 0x32;\n"
+                    "                    } else {\n"
+                    "                        actor->sequence = 0;\n"
+                    "                    }\n"
+                    "                }",
+                    clampBody});
+            }
+            if (needPoseWide) {
+                cutsceneEdits.append(ShiftableAnchoredEdit{
+                    "            switch (code & 0xFF) {\n"
+                    "            case 1: {\n"
+                    "                s32 stepValue = operands.first;\n"
+                    "                s32 delay = operands.second;\n"
+                    "                actor->field0F8 = stepValue;",
+                    "            if ((code & 0xFF) == 22) {\n"
+                    "                s16 previous = actor->sequence;\n"
+                    "                actor->record = -1;\n"
+                    "                actor->previousSequence = previous;\n"
+                    "                actor->sequence = operands.first + (operands.second << 8);\n"
+                    "                continue;\n"
+                    "            }\n"
+                    "            switch (code & 0xFF) {\n"
+                    "            case 1: {\n"
+                    "                s32 stepValue = operands.first;\n"
+                    "                s32 delay = operands.second;\n"
+                    "                actor->field0F8 = stepValue;"});
+            }
+            addRuleTransform(
+                composer, "builtin:pose:cutscene_playback",
+                "src/lib/loader_0029a4c0/cutscene_scene_manager_and_pose_playback.c", {},
+                std::move(cutsceneEdits));
+        }
+        if (!options.poseMappings.isEmpty()) {
+            const int mapCount = int(options.poseMappings.size() / 8);
+            const QByteArray privateLookupHelper = QString(
+                "extern u8 *D_801D0690;\n"
+                "typedef struct { u32 key; s16 secondary; s16 pad; } LcShiftedPoseMap;\n"
+                "static s32 lc_private_pose(s32 source, s32 owner, s32 flags, s32 state) {\n"
+                "    LcShiftedPoseMap *end = (LcShiftedPoseMap *)D_801D0690;\n"
+                "    LcShiftedPoseMap *row = end - %1;\n"
+                "    u32 key;\n"
+                "    if ((u32)(source | owner | state | flags) > 255) return -2;\n"
+                "    key = ((u32)source << 24) | ((u32)owner << 16) | ((u32)flags << 8) | (u32)state;\n"
+                "    do {\n"
+                "        if (row->key == key) return row->secondary;\n"
+                "        ++row;\n"
+                "    } while (row != end);\n"
+                "    return -2;\n"
+                "}\n")
+                .arg(mapCount)
+                .toLatin1();
+            addRuleTransform(
+                composer, "builtin:pose:body_selection",
+                "src/lib/dispatcher_002a8d20/cutscene_battle_camera_and_actor_poses.c", {},
+                {ShiftableAnchoredEdit{
+                     "s32 cutscene_actor_set_battle_pose(",
+                     privateLookupHelper + "s32 cutscene_actor_set_battle_pose("},
+                 ShiftableAnchoredEdit{
+                     "    if (kind == 2) {\n"
+                     "        if (animation >= SECONDARY_ANIMATION_BASE) {\n"
+                     "            return slot;\n"
+                     "        }\n"
+                     "        animation += SECONDARY_ANIMATION_BASE;\n"
+                     "    }",
+                     "    if (kind == 2) {\n"
+                     "        if (animation >= SECONDARY_ANIMATION_BASE) {\n"
+                     "            animation = lc_private_pose(classId, variant,\n"
+                     "                (field146 == -1 ? actor->field_146 : field146) * 2 + field13A, animation);\n"
+                     "            if (animation < 0) {\n"
+                     "                return slot;\n"
+                     "            }\n"
+                     "        } else {\n"
+                     "            animation += SECONDARY_ANIMATION_BASE;\n"
+                     "        }\n"
+                     "    }"}});
+            addRuleTransform(
+                composer, "builtin:pose:leader_slots",
+                "src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c", {},
+                {ShiftableAnchoredEdit{
+                     "static void func_002AB574(void)",
+                     privateLookupHelper + "void func_002AB574(void)"},
+                 ShiftableAnchoredEdit{
+                     "        if (battle_actor_secondary_class_is_10_25_or_123(unit) == 1 && actor->animation >= 0x32) {\n"
+                     "            continue;\n"
+                     "        }",
+                     "        if (battle_actor_secondary_class_is_10_25_or_123(unit) == 1 && actor->animation >= 0x32 &&\n"
+                     "            lc_private_pose(((const SceneBody *)actor)->source, ((const SceneBody *)actor)->variant,\n"
+                     "                            ((const SceneBody *)actor)->field_146 * 2 + ((const SceneBody *)actor)->field_13A,\n"
+                     "                            actor->animation) < 0) {\n"
+                     "            continue;\n"
+                     "        }"}});
+        }
+    }
+
+    if (options.relocateAnimationRoutes) {
+        addRuleTransform(
+            composer, "builtin:anim_routes:ovl01",
+            "src/overlays/descriptor_01/character_sprite_frames_and_draw.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "#include \"common/bcopy.h\"\nextern unsigned char lc_animation_routes_key[];"},
+             {"    u16 *resource = resource_alloc(resource_read_header_size(0x315736));\n"
+              "    u32 offset;\n"
+              "    resource_dma_read(resource, 0x315736);\n"
+              "    D_8019A798 = resource_alloc(resource[0x16 / 2]);\n"
+              "    bcopy(resource, D_8019A798, resource[0x16 / 2]);",
+              "    u16 *resource = resource_alloc(resource_read_header_size((u32)lc_animation_routes_key));\n"
+              "    u32 offset;\n"
+              "    resource_dma_read(resource, (u32)lc_animation_routes_key);\n"
+              "    D_8019A798 = resource_alloc(resource[15]);\n"
+              "    bcopy(resource, D_8019A798, resource[15]);"}});
+        addRuleTransform(
+            composer, "builtin:anim_routes:scen1b",
+            "src/overlays/scenario/loader_001b2670/scenario_end_reward_sprites.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "#include \"common/bcopy.h\"\nextern unsigned char lc_animation_routes_key[];"},
+             {"    u16 size;\n} TblHdr;",
+              "    u16 section11;\n    u16 section12[3];\n    u16 resident_size;\n} TblHdr;"},
+             {"    TblHdr *source = resource_alloc(resource_read_header_size(0x315736));\n"
+              "    void **sets;\n"
+              "    s32 one = 1;\n"
+              "    u32 offset;\n"
+              "    resource_dma_read(source, 0x315736);\n"
+              "    D_8021C9E8 = resource_alloc(source->size);\n"
+              "    bcopy(source, D_8021C9E8, source->size);",
+              "    TblHdr *source = resource_alloc(resource_read_header_size((u32)lc_animation_routes_key));\n"
+              "    void **sets;\n"
+              "    s32 one = 1;\n"
+              "    u32 offset;\n"
+              "    resource_dma_read(source, (u32)lc_animation_routes_key);\n"
+              "    D_8021C9E8 = resource_alloc(source->resident_size);\n"
+              "    bcopy(source, D_8021C9E8, source->resident_size);"}});
+        addRuleTransform(
+            composer, "builtin:anim_routes:ovl15",
+            "src/overlays/descriptor_15/cutscene_slide_art.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "#include \"common/bcopy.h\"\nextern unsigned char lc_animation_routes_key[];"},
+             {"    u16 *header = resource_alloc(resource_read_header_size(0x315736));",
+              "    u16 *header = resource_alloc(resource_read_header_size((u32)lc_animation_routes_key));"},
+             {"    resource_dma_read(header, 0x315736);",
+              "    resource_dma_read(header, (u32)lc_animation_routes_key);"}});
+        addRuleTransform(
+            composer, "builtin:anim_routes:ovl10",
+            "src/overlays/descriptor_10/battle_art_tables.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "#include \"common/bcopy.h\"\nextern unsigned char lc_animation_routes_key[];"},
+             {"    source = resource_alloc_tree_scan(resource_read_header_size(0x315736));\n"
+              "    resource_dma_read(source, 0x315736);",
+              "    source = resource_alloc_tree_scan(resource_read_header_size((u32)lc_animation_routes_key));\n"
+              "    resource_dma_read(source, (u32)lc_animation_routes_key);"}});
+    }
+
+    if (options.relocateDirectDescriptors) {
+        addRuleTransform(
+            composer, "builtin:direct_desc:ovl01",
+            "src/overlays/descriptor_01/character_sprite_frames_and_draw.c", {},
+            {{"#include \"game/ovl01_sprite.h\"",
+              "#include \"game/ovl01_sprite.h\"\nextern unsigned char lc_direct_descriptors_key[];"},
+             {"    handles = resource_alloc(resource_read_header_size(0x3B6CD0));\n"
+              "    resource_dma_read(handles, 0x3B6CD0);",
+              "    handles = resource_alloc(resource_read_header_size((u32)lc_direct_descriptors_key));\n"
+              "    resource_dma_read(handles, (u32)lc_direct_descriptors_key);"}});
+        addRuleTransform(
+            composer, "builtin:direct_desc:scen1b",
+            "src/overlays/scenario/loader_001b2670/scenario_end_reward_sprites.c", {},
+            {{"#include \"game/scenario_1b_sprite.h\"",
+              "#include \"game/scenario_1b_sprite.h\"\nextern unsigned char lc_direct_descriptors_key[];"},
+             {"    handles = resource_alloc(resource_read_header_size(0x3B6CD0));\n"
+              "    resource_dma_read(handles, 0x3B6CD0);",
+              "    handles = resource_alloc(resource_read_header_size((u32)lc_direct_descriptors_key));\n"
+              "    resource_dma_read(handles, (u32)lc_direct_descriptors_key);"}});
+        addRuleTransform(
+            composer, "builtin:direct_desc:ovl15_open",
+            "src/overlays/descriptor_15/campaign_opening_load_sprite.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "#include \"common/bcopy.h\"\nextern unsigned char lc_direct_descriptors_key[];"},
+             {"    handles = resource_alloc(resource_read_header_size(0x3B6CD0));\n"
+              "    resource_dma_read(handles, 0x3B6CD0);",
+              "    handles = resource_alloc(resource_read_header_size((u32)lc_direct_descriptors_key));\n"
+              "    resource_dma_read(handles, (u32)lc_direct_descriptors_key);"}});
+        addRuleTransform(
+            composer, "builtin:direct_desc:ovl15_slide",
+            "src/overlays/descriptor_15/cutscene_slide_renderer.c", {},
+            {{"#include \"common/bcopy.h\"",
+              "#include \"common/bcopy.h\"\nextern unsigned char lc_direct_descriptors_key[];"},
+             {"    handles = resource_alloc(resource_read_header_size(0x3B6CD0));\n"
+              "    resource_dma_read(handles, 0x3B6CD0);",
+              "    handles = resource_alloc(resource_read_header_size((u32)lc_direct_descriptors_key));\n"
+              "    resource_dma_read(handles, (u32)lc_direct_descriptors_key);"}});
+        addRuleTransform(
+            composer, "builtin:direct_desc:ovl10_decl",
+            "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", {},
+            {{"#include \"game/combat_pose_pool.h\"",
+              "#include \"game/combat_pose_pool.h\"\nextern unsigned char lc_direct_descriptors_key[];"}});
+        addRuleTransform(
+            composer, "builtin:direct_desc:ovl10_5c88",
+            "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", "func_00205C88",
+            {{"    offsets = resource_alloc_tree_scan(resource_read_header_size(0x003B6CD0));\n"
+              "    resource_dma_read(offsets, 0x003B6CD0);",
+              "    offsets = resource_alloc_tree_scan(resource_read_header_size((u32)lc_direct_descriptors_key));\n"
+              "    resource_dma_read(offsets, (u32)lc_direct_descriptors_key);"}});
+        addRuleTransform(
+            composer, "builtin:direct_desc:ovl10_73cc",
+            "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", "func_002073CC",
+            {{"    offsets = resource_alloc_tree_scan(resource_read_header_size(0x003B6CD0));\n"
+              "    resource_dma_read(offsets, 0x003B6CD0);",
+              "    offsets = resource_alloc_tree_scan(resource_read_header_size((u32)lc_direct_descriptors_key));\n"
+              "    resource_dma_read(offsets, (u32)lc_direct_descriptors_key);"}});
+    }
+
+    // 15b. Wave A Custom Attacks & Effects (all 53 shiftable hooks + 3 effect-target loops).
+    if (options.relocateAttacks) {
+        composeWaveAAttacks(project, composer, manifest, options);
+    }
+
+    // 16. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
     // On Stock 4 MiB, vanilla State 10 (1,967 KiB) and State 8 (1,428.6 KiB) fit natively
     // whenever Arena 0's effective ceiling stays >= 0x803B4000. Enable proactively when
     // top-of-RAM class/capacity data or relocated classes + shiftable edits can push the
@@ -4011,267 +4656,13 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         }
     }
 
-    // 2. Display tools (Luck / Alignment) and Chaos Frame are now compiled natively in 4 MiB
-    //    shiftable C inside composeBuiltinShiftableFeatures (or capacity_runtime for expanded armies).
-    // 3. Pose runtime (battle wide transfers, battle duration >= 100 / opcode 22, opcode widths,
-    //    null-safe body reader, and cutscene pose playback) whenever ovl_10 is shiftable-active.
-    if (ovl10Active) {
-        const bool needWide = pose.wide;
-        const bool needDuration = pose.duration || pose.wide;
-        bool needFixed = false;
-        for (int at = 0; at < pose.mappings.size(); at += 8) {
-            const auto src = u8(pose.mappings, at);
-            needFixed |= (src == 135 || src == 136 || src == 161 || qint16(u16(pose.mappings, at + 4)) == -1);
-        }
-        const bool priorLc05Pose =
-            project.rom().bytes().mid(0x27c5000, 8) == QByteArray("LC05POSE", 8);
-        if (needWide || needDuration || needFixed || pose.bodyPolicies || priorLc05Pose) {
-            plan.shiftedPoseRuntime = true;
-            manifest.poseBattleWide = needWide;
-            manifest.poseBattleDuration = needDuration;
-            manifest.posePrivateCount = int(pose.mappings.size() / 8);
-            manifest.poseBodyPolicies = pose.bodyPolicies;
-            if (!pose.mappings.isEmpty())
-                manifest.poseMappingsSha256 = QByteArray::fromHex(sha256(pose.mappings));
-
-            if (needWide) {
-                addRuleTransform(
-                    composer, "builtin:pose:battle_wide",
-                    "src/overlays/descriptor_10/battle_scene_state.c", "battle_pose_advance_script",
-                    {{"            /* Dispatch only the low opcode byte. Operands arrive in byte0, byte1 and byte2. */\n"
-                      "            switch (code & 0xFF) {",
-                      "            if ((code & 0xFF) == 22) {\n"
-                      "                state->field04 = byte0 | (byte1 << 8);\n"
-                      "                state->field06 = -1;\n"
-                      "                continue;\n"
-                      "            }\n"
-                      "            /* Dispatch only the low opcode byte. Operands arrive in byte0, byte1 and byte2. */\n"
-                      "            switch (code & 0xFF) {"}});
-                addRuleTransform(
-                    composer, "builtin:pose:widths",
-                    "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", {},
-                    {{"    4, 3, 3, 2, 3, 3, 3, 3, 3, 4, 0, 0,",
-                      "    4, 3, 3, 2, 3, 3, 3, 3, 3, 4, 3, 0,"}});
-            }
-            if (needDuration) {
-                addRuleTransform(
-                    composer, "builtin:pose:battle_duration",
-                    "src/overlays/descriptor_10/battle_scene_state.c", "func_001F197C",
-                    {{"    u8 *cursor;\n",
-                      "    u8 *cursor;\n    u16 visited[16];\n    int visited_count;\n    int code;\n"},
-                     {"    if ((s16)((s16)state->field04 % 50) != 0) {\n        do {",
-                      "    visited_count = 0;\n"
-                      "    if (state->field04 != 0 && state->field04 != 50) {\n"
-                      "        visited[visited_count++] = state->field04;\n"
-                      "        do {"},
-                     {"            switch (func_00204F34(((BattleRosterRecord *)object)->primary_class_id.word,\n"
-                      "                                  ((BattleRosterRecord *)object)->secondary_class_id.word, mode,\n"
-                      "                                  battle_actor_is_side_one(object), (s16)state->field04,\n"
-                      "                                  state->field06, &byte0, &byte1, &byte2) & 255) {",
-                      "            code = func_00204F34(((BattleRosterRecord *)object)->primary_class_id.word,\n"
-                      "                                 ((BattleRosterRecord *)object)->secondary_class_id.word, mode,\n"
-                      "                                 battle_actor_is_side_one(object), (s16)state->field04,\n"
-                      "                                 state->field06, &byte0, &byte1, &byte2) & 255;\n"
-                      "            if (code == 5 || code == 22) {\n"
-                      "                u16 target = (code == 22) ? (u16)(byte0 | (byte1 << 8)) : (u16)byte0;\n"
-                      "                u16 *vp = visited;\n"
-                      "                u16 *ve = visited + visited_count;\n"
-                      "                while (vp < ve && *vp != target) ++vp;\n"
-                      "                state->field06 = -1;\n"
-                      "                state->field46 = 0;\n"
-                      "                state->field47 = 0;\n"
-                      "                if (vp < ve || visited_count >= 16) {\n"
-                      "                    state->field04 = 0;\n"
-                      "                } else {\n"
-                      "                    *ve = target;\n"
-                      "                    ++visited_count;\n"
-                      "                    state->field04 = target;\n"
-                      "                }\n"
-                      "                continue;\n"
-                      "            }\n"
-                      "            switch (code) {"},
-                     {"            case 5: {\n"
-                      "                u8 first = byte0;\n"
-                      "                state->field06 = -1;\n"
-                      "                state->field08 = 0;\n"
-                      "                state->field10 = 0;\n"
-                      "                state->field0E = 0;\n"
-                      "                state->field0C = 0;\n"
-                      "                state->field46 = 0;\n"
-                      "                state->field47 = 0;\n"
-                      "                state->field04 = first;\n"
-                      "                func_0002CD70(state->field12, 255, 16);\n"
-                      "                bzero(state->field22, 16);\n"
-                      "                break;\n"
-                      "            }\n",
-                      ""},
-                     {"state->field04 = (s16)((s16)state->field04 / 50) * 50;",
-                      "state->field04 = (state->field04 >= 50 && state->field04 < 100) ? 50 : 0;"},
-                     {"} while ((s16)((s16)state->field04 % 50) != 0);",
-                      "} while (state->field04 != 0 && state->field04 != 50);"}});
-            }
-            addRuleTransform(
-                composer, "builtin:pose:reader_null_guard",
-                "src/lib/combat_pose_metadata.c", "func_00204F34",
-                {{"    if (directory != 0) {\n"
-                  "        record = (u8 *)(directory[directoryIndex] + (u32)directory);\n"
-                  "    } else {\n"
-                  "        record = 0;\n"
-                  "    }",
-                  "    if (directory == 0) return 0;\n"
-                  "    record = (u8 *)(directory[directoryIndex] + (u32)directory);"}});
-            if (needWide || needFixed || pose.bodyPolicies || priorLc05Pose) {
-                QVector<ShiftableAnchoredEdit> cutsceneEdits;
-                if (needFixed || pose.bodyPolicies) {
-                    const int mapCount = int(pose.mappings.size() / 8);
-                    const QByteArray clampBody = QString(
-                        "                testArt = actor->sourceArt;\n"
-                        "                {\n"
-                        "                    s16 lc_src = (s16)testArt;\n"
-                        "                    int lc_fixed = %1;\n"
-                        "                    if (lc_fixed) {\n"
-                        "                        int lc_reg = 0;\n"
-                        "                        if (%2 > 0 && (u32)(actor->sourceArt | actor->ownerContext | (actor->selector * 2 + actor->field13A)) <= 255U) {\n"
-                        "                            const u32 *lc_end = *(const u32 * const *)0x801D0690U;\n"
-                        "                            const u32 *lc_row = lc_end - (%2 * 2);\n"
-                        "                            u32 lc_key = ((u32)actor->sourceArt << 16) | ((u32)actor->ownerContext << 8) | (u32)(actor->selector * 2 + actor->field13A);\n"
-                        "                            u16 lc_st = (u16)actor->sequence;\n"
-                        "                            while (lc_row != lc_end) {\n"
-                        "                                u32 lc_entry = lc_row[0];\n"
-                        "                                u16 lc_sec = (u16)(lc_row[1] >> 16);\n"
-                        "                                if ((lc_entry >> 8) == lc_key && ((lc_sec != 0xFFFFU && lc_sec == lc_st) || (lc_entry & 255U) == (u32)lc_st)) {\n"
-                        "                                    lc_reg = 1;\n"
-                        "                                    break;\n"
-                        "                                }\n"
-                        "                                lc_row += 2;\n"
-                        "                            }\n"
-                        "                        }\n"
-                        "                        if (!lc_reg) {\n"
-                        "                            actor->sequence = actor->sequence >= 0x32 ? 0x32 : 0;\n"
-                        "                        }\n"
-                        "                    }\n"
-                        "                }")
-                        .arg(pose.bodyPolicies
-                                 ? "(lc_src == -1 || (((u32 (*)(s32))0x801C45A0U)(lc_src) & 1024))"
-                                 : "(lc_src == 0x87 || lc_src == 0xA1 || lc_src == 0x88 || lc_src == -1)")
-                        .arg(mapCount)
-                        .toLatin1();
-                    cutsceneEdits.append(ShiftableAnchoredEdit{
-                        "                /* The explicit shared arm preserves KMC's three comparison branches. */\n"
-                        "                testArt = actor->sourceArt;\n"
-                        "                if (testArt == 0x87) {\n"
-                        "                    goto specialArt;\n"
-                        "                }\n"
-                        "                if (testArt == 0xA1) {\n"
-                        "                    goto specialArt;\n"
-                        "                }\n"
-                        "                if (testArt == 0x88) {\n"
-                        "specialArt:\n"
-                        "                    testArt = -1;\n"
-                        "                }\n"
-                        "                if (testArt == -1) {\n"
-                        "                    if (actor->sequence >= 0x32) {\n"
-                        "                        actor->sequence = 0x32;\n"
-                        "                    } else {\n"
-                        "                        actor->sequence = 0;\n"
-                        "                    }\n"
-                        "                }",
-                        clampBody});
-                }
-                if (needWide) {
-                    cutsceneEdits.append(ShiftableAnchoredEdit{
-                        "            switch (code & 0xFF) {\n"
-                        "            case 1: {\n"
-                        "                s32 stepValue = operands.first;\n"
-                        "                s32 delay = operands.second;\n"
-                        "                actor->field0F8 = stepValue;",
-                        "            if ((code & 0xFF) == 22) {\n"
-                        "                s16 previous = actor->sequence;\n"
-                        "                actor->record = -1;\n"
-                        "                actor->previousSequence = previous;\n"
-                        "                actor->sequence = operands.first + (operands.second << 8);\n"
-                        "                continue;\n"
-                        "            }\n"
-                        "            switch (code & 0xFF) {\n"
-                        "            case 1: {\n"
-                        "                s32 stepValue = operands.first;\n"
-                        "                s32 delay = operands.second;\n"
-                        "                actor->field0F8 = stepValue;"});
-                }
-                if (!cutsceneEdits.isEmpty()) {
-                    addRuleTransform(
-                        composer, "builtin:pose:cutscene_playback",
-                        "src/lib/loader_0029a4c0/cutscene_scene_manager_and_pose_playback.c", {},
-                        std::move(cutsceneEdits));
-                } else {
-                    addUnitAppendix(
-                        composer, "builtin:pose:cutscene_recompile",
-                        "src/lib/loader_0029a4c0/cutscene_scene_manager_and_pose_playback.c",
-                        "/* Shiftable pose runtime recompile */");
-                }
-            }
-            if (!pose.mappings.isEmpty()) {
-                const int mapCount = int(pose.mappings.size() / 8);
-                const QByteArray privateLookupHelper = QString(
-                    "extern u8 D_801D0690[];\n"
-                    "typedef struct { u32 key; s16 secondary; s16 pad; } LcShiftedPoseMap;\n"
-                    "static s32 lc_private_pose(s32 source, s32 owner, s32 flags, s32 state) {\n"
-                    "    LcShiftedPoseMap *end = *(LcShiftedPoseMap * const *)D_801D0690;\n"
-                    "    LcShiftedPoseMap *row = end - %1;\n"
-                    "    u32 key;\n"
-                    "    if ((u32)(source | owner | state | flags) > 255) return -2;\n"
-                    "    key = ((u32)source << 24) | ((u32)owner << 16) | ((u32)flags << 8) | (u32)state;\n"
-                    "    do {\n"
-                    "        if (row->key == key) return row->secondary;\n"
-                    "        ++row;\n"
-                    "    } while (row != end);\n"
-                    "    return -2;\n"
-                    "}\n")
-                    .arg(mapCount)
-                    .toLatin1();
-                addRuleTransform(
-                    composer, "builtin:pose:body_selection",
-                    "src/lib/dispatcher_002a8d20/cutscene_battle_camera_and_actor_poses.c", {},
-                    {ShiftableAnchoredEdit{
-                         "s32 cutscene_actor_set_battle_pose(",
-                         privateLookupHelper + "s32 cutscene_actor_set_battle_pose("},
-                     ShiftableAnchoredEdit{
-                         "    if (kind == 2) {\n"
-                         "        if (animation >= SECONDARY_ANIMATION_BASE) {\n"
-                         "            return slot;\n"
-                         "        }\n"
-                         "        animation += SECONDARY_ANIMATION_BASE;\n"
-                         "    }",
-                         "    if (kind == 2) {\n"
-                         "        if (animation >= SECONDARY_ANIMATION_BASE) {\n"
-                         "            animation = lc_private_pose(classId, variant,\n"
-                         "                (field146 == -1 ? actor->field_146 : field146) * 2 + field13A, animation);\n"
-                         "            if (animation < 0) {\n"
-                         "                return slot;\n"
-                         "            }\n"
-                         "        } else {\n"
-                         "            animation += SECONDARY_ANIMATION_BASE;\n"
-                         "        }\n"
-                         "    }"}});
-                addRuleTransform(
-                    composer, "builtin:pose:leader_slots",
-                    "src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c", {},
-                    {ShiftableAnchoredEdit{
-                         "static void func_002AB574(void)",
-                         privateLookupHelper + "void func_002AB574(void)"},
-                     ShiftableAnchoredEdit{
-                         "        if (battle_actor_secondary_class_is_10_25_or_123(unit) == 1 && actor->animation >= 0x32) {\n"
-                         "            continue;\n"
-                         "        }",
-                         "        if (battle_actor_secondary_class_is_10_25_or_123(unit) == 1 && actor->animation >= 0x32 &&\n"
-                         "            lc_private_pose(((const SceneBody *)actor)->source, ((const SceneBody *)actor)->variant,\n"
-                         "                            ((const SceneBody *)actor)->field_146 * 2 + ((const SceneBody *)actor)->field_13A,\n"
-                         "                            actor->animation) < 0) {\n"
-                         "            continue;\n"
-                         "        }"}});
-            }
-        }
-    }
+    // 2. Display tools (Luck / Alignment), Chaos Frame, and all 6 Body/Sprite systems
+    //    (body-height, body-markers, pose-runtime, body-selection, body-visual-policy,
+    //    animation-routes, direct-descriptors) are now compiled unconditionally in
+    //    composeBuiltinShiftableFeatures (Wave A).
+    (void)ovl10Active;
+    (void)pose;
+    plan.shiftedPoseRuntime = true;
 
     // 4. Neutral Encounters composition across all 7 encounter owner TUs whenever any bugfix,
     //    High Attack, Battle BGM, Table 2 Persuasion, or user patch touches that TU.
@@ -4479,7 +4870,7 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
     }
 
     const QString playbackUnit = "src/battle/battle_command_playback.c";
-    if (composer.touchesUnit(playbackUnit) && enc.customSquads && !enc.relocateAttacks) {
+    if (composer.touchesUnit(playbackUnit) && enc.customSquads) {
         addRuleTransform(
             composer, "builtin:encounters:playback_custom_proto", playbackUnit, {},
             {{"extern int battle_get_clash_flag_08(void), battle_get_session_flags(void), func_0020BFE4(void);",

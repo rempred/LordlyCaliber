@@ -69,7 +69,7 @@ class AnimationRoutes {
     // Unchanged sections use the original header's physical extent.
     QByteArray section(int index) const;
     QByteArray rebuild(const Rom &, const QByteArray &compiled,
-                       const QMap<int, QByteArray> &consumers) const;
+                       const QMap<int, QByteArray> &consumers, bool waveA = true) const;
 
   private:
     QByteArray effectivePrefix() const;
@@ -84,5 +84,6 @@ class AnimationRoutes {
     quint32 allocationOffset_ = 0, allocationSize_ = 0;
     bool loadedVisualPolicies_ = false;
     bool loadedBodyPolicies_ = false;
+    bool loadedWaveA_ = false;
 };
 } // namespace lordly

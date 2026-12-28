@@ -1,25 +1,31 @@
 'use strict';
 const romSymbols = require('./support/attack-symbols.cjs');
+const { parseLayout, loadScope, loadOverflow, waveAAttackSymbols } = require('./support/linked-layout.cjs');
 // Execute the exported adapters and original status applier in isolated RAM.
 // Native actor discovery, RNG, timing and event sinks are controlled services.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const directory=path.dirname(process.argv[2]);
-function entries(file){const elf=fs.readFileSync(path.join(directory,file));const offset=elf.readUInt32BE(32),width=elf.readUInt16BE(46),count=elf.readUInt16BE(48),out={};for(let i=0;i<count;i++){const at=offset+i*width;if(elf.readUInt32BE(at+4)!==2)continue;const labels=offset+elf.readUInt32BE(at+24)*width,strings=elf.readUInt32BE(labels+16),start=elf.readUInt32BE(at+16),size=elf.readUInt32BE(at+20);for(let j=start;j<start+size;j+=16){const n=strings+elf.readUInt32BE(j),end=elf.indexOf(0,n);out[elf.toString('utf8',n,end)]=elf.readUInt32BE(j+4);}}return out;}
-const e=entries('attack_runtime.elf'),h=rom.subarray(0x27c5300,0x27c5360),records=h.readUInt32BE(28),settings=h.readUInt32BE(32),scratch=e.lc_attack_scratch;
+const layout=parseLayout(process.argv[2]+'.layout.json');
+const sym=a=>layout?layout.sym(a):a;
+const e=waveAAttackSymbols(rom,layout),h=rom.subarray(0x27c5300,0x27c5360),records=h.readUInt32BE(28),settings=h.readUInt32BE(32),scratch=e.lc_attack_scratch;
 const m=new FloatMips();m.ram=new Uint8Array(0x800000); // Existing OBSO animation module occupies 0x80460000.
+const rawTrap=m.trap.bind(m);m.trap=(pc,fn)=>rawTrap(sym(pc),fn);
+const rawDel=m.traps.delete.bind(m.traps);m.traps.delete=pc=>rawDel(sym(pc));
+const rawGet=m.traps.get.bind(m.traps);m.traps.get=pc=>rawGet(sym(pc));
 const execute=m.exec.bind(m);m.exec=(pc,next)=>{try{return execute(pc,next);}catch(error){error.message+=` at PC 0x${pc.toString(16)}`;throw error;}};
 m.load(0x80070000,rom.subarray(0x400,0x2f000));
 if(rom.toString('ascii',0x27b0000,0x27b0004)==='OBSO'){
  m.load(0x800a4c00,rom.subarray(0x35000,0x35100));
  m.load(0x80460000,rom.subarray(0x27b0000,0x27b0800));
 }
-m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
-m.load(0x801bdfa0,rom.subarray(0x201430,0x212590));
-m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
+loadScope(m,rom,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+loadScope(m,rom,layout,'ovl_10',0x801ad5a0,0x1f0a30,0x213b10);
+loadScope(m,rom,layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x22a280);
+loadScope(m,rom,layout,'slab:resource-loader-0022a280',0x801e6fb0,0x22a280,0x23a3a0);
 const cp=rom.subarray(0x5dc80,0x5dd00),base=cp.readUInt32BE(24),at=cp.readUInt32BE(12),end=cp.readUInt32BE(48);m.load(base,rom.subarray(at,at+end-base));
-const stack=0x803ff000,actors=0x803c0000,global=0x803e0000,ids=global+0x1000,packet=global+0x1100;
+loadOverflow(m,rom,layout);
+const stack=0x807ff000,actors=0x807c0000,global=0x807e0000,ids=global+0x1000,packet=global+0x1100;
 const shiftedState=process.argv.includes('--shifted-state'),stream=shiftedState?romSymbols.lc_expanded_stream:global,tail=shiftedState?romSymbols.lc_expanded_tail:stream;
 m.set('sp',stack);m.w32(romSymbols.g_battle_command_stream,stream);m.w32(romSymbols.g_battle_scene_context,global);
 if(shiftedState){
@@ -36,7 +42,7 @@ if(shiftedState){
    m.w32(pc,(word&0xffff0000)|(((word&65535)-0x7000)&65535));
  }
 }
-function call(name,args,limit=200000){args.slice(0,4).forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>m.w32(stack+16+i*4,v));m.call(typeof name==='number'?name:e[name],0x80000100,limit);assert.equal(m.get('sp'),stack);return m.get('v0')|0;}
+function call(name,args,limit=200000){args.slice(0,4).forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>m.w32(stack+16+i*4,v));m.call(typeof name==='number'?sym(name):e[name],0x80000100,limit);assert.equal(m.get('sp'),stack);return m.get('v0')|0;}
 const actor=i=>actors+i*0x100;
 const services={lookup:romSymbols.battle_roster_lookup_actor,dead:romSymbols.battle_actor_is_absent_or_has_flag_0,immune:romSymbols.battle_effect_passes_protection_check,up:romSymbols.battle_actor_increase_stat_modifier,down:romSymbols.battle_actor_decrease_stat_modifier,rebuild:romSymbols.func_0021D7CC};
 m.trap(services.lookup,c=>c.set('v0',c.get('a0')<18?actor(c.get('a0')):0));
@@ -184,7 +190,7 @@ console.log(JSON.stringify({mirroredFormationCells:18,targetPatterns:23,statuses
 
 // Full adapted generic executor: real loop, effect dispatch, status applier and
 // after-effect adapter. Scores, native target choice and event queue are fixed.
-const generic=entries('attack_generic.elf');
+const generic=e;
 m.trap(e.lc_original_targets,c=>{const p=c.get('a0'),a=c.get('a1');for(let i=0;i<128;i++)c.w8(p+i,0);for(let i=0;i<8;i++)c.w8(p+i,c.r8(records+a*16+6+i));c.w8(p+8,10);c.w32(p+12,2);c.w32(p+16,9);c.w32(p+20,17);c.w32(c.get('a2')+0x68,9);});
 // Expanded packets must bridge to the unchanged native ABI without overlapping
 // adjacent arrays. Distinct field values expose offset/stride mistakes.
@@ -566,7 +572,7 @@ for(const [donor,owner,poseFlags,side,expected] of [[17,22,42,0,42],[32,57,170,0
 m.trap(romSymbols.func_0020BFE4,c=>c.set('v0',0));m.trap(romSymbols.battle_command_insert_4_payload_words,captureVisual);
 console.log('Special animation donor and both same-column facing variants PASS through the generic executor.');
 
-const combined=entries('attack_combined.elf');
+const combined=e;
 const caster2=actor(5),input=global+0x1500;
 m.w32(input,source);m.w32(input+4,caster2);m.w32(input+8,0);
 m.trap(romSymbols.func_00022e60,c=>c.set('v0',0));
@@ -596,7 +602,7 @@ console.log('Full combined executor: 11 effects, custom targets, both caster cou
 
 // Pedra creates a temporary actor. Its construction and the visual event sink
 // are controlled; the adapted action loop, target mask and status application run.
-const pedra=entries('attack_pedra.elf'),pedraInput=global+0x1800;
+const pedra=e,pedraInput=global+0x1800;
 m.w8(pedraInput+1,1);m.w8(pedraInput+2,159);
 m.trap(romSymbols.battle_roster_init_actor_from_army_member,c=>{const a=c.get('a0');for(let i=0;i<248;i++)c.w8(a+i,0);c.w32(a+0x40,0x100);c.w16(a+0x20,300);c.w16(a+0x22,500);});
 m.trap(romSymbols.battle_command_insert_without_actor,()=>{});

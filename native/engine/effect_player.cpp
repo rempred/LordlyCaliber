@@ -4,6 +4,7 @@
 #include "engine/class_data.h"
 #include "engine/effect_resources.h"
 #include "engine/accepted_effect_code.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/effect_preview_runtime.h"
 #include <algorithm>
 extern "C" int lc_visual_image_commands_format(unsigned int *, unsigned int, int, int, int, int, int, int);
@@ -63,11 +64,16 @@ void EffectPlayer::start(int effect, const Scene &scene) {
     impacts_.clear();
     audio_.clear();
     pendingAudioCue_ = -1;
+    const auto manifest = ShiftableManifest::read(Rom::fromBytes(rom_));
+    auto esym = [&](const char *name, quint32 fallback) -> quint32 {
+        if (!manifest) return fallback;
+        return manifest->effectSymbols.value(QString::fromLatin1(name), fallback);
+    };
     // Observe native cue translation and dispatch, without replacing either
     // routine or fabricating queue acceptance, voice lengths or audio output.
     // Observe past the entry trampoline: muted requests never reach this point.
-    m.observe(0x801f9e04, [this] { pendingAudioCue_ = int(machine_->registers[6]); });
-    m.observe(0x801c5940, [this] {
+    m.observe(esym("func_0024E9BC", 0x801f9dfcU) + 8U, [this] { pendingAudioCue_ = int(machine_->registers[6]); });
+    m.observe(esym("func_00208DC8", 0x801c5938U) + 8U, [this] {
         if (audio_.size() >= 4096) throw Error("Effect sound trace exceeds its cue budget");
         audio_.append({tick_, pendingAudioCue_, int(machine_->registers[5]),
                        int(machine_->registers[4]), pendingAudioCue_ >= 0});
@@ -89,7 +95,7 @@ void EffectPlayer::start(int effect, const Scene &scene) {
     });
     // The preview has no battle result consumer. Observe the native contact
     // notification, preserving the script's target and exact playback tick.
-    m.service(0x801c893c, [this] {
+    m.service(esym("battle_call_callback_f4", 0x801c893cU), [this] {
         impacts_.append({tick_, int(machine_->registers[4]), int(machine_->registers[5])});
         machine_->registers[2] = 0;
     });
@@ -114,66 +120,75 @@ void EffectPlayer::start(int effect, const Scene &scene) {
             placement->layout.indexBase,
             rom_.mid(placement->dataRomOffset, placement->layout.end - placement->layout.indexBase),
             true);
+    if (manifest && manifest->overflowBytes > 0 && manifest->overflowRamBase &&
+        quint64(manifest->overflowRomStart) + manifest->overflowBytes <= quint64(rom_.size())) {
+        m.mount(manifest->overflowRamBase,
+                rom_.mid(manifest->overflowRomStart, manifest->overflowBytes), true);
+        if (manifest->overflowBssBytes > 0 && manifest->overflowBssBase)
+            m.mount(manifest->overflowBssBase, QByteArray(manifest->overflowBssBytes, 0), false);
+    }
     m.registers[29] = 0x807ff000;
     auto chain = [&](quint32 base, int count, int stride, int offset = 0) {
         for (int i = 0; i < count; ++i)
             m.half(base + i * stride + offset, quint16(i == count - 1 ? 65535 : i + 1));
     };
     // Match the retail initializers, so a preview cannot hide pool exhaustion.
-    m.word(0x80220d80, 24);
-    m.word(0x80220d84, 0x80700000);
-    m.word(0x80220d88, 0);
-    m.word(0x80220d8c, 0);
-    m.word(0x80220d90, 24);
-    m.word(0x80220d94, 0x80700000 + 24 * 156);
-    m.half(0x80220e8e, 0);
+    m.word(esym("D_80220D80", 0x80220d80U), 24);
+    m.word(esym("D_80220D84", 0x80220d84U), 0x80700000);
+    m.word(esym("D_80220D88", 0x80220d88U), 0);
+    m.word(esym("D_80220D8C", 0x80220d8cU), 0);
+    m.word(esym("D_80220D90", 0x80220d90U), 24);
+    m.word(esym("D_80220D94", 0x80220d94U), 0x80700000 + 24 * 156);
+    m.half(esym("D_80220E8E", 0x80220e8eU), 0);
     chain(0x80700000, 24, 156);
-    m.word(0x80220d68, 32);
-    m.word(0x80220d6c, 0x80760000);
-    m.half(0x80220d64, 0);
-    m.word(0x80220d70, 0x807a0000);
+    m.word(esym("D_80220D68", 0x80220d68U), 32);
+    m.word(esym("D_80220D6C", 0x80220d6cU), 0x80760000);
+    m.half(esym("D_80220D64", 0x80220d64U), 0);
+    m.word(esym("D_80220D70", 0x80220d70U), 0x807a0000);
     chain(0x80760000, 32, 148);
-    m.half(0x80220da0, 0);
-    m.word(0x80220da4, 256);
-    m.word(0x80220da8, 0x80790000);
+    m.half(esym("D_80220DA0", 0x80220da0U), 0);
+    m.word(esym("D_80220DA4", 0x80220da4U), 256);
+    m.word(esym("D_80220DA8", 0x80220da8U), 0x80790000);
     chain(0x80790000, 256, 120);
-    m.word(0x80220dac, 0x807a0400);
-    m.half(0x80220d50, 0);
-    m.word(0x80220d54, 256);
-    m.word(0x80220d58, 0x807b0000);
+    m.word(esym("D_80220DAC", 0x80220dacU), 0x807a0400);
+    m.half(esym("D_80220D50", 0x80220d50U), 0);
+    m.word(esym("D_80220D54", 0x80220d54U), 256);
+    m.word(esym("D_80220D58", 0x80220d58U), 0x807b0000);
     chain(0x807b0000, 256, 128);
-    m.half(0x80220e10, 0);
-    m.word(0x80220e14, 0x807c0000);
+    m.half(esym("D_80220E10", 0x80220e10U), 0);
+    m.word(esym("D_80220E14", 0x80220e14U), 0x807c0000);
     chain(0x807c0000, 64, 16, 12);
-    m.word(0x80220ca0, 128);
-    m.word(0x80220ca4, 0);
-    m.word(0x80220ca8, 0x80770000);
-    m.word(0x80220cac, 32);
-    m.word(0x80220cb0, 0);
+    m.word(esym("D_80220CA0", 0x80220ca0U), 128);
+    m.word(esym("D_80220CA4", 0x80220ca4U), 0);
+    m.word(esym("D_80220CA8", 0x80220ca8U), 0x80770000);
+    m.word(esym("D_80220CAC", 0x80220cacU), 32);
+    m.word(esym("D_80220CB0", 0x80220cb0U), 0);
     chain(0x80770000, 128, 20, 16);
-    m.word(0x80220f20, 0x80780000);
-    for (quint32 base : {0x80220ee0U, 0x80220ff0U})
+    m.word(esym("D_80220F20", 0x80220f20U), 0x80780000);
+    for (quint32 base : {esym("D_80220EE0", 0x80220ee0U), esym("D_80220FF0", 0x80220ff0U)})
         for (int i = 0; i < 16; ++i)
             m.number(base + i * 4, i % 5 == 0 ? 1.f : 0.f);
     // Combined preview view/projection used by depth-aware background meshes.
     // Leaving its homogeneous row empty causes the native perspective divide
     // to divide by zero even though ordinary sprites still render.
+    const quint32 projBase = esym("D_80220E90", 0x80220e90U);
     for (int i = 0; i < 16; ++i)
-        m.number(0x80220e90 + i * 4, 0);
-    m.number(0x80220e90, 1.f / 160);
-    m.number(0x80220ea4, 1.f / 120);
-    m.number(0x80220eb8, 1.f / 1000);
-    m.number(0x80220ecc, 1);
+        m.number(projBase + i * 4, 0);
+    m.number(projBase + 0x00, 1.f / 160);
+    m.number(projBase + 0x14, 1.f / 120);
+    m.number(projBase + 0x28, 1.f / 1000);
+    m.number(projBase + 0x3c, 1);
     // The isolated scene's camera matches the raster's default oblique view.
     // Exported effects use the actual game camera, established by func_0025F800.
+    const quint32 viewBase = esym("D_80220E20", 0x80220e20U);
     for (int i = 0; i < 16; ++i)
-        m.number(0x80220e20 + i * 4, 0);
-    m.number(0x80220e20, .75f);
-    m.number(0x80220e34, .75f);
-    m.number(0x80220e44, -.15f);
-    m.number(0x80220e48, 1);
-    m.number(0x80220e54, -43.2f);
-    m.number(0x80220e5c, 1);
+        m.number(viewBase + i * 4, 0);
+    m.number(viewBase + 0x00, .75f);
+    m.number(viewBase + 0x14, .75f);
+    m.number(viewBase + 0x24, -.15f);
+    m.number(viewBase + 0x28, 1);
+    m.number(viewBase + 0x34, -43.2f);
+    m.number(viewBase + 0x3c, 1);
     m.service(0x80070f30, [this] {
         auto &c = *machine_;
         const quint64 size = (quint64(c.registers[4]) + 15) & ~15ULL;
@@ -194,11 +209,12 @@ void EffectPlayer::start(int effect, const Scene &scene) {
     });
     // func_0020D590 receives an actor pointer, not its formation index. Its
     // result comes from the idle frame's artwork bounds, including orientation.
-    m.service(0x801ca100, [this, heights = QMap<quint64, int>{}]() mutable {
+    const quint32 sceneCtxSym = esym("g_battle_scene_context", 0x801ce8bcU);
+    m.service(esym("battle_actor_get_pose_y_offset", 0x801ca100U), [this, sceneCtxSym, heights = QMap<quint64, int>{}]() mutable {
         auto &c = *machine_;
         const auto actor = c.registers[4], flags = c.word(actor + 0x40);
         const int identity = int(c.word(actor + 0x48)), current = int(c.word(actor + 0x4c));
-        const auto caster = c.word(0x801ce8bc) + 0x1c4 + (scene_.enemyCaster ? 0 : 9) * 0xf8;
+        const auto caster = c.word(sceneCtxSym) + 0x1c4 + (scene_.enemyCaster ? 0 : 9) * 0xf8;
         const int explicitHeight = actor == caster ? scene_.sourceHeight : scene_.targetHeight;
         if (identity == 0x101 || explicitHeight) {
             c.registers[2] = identity == 0x101 ? 38 : explicitHeight;
@@ -214,18 +230,21 @@ void EffectPlayer::start(int effect, const Scene &scene) {
     });
     // Capture the unrelocated resource before the native consumer fixes its
     // internal pointers. The original loader and its cache remain in use.
-    constexpr quint32 resourceLoader = 0x8020c380, resourceTrampoline = 0x80001000;
+    quint32 resourceLoader = esym("func_00260F30", 0x8020c380U);
+    if ((m.word(resourceLoader) >> 26) == 2 && m.word(resourceLoader + 4) == 0)
+        resourceLoader = 0x80000000U | ((m.word(resourceLoader) & 0x03ffffffU) << 2);
+    constexpr quint32 resourceTrampoline = 0x80001000;
     QByteArray trampoline(16, 0);
     put32(trampoline, 0, m.word(resourceLoader));
     put32(trampoline, 4, m.word(resourceLoader + 4));
     put32(trampoline, 8, 0x08000000 | ((resourceLoader + 8) >> 2 & 0x3ffffff));
     m.mount(resourceTrampoline, trampoline, true);
-    m.service(resourceLoader, [this] {
+    m.service(resourceLoader, [this, resourceLoader] {
         auto &c = *machine_;
         const auto type = int(c.registers[4]), id = int(c.registers[5]);
         const auto returnAddress = c.registers[31];
-        c.word(0x80001000, c.word(0x8020c380));
-        c.word(0x80001004, c.word(0x8020c384));
+        c.word(0x80001000, c.word(resourceLoader));
+        c.word(0x80001004, c.word(resourceLoader + 4));
         c.call(0x80001000);
         c.registers[31] = returnAddress;
         const auto pointer = c.registers[2], length = allocations_.value(pointer);
@@ -257,13 +276,13 @@ void EffectPlayer::start(int effect, const Scene &scene) {
         m.byte(inputs + 40 + i, scene.strikeCount ? 0 : quint8(targetBase + cell));
     }
     if (scene.strikeCount) m.byte(inputs + 40, 128);
-    m.word(0x801ce8bc, battle);
-    m.word(0x801ce8c0, battle + 0x57e0);
-    m.word(0x801d0810, battle + 0x7000);
+    m.word(esym("g_battle_scene_context", 0x801ce8bcU), battle);
+    m.word(esym("g_battle_command_stream", 0x801ce8c0U), battle + 0x57e0);
+    m.word(esym("D_801D0810", 0x801d0810U), battle + 0x7000);
     m.half(0x800e810e, 12);
     m.byte(0x800e9c12, 1);
     constexpr quint32 background = 0x807d0000;
-    m.word(0x801d0770, background);
+    m.word(esym("D_801D0770", 0x801d0770U), background);
     m.half(background, 0x3634);
     m.byte(background + 2, 0);
     m.byte(background + 3, 2);
@@ -317,18 +336,23 @@ void EffectPlayer::append(int effect) {
         if (!assigned)
             throw Error("The exported effect slot is not assigned to an attack");
     }
+    const auto manifest = ShiftableManifest::read(Rom::fromBytes(rom_));
+    auto esym = [&](const char *name, quint32 fallback) -> quint32 {
+        return manifest ? manifest->effectSymbols.value(QString::fromLatin1(name), fallback) : fallback;
+    };
     if (!running()) {
         tick_ = 0;
         // The full battle loop retires these camera/transition bookkeeping
         // entries after the root task finishes. This preview omits that camera
         // loop, but must retire completed entries before another submission.
-        for (int i = 0; i < 4; ++i) m.half(0x80220db8 + i * 20, 0);
+        const quint32 ringBase = esym("D_80220DB8", 0x80220db8U);
+        for (int i = 0; i < 4; ++i) m.half(ringBase + i * 20, 0);
     }
     m.registers[4] = quint32(effect);
     m.registers[5] = 0x80720000;
     m.registers[6] = 0x80720014;
     m.registers[7] = 0x80720028;
-    m.call(0x8020e850);
+    m.call(esym("func_00263400", 0x8020e850U));
 }
 void EffectPlayer::startVisual(const AttackVisual &visual, int inherited, const Scene &scene) {
     visual.validate();
@@ -395,8 +419,11 @@ void EffectPlayer::loadFrame() {
     hold_ = visual_.frames->frames[frame_].ticks;
 }
 bool EffectPlayer::running() const {
+    const auto manifest = ShiftableManifest::read(Rom::fromBytes(rom_));
+    const quint32 taskHead =
+        manifest ? manifest->effectSymbols.value("D_80220D88", 0x80220d88U) : 0x80220d88U;
     return machine_ && (machine_->word(0x80427004) || delay_ > 0 || (visual_.frames ? frame_ < visual_.frames->frames.size()
-                                                      : machine_->word(0x80220d88) != 0));
+                                                      : machine_->word(taskHead) != 0));
 }
 bool EffectPlayer::advance() {
     if (!running())
@@ -404,6 +431,10 @@ bool EffectPlayer::advance() {
     if (tick_ >= 1200 * std::max(1, scene_.strikeCount))
         throw Error("Effect playback exceeds its preview duration");
     auto &m = *machine_;
+    const auto manifest = ShiftableManifest::read(Rom::fromBytes(rom_));
+    auto esym = [&](const char *name, quint32 fallback) -> quint32 {
+        return manifest ? manifest->effectSymbols.value(QString::fromLatin1(name), fallback) : fallback;
+    };
     if (delay_ > 0) {
         --delay_;
         ++tick_;
@@ -421,8 +452,8 @@ bool EffectPlayer::advance() {
         if (frame_ < visual_.frames->frames.size())
             --hold_;
     } else {
-        m.call(0x8020d9fc);
-        m.call(0x8020d3d4);
+        m.call(esym("func_002625AC", 0x8020d9fcU));
+        m.call(esym("func_00261F84", 0x8020d3d4U));
     }
     if (visual_.frames) {
         std::array<float, 60> positions{};
@@ -442,14 +473,16 @@ bool EffectPlayer::advance() {
                 m.registers[4] = i;
                 m.registers[5] = 0x80720100;
                 m.registers[6] = 0x10;
-                m.call(0x801f7344);
+                m.call(esym("func_0024BF04", 0x801f7344U));
                 for (int j = 0; j < 3; ++j)
                     positions[i * 3 + j] = m.number(0x80720100 + j * 4);
             }
         }
+        const quint32 viewBase = esym("D_80220E20", 0x80220e20U);
+        const quint32 projBase = esym("D_80220E90", 0x80220e90U);
         for (int i = 0; i < 16; ++i) {
-            view[i] = m.number(0x80220e20 + i * 4);
-            projection[i] = m.number(0x80220e90 + i * 4);
+            view[i] = m.number(viewBase + i * 4);
+            projection[i] = m.number(projBase + i * 4);
         }
         originCount_ =
             lc_visual_origins(visual_.framePlacement(), &caster, targets.data(), positions.data(),
@@ -459,10 +492,10 @@ bool EffectPlayer::advance() {
     m.word(0x801969b0, 0x80680000);
     m.word(0x80197178, 0x806c0000);
     m.registers[4] = 0;
-    m.call(0x8020e224);
-    m.call(0x801b0300);
+    m.call(esym("func_00262DD4", 0x8020e224U));
+    m.call(esym("func_001F3790", 0x801b0300U));
     m.registers[4] = 1;
-    m.call(0x8020e3a0);
+    m.call(esym("func_00262F50", 0x8020e3a0U));
     if (m.word(0x800e9ba0) < 0x80600000 || m.word(0x800e9ba0) > 0x80680000 ||
         m.word(0x801969b0) > 0x806c0000 || m.word(0x80197178) > 0x80700000)
         throw Error("Effect drawing exceeds its preview allocation");

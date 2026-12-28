@@ -1,20 +1,27 @@
 'use strict';
 const romSymbols = require('./support/attack-symbols.cjs');
+const { parseLayout, loadScope, loadOverflow } = require('./support/linked-layout.cjs');
 // Actual exported resolver and battle selector; equipment and damage scoring
 // are controlled services. No ROM file is modified.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const m=new FloatMips();m.ram=new Uint8Array(0x400000);
+const layoutPath=process.argv[2]+'.layout.json';
+const layout=fs.existsSync(layoutPath)?parseLayout(layoutPath):null;
+const sym=a=>layout?layout.sym(a):a;
+const m=new FloatMips();m.ram=new Uint8Array(0x800000);
+const rawTrap=m.trap.bind(m);m.trap=(pc,fn)=>rawTrap(sym(pc),fn);
 m.load(0x80070000,rom.subarray(0x400,0x2f000));
-m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));
-m.load(0x801bdfa0,rom.subarray(0x201430,0x212590));
-m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
+loadScope(m,rom,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+loadScope(m,rom,layout,'ovl_10',0x801ad5a0,0x1f0a30,0x213b10);
+loadScope(m,rom,layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x22a280);
+loadScope(m,rom,layout,'slab:resource-loader-0022a280',0x801e6fb0,0x22a280,0x23a3a0);
 const placement=rom.subarray(0x5dc80,0x5dd00),base=placement.readUInt32BE(24),offset=placement.readUInt32BE(12),end=placement.readUInt32BE(48);
 m.load(base,rom.subarray(offset,offset+end-base));
-const stack=0x803ff000,source=0x803d0000,target=source+0x100,out=source+0x400;
+loadOverflow(m,rom,layout);
+const stack=0x807ff000,source=0x807d0000,target=source+0x100,out=source+0x400;
 m.set('sp',stack);
-function call(pc,args){args.slice(0,4).forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>m.w32(stack+16+i*4,v));m.call(pc);assert.equal(m.get('sp'),stack);return m.get('v0');}
+function call(pc,args){args.slice(0,4).forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));args.slice(4).forEach((v,i)=>m.w32(stack+16+i*4,v));m.call(sym(pc));assert.equal(m.get('sp'),stack);return m.get('v0');}
 let element=1,item=243,command=45;
 m.trap(0x8016fb50,c=>c.set('v0',item)); // spellbook / weapon selection
 m.trap(0x8016fa34,c=>c.set('v0',item));

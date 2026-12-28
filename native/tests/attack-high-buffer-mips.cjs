@@ -1,5 +1,6 @@
 'use strict';
 const romSymbols = require('./support/attack-symbols.cjs');
+const { parseLayout, loadScope, loadOverflow, waveAAttackSymbols } = require('./support/linked-layout.cjs');
 // Execute newly exported attack playback/strike C with the Zero-SMC High Attack
 // BattleCommandStream layout (+0x00..+0x63 metadata, +0x64 trailing commands[])
 // in both 4 MiB (10 KiB heap buffer) and 8 MiB Expansion Pak (60 KiB @ 0x80450000) modes.
@@ -7,39 +8,28 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {FloatMips}=require('./float-mips.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 assert.notEqual(rom.subarray(0x27a0000,0x27a0004).toString('ascii'),'OBHS','Zero-SMC High Attack must not write legacy OBHS');
-function entries(name){
- const b=fs.readFileSync(path.join(path.dirname(process.argv[2]),name+'.elf')),out={};
- const at=b.readUInt32BE(32),width=b.readUInt16BE(46),count=b.readUInt16BE(48);
- for(let i=0;i<count;i++){
-  const h=at+i*width;if(b.readUInt32BE(h+4)!==2)continue;
-  const names=b.readUInt32BE(at+b.readUInt32BE(h+24)*width+16),begin=b.readUInt32BE(h+16),size=b.readUInt32BE(h+20);
-  for(let j=begin;j<begin+size;j+=16){const n=names+b.readUInt32BE(j);out[b.toString('utf8',n,b.indexOf(0,n))]=b.readUInt32BE(j+4);}
- }return out;
-}
-const e={...entries('attack_strikes'),...entries('attack_playback')};
+const layout=parseLayout(process.argv[2]+'.layout.json');
+const sym=a=>layout.sym(a);
+const e=waveAAttackSymbols(rom,layout);
 for(const expanded of [false,true]){
  const m=new FloatMips();m.ram=new Uint8Array(0x800000);
  m.load(0x80070000,rom.subarray(0x400,0x2f000));
- m.load(0x801bdfa0,rom.subarray(0x201430,0x212590));
- m.load(0x801cf2c0,rom.subarray(0x212590,0x23a900));
+ loadScope(m,rom,layout,'ovl_10',0x801ad5a0,0x1f0a30,0x213b10);
+ loadScope(m,rom,layout,'slab:resource-loader-00213b10',0x801d0840,0x213b10,0x22a280);
+ loadScope(m,rom,layout,'slab:resource-loader-0022a280',0x801e6fb0,0x22a280,0x23a3a0);
  const cp=0x5dc80,base=rom.readUInt32BE(cp+24),start=rom.readUInt32BE(cp+12),end=rom.readUInt32BE(cp+48);
  m.load(base,rom.subarray(start,start+end-base));
- const layoutPath=process.argv[2]+'.layout.json';
- if(fs.existsSync(layoutPath)){
-  const lay=JSON.parse(fs.readFileSync(layoutPath,'utf8'));
-  if(lay.overflow&&lay.overflow.romEnd>lay.overflow.romStart)
-   m.load(lay.overflow.ramBase,rom.subarray(lay.overflow.romStart,lay.overflow.romEnd));
- }
+ loadOverflow(m,rom,layout);
  const stack=0x807ff000,owner=0x80740000,stream=expanded?0x80450000:0x80770000;
  m.w32(0x80000318,expanded?0x800000:0x400000);
  m.w32(romSymbols.g_battle_scene_context,owner);m.w32(romSymbols.g_battle_command_stream,stream);m.set('sp',stack);
  const actor=owner+0x1c4+9*0xf8,child=0x80710000;
  const delivered=[];let poseResets=0,visualCalls=0;
- m.trap(romSymbols.battle_roster_lookup_actor,c=>c.set('v0',c.get('a0')===9?actor:0));
- m.trap(0x801e1014,c=>delivered.push({amount:c.get('a3'),tick:c.get('a2'),target:c.get('a0')}));
- m.trap(0x801d9860,()=>{});m.trap(romSymbols.battle_actor_write_back_record,()=>{});
- m.trap(romSymbols.battle_pose_reset_state,c=>{assert.equal(c.get('a0'),child+68);poseResets++;});
- m.trap(romSymbols.func_0025FC94,()=>{visualCalls++;});
+ m.trap(sym(romSymbols.battle_roster_lookup_actor),c=>c.set('v0',c.get('a0')===9?actor:0));
+ m.trap(sym(0x801e1014),c=>delivered.push({amount:c.get('a3'),tick:c.get('a2'),target:c.get('a0')}));
+ m.trap(sym(0x801d9860),()=>{});m.trap(sym(romSymbols.battle_actor_write_back_record),()=>{});
+ m.trap(sym(romSymbols.battle_pose_reset_state),c=>{assert.equal(c.get('a0'),child+68);poseResets++;});
+ m.trap(sym(romSymbols.func_0025FC94),()=>{visualCalls++;});
  function call(pc,args=[]){args.forEach((v,i)=>m.set(['a0','a1','a2','a3'][i],v));m.call(pc,0x80000100,300000);assert.equal(m.get('sp'),stack);return m.get('v0')|0;}
  // Zero-SMC reordered BattleCommandStream offsets:
  //   +0x10 cursor, +0x14 length, +0x20 mode, +0x22 field_822, +0x23 group, +0x24 remaining, +0x64 commands[]
@@ -81,7 +71,7 @@ for(const expanded of [false,true]){
  }
  assert.equal(poseResets,1);assert.equal(visualCalls,0);
  // Mesmerize regression: late final impact seeks into a wait marker before zeroing its delay.
- m.traps.delete(0x801d9860);
+ m.traps.delete(sym(0x801d9860));
  for(const count of [0,1,6,18])for(const elapsed of [1,5,200]) {
   call(e.lc_strike_end);
   if(count) {
@@ -114,7 +104,7 @@ for(const expanded of [false,true]){
   assert.equal(m.r32(stream+0x10),next,'next action reachable after the effect');
   assert.equal(m.r32(stream+4),1);
   assert.equal(m.r8(stream+0x66+next),12,'ordinary delay unchanged');
-  call(0x801d9860,[m.r32(stream+8)]);
+  call(sym(0x801d9860),[m.r32(stream+8)]);
   assert.equal(m.r32(stream+0x10),next,'future native seeks stay on the same command');
   assert.equal(m.r32(stream+4),1,'future seeks preserve progress in that command');
  }

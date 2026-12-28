@@ -1,6 +1,7 @@
 #include "rebuild/accepted_rom.h"
 #include "engine/direct_descriptors.h"
 #include "engine/animation_routes.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <algorithm>
 namespace lordly {
@@ -104,6 +105,23 @@ const std::array<QPair<int, int>, 8> &AnimationRoutes::sites() {
     return value;
 }
 quint32 AnimationRoutes::resourceKey(const Rom &rom) {
+    const auto d = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (d.size() == descriptorSize && d.startsWith("LC05ARTE")) {
+        const quint32 ver = u32(d, 8);
+        if (ver >= 5 && ver <= 8) {
+            const quint32 offset = u32(d, 12);
+            if (offset < 0x2800000 || (offset & 15) || offset < resourceBase)
+                throw Error("Class-animation Wave A allocation offset is out of range");
+            return offset - resourceBase;
+        }
+    }
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && d == QByteArray(descriptorSize, char(-1)) &&
+        (manifest->animationRoutesKey || manifest->shiftedScopes.contains("ovl_10") ||
+         manifest->shiftedScopes.contains("ovl_01") || manifest->shiftedScopes.contains("ovl_15") ||
+         manifest->shiftedScopes.contains("slab:scenario-loader-001b2670"))) {
+        return manifest->animationRoutesKey ? manifest->animationRoutesKey : retailKey;
+    }
     quint32 key = 0;
     for (const auto &[hi, lo] : sites()) {
         const auto current = keyWords(u32(rom.bytes(), hi), u32(rom.bytes(), lo));
@@ -194,18 +212,29 @@ AnimationRoutes AnimationRoutes::load(const Rom &rom) {
     result.root_ = DirectDescriptors::directory(rom);
     if (result.root_.size() % 4 || result.root_.size() > 4095 * 4)
         throw Error("Invalid class-animation descriptor directory");
-    for (const auto &[hi, lo] : sites()) {
-        result.ownerWords_[hi] = u32(rom.bytes(), hi);
-        result.ownerWords_[lo] = u32(rom.bytes(), lo);
-    }
     result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
     const bool owned = result.descriptor_.startsWith("LC05ARTE");
-    for (const auto &owner : copyOwners)
-        if (!matchesCopyOwner(owner, rom.bytes().mid(owner.start, owner.size), owned))
-            throw Error("Class-animation copy function does not match its resource owner");
+    const quint32 descVersion = owned && result.descriptor_.size() == descriptorSize ? u32(result.descriptor_, 8) : 0;
+    const bool waveADesc = owned && descVersion >= 5 && descVersion <= 8;
+    const auto manifest = ShiftableManifest::read(rom);
+    const bool shiftedConsumer = waveADesc || (manifest &&
+        (manifest->animationRoutesKey != 0 || manifest->shiftedScopes.contains("ovl_10") ||
+         manifest->shiftedScopes.contains("ovl_01") || manifest->shiftedScopes.contains("ovl_15") ||
+         manifest->shiftedScopes.contains("slab:scenario-loader-001b2670")));
+    result.loadedWaveA_ = waveADesc;
+    if (!shiftedConsumer) {
+        for (const auto &[hi, lo] : sites()) {
+            result.ownerWords_[hi] = u32(rom.bytes(), hi);
+            result.ownerWords_[lo] = u32(rom.bytes(), lo);
+        }
+        for (const auto &owner : copyOwners)
+            if (!matchesCopyOwner(owner, rom.bytes().mid(owner.start, owner.size), owned))
+                throw Error("Class-animation copy function does not match its resource owner");
+    }
     if (result.descriptor_.startsWith("LC05ARTE")) {
         const auto &d = result.descriptor_;
-        if (d.size() != descriptorSize || u32(d, 8) < 1 || u32(d, 8) > 4)
+        const quint32 baseVer = waveADesc ? (descVersion - 4U) : descVersion;
+        if (d.size() != descriptorSize || baseVer < 1 || baseVer > 4)
             throw Error("Invalid native class-animation allocation header");
         result.allocationOffset_ = u32(d, 12);
         result.allocationSize_ = u32(d, 16);
@@ -225,8 +254,8 @@ AnimationRoutes AnimationRoutes::load(const Rom &rom) {
             payload.mid(result.source_.size() + 4) !=
                 QByteArray(payload.size() - result.source_.size() - 4, char(-1)))
             throw Error("Native class-animation allocation differs from its stored identity");
-        result.loadedVisualPolicies_ = u32(d, 8) >= 3;
-        result.loadedBodyPolicies_ = u32(d, 8) >= 4;
+        result.loadedVisualPolicies_ = baseVer >= 3;
+        result.loadedBodyPolicies_ = baseVer >= 4;
         const int policySize = result.loadedVisualPolicies_ ? 512 : 0;
         const int mapSize = u16(result.source_, 0) - int(prefix) - policySize;
         if (mapSize < 0) throw Error("Visual policies exceed their animation allocation");
@@ -248,7 +277,7 @@ AnimationRoutes AnimationRoutes::load(const Rom &rom) {
                 }
             }
         }
-        if (u32(d, 8) == 1 && mapSize)
+        if (baseVer == 1 && mapSize)
             throw Error("Unexpected private pose mapping in version one animation data");
         result.setPrivatePoses(result.source_.mid(prefix + policySize, mapSize));
         result.loadedPrivatePoses_ = result.privatePoses_;
@@ -583,17 +612,24 @@ QByteArray AnimationRoutes::section(int index) const {
     return bytes.mid(begin, end - begin);
 }
 QByteArray AnimationRoutes::rebuild(const Rom &rom, const QByteArray &compiled,
-                                    const QMap<int, QByteArray> &consumers) const {
+                                    const QMap<int, QByteArray> &consumers, bool waveA) const {
     if (compiled != decodedResource())
         throw Error("Compiled class-animation data differ from the project");
     if (!modified())
         return rom.bytes();
-    if (rom.bytes().mid(descriptorOffset, descriptorSize) != descriptor_ ||
+    const auto currentDesc = rom.bytes().mid(descriptorOffset, descriptorSize);
+    QByteArray upgradedDesc = descriptor_;
+    if (waveA && upgradedDesc.startsWith("LC05ARTE") && u32(upgradedDesc, 8) >= 1 &&
+        u32(upgradedDesc, 8) <= 4)
+        put32(upgradedDesc, 8, u32(upgradedDesc, 8) + 4U);
+    if ((currentDesc != descriptor_ && !(waveA && currentDesc == upgradedDesc)) ||
         (!allocationOffset_ && descriptor_ != QByteArray(descriptorSize, char(-1))))
         throw Error("Class-animation descriptor is occupied or changed by another export owner");
-    for (auto it = ownerWords_.cbegin(); it != ownerWords_.cend(); ++it)
-        if (u32(rom.bytes(), it.key()) != it.value())
-            throw Error("Another export owner changed a class-animation resource link");
+    if (!waveA && !loadedWaveA_) {
+        for (auto it = ownerWords_.cbegin(); it != ownerWords_.cend(); ++it)
+            if (u32(rom.bytes(), it.key()) != it.value())
+                throw Error("Another export owner changed a class-animation resource link");
+    }
     if (rawResource(rom, resourceKey(rom)) != source_)
         throw Error("Another export owner changed the class-animation compound resource");
     if (allocationOffset_ &&
@@ -620,21 +656,24 @@ QByteArray AnimationRoutes::rebuild(const Rom &rom, const QByteArray &compiled,
         image += QByteArray(offset + payload.size() - image.size(), char(-1));
     image.replace(offset, payload.size(), payload);
     const auto key = offset - resourceBase;
-    // Verify the whole member before rebinding its two resource keys.
-    for (const auto &owner : copyOwners) {
-        const auto code = consumers.value(owner.start);
-        if (!matchesCopyOwner(owner, code, true) ||
-            !matchesCopyOwner(owner, image.mid(owner.start, owner.size), allocationOffset_ != 0))
-            throw Error("Unrecognized animation copy owner");
-        image.replace(owner.start, owner.size, code);
-    }
-    for (const auto &[hi, lo] : sites()) {
-        put32(image, hi, (ownerWords_[hi] & 0xffff0000U) | (key >> 16));
-        put32(image, lo, (ownerWords_[lo] & 0xffff0000U) | (key & 65535));
+    if (!waveA) {
+        // Verify the whole member before rebinding its two resource keys.
+        for (const auto &owner : copyOwners) {
+            const auto code = consumers.value(owner.start);
+            if (!matchesCopyOwner(owner, code, true) ||
+                !matchesCopyOwner(owner, image.mid(owner.start, owner.size), allocationOffset_ != 0))
+                throw Error("Unrecognized animation copy owner");
+            image.replace(owner.start, owner.size, code);
+        }
+        for (const auto &[hi, lo] : sites()) {
+            put32(image, hi, (ownerWords_[hi] & 0xffff0000U) | (key >> 16));
+            put32(image, lo, (ownerWords_[lo] & 0xffff0000U) | (key & 65535));
+        }
     }
     QByteArray descriptor(descriptorSize, 0);
     descriptor.replace(0, 8, "LC05ARTE");
-    put32(descriptor, 8, hasBodyPolicies() ? 4 : hasVisualPolicies() ? 3 : privatePoses_.isEmpty() ? 1 : 2);
+    const quint32 baseVer = hasBodyPolicies() ? 4U : hasVisualPolicies() ? 3U : privatePoses_.isEmpty() ? 1U : 2U;
+    put32(descriptor, 8, waveA ? (baseVer + 4U) : baseVer);
     put32(descriptor, 12, offset);
     put32(descriptor, 16, quint32(payload.size()));
     put32(descriptor, 20, quint32(effectivePrefix().size()));

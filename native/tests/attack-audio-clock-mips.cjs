@@ -16,15 +16,29 @@ function machine(rom, install) {
         const h = 0x27c5300, r = n => rom.readUInt32BE(h + n);
         assert.equal(rom.toString('ascii', h, h + 8), 'LCATK001');
         m.load(r(16), rom.subarray(r(12), r(12) + r(20)));
-        let installed = 0;
-        for (let i = 0; i < r(64); ++i) {
-            const row = r(60) + i * 24, at = m.r32(row);
-            if (![0x126ac, 0x1299c, 0x12ee8].includes(at)) continue;
-            // Post-DMA state; the separate startup regression executes installer.
-            m.w32(0x8006fc00 + at, 0x08000000 | ((m.r32(row + 12) >>> 2) & 0x3ffffff));
-            m.w32(0x8006fc00 + at + 4, 0); installed++;
+        if (r(8) >= 2) {
+            const installer = r(68);
+            assert(installer, 'Wave A custom audio must provide audioInstallEntry');
+            m.trap(romSymbols.disable_interrupts, c => c.set('v0', 1));
+            m.trap(romSymbols.restore_interrupts, () => {});
+            m.trap(romSymbols.writeback, () => {});
+            m.trap(romSymbols.invalidate, () => {});
+            m.trap(romSymbols.original_heap_init, () => {});
+            m.set('a0', 0x80243db0); m.set('a1', 0x100000);
+            m.call(installer, 0x80000100, 100000);
+            for (const pc of [romSymbols.disable_interrupts, romSymbols.restore_interrupts, romSymbols.writeback, romSymbols.invalidate, romSymbols.original_heap_init])
+                m.traps.delete(pc);
+        } else {
+            let installed = 0;
+            for (let i = 0; i < r(64); ++i) {
+                const row = r(60) + i * 24, at = m.r32(row);
+                if (![0x126ac, 0x1299c, 0x12ee8].includes(at)) continue;
+                // Post-DMA state; the separate startup regression executes installer.
+                m.w32(0x8006fc00 + at, 0x08000000 | ((m.r32(row + 12) >>> 2) & 0x3ffffff));
+                m.w32(0x8006fc00 + at + 4, 0); installed++;
+            }
+            assert.equal(installed, 3);
         }
-        assert.equal(installed, 3);
     }
     const call = (pc, args = []) => {
         args.forEach((v, i) => i < 4 ? m.set('a' + i, v) : m.w32(m.get('sp') + 16 + (i - 4) * 4, v));

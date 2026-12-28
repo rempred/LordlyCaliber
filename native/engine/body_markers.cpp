@@ -1,7 +1,15 @@
 #include "engine/body_markers.h"
 #include "engine/body_visual_policy.h"
+#include "engine/shiftable_manifest.h"
 namespace lordly {
 int BodyMarkerImage::mode(const Rom &rom) {
+    if (const auto manifest = ShiftableManifest::read(rom)) {
+        if (manifest->bodyMarkersWide.has_value())
+            return *manifest->bodyMarkersWide ? 1 : 0;
+        if (manifest->shiftedScopes.contains("ovl_10") &&
+            rom.bytes().mid(BodyVisualPolicyImage::descriptorOffset, 8) != "LC05VPOL")
+            return 0;
+    }
     for (const auto &variant : {"retail-wide", "retail-narrow", "policy-wide", "policy-narrow"})
         if (BodyVisualPolicyImage::matches(rom, BodyVisualPolicyImage::owner("00205C88", variant)))
             return QString::fromLatin1(variant).endsWith("wide") ? 1 : 0;

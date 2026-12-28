@@ -168,13 +168,116 @@ QByteArray attackSource(const QString &name) {
 QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
                                 const Compiler &compiler, const QString &directory,
                                 const std::function<quint32(quint32)> &relocateNative,
-                                bool zeroSmcHighAttack) {
+                                bool zeroSmcHighAttack, bool waveA) {
     auto bytes = attacks.build(p.address,p.romOffset);
     p.code = p.address + quint32(bytes.size());
     const auto config = QJsonDocument::fromJson(resource("hooks.json")).object();
     const auto sites = config["hooks"].toArray();
     auto symbols = attackSymbols(config, relocateNative);
     const auto headers = attackHeaders(zeroSmcHighAttack);
+    if (waveA) {
+        p.waveA = true;
+        const bool customVisuals = attacks.hasCustomVisuals();
+        const bool visualEdits = attacks.hasVisualEdits();
+        const bool customAudio = attacks.hasCustomAudio();
+        const bool sharedPhysical = attacks.hasSharedPhysical();
+        p.waveAFlags = (customVisuals ? 1U : 0U) | (visualEdits ? 2U : 0U) |
+                       (customAudio ? 4U : 0U) | (sharedPhysical ? 8U : 0U);
+        p.captionState = p.address + quint32(bytes.size());
+        bytes += QByteArray(32, 0);
+        p.strikeState = p.address + quint32(bytes.size());
+        bytes += QByteArray(4160, 0);
+        if (visualEdits || customAudio) {
+            p.effectState = p.address + quint32(bytes.size());
+            bytes += QByteArray(8208, 0);
+        }
+        if (customAudio) {
+            p.audioState = p.address + quint32(bytes.size());
+            bytes += QByteArray(9248, 0);
+            // sound-parts.c and attack_audio_install only touch early-boot libmus symbols
+            // (< 0x8016af80, before the first shiftable scope) and permanent RAM; never pass
+            // shiftable scope symbols from hooks.json to compileModule.
+            QMap<QString, quint32> audioSymbols;
+            for (auto it = symbols.cbegin(); it != symbols.cend(); ++it)
+                if (it.value() < 0x8016af80U || it.value() >= 0x80243db0U)
+                    audioSymbols.insert(it.key(), it.value());
+            audioSymbols["lc_audio_state"] = p.audioState;
+            for (const auto &value : sites) {
+                const auto site = value.toObject();
+                if (!site["deferred"].toBool())
+                    continue;
+                const auto words = site["words"].toArray();
+                QByteArray trampoline(16, 0);
+                put32(trampoline, 0, quint32(words[0].toInteger()));
+                put32(trampoline, 4, quint32(words[1].toInteger()));
+                put32(trampoline, 8, jump(quint32(site["address"].toInteger()) + 8));
+                audioSymbols[site["original"].toString()] = p.address + quint32(bytes.size());
+                bytes += trampoline;
+            }
+            const auto spModule = compiler.compileModule(
+                resource("sound-parts.c"), directory, "attack_sound_parts",
+                p.address + quint32(bytes.size()), headers, audioSymbols, true);
+            bytes += spModule.bytes;
+            bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
+            QMap<QString, quint32> entries;
+            for (auto it = spModule.entries.begin(); it != spModule.entries.end(); ++it) {
+                entries[it.key()] = it.value();
+                audioSymbols[it.key()] = it.value();
+            }
+            p.audioSubmitEntry = entries.value("lc_audio_submit");
+            if (!p.audioSubmitEntry)
+                throw Error("Missing compiled attack audio submit entry");
+            QByteArray startup = R"(
+#include "common/types.h"
+u32 disable_interrupts(void);
+void restore_interrupts(u32);
+void writeback(void *, int);
+void invalidate(void *, int);
+void original_heap_init(u32, u32);
+void lc_attack_initialize_heap(u32 start, u32 size) {
+    u32 mask = disable_interrupts();
+)";
+            for (const auto &value : sites) {
+                const auto site = value.toObject();
+                const auto name = site["entry"].toString();
+                if (!site["deferred"].toBool())
+                    continue;
+                const auto target = entries.value(name);
+                if (!target)
+                    throw Error("Missing compiled deferred attack audio entry: " + name);
+                const auto callback = name + "_site";
+                audioSymbols[callback] = quint32(site["address"].toInteger());
+                startup += QString(R"(
+    {
+        extern volatile u32 %1[2];
+        %1[0] = %2U;
+        %1[1] = 0;
+        writeback((void *)%1, 8);
+        invalidate((void *)%1, 8);
+    }
+)").arg(callback).arg(jump(target)).toLatin1();
+            }
+            startup += "    restore_interrupts(mask);\n    original_heap_init(start, size);\n}\n";
+            const auto installer = compiler.compileModule(
+                startup, directory, "attack_audio_install",
+                p.address + quint32(bytes.size()), headers, audioSymbols, true);
+            p.audioInstallEntry = installer.entries.value("lc_attack_initialize_heap");
+            if (!p.audioInstallEntry)
+                throw Error("Missing attack audio initializer");
+            bytes += installer.bytes;
+            bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
+        }
+        p.hooks = 0;
+        p.hookCount = 0;
+        p.spellIndexEntry = 0;
+        p.amountEntry = 0;
+        p.amountOriginal = 0;
+        p.codeSize = quint32(p.address + quint32(bytes.size()) - p.code);
+        p.size = quint32(bytes.size());
+        if (quint64(p.address) + p.size > 0x80400000)
+            throw Error("Attack data exceeds permanent memory");
+        return bytes;
+    }
     symbols["lc_attack_settings"] = p.settings;
     symbols["lc_attack_records"] = p.records;
     symbols["lc_attack_scratch"] = p.address + AttackData::scratchOffset;
@@ -296,7 +399,7 @@ void lc_attack_initialize_heap(u32 start, u32 size) {
 }
 QByteArray removeAttackReferences(const Rom &rom) {
     const auto placement = AttackPlacement::read(rom);
-    if (!placement)
+    if (!placement || placement->waveA)
         return rom.bytes();
     auto bytes = hooks(rom, *placement, true);
     if (placement->hookCount >= 51 && u32(bytes, 0x801af22cu - 0x7ffbcb70u) == 0x2bc200ffu)
@@ -305,6 +408,8 @@ QByteArray removeAttackReferences(const Rom &rom) {
                       placement->records, AttackData::retailBase);
 }
 QByteArray installAttackReferences(const Rom &rom, const AttackPlacement &placement) {
+    if (placement.waveA)
+        return rom.bytes();
     // Whole-function replacements must not silently bypass an unknown patch.
     // Original-byte wrappers retain the original implementation after their entry.
     const auto catalog =

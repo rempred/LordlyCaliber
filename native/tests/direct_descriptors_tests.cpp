@@ -25,14 +25,14 @@ class DirectDescriptorTests : public QObject {
             const auto oldHandle = routes.row(2)[0];
             const auto key = root.keys()[(oldHandle & 4095) - 1];
             const auto baseline = root.decoded();
-            QCOMPARE(root.rebuild(rom, baseline), rom.bytes());
+            QCOMPARE(root.rebuild(rom, baseline, false), rom.bytes());
             while (root.keys().size() < 257)
                 root.append(key);
             const auto intended = root.decoded();
             QTemporaryDir work;
             Compiler compiler(tools);
             const auto compiled = compiler.compileData(intended, work.path(), "direct_descriptors");
-            auto image = root.rebuild(rom, compiled);
+            auto image = root.rebuild(rom, compiled, false);
             Rom::updateChecksum(image);
             const auto expanded = Rom::fromBytes(image);
             QCOMPARE(DirectDescriptors::directory(expanded), intended);
@@ -91,16 +91,16 @@ class DirectDescriptorTests : public QObject {
                      reopened.bytes());
             qInfo().noquote() << "Expanded descriptor/class candidate:" << output;
             auto rootAgain = DirectDescriptors::load(expanded);
-            QCOMPARE(rootAgain.rebuild(expanded, intended), image);
+            QCOMPARE(rootAgain.rebuild(expanded, intended, false), image);
             rootAgain.append(key);
-            const auto tail = rootAgain.rebuild(expanded, rootAgain.decoded());
+            const auto tail = rootAgain.rebuild(expanded, rootAgain.decoded(), false);
             QCOMPARE(u32(tail, DirectDescriptors::descriptorOffset + 12), offset);
             auto separated = Rom::fromBytes(image + QByteArray(512, char(0x35)));
             auto growing = DirectDescriptors::load(separated);
             while (growing.keys().size() < 4095)
                 growing.append(key);
             QVERIFY_THROWS_EXCEPTION(Error, growing.append(key));
-            const auto moved = growing.rebuild(separated, compiler.compileData(growing.decoded(), work.path(), "largest_directory"));
+            const auto moved = growing.rebuild(separated, compiler.compileData(growing.decoded(), work.path(), "largest_directory"), false);
             QVERIFY(u32(moved, DirectDescriptors::descriptorOffset + 12) >=
                     quint32(separated.bytes().size()));
             QCOMPARE(moved.mid(image.size(), 512), QByteArray(512, char(0x35)));
@@ -115,14 +115,14 @@ class DirectDescriptorTests : public QObject {
             }
             auto bad = root;
             bad.set(1, 0x3a00000);
-            QVERIFY_THROWS_EXCEPTION(Error, bad.rebuild(rom, bad.decoded()));
-            QVERIFY_THROWS_EXCEPTION(Error, root.rebuild(rom, compiled + QByteArray(4, 0)));
+            QVERIFY_THROWS_EXCEPTION(Error, bad.rebuild(rom, bad.decoded(), false));
+            QVERIFY_THROWS_EXCEPTION(Error, root.rebuild(rom, compiled + QByteArray(4, 0), false));
             auto competing = rom.bytes();
             put32(competing, DirectDescriptors::retailKey + DirectDescriptors::resourceBase + 4, key);
-            QVERIFY_THROWS_EXCEPTION(Error, root.rebuild(Rom::fromBytes(competing), compiled));
+            QVERIFY_THROWS_EXCEPTION(Error, root.rebuild(Rom::fromBytes(competing), compiled, false));
             auto occupied = rom.bytes();
             occupied[DirectDescriptors::descriptorOffset] = 1;
-            QVERIFY_THROWS_EXCEPTION(Error, root.rebuild(Rom::fromBytes(occupied), compiled));
+            QVERIFY_THROWS_EXCEPTION(Error, root.rebuild(Rom::fromBytes(occupied), compiled, false));
         } catch (const Error &e) {
             QFAIL(e.what());
         }

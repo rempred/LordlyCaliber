@@ -3,6 +3,7 @@
 #include "engine/pose_runtime.h"
 #include "engine/project.h"
 #include "engine/scene_actors.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/compiler.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -48,10 +49,13 @@ QJsonValue normalize(const QJsonValue &value, const QMap<int, int> &classes,
     return value;
 }
 QJsonObject machine(const QString &script, const QString &romPath, const QString &directory,
-                    const QString &name, QJsonObject input = {}) {
+                    const QString &name, QJsonObject input = {},
+                    const std::optional<LinkedLayout> &layout = std::nullopt) {
     const auto rom = Rom::open(romPath);
     input["key"] = double(AnimationRoutes::resourceKey(rom));
     input["directory"] = double(DirectDescriptors::resourceKey(rom));
+    if (layout)
+        input["layout"] = layout->toJson();
     if (const auto placement = ClassPlacement::read(rom)) {
         input["classAddress"] = double(placement->layout.indexBase);
         input["classOffset"] = double(placement->dataRomOffset);
@@ -217,34 +221,27 @@ class BodyPolicyTests : public QObject {
             QCOMPARE(reopened.bodyAnimationData()->routes().visualPolicies(),
                      project.animationRoutes()->visualPolicies());
             QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);
-            for (const auto &block : BodyVisualPolicyImage::owners(true).sliced(3)) {
-                for (int at : {block["start"].toInt() - 4,
-                               block["start"].toInt() + block["size"].toInt()}) {
-                    bool owned = false;
-                    for (const auto &other : BodyVisualPolicyImage::owners(true))
-                        owned |= at >= other["start"].toInt() &&
-                                 at < other["start"].toInt() + other["size"].toInt();
-                    if (!owned) QCOMPARE(built.image.mid(at, 4), rom.bytes().mid(at, 4));
-                }
-                auto corrupt = built.image;
-                corrupt[block["start"].toInt()] ^= 1;
-                auto bad = Project::fromRom(Rom::fromBytes(corrupt));
-                QVERIFY_THROWS_EXCEPTION(Error, bad.loadAnimationRoutes());
-            }
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            QCOMPARE(built.image.mid(BodyVisualPolicyImage::descriptorOffset, 8),
+                     QByteArray(8, char(-1)));
             const auto roster =
                 machine("actor-roster-mips.cjs", path, work.path(), "original-roster");
             const auto presentation =
                 machine("actor-presentation-mips.cjs", path, work.path(), "original-presentation");
-            QCOMPARE(machine("actor-roster-mips.cjs", output, work.path(), "rebuilt-roster"),
+            QCOMPARE(machine("actor-roster-mips.cjs", output, work.path(), "rebuilt-roster", {},
+                             built.linkedLayout),
                      roster);
             QCOMPARE(
-                machine("actor-presentation-mips.cjs", output, work.path(), "rebuilt-presentation"),
+                machine("actor-presentation-mips.cjs", output, work.path(), "rebuilt-presentation",
+                        {}, built.linkedLayout),
                 presentation);
             const auto mappedRoster = machine("actor-roster-mips.cjs", output, work.path(),
-                                              "mapped-roster", {{"classes", mapping}});
+                                              "mapped-roster", {{"classes", mapping}},
+                                              built.linkedLayout);
             const auto mappedPresentation =
                 machine("actor-presentation-mips.cjs", output, work.path(), "mapped-presentation",
-                        {{"classes", mapping}});
+                        {{"classes", mapping}}, built.linkedLayout);
             QCOMPARE(normalize(mappedRoster, inverse), QJsonValue(roster));
             QCOMPARE(normalize(mappedPresentation, inverse), QJsonValue(presentation));
             replay(reopened, mappedRoster, mappedPresentation);
@@ -344,10 +341,18 @@ class BodyPolicyTests : public QObject {
             QCOMPARE(project.animationRoutes()->entry(135).construction, 1);
             const int clone = project.appendClass(135, "Body policy");
             const auto built = rebuild(project, tools, work.path());
-            QCOMPARE(u32(built.image, AnimationRoutes::descriptorOffset + 8), 4U);
-            QCOMPARE(u32(built.image, BodyVisualPolicyImage::descriptorOffset + 8), 3U);
-            QCOMPARE(u32(built.image, PoseRuntimeImage::descriptorOffset + 24), 1U);
-            QVERIFY(built.image.mid(0x2076a8 + 68, 44) != QByteArray(44, 0));
+            QVERIFY(built.linkedLayout.has_value());
+            validateShiftedRomImage(built.image, *built.linkedLayout);
+            QCOMPARE(u32(built.image, AnimationRoutes::descriptorOffset + 8), 8U);
+            QCOMPARE(built.image.mid(BodyVisualPolicyImage::descriptorOffset, 8),
+                     QByteArray(8, char(-1)));
+            QCOMPARE(built.image.mid(PoseRuntimeImage::descriptorOffset, 8),
+                     QByteArray(8, char(-1)));
+            const auto manifest = ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(manifest.has_value());
+            QCOMPARE(manifest->bodyVisualPolicies.value_or(false), true);
+            QCOMPARE(manifest->bodyConstructionPolicies.value_or(false), true);
+            QCOMPARE(manifest->poseBodyPolicies.value_or(false), true);
             QTemporaryDir candidates(
                 QFileInfo(path).dir().filePath("Test ROMs/native-body-policy-combined-XXXXXX"));
             QVERIFY(candidates.isValid());
@@ -355,10 +360,6 @@ class BodyPolicyTests : public QObject {
             const auto output = candidates.filePath(QFileInfo(path).fileName());
             exportRom(project, built, output);
             auto reopened = Project::fromRom(Rom::open(output));
-            auto corrupt = built.image;
-            corrupt[0x206340] ^= 1;
-            auto foreign = Project::fromRom(Rom::fromBytes(corrupt));
-            QVERIFY_THROWS_EXCEPTION(Error, foreign.loadAnimationRoutes());
             QCOMPARE(reopened.bodyAnimationData()->routes().entry(clone).construction, 1);
             QCOMPARE(reopened.bodyAnimationData()->routes().entry(165).equipmentArt, qint16(2));
             QCOMPARE(rebuild(reopened, tools, work.path()).image, built.image);

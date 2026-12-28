@@ -2,6 +2,7 @@
 #include "engine/body_visual_policy.h"
 #include "engine/body_markers.h"
 #include "engine/direct_descriptors.h"
+#include "engine/shiftable_manifest.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -70,6 +71,10 @@ bool BodyVisualPolicyImage::matches(const Rom &rom, const QJsonObject &o) {
     return true;
 }
 bool BodyVisualPolicyImage::usesCDirectory(const Rom &rom) {
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && (manifest->bodyVisualPolicies.has_value() || manifest->directDescriptorKey != 0 ||
+                     manifest->shiftedScopes.contains("ovl_10")))
+        return false;
     for (const auto &v : {"retail-narrow", "retail-wide", "policy-narrow", "policy-wide"})
         if (matches(rom, owner("00205C88", v))) return true;
     return false;
@@ -114,6 +119,11 @@ QByteArray BodyVisualPolicyImage::ownedCode(const Rom &rom, bool construction) {
 int BodyVisualPolicyImage::count(const Rom &rom) {
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
     const bool present = header.startsWith("LC05VPOL");
+    if (!present && header == QByteArray(descriptorSize, char(-1))) {
+        if (const auto manifest = ShiftableManifest::read(rom);
+            manifest && (manifest->bodyVisualPolicies.has_value() || manifest->shiftedScopes.contains("ovl_10")))
+            return manifest->bodyVisualPolicies.value_or(false) ? manifest->posePrivateCount.value_or(0) : 0;
+    }
     if (!present && header != QByteArray(descriptorSize, char(-1))) return -1;
     if (present && (header.size() != descriptorSize || u32(header, 8) < 1 ||
                     u32(header, 8) > 3 || u32(header, 12) > 256)) return -1;
@@ -144,6 +154,19 @@ int BodyVisualPolicyImage::count(const Rom &rom) {
 }
 void BodyVisualPolicyImage::validate(const Rom &rom, const AnimationRoutes &routes) {
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (const auto manifest = ShiftableManifest::read(rom);
+        manifest && header == QByteArray(descriptorSize, char(-1)) &&
+        (manifest->bodyVisualPolicies.has_value() || manifest->shiftedScopes.contains("ovl_10"))) {
+        if (!routes.hasVisualPolicies() && !manifest->bodyVisualPolicies.value_or(false))
+            return;
+        if (manifest->bodyVisualPolicies.value_or(false) != routes.hasVisualPolicies() ||
+            manifest->bodyConstructionPolicies.value_or(false) != routes.hasBodyPolicies() ||
+            manifest->posePrivateCount.value_or(0) * 8 != routes.privatePoses().size() ||
+            (routes.hasVisualPolicies() &&
+             manifest->visualPoliciesSha256 != QByteArray::fromHex(sha256(routes.visualPolicies()))))
+            throw Error("Shifted class visual policy manifest and routes disagree");
+        return;
+    }
     if (!routes.hasVisualPolicies() && !header.startsWith("LC05VPOL")) return;
     if (!routes.hasVisualPolicies() || !header.startsWith("LC05VPOL") || count(rom) < 0 ||
         (u32(header, 8) == 3 ? bool(u32(header, 80)) : u32(header, 8) == 2) != routes.hasBodyPolicies() ||

@@ -21,7 +21,11 @@ bool ShiftableManifest::empty() const {
            animationOverridesTable.isEmpty() && !bgmVolumePercent.has_value() &&
            !poseBattleWide.has_value() && !poseBattleDuration.has_value() &&
            !posePrivateCount.has_value() && !poseBodyPolicies.has_value() &&
-           poseMappingsSha256.isEmpty() && battleBgm.isEmpty() && situationBgm.isEmpty() &&
+           poseMappingsSha256.isEmpty() && !bodyHeightWide.has_value() &&
+           !bodyMarkersWide.has_value() && !bodyVisualPolicies.has_value() &&
+           !bodyConstructionPolicies.has_value() && visualPoliciesSha256.isEmpty() &&
+           !animationRoutesKey && !directDescriptorKey && !waveAAttacks.has_value() &&
+           battleBgm.isEmpty() && situationBgm.isEmpty() &&
            customMusic.isEmpty() && portalSpawner.isEmpty() && angelPromotion.isEmpty() &&
            graduationOath.isEmpty() && cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
            scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
@@ -80,6 +84,22 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["poseBodyPolicies"] = *poseBodyPolicies;
     if (!poseMappingsSha256.isEmpty())
         obj["poseMappingsSha256"] = QString::fromLatin1(poseMappingsSha256.toHex());
+    if (bodyHeightWide.has_value())
+        obj["bodyHeightWide"] = *bodyHeightWide;
+    if (bodyMarkersWide.has_value())
+        obj["bodyMarkersWide"] = *bodyMarkersWide;
+    if (bodyVisualPolicies.has_value())
+        obj["bodyVisualPolicies"] = *bodyVisualPolicies;
+    if (bodyConstructionPolicies.has_value())
+        obj["bodyConstructionPolicies"] = *bodyConstructionPolicies;
+    if (!visualPoliciesSha256.isEmpty())
+        obj["visualPoliciesSha256"] = QString::fromLatin1(visualPoliciesSha256.toHex());
+    if (animationRoutesKey)
+        obj["animationRoutesKey"] = qint64(animationRoutesKey);
+    if (directDescriptorKey)
+        obj["directDescriptorKey"] = qint64(directDescriptorKey);
+    if (waveAAttacks.has_value())
+        obj["waveAAttacks"] = *waveAAttacks;
     if (!battleBgm.isEmpty())
         obj["battleBgm"] = battleBgm;
     if (!situationBgm.isEmpty())
@@ -126,6 +146,21 @@ QJsonObject ShiftableManifest::toJson() const {
     }
     if (overflowBootChainedTarget)
         obj["overflowBootChainedTarget"] = qint64(overflowBootChainedTarget);
+    if (overflowBytes) {
+        obj["overflowRomStart"] = qint64(overflowRomStart);
+        obj["overflowRamBase"] = qint64(overflowRamBase);
+        obj["overflowBytes"] = qint64(overflowBytes);
+    }
+    if (overflowBssBytes) {
+        obj["overflowBssBase"] = qint64(overflowBssBase);
+        obj["overflowBssBytes"] = qint64(overflowBssBytes);
+    }
+    if (!effectSymbols.isEmpty()) {
+        QJsonObject syms;
+        for (auto it = effectSymbols.cbegin(); it != effectSymbols.cend(); ++it)
+            syms[it.key()] = qint64(it.value());
+        obj["effectSymbols"] = syms;
+    }
     if (!retailOverlayDescriptors.isEmpty()) {
         QJsonObject descs;
         for (auto it = retailOverlayDescriptors.cbegin(); it != retailOverlayDescriptors.cend(); ++it)
@@ -182,6 +217,22 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.poseBodyPolicies = json["poseBodyPolicies"].toBool();
     if (json.contains("poseMappingsSha256"))
         out.poseMappingsSha256 = QByteArray::fromHex(json["poseMappingsSha256"].toString().toLatin1());
+    if (json.contains("bodyHeightWide"))
+        out.bodyHeightWide = json["bodyHeightWide"].toBool();
+    if (json.contains("bodyMarkersWide"))
+        out.bodyMarkersWide = json["bodyMarkersWide"].toBool();
+    if (json.contains("bodyVisualPolicies"))
+        out.bodyVisualPolicies = json["bodyVisualPolicies"].toBool();
+    if (json.contains("bodyConstructionPolicies"))
+        out.bodyConstructionPolicies = json["bodyConstructionPolicies"].toBool();
+    if (json.contains("visualPoliciesSha256"))
+        out.visualPoliciesSha256 = QByteArray::fromHex(json["visualPoliciesSha256"].toString().toLatin1());
+    if (json.contains("animationRoutesKey"))
+        out.animationRoutesKey = quint32(json["animationRoutesKey"].toInteger());
+    if (json.contains("directDescriptorKey"))
+        out.directDescriptorKey = quint32(json["directDescriptorKey"].toInteger());
+    if (json.contains("waveAAttacks"))
+        out.waveAAttacks = json["waveAAttacks"].toBool();
     if (json["battleBgm"].isObject())
         out.battleBgm = json["battleBgm"].toObject();
     if (json["situationBgm"].isObject())
@@ -220,6 +271,21 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
     }
     if (json.contains("overflowBootChainedTarget"))
         out.overflowBootChainedTarget = quint32(json["overflowBootChainedTarget"].toInteger());
+    if (json.contains("overflowRomStart"))
+        out.overflowRomStart = quint32(json["overflowRomStart"].toInteger());
+    if (json.contains("overflowRamBase"))
+        out.overflowRamBase = quint32(json["overflowRamBase"].toInteger());
+    if (json.contains("overflowBytes"))
+        out.overflowBytes = quint32(json["overflowBytes"].toInteger());
+    if (json.contains("overflowBssBase"))
+        out.overflowBssBase = quint32(json["overflowBssBase"].toInteger());
+    if (json.contains("overflowBssBytes"))
+        out.overflowBssBytes = quint32(json["overflowBssBytes"].toInteger());
+    if (json["effectSymbols"].isObject()) {
+        const auto syms = json["effectSymbols"].toObject();
+        for (auto it = syms.begin(); it != syms.end(); ++it)
+            out.effectSymbols.insert(it.key(), quint32(it.value().toInteger()));
+    }
     if (json["retailOverlayDescriptors"].isObject()) {
         const auto descs = json["retailOverlayDescriptors"].toObject();
         for (auto it = descs.begin(); it != descs.end(); ++it)
