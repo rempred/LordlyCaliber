@@ -252,6 +252,13 @@ SaveDocument SaveDocument::newArmy(const Project &project) {
     for (int i = 0; i < 13; ++i)
         record[i] = char(i < 6 ? QByteArray("Magnus")[i] + 16 : 255);
     QByteArray memory(0x400000, 0);
+    // Initialize OB64's 18-byte Opts42 block (D_800E9C08 = D_800ABD80: repeat timing,
+    // text speed 0x0200, battle animations ON, sound defaults) so new saves do not stall
+    // cutscene text playback on zero text speed.
+    static constexpr char defaultOpts[18] = {
+        0x05, 0x00, 0x02, 0x00, 0x02, 0x00, 0x01, 0x01, 0x01,
+        0x01, 0x01, 0x01, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00};
+    memory.replace(0x0e9c08, 18, defaultOpts, 18);
     memory[save_detail::roster + 17] = 1;
     memory[save_detail::roster + 18] = 1;
     memory.replace(0x193ab0, 6, QByteArray(6, 7));
@@ -271,9 +278,20 @@ SaveDocument SaveDocument::newArmy(const Project &project) {
                  quint8(u8(result.data_, at) | (((value >> (cell.bits - 1 - b)) & 1) << shift)));
         }
     }
+    // Match OB64's boot_resource_probe_id_materialize / dispatch_prepare layout so
+    // retail and modded ROMs recognize Slot 0 as occupied (nonzero generation word
+    // at record + 0x0C) and Slots 1, 14, and 15 as valid clean empty/options slots
+    // instead of reporting SRAM corruption or crashing the Load Game menu.
+    put32(result.data_, 16 + 0x0C, 1U);
     result.syncPreviewHeader(result.data_, 16, memory, QByteArray(0x400000, 0), true);
+    lc_save_record_seal(reinterpret_cast<unsigned char *>(result.data_.data()),
+                        16, 14, 0);
     lc_save_record_seal(reinterpret_cast<unsigned char *>(result.data_.data() + 16),
                         LC_SAVE_NORMAL_BYTES, 0, 0);
+    lc_save_record_seal(
+        reinterpret_cast<unsigned char *>(result.data_.data() + 16 + LC_SAVE_NORMAL_BYTES),
+        LC_SAVE_NORMAL_BYTES, 1, 0);
+    result.data_.replace(int(lc_save_record_offset(15, 0)) + 4, 8, "QuestOG3");
     const int targetBagCap =
         project.tools()
             ? std::clamp(project.tools()->gameRules().value("consumableBagCapacity"), 40, 254)

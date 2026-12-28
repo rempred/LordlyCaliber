@@ -879,6 +879,16 @@ if(BUILD_TESTING)
       lha_encoding_compatibility eset_framing_compatibility scenario_resource_mips world_resource_mips
       PROPERTIES LABELS slow COST 50)
   endif()
+  find_program(PYTHON_EXECUTABLE NAMES python3 python)
+  if(PYTHON_EXECUTABLE)
+    add_test(NAME ares_live_smoke
+      COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ares_verify/ares_verify.py"
+        --skip-if-unconfigured
+        --cli "$<TARGET_FILE:LordlyCaliber-cli>"
+        --tier smoke
+        --port 9159)
+    set_tests_properties(ares_live_smoke PROPERTIES LABELS "slow;ares" COST 90 SKIP_RETURN_CODE 77)
+  endif()
 endif()
 
 lordly_embed_engine_files(game/director/events.json)

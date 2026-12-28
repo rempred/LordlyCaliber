@@ -3632,10 +3632,17 @@ class SaveDocumentTests : public QObject {
             const auto rom = Rom::open(path);
             auto project = Project::fromRom(rom);
             auto doc = SaveDocument::newArmy(project);
-            // Verify newArmy wrote the initial preview header (protagonist "Magnus").
+            // Verify newArmy wrote valid N64 SRAM slot headers, nonzero Slot 0 generation,
+            // and the initial preview header (protagonist "Magnus").
             const auto raw0 = doc.serialize();
+            QCOMPARE(raw0.mid(4, 8), QByteArray("QuestOG3", 8));
+            QVERIFY(u32(raw0, 16 + 0x0C) != 0U);
+            QCOMPARE(u32(raw0, 16 + int(LC_SAVE_NORMAL_BYTES) + 0x0C), 0U);
+            QCOMPARE(raw0.mid(16 + int(LC_SAVE_NORMAL_BYTES) + 4, 8), QByteArray("QuestOG3", 8));
+            QCOMPARE(raw0.mid(int(lc_save_record_offset(15, 0)) + 4, 8), QByteArray("QuestOG3", 8));
             QCOMPARE(raw0.mid(16 + 0x18, 7), QByteArray("Magnus\0", 7));
             QCOMPARE(u8(raw0, 16 + 0x10), quint8(0));
+            QCOMPARE(u16(doc.optionsBytes(), 4), quint16(0x0200));
 
             // Edit protagonist name, game metadata, chapter flags, and verify preview header auto-syncs!
             doc.apply(doc.planEdit(SaveTable::Characters, 1, "name", "Arthur"), true);

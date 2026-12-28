@@ -1,0 +1,997 @@
+"""Ogre Battle 64 state-machine probes and automated assertions for Ares v148."""
+
+from __future__ import annotations
+
+import json
+import math
+import pathlib
+import statistics
+import struct
+import time
+import zlib
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
+from gdb_client import (
+    ADDR_BOOT_SLOT_DEPTH,
+    ADDR_BOOT_SLOT_STACK,
+    ADDR_BOOT_SLOT_TOP,
+    ADDR_CURRENT_STATE,
+    ADDR_FRAME_COUNTER,
+    ADDR_FRAME_STRUCTS,
+    ADDR_LC05_ARENA0_END,
+    ADDR_OS_MEM_SIZE,
+    ADDR_STATE_SLOT_STATUS,
+    ADDR_VANILLA_ARENA0_END,
+    AresInstance,
+    BTN_A,
+    BTN_B,
+    BTN_DOWN,
+    BTN_RIGHT,
+    BTN_START,
+    GdbClient,
+    HangError,
+    framebuffer_stats,
+    write_ppm_rgba5551,
+)
+
+# Verified US Rev 0 OB64 runtime RAM addresses.
+ADDR_QUEST_PHASE = 0x801BA6EC  # State 10 Quest logo phase & State 18 Load menu phase
+ADDR_QUEST_ZBUF = 0x801B8094  # Aux/Z-buffer in State 10
+ADDR_QUEST_CAM_PTR = 0x801B848C  # +0x1108 = eye2 float (~500.0 during 3D cube)
+ADDR_WORLD_MODE = 0x801977C8  # 1 = World Map, 2 = Army Org
+ADDR_WORLD_CTX = 0x80197AF8  # World Map scene context ptr
+ADDR_ARMY_ORG_WS = 0x80196AF8  # g_army_org_workspace
+ADDR_PLAYER_GOTH = 0x80196A6C  # g_player_goth (u32)
+ADDR_CHAOS_FRAME = 0x801936A9  # Chaos Frame (u8)
+ADDR_PLAYER_ROSTER = 0x80193BC0  # g_player_character_records (100 * 56 B = 5600 B)
+SIZE_PLAYER_ROSTER = 5600
+ADDR_SOLDIER_POOL = 0x80190F80  # g_player_soldier_pool (364 B)
+SIZE_SOLDIER_POOL = 364
+
+# Stage map symbols.
+ADDR_ACTIVE_SCENARIO_KEY = 0x800E8350  # D_800E8350 (u8 committed scenario key)
+ADDR_REQ_SCENARIO_A = 0x8018F481  # D_8018F481
+ADDR_REQ_SCENARIO_B = 0x801936A7  # D_801936A7
+ADDR_STAGE_RESUME_FLAG = 0x80186FF0  # D_80186FF0 (0 = fresh init)
+ADDR_MENU_MODE_FLAG = 0x801936E0  # D_801936E0
+ADDR_MAP_UNIT_POOL = 0x801910F0  # suspend_records_801910F0 (50 * 0xC0)
+ADDR_STAGE_CLOCK_HOUR = 0x80196A2C  # stageHour (u16, 0..23)
+
+# Battle & cutscene launch symbols.
+ADDR_BATTLE_CLASH_DESC = 0x801976D8  # g_battle_clash_descriptor (28 B)
+ADDR_BATTLE_TEMPLATE_ID = 0x80197B60  # D_80197B60 (u16; bit 15 = 1v1 duel!)
+ADDR_BATTLE_ANIM_OPT = 0x800E9C12  # D_800E9C12 (1 = Animations ON, 0 = OFF)
+ADDR_SCENE_REQUEST = 0x8018F1A0  # D_8018F1A0 (0x8000 = battle; 1..1497 = cutscene)
+ADDR_SCENE_PARAM = 0x8018F1A4  # D_8018F1A4
+ADDR_BATTLE_CTX_PTR = 0x801CE8BC  # g_battle_scene_context
+ADDR_BATTLE_STREAM_PTR = 0x801CE8C0  # g_battle_command_stream
+ADDR_BATTLE_ENV_DIM = 0x801CEAA8  # D_801CEAA8..B (spell dim bytes)
+ADDR_CUTSCENE_ACTIVE_SEL = 0x8022A994  # D_8022A994 (u16 active selector)
+
+# State 8 Chronicle symbols.
+ADDR_CHRONICLE_FB0 = 0x8018FC00  # D_8018FC00
+ADDR_CHRONICLE_FB1 = 0x8018FC04  # D_8018FC04
+ADDR_FB_ALLOC_PENDING = 0x800AEE72  # D_800AEE72 (u8, must drop to 0)
+
+# BattleRosterRecord layout (verified sizeof == 0xF8).
+ROSTER_OFFSET_IN_CTX = 0x01C4
+ROSTER_STRIDE = 0xF8
+ROSTER_COUNT = 10
+OFF_PRIMARY_CHILD0 = 0x00
+OFF_HP = 0x20
+OFF_MAX_HP = 0x22
+OFF_BATTLE_FLAGS = 0x40
+OFF_PRIMARY_CLASS = 0x48
+OFF_ACTIONS_USED = 0x6C
+OFF_ACTION_LIMIT = 0x70
+OFF_MEMBER_INDEX = 0xF6
+
+# CharacterRecord56 layout (sizeof == 0x38).
+CHAR56_STRIDE = 0x38
+CHAR56_OFF_PRIMARY_CLASS = 0x11
+CHAR56_OFF_MAX_HP = 0x16
+CHAR56_OFF_HP = 0x18
+ADDR_MISSION_SEQ_COUNTER = 0x801936AB  # D_801936AB (incremented by sel=1078)
+
+# Status flag bits in BattleRosterRecord.battle_flags.
+FLAG_PETRIFY = 0x02
+FLAG_SLEEP = 0x04
+FLAG_PARALYZE = 0x08
+FLAG_POISON = 0x10
+BAD_HEAL_STATUS_MASK = FLAG_PETRIFY | FLAG_SLEEP | FLAG_PARALYZE | FLAG_POISON
+
+# BattleSceneContext offsets.
+CTX_OFF_RESULT_PHASE = 0x6044
+CTX_OFF_SIDE0_SCORE = 0x6060
+CTX_OFF_SIDE1_SCORE = 0x6064
+
+
+@dataclass
+class RomMetadata:
+    rom_path: pathlib.Path
+    has_lc05clas: bool = False
+    zero_smc_high_attack: bool = False
+    is_8mb_target: bool = False
+    overflow_ram_base: int = 0
+    overflow_is_4mb: bool = False
+    bugfix_count: int = 0
+    manifest_json: dict = field(default_factory=dict)
+
+    @property
+    def arena0_end_addr(self) -> int:
+        return ADDR_LC05_ARENA0_END if self.has_lc05clas else ADDR_VANILLA_ARENA0_END
+
+    @property
+    def stream_offsets(self) -> dict[str, int]:
+        if self.zero_smc_high_attack:
+            return {
+                "cursor": 0x010,
+                "length": 0x014,
+                "wait": 0x018,
+                "wait_limit": 0x019,
+                "mode": 0x020,
+                "field_822": 0x022,
+                "remaining": 0x024,
+                "minimum_time": 0x028,
+                "commands": 0x064,
+            }
+        return {
+            "cursor": 0x810,
+            "length": 0x814,
+            "wait": 0x818,
+            "wait_limit": 0x819,
+            "mode": 0x820,
+            "field_822": 0x822,
+            "remaining": 0x824,
+            "minimum_time": 0x828,
+            "commands": 0x010,
+        }
+
+
+def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
+    """Inspect ROM descriptors (LC05CLAS, LCBF0001) and optional .layout.json sidecar."""
+    raw = rom_path.read_bytes()
+    if raw[:4] == b"\x37\x80\x40\x12":
+        z64 = bytearray(len(raw))
+        z64[0::2] = raw[1::2]
+        z64[1::2] = raw[0::2]
+        raw = bytes(z64)
+    elif raw[:4] == b"\x40\x12\x37\x80":
+        z64 = bytearray(len(raw))
+        for i in range(0, len(raw), 4):
+            z64[i : i + 4] = raw[i : i + 4][::-1]
+        raw = bytes(z64)
+
+    meta = RomMetadata(rom_path=rom_path)
+    if len(raw) >= 0x5DC88 and raw[0x5DC80:0x5DC88] == b"LC05CLAS":
+        meta.has_lc05clas = True
+
+    if len(raw) >= 0x27C5C60 and raw[0x27C5C00:0x27C5C08] == b"LCBF0001":
+        hdr = raw[0x27C5C00:0x27C5C60]
+        payload_off, payload_size, flags = struct.unpack_from(">III", hdr, 12)
+        if payload_off + payload_size <= len(raw) and payload_size > 0:
+            blob = raw[payload_off : payload_off + payload_size]
+            try:
+                json_bytes = zlib.decompress(blob[4:]) if (flags & 1) else blob
+                mjson = json.loads(json_bytes.decode("utf-8"))
+                meta.manifest_json = mjson
+                meta.zero_smc_high_attack = bool(mjson.get("highAttack", False))
+                meta.is_8mb_target = mjson.get("hardwareTarget") == "8mb"
+                meta.bugfix_count = len(mjson.get("bugfixes", []))
+            except Exception:
+                pass
+
+    sidecar = pathlib.Path(str(rom_path) + ".layout.json")
+    if sidecar.is_file():
+        try:
+            ljson = json.loads(sidecar.read_text(encoding="utf-8"))
+            ov = ljson.get("overflow", {})
+            if ov.get("romStart", 0):
+                meta.overflow_ram_base = int(ov.get("ramBase", 0))
+                meta.overflow_is_4mb = bool(ov.get("arenaInitHookRom", 0))
+                if not meta.overflow_is_4mb and meta.overflow_ram_base >= 0x80400000:
+                    meta.is_8mb_target = True
+        except Exception:
+            pass
+    return meta
+
+
+def hotload_state(
+    gdb: GdbClient,
+    proc,
+    target_state: int,
+    pre_setup: Optional[Callable[[GdbClient], None]] = None,
+) -> None:
+    """Cleanly transition OB64 to target_state while halted at 0x800729C4.
+
+    States 5 (World Map) and 6 (Army Org) have no-op BootSceneRecord.leave hooks and
+    free their Arena 0 resources inside their update loops (phase 0x6E / mode 999)
+    immediately before returning 1 (0xFFFE pop). When leaving State 5 or 6, stage
+    D_800AEFE0[0].state = target_state as parent and trigger native cleanup so zero
+    Arena 0 bytes leak across sequential hotloads.
+    """
+    gdb.halt_at_frame_sync(proc=proc)
+    cur_state = gdb.read_u16(ADDR_CURRENT_STATE)
+    if pre_setup is not None:
+        pre_setup(gdb)
+
+    if cur_state == 5:
+        world_ctx = gdb.read_u32(ADDR_WORLD_CTX)
+        if 0x80000000 <= world_ctx < 0x80800000:
+            # Stage parent slot 0 = target_state, active slot 1 = State 5 -> parent 0.
+            slots = struct.pack(">IHH IHH", 0, target_state & 0x7FFF, 0, ADDR_BOOT_SLOT_STACK, 5, 0)
+            gdb.write_mem(ADDR_BOOT_SLOT_STACK, slots)
+            gdb.write_u32(ADDR_BOOT_SLOT_TOP, ADDR_BOOT_SLOT_STACK + 8)
+            gdb.write_u8(ADDR_BOOT_SLOT_DEPTH, 2)
+            # Trigger native func_00079d18() cleanup + return 1 (0xFFFE pop to slot 0).
+            gdb.write_u16(world_ctx + 0x46C, 1)
+            gdb.write_u16(world_ctx + 0x1C4, 0x6E)
+            return
+
+    if cur_state == 6:
+        org_ws = gdb.read_u32(ADDR_ARMY_ORG_WS)
+        if 0x80000000 <= org_ws < 0x80800000:
+            slots = struct.pack(">IHH IHH", 0, target_state & 0x7FFF, 0, ADDR_BOOT_SLOT_STACK, 6, 0)
+            gdb.write_mem(ADDR_BOOT_SLOT_STACK, slots)
+            gdb.write_u32(ADDR_BOOT_SLOT_TOP, ADDR_BOOT_SLOT_STACK + 8)
+            gdb.write_u8(ADDR_BOOT_SLOT_DEPTH, 2)
+            # Trigger native func_000ae908() cleanup + return 1 (0xFFFE pop to slot 0).
+            gdb.write_u16(org_ws + 0x120, 999)
+            return
+
+    # States with real leave() callbacks (2, 3, 4, 8, 18, 20, etc.): stage slot 0 = target_state
+    # as parent of slot 1 so BOTH 0x8000|target replacement AND any leave() that overwrites
+    # g_state_slot_status with 0xFFFE (such as Stage Map's teardown) land cleanly on target_state.
+    # When leaving State 2/3/13 (Cutscene / Stage Map), release every active window/task in
+    # g_state_slot_records[0..5] (0x800E82C8, stride 0xA8) cleanly while the overlay is still
+    # loaded by setting flags2 |= 2 and flags3 |= 4 and stepping 3 frames so OB64 calls
+    # boot_state_slot_record_release_recursive() on any open dialogue / briefing / oath panel.
+    if cur_state in (2, 3, 13):
+        any_active = False
+        for slot in range(6):
+            rec_addr = 0x800E82C8 + slot * 0xA8
+            if gdb.read_u16(rec_addr) & 0x8000:
+                any_active = True
+                gdb.write_u8(rec_addr + 2, gdb.read_u8(rec_addr + 2) | 0x02)
+                gdb.write_u8(rec_addr + 3, gdb.read_u8(rec_addr + 3) | 0x04)
+        if any_active:
+            gdb.advance_frames(3, proc=proc)
+        for slot in range(6):
+            rec_addr = 0x800E82C8 + slot * 0xA8
+            if gdb.read_u16(rec_addr) & 0x8000:
+                gdb.write_u16(rec_addr, 0)
+    if cur_state == 3:
+        for ptr_addr in (0x8018FC68, 0x80197B18, 0x80197B1C):
+            ptr_val = gdb.read_u32(ptr_addr)
+            if 0x80000000 <= ptr_val < 0x80243DB0:
+                gdb.write_u32(ptr_addr, 0)
+        # Detach any Stage Map Panel callbacks (e.g. stage_map_draw_dialog_text in ovl_07)
+        # from g_panel_list (0x8018FDC0) so State 5 never invokes unloaded ovl_07 code.
+        plist = gdb.read_u32(0x8018FDC0)
+        if 0x80000000 <= plist < 0x80800000:
+            gdb.write_u16(plist, 0)
+            gdb.write_u32(plist + 4, 0)
+    slots = struct.pack(">IHH IHH", 0, target_state & 0x7FFF, 0, ADDR_BOOT_SLOT_STACK, cur_state & 0x7FFF, 0)
+    gdb.write_mem(ADDR_BOOT_SLOT_STACK, slots)
+    gdb.write_u32(ADDR_BOOT_SLOT_TOP, ADDR_BOOT_SLOT_STACK + 8)
+    gdb.write_u8(ADDR_BOOT_SLOT_DEPTH, 2)
+    gdb.write_u16(ADDR_STATE_SLOT_STATUS, 0x8000 | (target_state & 0x7FFF))
+
+
+def _scan_sprite_prim_colors(dl_cmds: list[tuple[int, int]]) -> list[tuple[int, int, int, int]]:
+    """Extract opaque (R, G, B, A) G_SETPRIMCOLOR commands emitted by battle actor sprite renderers.
+
+    In func_001F3C00 / func_001F5228 every billboarded character body part emits:
+      G_SETPRIMCOLOR (0xFA000000) -> [optional G_DL stateA/B (0xDE000000)] -> G_MTX scale (0xDA380000).
+    """
+    prims: list[tuple[int, int, int, int]] = []
+    n = len(dl_cmds)
+    for idx, (w0, w1) in enumerate(dl_cmds):
+        if w0 != 0xFA000000:
+            continue
+        is_actor_sprite = False
+        if idx + 1 < n and dl_cmds[idx + 1][0] == 0xDA380000:
+            is_actor_sprite = True
+        elif (
+            idx + 2 < n
+            and dl_cmds[idx + 1][0] == 0xDE000000
+            and dl_cmds[idx + 2][0] == 0xDA380000
+        ):
+            is_actor_sprite = True
+        if not is_actor_sprite:
+            continue
+        r = (w1 >> 24) & 0xFF
+        g = (w1 >> 16) & 0xFF
+        b = (w1 >> 8) & 0xFF
+        a = w1 & 0xFF
+        if a >= 0xF0:
+            prims.append((r, g, b, a))
+    return prims
+
+
+def suite_boot_and_load(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    sram_meta: dict,
+) -> dict:
+    """Suite 1: Natural cold boot (State 9 -> 10 Quest 3D -> 4 Title -> 18 Load -> 5 World Map)."""
+    t0 = time.monotonic()
+    saw_st9 = False
+    saw_st10_still = False
+    saw_st10_3d = False
+    saw_aux_z = False
+    saw_eye_500 = False
+
+    def observe_intro(g: GdbClient) -> bool:
+        nonlocal saw_st9, saw_st10_still, saw_st10_3d, saw_aux_z, saw_eye_500
+        st = g.read_u16(ADDR_CURRENT_STATE)
+        if st == 9:
+            saw_st9 = True
+        elif st == 10:
+            qph = g.read_u32(ADDR_QUEST_PHASE)
+            if 1 <= qph <= 9:
+                saw_st10_still = True
+            if 11 <= qph <= 14:
+                saw_st10_3d = True
+                zbuf = g.read_u32(ADDR_QUEST_ZBUF)
+                if zbuf >= 0x801BA710:
+                    saw_aux_z = True
+                cam = g.read_u32(ADDR_QUEST_CAM_PTR)
+                if 0x80000000 <= cam < 0x80800000:
+                    eye2 = g.read_f32(cam + 0x1108)
+                    if abs(eye2 - 500.0) < 0.05:
+                        saw_eye_500 = True
+        return st == 4 and saw_st10_3d
+
+    gdb.wait_until(observe_intro, timeout_s=85.0, poll_s=0.35, desc="Title Screen (State 4)", proc=ares.proc)
+
+    os_mem = gdb.read_u32(ADDR_OS_MEM_SIZE)
+    expected_mem = 0x00800000 if ares.expansion_pak else 0x00400000
+    assert os_mem == expected_mem, f"osMemSize={os_mem:#010x}, expected {expected_mem:#010x}"
+
+    arena0_end = gdb.read_u32(meta.arena0_end_addr)
+    if not ares.expansion_pak:
+        assert 0x80350000 <= arena0_end <= 0x80400000, f"Unexpected 4 MiB Arena 0 end: {arena0_end:#010x}"
+        if meta.overflow_is_4mb and meta.overflow_ram_base:
+            assert arena0_end == meta.overflow_ram_base, (
+                f"Arena 0 end {arena0_end:#010x} != 4 MiB overflow.ramBase {meta.overflow_ram_base:#010x}"
+            )
+
+    # Transition from Title (State 4) to Load Menu (State 18) and load Slot 0 via virtual A press.
+    hotload_state(gdb, ares.proc, 18)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) == 18 and g.read_u32(ADDR_QUEST_PHASE) == 4,
+        timeout_s=15.0,
+        poll_s=0.2,
+        desc="Load Menu ready (State 18, phase 4)",
+        proc=ares.proc,
+    )
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=10, proc=ares.proc)
+    # Confirm Slot 0 load prompt if needed.
+    try:
+        gdb.wait_until(
+            lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+            timeout_s=5.0,
+            poll_s=0.2,
+            desc="World Map after first A",
+            proc=ares.proc,
+        )
+    except HangError:
+        dbg_phase = gdb.read_u32(ADDR_QUEST_PHASE)
+        dbg_cnt = gdb.read_u32(0x800C6D60)
+        dbg_e8100 = gdb.read_u16(0x800E8100)
+        dbg_e79b0 = gdb.read_u16(0x800E79B0)
+        dbg_pad = gdb.read_mem(0x800AEE78, 6).hex()
+        print(
+            f"    [diag] State 18 after 1st A: state={gdb.read_u16(ADDR_CURRENT_STATE)} "
+            f"phase={dbg_phase} cont_cnt={dbg_cnt} E8100={dbg_e8100:#06x} E79B0={dbg_e79b0:#06x} pad={dbg_pad}",
+            flush=True,
+        )
+        gdb.press_buttons(BTN_A, hold_frames=4, release_frames=10, proc=ares.proc)
+        gdb.wait_until(
+            lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+            timeout_s=12.0,
+            poll_s=0.2,
+            desc="World Map (State 5) after SRAM load",
+            proc=ares.proc,
+        )
+
+    # Wait a few frames for World Map init and verify SRAM RAM parity.
+    gdb.advance_frames(15, proc=ares.proc)
+    loaded_goth = gdb.read_u32(ADDR_PLAYER_GOTH)
+    loaded_cf = gdb.read_u8(ADDR_CHAOS_FRAME)
+    assert loaded_goth == sram_meta["goth"], (
+        f"Loaded Goth={loaded_goth} != seeded {sram_meta['goth']}"
+    )
+    assert loaded_cf == sram_meta["chaosFrame"], (
+        f"Loaded ChaosFrame={loaded_cf} != seeded {sram_meta['chaosFrame']}"
+    )
+
+    return {
+        "ok": True,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "osMemSize": hex(os_mem),
+        "arena0End": hex(arena0_end),
+        "st9": saw_st9,
+        "st10_still": saw_st10_still,
+        "st10_3d": saw_st10_3d,
+        "auxZ": saw_aux_z,
+        "eye500": saw_eye_500,
+        "loadedGoth": loaded_goth,
+        "loadedCF": loaded_cf,
+    }
+
+
+def suite_world_army_shop(ares: AresInstance, gdb: GdbClient, meta: RomMetadata) -> dict:
+    """Suite 2: World Map (State 5), Army Org (State 6), and Melphy's Recovery Shop (State 21->20)."""
+    t0 = time.monotonic()
+
+    # Ensure we are on World Map (State 5).
+    if gdb.read_u16(ADDR_CURRENT_STATE) != 5:
+        hotload_state(gdb, ares.proc, 5)
+        gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="State 5", proc=ares.proc)
+        gdb.advance_frames(15, proc=ares.proc)
+
+    world_mode = gdb.read_u32(ADDR_WORLD_MODE)
+    world_ctx = gdb.read_u32(ADDR_WORLD_CTX)
+    assert world_mode == 1, f"Expected D_801977C8 == 1 on World Map, got {world_mode}"
+    assert 0x80000000 <= world_ctx < 0x80800000, f"Invalid World Map ctx {world_ctx:#010x}"
+    gdb.press_buttons(BTN_RIGHT, hold_frames=3, release_frames=6, proc=ares.proc)
+    wm_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    assert wm_fb["non_black_ratio"] >= 0.10, f"World Map FB appears blank: {wm_fb}"
+
+    # Transition cleanly from World Map (State 5 -> native cleanup) into Army Org (State 6).
+    hotload_state(gdb, ares.proc, 6, pre_setup=lambda g: g.write_u8(ADDR_MENU_MODE_FLAG, 0))
+    gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 6, timeout_s=12.0, desc="State 6 Army Org", proc=ares.proc)
+    gdb.advance_frames(20, proc=ares.proc)
+    org_mode = gdb.read_u32(ADDR_WORLD_MODE)
+    org_ws = gdb.read_u32(ADDR_ARMY_ORG_WS)
+    assert org_mode == 2, f"Expected D_801977C8 == 2 in Army Org, got {org_mode}"
+    assert 0x80000000 <= org_ws < 0x80800000, f"Invalid Army Org workspace {org_ws:#010x}"
+    # Exercise menu navigation (Units / Items / Class Change / B back).
+    gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=5, proc=ares.proc)
+    gdb.press_buttons(BTN_A, hold_frames=2, release_frames=10, proc=ares.proc)
+    gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=5, proc=ares.proc)
+    org_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    assert org_fb["non_black_ratio"] >= 0.10, f"Army Org FB appears blank: {org_fb}"
+    gdb.press_buttons(BTN_B, hold_frames=2, release_frames=6, proc=ares.proc)
+
+    # Transition cleanly from Army Org (native cleanup) into Melphy's Recovery Shop (State 21 -> 20).
+    hotload_state(gdb, ares.proc, 21)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) == 20,
+        timeout_s=15.0,
+        desc="State 20 Recovery Shop",
+        proc=ares.proc,
+    )
+    gdb.advance_frames(45, proc=ares.proc)
+    shop_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    if shop_fb["non_black_ratio"] < 0.10:
+        gdb.advance_frames(30, proc=ares.proc)
+        shop_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    assert shop_fb["non_black_ratio"] >= 0.10, f"Recovery Shop FB appears blank: {shop_fb}"
+
+    # Return cleanly to World Map (State 5).
+    hotload_state(gdb, ares.proc, 5)
+    gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="Return to State 5", proc=ares.proc)
+    gdb.advance_frames(10, proc=ares.proc)
+
+    return {
+        "ok": True,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "worldNonBlack": round(wm_fb["non_black_ratio"], 3),
+        "armyOrgNonBlack": round(org_fb["non_black_ratio"], 3),
+        "shopNonBlack": round(shop_fb["non_black_ratio"], 3),
+    }
+
+
+def suite_stage_maps(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    scenario_keys: list[int],
+) -> dict:
+    """Suite 3: Multi-scenario Stage Map loading, unit pool sanity, and Day/Night lighting."""
+    t0 = time.monotonic()
+    results: list[dict] = []
+
+    for key in scenario_keys:
+        def setup_stage(g: GdbClient, k: int = key) -> None:
+            g.write_u8(ADDR_REQ_SCENARIO_A, k)
+            g.write_u8(ADDR_REQ_SCENARIO_B, k)
+            g.write_u8(ADDR_STAGE_RESUME_FLAG, 0)
+            g.write_u8(ADDR_MENU_MODE_FLAG, 0)
+
+        hotload_state(gdb, ares.proc, 3, pre_setup=setup_stage)
+        gdb.wait_until(
+            lambda g, k=key: g.read_u16(ADDR_CURRENT_STATE) == 3 and g.read_u8(ADDR_ACTIVE_SCENARIO_KEY) == k,
+            timeout_s=20.0,
+            poll_s=0.25,
+            desc=f"Stage Map key={key}",
+            proc=ares.proc,
+        )
+        gdb.advance_frames(35, proc=ares.proc)
+        # Dismiss the opening mission-objective dialog ("Capture the enemy headquarters.")
+        # cleanly so stage_map_draw_dialog_text (Panel in g_panel_list) closes before exit.
+        gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
+        gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
+
+        # Sample terrain FB at daytime (hour=12), then switch to night (hour=0) on first scenario.
+        gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 12)
+        gdb.advance_frames(15, proc=ares.proc)
+        day_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+        assert day_fb["non_black_ratio"] >= 0.15, f"Stage {key} terrain FB blank: {day_fb}"
+
+        night_luma = None
+        if key == scenario_keys[0]:
+            gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 0)
+            gdb.advance_frames(30, proc=ares.proc)
+            night_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+            night_luma = round(night_fb["mean_luma"], 1)
+
+        # Validate active MapUnit pool coordinates are finite.
+        pool_bytes = gdb.read_mem(ADDR_MAP_UNIT_POOL, 20 * 0xC0)
+        finite_units = 0
+        for i in range(20):
+            rec = pool_bytes[i * 0xC0 : (i + 1) * 0xC0]
+            if len(rec) < 0x40:
+                break
+            x, y, z = struct.unpack_from(">fff", rec, 0x08)
+            flags = struct.unpack_from(">H", rec, 0x04)[0]
+            if flags != 0:
+                assert math.isfinite(x) and math.isfinite(y) and math.isfinite(z), (
+                    f"Stage {key} MapUnit {i} has non-finite coords ({x},{y},{z})"
+                )
+                assert abs(x) < 1e6 and abs(y) < 1e6 and abs(z) < 1e6, (
+                    f"Stage {key} MapUnit {i} coords out of range ({x},{y},{z})"
+                )
+                finite_units += 1
+
+        results.append({
+            "key": key,
+            "dayNonBlack": round(day_fb["non_black_ratio"], 3),
+            "dayLuma": round(day_fb["mean_luma"], 1),
+            "nightLuma": night_luma,
+            "activeUnits": finite_units,
+        })
+
+        # Return to State 5 after each scenario so Stage Map overlay/BSS unloads cleanly.
+        hotload_state(gdb, ares.proc, 5)
+        gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="Return to State 5", proc=ares.proc)
+        gdb.advance_frames(10, proc=ares.proc)
+
+    return {"ok": True, "elapsed_s": round(time.monotonic() - t0, 2), "scenarios": results}
+
+
+def _read_battle_actors(gdb: GdbClient, ctx_addr: int) -> list[dict]:
+    """Read all 20 BattleRosterRecord structs from BattleSceneContext."""
+    raw = gdb.read_mem(ctx_addr + ROSTER_OFFSET_IN_CTX, ROSTER_COUNT * ROSTER_STRIDE)
+    actors: list[dict] = []
+    for i in range(ROSTER_COUNT):
+        base = i * ROSTER_STRIDE
+        if base + ROSTER_STRIDE > len(raw):
+            break
+        rec = raw[base : base + ROSTER_STRIDE]
+        primary_class = struct.unpack_from(">i", rec, OFF_PRIMARY_CLASS)[0]
+        if primary_class == 0:
+            continue
+        child0 = struct.unpack_from(">I", rec, OFF_PRIMARY_CHILD0)[0]
+        hp, max_hp = struct.unpack_from(">HH", rec, OFF_HP)
+        bflags = struct.unpack_from(">I", rec, OFF_BATTLE_FLAGS)[0]
+        actions_used, action_limit = struct.unpack_from(">ii", rec, OFF_ACTIONS_USED)
+        member_idx = rec[OFF_MEMBER_INDEX]
+        actors.append({
+            "slot": i,
+            "side": (bflags >> 8) & 1,
+            "class_id": primary_class & 0xFF,
+            "member_index": member_idx,
+            "child0": child0,
+            "hp": hp,
+            "max_hp": max_hp,
+            "battle_flags": bflags,
+            "actions_used": actions_used,
+            "action_limit": action_limit,
+        })
+    return actors
+
+
+def _run_one_battle(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    label: str,
+    setup_fn: Callable[[GdbClient], None],
+    anim_on: bool = True,
+    check_brightness: bool = False,
+    check_cleric_heal: bool = False,
+    fail_ppm_dir: Optional[pathlib.Path] = None,
+) -> dict:
+    """Launch a single battle via State 2 (0x8002), monitor stream/actors/brightness, assert invariants."""
+    t0 = time.monotonic()
+    soff = meta.stream_offsets
+
+    def full_setup(g: GdbClient) -> None:
+        g.write_u8(ADDR_BATTLE_ANIM_OPT, 1 if anim_on else 0)
+        setup_fn(g)
+        g.write_u16(ADDR_SCENE_REQUEST, 0x8000)
+        g.write_u16(ADDR_SCENE_PARAM, 0)
+
+    hotload_state(gdb, ares.proc, 2, pre_setup=full_setup)
+
+    # Wait until battle scene context & command stream are initialized and combat enters result_phase >= 1.
+    def battle_ready(g: GdbClient) -> bool:
+        st = g.read_u16(ADDR_CURRENT_STATE)
+        if st not in (2, 13):
+            return False
+        ctx = g.read_u32(ADDR_BATTLE_CTX_PTR)
+        stm = g.read_u32(ADDR_BATTLE_STREAM_PTR)
+        if not (0x80000000 <= ctx < 0x80800000 and 0x80000000 <= stm < 0x80800000):
+            return False
+        length = g.read_s32(stm + soff["length"])
+        return length > 0
+
+    gdb.wait_until(battle_ready, timeout_s=20.0, poll_s=0.2, desc=f"Battle {label} init", proc=ares.proc)
+
+    ctx = gdb.read_u32(ADDR_BATTLE_CTX_PTR)
+    stm = gdb.read_u32(ADDR_BATTLE_STREAM_PTR)
+    init_length = gdb.read_s32(stm + soff["length"])
+    init_actors = _read_battle_actors(gdb, ctx)
+    initial_hp = {a["slot"]: a["hp"] for a in init_actors}
+    wounded_slots = [a["slot"] for a in init_actors if a["hp"] < a["max_hp"]]
+    wounded_sides = {a["side"] for a in init_actors if a["slot"] in wounded_slots}
+    cleric_slots = [
+        a["slot"]
+        for a in init_actors
+        if a["class_id"] in (18, 32) and (not wounded_sides or a["side"] in wounded_sides)
+    ]
+
+    # Brightness check on an early idle daytime frame (halted deterministically at 0x800729C4).
+    brightness_info: dict = {}
+    if check_brightness and anim_on:
+        # Step a few frames so actors are fully drawn onto the battlefield before spells dim the scene.
+        gdb.advance_frames(20, proc=ares.proc)
+        dl_cmds = gdb.capture_completed_display_list()
+        prims = _scan_sprite_prim_colors(dl_cmds)
+        if not prims:
+            # Step 15 more frames in case opening fade/banner hadn't drawn actors yet.
+            gdb.advance_frames(25, proc=ares.proc)
+            dl_cmds = gdb.capture_completed_display_list()
+            prims = _scan_sprite_prim_colors(dl_cmds)
+        fb = gdb.capture_vi_framebuffer()
+        fb_st = framebuffer_stats(fb)
+        if prims:
+            med_r = int(statistics.median(p[0] for p in prims))
+            med_g = int(statistics.median(p[1] for p in prims))
+            med_b = int(statistics.median(p[2] for p in prims))
+        else:
+            med_r = med_g = med_b = 0
+        brightness_info = {
+            "prim_count": len(prims),
+            "median_rgb": [med_r, med_g, med_b],
+            "fb_non_black": round(fb_st["non_black_ratio"], 3),
+            "fb_mean_luma": round(fb_st["mean_luma"], 1),
+        }
+        if fail_ppm_dir is not None and (len(prims) < 2 or min(med_r, med_g, med_b) < 150):
+            write_ppm_rgba5551(fail_ppm_dir / f"battle_{label}_dark.ppm", fb)
+        if len(prims) < 2:
+            fa_cmds = [(i, hex(w0), hex(w1), hex(dl_cmds[i + 1][0]) if i + 1 < len(dl_cmds) else None)
+                       for i, (w0, w1) in enumerate(dl_cmds) if (w0 >> 24) == 0xFA]
+            print(
+                f"    [diag] DL cmds={len(dl_cmds)} active_idx={gdb.read_u8(0x800A81F0)} "
+                f"dl0={gdb.read_u32(ADDR_FRAME_STRUCTS + 0x14):#010x} "
+                f"dl1={gdb.read_u32(ADDR_FRAME_STRUCTS + 24 + 0x14):#010x} "
+                f"fa_count={len(fa_cmds)} sample_fa={fa_cmds[:8]}",
+                flush=True,
+            )
+        assert len(prims) >= 2, f"Battle {label}: expected >= 2 opaque sprite G_SETPRIMCOLOR cmds, saw {len(prims)}"
+        assert min(med_r, med_g, med_b) >= 150, (
+            f"Battle {label}: DARKENED SPRITES detected! Median G_SETPRIMCOLOR RGB=({med_r},{med_g},{med_b}) < 150 "
+            f"(count={len(prims)}, fb_mean_luma={fb_st['mean_luma']:.1f})"
+        )
+
+    # Monitor command stream to completion, checking bounds, stalled waits, healing, and status corruption.
+    max_cursor = 0
+    last_cursor = -1
+    last_cursor_fc = gdb.read_u32(ADDR_FRAME_COUNTER)
+    max_wait_gap_frames = 0
+    saw_heal_gain = False
+    bad_status_events: list[str] = []
+    completed = False
+    last_phase = 0
+    t_mon = time.monotonic()
+    while time.monotonic() - t_mon < 40.0:
+        gdb.run_for(0.25, proc=ares.proc)
+        st = gdb.read_u16(ADDR_CURRENT_STATE)
+        if st not in (2, 13):
+            completed = True
+            break
+        cur_ctx = gdb.read_u32(ADDR_BATTLE_CTX_PTR)
+        cur_stm = gdb.read_u32(ADDR_BATTLE_STREAM_PTR)
+        if cur_ctx != ctx or cur_stm != stm or cur_ctx == 0 or cur_stm == 0:
+            completed = True
+            break
+        phase = gdb.read_u8(ctx + CTX_OFF_RESULT_PHASE)
+        last_phase = phase
+        cursor = gdb.read_u32(stm + soff["cursor"])
+        length = gdb.read_s32(stm + soff["length"])
+        fc = gdb.read_u32(ADDR_FRAME_COUNTER)
+        if phase == 1:
+            assert 0 <= cursor <= max(length, init_length) + 16, (
+                f"Battle {label}: cursor {cursor} out of bounds (length={length})"
+            )
+            if cursor > max_cursor:
+                max_cursor = cursor
+            if cursor != last_cursor:
+                if last_cursor >= 0:
+                    max_wait_gap_frames = max(max_wait_gap_frames, fc - last_cursor_fc)
+                last_cursor = cursor
+                last_cursor_fc = fc
+            elif fc - last_cursor_fc > 420:
+                rem_byte = gdb.read_u8(stm + soff["remaining"])
+                f822 = gdb.read_u8(stm + soff["field_822"])
+                wlim = gdb.read_u8(stm + soff["wait_limit"])
+                raise AssertionError(
+                    f"Battle {label}: STREAM STALL detected! cursor={cursor}/{length} stuck for "
+                    f"{fc - last_cursor_fc} frames (remaining={rem_byte}, field_822={f822}, wait_limit={wlim})"
+                )
+
+        if check_cleric_heal:
+            cur_actors = _read_battle_actors(gdb, ctx)
+            for a in cur_actors:
+                slot = a["slot"]
+                if slot in wounded_slots and a["hp"] > initial_hp.get(slot, 9999):
+                    saw_heal_gain = True
+                if slot in cleric_slots and (a["battle_flags"] & BAD_HEAL_STATUS_MASK) != 0:
+                    bad_status_events.append(
+                        f"Cleric slot {slot} got unexpected status battle_flags={a['battle_flags']:#x}"
+                    )
+                if slot in wounded_slots and (a["battle_flags"] & BAD_HEAL_STATUS_MASK) != 0:
+                    bad_status_events.append(
+                        f"Wounded ally slot {slot} got unexpected status battle_flags={a['battle_flags']:#x}"
+                    )
+
+        if phase >= 3:
+            completed = True
+            break
+
+    # Final actor snapshot before leaving battle.
+    final_actors = _read_battle_actors(gdb, ctx) if gdb.read_u32(ADDR_BATTLE_CTX_PTR) == ctx else []
+    total_actions = sum(a["actions_used"] for a in final_actors)
+    side0_score = gdb.read_s32(ctx + CTX_OFF_SIDE0_SCORE) if gdb.read_u32(ADDR_BATTLE_CTX_PTR) == ctx else 0
+    side1_score = gdb.read_s32(ctx + CTX_OFF_SIDE1_SCORE) if gdb.read_u32(ADDR_BATTLE_CTX_PTR) == ctx else 0
+
+    assert completed, (
+        f"Battle {label}: did not complete within 40s (phase={last_phase}, max_cursor={max_cursor}/{init_length})"
+    )
+    assert not bad_status_events, f"Battle {label}: SELF-STATUS / STATUS CORRUPTION: {'; '.join(bad_status_events)}"
+    if check_cleric_heal:
+        assert wounded_slots and cleric_slots, (
+            f"Battle {label}: heal check requires both wounded ally and Cleric on same side "
+            f"(wounded={wounded_slots}, clerics={cleric_slots}, actors={[(a['slot'], a['side'], a['class_id'], a['hp'], a['max_hp']) for a in init_actors]})"
+        )
+        assert saw_heal_gain, (
+            f"Battle {label}: Cleric failed to heal wounded ally (wounded_slots={wounded_slots}, "
+            f"initial_hp={ {s: initial_hp[s] for s in wounded_slots} }, total_actions={total_actions})"
+        )
+    assert total_actions >= 2 or (side0_score + side1_score) > 0, (
+        f"Battle {label}: expected active combat actions, saw total_actions={total_actions}, scores=({side0_score},{side1_score})"
+    )
+
+    # Return cleanly to State 5 so battle_scene_teardown runs!
+    hotload_state(gdb, ares.proc, 5)
+    gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="Teardown to State 5", proc=ares.proc)
+    gdb.advance_frames(10, proc=ares.proc)
+
+    return {
+        "ok": True,
+        "label": label,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "streamAddr": hex(stm),
+        "initLength": init_length,
+        "maxCursor": max_cursor,
+        "maxWaitGapFrames": max_wait_gap_frames,
+        "totalActions": total_actions,
+        "sawHealGain": saw_heal_gain,
+        "brightness": brightness_info,
+    }
+
+
+def suite_battles(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    full_tier: bool = True,
+    fail_ppm_dir: Optional[pathlib.Path] = None,
+) -> dict:
+    """Suite 4: Multi-mode battles (5v5 Controlled Lab, 5v5 enemydat Template, Anim-OFF)."""
+    t0 = time.monotonic()
+    # Snapshot player roster & soldier pool so post-battle writeback does not mutate later tests.
+    gdb.halt_at_frame_sync(proc=ares.proc)
+    saved_roster = gdb.read_mem(ADDR_PLAYER_ROSTER, SIZE_PLAYER_ROSTER)
+    saved_soldiers = gdb.read_mem(ADDR_SOLDIER_POOL, SIZE_SOLDIER_POOL)
+
+    # Locate our seeded Wounded Fighter (class 2, max_hp 150) in g_player_character_records so
+    # we can wound him right before entering battle (State 5 World Map restores full HP on entry).
+    wounded_char_idx = -1
+    for idx in range(SIZE_PLAYER_ROSTER // CHAR56_STRIDE):
+        base = idx * CHAR56_STRIDE
+        cls_id = saved_roster[base + CHAR56_OFF_PRIMARY_CLASS]
+        max_hp = struct.unpack_from(">H", saved_roster, base + CHAR56_OFF_MAX_HP)[0]
+        if cls_id == 2 and max_hp == 150:
+            wounded_char_idx = idx
+            break
+
+    def write_clash(g: GdbClient, flags: int, terrain: int, hour: int, s0: int, s1: int, tmpl: int) -> None:
+        desc = bytearray(28)
+        desc[0] = flags & 0xFF
+        desc[1] = terrain & 0xFF
+        desc[2] = hour & 0xFF
+        desc[4] = s0 & 0xFF
+        desc[16] = s1 & 0xFF
+        g.write_mem(ADDR_BATTLE_CLASH_DESC, bytes(desc))
+        g.write_u16(ADDR_BATTLE_TEMPLATE_ID, tmpl & 0xFFFF)
+
+    def setup_lab_with_wounded(g: GdbClient) -> None:
+        if wounded_char_idx >= 0:
+            g.write_u16(ADDR_PLAYER_ROSTER + wounded_char_idx * CHAR56_STRIDE + CHAR56_OFF_HP, 65)
+        write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0)
+
+    battles: list[dict] = []
+    try:
+        # 4A: Controlled 5v5 Lab Battle (Squad 0 w/ Cleric+Wounded vs Squad 1 Tanky Defenders).
+        battles.append(
+            _run_one_battle(
+                ares,
+                gdb,
+                meta,
+                label="lab_5v5_anim_on",
+                setup_fn=setup_lab_with_wounded,
+                anim_on=True,
+                check_brightness=True,
+                check_cleric_heal=True,
+                fail_ppm_dir=fail_ppm_dir,
+            )
+        )
+        # Restore roster before next battle.
+        gdb.halt_at_frame_sync(proc=ares.proc)
+        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
+        gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+
+        # 4B: Full 5v5 enemydat Template 1 battle (side1 MUST start at 0; D_80197B60 = 1 bit 15 CLEAR!).
+        battles.append(
+            _run_one_battle(
+                ares,
+                gdb,
+                meta,
+                label="template_5v5",
+                setup_fn=lambda g: write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=0, tmpl=1),
+                anim_on=True,
+                check_brightness=False,
+                check_cleric_heal=False,
+                fail_ppm_dir=fail_ppm_dir,
+            )
+        )
+        gdb.halt_at_frame_sync(proc=ares.proc)
+        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
+        gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+
+        if full_tier:
+            # 4C: Fast Battle (Animations OFF).
+            battles.append(
+                _run_one_battle(
+                    ares,
+                    gdb,
+                    meta,
+                    label="lab_5v5_anim_off",
+                    setup_fn=lambda g: write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0),
+                    anim_on=False,
+                    check_brightness=False,
+                    check_cleric_heal=False,
+                    fail_ppm_dir=fail_ppm_dir,
+                )
+            )
+    finally:
+        # Always restore clean seeded roster.
+        gdb.halt_at_frame_sync(proc=ares.proc)
+        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
+        gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+
+    return {"ok": True, "elapsed_s": round(time.monotonic() - t0, 2), "battles": battles}
+
+
+def suite_cutscenes(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    selectors: list[int],
+) -> dict:
+    """Suite 5: Variety of Director cutscenes (Graduation Ceremony 2/541/542, Room 31, Flashback 1, etc.)."""
+    t0 = time.monotonic()
+    scenes: list[dict] = []
+
+    for sel in selectors:
+        def setup_scene(g: GdbClient, s: int = sel) -> None:
+            if s == 1078:
+                # Mission Entry card (0x436) indexes keys[32 + D_801936A7] and increments D_801936AB.
+                # World Map can leave D_801936A7 = 0xFF when no stage is selected, so seed Tennea (1).
+                g.write_u8(ADDR_REQ_SCENARIO_B, 1)
+                g.write_u8(ADDR_MISSION_SEQ_COUNTER, 0)
+            g.write_u16(ADDR_SCENE_REQUEST, s & 0x0FFF)
+            g.write_u16(ADDR_SCENE_PARAM, 0)
+
+        hotload_state(gdb, ares.proc, 2, pre_setup=setup_scene)
+        gdb.wait_until(
+            lambda g: g.read_u16(ADDR_CURRENT_STATE) in (2, 13),
+            timeout_s=15.0,
+            poll_s=0.2,
+            desc=f"Cutscene sel={sel}",
+            proc=ares.proc,
+        )
+        # Advance dialogue/oath choices cleanly.
+        gdb.advance_frames(45, proc=ares.proc)
+        if sel == 542:
+            # Graduation Oath: advance past Odiron's intro and exercise choice cursor + confirm.
+            for _ in range(3):
+                gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+            gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=6, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+        else:
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=10, proc=ares.proc)
+        fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+        scenes.append({"selector": sel, "nonBlack": round(fb["non_black_ratio"], 3)})
+
+        # Bounce cleanly through State 5 so Director overlays/BSS unload between cutscenes.
+        hotload_state(gdb, ares.proc, 5)
+        gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="Return to State 5", proc=ares.proc)
+        gdb.advance_frames(8, proc=ares.proc)
+
+    return {"ok": True, "elapsed_s": round(time.monotonic() - t0, 2), "scenes": scenes}
+
+
+def suite_chronicle(ares: AresInstance, gdb: GdbClient, meta: RomMetadata) -> dict:
+    """Suite 6: State 8 Chronicle / Hugo's Report (640x480 paired FBs & 4 MiB Arena bounds)."""
+    t0 = time.monotonic()
+    hotload_state(gdb, ares.proc, 8)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) == 8,
+        timeout_s=15.0,
+        poll_s=0.2,
+        desc="State 8 Chronicle",
+        proc=ares.proc,
+    )
+    gdb.advance_frames(25, proc=ares.proc)
+
+    fb0 = gdb.read_u32(ADDR_CHRONICLE_FB0)
+    fb1 = gdb.read_u32(ADDR_CHRONICLE_FB1)
+    alloc_pending = gdb.read_u8(ADDR_FB_ALLOC_PENDING)
+    arena0_end = gdb.read_u32(meta.arena0_end_addr)
+    assert alloc_pending == 0, f"Chronicle D_800AEE72 pending={alloc_pending} != 0"
+    assert 0x80243DB0 <= fb0 and fb0 + 0x96040 <= arena0_end, (
+        f"Chronicle FB0 {fb0:#010x} outside Arena 0 [0x80243db0..{arena0_end:#010x}]"
+    )
+    assert 0x80243DB0 <= fb1 and fb1 + 0x96040 <= arena0_end, (
+        f"Chronicle FB1 {fb1:#010x} outside Arena 0 [0x80243db0..{arena0_end:#010x}]"
+    )
+
+    # Check all 12 frame struct pointers in D_800A81C0[0..1] are valid non-null RDRAM pointers.
+    raw_fs = gdb.read_mem(ADDR_FRAME_STRUCTS, 48)
+    ptrs = struct.unpack(">12I", raw_fs)
+    for idx, p in enumerate(ptrs):
+        assert 0x80000000 <= p < (0x80800000 if ares.expansion_pak else 0x80400000), (
+            f"Chronicle D_800A81C0 word[{idx}] invalid ptr {p:#010x}"
+        )
+
+    # Exercise menu navigation cleanly.
+    gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=6, proc=ares.proc)
+    gdb.press_buttons(BTN_A, hold_frames=2, release_frames=10, proc=ares.proc)
+    gdb.press_buttons(BTN_B, hold_frames=2, release_frames=8, proc=ares.proc)
+
+    return {
+        "ok": True,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "fb0": hex(fb0),
+        "fb1": hex(fb1),
+        "arena0End": hex(arena0_end),
+    }
