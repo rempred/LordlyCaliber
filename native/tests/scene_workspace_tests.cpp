@@ -22,7 +22,10 @@
 #include "engine/scene_images.h"
 #include "engine/scene_import.h"
 #include "engine/scene_sprites.h"
+#include "engine/shiftable_manifest.h"
+#include "rebuild/compiler.h"
 #include "rebuild/scene_logic.h"
+#include "rebuild/shiftable_linker.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -1734,11 +1737,33 @@ class SceneWorkspaceTests : public QObject {
     }
     void compiledFlagDispatcher(){
         const auto tools=qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");QVERIFY(!tools.isEmpty());
-        QTemporaryDir work;Compiler compiler(tools);
-        const auto module=buildSceneLogicRuntime(compiler,work.path(),0x80360000,0x80000100,0x80000110);
-        QFile binary(work.filePath("code.bin"));QVERIFY(binary.open(QIODevice::WriteOnly));binary.write(module.bytes);binary.close();
-        QProcess process;process.start("node",{QFINDTESTDATA("scene-flags-mips.cjs"),qEnvironmentVariable("LORDLY_TEST_ROM"),binary.fileName(),QString::number(module.entries.value("func_00284288"))});
-        QVERIFY(process.waitForFinished(60000));QVERIFY2(process.exitCode()==0,process.readAllStandardError().constData());
+        auto project=Project::fromRom(rom());
+        project.loadScenePrograms();project.loadSceneEvents();
+        auto events=*project.sceneEvents();
+        const int customFlag=events.createFlag("Wave A dispatcher flag");
+        project.setSceneEvents(events.json());
+        auto scenes=*project.scenePrograms();
+        SceneId target;
+        for(auto id:scenes.scenes())if(scenes.canCreateBlank(id)){target=id;break;}
+        QVERIFY(target);
+        const auto sid=scenes.createScene("Wave A logic",target,true);
+        scenes.insertCommand(sid,0,0x8e);
+        scenes.setOperand(sid,0,0,0x4c430000U|quint32(customFlag));
+        scenes.setOperand(sid,0,1,1U);
+        project.setScenePrograms(scenes.json());
+        QVERIFY(needsSceneLogic(project));
+        QTemporaryDir work;
+        const auto built=rebuild(project,tools,work.path());
+        QVERIFY(built.linkedLayout.has_value());
+        QVERIFY(built.telemetry.skippedSymbols.isEmpty());
+        validateShiftedRomImage(built.image,*built.linkedLayout);
+        const auto placed=ClassPlacement::read(Rom::fromBytes(built.image));
+        QVERIFY(placed && placed->customFlagsGetter && placed->customFlagsSetter);
+        const auto romOut=work.filePath("scene-logic.z64");
+        atomicWrite(romOut,built.image);
+        atomicWrite(romOut+".layout.json",QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+        QProcess process;process.start("node",{QFINDTESTDATA("scene-flags-mips.cjs"),qEnvironmentVariable("LORDLY_TEST_ROM"),romOut,QString::number(placed->customFlagsGetter),QString::number(placed->customFlagsSetter)});
+        QVERIFY(process.waitForFinished(60000));QVERIFY2(process.exitCode()==0,(process.readAllStandardOutput()+process.readAllStandardError()).constData());
         qInfo().noquote()<<process.readAllStandardOutput();
     }
     void spriteMovement(){

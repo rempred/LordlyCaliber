@@ -177,6 +177,10 @@ now compiles directly from canonical accepted C through `ShiftableComposer` and
   compiles through a shared header override (`battle_command_stream.h`) across
   every battle scope with zero self-modifying `OBHS` code at `0x27A0000`.
 - **Headless Ares v148 live-ROM verification:** `tools/ares_verify/` drives
-  Ares v148 headlessly across 6 game states (Title, World Map, Stage Map,
-  Battle Load & Command Stream, Cutscene/Dialogue, Army Org) across vanilla,
-  real-world mod, and kitchen-sink 4 MiB / 8 MiB ROMs.
+  Ares v148 headlessly across 7 verification suites (`boot`, `world` including
+  live Army Org Class Change and Consumable Bag scrolling past slot 40,
+  `stages` with automatic `LCMSTBL1` custom `69+` scenario detection, `suspend`
+  for live Stage Map Slot 15 Suspend Save & Resume, `battles`, `cutscenes`, and
+  `chronicle`) across vanilla, real-world mod (`--project`), and kitchen-sink
+  4 MiB / 8 MiB ROMs, plus `--quick` fast inner-loop mode and `--scenarios` /
+  `--cutscenes` overrides.

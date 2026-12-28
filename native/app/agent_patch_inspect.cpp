@@ -116,6 +116,7 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
                 throw Error("No linked layout for " + target.scope);
             result["requiresExpansionPak"] = hasEnabledExpansionPakPatches(patches);
             result["candidateSha256"] = QString::fromLatin1(build.linkedLayout->candidateSha256);
+            result["buildTelemetry"] = build.telemetry.toJson();
             result["compiled"] = true;
             result["fits"] = true;
             result["exportContextVerified"] = true;
@@ -136,7 +137,8 @@ QJsonObject inspectAgentPatch(const QJsonObject &inputPatch, const Compiler &com
             } else {
                 stage = "compile";
                 QJsonArray modules, steps;
-                checkExport(modules, steps);
+                const auto build = checkExport(modules, steps);
+                result["buildTelemetry"] = build.telemetry.toJson();
 
                 QJsonObject matchedModule;
                 for (const auto &mv : modules) {

@@ -853,14 +853,8 @@ class AttackDataTests : public QObject {
                 qInfo().noquote()<<runner.readAllStandardOutput();
                 const auto capacity = CapacityPlacement::read(Rom::open(candidate)); QVERIFY(capacity);
                 const auto placement = AttackPlacement::read(reopened.rom()); QVERIFY(placement);
-                if (!placement->waveA) {
-                    auto foreign = removeAttackReferences(Rom::open(candidate));
-                    // A damaged recorded capacity word must never be normalized away.
-                    foreign[0x22f624] ^= 1;
-                    QVERIFY_THROWS_EXCEPTION(Error,installAttackReferences(Rom::fromBytes(foreign),*placement));
-                } else {
-                    QCOMPARE(placement->hookCount, quint32(0));
-                }
+                QVERIFY(placement->waveA);
+                QCOMPARE(placement->hookCount, quint32(0));
             }
             if(highAttack) {
                 runner.start("node",{QFINDTESTDATA("attack-high-buffer-mips.cjs"),candidate});
@@ -868,15 +862,8 @@ class AttackDataTests : public QObject {
                 QVERIFY2(runner.exitCode()==0,runner.readAllStandardError().constData());
                 qInfo().noquote()<<runner.readAllStandardOutput();
                 const auto placement=AttackPlacement::read(reopened.rom());QVERIFY(placement);
-                if (!placement->waveA) {
-                    auto foreign=removeAttackReferences(reopened.rom());
-                    foreign[0x21ec4c]^=1;
-                    QVERIFY_THROWS_EXCEPTION(Error,installAttackReferences(Rom::fromBytes(foreign),*placement));
-                    foreign=removeAttackReferences(reopened.rom());foreign[0x21ed00]^=1;
-                    QVERIFY_THROWS_EXCEPTION(Error,installAttackReferences(Rom::fromBytes(foreign),*placement));
-                } else {
-                    QCOMPARE(placement->hookCount, quint32(0));
-                }
+                QVERIFY(placement->waveA);
+                QCOMPARE(placement->hookCount, quint32(0));
                 settings["highAttackStreamSplit"]=false;reopened.setTools(settings);
                 auto disabled=Project::fromRom(Rom::fromBytes(rebuild(reopened,tools,output.path()).image));
                 disabled.loadTools();QVERIFY(disabled.tools()->highAttack().available());
@@ -1017,22 +1004,8 @@ class AttackDataTests : public QObject {
                 QVERIFY(placed);
                 QCOMPARE(placed->count, 255);
                 if (!pass) {
-                    if (!placed->waveA) {
-                        auto unfamiliar = removeAttackReferences(Rom::fromBytes(built.image));
-                        unfamiliar[0x22d16c] = char(quint8(unfamiliar[0x22d16c]) ^ 1);
-                        QVERIFY_THROWS_EXCEPTION(
-                            Error, installAttackReferences(Rom::fromBytes(unfamiliar), *placed));
-                        unfamiliar = removeAttackReferences(Rom::fromBytes(built.image));
-                        unfamiliar[0x22b214] = char(quint8(unfamiliar[0x22b214]) ^ 1);
-                        QVERIFY_THROWS_EXCEPTION(
-                            Error, installAttackReferences(Rom::fromBytes(unfamiliar), *placed));
-                        // Separate-strike mode still preserves an existing physical-body patch.
-                        put8(unfamiliar, placed->romOffset + AttackData::settingsOffset + 254 * 32 + 13, 0);
-                        const auto retained = installAttackReferences(Rom::fromBytes(unfamiliar), *placed);
-                        QCOMPARE(retained[0x22b214], unfamiliar[0x22b214]);
-                    } else {
-                        QCOMPARE(placed->hookCount, quint32(0));
-                    }
+                    QVERIFY(placed->waveA);
+                    QCOMPARE(placed->hookCount, quint32(0));
                 }
                 const auto namePointer =
                     u32(built.image, placed->romOffset + AttackData::recordOffset + copy * 16);

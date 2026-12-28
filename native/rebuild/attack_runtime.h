@@ -9,8 +9,7 @@ QByteArray attackSource(const QString &name);
 QByteArray compileAttackRuntime(const AttackData &, AttackPlacement &, const Compiler &,
                                 const QString &directory,
                                 const std::function<quint32(quint32)> &relocateNative = {},
-                                bool zeroSmcHighAttack = false, bool waveA = true);
-// Restore only authenticated attack-owned words before other feature exporters.
+                                bool zeroSmcHighAttack = false);
+// Restore only authenticated legacy non-Wave-A attack-owned words before upgrade.
 QByteArray removeAttackReferences(const Rom &);
-QByteArray installAttackReferences(const Rom &, const AttackPlacement &);
 } // namespace lordly

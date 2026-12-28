@@ -13,7 +13,18 @@ from typing import Optional
 from ares_verify import ALL_SUITES, verify_rom
 
 
-def _run_entry(entry: dict, idx: int, base_port: int, ares_exe: Optional[pathlib.Path], cli_exe: Optional[pathlib.Path], tier: str, suites: Optional[list[str]]) -> dict:
+def _run_entry(
+    entry: dict,
+    idx: int,
+    base_port: int,
+    ares_exe: Optional[pathlib.Path],
+    cli_exe: Optional[pathlib.Path],
+    tier: str,
+    quick: bool,
+    suites: Optional[list[str]],
+    scenarios: Optional[list[int]],
+    cutscenes: Optional[list[int]],
+) -> dict:
     return verify_rom(
         rom_path=pathlib.Path(entry["rom"]),
         ares_exe=ares_exe,
@@ -22,7 +33,10 @@ def _run_entry(entry: dict, idx: int, base_port: int, ares_exe: Optional[pathlib
         force_interpreter=bool(entry.get("interpreter", False)),
         port=base_port + idx,
         tier=tier,
+        quick=quick,
         suites=suites,
+        scenarios=scenarios,
+        cutscenes=cutscenes,
     )
 
 
@@ -34,7 +48,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--base-port", type=int, default=9123)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--tier", choices=("smoke", "full"), default="full")
+    parser.add_argument("--quick", action="store_true", help="Fast mode (skip Quest 3D wait; early-exit Battle 4A)")
     parser.add_argument("--suites", nargs="+", choices=ALL_SUITES, default=None)
+    parser.add_argument("--scenarios", nargs="+", type=int, default=None)
+    parser.add_argument("--cutscenes", nargs="+", type=int, default=None)
     parser.add_argument("--json-out", type=pathlib.Path, default=None)
     args = parser.parse_args(argv)
 
@@ -54,7 +71,19 @@ def main(argv: Optional[list[str]] = None) -> int:
     results: list[dict] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(args.workers, len(entries))) as pool:
         futs = [
-            pool.submit(_run_entry, entry, i, args.base_port, args.ares, args.cli, args.tier, args.suites)
+            pool.submit(
+                _run_entry,
+                entry,
+                i,
+                args.base_port,
+                args.ares,
+                args.cli,
+                args.tier,
+                args.quick,
+                args.suites,
+                args.scenarios,
+                args.cutscenes,
+            )
             for i, entry in enumerate(entries)
         ]
         for fut in futs:

@@ -11,8 +11,6 @@
 #include "engine/scene_actors.h"
 #include "engine/project.h"
 #include "engine/sprite_object.h"
-#include "rebuild/body_markers.h"
-#include "rebuild/body_selection.h"
 #include "rebuild/compiler.h"
 #include <QDir>
 #include <QJsonArray>
@@ -239,9 +237,7 @@ class AnimationSequencesTests : public QObject {
                 auto invalid = Project::fromRom(Rom::fromBytes(corrupt));
                 QVERIFY_THROWS_EXCEPTION(Error, invalid.loadAnimationRoutes());
             }
-            auto foreign = rom.bytes(); foreign[BodySelectionImage::offset] ^= 1;
-            QVERIFY_THROWS_EXCEPTION(Error, rebuildBodySelection(Rom::fromBytes(foreign), Rom::fromBytes(foreign),
-                                                                 project.privatePoseMappings(), Compiler(tools), work.path()));
+            QVERIFY(built.linkedLayout.has_value());
             reopened.restorePrivateAttack(10, 0, 4);
             QVERIFY(reopened.privatePoseMappings().isEmpty());
             const auto reset = rebuild(reopened, tools, work.path());
@@ -573,9 +569,6 @@ class AnimationSequencesTests : public QObject {
             auto blocked = Project::fromRom(Rom::fromBytes(foreign));
             blocked.loadAnimationRoutes();
             QVERIFY_THROWS_EXCEPTION(Error, blocked.setAnimationSequences(sequences.json()));
-            Compiler compiler(tools);
-            QVERIFY_THROWS_EXCEPTION(Error, rebuildBodyMarkers(Rom::fromBytes(foreign), rom, true,
-                                                               compiler, work.path()));
         } catch (const Error &e) {
             QFAIL(e.what());
         }

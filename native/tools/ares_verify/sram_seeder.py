@@ -35,6 +35,66 @@ def find_cli_executable(explicit: Optional[str] = None) -> pathlib.Path:
     )
 
 
+def find_n64_toolchain(explicit: Optional[str] = None) -> Optional[pathlib.Path]:
+    """Locate the N64 MIPS compiler directory for LordlyCaliber-cli --tools."""
+    candidates: list[pathlib.Path] = []
+    if explicit:
+        candidates.append(pathlib.Path(explicit))
+    env_val = os.environ.get("LORDLY_N64_TOOLCHAIN")
+    if env_val:
+        candidates.append(pathlib.Path(env_val))
+    here = pathlib.Path(__file__).resolve()
+    native_root = here.parents[2]
+    candidates.extend([
+        native_root / ".local" / "n64-toolchain",
+        native_root / "live" / "tools" / "n64-toolchain",
+        native_root / "build" / "Release" / "tools" / "n64-toolchain",
+    ])
+    for p in candidates:
+        if p.is_dir():
+            return p
+    return None
+
+
+def export_project_to_rom(
+    cli_exe: pathlib.Path,
+    base_rom: pathlib.Path,
+    project_path: pathlib.Path,
+    out_rom: pathlib.Path,
+    toolchain: Optional[pathlib.Path] = None,
+    timeout_s: float = 240.0,
+) -> dict:
+    """Export an .lcproject / project.json onto base_rom via LordlyCaliber-cli."""
+    tc = toolchain or find_n64_toolchain()
+    args = [
+        str(cli_exe),
+        "--rom",
+        str(base_rom.resolve()),
+        "--project",
+        str(project_path.resolve()),
+        "--output",
+        str(out_rom.resolve()),
+    ]
+    if tc is not None:
+        args.extend(["--tools", str(tc.resolve())])
+    proc = subprocess.run(
+        args,
+        capture_output=True,
+        env=_cli_env(),
+        timeout=timeout_s,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"LordlyCaliber-cli project export failed (rc={proc.returncode}):\n"
+            f"STDOUT: {proc.stdout.decode('utf-8', errors='replace')[:1500]}\n"
+            f"STDERR: {proc.stderr.decode('utf-8', errors='replace')[:1500]}"
+        )
+    if not out_rom.is_file():
+        raise RuntimeError(f"LordlyCaliber-cli succeeded but did not create {out_rom}")
+    stdout_text = proc.stdout.decode("utf-8", errors="replace").strip()
+    return json.loads(stdout_text) if stdout_text else {}
+
+
 def _cli_env() -> dict[str, str]:
     env = dict(os.environ)
     qt_bin = pathlib.Path(r"C:\Users\Joe\.codex\lordly-native-toolchain\Qt\6.12.0\msvc2022_64\bin")
@@ -95,11 +155,24 @@ def seed_lab_sram(
       - Equipment and Consumable inventory (including extra LC10 bag slots & custom IDs when supported)
     """
     cli = cli_exe or find_cli_executable()
-    # First inspect target ROM's fresh army metadata (bagCapacity, maxConsumableId, class count).
+    # First inspect target ROM's fresh army metadata + default promotion gear for Fighter branches.
     inspect_resp = run_cli_commands(
-        cli, rom_path, [{"op": "save.inspect", "newArmy": True}]
+        cli,
+        rom_path,
+        [
+            {"op": "save.inspect", "newArmy": True},
+            {"op": "records", "table": "classes", "ids": [2, 5, 6, 7, 8, 9, 12, 13]},
+        ],
     )
     info = inspect_resp["results"][0]
+    promo_class_recs = inspect_resp["results"][1]
+    promo_equip_ids: list[int] = [1, 2]
+    for rec in promo_class_recs:
+        vals = rec.get("values", {})
+        for slot_key in ("equipment0", "equipment1", "equipment2", "equipment3"):
+            eid = int(vals.get(slot_key, 0))
+            if eid > 0 and eid not in promo_equip_ids:
+                promo_equip_ids.append(eid)
     bag_capacity = int(info.get("bagCapacity", 40))
     max_consumable_id = int(info.get("maxConsumableId", 44))
     consumable_count = int(inspect_resp.get("consumables", 45))
@@ -147,7 +220,17 @@ def seed_lab_sram(
             # cell 6, high AGI to heal first), id=5 Wizard (back-right cell 8). (Magnus is at cell 4.)
             {"action": "createCharacter", "classId": 2, "level": 10, "name": "Wounded", "seed": 101},
             {"action": "fromReserve", "member": 2, "squad": 0, "cell": 3},
-            *set_char(2, {"hpMax": 150, "hpCur": 75, "strength": 70, "vitality": 85, "alignment": 60}),
+            *set_char(2, {
+                "hpMax": 150,
+                "hpCur": 75,
+                "strength": 90,
+                "vitality": 90,
+                "dexterity": 85,
+                "agility": 85,
+                "intelligence": 85,
+                "mentality": 85,
+                "alignment": 65,
+            }),
             {"action": "createCharacter", "classId": 5, "level": 10, "name": "Vanguard", "seed": 102},
             {"action": "fromReserve", "member": 3, "squad": 0, "cell": 0},
             *set_char(3, {"hpMax": 150, "hpCur": 150, "strength": 80, "vitality": 85, "alignment": 65}),
@@ -193,20 +276,27 @@ def seed_lab_sram(
                 "mentality": 85,
                 "alignment": 75,
             }),
-            # Stock equipment and base consumables.
-            {"action": "setTableValue", "table": "equipment", "row": 0, "values": {"id": 1, "owned": 5}},
-            {"action": "setTableValue", "table": "equipment", "row": 1, "values": {"id": 2, "owned": 5}},
+            # Stock default promotion gear for Fighter branches + base consumables.
+            *[
+                {"action": "setTableValue", "table": "equipment", "row": idx, "values": {"id": eid, "owned": 5}}
+                for idx, eid in enumerate(promo_equip_ids)
+            ],
             {"action": "setTableValue", "table": "consumables", "row": 0, "values": {"id": 1, "count": 5}},
             {"action": "setTableValue", "table": "consumables", "row": 1, "values": {"id": 2, "count": 5}},
             {"action": "setTableValue", "table": "consumables", "row": 2, "values": {"id": 3, "count": 3}},
         ]
 
-        # On expanded-bag / custom-consumable ROMs (LC10), also stock slots >= 40 and custom IDs >= 45.
+        # On expanded-bag / custom-consumable ROMs (LC10), stock slots >= 40 with Army-Org-usable
+        # consumables (category != 3/4) plus any custom consumable ID >= 45 when present.
         if bag_capacity > 40:
-            extra_id = min(max_consumable_id, max(45, consumable_count - 1)) if consumable_count > 45 else 4
             edits.append(
-                {"action": "setTableValue", "table": "consumables", "row": 40, "values": {"id": extra_id, "count": 4}}
+                {"action": "setTableValue", "table": "consumables", "row": 40, "values": {"id": 4, "count": 4}}
             )
+            if consumable_count > 45 and bag_capacity > 41:
+                extra_id = min(max_consumable_id, consumable_count - 1)
+                edits.append(
+                    {"action": "setTableValue", "table": "consumables", "row": 41, "values": {"id": extra_id, "count": 3}}
+                )
             if bag_capacity > 45:
                 edits.append(
                     {"action": "setTableValue", "table": "consumables", "row": 45, "values": {"id": 5, "count": 2}}

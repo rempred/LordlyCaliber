@@ -76,7 +76,7 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
 
         if (options.retailEventGates) {
             forwardDecls +=
-                "static int lc_event_gate_lookup(const u8 *handler, u16 *registers, u32 selector);\n";
+                "int lc_event_gate_lookup(const u8 *handler, u16 *registers, u32 selector);\n";
             switchCases +=
                 "        case 0x08: {\n"
                 "            int lc_cur = lc_event_gate_lookup((const u8 *)program, frame.words,\n"
@@ -85,8 +85,8 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
                 "            break;\n"
                 "        }\n";
             appendix +=
-                "static u16 lc_event_gate_frame[8];\n"
-                "static int lc_event_gate_lookup(const u8 *handler, u16 *registers, u32 selector)\n"
+                "u16 lc_event_gate_frame[8];\n"
+                "int lc_event_gate_lookup(const u8 *handler, u16 *registers, u32 selector)\n"
                 "{\n"
                 "    const u8 *program;\n"
                 "    u32 table, target, mode, i, handlerOffset;\n"

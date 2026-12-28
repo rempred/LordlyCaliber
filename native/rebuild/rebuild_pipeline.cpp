@@ -34,9 +34,6 @@
 #include "engine/user_extension.h"
 #include "rebuild/accepted_rom.h"
 #include "rebuild/attack_runtime.h"
-#include "rebuild/body_markers.h"
-#include "rebuild/body_selection.h"
-#include "rebuild/body_visual_policy.h"
 #include "rebuild/bugfix_transforms.h"
 #include "rebuild/campaign.h"
 #include "rebuild/capacity_runtime.h"
@@ -44,7 +41,6 @@
 #include "rebuild/compiler.h"
 #include "rebuild/creature_rewards.h"
 #include "rebuild/custom_encounters.h"
-#include "rebuild/day_night_runtime.h"
 #include "engine/display_tool.h"
 #include "engine/goth_runtime.h"
 #include "engine/tool_artwork.h"
@@ -534,7 +530,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             auto features = featureConstraints(image);
             QVector<ShiftableOverride> activeOverrides = overrides;
             if (features.require4mbOverflow && !shiftableManifest.arena4mbLifetime.value_or(false) &&
-                features.arenaCeiling < 0x803B4000U) {
+                features.arenaCeiling < 0x803C8000U) {
                 addArena4mbLifetimeRules(shiftableComposer, shiftableManifest);
                 activeOverrides = shiftableComposer.compose();
                 features = featureConstraints(image);
@@ -3111,8 +3107,7 @@ void RebuildPipeline::addCapacityAndAttacks() {
     exportPlan.add("attack-references", {"army-capacity", "high-attack", "body-visual-policy", "class-runtime"}, [this](QByteArray &image) {
         if (relocateAttacks) {
             const auto placement = AttackPlacement::read(Rom::fromBytes(image));
-            if (!placement) throw Error("Missing compiled attack allocation");
-            image = installAttackReferences(Rom::fromBytes(image), *placement);
+            if (!placement || !placement->waveA) throw Error("Missing Wave A compiled attack allocation");
             result.report << QString("Compiled %1 attack records and independent names into permanent storage")
                                  .arg(p.attacks()->entries().size() - 1);
         }

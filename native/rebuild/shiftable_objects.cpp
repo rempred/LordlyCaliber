@@ -1594,7 +1594,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                                         }
                                     }
                                 } else if (rel.target == ".rodata") {
-                                    targetMoved = lu.rodataInOverflow;
+                                    targetMoved = lu.rodataInOverflow || lu.rodataInDeadHole;
                                 } else if (rel.target == ".data") {
                                     targetMoved = lu.dataInOverflow;
                                 } else if (rel.target == ".bss") {

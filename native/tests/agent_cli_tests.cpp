@@ -22,7 +22,7 @@
 #include "engine/user_extension.h"
 #include "game/classes/save_format.h"
 #include "rebuild/compiler.h"
-#include "rebuild/day_night_runtime.h"
+#include "rebuild/shiftable_linker.h"
 #include "rebuild/tu_patch_compiler.h"
 #include "rebuild/user_patches.h"
 #include <QBuffer>
@@ -3967,7 +3967,7 @@ class AgentCliTests : public QObject {
         const auto rom = Rom::open(romFile);
         const QString libDir = QStringLiteral(LORDLY_SOURCE_DIR);
 
-        // 2. Max 16-rule compile/fit check for both retail and expanded army-capacity modes
+        // 2. Max 16-rule Wave A compile/execute check for both retail and expanded army-capacity modes
         {
             QVector<DayNightRule> maxRules;
             maxRules.append(DayNightTransforms::retailDefaults());
@@ -3986,23 +3986,30 @@ class AgentCliTests : public QObject {
             }
             DayNightTransforms fullModel;
             fullModel.setRules(maxRules, 165);
-            Compiler compiler(tools);
-            compiler.authenticate();
             QTemporaryDir dir;
             QVERIFY(dir.isValid());
-            const auto retailBuilt = buildDayNightRuntime(fullModel, 0u, compiler, dir.path());
-            QCOMPARE(retailBuilt.stageOwner.size(), int(DayNightTransforms::ownerSize));
-            QCOMPARE(retailBuilt.worldCleanupOwner.size(), int(DayNightTransforms::worldCleanupSize));
-            const auto capBuilt = buildDayNightRuntime(fullModel, 0x80400000u, compiler, dir.path());
-            QCOMPARE(capBuilt.stageOwner.size(), int(DayNightTransforms::ownerSize));
-            QCOMPARE(capBuilt.worldCleanupOwner.size(), int(DayNightTransforms::worldCleanupSize));
-            for (const auto *runtime : {&retailBuilt, &capBuilt}) {
-                const auto stage = dir.filePath("stage.bin"), world = dir.filePath("world.bin");
-                atomicWrite(stage, runtime->stageOwner);
-                atomicWrite(world, runtime->worldCleanupOwner);
+            for (const bool expanded : {false, true}) {
+                auto proj = Project::fromRom(rom, loadCatalog());
+                proj.setDayNightTransforms(fullModel.json());
+                if (expanded) {
+                    proj.loadScenarios();
+                    auto sc = *proj.scenarios();
+                    while (!proj.expandedArmies()) {
+                        sc.addSquad(1, -1, proj.classData());
+                        proj.setScenarios(sc.json());
+                    }
+                }
+                const auto built = rebuild(proj, tools, dir.path());
+                QVERIFY(built.linkedLayout.has_value());
+                QVERIFY(built.telemetry.skippedSymbols.isEmpty());
+                validateShiftedRomImage(built.image, *built.linkedLayout);
+                const auto romPath = dir.filePath(expanded ? "dn-expanded.z64" : "dn-retail.z64");
+                atomicWrite(romPath, built.image);
+                atomicWrite(romPath + ".layout.json",
+                            QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
                 QProcess cpu;
-                cpu.start("node", {QFINDTESTDATA("day-night-mips.cjs"), stage, world,
-                                   runtime == &capBuilt ? "expanded" : "retail"});
+                cpu.start("node", {QFINDTESTDATA("day-night-mips.cjs"), romPath,
+                                   expanded ? "expanded" : "retail"});
                 QVERIFY(cpu.waitForFinished(60000));
                 const auto output = cpu.readAllStandardOutput() + cpu.readAllStandardError();
                 QVERIFY2(cpu.exitCode() == 0, output.constData());

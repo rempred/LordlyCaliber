@@ -85,24 +85,4 @@ QByteArray removeWeaponTypes(const Rom &rom, const Compiler &compiler, const QSt
     references(image, true);
     return image;
 }
-void rebuildWeaponTypes(const Project &project, const Compiler &compiler, const QString &directory,
-                        BuildResult &result) {
-    if (project.weaponTypes().empty()) return;
-    const auto rom = Rom::fromBytes(result.image);
-    const auto placement = ClassPlacement::read(rom);
-    if (!placement || !placement->layout.items) throw Error("Weapon types need relocated equipment data");
-    const auto data = ItemData::load(rom);
-    if (data.weaponTypes().names() != project.weaponTypes().names())
-        throw Error("Exported weapon type names differ from the project");
-    const auto code = compiledOwners(data, *placement, compiler, directory);
-    for (const auto &owner : owners) {
-        const auto expected = placement->placedReferences(data.weaponTypes().originalOwners()[owner.offset], owner.offset);
-        if (result.image.mid(owner.offset, owner.size) != expected)
-            throw Error("Another export owner overlaps equipment classification");
-        result.image.replace(owner.offset, owner.size, code[owner.offset]);
-    }
-    references(result.image, false);
-    result.report << QString("Compiled %1 named weapon types, weapon selection, shop categories and category text")
-                         .arg(project.weaponTypes().names().size());
-}
 } // namespace lordly
