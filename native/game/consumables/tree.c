@@ -27,7 +27,9 @@ extern u32 lc_item_visual_index[];
 extern u8 lc_item_native_pixels[], lc_item_native_palettes[];
 extern s32 rand(void);
 extern void osWritebackDCache(void *, s32);
+#ifndef LC_TREE_WAVE_A
 extern s32 lc_base_effect(u8, s32, u16, u8);
+#endif
 extern u32 g_player_goth;
 extern u8 g_chaos_frame;
 extern Clock420 g_stage_clock_hour;
@@ -931,7 +933,11 @@ s32 lc_tree_effect(u8 apply, s32 value, u16 item, u8 id) {
     Plan *p;
     int i, squad_mode;
     if (!lc_tree_has(item))
+#ifdef LC_TREE_WAVE_A
+        return 0;
+#else
         return lc_base_effect(apply, value, item, id);
+#endif
     if (id == 0 || id >= 220)
         return 0;
     if (!apply)

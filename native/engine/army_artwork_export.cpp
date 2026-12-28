@@ -23,9 +23,6 @@ QByteArray ArmyArtwork::rebuild(const Rom &rom, const std::array<QByteArray, 6> 
         throw Error("Another export owner changed the Army artwork descriptor");
     if (!placement_ && descriptor_ != QByteArray(descriptorSize, char(-1)))
         throw Error("Army artwork descriptor allocation is occupied");
-    for (auto it = ownerWords_.cbegin(); it != ownerWords_.cend(); ++it)
-        if (u32(rom.bytes(), it.key()) != it.value())
-            throw Error("Another export owner changed an Army resource operand");
     if (placement_ &&
         QByteArray::fromHex(sha256(rom.bytes().mid(placement_->offset, placement_->allocation))) !=
             placement_->hash)
@@ -60,24 +57,9 @@ QByteArray ArmyArtwork::rebuild(const Rom &rom, const std::array<QByteArray, 6> 
     if (quint64(image.size()) < quint64(next.offset) + next.allocation)
         image += QByteArray(next.offset + next.allocation - image.size(), char(-1));
     image.replace(next.offset, next.allocation, payload);
-    QMap<int, quint32> patches;
-    auto patch = [&](int at, quint32 value) {
-        if (patches.contains(at) && patches[at] != value)
-            throw Error("Army atlas keys disagree at a shared instruction");
-        patches[at] = value;
-    };
-    for (int atlas = 0; atlas < 6; ++atlas) {
-        const auto key = next.offset + next.relative[atlas] - resourceBase;
-        for (const auto &[hi, lo] : specs()[atlas].sites) {
-            patch(hi, (u32(image, hi) & 0xffff0000) | (key >> 16));
-            patch(lo, (u32(image, lo) & 0xffff0000) | (key & 65535));
-        }
-    }
-    for (auto it = patches.cbegin(); it != patches.cend(); ++it)
-        put32(image, it.key(), it.value());
     QByteArray descriptor(descriptorSize, 0);
     descriptor.replace(0, 8, "LC05ARMY");
-    put32(descriptor, 8, 1);
+    put32(descriptor, 8, 2);
     put32(descriptor, 12, next.offset);
     put32(descriptor, 16, next.allocation);
     for (int atlas = 0; atlas < 6; ++atlas) {

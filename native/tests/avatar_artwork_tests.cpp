@@ -1,6 +1,7 @@
 #include "engine/avatar_library.h"
 #include "engine/dialogue_draw.h"
 #include "engine/project.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/compiler.h"
 #include <QFile>
 #include <QJsonArray>
@@ -241,11 +242,12 @@ class AvatarArtworkTests : public QObject {
             auto copy = classes;
             QVERIFY_THROWS_EXCEPTION(
                 Error, held.rebuild(Rom::fromBytes(corrupt), copy, held.decodedBundles()));
-            corrupt = rom.bytes();
-            corrupt[0x45b00 + 3] ^= 2;
-            copy = classes;
-            QVERIFY_THROWS_EXCEPTION(
-                Error, edits.rebuild(Rom::fromBytes(corrupt), copy, edits.decodedBundles()));
+            corrupt = built.image;
+            put32(corrupt, AvatarLibrary::descriptorOffset + 8, 99U);
+            QVERIFY_THROWS_EXCEPTION(Error, AvatarLibrary::load(Rom::fromBytes(corrupt)));
+            const auto shift = ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(shift.has_value());
+            QVERIFY(shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80"));
             auto invalid = desired;
             for (int i = 0; i < 81; ++i)
                 put16(invalid, i * 2, quint16(i * 2 + 1));

@@ -3,6 +3,7 @@
 // Only the image-cache fetch is substituted; selector decisions remain MIPS.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
+const {parseLayout,loadScope,loadOverflow}=require('./support/linked-layout.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
 assert.equal(require('node:crypto').createHash('sha256').update(rom).digest('hex'),
  '571e83396bc81e70da4c0a20313d82dbd7dfe685f2c37418c8e27f927e2cc67a');
@@ -31,17 +32,28 @@ for(let identity=0;identity<186;++identity)for(let variant=0;variant<2;++variant
 }
 const candidatePortraits=[];
 if(process.argv[4]) {
- const candidate=fs.readFileSync(process.argv[4]);if(candidate.readUInt32BE(0)===0x37804012)candidate.swap16();
- m.load(0x8016af80,candidate.subarray(0x40e80,0x66e10));
+ const candPath=process.argv[4];
+ const candidate=fs.readFileSync(candPath);if(candidate.readUInt32BE(0)===0x37804012)candidate.swap16();
+ const layout=fs.existsSync(candPath+'.layout.json')?parseLayout(candPath+'.layout.json'):null;
+ m.ram=new Uint8Array(0x800000);
+ if(layout){
+  loadScope(m,candidate,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+  loadOverflow(m,candidate,layout);
+ }else{
+  m.load(0x8016af80,candidate.subarray(0x40e80,0x66e10));
+ }
+ const fn45bec=layout?layout.sym(0x8016fcec,'slab:cold-boot-loader-00040e80'):0x8016fcec;
  assert.equal(candidate.subarray(0x5dc80,0x5dc88).toString(),'LC05CLAS');
  const data=candidate.readUInt32BE(0x5dc80+12),size=candidate.readUInt32BE(0x5dc80+16),base=candidate.readUInt32BE(0x5dc80+24);
  assert(data+size<=candidate.length);m.load(base,candidate.subarray(data,data+size));
+ const expectedDirKey=candidate.subarray(0x27c4900,0x27c4908).toString('ascii')==='LC05AVTR'
+  ?(candidate.readUInt32BE(0x27c4900+12)-0x594280)>>>0:0x1dfb6ea;
  // Only the image-cache allocation is substituted. Execute the exported resolver
  // instructions and load the exported table; compare NPCs to original MIPS above.
- m.trap(0x8007938c,c=>{member=c.get('a1');c.set('v0',image);});
+ m.trap(0x8007938c,c=>{assert.equal(c.get('a0')>>>0,expectedDirKey);member=c.get('a1');c.set('v0',image);});
  for(const [identity,variant,originalToken] of portraits) {
   member=-1;m.w32(out,0);m.set('sp',0x803ffe00);m.set('a0',identity);m.set('a1',variant);m.set('a2',out);
-  m.call(0x8016fcec);let token=0;
+  m.call(fn45bec);let token=0;
   if(m.get('v0')){assert.equal(m.get('v0'),image);const palette=(m.r32(out)-image-1920)/160;assert(Number.isInteger(palette));token=member*8+palette;}
   if(identity>=165)assert.equal(token,originalToken,`NPC ${identity}, variant ${variant}`);
   candidatePortraits.push([identity,variant,token]);

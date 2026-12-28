@@ -2,6 +2,7 @@
 // Executes newly exported C, including both actual menu activation owners.
 const fs = require('fs'), assert = require('assert/strict');
 const { Mips } = require('./support/mips-interpreter.cjs');
+const { parseLayout, loadScope, loadOverflow } = require('./support/linked-layout.cjs');
 // The map owner also contains camera math in other states. This test executes
 // only integer item confirmation, but its prologue saves/restores FP registers.
 // Model those memory instructions; leave FP arithmetic unsupported deliberately.
@@ -23,20 +24,25 @@ class MenuMips extends Mips {
 }
 const rom = fs.readFileSync(process.argv[2]);
 if (rom.readUInt32BE(0) === 0x37804012) rom.swap16();
+const layout = fs.existsSync(process.argv[2] + '.layout.json') ? parseLayout(process.argv[2] + '.layout.json') : null;
 const fixture = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const nativePixels = Buffer.from(fixture.pixels, 'hex'), nativePalettes = Buffer.from(fixture.palettes, 'hex');
 const descriptor = 0x27c5400, offset = rom.readUInt32BE(descriptor + 12), address = rom.readUInt32BE(descriptor + 16), size = rom.readUInt32BE(descriptor + 20);
 const data = rom.subarray(offset, offset + size), entry = data.readUInt32BE(24);
 assert.ok(entry >= address && entry < address + size);
 const model = JSON.parse(data.subarray(data.readUInt32BE(8), data.readUInt32BE(8) + data.readUInt32BE(12)));
-const pixels = 0x803a0000, palettes = 0x803a2000, resourcePointers = 0x803a3000, ui = 0x803b0000;
+const pixels = 0x80510000, palettes = 0x80512000, resourcePointers = 0x80513000, ui = 0x80520000;
 assert.ok(address + size < pixels, 'test buffers do not overlap the runtime');
 function cpu() {
   const m = new MenuMips();
-  m.load(0x8016af80, rom.subarray(0x40e80, 0x66e10));
+  m.ram = new Uint8Array(0x800000);
+  loadScope(m, rom, layout, 'slab:cold-boot-loader-00040e80', 0x8016af80, 0x40e80, 0x66e10);
+  loadScope(m, rom, layout, 'slab:loader-dma-00087200', 0x8019a7a0, 0x87200, 0xddf60);
+  loadScope(m, rom, layout, 'slab:scenario-loader-001a9290', 0x80214f80, 0x1a9290, 0x1b2670);
+  loadOverflow(m, rom, layout);
   m.load(address, data);
-  for (const [at, ram] of [[0x41098, 0x8016b198], [0xc9850, 0x801dcdf0], [0x1a9290, 0x80214f80]]) m.load(ram, rom.subarray(at, at + 8));
-  m.set('sp', 0x803ff000);
+  if (!layout) for (const [at, ram] of [[0x41098, 0x8016b198], [0xc9850, 0x801dcdf0], [0x1a9290, 0x80214f80]]) m.load(ram, rom.subarray(at, at + 8));
+  m.set('sp', 0x805ff000);
   m.load(pixels, Buffer.alloc(2872, 0x55)); m.load(palettes, nativePalettes);
   m.flushes = []; m.trap(0x80090140, c => c.flushes.push([c.get('a0'), c.get('a1')]));
   return m;
@@ -81,7 +87,7 @@ for (const group of [false, true]) {
 // Unit menu on the mission map: native confirmation and effect preparation use
 // the same item artwork, queue the native amount and preserve character state.
 {
-  const m = cpu(), item = 0x803a3100, target = item + 2, character = 0x80193bc0 + 56;
+  const m = cpu(), item = 0x80513100, target = item + 2, character = 0x80193bc0 + 56;
   m.w32(0x8021e194, 0x100); m.w16(item, 2); m.w8(target, 1);
   m.w8(0x8019ee40, 0); m.w8(0x8021e3c3, 0); m.w16(0x8021e3b4, 0);
   m.w32(0x80214a6c, pixels); m.w32(0x80214eac, palettes);

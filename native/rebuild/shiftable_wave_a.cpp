@@ -3922,6 +3922,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     //      ScenarioBgm, Persuasion, CreatureRewards, EncounterRate/ScenarioRates,
     //      CustomEncounters, Shops, ItemIcons.
     composeWaveAPhase2A(project, composer, manifest, options);
+    composeWaveAPhase2B(project, composer, manifest, options);
 
     // 16. Hi-res scene Arena 0 lifetime fixes (State 10 Quest Logo intro & State 8 Chronicle).
     // On Stock 4 MiB, vanilla State 10 (1,967 KiB) and State 8 (1,428.6 KiB) fit natively
@@ -4287,82 +4288,9 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
               "        if (D_801971F1[index][0] & 1)"}});
     }
 
-    // 5. ConsumableTree tail-call composition whenever a tree-hooked TU is touched by ShiftableComposer.
+    // 5. Consumable effects and trees are now composed unconditionally in Wave A (shiftable_wave_a_phase2b.cpp).
     if (enc.relocateConsumables || enc.bagCapacity > 40)
         plan.shiftedConsumables = true;
-    if (enc.hasConsumableTrees) {
-        auto addTreeTailCall = [&](const QString &id, const QString &unit, const QString &sym,
-                                   quint32 hookRom, QByteArray body, bool clobber = false) {
-            ShiftableSourceContribution c;
-            c.sourceId = id;
-            c.unitPath = unit;
-            c.symbol = sym;
-            c.layer = ShiftableSourceContribution::Layer::BuiltinFeature;
-            c.kind = ShiftableSourceContribution::Kind::BodyReplace;
-            c.replacement = std::move(body);
-            c.allowClobberLowerLayers = clobber;
-            composer.add(std::move(c));
-            plan.shiftedConsumableTreeHooks.insert(hookRom);
-        };
-        const QString invUnit = "src/engine/inventory_and_roster.c";
-        if (composer.touchesUnit(invUnit)) {
-            addTreeTailCall(
-                "builtin:consumable_tree:00041098", invUnit, "func_00041098", 0x41098U,
-                "{\n"
-                "    extern s32 lc_ct_hook_00041098(u8, s32, u16, u8);\n"
-                "    return lc_ct_hook_00041098(apply_effect, effect_value, item_id, target_index);\n"
-                "}\n",
-                true);
-        }
-        const QString selUnit = "src/ui/dma_00087200/army_org_selection_flags.c";
-        if (composer.touchesUnit(selUnit)) {
-            addTreeTailCall(
-                "builtin:consumable_tree:000c4650", selUnit, "func_000c4650", 0xc4650U,
-                "{\n"
-                "    extern u16 lc_ct_hook_000c4650(u16);\n"
-                "    return lc_ct_hook_000c4650(item_id);\n"
-                "}\n",
-                true);
-        }
-        const QString armyInvUnit = "src/ui/dma_00087200/army_org_menu_input_and_inventory.c";
-        if (composer.touchesUnit(armyInvUnit)) {
-            addTreeTailCall(
-                "builtin:consumable_tree:000c9850", armyInvUnit, "army_org_update_item_use_menu",
-                0xc9850U,
-                "{\n"
-                "    extern void lc_ct_hook_000c9850(void);\n"
-                "    lc_ct_hook_000c9850();\n"
-                "}\n",
-                true);
-        }
-        const QString stageItemUnit =
-            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c";
-        if (composer.touchesUnit(stageItemUnit)) {
-            addTreeTailCall(
-                "builtin:consumable_tree:001a9290", stageItemUnit, "scenario_update_item_use_menu",
-                0x1a9290U,
-                "{\n"
-                "    extern u32 lc_ct_hook_001a9290(s32, s32, u16 *, u8 *);\n"
-                "    return lc_ct_hook_001a9290(mode, group, item, target);\n"
-                "}\n",
-                true);
-            addTreeTailCall(
-                "builtin:consumable_tree:001ad0e4", stageItemUnit, "func_001AD0E4", 0x1ad0e4U,
-                "{\n"
-                "    extern void lc_ct_hook_001ad0e4(u16, s32, s32);\n"
-                "    lc_ct_hook_001ad0e4(item, x, y);\n"
-                "}\n",
-                true);
-            addTreeTailCall(
-                "builtin:consumable_tree:001ad8cc", stageItemUnit, "scenario_is_item_target_eligible",
-                0x1ad8ccU,
-                "{\n"
-                "    extern u8 lc_ct_hook_001ad8cc(u16, u8, s32);\n"
-                "    return lc_ct_hook_001ad8cc(item, member, group);\n"
-                "}\n",
-                true);
-        }
-    }
 
     // 6. Item icons are now composed unconditionally in composeWaveAPhase2A (shiftable_wave_a_phase2.cpp).
 
@@ -4399,9 +4327,9 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
         }
     }
 
-    // 7b. Trap B2: item_and_equipment_queries.c defines g_equipment_table[] in its own .rodata section.
-    //     Whenever it is edited while equipment is relocated (LC05CLAS items), redirect every getter
-    //     to extern lc_equipment_table[] while leaving the retail g_equipment_table[] definition untouched.
+    // 7b. Trap B2: item_and_equipment_queries.c defines g_equipment_table[] and D_8018E6CC[]
+    //     in its own .rodata section. Redirect getters to extern lc_equipment_table / lc_consumable_table
+    //     while leaving the retail definitions untouched.
     const QString itemQueriesUnit = "src/engine/item_and_equipment_queries.c";
     if (enc.relocateItems && composer.touchesUnit(itemQueriesUnit)) {
         addRuleTransform(
@@ -4413,6 +4341,37 @@ WaveACompositionPlan composeWaveAFeatures(const Project &project, ShiftableCompo
              {"const EquipmentRecord g_equipment_table[] = {",
               "#undef g_equipment_table\n"
               "const EquipmentRecord g_equipment_table[] = {"}});
+    }
+    if (enc.relocateConsumables && composer.touchesUnit(itemQueriesUnit)) {
+        addRuleTransform(
+            composer, "builtin:consumables:relocated_item_table", itemQueriesUnit, {},
+            {{"extern const ItemRecord D_8018E6CC[];",
+              "extern const ItemRecord D_8018E6CC[];\n"
+              "extern const ItemRecord lc_consumable_table[];\n"
+              "#define D_8018E6CC lc_consumable_table"},
+             {"const ItemRecord D_8018E6CC[] = {",
+              "#undef D_8018E6CC\n"
+              "const ItemRecord D_8018E6CC[] = {"}});
+    }
+    // 7c. Trap B3: class_sprite_loader.c defines g_class_sprite_table[] in its own .data section.
+    //     class_load_sprite reads roster appearances (l.appearances);
+    //     func_00045bec reads dialogue appearances (l.dialogueAppearances()).
+    const QString spriteLoaderUnit = "src/engine/class_sprite_loader.c";
+    if (enc.relocateClasses && composer.touchesUnit(spriteLoaderUnit)) {
+        addRuleTransform(
+            composer, "builtin:classes:relocated_sprite_table_decl", spriteLoaderUnit, {},
+            {{"void *class_load_sprite(",
+              "extern ClassSpriteInfo lc_class_sprite_table[];\n"
+              "extern ClassSpriteInfo lc_dialogue_sprite_table[];\n"
+              "void *class_load_sprite("}});
+        addRuleTransform(
+            composer, "builtin:classes:relocated_sprite_table_class", spriteLoaderUnit,
+            "class_load_sprite",
+            {{"g_class_sprite_table", "lc_class_sprite_table", true}});
+        addRuleTransform(
+            composer, "builtin:classes:relocated_sprite_table_dialogue", spriteLoaderUnit,
+            "func_00045bec",
+            {{"g_class_sprite_table", "lc_dialogue_sprite_table", true}});
     }
 
     // 8. Expanded Army Capacity (LC07CAPA) Wave A composition on ovl_07 TUs with LOCAL helpers

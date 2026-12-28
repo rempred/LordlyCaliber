@@ -1,5 +1,6 @@
 #include "engine/avatar_library.h"
 #include "engine/resource.h"
+#include "engine/shiftable_manifest.h"
 #include <QSet>
 #include <algorithm>
 namespace lordly {
@@ -37,12 +38,16 @@ void AvatarLibrary::validateRelocations(const Rom &rom) {
         load(rom);
         return;
     }
-    for (const auto &[hi, lo] : sites())
+    const auto shift = ShiftableManifest::read(rom);
+    for (const auto &[hi, lo] : sites()) {
+        if (shift && (shift->overlapsWriteSpan(hi, 4) || shift->overlapsWriteSpan(lo, 4)))
+            continue;
         if ((((u32(rom.bytes(), hi) & 65535) << 16) | (u32(rom.bytes(), lo) & 65535)) !=
             retailKey) {
             load(rom);
             return;
         }
+    }
 }
 AvatarLibrary AvatarLibrary::load(const Rom &rom) {
     rom.requireSupported();
@@ -50,11 +55,26 @@ AvatarLibrary AvatarLibrary::load(const Rom &rom) {
         throw Error("Avatars currently require US revision zero");
     AvatarLibrary result;
     result.rom_ = rom;
-    for (const auto &[hi, lo] : sites()) {
-        const auto key = keyFrom(u32(rom.bytes(), hi), u32(rom.bytes(), lo));
-        if (result.key_ && result.key_ != key)
-            throw Error("Avatar directory owners disagree");
-        result.key_ = key;
+    const auto descriptor = rom.bytes().mid(descriptorOffset, descriptorSize);
+    const bool waveADesc = descriptor.startsWith("LC05AVTR") &&
+                           descriptor.size() == descriptorSize &&
+                           u32(descriptor, 8) == 2;
+    const auto shift = ShiftableManifest::read(rom);
+    if (!waveADesc) {
+        for (const auto &[hi, lo] : sites()) {
+            if (shift && (shift->overlapsWriteSpan(hi, 4) || shift->overlapsWriteSpan(lo, 4)))
+                continue;
+            const auto key = keyFrom(u32(rom.bytes(), hi), u32(rom.bytes(), lo));
+            if (result.key_ && result.key_ != key)
+                throw Error("Avatar directory owners disagree");
+            result.key_ = key;
+        }
+    }
+    if (!result.key_) {
+        if (descriptor.startsWith("LC05AVTR") && descriptor.size() == descriptorSize)
+            result.key_ = u32(descriptor, 12) - resourceBase;
+        else
+            result.key_ = retailKey;
     }
     const auto at = result.key_ + resourceBase, size = u32(rom.bytes(), at);
     if (size < 4 || size % 4 || size > 8192 * 4 ||
@@ -68,9 +88,9 @@ AvatarLibrary AvatarLibrary::load(const Rom &rom) {
             throw Error("Invalid avatar bundle resource key");
         result.members_.append(key);
     }
-    const auto descriptor = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (descriptor.startsWith("LC05AVTR")) {
-        if (descriptor.size() != descriptorSize || u32(descriptor, 8) != 1 ||
+        const quint32 descVersion = descriptor.size() == descriptorSize ? u32(descriptor, 8) : 0;
+        if (descriptor.size() != descriptorSize || (descVersion != 1 && descVersion != 2) ||
             u32(descriptor, 20) != result.members_.size() ||
             descriptor.mid(24, 40) != QByteArray(40, 0))
             throw Error("Unsupported native avatar descriptor");

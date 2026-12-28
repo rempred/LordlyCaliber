@@ -1,4 +1,5 @@
 #include "engine/project.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/project_internal.h"
 #include "engine/body_selection.h"
 #include "engine/body_visual_policy.h"
@@ -98,6 +99,10 @@ Project Project::fromRom(Rom rom, const QJsonObject &catalog) {
     if (!p.rom_.revision()) {
         p.scenarioBattlefields_ = readScenarioBattlefields(p.rom_);
         p.originalScenarioBattlefields_ = p.scenarioBattlefields_;
+        if (const auto shift = ShiftableManifest::read(p.rom_);
+            shift && !shift->dayNightTransforms.isEmpty()) {
+            p.dayNightTransforms_ = DayNightTransforms::fromJson(shift->dayNightTransforms, 256);
+        }
     }
     p.catalog_ = catalog;
     if (!p.rom_.revision()) p.catalog_["MOVEMENT_TYPES"] = p.movementTypes_.labels();

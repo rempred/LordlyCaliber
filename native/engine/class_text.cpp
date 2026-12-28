@@ -104,6 +104,8 @@ static void verifyOwners(const Rom &rom, quint32 key, ClassTextKind bank) {
     }
 }
 QByteArray ClassTextPlacement::canonicalReferences(const QByteArray &bytes, qsizetype start) const {
+    if (waveA)
+        return bytes;
     for (const auto &value : owners("owners", kind)) {
         const auto owner = value.toObject();
         if (owner["start"].toInt() == start)
@@ -115,11 +117,12 @@ std::optional<ClassTextPlacement> ClassTextPlacement::read(const Rom &rom, Class
     const auto header = rom.bytes().mid(descriptorOffsetFor(kind), descriptorSize);
     if (!header.startsWith("LC05TEXT"))
         return std::nullopt;
-    if (rom.revision() != 0 || header.size() != descriptorSize || u32(header, 8) != 1 ||
+    const quint32 version = header.size() == descriptorSize ? u32(header, 8) : 0;
+    if (rom.revision() != 0 || header.size() != descriptorSize || (version != 1 && version != 2) ||
         u32(header, 60) != crc32(header.first(60)) || header.mid(36, 24) != QByteArray(24, 0))
         throw Error("Damaged description placement descriptor");
     ClassTextPlacement result{u32(header, 12), u32(header, 16), u32(header, 20), u32(header, 24),
-                              kind, kind == ClassTextKind::Items};
+                              kind, kind == ClassTextKind::Items, version == 2};
     const auto [minCount, maxCount] = bankCountBounds(kind);
     if (result.offset < 0x2800000 || result.offset % 16 || result.allocation < 16 ||
         result.allocation % 16 || quint64(result.offset) + result.allocation > 0x4000000 ||
@@ -134,7 +137,8 @@ std::optional<ClassTextPlacement> ClassTextPlacement::read(const Rom &rom, Class
     if (crc32(resource.decoded) != u32(header, 32) ||
         resource.decoded.count("\r\n") != result.count)
         throw Error("Relocated description contents disagree with their descriptor");
-    verifyOwners(rom, result.offset - keyBase, kind);
+    if (version == 1)
+        verifyOwners(rom, result.offset - keyBase, kind);
     return result;
 }
 QByteArray linkClassText(const Rom &rom, const QByteArray &compiled, int count, ClassTextKind kind) {
@@ -145,9 +149,6 @@ QByteArray linkClassText(const Rom &rom, const QByteArray &compiled, int count, 
         throw Error("Unsupported description bank");
     const auto prior = ClassTextPlacement::read(rom, kind);
     const auto descriptorOffset = ClassTextPlacement::descriptorOffsetFor(kind);
-    const auto retailKey = descriptorOffset - ClassTextPlacement::keyBase;
-    const auto previousKey = prior ? prior->offset - ClassTextPlacement::keyBase : retailKey;
-    verifyOwners(rom, previousKey, kind);
     const auto stream = encodeLzss(compiled);
     const auto allocation = quint32((stream.size() + 8 + 15) & ~qsizetype(15));
     const bool tail =
@@ -171,7 +172,7 @@ QByteArray linkClassText(const Rom &rom, const QByteArray &compiled, int count, 
     image.replace(offset, allocation, container);
     QByteArray descriptor(ClassTextPlacement::descriptorSize, 0);
     descriptor.replace(0, 8, "LC05TEXT");
-    put32(descriptor, 8, 1);
+    put32(descriptor, 8, 2);
     put32(descriptor, 12, offset);
     put32(descriptor, 16, allocation);
     put32(descriptor, 20, quint32(compiled.size()));
@@ -180,13 +181,6 @@ QByteArray linkClassText(const Rom &rom, const QByteArray &compiled, int count, 
     put32(descriptor, 32, crc32(compiled));
     put32(descriptor, 60, crc32(descriptor.first(60)));
     image.replace(descriptorOffset, descriptor.size(), descriptor);
-    for (const auto &value : owners("owners", kind)) {
-        const auto owner = value.toObject();
-        const auto start = owner["start"].toInt(), size = owner["size"].toInt();
-        image.replace(start, size,
-                      relocate(owner, image.mid(start, size), previousKey,
-                               offset - ClassTextPlacement::keyBase));
-    }
     const auto reopened = Rom::fromBytes(image);
     const auto placement = ClassTextPlacement::read(reopened, kind);
     if (!placement || Resource::load(reopened, offset, allocation).decoded != compiled)
@@ -200,7 +194,7 @@ QByteArray ClassTextPlacement::canonicalDescriptorReferences(const Rom &rom, QBy
     for (const auto bank : {ClassTextKind::Classes, ClassTextKind::Items, ClassTextKind::Consumables}) {
         const auto descOffset = descriptorOffsetFor(bank);
         const auto header = rom.bytes().mid(descOffset, descriptorSize);
-        if (!header.startsWith("LC05TEXT"))
+        if (!header.startsWith("LC05TEXT") || u32(header, 8) != 1)
             continue;
         for (const auto &value : owners("owners", bank)) {
             const auto owner = value.toObject();
@@ -214,6 +208,10 @@ QByteArray ClassTextPlacement::canonicalAll(const Rom &rom, QByteArray bytes, qs
     bytes = LocationTextPlacement::canonicalReferences(rom, bytes, start);
     bytes = ActionTextPlacement::canonicalReferences(rom, bytes, start);
     for (const auto bank : {ClassTextKind::Classes, ClassTextKind::Items, ClassTextKind::Consumables}) {
+        const auto descOffset = descriptorOffsetFor(bank);
+        const auto header = rom.bytes().mid(descOffset, descriptorSize);
+        if (!header.startsWith("LC05TEXT") || u32(header, 8) != 1)
+            continue;
         const auto p = read(rom, bank);
         if (p)
             bytes = p->canonicalReferences(bytes, start);

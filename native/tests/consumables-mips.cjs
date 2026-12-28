@@ -3,9 +3,11 @@
 // model and explicit game limits; the random service is controlled, not emulated.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
+const {parseLayout,loadScope,loadOverflow}=require('./support/linked-layout.cjs');
 const fixture=JSON.parse(fs.readFileSync(process.argv[2]));
 const rom=fs.readFileSync(fixture.rom);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
-const models=fixture.models,entry=0x8016b198,characters=0x80193bc0;
+const layout=fs.existsSync(fixture.rom+'.layout.json')?parseLayout(fixture.rom+'.layout.json'):null;
+const models=fixture.models,entry=layout?layout.sym(0x8016b198,'slab:cold-boot-loader-00040e80'):0x8016b198,characters=0x80193bc0;
 const descriptor=0x27c5400;
 let itemModule;
 if(rom.toString('ascii',descriptor,descriptor+8)==='LCITEMT1'){
@@ -16,11 +18,16 @@ if(rom.toString('ascii',descriptor,descriptor+8)==='LCITEMT1'){
   itemModule={address,bytes:rom.subarray(offset,offset+size)};
 }
 function cpu(){
-  const m=new Mips();m.ram=new Uint8Array(0x400000);
-  m.load(entry,rom.subarray(0x41098,0x415fc));
-  m.load(0x8018fe60,rom.subarray(0x65d60,0x65dac));
+  const m=new Mips();m.ram=new Uint8Array(0x800000);
+  if(layout){
+    loadScope(m,rom,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+    loadOverflow(m,rom,layout);
+  } else {
+    m.load(entry,rom.subarray(0x41098,0x415fc));
+    m.load(0x8018fe60,rom.subarray(0x65d60,0x65dac));
+  }
   if(itemModule)m.load(itemModule.address,itemModule.bytes);
-  m.set('sp',0x803f0000);
+  m.set('sp',0x805f0000);
   return m;
 }
 function run(m,id,actor,apply,value=0,random=0){
@@ -35,7 +42,7 @@ function run(m,id,actor,apply,value=0,random=0){
     for(const r of ['v0','v1','a0','a1','a2','a3','t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'])c.set(r,0xcccccccc);
   });
   m.call(entry);
-  assert.equal(m.get('sp'),0x803f0000);
+  assert.equal(m.get('sp'),0x805f0000);
   return {value:m.get('v0'),randomCalls,levelCalls};
 }
 const slice=(m,a,n)=>Buffer.from(m.ram.slice(m.phys(a),m.phys(a)+n));

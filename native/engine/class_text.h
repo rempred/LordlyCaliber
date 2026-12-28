@@ -11,6 +11,7 @@ struct ClassTextPlacement {
     quint32 offset = 0, allocation = 0, decodedSize = 0, count = 0;
     ClassTextKind kind = ClassTextKind::Classes;
     bool items = false;
+    bool waveA = false;
     static constexpr quint32 descriptorOffset = 0x2378854, descriptorSize = 64;
     static constexpr quint32 keyBase = 0x594280, retailKey = descriptorOffset - keyBase;
     static constexpr quint32 itemDescriptorOffset = 0x2374310;

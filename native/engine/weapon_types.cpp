@@ -40,8 +40,11 @@ QByteArray canonicalWeaponTypeText(const Rom &rom, const QByteArray &owner, qsiz
     if (!touchesSite)
         return owner;
     auto bytes = owner;
+    const auto shift = ShiftableManifest::read(rom);
     for (const auto &word : weaponTypeTextWords(rom))
         if (word.offset >= start && word.offset + 4 <= start + bytes.size()) {
+            if (shift && shift->overlapsWriteSpan(word.offset, 4))
+                continue;
             const auto value = u32(bytes, word.offset - start);
             if (value != word.original && value != word.installed)
                 throw Error("Equipment category text reference changed outside its rebuild");

@@ -240,14 +240,39 @@ def hotload_state(
             gdb.write_u16(org_ws + 0x120, 999)
             return
 
-    # States with real leave() callbacks (2, 3, 4, 8, 18, 20, etc.): stage slot 0 = target_state
+    if cur_state == 3:
+        # Trigger Stage Map's native recursive teardown on D_800E7A30 (fixed early-boot RAM):
+        # D_800E810E = 0 makes func_000ec6d4's select_command() return 0xFFFE (pop to slot 0),
+        # while D_800E7A32 |= 2 runs boot_state_slot_record_release_recursive(&D_800E7A30) +
+        # boot_command_stream_resource_node_dispatch(-17), freeing ~196 KiB of Stage Map Arena 0
+        # allocations cleanly (no heap leak across multi-stage Stock 4 MiB runs!).
+        for slot in range(6):
+            rec_addr = 0x800E82C8 + slot * 0xA8
+            if gdb.read_u16(rec_addr) & 0x8000:
+                gdb.write_u8(rec_addr + 2, gdb.read_u8(rec_addr + 2) | 0x02)
+                gdb.write_u8(rec_addr + 3, gdb.read_u8(rec_addr + 3) | 0x04)
+        for ptr_addr in (0x8018FC68, 0x80197B18, 0x80197B1C):
+            ptr_val = gdb.read_u32(ptr_addr)
+            if 0x80000000 <= ptr_val < 0x80243DB0:
+                gdb.write_u32(ptr_addr, 0)
+        # Detach any Stage Map Panel callbacks (e.g. stage_map_draw_dialog_text in ovl_07)
+        # from g_panel_list (0x8018FDC0) so State 5 never invokes unloaded ovl_07/ovl_09 code.
+        plist = gdb.read_u32(0x8018FDC0)
+        if 0x80000000 <= plist < 0x80800000:
+            gdb.write_u16(plist, 0)
+            gdb.write_u32(plist + 4, 0)
+        slots = struct.pack(">IHH IHH", 0, target_state & 0x7FFF, 0, ADDR_BOOT_SLOT_STACK, 3, 0)
+        gdb.write_mem(ADDR_BOOT_SLOT_STACK, slots)
+        gdb.write_u32(ADDR_BOOT_SLOT_TOP, ADDR_BOOT_SLOT_STACK + 8)
+        gdb.write_u8(ADDR_BOOT_SLOT_DEPTH, 2)
+        gdb.write_u16(0x800E810E, 0)
+        gdb.write_u8(0x800E7A32, gdb.read_u8(0x800E7A32) | 0x02)
+        return
+
+    # States with real leave() callbacks (2, 4, 8, 13, 18, 20, etc.): stage slot 0 = target_state
     # as parent of slot 1 so BOTH 0x8000|target replacement AND any leave() that overwrites
-    # g_state_slot_status with 0xFFFE (such as Stage Map's teardown) land cleanly on target_state.
-    # When leaving State 2/3/13 (Cutscene / Stage Map), release every active window/task in
-    # g_state_slot_records[0..5] (0x800E82C8, stride 0xA8) cleanly while the overlay is still
-    # loaded by setting flags2 |= 2 and flags3 |= 4 and stepping 3 frames so OB64 calls
-    # boot_state_slot_record_release_recursive() on any open dialogue / briefing / oath panel.
-    if cur_state in (2, 3, 13):
+    # g_state_slot_status with 0xFFFE land cleanly on target_state.
+    if cur_state in (2, 13):
         any_active = False
         for slot in range(6):
             rec_addr = 0x800E82C8 + slot * 0xA8
@@ -261,17 +286,6 @@ def hotload_state(
             rec_addr = 0x800E82C8 + slot * 0xA8
             if gdb.read_u16(rec_addr) & 0x8000:
                 gdb.write_u16(rec_addr, 0)
-    if cur_state == 3:
-        for ptr_addr in (0x8018FC68, 0x80197B18, 0x80197B1C):
-            ptr_val = gdb.read_u32(ptr_addr)
-            if 0x80000000 <= ptr_val < 0x80243DB0:
-                gdb.write_u32(ptr_addr, 0)
-        # Detach any Stage Map Panel callbacks (e.g. stage_map_draw_dialog_text in ovl_07)
-        # from g_panel_list (0x8018FDC0) so State 5 never invokes unloaded ovl_07 code.
-        plist = gdb.read_u32(0x8018FDC0)
-        if 0x80000000 <= plist < 0x80800000:
-            gdb.write_u16(plist, 0)
-            gdb.write_u32(plist + 4, 0)
     slots = struct.pack(">IHH IHH", 0, target_state & 0x7FFF, 0, ADDR_BOOT_SLOT_STACK, cur_state & 0x7FFF, 0)
     gdb.write_mem(ADDR_BOOT_SLOT_STACK, slots)
     gdb.write_u32(ADDR_BOOT_SLOT_TOP, ADDR_BOOT_SLOT_STACK + 8)
@@ -557,7 +571,16 @@ def suite_stage_maps(
             "activeUnits": finite_units,
         })
 
-        # Return to State 5 after each scenario so Stage Map overlay/BSS unloads cleanly.
+        # Return cleanly to State 5 via State 2 (which runs boot_scene_get_state_2() ->
+        # resource_arena_init(), matching real OB64 gameplay where exiting a stage always
+        # passes through a cutscene arena reset before returning to the World Map).
+        gdb.write_u32(0x8018FDC0, 0)
+        def setup_reset_scene(g: GdbClient) -> None:
+            g.write_u16(ADDR_SCENE_REQUEST, 1)
+            g.write_u16(ADDR_SCENE_PARAM, 0)
+        hotload_state(gdb, ares.proc, 2, pre_setup=setup_reset_scene)
+        gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) in (2, 13), timeout_s=12.0, desc="Reset arena via State 2", proc=ares.proc)
+        gdb.advance_frames(4, proc=ares.proc)
         hotload_state(gdb, ares.proc, 5)
         gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="Return to State 5", proc=ares.proc)
         gdb.advance_frames(10, proc=ares.proc)

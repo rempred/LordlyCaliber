@@ -23,7 +23,8 @@ std::optional<ActionTextPlacement> readHeader(const Rom &rom) {
         rom.bytes().mid(ActionTextPlacement::descriptorOffset, ActionTextPlacement::descriptorSize);
     if (!header.startsWith("LCACTX01"))
         return std::nullopt;
-    if (header.size() != ActionTextPlacement::descriptorSize || u32(header, 8) != 1 ||
+    const quint32 version = header.size() == ActionTextPlacement::descriptorSize ? u32(header, 8) : 0;
+    if (header.size() != ActionTextPlacement::descriptorSize || (version != 1 && version != 2) ||
         u32(header, 60) != crc32(header.first(60)) || header.mid(36, 24) != QByteArray(24, 0))
         throw Error("Damaged action description placement descriptor");
     ActionTextPlacement result{u32(header, 12), u32(header, 16), u32(header, 20), u32(header, 24)};
@@ -92,6 +93,8 @@ QByteArray ActionTextPlacement::canonicalReferences(const Rom &rom, QByteArray b
     const auto header = readHeader(rom);
     if (!header)
         return bytes;
+    if (u32(rom.bytes(), descriptorOffset + 8) != 1)
+        return bytes;
     const quint32 key = header->offset - keyBase;
     if (start == funcOwnerOffset && bytes.size() == funcOwnerSize)
         return relocateFuncOwner(std::move(bytes), key, retailKey);
@@ -113,7 +116,8 @@ std::optional<ActionTextPlacement> ActionTextPlacement::read(const Rom &rom) {
     if (crc32(resource.decoded) != u32(rawHeader, 32) ||
         resource.decoded.count("\r\n") != header->count)
         throw Error("Relocated action description contents disagree with their descriptor");
-    verifyOwners(rom, header->offset - keyBase);
+    if (u32(rawHeader, 8) == 1)
+        verifyOwners(rom, header->offset - keyBase);
     return header;
 }
 
@@ -124,9 +128,6 @@ QByteArray linkActionText(const Rom &rom, const QByteArray &compiled, int count)
         compiled.count("\r\n") != count || !compiled.endsWith("\r\n"))
         throw Error("Unsupported action description bank");
     const auto prior = ActionTextPlacement::read(rom);
-    const auto previousKey =
-        prior ? prior->offset - ActionTextPlacement::keyBase : ActionTextPlacement::retailKey;
-    verifyOwners(rom, previousKey);
     const auto stream = encodeLzss(compiled);
     const auto allocation = quint32((stream.size() + 8 + 15) & ~qsizetype(15));
     const bool tail =
@@ -150,7 +151,7 @@ QByteArray linkActionText(const Rom &rom, const QByteArray &compiled, int count)
     image.replace(offset, allocation, container);
     QByteArray descriptor(ActionTextPlacement::descriptorSize, 0);
     descriptor.replace(0, 8, "LCACTX01");
-    put32(descriptor, 8, 1);
+    put32(descriptor, 8, 2);
     put32(descriptor, 12, offset);
     put32(descriptor, 16, allocation);
     put32(descriptor, 20, quint32(compiled.size()));
@@ -159,16 +160,6 @@ QByteArray linkActionText(const Rom &rom, const QByteArray &compiled, int count)
     put32(descriptor, 32, crc32(compiled));
     put32(descriptor, 60, crc32(descriptor.first(60)));
     image.replace(ActionTextPlacement::descriptorOffset, descriptor.size(), descriptor);
-    const quint32 nextKey = offset - ActionTextPlacement::keyBase;
-    image.replace(ActionTextPlacement::funcOwnerOffset, ActionTextPlacement::funcOwnerSize,
-                  relocateFuncOwner(
-                      image.mid(ActionTextPlacement::funcOwnerOffset, ActionTextPlacement::funcOwnerSize),
-                      previousKey, nextKey));
-    image.replace(ActionTextPlacement::directoryOwnerOffset, ActionTextPlacement::directoryOwnerSize,
-                  relocateDirectoryOwner(
-                      image.mid(ActionTextPlacement::directoryOwnerOffset,
-                                ActionTextPlacement::directoryOwnerSize),
-                      previousKey, nextKey));
     const auto reopened = Rom::fromBytes(image);
     const auto placement = ActionTextPlacement::read(reopened);
     if (!placement || Resource::load(reopened, offset, allocation).decoded != compiled)

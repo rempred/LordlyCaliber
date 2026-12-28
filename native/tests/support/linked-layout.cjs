@@ -1,5 +1,17 @@
 'use strict';
 const fs = require('node:fs');
+const zlib = require('node:zlib');
+
+function readShiftableManifest(rom) {
+  const off = 0x27c5c00;
+  if (rom.length < off + 96 || rom.subarray(off, off + 8).toString('ascii') !== 'LCBF0001') return null;
+  const payloadOffset = rom.readUInt32BE(off + 12);
+  const payloadSize = rom.readUInt32BE(off + 16);
+  const flags = rom.readUInt32BE(off + 20);
+  const raw = rom.subarray(payloadOffset, payloadOffset + payloadSize);
+  const jsonBytes = (flags & 1) ? zlib.inflateSync(raw.subarray(4)) : raw;
+  return JSON.parse(jsonBytes.toString('utf8'));
+}
 
 function parseLayout(input) {
   if (!input) return null;
@@ -147,4 +159,4 @@ function waveAAttackSymbols(rom, parsed) {
   return out;
 }
 
-module.exports = { parseLayout, loadScope, loadOverflow, readAttackPlacement, waveAAttackSymbols };
+module.exports = { parseLayout, loadScope, loadOverflow, readAttackPlacement, waveAAttackSymbols, readShiftableManifest };

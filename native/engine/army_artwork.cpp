@@ -159,25 +159,30 @@ ArmyArtwork ArmyArtwork::load(const Rom &rom) {
         throw Error("Army artwork currently requires US revision zero");
     const auto shiftManifest = ShiftableManifest::read(rom);
     ArmyArtwork result;
+    result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
+    const bool waveADesc = result.descriptor_.startsWith("LC05ARMY") &&
+                           result.descriptor_.size() == descriptorSize &&
+                           u32(result.descriptor_, 8) == 2;
     for (int atlas = 0; atlas < 6; ++atlas) {
         const auto &spec = specs()[atlas];
         auto &pack = result.packs_[atlas];
-        for (const auto &[hi, lo] : spec.sites) {
-            if (shiftManifest &&
-                (shiftManifest->overlapsWriteSpan(hi, 4) || shiftManifest->overlapsWriteSpan(lo, 4)))
-                continue;
-            const auto high = u32(rom.bytes(), hi), low = u32(rom.bytes(), lo),
-                       key = resourceKey(high, low);
-            if (pack.key && key != pack.key)
-                throw Error(spec.label + " resource owners disagree");
-            pack.key = key;
-            result.ownerWords_[hi] = high;
-            result.ownerWords_[lo] = low;
+        if (!waveADesc) {
+            for (const auto &[hi, lo] : spec.sites) {
+                if (shiftManifest &&
+                    (shiftManifest->overlapsWriteSpan(hi, 4) || shiftManifest->overlapsWriteSpan(lo, 4)))
+                    continue;
+                const auto high = u32(rom.bytes(), hi), low = u32(rom.bytes(), lo),
+                           key = resourceKey(high, low);
+                if (pack.key && key != pack.key)
+                    throw Error(spec.label + " resource owners disagree");
+                pack.key = key;
+                result.ownerWords_[hi] = high;
+                result.ownerWords_[lo] = low;
+            }
         }
         if (!pack.key) {
-            const auto desc = rom.bytes().mid(descriptorOffset, descriptorSize);
-            if (desc.startsWith("LC05ARMY") && desc.size() == descriptorSize)
-                pack.key = u32(desc, 12) + u32(desc, 32 + atlas * 4) - resourceBase;
+            if (result.descriptor_.startsWith("LC05ARMY") && result.descriptor_.size() == descriptorSize)
+                pack.key = u32(result.descriptor_, 12) + u32(result.descriptor_, 32 + atlas * 4) - resourceBase;
             else
                 pack.key = spec.retailKey;
         }
@@ -197,10 +202,10 @@ ArmyArtwork ArmyArtwork::load(const Rom &rom) {
                     spec.transparent.contains(index))
                     throw Error(spec.label + " transparency indices changed");
     }
-    result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
     if (result.descriptor_.startsWith("LC05ARMY")) {
         const auto &descriptor = result.descriptor_;
-        if (descriptor.size() != descriptorSize || u32(descriptor, 8) != 1 ||
+        const quint32 descVersion = descriptor.size() == descriptorSize ? u32(descriptor, 8) : 0;
+        if (descriptor.size() != descriptorSize || (descVersion != 1 && descVersion != 2) ||
             descriptor.mid(20, 12) != QByteArray(12, 0) ||
             descriptor.mid(80, 48) != QByteArray(48, 0))
             throw Error("Unsupported native Army artwork descriptor");

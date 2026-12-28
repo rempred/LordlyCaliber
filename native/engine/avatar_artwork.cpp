@@ -186,9 +186,6 @@ QByteArray AvatarArtwork::rebuild(const Rom &rom, ClassData &classes,
         throw Error("Another export owner changed the portrait descriptor");
     if (!prior && descriptor_ != QByteArray(AvatarLibrary::descriptorSize, char(-1)))
         throw Error("Portrait descriptor allocation is occupied");
-    for (auto it = ownerWords_.cbegin(); it != ownerWords_.cend(); ++it)
-        if (u32(rom.bytes(), it.key()) != it.value())
-            throw Error("Another export owner changed a portrait resource operand");
     if (prior && QByteArray::fromHex(sha256(rom.bytes().mid(prior->offset, prior->allocation))) !=
                      prior->hash)
         throw Error("Another export owner changed the portrait allocation");
@@ -245,14 +242,9 @@ QByteArray AvatarArtwork::rebuild(const Rom &rom, ClassData &classes,
     if (quint64(image.size()) < quint64(offset) + allocation)
         image += QByteArray(offset + allocation - image.size(), char(-1));
     image.replace(offset, allocation, payload);
-    const auto key = offset - AvatarLibrary::resourceBase;
-    for (const auto &[hi, lo] : AvatarLibrary::sites()) {
-        put32(image, hi, (u32(image, hi) & 0xffff0000) | (key >> 16));
-        put32(image, lo, (u32(image, lo) & 0xffff0000) | (key & 65535));
-    }
     QByteArray descriptor(AvatarLibrary::descriptorSize, 0);
     descriptor.replace(0, 8, "LC05AVTR");
-    put32(descriptor, 8, 1);
+    put32(descriptor, 8, 2);
     put32(descriptor, 12, offset);
     put32(descriptor, 16, allocation);
     put32(descriptor, 20, quint32(members.size()));

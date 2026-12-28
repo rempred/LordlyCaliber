@@ -30,6 +30,9 @@ bool ShiftableManifest::empty() const {
            autoPromotionEvolution.isEmpty() && autoPromotionAttacks.isEmpty() &&
            !weaponStatus.has_value() && encounterRate.isEmpty() &&
            encounterPools.isEmpty() && encounterRates.isEmpty() && encounterSlots.isEmpty() &&
+           dayNightTransforms.isEmpty() && !scenarioMembers.has_value() &&
+           !trainingConstructor.has_value() && !leaderAffinityRom &&
+           consumableEffects.isEmpty() &&
            graduationOath.isEmpty() && cursorBoundaryKeys.isEmpty() && movementTypes.isEmpty() &&
            scenarioBgmTracks.isEmpty() && !persuasionOffset && !persuasionTable2Offset &&
            shiftedScopes.isEmpty();
@@ -127,6 +130,21 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["encounterRates"] = QString::fromLatin1(encounterRates.toHex());
     if (!encounterSlots.isEmpty())
         obj["encounterSlots"] = QString::fromLatin1(encounterSlots.toHex());
+    if (!dayNightTransforms.isEmpty())
+        obj["dayNightTransforms"] = dayNightTransforms;
+    if (scenarioMembers.has_value())
+        obj["scenarioMembers"] = *scenarioMembers;
+    if (trainingConstructor.has_value())
+        obj["trainingConstructor"] = *trainingConstructor;
+    if (leaderAffinityRom) {
+        obj["leaderAffinityRom"] = qint64(leaderAffinityRom);
+        obj["leaderAffinityAddress"] = qint64(leaderAffinityAddress);
+        obj["leaderAffinitySize"] = qint64(leaderAffinitySize);
+        if (!leaderAffinitySha256.isEmpty())
+            obj["leaderAffinitySha256"] = QString::fromLatin1(leaderAffinitySha256.toHex());
+    }
+    if (!consumableEffects.isEmpty())
+        obj["consumableEffects"] = consumableEffects;
     if (!graduationOath.isEmpty())
         obj["graduationOath"] = graduationOath;
     if (!cursorBoundaryKeys.isEmpty()) {
@@ -276,6 +294,22 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.encounterRates = QByteArray::fromHex(json["encounterRates"].toString().toLatin1());
     if (json.contains("encounterSlots"))
         out.encounterSlots = QByteArray::fromHex(json["encounterSlots"].toString().toLatin1());
+    if (json["dayNightTransforms"].isObject())
+        out.dayNightTransforms = json["dayNightTransforms"].toObject();
+    if (json.contains("scenarioMembers"))
+        out.scenarioMembers = json["scenarioMembers"].toBool();
+    if (json.contains("trainingConstructor"))
+        out.trainingConstructor = json["trainingConstructor"].toBool();
+    if (json.contains("leaderAffinityRom"))
+        out.leaderAffinityRom = quint32(json["leaderAffinityRom"].toInteger());
+    if (json.contains("leaderAffinityAddress"))
+        out.leaderAffinityAddress = quint32(json["leaderAffinityAddress"].toInteger());
+    if (json.contains("leaderAffinitySize"))
+        out.leaderAffinitySize = quint32(json["leaderAffinitySize"].toInteger());
+    if (json.contains("leaderAffinitySha256"))
+        out.leaderAffinitySha256 = QByteArray::fromHex(json["leaderAffinitySha256"].toString().toLatin1());
+    if (json["consumableEffects"].isObject())
+        out.consumableEffects = json["consumableEffects"].toObject();
     if (json["graduationOath"].isObject())
         out.graduationOath = json["graduationOath"].toObject();
     for (const auto &v : json["cursorBoundaryKeys"].toArray())

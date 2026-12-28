@@ -80,10 +80,11 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     symbols["osWritebackDCache"] = 0x80090140;
     symbols["item_get_name"] = symbols["func_000453e0"] = 0x8016f4e0;
     symbols["item_get_target_mode"] = symbols["func_00045440"] = 0x8016f540;
-    auto source=read("consumables/effects.c");source.replace("func_00041098(","lc_base_effect(");
-    const auto native=compiler.compileModule(source,directory,"item_tree_base",address+data.size(),headers,symbols,true);data+=native.bytes;align(data);symbols["lc_base_effect"]=native.entries.value("lc_base_effect");
+    // Wave A owns func_00041098 and all 5 Army/Scenario menu hooks directly in shiftable C,
+    // reclaiming ~19 KiB of permanent 4 MiB RAM from LCITEMD1. Only bytecode trees, visuals,
+    // scratch state, effect parameters, and the compact tree.c evaluator live in LC05CLAS.
     const QByteArray treeSource =
-        QString("#define LC_CUSTOM_STORY_FLAGS_ADDR 0x%1U\n#define LC_CONSUMABLE_COUNT %2\n#define LC_BAG_CAPACITY %3\n")
+        QString("#define LC_TREE_WAVE_A 1\n#define LC_CUSTOM_STORY_FLAGS_ADDR 0x%1U\n#define LC_CONSUMABLE_COUNT %2\n#define LC_BAG_CAPACITY %3\n")
             .arg(customFlagsRam, 0, 16)
             .arg(consumableCount)
             .arg(bagCapacity)
@@ -91,45 +92,34 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
         read("consumables/tree.c");
     const auto runtime=compiler.compileModule(treeSource,directory,"item_tree_execute",address+data.size(),headers,symbols,true);data+=runtime.bytes;align(data);
     for(auto it=runtime.entries.begin();it!=runtime.entries.end();++it)symbols[it.key()]=it.value();
+    p.version = 2;
     p.treeHasEntry = symbols.value("lc_tree_has");
-    put32(data, 24, symbols.value("lc_item_visual_select"));
+    p.treeContextEntry = symbols.value("lc_tree_context");
+    p.treeAllowedEntry = symbols.value("lc_tree_allowed");
+    p.treePrepareEntry = symbols.value("lc_tree_prepare");
+    p.treeEffectEntry = symbols.value("lc_tree_effect");
+    p.fixedHealEntry = symbols.value("lc_fixed_heal");
+    p.visualSelectEntry = symbols.value("lc_item_visual_select");
+    p.effectParamsAddress = params;
+    if (!p.treeHasEntry || !p.treeContextEntry || !p.treeAllowedEntry ||
+        !p.treePrepareEntry || !p.treeEffectEntry || !p.fixedHealEntry ||
+        !p.visualSelectEntry)
+        throw Error("Missing compiled item tree evaluator entry point");
+    put32(data, 16, 0U);
+    put32(data, 20, 0U);
+    put32(data, 24, p.visualSelectEntry);
     put32(data, 28, visualIndex);
-    struct Hook{quint32 at,size,target;};QVector<Hook> hooks{{0x41098,1380,symbols["lc_tree_effect"]}};
-    const auto owners=QJsonDocument::fromJson(read("consumables/tree-owners.json")).object()["owners"].toArray();
-    for(const auto &v:owners){
-        const auto owner=v.toObject();auto bindings=symbols;const auto original=owner["bindings"].toObject();
-        for(auto it=original.begin();it!=original.end();++it)if(!bindings.contains(it.key()))bindings[it.key()]=relocate?relocate(quint32(it->toInteger())):quint32(it->toInteger());
-        QMap<QString,QByteArray> inc=headers;
-        for(const auto &h:owner["headers"].toArray()){const auto hdr=h.toObject();auto name=hdr["path"].toString();if(name.startsWith("include/"))name.remove(0,8);auto file=hdr["file"].toString();if(file.startsWith("game/"))file.remove(0,5);const auto content=read(file);if(sha256(content).toLower()!=hdr["sha256"].toString().toLatin1().toLower())throw Error("Accepted item header changed");inc[name]=content;}
-        auto text=read(owner["source"].toString());if(sha256(text)!=owner["sourceSha256"].toString().toLatin1())throw Error("Item tree source changed without regeneration");
-        if (consumableCount > 45 &&
-            owner["name"].toString().compare("func_001A9290", Qt::CaseInsensitive) == 0) {
-            const QByteArray oldGuard = "if (*item >= 24) {";
-            if (!text.contains(oldGuard))
-                throw Error("Unexpected func_001a9290 consumable guard");
-            text.replace(oldGuard,
-                         "if (*item >= 24 && !(*item >= 45 && lc_tree_has(*item) && "
-                         "(item_get_target_mode(*item) == 1 || item_get_target_mode(*item) == 2))) {");
-        }
-        const auto part=owner["parts"].toArray()[0].toObject();const auto at=quint32(part["start"].toInteger()),size=quint32(part["size"].toInteger());
-        for (const auto &pv : owner["parts"].toArray()) {
-            const auto region = pv.toObject();
-            const auto bytes = sourceRom.bytes().mid(region["start"].toInteger(), region["size"].toInt());
-            if (sha256(bytes).toLower() != region["sha256"].toString().toLatin1().toLower())
-                throw Error("An item owner or its table has unrecognized changes");
-        }
-        const auto code=compiler.compileModule(text,directory,owner["name"].toString()+"_item_tree",address+data.size(),inc,bindings,true);data+=code.bytes;align(data);
-        const auto entry=code.entries.value(owner["name"].toString());if(!entry)throw Error("Missing compiled item menu entry");hooks.append({at,size,entry});
-    }
-    p.directory=data.size();p.count=hooks.size();put32(data,16,p.directory);put32(data,20,p.count);
-    for(const auto &h:hooks){const auto at=data.size();data+=QByteArray(28,0);put32(data,at,h.at);put32(data,at+4,h.size);put32(data,at+8,h.target);data.replace(at+12,8,sourceRom.bytes().mid(h.at,8));put32(data,at+20,crc32(sourceRom.bytes().mid(h.at,h.size)));p.hookTargets.insert(h.at,h.target);}
+    p.directory = 0;
+    p.count = 0;
     align(data);p.size=data.size();if(p.size>0x60000||quint64(address)+p.size>0x80400000)throw Error("Item effect trees exceed their allocated memory");return p;
 }
 QByteArray installConsumableTrees(const QByteArray &source,const ConsumableTreePlacement &p){
     auto image=source;const auto old=image.mid(p.descriptorOffset,p.descriptorSize);
-    const auto rom=Rom::fromBytes(source);const auto capacity=CapacityPlacement::read(rom);const auto canonical=capacity?capacity->canonical(rom).bytes():source;
     if(old!=QByteArray(p.descriptorSize,char(-1)))throw Error("Item tree descriptor overlaps unrelated data");
-    for(quint32 i=0;i<p.count;i++) {const auto row=p.directory+i*28,at=u32(p.data,row),extent=u32(p.data,row+4),target=u32(p.data,row+8);if(crc32(canonical.mid(at,extent))!=u32(p.data,row+20))throw Error("Another exporter changed an item tree owner");put32(image,at,0x08000000U|((target>>2)&0x3ffffff));put32(image,at+4,0);}
+    if (p.count > 0) {
+        const auto rom=Rom::fromBytes(source);const auto capacity=CapacityPlacement::read(rom);const auto canonical=capacity?capacity->canonical(rom).bytes():source;
+        for(quint32 i=0;i<p.count;i++) {const auto row=p.directory+i*28,at=u32(p.data,row),extent=u32(p.data,row+4),target=u32(p.data,row+8);if(crc32(canonical.mid(at,extent))!=u32(p.data,row+20))throw Error("Another exporter changed an item tree owner");put32(image,at,0x08000000U|((target>>2)&0x3ffffff));put32(image,at+4,0);}
+    }
     const auto d=p.descriptor();image.replace(p.descriptorOffset,d.size(),d);return image;
 }
 }

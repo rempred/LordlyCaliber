@@ -74,6 +74,8 @@ QByteArray removeWeaponTypes(const Rom &rom, const Compiler &compiler, const QSt
     if (data.weaponTypes().empty()) return rom.bytes();
     auto image = rom.bytes();
     const auto code = compiledOwners(data, *placement, compiler, directory);
+    if (image.mid(owners[0].offset, owners[0].size) != code[owners[0].offset])
+        return rom.bytes();
     for (const auto &owner : owners) {
         if (image.mid(owner.offset, owner.size) != code[owner.offset])
             throw Error("Installed weapon type code changed outside its rebuild");

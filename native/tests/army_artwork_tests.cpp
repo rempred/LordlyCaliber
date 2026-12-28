@@ -1,5 +1,6 @@
 #include "engine/army_artwork.h"
 #include "engine/project.h"
+#include "engine/shiftable_manifest.h"
 #include "rebuild/compiler.h"
 #include <QFile>
 #include <QJsonArray>
@@ -470,17 +471,17 @@ class ArmyArtworkTests : public QObject {
                 expandedImages += row["images"].toArray().size();
             }
             QCOMPARE(expandedImages, 454);
+            const auto shift = ShiftableManifest::read(loaded);
+            QVERIFY(shift.has_value());
+            auto restored = built.image;
+            ShiftableManifest::restoreShiftedWrites(restored, *shift);
             auto preserved = rom.bytes();
             preserved.replace(
                 ArmyArtwork::descriptorOffset, ArmyArtwork::descriptorSize,
                 built.image.mid(ArmyArtwork::descriptorOffset, ArmyArtwork::descriptorSize));
-            for (const auto &spec : ArmyArtwork::specs())
-                for (const auto &[hi, lo] : spec.sites) {
-                    put32(preserved, hi, u32(built.image, hi));
-                    put32(preserved, lo, u32(built.image, lo));
-                }
             Rom::updateChecksum(preserved);
-            QCOMPARE(built.image.first(rom.bytes().size()), preserved);
+            Rom::updateChecksum(restored);
+            QCOMPARE(restored.first(rom.bytes().size()), preserved);
             auto checksum = built.image;
             Rom::updateChecksum(checksum);
             QCOMPARE(checksum, built.image);

@@ -1368,12 +1368,30 @@ class AgentCliTests : public QObject {
         QVERIFY(ovl00.romStart >= 0x2800000U);
         validateShiftedRomImage(built.image, *built.linkedLayout);
 
-        // A genuine fixed RAM reference into ovl_00 (e.g. a user-extension calling an ovl_00 symbol)
-        // must still fail closed with Stale fixed RAM reference into ovl_00.
-        const auto rejected = f.call({{"op", "patch.check"}, {"patch", QJsonObject{
+        // With overflow arena enabled, binding an unmoved entry point in ovl_00 safely composes
+        // via in-place + overflow (keeping func_00067320 at 0x80198080).
+        const auto safeEntry = f.call({{"op", "patch.check"}, {"patch", QJsonObject{
             {"id", "ext_ref_ovl00"}, {"language", "c"}, {"allocation", "expansionPak"},
             {"bindings", QJsonObject{{"func_00067320", qint64(0x80198080U)}}},
             {"source", "extern void func_00067320(void); void call_ovl00(void) { func_00067320(); }\n"}
+        }}}).toObject();
+        QVERIFY(safeEntry["preflightPassed"].toBool());
+
+        // Growing func_00067320 into overflow while a user-extension binds a stale interior
+        // address (0x80198088, past the 8-byte entry trampoline) must still fail closed.
+        QString grownSrc = QString::fromUtf8(src00);
+        grownSrc.replace("    if (selection < 0) {",
+                         "    { volatile int _p = selection; " + QString("_p += 1; ").repeated(180) +
+                         "selection = _p; }\n    if (selection < 0) {");
+        f.call({{"op", "patch.put"}, {"patch", QJsonObject{
+            {"id", "grow_ovl00"}, {"language", "c"}, {"unit", unit00},
+            {"expectedSourceSha256", QString::fromLatin1(sha256(src00))},
+            {"source", grownSrc}
+        }}});
+        const auto rejected = f.call({{"op", "patch.check"}, {"patch", QJsonObject{
+            {"id", "ext_ref_ovl00"}, {"language", "c"}, {"allocation", "expansionPak"},
+            {"bindings", QJsonObject{{"func_00067320_mid", qint64(0x80198088U)}}},
+            {"source", "extern void func_00067320_mid(void); void call_ovl00(void) { func_00067320_mid(); }\n"}
         }}}).toObject();
         QVERIFY(!rejected["preflightPassed"].toBool());
         QVERIFY2(QJsonDocument(rejected).toJson().contains("Stale fixed RAM reference into ovl_00"),

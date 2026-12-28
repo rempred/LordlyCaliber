@@ -818,8 +818,9 @@ class EngineTests : public QObject {
             QVERIFY2(instructions.exitStatus()==QProcess::NormalExit && instructions.exitCode()==0,log.constData());
             const auto restored=LeaderAffinity::load(Rom::fromBytes(output.image));QVERIFY(restored.extended());
             const auto placement=ClassPlacement::read(Rom::fromBytes(output.image));QVERIFY(placement);
-            const int descriptor=LeaderAffinity::offset+LeaderAffinity::directoryOffset;const auto dataAt=u32(output.image,descriptor+8);
-            QVERIFY(dataAt>=placement->dataRomOffset);QVERIFY(dataAt+u32(output.image,descriptor+16)<=placement->dataRomOffset+placement->layout.end-placement->layout.indexBase);
+            const auto manifest=ShiftableManifest::read(Rom::fromBytes(output.image));QVERIFY(manifest && manifest->leaderAffinityRom);
+            const auto dataAt=manifest->leaderAffinityRom;
+            QVERIFY(dataAt>=placement->dataRomOffset);QVERIFY(dataAt+manifest->leaderAffinitySize<=placement->dataRomOffset+placement->layout.end-placement->layout.indexBase);
             auto damaged=output.image;damaged[dataAt+64+5]^=1;
             QVERIFY(!LeaderAffinity::load(Rom::fromBytes(damaged)).unavailable().isEmpty());
             // Rebuild an opened extended ROM while growing unrelated class data.
@@ -3545,7 +3546,8 @@ class EngineTests : public QObject {
             project.applyManifest(Project::readProject(archive));
             QCOMPARE(project.consumableEffects()->json(), effects.json());
             const auto built=rebuild(project,tools,work.path());QVERIFY(built.report.join('\n').contains("consumable effects from accepted-derived C"));
-            QCOMPARE(built.image.mid(ConsumableEffects::romOffset+1300,8),QByteArray("LCCONS01"));
+            const auto cManifest=ShiftableManifest::read(Rom::fromBytes(built.image));
+            QVERIFY(cManifest && !cManifest->consumableEffects.isEmpty());
             auto reopened=Project::fromRom(Rom::fromBytes(built.image));reopened.loadConsumableEffects();QCOMPARE(reopened.consumableEffects()->json(),effects.json());
             QCOMPARE(rebuild(reopened,tools,work.path()).image,built.image);
             auto checksum=built.image;Rom::updateChecksum(checksum);QCOMPARE(checksum,built.image);
@@ -4314,7 +4316,7 @@ class EngineTests : public QObject {
                 QCOMPARE(image.mid(SavePlacement::romAddress, placed->saves.codeBytes),
                          runtime.saves->code.bytes);
                 for (const auto site : {SavePlacement::romAddress, 0x4c5cU, 0x38670U, 0x74cb4U,
-                                        0x75028U, 0x564d0U, 0x15e578U}) {
+                                        0x75028U}) {
                     auto changedSave = image;
                     changedSave[site] ^= 1;
                     QVERIFY_THROWS_EXCEPTION(Error,
@@ -5374,8 +5376,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                  source.bytes().mid(0x66d4c, 84));
         const auto placement = LocationTextPlacement::read(Rom::fromBytes(image));
         QVERIFY(placement);
-        for (const quint32 at : {LocationTextPlacement::directoryWord,
-                                LocationTextPlacement::descriptorOffset + 12, placement->offset + 12}) {
+        for (const quint32 at : {LocationTextPlacement::descriptorOffset + 12, placement->offset + 12}) {
             auto damaged = image;
             damaged[at] = char(u8(damaged, at) ^ 1);
             QVERIFY_THROWS_EXCEPTION(Error, TextBank::load(Rom::fromBytes(damaged)));
@@ -5561,7 +5562,10 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                     QCOMPARE(reopened.textBanks()["classes"].entries[id].bytes,
                              originalDescriptions[id].bytes);
                 const auto placed = ClassPlacement::read(reopened.rom());
-                QVERIFY(placed->descriptionEntry);
+                const auto shift = ShiftableManifest::read(reopened.rom());
+                QVERIFY(shift.has_value());
+                QVERIFY(shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80"));
+                QVERIFY(shift->shiftedScopes.contains("ovl_09"));
                 QCOMPARE(placed->saves.version, 4U);
                 auto checksum = result.image;
                 Rom::updateChecksum(checksum);
@@ -5697,10 +5701,9 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             auto result = rebuild(project, tools, build.path());
             const auto first = ClassTextPlacement::read(Rom::fromBytes(result.image));
             QVERIFY(first.has_value());
-            QCOMPARE(u32(result.image, 0x66d60), first->offset - ClassTextPlacement::keyBase);
-            QCOMPARE(((u32(result.image, 0x56404) & 65535) << 16) |
-                         (u32(result.image, 0x56408) & 65535),
-                     first->offset - ClassTextPlacement::keyBase);
+            const auto firstShift = ShiftableManifest::read(Rom::fromBytes(result.image));
+            QVERIFY(firstShift.has_value());
+            QVERIFY(firstShift->shiftedScopes.contains("slab:cold-boot-loader-00040e80"));
             auto reopened = Project::fromRom(Rom::fromBytes(result.image));
             reopened.loadTexts();
             for (auto it = original.begin(); it != original.end(); ++it)
@@ -5719,13 +5722,13 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             auto grown = rebuild(reopened, tools, build.path());
             const auto second = ClassTextPlacement::read(Rom::fromBytes(grown.image));
             QVERIFY(second.has_value());
-            QVERIFY(second->offset >= result.image.size());
+            QVERIFY(second->offset >= classes->dataRomOffset + (classes->layout.end - classes->layout.indexBase));
             auto again = Project::fromRom(Rom::fromBytes(grown.image));
             again.loadTexts();
             QCOMPARE(again.textBanks()["classes"].serialized(),
                      reopened.textBanks()["classes"].serialized());
             QCOMPARE(again.classNameBytes(1), reopened.classNameBytes(1));
-            for (const auto at : {quint32(0x66d60), quint32(0x56404), second->offset + 12,
+            for (const auto at : {second->offset + 12,
                                   ClassTextPlacement::descriptorOffset + 12}) {
                 auto damaged = grown.image;
                 put8(damaged, at, u8(damaged, at) ^ 1);
@@ -6458,16 +6461,10 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             const auto placement = ActionTextPlacement::read(exportedRom);
             QVERIFY(placement.has_value());
             QCOMPARE(int(placement->count), 161);
-            QCOMPARE(ClassTextPlacement::canonicalAll(exportedRom,
-                                                      built.image.mid(0x66d4c, 84), 0x66d4c),
-                     source.bytes().mid(0x66d4c, 84));
-            auto canonical55 = ClassTextPlacement::canonicalAll(
-                exportedRom, built.image.mid(0x55b28, 2444), 0x55b28);
-            if (const auto cp = ClassPlacement::read(exportedRom))
-                canonical55 = cp->canonicalReferences(canonical55, 0x55b28);
-            QCOMPARE(canonical55, source.bytes().mid(0x55b28, 2444));
-            for (const quint32 at : {ActionTextPlacement::directoryWord, quint32(0x55f60),
-                                     ActionTextPlacement::descriptorOffset + 12,
+            const auto shift = ShiftableManifest::read(exportedRom);
+            QVERIFY(shift.has_value());
+            QVERIFY(shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80"));
+            for (const quint32 at : {ActionTextPlacement::descriptorOffset + 12,
                                      placement->offset + 12}) {
                 auto damaged = built.image;
                 damaged[at] = char(u8(damaged, at) ^ 1);

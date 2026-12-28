@@ -43,7 +43,6 @@ struct WaveACompositionPlan {
     bool shiftedShopStockList = false;
     bool shiftedShopTotals = false;
     bool shiftedConsumables = false;
-    QSet<quint32> shiftedConsumableTreeHooks;
     bool shiftedEquipmentIcons = false;
     bool shiftedConsumableIcons = false;
     QSet<QString> shiftedEquipmentIconUnits;
@@ -62,6 +61,7 @@ struct WaveAEncounterOptions {
     bool relocateConsumables = false;
     int consumableCount = 45;
     int bagCapacity = 40;
+    bool relocateConsumableEffects = false;
     bool hasConsumableTrees = false;
     bool relocateEquipmentIcons = false;
     bool relocateConsumableIcons = false;
@@ -90,6 +90,7 @@ struct BuiltinShiftableOptions {
     bool relocateConsumables = false;
     int consumableCount = 45;
     int bagCapacity = 40;
+    bool relocateConsumableEffects = false;
     bool hasConsumableTrees = false;
     bool relocateShops = false;
     int shopCount = 36;
@@ -99,6 +100,18 @@ struct BuiltinShiftableOptions {
     bool relocateIcons = false;
     bool expandedClasses = false;
     bool relocateMissionTables = false;
+    bool independentScenarioMembers = false;
+    bool independentTraining = false;
+    bool relocateLeaderAffinity = false;
+    bool relocateWeaponTypes = false;
+    bool relocateItemText = false;
+    bool relocateClassText = false;
+    bool relocateConsumableText = false;
+    bool relocateActionText = false;
+    bool relocateLocationText = false;
+    bool relocateCategoryIcons = false;
+    bool relocatePortraits = false;
+    bool relocateArmyArtwork = false;
     QSet<int> cursorBoundaryKeys;
     bool movementActive = false;
     int movementRows = 8;
@@ -124,6 +137,9 @@ void composeWaveAAttacks(const Project &project, ShiftableComposer &composer,
                          ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
 
 void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
+                         ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
+
+void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                          ShiftableManifest &manifest, const BuiltinShiftableOptions &options);
 
 void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &manifest);

@@ -213,77 +213,35 @@ void Build::checkMoved() const {
 void Build::converge() {
     const QSet<QString> initialDirty = dirty;
     const int tierCount = require4mbOverflow ? int(std::size(overflow4mbTiers)) : 1;
-    int startTier = 0;
+
+    // 2-pass exact-sizing for 4 MiB tiers: link once at the largest headroom-valid tier
+    // to measure exact overflow consumption, then re-link once at the tightest matching
+    // 16 KiB tier (reusing noFullRelink decisions) instead of stepping linearly +16 KiB.
+    int maxFitTier = 0;
     if (require4mbOverflow) {
-        // Compute a mathematically sound per-function pigeonhole lower bound from edited
-        // resident-scope units (resident scopes have overlayId < 0 and never full-relink).
-        // Within each resident scope S, every relocated function requires aligned(newSize, 4)
-        // bytes, and even with zero packing waste at most sum(retailSize - 8) dead-hole bytes
-        // can be reclaimed within S. Thus max(0, relocBytes_S - maxHoleBytes_S) is a sound lower
-        // bound that never overestimates and never skips a viable 4 MiB tier.
-        struct ScopeBound {
-            quint64 relocBytes = 0;
-            quint64 maxHoleBytes = 0;
-        };
-        QMap<QString, ScopeBound> byResidentScope;
-        for (auto it = edits.cbegin(); it != edits.cend(); ++it) {
-            const auto &unit = it.key();
-            const auto p = cat.units.value(unit);
-            const auto scopeId = p["scope"].toString();
-            if (cat.retail.value(scopeId).overlayId >= 0) continue;
-            const auto unitSlots = cat.inPlaceSlots.value(unit);
-            const auto &splitBytes = splitRaw.value(unit);
-            if (splitBytes.isEmpty()) continue;
-            const Elf es(splitBytes, false, false, true);
-            QMap<QString, quint32> retailFnSizes;
-            for (const auto &sv : p["symbols"].toArray()) {
-                const auto so = sv.toObject();
-                if (so["section"].toString() == ".text")
-                    retailFnSizes.insert(so["name"].toString(), number(so["size"]));
-            }
-            const auto textSlot = unitSlots.value(".text");
-            auto &sb = byResidentScope[scopeId];
-            for (auto si = es.sections.cbegin(); si != es.sections.cend(); ++si) {
-                if (!si.key().startsWith(".text.") || !si.value().size) continue;
-                const QString fnName = si.key().mid(6);
-                const quint32 newSize = si.value().size;
-                const bool hasRetail = textSlot.bytes != 0 && retailFnSizes.contains(fnName);
-                const quint32 retailFnSize = hasRetail ? retailFnSizes.value(fnName) : 0U;
-                if (!hasRetail || newSize > retailFnSize) {
-                    sb.relocBytes += aligned(newSize, 4);
-                    if (hasRetail && retailFnSize >= 16U)
-                        sb.maxHoleBytes += quint64(retailFnSize - 8U);
-                }
-            }
-            for (const auto *secName : {".rodata", ".data"}) {
-                const QString name = QString::fromLatin1(secName);
-                const auto s = es.sections.value(name);
-                if (!s.size) continue;
-                const auto slot = unitSlots.value(name);
-                if (!slot.bytes || s.size > aligned(slot.bytes))
-                    sb.relocBytes += aligned(s.size, 16);
+        maxFitTier = -1;
+        for (int t = 0; t < tierCount; ++t) {
+            const quint32 tierSize = overflow4mbTiers[t];
+            if (tierSize < active4mbCeiling - arenaFloor &&
+                quint64(arenaFloor) + overflow4mbMinHeapHeadroom <= active4mbCeiling - tierSize) {
+                maxFitTier = t;
             }
         }
-        quint64 minBytes = overflow4mbArenaStubBytes;
-        for (auto bi = byResidentScope.cbegin(); bi != byResidentScope.cend(); ++bi) {
-            if (bi->relocBytes > bi->maxHoleBytes)
-                minBytes += (bi->relocBytes - bi->maxHoleBytes);
+        if (maxFitTier < 0) {
+            throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
+                                "(heap starts at %1, ceiling %2, slice needs %3 KiB). "
+                                "Switch Target N64 Hardware to 8 MiB Expansion Pak or disable some features.")
+                            .arg(hex(arenaFloor))
+                            .arg(hex(active4mbCeiling))
+                            .arg(overflow4mbTiers[0] / 1024U));
         }
-        while (startTier + 1 < tierCount && overflow4mbTiers[startTier] < minBytes)
-            ++startTier;
     }
-    for (int tier = startTier; tier < tierCount; ++tier) {
+
+    QSet<QString> persistedNoFullRelink;
+    OverflowTierFull exhaustedInfo;
+    auto runTier = [&](int tier) -> bool {
         if (require4mbOverflow) {
             const quint32 tierSize = overflow4mbTiers[tier];
-            if (tierSize >= active4mbCeiling - arenaFloor ||
-                quint64(arenaFloor) + overflow4mbMinHeapHeadroom > active4mbCeiling - tierSize) {
-                throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
-                                    "(heap starts at %1, ceiling %2, slice needs %3 KiB). "
-                                    "Switch Target N64 Hardware to 8 MiB Expansion Pak or disable some features.")
-                                .arg(hex(arenaFloor))
-                                .arg(hex(active4mbCeiling))
-                                .arg(tierSize / 1024U));
-            }
             const quint32 sliceBase = active4mbCeiling - tierSize;
             overflowIn4mb = true;
             activeOverflowRamBase = sliceBase;
@@ -314,9 +272,7 @@ void Build::converge() {
             }
         };
 
-        QSet<QString> noFullRelink;
-        bool tierExhausted = false;
-        OverflowTierFull exhaustedInfo;
+        QSet<QString> &noFullRelink = persistedNoFullRelink;
         try {
             for (int attempt = 0; attempt < 8; ++attempt) {
                 dirty = initialDirty;
@@ -615,7 +571,7 @@ void Build::converge() {
                                 break;
                             }
                         }
-                        return;
+                        return true;
                     }
                 }
                 if (!restart)
@@ -623,33 +579,56 @@ void Build::converge() {
             }
             throw Error("Shiftable link did not converge after overflow fallback retries");
         } catch (const OverflowTierFull &ex) {
-            tierExhausted = true;
             exhaustedInfo = ex;
+            return false;
         }
-        if (tierExhausted && tier + 1 < tierCount) {
-            const quint64 minReq = quint64(overflowCodeCursor - activeOverflowRamBase) +
-                                   quint64(active4mbCeiling - overflowBssFloor) +
-                                   quint64(exhaustedInfo.needed);
-            while (tier + 1 < tierCount - 1 && overflow4mbTiers[tier + 1] < minReq)
-                ++tier;
-            continue;
-        }
-        if (tierExhausted) {
-            const quint32 usedBytes =
-                (overflowCodeCursor - activeOverflowRamBase) + (active4mbCeiling - overflowBssFloor);
-            QStringList allocSummary;
-            for (auto it = overflowCodeAllocs.cbegin(); it != overflowCodeAllocs.cend(); ++it)
-                allocSummary << QString("%1(%2B)").arg(it.key()).arg(it.value().second);
-            throw Error(QString("Enabled code patches and bugfixes exceeded the %1 KiB 4 MiB Stock N64 overflow ceiling "
-                                "(used %2 B, needed +%3 B for %4; allocs: %5). "
-                                "Switch Target N64 Hardware to 8 MiB Expansion Pak in Rules and Balance -> Display and options, "
-                                "or disable some code patches/bugfixes.")
-                            .arg(overflow4mbTiers[tierCount - 1] / 1024U)
-                            .arg(usedBytes)
-                            .arg(exhaustedInfo.needed)
-                            .arg(exhaustedInfo.unit, allocSummary.join(", ")));
-        }
+    };
+
+    if (!require4mbOverflow) {
+        if (!runTier(0))
+            throw Error("Overflow arena exhausted while linking " + exhaustedInfo.unit);
+        return;
     }
+
+    if (!runTier(maxFitTier)) {
+        if (maxFitTier + 1 < tierCount) {
+            throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
+                                "(heap starts at %1, ceiling %2, slice needs >%3 KiB). "
+                                "Switch Target N64 Hardware to 8 MiB Expansion Pak or disable some features.")
+                            .arg(hex(arenaFloor))
+                            .arg(hex(active4mbCeiling))
+                            .arg(overflow4mbTiers[maxFitTier] / 1024U));
+        }
+        const quint32 usedBytes =
+            (overflowCodeCursor - activeOverflowRamBase) + (active4mbCeiling - overflowBssFloor);
+        QStringList allocSummary;
+        for (auto it = overflowCodeAllocs.cbegin(); it != overflowCodeAllocs.cend(); ++it)
+            allocSummary << QString("%1(%2B)").arg(it.key()).arg(it.value().second);
+        throw Error(QString("Enabled code patches and bugfixes exceeded the %1 KiB 4 MiB Stock N64 overflow ceiling "
+                            "(used %2 B, needed +%3 B for %4; allocs: %5). "
+                            "Switch Target N64 Hardware to 8 MiB Expansion Pak in Rules and Balance -> Display and options, "
+                            "or disable some code patches/bugfixes.")
+                        .arg(overflow4mbTiers[tierCount - 1] / 1024U)
+                        .arg(usedBytes)
+                        .arg(exhaustedInfo.needed)
+                        .arg(exhaustedInfo.unit, allocSummary.join(", ")));
+    }
+    if (!overflowUsed)
+        return;
+
+    const quint32 measuredBytes =
+        (overflowCodeCursor - activeOverflowRamBase) + (active4mbCeiling - overflowBssFloor);
+    int bestTier = 0;
+    while (bestTier < maxFitTier && overflow4mbTiers[bestTier] < measuredBytes)
+        ++bestTier;
+    if (bestTier == maxFitTier)
+        return;
+
+    for (int t = bestTier; t <= maxFitTier; ++t) {
+        if (runTier(t))
+            return;
+    }
+    throw Error("4 MiB Stock N64 overflow tight-pack failed unexpectedly");
 }
 
 ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverride> &overrides,
@@ -735,7 +714,16 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
         for (const auto &skipped : std::as_const(out.skippedWaveCSymbols))
             if (!result.skippedWaveCSymbols.contains(skipped))
                 result.skippedWaveCSymbols.append(skipped);
-        result.movedSymbolCounts[s.id] = int(out.moved.size());
+        QSet<QString> movedSyms;
+        for (auto mi = out.moved.cbegin(); mi != out.moved.cend(); ++mi)
+            movedSyms.insert(mi.key());
+        for (const auto &sym : std::as_const(out.symbols))
+            if (sym.section == ".text" && sym.retailVram && sym.vram != sym.retailVram)
+                movedSyms.insert(sym.name);
+        for (const auto &sym : std::as_const(out.overflowSymbols))
+            if (sym.retailVram && sym.vram != sym.retailVram)
+                movedSyms.insert(sym.name);
+        result.movedSymbolCounts[s.id] = int(movedSyms.size());
         if (s.mode == "full-relink") {
             const auto length = quint32(out.payload.size());
             if (length > s.romEnd - s.romStart && s.overlayId >= 0) {

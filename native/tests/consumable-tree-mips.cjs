@@ -1,11 +1,22 @@
 'use strict';
 const fs=require('fs'),assert=require('assert/strict');
 const {Mips}=require('./support/mips-interpreter.cjs');
+const {parseLayout,loadScope,loadOverflow}=require('./support/linked-layout.cjs');
 const rom=fs.readFileSync(process.argv[2]);if(rom.readUInt32BE(0)===0x37804012)rom.swap16();
+const layout=fs.existsSync(process.argv[2]+'.layout.json')?parseLayout(process.argv[2]+'.layout.json'):null;
 const h=0x27c5400,offset=rom.readUInt32BE(h+12),address=rom.readUInt32BE(h+16),size=rom.readUInt32BE(h+20),characters=0x80193bc0;
 const entries=[[0x41098,0x8016b198],[0xc4650,0x801d7bf0],[0xc9850,0x801dcdf0],[0x1ad8cc,0x802195bc],[0x1ad0e4,0x80218dd4],[0x1a9290,0x80214f80]];
-function cpu(){const m=new Mips();m.ram=new Uint8Array(0x400000);m.load(0x8016af80,rom.subarray(0x40e80,0x66e10));m.load(address,rom.subarray(offset,offset+size));for(const [at,ram]of entries)m.load(ram,rom.subarray(at,at+8));m.set('sp',0x803ff000);return m;}
-function run(m,item,id,apply,value=0){m.set('a0',apply);m.set('a1',value);m.set('a2',item);m.set('a3',id);m.call(0x8016b198);assert.equal(m.get('sp'),0x803ff000);return m.get('v0');}
+function cpu(){
+ const m=new Mips();m.ram=new Uint8Array(0x800000);
+ loadScope(m,rom,layout,'slab:cold-boot-loader-00040e80',0x8016af80,0x40e80,0x66e10);
+ loadScope(m,rom,layout,'slab:loader-dma-00087200',0x8019a7a0,0x87200,0xddf60);
+ loadScope(m,rom,layout,'slab:scenario-loader-001a9290',0x80214f80,0x1a9290,0x1b2670);
+ loadOverflow(m,rom,layout);
+ m.load(address,rom.subarray(offset,offset+size));
+ if(!layout)for(const [at,ram]of entries)m.load(ram,rom.subarray(at,at+8));
+ m.set('sp',0x805ff000);return m;
+}
+function run(m,item,id,apply,value=0){m.set('a0',apply);m.set('a1',value);m.set('a2',item);m.set('a3',id);m.call(0x8016b198);assert.equal(m.get('sp'),0x805ff000);return m.get('v0');}
 for(const cls of [5,12])for(const random of [0,1,20,21]){
  const m=cpu(),id=1,base=characters+id*56;m.load(base,Buffer.alloc(56,0));m.w8(base+0x12,cls);m.w16(base+0x16,200);m.w16(base+0x18,50);m.w16(base+0x1c,100);m.w8(base+0x32,35);let calls=0;m.trap(0x8009c7cc,c=>{calls++;c.set('v0',random);});
  const q=run(m,1,id,0);assert.equal(m.r16(base+0x18),50);assert.equal(m.r16(base+0x1c),100);assert.equal(m.r8(base+0x32),35);assert.equal(calls,1);
@@ -19,7 +30,7 @@ for(const cls of [5,12])for(const random of [0,1,20,21]){
 // Both menu gates consult the authored effects rather than Heal Leaf's old rule:
 // a full-health non-Knight can use the item for strength/fatigue; a capped one cannot.
 for(const canUse of [true,false]){
- const m=cpu(),base=characters+56,ui=0x803b0000;m.w8(base+0x12,12);m.w16(base+0x16,200);m.w16(base+0x18,200);m.w16(base+0x1c,canUse?100:999);m.w8(base+0x32,0);
+ const m=cpu(),base=characters+56,ui=0x80520000;m.w8(base+0x12,12);m.w16(base+0x16,200);m.w16(base+0x18,200);m.w16(base+0x1c,canUse?100:999);m.w8(base+0x32,0);
  m.set('a0',1);m.set('a1',1);m.set('a2',0);m.call(0x802195bc);assert.equal(m.get('v0'),Number(canUse));
  m.w32(0x80196af8,ui);m.set('a0',1);m.call(0x801d7bf0);assert.equal((m.r8(ui+0x1872+2)&128)===0,canUse);
 }
@@ -79,7 +90,7 @@ for (const [maximum,allowed] of [[99,0],[100,1]]) {
 for (const [op,field,initial,amount,expected] of [[7,0x1c,998,10,1],[7,0x1c,3,-10,-3],[6,0x16,3,-10,-2]]) {
  const m=cpu(),target=characters+56,program=Buffer.alloc(32);
  program[0]=op;program.writeInt16BE(amount,2);program.writeInt16BE(amount,4);
- m.load(0x80380000,program);m.w32(address+32+4,0x80380000);
+ m.load(0x80500000,program);m.w32(address+32+4,0x80500000);
  m.w16(target+field,initial);m.w16(target+0x18,3);
  const shown=run(m,1,1,0);
  assert.equal(shown|0,expected);
@@ -91,7 +102,7 @@ for (const [op,field,initial,amount,expected] of [[7,0x1c,998,10,1],[7,0x1c,3,-1
 // Compare character/Soldier state and RNG/growth calls, not the preview number:
 // custom previews intentionally cap that number to the actual HP/fatigue change.
 const retailPrograms=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
-const programAddress=0x80380000;
+const programAddress=0x80500000;
 assert.ok(address+size<programAddress,'test program storage is outside the exported runtime');
 for(const [key,hex] of Object.entries(retailPrograms)){
  const item=Number(key);
@@ -137,8 +148,8 @@ console.log('All 18 base retail item trees match native outcomes and random/grow
  prog[32]=31;prog.writeInt16BE(10,34);prog.writeInt16BE(10,36);
  prog[48]=25;prog.writeInt16BE(500,50);prog.writeInt16BE(500,52);
  prog[64]=127;prog.writeUInt16BE(5,68);
- m.load(0x80380000,prog);
- m.w32(address+32+5*4,0x80380000);
+ m.load(0x80500000,prog);
+ m.w32(address+32+5*4,0x80500000);
  // Build a 5-member squad: 3 characters (ids 1, 2, 3) + 2 soldier groups (ids 100, 101).
  const members=[1,2,3,100,101];
  for(let i=0;i<5;i++)m.w8(squadRecs+2+i,members[i]);
@@ -168,7 +179,7 @@ console.log('All 18 base retail item trees match native outcomes and random/grow
  progAlive[0]=128+1;progAlive.writeUInt16BE(1,2);progAlive.writeUInt16BE(3,4); // IF alive -> jump 3
  progAlive[16]=31;progAlive.writeInt16BE(10,18);progAlive.writeInt16BE(10,20); // changeUnity +10
  progAlive[32]=127;progAlive.writeUInt16BE(3,36);
- m.load(0x80380000,progAlive);
+ m.load(0x80500000,progAlive);
  m.w16(characters+1*56+0x18,0); // member 1 dead
  const qs3=[1,2,3].map(id=>run(m,5,id,0));
  [1,2,3].forEach((id,idx)=>run(m,5,id,1,qs3[idx]));

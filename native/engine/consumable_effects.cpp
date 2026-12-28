@@ -70,7 +70,8 @@ ConsumableEffects ConsumableEffects::load(const Rom &rom) {
     }
     QByteArray unshiftedBytes;
     const Rom *inspectRom = &rom;
-    if (const auto manifest = ShiftableManifest::read(rom)) {
+    const auto manifest = ShiftableManifest::read(rom);
+    if (manifest) {
         unshiftedBytes = rom.bytes();
         ShiftableManifest::restoreShiftedWrites(unshiftedBytes, *manifest);
         inspectRom = nullptr;
@@ -81,6 +82,24 @@ ConsumableEffects ConsumableEffects::load(const Rom &rom) {
     if (canonical.size() != codeSize)
         throw Error("Truncated consumable effect routine");
     ConsumableEffects result;
+    if (manifest && !manifest->consumableEffects.isEmpty()) {
+        const auto spec = catalog(), dispatch = spec["dispatch"].toObject();
+        if (sha256(canonical) != spec["retailSha256"].toString().toLatin1() ||
+            sha256(baseRom.bytes().mid(dispatch["start"].toInt(), dispatch["size"].toInt())) !=
+                dispatch["retailSha256"].toString().toLatin1())
+            throw Error("Consumable effects or their dispatch table changed outside the supported "
+                        "source model");
+        for (const auto &entry : definitions()) {
+            const auto def = entry.toObject();
+            const QString key = def["key"].toString();
+            if (!manifest->consumableEffects[key].isObject())
+                throw Error("Damaged Wave A consumable effect model in manifest");
+            result.models_[key] = validate(def, manifest->consumableEffects[key].toObject());
+        }
+        result.original_ = result.models_;
+        result.cRuntime_ = true;
+        return result;
+    }
     const int metadataAt = codeSize - 80;
     if (canonical.mid(metadataAt, 8) == "LCCONS01") {
         const auto storedHash = canonical.mid(metadataAt + 16, 32);

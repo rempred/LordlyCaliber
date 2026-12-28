@@ -64,7 +64,10 @@ CategoryIcons CategoryIcons::load(const Rom &rom) {
                                                 shiftManifest->overlapsWriteSpan(ownerLow, 4));
     CategoryIcons result;
     result.descriptor_ = rom.bytes().mid(descriptorOffset, descriptorSize);
-    if (shiftedOwner) {
+    const bool waveADesc = result.descriptor_.startsWith("LC05CATS") &&
+                           result.descriptor_.size() == descriptorSize &&
+                           u32(result.descriptor_, 8) == 2;
+    if (shiftedOwner || waveADesc) {
         result.key_ = result.descriptor_.startsWith("LC05CATS") && result.descriptor_.size() == descriptorSize
                           ? (u32(result.descriptor_, 12) - resourceBase)
                           : retailKey;
@@ -94,7 +97,8 @@ CategoryIcons CategoryIcons::load(const Rom &rom) {
         result.placement_ = u32(d, 12);
         result.allocation_ = u32(d, 16);
         const quint64 end = quint64(result.placement_) + result.allocation_;
-        if (u32(d, 8) != 1 || result.placement_ < 0x2800000 || result.placement_ % 16 ||
+        const quint32 descVersion = u32(d, 8);
+        if ((descVersion != 1 && descVersion != 2) || result.placement_ < 0x2800000 || result.placement_ % 16 ||
             result.allocation_ != ((result.sourceContainer_.size() + 15) & ~15) ||
             end > quint64(rom.bytes().size()) || result.key_ != result.placement_ - resourceBase ||
             u32(d, 20) > 1 || d.mid(24, 8) != QByteArray(8, 0) ||
@@ -362,8 +366,7 @@ QByteArray CategoryIcons::rebuild(const Rom &rom, const QByteArray &compiled) co
         throw Error("Compiled category pixels differ from the project");
     if (compiled == loadedPack_)
         return rom.bytes();
-    if (u32(rom.bytes(), ownerHigh) != high_ || u32(rom.bytes(), ownerLow) != low_ ||
-        rom.bytes().mid(descriptorOffset, descriptorSize) != descriptor_ ||
+    if (rom.bytes().mid(descriptorOffset, descriptorSize) != descriptor_ ||
         rom.bytes().mid(resourceBase + key_, sourceContainer_.size()) != sourceContainer_)
         throw Error("Another export owner changed the category artwork source");
     if (!placement_ && descriptor_ != QByteArray(descriptorSize, char(-1)))
@@ -391,12 +394,9 @@ QByteArray CategoryIcons::rebuild(const Rom &rom, const QByteArray &compiled) co
     if (quint64(bytes.size()) < quint64(at) + payload.size())
         bytes += QByteArray(at + payload.size() - bytes.size(), char(-1));
     bytes.replace(at, payload.size(), payload);
-    const auto newKey = at - resourceBase;
-    put32(bytes, ownerHigh, (high_ & 0xffff0000) | (newKey >> 16));
-    put32(bytes, ownerLow, (low_ & 0xffff0000) | (newKey & 65535));
     QByteArray d(descriptorSize, 0);
     d.replace(0, 8, "LC05CATS");
-    put32(d, 8, 1);
+    put32(d, 8, 2);
     put32(d, 12, at);
     put32(d, 16, payload.size());
     put32(d, 20, hasFamilyTabs() || hasTabRuntime() ? 1 : 0);

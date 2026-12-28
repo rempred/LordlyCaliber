@@ -24,6 +24,8 @@ struct ClassRuntimeBuild {
     std::optional<ConsumableTreePlacement> consumableTrees;
     std::optional<MovementDataRuntime> movement;
     QByteArray resident, personalNamesCode, affinityOwner;
+    quint32 affinityRomOffset = 0, affinityAddress = 0, affinitySize = 0;
+    QByteArray affinitySha256;
     QMap<quint32, QByteArray> descriptionOwners;
     bool removeResident = false;
     quint32 dataRomOffset = 0, missionTableAddress = 0, campaignAction = 0, bodyHeight = 0, sceneLogic = 0;

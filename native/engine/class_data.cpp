@@ -1,4 +1,5 @@
 #include "engine/class_data.h"
+#include "engine/shiftable_manifest.h"
 #include "engine/capacity_placement.h"
 #include "engine/scenario_member_runtime.h"
 #include "engine/class_text.h"
@@ -281,8 +282,15 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
         throw Error("Resident extension differs from its declared allocation");
     result.saves.verify(rom.bytes());
     if (result.descriptionEntry) {
-        const auto capacity=CapacityPlacement::read(rom);
-        verifyClassDescriptionRouting(capacity?capacity->canonical(rom).bytes():rom.bytes(),result.descriptionEntry);
+        const auto shift = ShiftableManifest::read(rom);
+        const bool waveADesc =
+            shift && (shift->shiftedScopes.contains("slab:cold-boot-loader-00040e80") ||
+                      shift->shiftedScopes.contains("ovl_09"));
+        if (!waveADesc) {
+            const auto capacity = CapacityPlacement::read(rom);
+            verifyClassDescriptionRouting(capacity ? capacity->canonical(rom).bytes() : rom.bytes(),
+                                          result.descriptionEntry);
+        }
     }
     if (u32(header, 16) != l.end - l.indexBase ||
         quint64(result.dataRomOffset) + u32(header, 16) > quint64(rom.bytes().size()) ||

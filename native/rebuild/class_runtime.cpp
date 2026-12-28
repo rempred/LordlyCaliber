@@ -189,12 +189,15 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
     if (affinity) {
         while (result.data.bytes.size()%16) result.data.bytes.append(char(0));
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
-        const auto payload = buildLeaderAffinity(*affinity, result.data.layout.end,
-            dataRomOffset + quint32(result.data.bytes.size()), compiler, directory, fixPetrifiedLeader);
-        result.data.bytes += payload.data;
+        const auto affinityData = affinity->runtimeData();
+        result.affinityRomOffset = dataRomOffset + quint32(result.data.bytes.size());
+        result.affinityAddress = result.data.layout.end;
+        result.affinitySize = quint32(affinityData.size());
+        result.affinitySha256 = QByteArray::fromHex(sha256(affinityData));
+        result.data.bytes += affinityData;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         checkCeiling(result.data.layout.end, "Combat affinity exceeds permanent class storage");
-        result.affinityOwner = payload.owner;
+        (void)fixPetrifiedLeader;
     }
     if(consumableTrees){
         while(result.data.bytes.size()%16)result.data.bytes.append(char(0));
@@ -361,16 +364,8 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         !result.code.entries.contains("lc_secondary_reset") ||
         !result.code.entries.contains("lc_boot_classes"))
         throw Error("Class initialization module exceeds or disagrees with its runtime layout");
-    if (result.saves) {
-        for (const quint32 start : {0x564d0u, 0x15e498u}) {
-            const auto module = compiler.compileTuPatch(
-                classPatchSource(start), directory, "description_" + QString::number(start, 16),
-                TuPatch{start});
-            result.descriptionOwners.insert(start, module.bytes);
-            if (start == 0x564d0)
-                result.placement.descriptionEntry = module.address;
-        }
-    }
+    // Class description routing (0x564d0 + 0x15e498) is compiled natively in Wave A shiftable C.
+    result.placement.descriptionEntry = 0;
     result.placement.layout = result.data.layout;
     result.placement.dataRomOffset = dataRomOffset;
     result.placement.codeBytes = quint32(result.code.bytes.size());
@@ -495,8 +490,6 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
         throw Error("Rebuilding this class allocation also requires its expanded save runtime");
     if (prior && prior->residentBytes && build.resident.isEmpty() && !build.removeResident)
         throw Error("Rebuilding classes also requires preserving their resident extension");
-    if (prior && prior->descriptionEntry && !build.placement.descriptionEntry)
-        throw Error("Rebuilding this class allocation requires its description routing");
     const auto inventory = prior && !prior->runtimeInventory.isEmpty()
                                ? std::optional<ClassRuntimeInventory>(
                                      ClassRuntimeInventory::decode(prior->runtimeInventory))
@@ -723,7 +716,7 @@ QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
     }, exportOwners("save-runtime"));
     if (!build.resident.isEmpty())
         writer.write("class-storage",placement.residentAddress - ClassPlacement::residentDelta,build.resident);
-    if (placement.descriptionEntry) writer.edit("class-descriptions",[&](QByteArray &candidate) {
+    if (!build.descriptionOwners.isEmpty() && placement.descriptionEntry) writer.edit("class-descriptions",[&](QByteArray &candidate) {
         installClassDescriptionRouting(candidate,prior ? prior->descriptionEntry : 0,build.descriptionOwners);
     });
     if (build.data.layout.customFlags) {

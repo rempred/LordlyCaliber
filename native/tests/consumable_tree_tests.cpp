@@ -707,6 +707,7 @@ class ConsumableTreeTests : public QObject {
                    tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
         if (path.isEmpty() || tools.isEmpty())
             QSKIP("Private ROM/toolchain not supplied");
+        try {
         auto p = Project::fromRom(Rom::open(path));
         p.loadConsumableEffects();
         auto e = *p.consumableEffects();
@@ -759,6 +760,12 @@ class ConsumableTreeTests : public QObject {
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(built.image);
         f.close();
+        if (built.linkedLayout) {
+            QFile lf(target + ".layout.json");
+            QVERIFY(lf.open(QIODevice::WriteOnly));
+            lf.write(QJsonDocument(built.linkedLayout->toJson()).toJson(QJsonDocument::Compact));
+            lf.close();
+        }
         QJsonObject retailPrograms;
         const auto retailEffects = ConsumableEffects::load(p.rom());
         for (int id = 1; id < 20; id++)
@@ -800,6 +807,7 @@ class ConsumableTreeTests : public QObject {
                                                   QString::fromUtf8(node.readAllStandardOutput())));
         const auto second = rebuild(reopened, tools, work.filePath("again"));
         QCOMPARE(second.image, built.image);
+        } catch (const std::exception &ex) { QFAIL(ex.what()); }
     }
     void newEffectsConditionsAndPreview() {
         QCOMPARE(ConsumableTree::amountRange("alignment", false), qMakePair(-100, 100));

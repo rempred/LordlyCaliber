@@ -143,15 +143,41 @@ LeaderAffinity LeaderAffinity::load(const Rom &rom) {
         rom.requireSupported();
         if (rom.revision()) throw Error("Leader affinity requires US revision 0.");
         out.owner_ = rom.bytes().mid(offset, size);
-        const auto descriptor=out.owner_.mid(directoryOffset,64);
-        out.extended_=descriptor.startsWith("LCAF0003");
-        if (sha256(out.owner_) == "e28eed794d8c20a6b78428bd53da9f8633c3cf8588d82ca4a8eafd8e8dd9c890") {
+        const auto descriptor = out.owner_.mid(directoryOffset, 64);
+        const auto manifest = ShiftableManifest::read(rom);
+        const bool waveA = manifest && manifest->leaderAffinityRom && manifest->leaderAffinityAddress &&
+                           manifest->leaderAffinitySize;
+        out.extended_ = waveA || descriptor.startsWith("LCAF0003");
+        auto loadData = [&](quint32 at, quint32 addr, quint32 length, const QByteArray &expectedHexSha) {
+            const auto placed = ClassPlacement::read(rom);
+            if (!placed || addr % 16 || addr < placed->layout.indexBase ||
+                quint64(addr) + length > placed->layout.end || length < 320 || length > 1024 * 1024 ||
+                quint64(at) + length > quint64(rom.bytes().size()) ||
+                quint64(at) != quint64(placed->dataRomOffset) + addr - placed->layout.indexBase)
+                throw Error("Combat-affinity data is outside its permanent allocation");
+            const auto data = rom.bytes().mid(at, length);
+            if (!data.startsWith("LCAFDT02") || u32(data, 8) != length || sha256(data) != expectedHexSha)
+                throw Error("Damaged combat-affinity data");
+            const auto jsonAt = u32(data, 16), jsonBytes = u32(data, 20);
+            if (jsonAt < 320 || quint64(jsonAt) + jsonBytes > length)
+                throw Error("Invalid combat-affinity directory");
+            QJsonParseError error;
+            const auto doc = QJsonDocument::fromJson(data.mid(jsonAt, jsonBytes), &error);
+            if (error.error != QJsonParseError::NoError || !doc.isObject())
+                throw Error("Invalid combat-affinity group metadata");
+            out.apply(doc.object());
+            if (out.runtimeData() != data)
+                throw Error("Combat-affinity code and group data disagree");
+        };
+        if (waveA) {
+            loadData(manifest->leaderAffinityRom, manifest->leaderAffinityAddress,
+                     manifest->leaderAffinitySize, manifest->leaderAffinitySha256.toHex());
+        } else if (sha256(out.owner_) == "e28eed794d8c20a6b78428bd53da9f8633c3cf8588d82ca4a8eafd8e8dd9c890") {
             for (int id = 1; id <= 255; ++id) {
                 const auto values=retail(id);
                 if(values!=Bonuses{})out.rows_[id]=QVector<int>(values.begin(),values.end());
             }
         } else if (!out.extended_) {
-            const auto manifest = ShiftableManifest::read(rom);
             if (!manifest || !manifest->shiftedScopes.contains("slab:resource-loader-0022a280"))
                 throw Error("Unrecognized combat-affinity owner");
             for (int id = 1; id <= 255; ++id) {
@@ -165,24 +191,8 @@ LeaderAffinity LeaderAffinity::load(const Rom &rom) {
                 u32(descriptor, 20) || out.owner_.sliced(directoryOffset + 56) !=
                     QByteArray(size - directoryOffset - 56, 0))
                 throw Error("Unrecognized combat-affinity owner");
-            const quint32 at=u32(descriptor,8),address=u32(descriptor,12),length=u32(descriptor,16);
-            const auto placed=ClassPlacement::read(rom);
-            if(!placed || address%16 || address<placed->layout.indexBase ||
-               quint64(address)+length>placed->layout.end || length<320 || length>1024*1024 ||
-               quint64(at)+length>quint64(rom.bytes().size()) ||
-               quint64(at)!=quint64(placed->dataRomOffset)+address-placed->layout.indexBase)
-                throw Error("Combat-affinity data is outside its permanent allocation");
-            const auto data=rom.bytes().mid(at,length);
-            if(!data.startsWith("LCAFDT02") || u32(data,8)!=length || sha256(data)!=descriptor.mid(24,32).toHex())
-                throw Error("Damaged combat-affinity data");
-            const auto jsonAt = u32(data, 16), jsonBytes = u32(data, 20);
-            if (jsonAt < 320 || quint64(jsonAt) + jsonBytes > length)
-                throw Error("Invalid combat-affinity directory");
-            QJsonParseError error;const auto doc=QJsonDocument::fromJson(data.mid(jsonAt,jsonBytes),&error);
-            if(error.error!=QJsonParseError::NoError || !doc.isObject())throw Error("Invalid combat-affinity group metadata");
-            out.apply(doc.object());
-            if (out.runtimeData() != data)
-                throw Error("Combat-affinity code and group data disagree");
+            loadData(u32(descriptor, 8), u32(descriptor, 12), u32(descriptor, 16),
+                     descriptor.mid(24, 32).toHex());
         }
     } catch(const Error &e) {out.rows_.clear();out.unavailable_=QString::fromUtf8(e.what());}
     out.original_=out.json();return out;

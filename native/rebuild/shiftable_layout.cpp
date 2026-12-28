@@ -326,11 +326,28 @@ void checkFeatures(const ShiftableFeatureConstraints &features, const ShiftableL
         const auto &scope = result.layout.scopes.value(ref.scope);
         if (scope.mode == "full-relink")
             throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
-        if (result.movedSymbolCounts.value(ref.scope)) {
+        bool hasMoved = result.movedSymbolCounts.value(ref.scope) > 0;
+        if (!hasMoved) {
+            for (const auto &sym : result.layout.symbols) {
+                if (!sym.retailVram || sym.vram == sym.retailVram)
+                    continue;
+                if (sym.section != ".text" && sym.scope != "overflow:arena")
+                    continue;
+                const bool sameScope =
+                    (sym.scope == ref.scope) ||
+                    (sym.scope == "overflow:arena" &&
+                     catalog().units.value(sym.producer)["scope"].toString() == ref.scope);
+                if (sameScope) {
+                    hasMoved = true;
+                    break;
+                }
+            }
+        }
+        if (hasMoved) {
             if (!features.allowOverflowArena || scope.mode != "in-place")
                 throw Error("Stale fixed RAM reference into " + ref.scope + " at " + hex(ref.vram));
             for (const auto &sym : result.layout.symbols) {
-                if (sym.binding == "LOCAL" || !sym.retailVram || sym.vram == sym.retailVram)
+                if (!sym.retailVram || sym.vram == sym.retailVram)
                     continue;
                 const bool sameScope =
                     (sym.scope == ref.scope) ||

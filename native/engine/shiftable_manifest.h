@@ -59,6 +59,14 @@ struct ShiftableManifest {
     QByteArray encounterPools;
     QByteArray encounterRates;
     QByteArray encounterSlots;
+    QJsonObject dayNightTransforms;
+    std::optional<bool> scenarioMembers;
+    std::optional<bool> trainingConstructor;
+    quint32 leaderAffinityRom = 0;
+    quint32 leaderAffinityAddress = 0;
+    quint32 leaderAffinitySize = 0;
+    QByteArray leaderAffinitySha256;
+    QJsonObject consumableEffects;
     QJsonObject graduationOath;
     QSet<int> cursorBoundaryKeys;
     QJsonObject movementTypes;

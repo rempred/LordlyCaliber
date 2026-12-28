@@ -1,16 +1,20 @@
 #include "engine/location_text.h"
 #include "engine/promotion.h"
+#include "engine/shiftable_manifest.h"
 
 namespace lordly {
 std::optional<LocationTextPlacement> LocationTextPlacement::read(const Rom &rom) {
     if (rom.revision()) return std::nullopt;
     const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
+    const auto shift = ShiftableManifest::read(rom);
+    const bool shiftedDir = shift && shift->overlapsWriteSpan(directoryWord, 4);
     if (!header.startsWith("LCLOCT01")) {
-        if (u32(rom.bytes(), directoryWord) != descriptorOffset - keyBase)
+        if (!shiftedDir && u32(rom.bytes(), directoryWord) != descriptorOffset - keyBase)
             throw Error("Unrecognized location description resource reference");
         return std::nullopt;
     }
-    if (header.size() != descriptorSize || u32(header, 8) != 1 ||
+    const quint32 version = header.size() == descriptorSize ? u32(header, 8) : 0;
+    if (header.size() != descriptorSize || (version != 1 && version != 2) ||
         u32(header, 24) != recordCount || header.mid(36, 24) != QByteArray(24, 0) ||
         u32(header, 60) != crc32(header.first(60)))
         throw Error("Damaged location description placement");
@@ -19,7 +23,7 @@ std::optional<LocationTextPlacement> LocationTextPlacement::read(const Rom &rom)
         quint64(p.offset) + p.allocation > 0x4000000 ||
         quint64(p.offset) + p.allocation > quint64(rom.bytes().size()) ||
         p.decodedSize < recordCount * 2 || p.decodedSize > recordCount * 0x500 ||
-        u32(rom.bytes(), directoryWord) != p.offset - keyBase)
+        (version == 1 && !shiftedDir && u32(rom.bytes(), directoryWord) != p.offset - keyBase))
         throw Error("Location descriptions exceed their allocation or reference");
     const auto bytes = rom.bytes().mid(p.offset, p.allocation);
     if (u32(bytes, 0) != p.allocation - 4 || u32(bytes, 4) != p.decodedSize ||
@@ -35,6 +39,9 @@ QByteArray LocationTextPlacement::canonicalReferences(const Rom &rom, QByteArray
                                                      qsizetype start) {
     if (rom.revision() || start > directoryWord ||
         start + bytes.size() < directoryWord + 4) return bytes;
+    const auto header = rom.bytes().mid(descriptorOffset, descriptorSize);
+    if (!header.startsWith("LCLOCT01") || u32(header, 8) != 1)
+        return bytes;
     const auto p = read(rom);
     if (p) {
         if (u32(bytes, directoryWord - start) != p->offset - keyBase)
@@ -70,7 +77,7 @@ QByteArray linkLocationText(const Rom &rom, const QByteArray &compiled) {
     image.replace(offset, allocation, container);
     QByteArray header(LocationTextPlacement::descriptorSize, 0);
     header.replace(0, 8, "LCLOCT01");
-    put32(header, 8, 1);
+    put32(header, 8, 2);
     put32(header, 12, offset);
     put32(header, 16, allocation);
     put32(header, 20, compiled.size());
@@ -79,7 +86,6 @@ QByteArray linkLocationText(const Rom &rom, const QByteArray &compiled) {
     put32(header, 32, crc32(compiled));
     put32(header, 60, crc32(header.first(60)));
     image.replace(LocationTextPlacement::descriptorOffset, header.size(), header);
-    put32(image, LocationTextPlacement::directoryWord, offset - LocationTextPlacement::keyBase);
     const auto reopened = Rom::fromBytes(image);
     if (!LocationTextPlacement::read(reopened) ||
         Resource::load(reopened, offset, allocation).decoded != compiled)
