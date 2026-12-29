@@ -350,6 +350,152 @@ class SaveDocumentTests : public QObject {
             }
         } catch (const std::exception &e) { QFAIL(e.what()); }
     }
+    void scenarioSeederCustomFormatsAndMerge() {
+        const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+        if (path.isEmpty()) QSKIP("Private ROM required");
+        if (ScenarioSeeder::project64Running()) QSKIP("Leave the user's emulator alone");
+        try {
+            const auto rom = Rom::open(path);
+            ScenarioSeeder seeder(rom);
+            auto swap = [](QByteArray bytes) {
+                for (int i = 0; i < bytes.size(); i += 4) {
+                    std::swap(bytes[i], bytes[i + 3]);
+                    std::swap(bytes[i + 1], bytes[i + 2]);
+                }
+                return bytes;
+            };
+            // Build a retail target with Slot 1 populated (luck = 37) and an LC06 compressed variant.
+            auto retailNative = swap(seeder.seed(0));
+            const int first = int(lc_save_record_offset(0, 0)), second = int(lc_save_record_offset(1, 0));
+            retailNative.replace(second, int(LC_SAVE_NORMAL_BYTES),
+                                 retailNative.mid(first, int(LC_SAVE_NORMAL_BYTES)));
+            QVERIFY(lc_save_record_seal(reinterpret_cast<unsigned char *>(retailNative.data() + second),
+                                        LC_SAVE_NORMAL_BYTES, 1, 0));
+            auto targetDoc = SaveDocument::open(rom, swap(retailNative));
+            targetDoc.selectSlot(1);
+            targetDoc.apply(targetDoc.planEdit(SaveTable::Characters, 1, "luck", 37), true);
+            const auto retailTarget = targetDoc.serialize();
+
+            auto lc06Native = swap(retailTarget);
+            QVERIFY(lc_save_expand_image(reinterpret_cast<unsigned char *>(lc06Native.data()),
+                                         unsigned(lc_save_image_version(
+                                                      reinterpret_cast<const unsigned char *>(lc06Native.constData()),
+                                                      unsigned(lc06Native.size())) >= 0
+                                                      ? lc06Native.size()
+                                                      : 0)));
+            const auto lc06Logical =
+                lc06Native.mid(int(LC_SAVE_PACK_SUSPEND_OFFSET), int(LC_SAVE_EXPANDED_SUSPEND_BYTES));
+            const auto lc06Work = LC_SAVE_PACK_COMMIT_WORK_BYTES(unsigned(lc06Logical.size()));
+            QVector<quint16> lc06Scratch(int((lc06Work + 1) / 2));
+            QVERIFY(lc_save_commit_compressed(reinterpret_cast<unsigned char *>(lc06Native.data()),
+                                              unsigned(lc06Native.size()),
+                                              reinterpret_cast<const unsigned char *>(lc06Logical.constData()),
+                                              unsigned(lc06Logical.size()),
+                                              reinterpret_cast<unsigned char *>(lc06Scratch.data()),
+                                              lc06Work));
+            const auto lc06Target = swap(lc06Native);
+
+            // 1. LC07 (custom story flags) donor + merge install onto retail target.
+            auto lc07Native = swap(seeder.seed(5));
+            QByteArray upgradeScratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+            QVERIFY(lc_save_upgrade_image(reinterpret_cast<unsigned char *>(lc07Native.data()),
+                                          unsigned(lc07Native.size()),
+                                          reinterpret_cast<unsigned char *>(upgradeScratch.data()),
+                                          unsigned(upgradeScratch.size())));
+            auto lc07Doc = SaveDocument::open(rom, swap(lc07Native));
+            lc07Doc.selectSlot(0);
+            lc07Doc.apply(lc07Doc.planEventFlag(257, true), true);
+            const auto lc07Seed = lc07Doc.serialize();
+            // withArmy preserves LC07 format when donor has custom flags.
+            const auto seededFromLc07 = seeder.seed(5, &lc07Doc);
+            auto reopenedFromLc07 = SaveDocument::open(rom, seededFromLc07);
+            QVERIFY(reopenedFromLc07.hasCustomFlags());
+
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            const auto dest = dir.filePath("custom-merge.sra");
+            auto writeFile = [&](const QByteArray &bytes) {
+                QFile f(dest);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                QCOMPARE(f.write(bytes), bytes.size());
+                f.close();
+            };
+            auto readFile = [&]() -> QByteArray {
+                QFile f(dest);
+                if (!f.open(QIODevice::ReadOnly))
+                    throw Error("Cannot read merged save");
+                return f.readAll();
+            };
+
+            writeFile(retailTarget);
+            QVERIFY(!ScenarioSeeder::install(rom, lc07Seed, dest, true).isEmpty());
+            {
+                auto merged = SaveDocument::open(rom, readFile());
+                QVERIFY(merged.hasCustomFlags());
+                merged.selectSlot(0);
+                QVERIFY(merged.eventFlag(257));
+                merged.selectSlot(1);
+                QCOMPARE(merged.value(SaveTable::Characters, 1, "luck").toInt(), 37);
+            }
+
+            // 2. LC10 (consumable bag, capacity 80 + custom consumable 45 on a 40-slot bag) donor & merge.
+            auto pBag = Project::fromRom(rom);
+            pBag.appendConsumable(1, "Custom Herb");
+            auto lc10Donor = SaveDocument::newArmy(pBag);
+            lc10Donor.selectSlot(0);
+            lc10Donor.apply(lc10Donor.planEdit(SaveTable::Consumables, 0, "id", 45), true);
+            lc10Donor.apply(lc10Donor.planEdit(SaveTable::Consumables, 0, "count", 3), true);
+            lc10Donor.apply(lc10Donor.planUnitSupplies(0, {45, 0, 0, 0, 0, 0, 0, 0, 0, 0}, pBag), true);
+            // Seeding with this 40-slot LC10 donor carrying custom consumable 45 must evict spare stock cleanly!
+            const auto seeded40Bag = seeder.seed(5, &lc10Donor);
+            auto reopened40Bag = SaveDocument::open(rom, seeded40Bag);
+            QVERIFY(reopened40Bag.hasConsumableBag());
+            reopened40Bag.selectSlot(0);
+            QCOMPARE(reopened40Bag.units().first().supplies.first(), 45);
+
+            // Now test 80-slot LC10 merge install onto both retail and LC06 compressed targets.
+            auto lc10WideNative = swap(seeder.seed(5));
+            const int bagOff0 = int(lc_save_record_offset(0, 7)) + int(LC_SAVE_BAG_OFFSET);
+            QVERIFY(lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(lc10WideNative.data()),
+                                              unsigned(lc10WideNative.size()),
+                                              reinterpret_cast<unsigned char *>(upgradeScratch.data()),
+                                              unsigned(upgradeScratch.size())));
+            put8(lc10WideNative, bagOff0 + 123, 1);
+            put8(lc10WideNative, bagOff0 + 124, 80);
+            QVERIFY(lc_save_record_seal(
+                reinterpret_cast<unsigned char *>(lc10WideNative.data() + lc_save_record_offset(0, 7)),
+                LC_SAVE_BAG_NORMAL_BYTES, 0, 7));
+            auto lc10Wide = SaveDocument::open(rom, swap(lc10WideNative));
+            lc10Wide.selectSlot(0);
+            lc10Wide.apply(lc10Wide.planEventFlag(258, true), true);
+            lc10Wide.apply(lc10Wide.planEdit(SaveTable::Consumables, 40, "id", 45), true);
+            lc10Wide.apply(lc10Wide.planEdit(SaveTable::Consumables, 40, "count", 7), true);
+            const auto lc10WideSeed = lc10Wide.serialize();
+
+            for (const auto &initialTarget : {retailTarget, lc06Target}) {
+                writeFile(initialTarget);
+                QVERIFY(!ScenarioSeeder::install(rom, lc10WideSeed, dest, true).isEmpty());
+                auto merged = SaveDocument::open(rom, readFile());
+                QVERIFY(merged.hasConsumableBag());
+                merged.selectSlot(0);
+                QCOMPARE(merged.bagCapacity(), 80);
+                QVERIFY(merged.eventFlag(258));
+                QCOMPARE(merged.value(SaveTable::Consumables, 40, "id").toInt(), 45);
+                QCOMPARE(merged.value(SaveTable::Consumables, 40, "count").toInt(), 7);
+                merged.selectSlot(1);
+                QCOMPARE(merged.value(SaveTable::Characters, 1, "luck").toInt(), 37);
+            }
+
+            // Merging a retail seed onto an existing LC10 target preserves Slot 1's LC10 layout.
+            QVERIFY(!ScenarioSeeder::install(rom, seeder.seed(0), dest, true).isEmpty());
+            {
+                auto merged = SaveDocument::open(rom, readFile());
+                QVERIFY(merged.hasConsumableBag());
+                merged.selectSlot(1);
+                QCOMPARE(merged.value(SaveTable::Characters, 1, "luck").toInt(), 37);
+            }
+        } catch (const std::exception &e) { QFAIL(e.what()); }
+    }
     void characterInitialization() {
         try {
             const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");

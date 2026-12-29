@@ -44,7 +44,10 @@ QJsonValue mission(AgentExecutionContext &ctx, const QJsonObject &o) {
             donor->selectSlot(agentBoundedInt(o["slot"], "slot", 0, 15));
     } else if (o.contains("slot"))
         throw Error("slot requires a donor army");
-    const auto seeded = seeder.seed(choice, donor ? &*donor : nullptr);
+    const auto projectClasses =
+        p.hasClassData() ? std::optional<ClassData>(p.classData()) : std::nullopt;
+    const auto seeded =
+        seeder.seed(choice, donor ? &*donor : nullptr, projectClasses ? &*projectClasses : nullptr);
     auto out = agentBinaryJson(seeded);
     if (o.contains("outputSave") && !o["outputSave"].toString().trimmed().isEmpty()) {
         out["outputSave"] = files.stage(o["outputSave"].toString(), seeded);

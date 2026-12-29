@@ -393,9 +393,12 @@ SaveDocument SaveDocument::open(const Rom &rom, const QByteArray &bytes, int cla
         throw Error("Invalid save class catalog");
     SaveDocument result;
     result.original_ = bytes;
-    result.classCount_ = classCount;
     const auto capacity = CapacityPlacement::read(rom);
     const auto classPlacement = ClassPlacement::read(rom);
+    result.classCount_ =
+        classPlacement
+            ? std::max(classCount, std::clamp(classPlacement->layout.count, 165, 256))
+            : classCount;
     if (classPlacement && classPlacement->layout.itemInventoryCapacity > 40)
         result.romBagCapacity_ = std::clamp(classPlacement->layout.itemInventoryCapacity, 40, 254);
     result.readCodec(capacity ? capacity->canonical(rom) : rom);

@@ -39,7 +39,7 @@ class TestingEditor : public QWidget {
     void selectScenario(int key);
     void useExistingRom();
     bool ready() const {
-        return bool(seeder_);
+        return !busy_ && bool(seeder_);
     }
     QString defaultArmyPath() const;
   signals:

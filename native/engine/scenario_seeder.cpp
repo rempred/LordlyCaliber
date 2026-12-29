@@ -46,7 +46,7 @@ QByteArray wordSwap(QByteArray b) {
 }
 } // namespace
 SaveDocument ScenarioSeeder::expanded(SaveDocument source) {
-    if (!source.battery())
+    if (!source.battery() || source.isControllerPak())
         throw Error("Choose a battery save");
     if (!source.expanded_) {
         if (!lc_save_expand_image(reinterpret_cast<unsigned char *>(source.data_.data()),
@@ -57,6 +57,77 @@ SaveDocument ScenarioSeeder::expanded(SaveDocument source) {
         source.selectSlot(source.slot_);
     }
     return source;
+}
+SaveDocument ScenarioSeeder::upgradeBatteryFormat(const Rom &rom, SaveDocument source,
+                                                  int targetFormat, int bagCapacity) {
+    if (!source.battery() || source.isControllerPak())
+        throw Error("Choose a battery save");
+    const int wantedFormat =
+        targetFormat >= 7 ? 7 : targetFormat >= 4 ? 4 : targetFormat >= 1 ? 1 : 0;
+    const int wantedCap = std::clamp(std::max(source.bagCapacity(), bagCapacity), 40, 254);
+    const bool needsFormatUpgrade = source.batteryFormat_ < wantedFormat;
+    const bool needsCapUpdate =
+        wantedFormat >= 7 && source.batteryFormat_ >= 7 && source.bagCapacity() < wantedCap;
+    if (!needsFormatUpgrade && !needsCapUpdate)
+        return source;
+    const int savedSlot = source.slot_;
+    const bool wasSwapped = source.swapped_;
+    const int classCount = source.classCount_;
+    // Serialize to a physical 32 KiB SRAM image first so compressed suspend slots
+    // (LC06/LC08/LC10) stay valid across format upgrades.
+    QByteArray raw = source.serialize();
+    QByteArray physical = wasSwapped ? wordSwap(raw) : raw;
+    if (physical.size() < int(LC_SAVE_IMAGE_BYTES))
+        throw Error("Battery save image is truncated");
+    if (needsFormatUpgrade) {
+        if (wantedFormat >= 7) {
+            QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+            if (!lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(physical.data()),
+                                           unsigned(physical.size()),
+                                           reinterpret_cast<unsigned char *>(scratch.data()),
+                                           unsigned(scratch.size())))
+                throw Error("Cannot upgrade battery save to the consumable-bag layout");
+        } else if (wantedFormat >= 4) {
+            QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+            if (!lc_save_upgrade_image(reinterpret_cast<unsigned char *>(physical.data()),
+                                       unsigned(physical.size()),
+                                       reinterpret_cast<unsigned char *>(scratch.data()),
+                                       unsigned(scratch.size())))
+                throw Error("Cannot upgrade battery save to the custom-flags layout");
+        } else if (wantedFormat >= 1) {
+            if (!lc_save_expand_image(reinterpret_cast<unsigned char *>(physical.data()),
+                                      unsigned(physical.size())))
+                throw Error("Cannot convert the battery save to the expanded layout");
+        }
+    }
+    if (wantedFormat >= 7) {
+        for (int slot : {0, 1}) {
+            const int recOff = int(lc_save_record_offset(unsigned(slot), 7));
+            if (!lc_save_record_valid(
+                    reinterpret_cast<const unsigned char *>(physical.constData() + recOff),
+                    LC_SAVE_BAG_NORMAL_BYTES, unsigned(slot), 7))
+                continue;
+            const int bagOff = recOff + int(LC_SAVE_BAG_OFFSET);
+            const int existingCap =
+                u8(physical, bagOff + 123) == 1 ? int(u8(physical, bagOff + 124)) : 40;
+            const int nextCap = std::clamp(std::max(existingCap, wantedCap), 40, 254);
+            if (u8(physical, bagOff + 123) != 1 || existingCap != nextCap) {
+                put8(physical, bagOff + 123, 1);
+                put8(physical, bagOff + 124, quint8(nextCap));
+                if (!lc_save_record_seal(
+                        reinterpret_cast<unsigned char *>(physical.data() + recOff),
+                        LC_SAVE_BAG_NORMAL_BYTES, unsigned(slot), 7))
+                    throw Error("Cannot seal upgraded consumable-bag save slot");
+            }
+        }
+    }
+    auto reopened =
+        SaveDocument::open(rom, wasSwapped ? wordSwap(physical) : physical, classCount);
+    if (savedSlot >= 0) {
+        if (reopened.validSlot(savedSlot))
+            reopened.selectSlot(savedSlot);
+    }
+    return reopened;
 }
 SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory) {
     if (!source.battery() || source.memory().size() != memory.size())
@@ -103,6 +174,11 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
             if (value > 254U)
                 throw Error(QString("Seed consumable ID %1 exceeds 1..254").arg(value));
             value &= mask;
+        } else if (source.movementCacheAddress(cell.address)) {
+            // Squad (+24) and Legion (+9) movement bytes are 3-bit retail caches;
+            // custom movement types (>7) are recomputed on load by SaveDocument
+            // and lc_movement_refresh_saved().
+            value &= mask;
         } else if (extra && (!cell.sign || extra != (widthMask & ~mask)))
             throw Error(QString("Seed value %2 at RAM %1 exceeds its %3-bit saved width")
                             .arg(cell.address + 0x80000000U, 8, 16)
@@ -120,6 +196,7 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
             throw Error("Requested seed field is not persisted by this ROM");
     if (bagFmt && touchedBag)
         source.encodeBagBank(source.data_, base, memory, bagCap);
+    source.syncPreviewHeader(source.data_, base, memory, source.ram_, false);
     if (!lc_save_record_seal(reinterpret_cast<unsigned char *>(source.data_.data() + base),
                              source.slotSize(source.slot_), source.slot_,
                              source.slotFormat(source.slot_)))
@@ -131,24 +208,11 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
                                       const ClassData *projectClasses) const {
     if (!donor.battery())
         throw Error("Choose a battery save for the tester army");
-    if (donor.hasConsumableBag() && !base.hasConsumableBag()) {
-        QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
-        if (!lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(base.data_.data()),
-                                       unsigned(base.data_.size()),
-                                       reinterpret_cast<unsigned char *>(scratch.data()),
-                                       unsigned(scratch.size())))
-            throw Error("Cannot upgrade test save to the consumable-bag layout");
-        const int cap = std::max(base.bagCapacity(), donor.bagCapacity());
-        const int bagOff = int(lc_save_record_offset(base.slot_, 7)) + int(LC_SAVE_BAG_OFFSET);
-        put8(base.data_, bagOff + 123, 1);
-        put8(base.data_, bagOff + 124, quint8(cap));
-        lc_save_record_seal(
-            reinterpret_cast<unsigned char *>(base.data_.data() + lc_save_record_offset(base.slot_, 7)),
-            LC_SAVE_BAG_NORMAL_BYTES, unsigned(base.slot_), 7);
-        base = SaveDocument::open(rom_, base.swapped_ ? wordSwap(base.data_) : base.data_);
+    const int targetFormat = std::max(base.batteryFormat_, donor.batteryFormat_);
+    const int targetBagCap = std::max(base.bagCapacity(), donor.bagCapacity());
+    base = upgradeBatteryFormat(rom_, std::move(base), targetFormat, targetBagCap);
+    if (base.selectedSlot() != 0)
         base.selectSlot(0);
-    } else if (donor.expanded())
-        base = expanded(std::move(base));
     auto memory = base.memory();
     const auto &army = donor.memory();
     const QVector<QPair<int, int>> ranges{{0x193ab0, 0x193ab6}, // Saved legion display order.
@@ -218,17 +282,18 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
             else if (needed)
                 missing << qMakePair(item, needed);
         }
-        // The test inventory may already have nearly every retail item.
-        // Give the incoming army's equipped and standard items priority over
-        // spare stock when they cannot all fit in the 278 inventory rows.
-        if (!lane)
-            for (int i = count - 1; i >= 0 && available.size() < missing.size(); --i) {
-                const int at = 0x196b00 + i * 4, item = u16(memory, at);
-                if (item && !next[lane].contains(item))
-                    available << at;
-            }
+        // The test inventory may already have nearly every retail item or
+        // consumable. Give the incoming army's equipped, standard, and squad
+        // supply items priority over spare stock when slots are full.
+        for (int i = count - 1; i >= 0 && available.size() < missing.size(); --i) {
+            const int at = lane ? base.address(SaveTable::Consumables, i) : (0x196b00 + i * 4);
+            const int item = u16(memory, at);
+            if (item && !next[lane].contains(item))
+                available << at;
+        }
         if (available.size() < missing.size())
-            throw Error("No inventory space for army equipment");
+            throw Error(lane ? "No consumable bag space for army supplies"
+                             : "No inventory space for army equipment");
         for (int i = 0; i < missing.size(); ++i) {
             const auto [item, needed] = missing[i];
             const int at = available[i];
@@ -281,24 +346,13 @@ ScenarioSeeder::ScenarioSeeder(Rom rom) : rom_(std::move(rom)), routing_(rom_) {
     source_ = patch(std::move(source_), memory);
     const auto placement = ClassPlacement::read(rom_);
     const bool needsBagSave = placement && (placement->layout.consumables || placement->layout.itemInventoryCapacity > 40);
+    const bool needsCustomFlags = placement && placement->layout.customFlags;
+    const bool needsExpandedClasses = placement && placement->layout.count > 165;
     if (needsBagSave) {
-        QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
-        if (!lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(source_.data_.data()),
-                                       unsigned(source_.data_.size()),
-                                       reinterpret_cast<unsigned char *>(scratch.data()),
-                                       unsigned(scratch.size())))
-            throw Error("Cannot prepare the consumable-bag layout in the test save");
         const int bagCap = std::clamp(placement->layout.itemInventoryCapacity, 40, 254);
-        const int bagOff = int(lc_save_record_offset(0, 7)) + int(LC_SAVE_BAG_OFFSET);
-        put8(source_.data_, bagOff + 123, 1);
-        put8(source_.data_, bagOff + 124, quint8(bagCap));
-        lc_save_record_seal(
-            reinterpret_cast<unsigned char *>(source_.data_.data() + lc_save_record_offset(0, 7)),
-            LC_SAVE_BAG_NORMAL_BYTES, 0, 7);
-        source_ = SaveDocument::open(rom_, source_.swapped_ ? wordSwap(source_.data_)
-                                                         : source_.data_);
+        source_ = upgradeBatteryFormat(rom_, std::move(source_), 7, bagCap);
         source_.selectSlot(0);
-        if (placement->layout.customFlags) {
+        if (needsCustomFlags) {
             const QByteArray defaults = rom_.bytes().mid(
                 placement->dataRomOffset + placement->layout.customFlags - placement->layout.indexBase, 64);
             for (int idx = 0; idx < 512; ++idx) {
@@ -306,15 +360,8 @@ ScenarioSeeder::ScenarioSeeder(Rom rom) : rom_(std::move(rom)), routing_(rom_) {
                     source_.apply(source_.planEventFlag(256 + idx, true), true);
             }
         }
-    } else if (placement && placement->layout.customFlags) {
-        QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
-        if (!lc_save_upgrade_image(reinterpret_cast<unsigned char *>(source_.data_.data()),
-                                   unsigned(source_.data_.size()),
-                                   reinterpret_cast<unsigned char *>(scratch.data()),
-                                   unsigned(scratch.size())))
-            throw Error("Cannot prepare the custom story flags in the test save");
-        source_ = SaveDocument::open(rom_, source_.swapped_ ? wordSwap(source_.data_)
-                                                         : source_.data_);
+    } else if (needsCustomFlags) {
+        source_ = upgradeBatteryFormat(rom_, std::move(source_), 4);
         source_.selectSlot(0);
         const QByteArray defaults = rom_.bytes().mid(
             placement->dataRomOffset + placement->layout.customFlags - placement->layout.indexBase, 64);
@@ -322,6 +369,9 @@ ScenarioSeeder::ScenarioSeeder(Rom rom) : rom_(std::move(rom)), routing_(rom_) {
             if (u8(defaults, idx >> 3) & (1U << (idx & 7)))
                 source_.apply(source_.planEventFlag(256 + idx, true), true);
         }
+    } else if (needsExpandedClasses) {
+        source_ = upgradeBatteryFormat(rom_, std::move(source_), 1);
+        source_.selectSlot(0);
     }
     QMap<int, QString> labels;
     QMap<int, int> order;
@@ -403,6 +453,10 @@ QByteArray ScenarioSeeder::seed(int index, const SaveDocument *army,
     const bool first = route.node == 6 && route.event == 4;
     const int start = route.event == 57 ? 28 : first ? 7 : 6;
     WorldProgress progress(routing_, source.memory());
+    if (source.hasCustomFlags()) {
+        for (int f = 256; f < 768; ++f)
+            progress.flags[f] = source.eventFlag(f) ? 1 : 0;
+    }
     auto memory = progress.forEntry(route, start);
     auto flags = progress.flags;
     if (!first)
@@ -516,8 +570,8 @@ QString ScenarioSeeder::install(const Rom &rom, const QByteArray &raw, const QSt
     if (QFileInfo(destination).suffix().compare("sra", Qt::CaseInsensitive))
         throw Error("Choose a Project64 .sra destination");
     auto source = SaveDocument::open(rom, raw);
-    if (!source.battery())
-        throw Error("Choose a battery save");
+    if (!source.battery() || source.isControllerPak())
+        throw Error("Choose a battery save (.sra), not a Controller Pak file");
     if (!mergeSeed && !source.swapped_)
         throw Error("Choose a Project64 .sra save; native SaveRAM uses a different byte order");
     if (project64Running())
@@ -532,14 +586,14 @@ QString ScenarioSeeder::install(const Rom &rom, const QByteArray &raw, const QSt
                            (old == QByteArray(0x8000, 0) || old == QByteArray(0x8000, char(-1)));
         if (exists && !blank) {
             auto target = SaveDocument::open(rom, old);
-            if (!target.battery())
+            if (!target.battery() || target.isControllerPak())
                 throw Error("The destination is not a battery save");
-            if (source.expanded() || target.expanded()) {
-                source = expanded(std::move(source));
-                target = expanded(std::move(target));
-            }
-            const int at = int(lc_save_record_offset(0, source.expanded_)),
-                      size = int(lc_save_record_size(0, source.expanded_));
+            const int targetFmt = std::max(source.batteryFormat_, target.batteryFormat_);
+            const int targetCap = std::max(source.bagCapacity(), target.bagCapacity());
+            source = upgradeBatteryFormat(rom, std::move(source), targetFmt, targetCap);
+            target = upgradeBatteryFormat(rom, std::move(target), targetFmt, targetCap);
+            const int at = int(lc_save_record_offset(0, unsigned(targetFmt))),
+                      size = int(lc_save_record_size(0, unsigned(targetFmt)));
             target.data_.replace(at, size, source.data_.mid(at, size));
             target.clearSuspend();
             output = target.serialize();

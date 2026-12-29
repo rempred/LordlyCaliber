@@ -261,8 +261,6 @@ void TestingEditor::loadRom(const QString &path) {
     busy_ = true;
     controls_->setEnabled(false);
     missions_->setEnabled(false);
-    missions_->clear();
-    seeder_.reset();
     status_->setText("Reading ROM story routes…");
     struct Result {
         std::shared_ptr<ScenarioSeeder> seeder;
@@ -284,12 +282,22 @@ void TestingEditor::loadRom(const QString &path) {
         }
         if (!r.seeder) {
             pendingLaunch_ = -2;
+            if (QFileInfo(path).absoluteFilePath() == exportPath_) {
+                exportPath_.clear();
+                exportDigest_.clear();
+            }
+            if (sourceMode_->currentIndex() == 1 || !seeder_) {
+                missions_->clear();
+                seeder_.reset();
+                romLabel_->setText(path + " — unavailable");
+            }
             status_->setText(r.error);
             emit assignmentFinished(r.error);
-            romLabel_->setText(path + " — unavailable");
+            updateFreshness();
             updateLaunchControls();
             return;
         }
+        missions_->clear();
         seeder_ = std::move(r.seeder);
         romPath_ = path;
         QSettings().setValue("testing/rom", path);
@@ -483,6 +491,9 @@ std::optional<SaveDocument> TestingEditor::army() const {
     const auto path = armyPath_.isEmpty() ? defaultArmyPath() : armyPath_;
     if (armyPath_.isEmpty() && !QFileInfo::exists(path))
         return {};
+    if (!QFileInfo::exists(path))
+        throw Error("Selected saved army file is missing: " + path +
+                    ". Click 'Use tester army' or choose another save.");
     auto doc = SaveDocument::open(seeder_->rom(), readSave(path));
     doc.selectSlot(armyPath_.isEmpty() ? 0 : armySlot_);
     return doc;
@@ -500,9 +511,11 @@ void TestingEditor::addLaunchButton(QTreeWidgetItem *item) {
     });
 }
 void TestingEditor::requestLaunch(int choice) {
-    if (busy_ || !seeder_)
+    if (busy_)
         return;
     guarded([&] {
+        if (!seeder_)
+            throw Error("Choose a supported ROM first.");
         if (choice < -1 || choice >= seeder_->choices().size())
             throw Error("Choose a supported mission");
         if (!QFileInfo(project64_).isFile())
@@ -699,10 +712,12 @@ void TestingEditor::loadSave(const QString &path) {
     guarded(
         [&] {
             const auto raw = readSave(path);
-            const auto rom =
-                !saveRomPath_.isEmpty() ? Rom::open(saveRomPath_) : Rom::open(initialRom_);
-            if (!SaveDocument::open(rom, raw).battery())
-                throw Error("Choose a battery save");
+            const auto rom = (!saveRomPath_.isEmpty() && QFileInfo::exists(saveRomPath_))
+                                 ? Rom::open(saveRomPath_)
+                                 : Rom::open(initialRom_);
+            const auto opened = SaveDocument::open(rom, raw);
+            if (!opened.battery() || opened.isControllerPak())
+                throw Error("Choose a Project64 battery save (.sra), not a Controller Pak file");
             savePath_ = path;
             QSettings().setValue("testing/completeSave", path);
             saveLabel_->setText(QFileInfo(path).fileName());
@@ -736,8 +751,9 @@ void TestingEditor::assignCompleteSave() {
     const auto rom = Rom::open(saveRomPath_);
     rom.requireSupported();
     const auto raw = readSave(savePath_);
-    if (!SaveDocument::open(rom, raw).battery())
-        throw Error("Choose a battery save");
+    const auto opened = SaveDocument::open(rom, raw);
+    if (!opened.battery() || opened.isControllerPak())
+        throw Error("Choose a Project64 battery save (.sra), not a Controller Pak file");
     const QFileInfo after(saveRomPath_);
     if (after.size() != size || after.lastModified().toMSecsSinceEpoch() != time)
         throw Error("The ROM changed while reading it. Select it again.");

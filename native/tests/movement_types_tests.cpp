@@ -10,6 +10,7 @@
 #include "engine/new_campaign.h"
 #include "engine/route_preview.h"
 #include "engine/save_document.h"
+#include "engine/scenario_seeder.h"
 #include "rebuild/compiler.h"
 #include <QComboBox>
 #include <QCheckBox>
@@ -249,6 +250,13 @@ class MovementTypesTests : public QObject {
             loaded.selectSlot(0);
             QCOMPARE(u8(loaded.memory(), 0x1971f0 + 24), 8);
             QCOMPARE(loaded.serialize(), packed);
+            {
+                ScenarioSeeder seeder(Rom::fromBytes(result.image));
+                const auto seeded = seeder.seed(0, &loaded);
+                auto reopenedSeed = SaveDocument::open(Rom::fromBytes(result.image), seeded);
+                reopenedSeed.selectSlot(0);
+                QCOMPARE(u8(reopenedSeed.memory(), 0x1971f0 + 24), 8);
+            }
             QCOMPARE(u8(NewCampaign::armyMemory(p, packed), 100 * 56 + 24), 8);
             const auto out = qEnvironmentVariable("LORDLY_MOVEMENT_TEST_OUTPUT");
             QVERIFY2(!out.isEmpty(), "Run-specific parent test-ROM directory required");
