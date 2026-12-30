@@ -4260,7 +4260,17 @@ void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &ma
               "                                        entry->palette_indices + index, flag);\n"
               "                resource_free(image);",
               "                result = func_00204A70(image, kind < image[2] ? kind : 0, (u16 *)palette,\n"
-              "                                        entry->palette_indices + index, flag | 0x80);"}});
+              "                                        entry->palette_indices + index, flag | 0x80);"},
+             {"                result = resource_alloc(size);\n"
+              "                memcpy_aligned(result, image, size);\n"
+              "            } else {\n"
+              "                goto done;",
+              "                result = resource_alloc(size);\n"
+              "                memcpy_aligned(result, image, size);\n"
+              "                resource_free(image);\n"
+              "            } else {\n"
+              "                resource_free(image);\n"
+              "                goto done;"}});
 }
 
 QString waveARuleScope(const QString &name) {

@@ -436,9 +436,7 @@ int lc_attack_combined(BattleResolutionRecord *input, int *outTime) {
     for (i = 0; i < local.descriptor.count; ++i) {
         special = 0;
         object = battle_roster_lookup_actor(local.descriptor.ids[i]);
-        if (object == 0)
-            continue;
-        if (battle_actor_is_absent_or_has_flag_0(object) != 0) {
+        if (object == 0 || battle_actor_is_absent_or_has_flag_0(object) != 0) {
             deletionIndex = i;
             if (deletionIndex < local.descriptor.count - 1) {
                 do {
@@ -531,8 +529,27 @@ int lc_attack_combined(BattleResolutionRecord *input, int *outTime) {
         if (local.descriptor.header[1] == 3 || local.descriptor.header[1] == 5 ||
             local.descriptor.header[1] == 6 || local.descriptor.header[1] == 11 ||
             local.descriptor.header[1] == 16) {
-            if (primary)
-                lc_attack_status(object, local.descriptor.header[1], time + local.tail.words[0]);
+            int hitTime = time + local.tail.words[0];
+            if (primary) {
+                if (!lc_attack_status(object, local.descriptor.header[1], hitTime)) {
+                    lc_attack_result_event(0x1F, hitTime, object, 5, 0, 0, narrowed,
+                                           stream_tail()->group, 0);
+                }
+            } else if (local.descriptor.header[1] == 3 || local.descriptor.header[1] == 6 ||
+                       local.descriptor.header[1] == 16) {
+                if (battle_actor_has_flag_1(object) != 0 || battle_actor_has_flag_3(object) != 0 ||
+                    battle_actor_has_flag_2(object) != 0) {
+                    lc_attack_result_event(0x1F, hitTime, object, 0xF, 0, 0, narrowed,
+                                           stream_tail()->group, 0xD);
+                } else {
+                    lc_attack_result_event(0x1F, hitTime, object, 6, 0, 0, narrowed,
+                                           stream_tail()->group, 0);
+                }
+            } else {
+                lc_attack_result_event(0x1F, hitTime, object, 5, 0, 0, narrowed,
+                                       stream_tail()->group, 0);
+            }
+            object->scheduled_time = hitTime;
         } else if (local.descriptor.header[1] == 1) {
             if (primary != 0) {
                 func_0022A7B8(object, 0, time + local.tail.words[0], value, narrowed, 0);
@@ -647,6 +664,13 @@ int lc_attack_combined(BattleResolutionRecord *input, int *outTime) {
                                        stream_tail()->group, local.tail.fields.modifier);
             }
             object->scheduled_time = time + local.tail.words[0];
+        }
+        if (lc_attack_scratch.context.repeatVisual && !lc_attack_scratch.context.resultStarted) {
+            int hitTime = time + local.tail.words[0];
+            lc_attack_result_event(0x1F, hitTime, object, 5, 0, 0, narrowed, stream_tail()->group,
+                                   0);
+            if (object->scheduled_time < hitTime)
+                object->scheduled_time = hitTime;
         }
         lc_attack_record(local.selectedList.values[0], object, value, lc_before, primary,
                          time + local.tail.words[0]);

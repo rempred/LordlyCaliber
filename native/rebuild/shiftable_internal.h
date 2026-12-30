@@ -189,8 +189,13 @@ class Build {
     void checkMoved() const;
     void converge();
     bool tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, bool useOverflow = false);
-    quint32 reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit);
-    quint32 reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit);
+    quint32 retailSectionPhase(const QString &unit, const QString &secName, bool *hasRetail = nullptr) const;
+    void verifyLinkedSectionAlignments(const QString &scopeId, const QString &unit, const Elf &input,
+                                       const Elf &linked, const Addresses &secBase, bool edited) const;
+    quint32 reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit,
+                                quint32 phase = 0U);
+    quint32 reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit,
+                               quint32 phase = 0U);
     void linkScopeOverflowSelective(Output &out, const Addresses &movedExternal);
     void linkModScope(Output &out, const Addresses &external);
     void rebind(Output &out, const QString &unit, const Addresses &movedExternal,

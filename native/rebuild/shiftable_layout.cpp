@@ -413,7 +413,7 @@ QJsonObject LinkedLayout::toJson() const {
     QJsonObject out{{"version",1},{"fingerprint",QString::fromLatin1(fingerprint)},{"candidateSha256",QString::fromLatin1(candidateSha256)},
             {"expandedArenaDirectory",expandedArenaDirectory},{"scopes",rows},{"producers",hashes},{"symbols",exports},
             {"relocations",words}};
-    if (overflow.romStart) {
+    if (overflow.romStart || overflow.bssBytes) {
         QJsonObject ov{
             {"ramBase", qint64(overflow.ramBase)},
             {"romStart", qint64(overflow.romStart)},
@@ -477,7 +477,7 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
         if (s.romEnd > image.size() || (s.overlayId >= 0 && image.mid(0x387c0 + s.overlayId * 40, 40) != s.descriptor()))
             throw Error("Overlay descriptor readback failed for " + s.id);
     }
-    if (layout.overflow.romStart) {
+    if (layout.overflow.romStart || layout.overflow.bssBytes) {
         const auto &ov = layout.overflow;
         const bool is4mb = (ov.arenaInitHookRom == shift::resourceArenaInitRom);
         if (is4mb) {
@@ -502,11 +502,14 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
                 u32(image, ov.arenaInitHookRom + 4) != 0U)
                 throw Error("4 MiB overflow arena readback failed");
         } else {
-            if (ov.arenaInitHookRom != 0 || ov.ramBase != shift::overflowRamBase || ov.romStart < shift::retailSize ||
-                ov.romEnd <= ov.romStart || ov.romEnd > quint32(image.size()) ||
-                ov.romEnd - ov.romStart > shift::overflowCodeLimit - shift::overflowRamBase ||
+            const bool hasCode = ov.romStart != 0U;
+            if (ov.arenaInitHookRom != 0 || ov.ramBase != shift::overflowRamBase ||
+                (hasCode && (ov.romStart < shift::retailSize || ov.romEnd <= ov.romStart ||
+                             ov.romEnd > quint32(image.size()) ||
+                             ov.romEnd - ov.romStart > shift::overflowCodeLimit - shift::overflowRamBase ||
+                             sha256(image.mid(ov.romStart, ov.romEnd - ov.romStart)) != ov.payloadSha256)) ||
+                (!hasCode && (ov.romEnd != 0U || !ov.payloadSha256.isEmpty())) ||
                 ov.bssBytes > shift::overflowBssLimit - shift::overflowBssBase ||
-                sha256(image.mid(ov.romStart, ov.romEnd - ov.romStart)) != ov.payloadSha256 ||
                 u32(image, ov.bootHookRom) != (0x0C000000U | ((shift::overflowBootCaveRam >> 2) & 0x03FFFFFFU)))
                 throw Error("Overflow arena readback failed");
         }
@@ -515,7 +518,7 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
         if (sym.scope == "overflow:arena") {
             const auto &ov = layout.overflow;
             if (sym.section == ".bss") {
-                if (!ov.romStart || sym.name.isEmpty() || sym.romOffset != 0 ||
+                if ((!ov.romStart && !ov.bssBytes) || sym.name.isEmpty() || sym.romOffset != 0 ||
                     sym.vram < ov.bssBase ||
                     quint64(sym.vram) + sym.size > quint64(ov.bssBase) + ov.bssBytes)
                     throw Error("Overflow symbol readback failed for " + sym.name);

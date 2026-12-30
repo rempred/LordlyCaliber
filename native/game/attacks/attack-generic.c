@@ -521,18 +521,17 @@ event_b_done:
         do {
             sp1E4 = 0;
             target = battle_roster_lookup_actor(prefix.packet.ids[target_index]);
-            if (target != 0) {
-                if (battle_actor_is_absent_or_has_flag_0(target) != 0) {
-                    for (slot = target_index; slot < prefix.packet.count - 1; ++slot) {
-                        int next = slot + 1;
-                        prefix.packet.ids[slot] = prefix.packet.ids[next];
-                        prefix.packet.halfwords[slot] = prefix.packet.halfwords[next];
-                        prefix.packet.bytes[slot] = prefix.packet.bytes[next];
-                        prefix.packet.values[slot] = prefix.packet.values[next];
-                    }
-                    target_index -= 1;
-                    prefix.packet.count -= 1;
-                } else {
+            if (target == 0 || battle_actor_is_absent_or_has_flag_0(target) != 0) {
+                for (slot = target_index; slot < prefix.packet.count - 1; ++slot) {
+                    int next = slot + 1;
+                    prefix.packet.ids[slot] = prefix.packet.ids[next];
+                    prefix.packet.halfwords[slot] = prefix.packet.halfwords[next];
+                    prefix.packet.bytes[slot] = prefix.packet.bytes[next];
+                    prefix.packet.values[slot] = prefix.packet.values[next];
+                }
+                target_index -= 1;
+                prefix.packet.count -= 1;
+            } else {
                     u32 mixedRandomWord;
                     s32 helperResult363 = battle_compute_evasion_power(target);
                     lc_before = target->hp;
@@ -618,9 +617,28 @@ event_b_done:
                     {
                         if (prefix.packet.header[1] == 5 || prefix.packet.header[1] == 6 ||
                             prefix.packet.header[1] == 11 || prefix.packet.header[1] == 16) {
-                            if (var_s2_802)
-                                lc_attack_status(target, prefix.packet.header[1],
-                                                 temp_s7_700 + prefix.buffer[0]);
+                            s32 hitTime = temp_s7_700 + prefix.buffer[0];
+                            if (var_s2_802) {
+                                if (!lc_attack_status(target, prefix.packet.header[1], hitTime)) {
+                                    lc_attack_result_event(0x1F, hitTime, target, 5, 0, 0, sp1F4,
+                                                           (s32)stream_tail()->group, 0);
+                                }
+                            } else if (prefix.packet.header[1] == 6 ||
+                                       prefix.packet.header[1] == 16) {
+                                if ((battle_actor_has_flag_1(target) != 0) ||
+                                    (battle_actor_has_flag_3(target) != 0) ||
+                                    (battle_actor_has_flag_2(target) != 0)) {
+                                    lc_attack_result_event(0x1F, hitTime, target, 0xF, 0, 0, sp1F4,
+                                                           (s32)stream_tail()->group, 0xD);
+                                } else {
+                                    lc_attack_result_event(0x1F, hitTime, target, 6, 0, 0, sp1F4,
+                                                           (s32)stream_tail()->group, 0);
+                                }
+                            } else {
+                                lc_attack_result_event(0x1F, hitTime, target, 5, 0, 0, sp1F4,
+                                                       (s32)stream_tail()->group, 0);
+                            }
+                            target->scheduled_time = hitTime;
                             goto mode_done;
                         }
                         if (prefix.packet.header[1] == 1) {
@@ -847,13 +865,21 @@ event_b_done:
                     }
                     goto mode_done;
                 mode_done:;
+                    if (lc_attack_scratch.context.repeatVisual &&
+                        !lc_attack_scratch.context.resultStarted) {
+                        s32 hitTime = temp_s7_700 + prefix.buffer[0];
+                        lc_attack_result_event(0x1F, hitTime, target, 5, 0, 0, sp1F4,
+                                               (s32)stream_tail()->group, 0);
+                        if (target->scheduled_time < hitTime) {
+                            target->scheduled_time = hitTime;
+                        }
+                    }
                     lc_attack_record(source, target, sp1BC, lc_before, var_s2_802,
                                      temp_s7_700 + prefix.buffer[0]);
                     temp_v1_1544 = target->scheduled_time;
                     if (sp1AC < temp_v1_1544) {
                         sp1AC = temp_v1_1544;
                     }
-                }
             }
             target_index += 1;
         } while (target_index < prefix.packet.count);

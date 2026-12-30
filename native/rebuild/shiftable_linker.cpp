@@ -786,7 +786,11 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             layout.symbols.append(sym);
         }
     }
-    if (overflowUsed && !overflowCodePayload.isEmpty()) {
+    const quint32 ovfBssBase = overflowIn4mb ? overflowBssFloor : activeOverflowBssBase;
+    const quint32 ovfBssBytes =
+        overflowIn4mb ? (active4mbCeiling - overflowBssFloor) : (overflowBssCursor - activeOverflowBssBase);
+    const bool hasOverflowBss = ovfBssBytes > 0U;
+    if (overflowUsed && (!overflowCodePayload.isEmpty() || hasOverflowBss)) {
         if (overflowIn4mb) {
             if (u32(retail, resourceArenaInitRom) != 0x27BDFFE0U ||
                 u32(retail, resourceArenaInitRom + 4) != 0xAFB20018U)
@@ -797,15 +801,15 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
                                         buildArenaInit4mbStub(activeOverflowRamBase));
         }
         const quint32 ovfBytes = quint32(aligned(overflowCodePayload.size(), 16));
-        overflowCodePayload.resize(qsizetype(ovfBytes), 0);
-        const quint32 ovfBssBase = overflowIn4mb ? overflowBssFloor : activeOverflowBssBase;
-        const quint32 ovfBssBytes =
-            overflowIn4mb ? (active4mbCeiling - overflowBssFloor) : (overflowBssCursor - activeOverflowBssBase);
-        const quint32 ovfRomStart = tailOffset(size, ovfBytes);
-        if (ovfRomStart > size)
-            result.writes.append({quint32(size), QByteArray(ovfRomStart - size, char(-1))});
-        result.writes.append({ovfRomStart, overflowCodePayload});
-        size = quint64(ovfRomStart) + ovfBytes;
+        quint32 ovfRomStart = 0U;
+        if (ovfBytes) {
+            overflowCodePayload.resize(qsizetype(ovfBytes), 0);
+            ovfRomStart = tailOffset(size, ovfBytes);
+            if (ovfRomStart > size)
+                result.writes.append({quint32(size), QByteArray(ovfRomStart - size, char(-1))});
+            result.writes.append({ovfRomStart, overflowCodePayload});
+            size = quint64(ovfRomStart) + ovfBytes;
+        }
 
         // Verify the early-boot cave is empty in retail and chain the cold-boot heap init call.
         if (retail.mid(overflowBootCaveRom, overflowBootCaveSize) != QByteArray(overflowBootCaveSize, 0))
@@ -815,6 +819,12 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             throw Error("Unexpected cold-boot hook instruction at z64 0x25A8");
         const quint32 chainedTarget = 0x80000000U | ((prevJal & 0x03FFFFFFU) << 2);
 
+        const QString dmaLoad = ovfBytes
+            ? QString("lc_raw_dma_read(%1U, (void *)%2U, %3U);").arg(ovfRomStart).arg(activeOverflowRamBase).arg(ovfBytes)
+            : QString();
+        const QString icacheInval = ovfBytes
+            ? QString("lc_inval_icache((void *)%1U, %2U);").arg(activeOverflowRamBase).arg(ovfBytes)
+            : QString();
         const QString bssClear = ovfBssBytes
             ? QString("lc_bzero((void *)%1U, %2U);").arg(ovfBssBase).arg(ovfBssBytes)
             : QString();
@@ -826,9 +836,9 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
                 "void lc_inval_icache(void *, u32);\n"
                 "void lc_orig_boot(u32, u32);\n"
                 "void lc_boot_overflow(u32 start, u32 size) {\n"
-                "    lc_raw_dma_read(%1U, (void *)%2U, %3U);\n"
-                "    %4\n"
-                "    lc_inval_icache((void *)%2U, %3U);\n"
+                "    %1\n"
+                "    %2\n"
+                "    %3\n"
                 "    lc_orig_boot(start, size);\n"
                 "}\n")
             : QString(
@@ -839,16 +849,13 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
                 "void lc_orig_boot(u32, u32);\n"
                 "void lc_boot_overflow(u32 start, u32 size) {\n"
                 "    if (*(volatile u32 *)0x80000318U >= 0x800000U) {\n"
-                "        lc_raw_dma_read(%1U, (void *)%2U, %3U);\n"
-                "        %4\n"
-                "        lc_inval_icache((void *)%2U, %3U);\n"
+                "        %1\n"
+                "        %2\n"
+                "        %3\n"
                 "    }\n"
                 "    lc_orig_boot(start, size);\n"
                 "}\n"))
-            .arg(ovfRomStart)
-            .arg(activeOverflowRamBase)
-            .arg(ovfBytes)
-            .arg(bssClear)
+            .arg(dmaLoad, bssClear, icacheInval)
             .toLatin1();
         QTemporaryDir loaderDir;
         if (!loaderDir.isValid()) throw Error("Cannot stage overflow boot loader");
@@ -879,9 +886,10 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             result.writes.append({resourceArenaInitRom, arenaJump});
         }
 
-        layout.overflow = {activeOverflowRamBase, ovfRomStart, ovfRomStart + ovfBytes,
+        layout.overflow = {activeOverflowRamBase, ovfRomStart, ovfBytes ? (ovfRomStart + ovfBytes) : 0U,
                            ovfBssBase, ovfBssBytes, overflowBootCaveRom,
-                           overflowBootHookRom, chainedTarget, sha256(overflowCodePayload),
+                           overflowBootHookRom, chainedTarget,
+                           ovfBytes ? sha256(overflowCodePayload) : QByteArray(),
                            overflowIn4mb ? resourceArenaInitRom : 0U};
         for (const auto &out : std::as_const(outputs)) {
             for (auto sym : std::as_const(out.overflowSymbols)) {

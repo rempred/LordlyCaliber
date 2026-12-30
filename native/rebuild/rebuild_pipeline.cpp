@@ -530,7 +530,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
             auto features = featureConstraints(image);
             QVector<ShiftableOverride> activeOverrides = overrides;
             if (features.require4mbOverflow && !shiftableManifest.arena4mbLifetime.value_or(false) &&
-                features.arenaCeiling < 0x803C8000U) {
+                features.arenaCeiling < 0x803E8000U) {
                 addArena4mbLifetimeRules(shiftableComposer, shiftableManifest);
                 activeOverrides = shiftableComposer.compose();
                 features = featureConstraints(image);
@@ -1239,7 +1239,7 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
             (linked.layout.overflow.romStart && linked.layout.overflow.arenaInitHookRom)
                 ? linked.layout.overflow.ramBase
                 : features.arenaCeiling;
-        if (effectiveCeiling < 0x803C8000U) {
+        if (effectiveCeiling < 0x803E8000U) {
             addArena4mbLifetimeRules(shiftableComposer, shiftableManifest);
             const auto retryOverrides = shiftableComposer.compose();
             image = before;
@@ -1326,9 +1326,9 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                                                                                  : QStringLiteral("4mb");
             }
         }
-        if (linked.layout.overflow.romStart) {
+        if (linked.layout.overflow.romStart || linked.layout.overflow.bssBytes) {
             const auto &ov = linked.layout.overflow;
-            const quint32 ovfBytes = ov.romEnd - ov.romStart;
+            const quint32 ovfBytes = ov.romEnd > ov.romStart ? (ov.romEnd - ov.romStart) : 0U;
             if (ov.arenaInitHookRom) {
                 result.report << QString("Placed shiftable overflow in 4 MiB Stock N64 top-of-RAM slice at 0x%1 (%2 bytes code, %3 bytes BSS)")
                                      .arg(ov.ramBase, 8, 16, QChar('0'))
@@ -1377,9 +1377,11 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                 "D_80220DA0", "D_80220DA4", "D_80220DA8", "D_80220DAC",
                 "D_80220D50", "D_80220D54", "D_80220D58", "D_80220E10", "D_80220E14",
                 "D_80220CA0", "D_80220CA4", "D_80220CA8", "D_80220CAC", "D_80220CB0",
-                "D_80220F20", "D_80220EE0", "D_80220FF0", "D_80220E90", "D_80220E20", "D_80220DB8"};
+                "D_80220F20", "D_80220EE0", "D_80220FF0", "D_80220E90", "D_80220E20", "D_80220DB8",
+                "lc_effect_ring"};
             for (const auto &sym : std::as_const(linked.layout.symbols)) {
-                if ((sym.scope == "ovl_10" || sym.scope == "ovl_11" || sym.scope == "ovl_12") &&
+                if ((sym.scope == "ovl_10" || sym.scope == "ovl_11" || sym.scope == "ovl_12" ||
+                     sym.scope == "overflow:arena") &&
                     kEffectSyms.contains(sym.name) && sym.vram) {
                     shiftableManifest.effectSymbols.insert(sym.name, sym.vram);
                 }
@@ -3381,7 +3383,8 @@ void RebuildPipeline::verifyExport() {
     {
         auto &t = result.telemetry;
         t.shiftedScopeCount = int(result.shiftedScopes.size());
-        if (result.linkedLayout && result.linkedLayout->overflow.romStart) {
+        if (result.linkedLayout &&
+            (result.linkedLayout->overflow.romStart || result.linkedLayout->overflow.bssBytes)) {
             const auto &ov = result.linkedLayout->overflow;
             t.overflowRamBase = ov.ramBase;
             t.overflowBytes = ov.romEnd > ov.romStart ? (ov.romEnd - ov.romStart) : 0U;

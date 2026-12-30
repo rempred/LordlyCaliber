@@ -695,6 +695,106 @@ for (const [nativeMode, expectedWeight] of [[1, 0], [2, 4], [5, 4], [3, 6], [6, 
 m.w8(settings + 159 * 32 + 2, 0); m.w8(settings + 159 * 32 + 3, 0);
 console.log('Combined-spell retarget weight preservation (2-caster=4, 3-caster=6, 1-caster=0, expanded & native packets) PASS.');
 
+// Status-primary attacks (header[1] in {5,6,11,16} + 3 in combined + all non-1/2 in Pedra)
+// and unknown header[1] must ALWAYS emit a 0x1F event for every visual target on miss,
+// blocked-status miss, and no-op lc_attack_status()==0, and null roster slots must compact out.
+{
+ const savedLookup = m.traps.get(services.lookup);
+ const savedHit = m.traps.get(romSymbols.battle_compute_hit_chance);
+ const savedTargets = m.traps.get(e.lc_original_targets);
+ const checkContactParity = (label, expectedKind, expectedExtra = null) => {
+  assert.equal(visualEvents.length, 1, `${label}: visual event`);
+  const targets = visualEvents[0].targets;
+  assert.deepEqual(targets, [9, 17], `${label}: targets`);
+  for (const tid of targets) {
+   const evs = events.filter(x => x.event === 0x1f && x.actor === actor(tid));
+   assert.equal(evs.length, 1, `${label}: target ${tid} must emit exactly one 0x1F`);
+   if (expectedKind !== null) assert.equal(evs[0].kind, expectedKind, `${label}: target ${tid} kind`);
+   if (expectedExtra !== null) assert.equal(evs[0].extra, expectedExtra, `${label}: target ${tid} extra`);
+  }
+ };
+ const setupGeneric = (effect, targetFlags, hitChance, imm = true) => {
+  immunity = imm;
+  m.trap(romSymbols.battle_compute_hit_chance, c => c.set('v0', hitChance));
+  m.w32(source + 0x40, 0x100); m.w16(source + 0x20, 200); m.w16(source + 0x22, 500);
+  m.w32(source + 0x6c, 0); m.w32(source + 0x70, 2); m.w32(source + 0x94, 0);
+  m.w32(source + 0x7c, 159); m.w8(source + 0x78, 3); m.w32(source + 0x80, 97);
+  for (const i of [9, 17]) { m.w32(actor(i) + 0x40, targetFlags); m.w16(actor(i) + 0x20, 100); m.w32(actor(i) + 0x94, 0); }
+  m.w8(rules + 0, 55); m.w8(rules + 1, 55); m.w8(rules + 2, 12); m.w8(rules + 3, 1); m.w16(rules + 4, 257);
+  m.w8(rules + 8, 0); m.w8(rules + 11, 0); m.w8(rules + 21, 137);
+  m.w8(records + 159 * 16 + 4, 3); m.w8(records + 159 * 16 + 7, effect);
+  m.w8(records + 159 * 16 + 9, 1); m.w8(records + 159 * 16 + 10, 255);
+  m.w32(stream, 0); m.w32(tail + 0x828, 0); m.w32(ids, 0); events.length = 0; visualEvents.length = 0;
+  m.trap(e.lc_original_targets, c => {
+   const p = c.get('a0'); for (let i = 0; i < 128; i++) c.w8(p + i, 0);
+   c.w8(p + 1, effect); c.w8(p + 8, 10); c.w32(p + 12, 2); c.w32(p + 16, 9); c.w32(p + 20, 17);
+  });
+ };
+ for (const effect of [5, 6, 11, 16, 0]) {
+  const isOff = effect === 6 || effect === 16;
+  // Miss on normal target
+  setupGeneric(effect, 0, 0, true);
+  assert.equal(call(generic.lc_attack_generic, [source, ids]), 1);
+  checkContactParity(`generic miss eff=${effect}`, isOff ? 6 : 5);
+  // Miss on petrified target (flag_1 = bit 1 = 2)
+  setupGeneric(effect, 2, 0, true);
+  assert.equal(call(generic.lc_attack_generic, [source, ids]), 1);
+  checkContactParity(`generic blocked-miss eff=${effect}`, isOff ? 0xF : 5, isOff ? 0xD : 0);
+  // Hit with no-op (immune=false so lc_attack_status returns 0, or Cleansing on clean target)
+  if (effect !== 16) {
+   setupGeneric(effect, 0, 100, false);
+   assert.equal(call(generic.lc_attack_generic, [source, ids]), 1);
+   checkContactParity(`generic noop eff=${effect}`, 5);
+  }
+ }
+ // Combined & Pedra status-primary miss + blocked-miss + no-op
+ for (const family of ['combined', 'pedra']) {
+  const action = family === 'combined' ? 110 : 159;
+  const rule = settings + action * 32;
+  const effs = family === 'combined' ? [3, 5, 6, 11, 16, 0] : [3, 4, 5, 6, 8, 10, 11, 16, 0];
+  for (const effect of effs) {
+   const isOff = [3, 4, 6, 8, 10, 16].includes(effect);
+   for (const [label, flags, hitChance, imm, expKind, expExtra] of [
+    ['miss', 0, 0, true, isOff ? 6 : 5, 0],
+    ['blocked-miss', 2, 0, true, isOff ? 0xF : 5, isOff ? 0xD : 0],
+    ...(effect !== 16 ? [['noop', 0, 100, false, 5, 0]] : []),
+   ]) {
+    immunity = imm;
+    m.trap(romSymbols.battle_compute_hit_chance, c => c.set('v0', hitChance));
+    for (const caster of [source, caster2]) {
+     m.w32(caster, global + 0x2000); m.w32(caster + 0x40, 0x100);
+     m.w16(caster + 0x20, 200); m.w16(caster + 0x22, 500);
+     m.w32(caster + 0x6c, 0); m.w32(caster + 0x70, 2); m.w32(caster + 0x94, 0);
+    }
+    m.w32(global + 0x1c4 + 0x48, 0); m.w32(global + 0x1c4 + 0x4c, 0);
+    for (const i of [9, 17]) { m.w32(actor(i) + 0x40, flags); m.w16(actor(i) + 0x20, 100); m.w32(actor(i) + 0x94, 0); }
+    m.w8(rule + 2, 12); m.w8(rule + 3, 1); m.w16(rule + 4, 257); m.w8(rule + 8, 0); m.w8(rule + 11, 0); m.w8(rule + 21, 138);
+    m.w8(records + action * 16 + 7, effect); m.w8(records + action * 16 + 9, 1); m.w8(records + action * 16 + 10, 255);
+    m.w32(stream, 0); m.w32(tail + 0x828, 0); m.w32(ids, 0); events.length = 0; visualEvents.length = 0;
+    assert.equal(call(family === 'combined' ? combined.lc_attack_combined : pedra.lc_attack_pedra,
+                      [family === 'combined' ? input : pedraInput, ids]), 1);
+    checkContactParity(`${family} ${label} eff=${effect}`, expKind, expExtra);
+   }
+  }
+ }
+ // Null target compaction: slot ID 18 returns NULL from battle_roster_lookup_actor and must be removed from 0x16 targets.
+ setupGeneric(1, 0, 100, true);
+ m.w8(rules + 2, 0); m.w8(rules + 3, 0);
+ m.trap(e.lc_original_targets, c => {
+  const p = c.get('a0'); for (let i = 0; i < 128; i++) c.w8(p + i, 0);
+  c.w8(p + 1, 1); c.w8(p + 8, 10); c.w32(p + 12, 2); c.w32(p + 16, 18); c.w32(p + 20, 9);
+ });
+ assert.equal(call(generic.lc_attack_generic, [source, ids]), 1);
+ assert.deepEqual(visualEvents[0].targets, [9], 'null actor slot compacted from generic 0x16 targets');
+ assert.equal(events.filter(x => x.event === 0x1f && x.actor === actor(9)).length, 1);
+
+ immunity = true;
+ if (savedLookup) m.trap(services.lookup, savedLookup);
+ if (savedHit) m.trap(romSymbols.battle_compute_hit_chance, savedHit);
+ if (savedTargets) m.trap(e.lc_original_targets, savedTargets);
+ console.log('Status-primary 0x1F contact parity (miss, blocked-miss, no-op, safety net) and null-target compaction across generic/combined/Pedra PASS.');
+}
+
 if(process.env.LORDLY_ATTACK_PATTERN_AUDIT){
  m.trap(romSymbols.battle_roster_find_actor_at_position,c=>{let found=0;for(let i=0;i<18;i++)if(c.r32(actor(i)+0x54)===c.get('a0')&&c.r32(actor(i)+0x58)===c.get('a1'))found=actor(i);c.set('v0',found);});
  for(let i=0;i<18;i++)m.w32(actor(i)+0x40,i<9?0x100:0);

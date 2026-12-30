@@ -125,16 +125,19 @@ def verify_rom(
                         meta,
                         full_tier=(tier == "full"),
                         quick=quick,
+                        sram_meta=sram_meta,
                         fail_ppm_dir=fail_ppm_dir,
                     )
                 elif name == "cutscenes":
                     if cutscenes:
                         sels = list(cutscenes)
                     elif tier == "full" and not quick:
-                        sels = [542, 2, 31, 1, 1078, 300]
+                        sels = [542, 10, 2, 31, 1, 1078, 300]
                     else:
-                        sels = [542, 31]
-                    res = suite_cutscenes(ares, gdb, meta, selectors=sels)
+                        sels = [542, 10, 31]
+                    res = suite_cutscenes(
+                        ares, gdb, meta, selectors=sels, full_tier=(tier == "full" and not quick)
+                    )
                 elif name == "chronicle":
                     res = suite_chronicle(ares, gdb, meta)
                 else:

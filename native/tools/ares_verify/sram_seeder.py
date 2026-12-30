@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import struct
 import subprocess
 import tempfile
 from typing import Optional
@@ -131,6 +132,52 @@ def run_cli_commands(
     return json.loads(proc.stdout.decode("utf-8"))
 
 
+def _read_z64_span(rom_path: pathlib.Path, z64_offset: int, length: int) -> bytes:
+    """Read a big-endian (.z64) byte slice from either a .z64 or byte-swapped .v64 ROM."""
+    with rom_path.open("rb") as f:
+        magic = f.read(4)
+        is_v64 = magic == b"\x37\x80\x40\x12"
+        # Align read to 2-byte boundary for .v64 pair swapping.
+        start = z64_offset & ~1
+        end = (z64_offset + length + 1) & ~1
+        f.seek(start)
+        raw = f.read(end - start)
+    if is_v64:
+        arr = bytearray(raw)
+        for i in range(0, len(arr) - 1, 2):
+            arr[i], arr[i + 1] = arr[i + 1], arr[i]
+        raw = bytes(arr)
+    trim = z64_offset - start
+    return raw[trim : trim + length]
+
+
+def _scan_rom_attacks(rom_path: pathlib.Path) -> list[dict]:
+    """Read attack metadata directly from LCATK001/LCATDATA (or retail table) without caption decoding."""
+    desc = _read_z64_span(rom_path, 0x27C5300, 96)
+    attacks: list[dict] = []
+    if len(desc) == 96 and desc[:8] == b"LCATK001":
+        rom_off, _addr, blob_size = struct.unpack_from(">III", desc, 12)
+        count = struct.unpack_from(">I", desc, 36)[0]
+        if rom_off > 0 and blob_size >= 4160 and 0 < count <= 255:
+            blob = _read_z64_span(rom_path, rom_off, blob_size)
+            if len(blob) >= 4160 + count * 32 and blob[:8] == b"LCATDATA":
+                version = struct.unpack_from(">I", blob, 8)[0]
+                for aid in range(1, count):
+                    # Attack record layout (16B): +0..3 namePtr, +4 family, +5 element, +6 calc, +7 effect.
+                    eff = blob[64 + aid * 16 + 7]
+                    st = 4160 + aid * 32
+                    pat = blob[st + 2]
+                    pb = blob[st + 13] if version >= 5 else 0
+                    attacks.append({"id": aid, "effect": eff, "targetPattern": pat, "playback": pb})
+                return attacks
+    retail_tbl = _read_z64_span(rom_path, 0x6097C, 159 * 16)
+    if len(retail_tbl) >= 159 * 16:
+        for aid in range(1, 159):
+            eff = retail_tbl[aid * 16 + 7]
+            attacks.append({"id": aid, "effect": eff, "targetPattern": 0, "playback": 0})
+    return attacks
+
+
 def seed_lab_sram(
     rom_path: pathlib.Path,
     cli_exe: Optional[pathlib.Path] = None,
@@ -155,17 +202,18 @@ def seed_lab_sram(
       - Equipment and Consumable inventory (including extra LC10 bag slots & custom IDs when supported)
     """
     cli = cli_exe or find_cli_executable()
-    # First inspect target ROM's fresh army metadata + default promotion gear for Fighter branches.
+    # First inspect target ROM's fresh army metadata, default promotion gear, and any custom combat content.
     inspect_resp = run_cli_commands(
         cli,
         rom_path,
         [
             {"op": "save.inspect", "newArmy": True},
-            {"op": "records", "table": "classes", "ids": [2, 5, 6, 7, 8, 9, 12, 13]},
+            {"op": "records", "table": "classes", "ids": [2, 5, 6, 7, 8, 9, 12, 13, 42]},
         ],
     )
     info = inspect_resp["results"][0]
     promo_class_recs = inspect_resp["results"][1]
+    attack_list = _scan_rom_attacks(rom_path)
     promo_equip_ids: list[int] = [1, 2]
     for rec in promo_class_recs:
         vals = rec.get("values", {})
@@ -173,9 +221,71 @@ def seed_lab_sram(
             eid = int(vals.get(slot_key, 0))
             if eid > 0 and eid not in promo_equip_ids:
                 promo_equip_ids.append(eid)
+    class_count = int(inspect_resp.get("classes", 165))
+    item_count = int(inspect_resp.get("items", 278))
     bag_capacity = int(info.get("bagCapacity", 40))
     max_consumable_id = int(info.get("maxConsumableId", 44))
     consumable_count = int(inspect_resp.get("consumables", 45))
+
+    # Discover classes carrying simultaneous multi-target physical attacks, status-primary spells,
+    # or custom attack IDs >= 159 so custom_combat_5v5 automatically exercises them on any mod!
+    sim_multi_atks: set[int] = set()
+    status_primary_atks: set[int] = set()
+    custom_atk_ids: set[int] = set()
+    for atk in attack_list:
+        aid = int(atk.get("id", 0))
+        if aid <= 0:
+            continue
+        if aid >= 159:
+            custom_atk_ids.add(aid)
+        pb = atk.get("playback")
+        pat = atk.get("targetPattern")
+        eff = atk.get("effect")
+        if pb in (1, "simultaneous") and pat not in (None, 0, 1, 9, "single", "user"):
+            sim_multi_atks.add(aid)
+        if eff in (5, 6, 11, 16, "power_up", "power_down", "cleanse", "instant_death"):
+            status_primary_atks.add(aid)
+
+    special_combat_classes: list[int] = []
+    if class_count > 165 or sim_multi_atks or status_primary_atks or custom_atk_ids:
+        probe_ids = list(range(1, min(class_count, 255)))
+        cls_scan = run_cli_commands(
+            cli,
+            rom_path,
+            [{"op": "records", "table": "classes", "ids": probe_ids}],
+        )["results"][0]
+        picked_sim = 0
+        picked_status_classes: list[int] = []
+        seen_status_effs: set[int] = set()
+        atk_eff_by_id = {int(a["id"]): int(a.get("effect", 0)) for a in attack_list}
+        picked_custom_cls = 0
+        picked_custom_atk = 0
+        for rec in cls_scan:
+            cid = int(rec.get("id", 0))
+            vals = rec.get("values", {})
+            unit_size = int(vals.get("unitSize", 1))
+            if unit_size != 1 or cid <= 1:
+                continue
+            row_atks = [
+                int(vals.get("attack0", 0)),
+                int(vals.get("attack1", 0)),
+                int(vals.get("attack2", 0)),
+            ]
+            if cid >= 166 and not picked_custom_cls and any(a > 0 for a in row_atks):
+                picked_custom_cls = cid
+            if not picked_sim and any(a in sim_multi_atks for a in row_atks):
+                picked_sim = cid
+            if len(picked_status_classes) < 2:
+                for a in row_atks:
+                    if a in status_primary_atks and atk_eff_by_id.get(a, 0) not in seen_status_effs:
+                        seen_status_effs.add(atk_eff_by_id.get(a, 0))
+                        picked_status_classes.append(cid)
+                        break
+            if not picked_custom_atk and any(a in custom_atk_ids for a in row_atks):
+                picked_custom_atk = cid
+        for cid in (picked_custom_cls, picked_sim, *picked_status_classes, picked_custom_atk):
+            if cid > 0 and cid not in special_combat_classes:
+                special_combat_classes.append(cid)
 
     with tempfile.TemporaryDirectory(prefix="lc_sram_seed_") as tmpdir:
         out_ram = pathlib.Path(tmpdir) / "seeded.ram"
@@ -215,9 +325,11 @@ def seed_lab_sram(
                 "dexterity": 75,
                 "alignment": 60,
             }),
+            # OB64 3x3 formation grid (cells 0..8): 0,1,2 = Back row (attack2), 3,4,5 = Mid row
+            # (attack1), 6,7,8 = Front row (attack0). Magnus starts at cell 5 (mid-right).
             # Squad 0 additions: id=2 Wounded Fighter (mid-left cell 3, protected behind Knight so
-            # Cleric heals cleanly on Turn 1), id=3 Knight (front-left cell 0), id=4 Cleric (back-left
-            # cell 6, high AGI to heal first), id=5 Wizard (back-right cell 8). (Magnus is at cell 4.)
+            # Cleric heals cleanly on Turn 1), id=3 Knight (front-left cell 6), id=4 Cleric (back-left
+            # cell 0, high AGI to heal first), id=5 Wizard (back-right cell 2).
             {"action": "createCharacter", "classId": 2, "level": 10, "name": "Wounded", "seed": 101},
             {"action": "fromReserve", "member": 2, "squad": 0, "cell": 3},
             *set_char(2, {
@@ -232,10 +344,10 @@ def seed_lab_sram(
                 "alignment": 65,
             }),
             {"action": "createCharacter", "classId": 5, "level": 10, "name": "Vanguard", "seed": 102},
-            {"action": "fromReserve", "member": 3, "squad": 0, "cell": 0},
+            {"action": "fromReserve", "member": 3, "squad": 0, "cell": 6},
             *set_char(3, {"hpMax": 150, "hpCur": 150, "strength": 80, "vitality": 85, "alignment": 65}),
             {"action": "createCharacter", "classId": 18, "level": 10, "name": "Healer", "seed": 103},
-            {"action": "fromReserve", "member": 4, "squad": 0, "cell": 6},
+            {"action": "fromReserve", "member": 4, "squad": 0, "cell": 0},
             *set_char(4, {
                 "hpMax": 120,
                 "hpCur": 120,
@@ -245,23 +357,23 @@ def seed_lab_sram(
                 "alignment": 70,
             }),
             {"action": "createCharacter", "classId": 12, "level": 10, "name": "Caster", "seed": 104},
-            {"action": "fromReserve", "member": 5, "squad": 0, "cell": 8},
+            {"action": "fromReserve", "member": 5, "squad": 0, "cell": 2},
             *set_char(5, {"hpMax": 115, "hpCur": 115, "intelligence": 80, "mentality": 75, "alignment": 45}),
-            # Squad 1 (Tanky Defenders): id=6 Phalanx (cell 1), id=7 Phalanx (cell 0), id=8 Phalanx (cell 2),
-            # id=9 Paladin (cell 4), id=10 Cleric (cell 7).
-            {"action": "createSquad", "recruitClassId": 8, "level": 12, "name": "WallOne", "cell": 1},
+            # Squad 1 (Tanky Defenders): id=6..8 Phalanxes (front row cells 7, 6, 8),
+            # id=9 Paladin (mid-center cell 4), id=10 Cleric (back-center cell 1).
+            {"action": "createSquad", "recruitClassId": 8, "level": 12, "name": "WallOne", "cell": 7},
             *set_char(6, {"hpMax": 240, "hpCur": 240, "vitality": 120, "strength": 65, "alignment": 60}),
             {"action": "createCharacter", "classId": 8, "level": 12, "name": "WallTwo", "seed": 201},
-            {"action": "fromReserve", "member": 7, "squad": 1, "cell": 0},
+            {"action": "fromReserve", "member": 7, "squad": 1, "cell": 6},
             *set_char(7, {"hpMax": 240, "hpCur": 240, "vitality": 120, "strength": 65, "alignment": 60}),
             {"action": "createCharacter", "classId": 8, "level": 12, "name": "WallThr", "seed": 202},
-            {"action": "fromReserve", "member": 8, "squad": 1, "cell": 2},
+            {"action": "fromReserve", "member": 8, "squad": 1, "cell": 8},
             *set_char(8, {"hpMax": 240, "hpCur": 240, "vitality": 120, "strength": 65, "alignment": 60}),
             {"action": "createCharacter", "classId": 19, "level": 12, "name": "Bulwark", "seed": 203},
             {"action": "fromReserve", "member": 9, "squad": 1, "cell": 4},
             *set_char(9, {"hpMax": 220, "hpCur": 220, "vitality": 115, "strength": 70, "alignment": 70}),
             {"action": "createCharacter", "classId": 18, "level": 12, "name": "GuardCl", "seed": 204},
-            {"action": "fromReserve", "member": 10, "squad": 1, "cell": 7},
+            {"action": "fromReserve", "member": 10, "squad": 1, "cell": 1},
             *set_char(10, {"hpMax": 200, "hpCur": 200, "vitality": 100, "mentality": 80, "alignment": 70}),
             # Promotion-eligible reserve Fighter (id=11).
             {"action": "createCharacter", "classId": 2, "level": 15, "name": "Promo", "seed": 301},
@@ -276,14 +388,37 @@ def seed_lab_sram(
                 "mentality": 85,
                 "alignment": 75,
             }),
-            # Stock default promotion gear for Fighter branches + base consumables.
+            # Squad 2 (Combined Magic + Werewolf Day/Night Squad):
+            # id=12 Knight leader (front-left cell 6), id=13 Werewolf (front-center cell 7),
+            # id=14..16 3x Wizards (back row cells 0, 1, 2).
+            {"action": "createSquad", "recruitClassId": 5, "level": 12, "name": "MageGrd", "cell": 6},
+            *set_char(12, {"hpMax": 190, "hpCur": 190, "vitality": 95, "strength": 80, "alignment": 60}),
+            {"action": "createCharacter", "classId": 42, "level": 12, "name": "Lycan", "seed": 401},
+            {"action": "fromReserve", "member": 13, "squad": 2, "cell": 7},
+            *set_char(13, {"hpMax": 190, "hpCur": 190, "strength": 85, "vitality": 85, "agility": 85, "alignment": 45}),
+            {"action": "createCharacter", "classId": 12, "level": 12, "name": "ArcOne", "seed": 402},
+            {"action": "fromReserve", "member": 14, "squad": 2, "cell": 0},
+            *set_char(14, {"hpMax": 140, "hpCur": 140, "intelligence": 95, "mentality": 85, "agility": 112, "alignment": 45}),
+            {"action": "createCharacter", "classId": 12, "level": 12, "name": "ArcTwo", "seed": 403},
+            {"action": "fromReserve", "member": 15, "squad": 2, "cell": 1},
+            *set_char(15, {"hpMax": 140, "hpCur": 140, "intelligence": 95, "mentality": 85, "agility": 110, "alignment": 45}),
+            {"action": "createCharacter", "classId": 12, "level": 12, "name": "ArcThr", "seed": 404},
+            {"action": "fromReserve", "member": 16, "squad": 2, "cell": 2},
+            *set_char(16, {"hpMax": 140, "hpCur": 140, "intelligence": 95, "mentality": 85, "agility": 108, "alignment": 45}),
+            # Stock default promotion gear for Fighter branches + custom equipment (when present) + base consumables.
             *[
                 {"action": "setTableValue", "table": "equipment", "row": idx, "values": {"id": eid, "owned": 5}}
                 for idx, eid in enumerate(promo_equip_ids)
             ],
-            {"action": "setTableValue", "table": "consumables", "row": 0, "values": {"id": 1, "count": 5}},
-            {"action": "setTableValue", "table": "consumables", "row": 1, "values": {"id": 2, "count": 5}},
-            {"action": "setTableValue", "table": "consumables", "row": 2, "values": {"id": 3, "count": 3}},
+            *(
+                [{"action": "setTableValue", "table": "equipment", "row": len(promo_equip_ids), "values": {"id": 278, "owned": 3}}]
+                if item_count > 278 and 278 not in promo_equip_ids
+                else []
+            ),
+            {"action": "setTableValue", "table": "consumables", "row": 0, "values": {"id": 15, "count": 5}},
+            {"action": "setTableValue", "table": "consumables", "row": 1, "values": {"id": 1, "count": 5}},
+            {"action": "setTableValue", "table": "consumables", "row": 2, "values": {"id": 2, "count": 5}},
+            {"action": "setTableValue", "table": "consumables", "row": 3, "values": {"id": 3, "count": 3}},
         ]
 
         # On expanded-bag / custom-consumable ROMs (LC10), stock slots >= 40 with Army-Org-usable
@@ -330,12 +465,18 @@ def seed_lab_sram(
     meta = {
         "magic": magic.decode("ascii"),
         "format": res.get("format", ""),
+        "classCount": class_count,
+        "itemCount": item_count,
+        "consumableCount": consumable_count,
         "bagCapacity": bag_capacity,
         "maxConsumableId": max_consumable_id,
         "goth": goth,
         "chaosFrame": chaos_frame,
         "woundedCharId": 2,
         "clericCharId": 4,
+        "werewolfCharId": 12,
+        "specialCombatClasses": special_combat_classes,
+        "hasCustomCombat": bool(special_combat_classes or custom_atk_ids or sim_multi_atks),
         "squadCount": len(res.get("squads", [])),
     }
     return ram_bytes, meta

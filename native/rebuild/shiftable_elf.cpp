@@ -259,7 +259,11 @@ QByteArray Build::retained(const QString &scope, const QSet<QString> &defined) c
     for (bool bss : {false, true}) {
         const auto ranges = meta[bss ? "unownedBss" : "unclaimed"].toArray();
         if (ranges.isEmpty()) continue;
-        QStringList sectionLines;
+        struct RetainedSlice {
+            quint32 begin = 0, size = 0, romStart = 0;
+            QVector<QPair<QString, quint32>> rangeExports;
+        };
+        QVector<RetainedSlice> pending;
         for (const auto &v : ranges) {
             const auto r = v.toObject();
             const auto begin = number(r["vramStart"]), size = number(r["bytes"]);
@@ -275,28 +279,47 @@ QByteArray Build::retained(const QString &scope, const QSet<QString> &defined) c
                     retail.mid(pos, size) == QByteArray(size, 0))
                     continue;
             }
+            pending.append({begin, size, bss ? 0U : number(r["romStart"]), std::move(rangeExports)});
+        }
+        // Greedily pack independent retained slices by minimum phase-mod-16 padding while
+        // preserving exact retail phase modulo 16 for every slice and interior symbol
+        // (e.g., ovl_07 float D_801F3A38 inside a slice starting at 0x801F3913).
+        QStringList sectionLines;
+        quint32 dot = 0;
+        while (!pending.isEmpty()) {
+            int bestIdx = 0;
+            quint32 bestPad = (pending.at(0).begin - dot) & 15U;
+            for (int i = 1; i < pending.size(); ++i) {
+                const quint32 candPad = (pending.at(i).begin - dot) & 15U;
+                if (candPad < bestPad ||
+                    (candPad == bestPad && pending.at(i).size > pending.at(bestIdx).size)) {
+                    bestPad = candPad;
+                    bestIdx = i;
+                }
+            }
+            const auto slice = pending.takeAt(bestIdx);
             const auto label = ".Lret" + QString::number(serial++);
-            const quint32 maxAlign = size < 2 ? 1U : size < 4 ? 2U : size < 8 ? 4U : (bss && size >= 16 ? 16U : 8U);
-            const quint32 align = std::max(1U, std::min(maxAlign, begin & (0U - begin)));
-            sectionLines << ".balign " + QString::number(align) << label + ":";
-            for (const auto &[name, offset] : std::as_const(rangeExports)) {
+            if (bestPad) sectionLines << ".space " + QString::number(bestPad);
+            sectionLines << label + ":";
+            for (const auto &[name, offset] : std::as_const(slice.rangeExports)) {
                 require(validName(name), "retained label");
                 sectionLines << ".globl " + name << ".type " + name + ",@object"
                              << ".set " + name + ", " + label + " + " + QString::number(offset);
             }
             if (bss) {
-                sectionLines << ".space " + QString::number(size);
+                sectionLines << ".space " + QString::number(slice.size);
             } else {
-                const auto pos = number(r["romStart"]);
-                for (quint32 i = 0; i < size; i += 16) {
+                const auto pos = slice.romStart;
+                for (quint32 i = 0; i < slice.size; i += 16) {
                     QStringList bytes;
-                    for (auto j = i; j < std::min(size, i + 16); ++j) bytes << hex(u8(retail, pos + j));
+                    for (auto j = i; j < std::min(slice.size, i + 16); ++j) bytes << hex(u8(retail, pos + j));
                     sectionLines << ".byte " + bytes.join(',');
                 }
             }
+            dot += bestPad + slice.size;
         }
         if (!sectionLines.isEmpty()) {
-            lines << (bss ? ".section .bss,\"aw\",@nobits" : ".data");
+            lines << (bss ? ".section .bss,\"aw\",@nobits" : ".data") << ".balign 16";
             lines << sectionLines;
         }
     }

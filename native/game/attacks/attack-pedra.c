@@ -122,9 +122,7 @@ int lc_attack_pedra(u8 *input, int *outTime) {
         special = 0;
         /* Actual ID address precedes the random/result phase of this MIPS word. */
         actor = battle_roster_lookup_actor(descriptor.ids[i]);
-        if (actor == 0)
-            continue;
-        if (battle_actor_is_absent_or_has_flag_0(actor) != 0) {
+        if (actor == 0 || battle_actor_is_absent_or_has_flag_0(actor) != 0) {
             j = i;
             if (j < descriptor.count - 1) {
                 do {
@@ -213,8 +211,31 @@ int lc_attack_pedra(u8 *input, int *outTime) {
                 actor->hp += value;
                 lc_attack_result_event(0x1f, time, actor, 2, value >> 8, value & 255, narrowed,
                                        stream_tail()->group, 0);
-            } else if (primary)
-                lc_attack_status(actor, descriptor.header[1], time);
+                actor->scheduled_time = time;
+            } else {
+                if (primary) {
+                    if (!lc_attack_status(actor, descriptor.header[1], time)) {
+                        lc_attack_result_event(0x1f, time, actor, 5, 0, 0, narrowed,
+                                               stream_tail()->group, 0);
+                    }
+                } else if (descriptor.header[1] == 3 || descriptor.header[1] == 4 ||
+                           descriptor.header[1] == 6 || descriptor.header[1] == 8 ||
+                           descriptor.header[1] == 10 || descriptor.header[1] == 16) {
+                    if (battle_actor_has_flag_1(actor) != 0 ||
+                        battle_actor_has_flag_3(actor) != 0 ||
+                        battle_actor_has_flag_2(actor) != 0) {
+                        lc_attack_result_event(0x1f, time, actor, 0xF, 0, 0, narrowed,
+                                               stream_tail()->group, 0xD);
+                    } else {
+                        lc_attack_result_event(0x1f, time, actor, 6, 0, 0, narrowed,
+                                               stream_tail()->group, 0);
+                    }
+                } else {
+                    lc_attack_result_event(0x1f, time, actor, 5, 0, 0, narrowed,
+                                           stream_tail()->group, 0);
+                }
+                actor->scheduled_time = time;
+            }
         } else if (primary != 0) {
             func_0022A7B8(actor, 0, time, value, narrowed, 0);
             mode = -1;
@@ -261,6 +282,11 @@ int lc_attack_pedra(u8 *input, int *outTime) {
                                    stream_tail()->group, 0);
             func_0022A7B8(actor, 0, time, value, narrowed, 0);
             actor->scheduled_time = time;
+        }
+        if (lc_attack_scratch.context.repeatVisual && !lc_attack_scratch.context.resultStarted) {
+            lc_attack_result_event(0x1f, time, actor, 5, 0, 0, narrowed, stream_tail()->group, 0);
+            if (actor->scheduled_time < time)
+                actor->scheduled_time = time;
         }
         lc_attack_record(temporary_actor, actor, descriptor.header[1] == 2 ? lc_calculated : value,
                          lc_before, primary, time);

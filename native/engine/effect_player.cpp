@@ -124,23 +124,25 @@ void EffectPlayer::start(int effect, const Scene &scene) {
         quint64(manifest->overflowRomStart) + manifest->overflowBytes <= quint64(rom_.size())) {
         m.mount(manifest->overflowRamBase,
                 rom_.mid(manifest->overflowRomStart, manifest->overflowBytes), true);
-        if (manifest->overflowBssBytes > 0 && manifest->overflowBssBase)
-            m.mount(manifest->overflowBssBase, QByteArray(manifest->overflowBssBytes, 0), false);
+    }
+    if (manifest && manifest->overflowBssBytes > 0 && manifest->overflowBssBase) {
+        m.mount(manifest->overflowBssBase, QByteArray(manifest->overflowBssBytes, 0), false);
     }
     m.registers[29] = 0x807ff000;
     auto chain = [&](quint32 base, int count, int stride, int offset = 0) {
         for (int i = 0; i < count; ++i)
             m.half(base + i * stride + offset, quint16(i == count - 1 ? 65535 : i + 1));
     };
-    // Match the retail initializers, so a preview cannot hide pool exhaustion.
-    m.word(esym("D_80220D80", 0x80220d80U), 24);
+    // Match the active runtime's task pool (64 for Wave A builds, 24 for vanilla).
+    const int taskSlots = (manifest && manifest->effectSymbols.contains("lc_effect_ring")) ? 64 : 24;
+    m.word(esym("D_80220D80", 0x80220d80U), quint32(taskSlots));
     m.word(esym("D_80220D84", 0x80220d84U), 0x80700000);
     m.word(esym("D_80220D88", 0x80220d88U), 0);
     m.word(esym("D_80220D8C", 0x80220d8cU), 0);
-    m.word(esym("D_80220D90", 0x80220d90U), 24);
-    m.word(esym("D_80220D94", 0x80220d94U), 0x80700000 + 24 * 156);
+    m.word(esym("D_80220D90", 0x80220d90U), quint32(taskSlots));
+    m.word(esym("D_80220D94", 0x80220d94U), quint32(0x80700000 + taskSlots * 156));
     m.half(esym("D_80220E8E", 0x80220e8eU), 0);
-    chain(0x80700000, 24, 156);
+    chain(0x80700000, taskSlots, 156);
     m.word(esym("D_80220D68", 0x80220d68U), 32);
     m.word(esym("D_80220D6C", 0x80220d6cU), 0x80760000);
     m.half(esym("D_80220D64", 0x80220d64U), 0);
@@ -345,8 +347,13 @@ void EffectPlayer::append(int effect) {
         // The full battle loop retires these camera/transition bookkeeping
         // entries after the root task finishes. This preview omits that camera
         // loop, but must retire completed entries before another submission.
-        const quint32 ringBase = esym("D_80220DB8", 0x80220db8U);
-        for (int i = 0; i < 4; ++i) m.half(ringBase + i * 20, 0);
+        if (manifest && manifest->effectSymbols.contains("lc_effect_ring")) {
+            const quint32 ringBase = manifest->effectSymbols.value("lc_effect_ring");
+            for (int i = 0; i < 16; ++i) m.half(ringBase + i * 20, 0);
+        } else {
+            const quint32 ringBase = esym("D_80220DB8", 0x80220db8U);
+            for (int i = 0; i < 4; ++i) m.half(ringBase + i * 20, 0);
+        }
     }
     m.registers[4] = quint32(effect);
     m.registers[5] = 0x80720000;

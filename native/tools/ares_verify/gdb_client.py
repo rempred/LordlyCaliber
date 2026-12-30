@@ -32,6 +32,10 @@ ADDR_STATE_SLOT_STATUS = 0x800C4C26  # g_state_slot_status (u16)
 ADDR_CONT_COUNT = 0x800C6D60  # D_800C6D60 (u32 connected controller count)
 ADDR_CURRENT_STATE = 0x800E810E  # D_800E810E (u16 current boot state 0..24)
 
+# Hardware RSP MMIO status/PC registers (uncached KSEG1).
+ADDR_SP_STATUS = 0xA4040010
+ADDR_SP_PC = 0xA4080000
+
 # N64 controller button bitmasks (OSContPad.button).
 BTN_A = 0x8000
 BTN_B = 0x4000
@@ -514,6 +518,49 @@ class GdbClient:
                     lines.append("  Stack code ptrs: " + ", ".join(ras[:12]))
         return "\n".join(lines)
 
+    def hang_diagnostics(self) -> str:
+        """Read CP0 + RSP hardware state when a timeout or VI hang triggers."""
+        parts: list[str] = []
+        try:
+            r = self.read_regs()
+            pc = r.get("pc", 0) & 0xFFFFFFFF
+            ra = r.get("ra", 0) & 0xFFFFFFFF
+            sp = r.get("sp", 0) & 0xFFFFFFFF
+            cause = r.get("cause", 0) & 0xFFFFFFFF
+            exc = (cause >> 2) & 0x1F
+            badv = r.get("badvaddr", 0) & 0xFFFFFFFF
+            parts.append(
+                f"PC={pc:#010x} RA={ra:#010x} SP={sp:#010x} "
+                f"Cause={cause:#010x}(Exc={exc}) BadV={badv:#010x}"
+            )
+        except Exception as exc:
+            parts.append(f"regs_err={exc}")
+        try:
+            st = self.read_u16(ADDR_CURRENT_STATE)
+            fc = self.read_u32(ADDR_FRAME_COUNTER)
+            parts.append(f"state={st} fc={fc}")
+        except Exception as exc:
+            parts.append(f"ob64_err={exc}")
+        try:
+            sp_status = self.read_u32(ADDR_SP_STATUS)
+            sp_pc = self.read_u32(ADDR_SP_PC)
+            flags = []
+            if sp_status & 0x0001:
+                flags.append("HALT")
+            if sp_status & 0x0002:
+                flags.append("BROKE")
+            if sp_status & 0x0004:
+                flags.append("DMA_BUSY")
+            if sp_status & 0x0010:
+                flags.append("IO_FULL")
+            if sp_status & 0x0080:
+                flags.append("YIELD")
+            flag_str = "|".join(flags) if flags else "RUNNING"
+            parts.append(f"SP_STATUS={sp_status:#010x}({flag_str}) SP_PC={sp_pc:#06x}")
+        except Exception as exc:
+            parts.append(f"rsp_err={exc}")
+        return " | ".join(parts)
+
     def _check_stop(self, stop_pkt: Optional[str]) -> tuple[str, dict]:
         regs = self.read_regs()
         pc = regs["pc"] & 0xFFFFFFFF
@@ -580,19 +627,18 @@ class GdbClient:
                 stop = self.recv_packet(timeout=max(0.2, deadline - time.monotonic()))
                 if stop is None:
                     self.interrupt(timeout=5.0)
-                    r = self.read_regs()
                     raise HangError(
                         f"Timed out waiting for breakpoint at {target_bp:#010x} "
-                        f"(PC={r['pc'] & 0xFFFFFFFF:#010x}, RA={r['ra'] & 0xFFFFFFFF:#010x}, "
-                        f"frame_counter={self.read_u32(ADDR_FRAME_COUNTER)}, "
-                        f"state={self.read_u16(ADDR_CURRENT_STATE)})"
+                        f"[{self.hang_diagnostics()}]"
                     )
                 kind, regs = self._check_stop(stop)
                 if kind == "cpu_lazy_fpu":
                     continue
                 if kind == "bp" and (regs["pc"] & 0xFFFFFFFF) == (target_bp & 0xFFFFFFFF):
                     return regs
-            raise HangError(f"Timed out waiting for breakpoint at {target_bp:#010x}")
+            raise HangError(
+                f"Timed out waiting for breakpoint at {target_bp:#010x} [{self.hang_diagnostics()}]"
+            )
         finally:
             self.clear_bp(target_bp)
 
@@ -644,9 +690,7 @@ class GdbClient:
             rem = deadline - time.monotonic()
             if rem <= 0:
                 raise HangError(
-                    f"Timed out stepping {n_frames} frames (completed {step}, "
-                    f"frame_counter={self.read_u32(ADDR_FRAME_COUNTER)}, "
-                    f"state={self.read_u16(ADDR_CURRENT_STATE)})"
+                    f"Timed out stepping {n_frames} frames (completed {step}) [{self.hang_diagnostics()}]"
                 )
             # Alternate two basic-block entry points (0x800729C4 <-> 0x80072614) so Ares's
             # JIT never splits a basic block mid-sequence and always executes a full frame.
@@ -693,9 +737,7 @@ class GdbClient:
                 return elapsed
             if elapsed >= timeout_s:
                 raise HangError(
-                    f"Timed out after {elapsed:.1f}s waiting for {desc} "
-                    f"(state={self.read_u16(ADDR_CURRENT_STATE)}, "
-                    f"frame_counter={self.read_u32(ADDR_FRAME_COUNTER)})"
+                    f"Timed out after {elapsed:.1f}s waiting for {desc} [{self.hang_diagnostics()}]"
                 )
             self.run_for(min(poll_s, timeout_s - elapsed), proc=proc)
             fc = self.read_u32(ADDR_FRAME_COUNTER)
@@ -706,7 +748,7 @@ class GdbClient:
             elif now - last_fc_change >= hang_limit_s:
                 raise HangError(
                     f"VI frame counter D_800C4BCC hung at {fc} for {now - last_fc_change:.1f}s "
-                    f"while waiting for {desc} (state={self.read_u16(ADDR_CURRENT_STATE)})"
+                    f"while waiting for {desc} [{self.hang_diagnostics()}]"
                 )
 
     def capture_completed_display_list(self, max_bytes: int = 131072) -> list[tuple[int, int]]:

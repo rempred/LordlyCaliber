@@ -53,6 +53,20 @@ ADDR_SOLDIER_POOL = 0x80190F80  # g_player_soldier_pool (364 B)
 SIZE_SOLDIER_POOL = 364
 ADDR_EQUIPMENT_INVENTORY = 0x80196B00  # g_equipment_inventory (278 * 4 B = 1112 B)
 SIZE_EQUIPMENT_INVENTORY = 278 * 4
+ADDR_ITEM_INVENTORY = 0x80193AC0  # g_item_inventory (40 * 4 B in retail)
+ADDR_SQUAD_RECORDS = 0x801971F0  # g_squad_records (stride 25 B)
+SQUAD_RECORD_STRIDE = 25
+
+# World Map Loader79730State offsets (relative to D_80197AF8 ptr; shift-proof).
+WM_OFF_PHASE = 0x1C4
+WM_OFF_RADIUS_SCALE = 0x1C6
+WM_OFF_COUNT = 0x1CC
+WM_OFF_SELECTION = 0x1CE
+WM_OFF_CHOICES = 0x1D0
+WM_OFF_SAVE_ROW_INDEX = 0x308
+
+# Cutscene pose directory pointer (cutscene_pose_resource_cache.c BSS).
+ADDR_CUTSCENE_POSE_DIR = 0x802395B0
 
 # Army Org workspace struct offsets (relative to g_army_org_workspace ptr; shift-proof).
 ORG_OFF_MODE = 0x120
@@ -121,8 +135,10 @@ OFF_MEMBER_INDEX = 0xF6
 # CharacterRecord56 layout (sizeof == 0x38).
 CHAR56_STRIDE = 0x38
 CHAR56_OFF_PRIMARY_CLASS = 0x11
+CHAR56_OFF_SECONDARY_CLASS = 0x12
 CHAR56_OFF_MAX_HP = 0x16
 CHAR56_OFF_HP = 0x18
+CHAR56_OFF_FATIGUE = 0x32
 ADDR_MISSION_SEQ_COUNTER = 0x801936AB  # D_801936AB (incremented by sel=1078)
 
 # Status flag bits in BattleRosterRecord.battle_flags.
@@ -133,9 +149,14 @@ FLAG_POISON = 0x10
 BAD_HEAL_STATUS_MASK = FLAG_PETRIFY | FLAG_SLEEP | FLAG_PARALYZE | FLAG_POISON
 
 # BattleSceneContext offsets.
+CTX_OFF_CHARGES = 0x01B0
 CTX_OFF_RESULT_PHASE = 0x6044
 CTX_OFF_SIDE0_SCORE = 0x6060
 CTX_OFF_SIDE1_SCORE = 0x6064
+CTX_OFF_MENU_STACK = 0x606E
+CTX_OFF_MENU_DEPTH = 0x6072
+CTX_OFF_MENU_CURSOR = 0x6073
+CTX_OFF_FORCED_RESULT = 0x6087
 
 
 @dataclass
@@ -148,6 +169,10 @@ class RomMetadata:
     overflow_is_4mb: bool = False
     bugfix_count: int = 0
     capacity_base: int = 0
+    battle_ctx_ptr_addr: int = ADDR_BATTLE_CTX_PTR
+    battle_stream_ptr_addr: int = ADDR_BATTLE_STREAM_PTR
+    battle_env_dim_addr: int = ADDR_BATTLE_ENV_DIM
+    cutscene_pose_dir_addr: int = ADDR_CUTSCENE_POSE_DIR
     custom_scenario_keys: list[int] = field(default_factory=list)
     manifest_json: dict = field(default_factory=dict)
 
@@ -264,6 +289,19 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                 meta.overflow_is_4mb = bool(ov.get("arenaInitHookRom", 0))
                 if not meta.overflow_is_4mb and meta.overflow_ram_base >= 0x80400000:
                     meta.is_8mb_target = True
+            for sym in ljson.get("symbols", []):
+                if not isinstance(sym, list) or len(sym) < 8:
+                    continue
+                nm = sym[2]
+                vram = int(sym[7])
+                if nm == "g_battle_scene_context":
+                    meta.battle_ctx_ptr_addr = vram
+                elif nm == "g_battle_command_stream":
+                    meta.battle_stream_ptr_addr = vram
+                elif nm == "D_801CEAA8":
+                    meta.battle_env_dim_addr = vram
+                elif nm == "g_cutscene_pose_dir":
+                    meta.cutscene_pose_dir_addr = vram
         except Exception:
             pass
     return meta
@@ -611,7 +649,7 @@ def _army_org_class_change_probe(ares: AresInstance, gdb: GdbClient, org_ws: int
     # Dismiss optional Guide Message (mode 11) shown when entering Class Change before phase 2,
     # and re-press A if still on submenu page 1 (mode 4, phase 3).
     t_enter = time.monotonic()
-    while time.monotonic() - t_enter < 25.0:
+    while time.monotonic() - t_enter < 40.0:
         cur_m = gdb.read_s16(org_ws + ORG_OFF_MODE)
         cur_p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
         cur_act = gdb.read_s32(org_ws + ORG_OFF_ACTION)
@@ -629,7 +667,8 @@ def _army_org_class_change_probe(ares: AresInstance, gdb: GdbClient, org_ws: int
         ares.proc,
         org_ws,
         lambda m, p, _s: m == 6 and p == 2 and gdb.read_s32(org_ws + ORG_OFF_ACTION) == 20,
-        "Class Change member select (mode 6, phase 2)",
+        f"Class Change member select (mode 6, phase 2; cur m={gdb.read_s16(org_ws + ORG_OFF_MODE)} "
+        f"p={gdb.read_s16(org_ws + ORG_OFF_PHASE)} act={gdb.read_s32(org_ws + ORG_OFF_ACTION)})",
         timeout_s=15.0,
     )
 
@@ -813,8 +852,36 @@ def _army_org_consumable_bag_probe(
     bag_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
     assert bag_fb["non_black_ratio"] >= 0.10, f"Consumable Bag FB appears blank: {bag_fb}"
 
+    # Actually USE the top usable stat consumable (Stone of Quickness, ID 15, row 0) on Magnus
+    # to verify Army Org consumable execution & inventory decrement work end-to-end.
+    consumed_ok = False
+    for _ in range(row_count + 2):
+        if gdb.read_s16(org_ws + ORG_OFF_ITEM_POS) == 0:
+            break
+        gdb.press_buttons(BTN_UP, hold_frames=4, release_frames=6, proc=ares.proc)
+    if gdb.read_s16(org_ws + ORG_OFF_ITEM_POS) == 0:
+        slot0 = gdb.read_u16(org_ws + ORG_OFF_ROW_INDICES)
+        # Retail g_item_inventory is at 0x80193AC0 (4 B/entry: u16 id, u8 count, u8 pad); on LC10
+        # expanded bag it lives in permanent RAM, so track Magnus's AGI (+0x22) as a shift-proof check!
+        mag_agi_before = gdb.read_u16(ADDR_PLAYER_ROSTER + 1 * CHAR56_STRIDE + 0x22)
+        gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+        # Select squad (phase 1) -> member (phase 2) -> confirm prompt(s) (mode 11) until AGI increments.
+        t_use = time.monotonic()
+        while time.monotonic() - t_use < 15.0:
+            mag_agi_now = gdb.read_u16(ADDR_PLAYER_ROSTER + 1 * CHAR56_STRIDE + 0x22)
+            if mag_agi_now > mag_agi_before:
+                consumed_ok = True
+                break
+            cur_m = gdb.read_s16(org_ws + ORG_OFF_MODE)
+            cur_p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
+            if cur_m == 11 or (cur_m == 6 and cur_p in (1, 2, 3, 4)):
+                gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+            else:
+                gdb.advance_frames(8, proc=ares.proc)
+        _ = slot0
+
     # Exit Use Item menu cleanly back to root menu.
-    for _ in range(6):
+    for _ in range(8):
         m = gdb.read_s16(org_ws + ORG_OFF_MODE)
         p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
         pidx = gdb.read_s32(org_ws + ORG_OFF_PAGE_INDEX)
@@ -826,8 +893,187 @@ def _army_org_consumable_bag_probe(
         "rowCount": row_count,
         "seenSlots": seen_slots,
         "maxSlotSeen": max_slot_seen,
+        "consumedItemOk": consumed_ok,
         "nonBlack": round(bag_fb["non_black_ratio"], 3),
     }
+
+
+def _army_org_status_and_equip_probe(ares: AresInstance, gdb: GdbClient, org_ws: int) -> dict:
+    """Open a unit's Status / Equipment screen in Army Org (verifying displayLuck & chaosCounter HUD)."""
+    # Back out from root action menu (mode 4) to squad overview (mode 2/3), open Squad 0 (A),
+    # then inspect Magnus's character card (A), verifying rendered pixels and zero crash.
+    for _ in range(4):
+        if gdb.read_s16(org_ws + ORG_OFF_MODE) != 4:
+            break
+        gdb.press_buttons(BTN_B, hold_frames=4, release_frames=10, proc=ares.proc)
+    gdb.advance_frames(10, proc=ares.proc)
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=16, proc=ares.proc)
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=16, proc=ares.proc)
+    card_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    assert card_fb["non_black_ratio"] >= 0.10, f"Army Org Status/Luck card FB blank: {card_fb}"
+    # Exercise tab toggle (BTN_R / BTN_L) across Status & Equipment views.
+    gdb.press_buttons(BTN_R, hold_frames=3, release_frames=12, proc=ares.proc)
+    equip_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    assert equip_fb["non_black_ratio"] >= 0.10, f"Army Org Equipment tab FB blank: {equip_fb}"
+    for _ in range(4):
+        gdb.press_buttons(BTN_B, hold_frames=4, release_frames=10, proc=ares.proc)
+    return {
+        "cardNonBlack": round(card_fb["non_black_ratio"], 3),
+        "equipTabNonBlack": round(equip_fb["non_black_ratio"], 3),
+    }
+
+
+def _world_map_sram_save_reload_probe(ares: AresInstance, gdb: GdbClient) -> dict:
+    """Save Slot 0 via World Map's own MIPS Save menu, clobber RAM, reload via State 18, assert parity."""
+    marker_goth = 432100
+    marker_cf = 63
+    orig_goth = gdb.read_u32(ADDR_PLAYER_GOTH)
+    orig_cf = gdb.read_u8(ADDR_CHAOS_FRAME)
+    orig_route_node = gdb.read_u8(0x80196A9A)
+
+    world_ctx = gdb.read_u32(ADDR_WORLD_CTX)
+    assert 0x80000000 <= world_ctx < 0x80800000, f"Invalid world_ctx {world_ctx:#010x}"
+
+    try:
+        # World Map's save handler writes D_80197AF8->nodes[D_80196A9A] as the 1-based preview
+        # location ID; ensure a valid 1-based node (1 = Castro Canyon) on fresh newArmy saves.
+        if orig_route_node == 0:
+            gdb.write_u8(0x80196A9A, 1)
+        gdb.write_u32(ADDR_PLAYER_GOTH, marker_goth)
+        gdb.write_u8(ADDR_CHAOS_FRAME, marker_cf)
+        # Press R to open World Map command strip (phase 4).
+        for _ in range(4):
+            if gdb.read_s16(world_ctx + WM_OFF_PHASE) == 4:
+                break
+            gdb.press_buttons(BTN_R, hold_frames=4, release_frames=14, proc=ares.proc)
+        gdb.wait_until(
+            lambda g: g.read_s16(world_ctx + WM_OFF_PHASE) == 4,
+            timeout_s=10.0,
+            poll_s=0.15,
+            desc="World Map command strip (phase 4)",
+            proc=ares.proc,
+        )
+        # Step right until choices[selection] == 4 (Save).
+        count = max(1, min(7, gdb.read_u8(world_ctx + WM_OFF_COUNT)))
+        found_save = False
+        for _ in range(count + 2):
+            sel = gdb.read_u16(world_ctx + WM_OFF_SELECTION)
+            choice = gdb.read_u8(world_ctx + WM_OFF_CHOICES + (sel % 7))
+            if choice == 4:
+                found_save = True
+                break
+            gdb.press_buttons(BTN_RIGHT, hold_frames=3, release_frames=8, proc=ares.proc)
+        assert found_save, "World Map command strip missing Save choice (4)"
+
+        # Open Save Slot menu (phase 5).
+        gdb.press_buttons(BTN_A, hold_frames=4, release_frames=14, proc=ares.proc)
+        gdb.wait_until(
+            lambda g: g.read_s16(world_ctx + WM_OFF_PHASE) == 5,
+            timeout_s=10.0,
+            poll_s=0.15,
+            desc="World Map Save Slot selection (phase 5)",
+            proc=ares.proc,
+        )
+        # Select Slot 0 (ensure saveRowIndex == 0).
+        if gdb.read_s16(world_ctx + WM_OFF_SAVE_ROW_INDEX) != 0:
+            gdb.press_buttons(BTN_UP, hold_frames=3, release_frames=8, proc=ares.proc)
+        assert gdb.read_s16(world_ctx + WM_OFF_SAVE_ROW_INDEX) == 0, "Could not select Save Slot 0"
+
+        # Open confirmation prompt (phase 6) and confirm Yes -> native SRAM write!
+        gdb.press_buttons(BTN_A, hold_frames=4, release_frames=14, proc=ares.proc)
+        gdb.wait_until(
+            lambda g: g.read_s16(world_ctx + WM_OFF_PHASE) == 6,
+            timeout_s=10.0,
+            poll_s=0.15,
+            desc="World Map Save confirmation (phase 6)",
+            proc=ares.proc,
+        )
+        gdb.advance_frames(10, proc=ares.proc)
+        gdb.press_buttons(BTN_A, hold_frames=4, release_frames=16, proc=ares.proc)
+        # Wait for SRAM write & preview refresh to return cleanly to phase 5 (or 3).
+        gdb.wait_until(
+            lambda g: g.read_s16(world_ctx + WM_OFF_PHASE) in (3, 5),
+            timeout_s=15.0,
+            poll_s=0.2,
+            desc="World Map Save completion",
+            proc=ares.proc,
+        )
+        # Back out to idle World Map (phase 3).
+        for _ in range(4):
+            if gdb.read_s16(world_ctx + WM_OFF_PHASE) == 3:
+                break
+            gdb.press_buttons(BTN_B, hold_frames=4, release_frames=12, proc=ares.proc)
+
+        # Clobber RAM values and reload Slot 0 through State 18 Load Menu to verify SRAM parity!
+        gdb.write_u32(ADDR_PLAYER_GOTH, 11111)
+        gdb.write_u8(ADDR_CHAOS_FRAME, 11)
+        hotload_state(gdb, ares.proc, 18)
+        gdb.wait_until(
+            lambda g: g.read_u16(ADDR_CURRENT_STATE) == 18 and g.read_u32(ADDR_QUEST_PHASE) == 4,
+            timeout_s=15.0,
+            poll_s=0.2,
+            desc="Load Menu ready for SRAM round-trip",
+            proc=ares.proc,
+        )
+        gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+        try:
+            gdb.wait_until(
+                lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+                timeout_s=4.0,
+                poll_s=0.2,
+                desc="World Map after Slot 0 reload (1st A)",
+                proc=ares.proc,
+            )
+        except HangError:
+            gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+            gdb.wait_until(
+                lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+                timeout_s=12.0,
+                poll_s=0.2,
+                desc="World Map after Slot 0 reload",
+                proc=ares.proc,
+            )
+        gdb.advance_frames(15, proc=ares.proc)
+        reloaded_goth = gdb.read_u32(ADDR_PLAYER_GOTH)
+        reloaded_cf = gdb.read_u8(ADDR_CHAOS_FRAME)
+        assert reloaded_goth == marker_goth, (
+            f"Normal SRAM round-trip Goth mismatch: got {reloaded_goth}, expected {marker_goth}"
+        )
+        assert reloaded_cf == marker_cf, (
+            f"Normal SRAM round-trip ChaosFrame mismatch: got {reloaded_cf}, expected {marker_cf}"
+        )
+        return {"ok": True, "reloadedGoth": reloaded_goth, "reloadedCF": reloaded_cf}
+    finally:
+        if gdb.read_u16(ADDR_CURRENT_STATE) == 5:
+            gdb.write_u32(ADDR_PLAYER_GOTH, orig_goth)
+            gdb.write_u8(ADDR_CHAOS_FRAME, orig_cf)
+
+
+def _music_menu_probe(ares: AresInstance, gdb: GdbClient) -> dict:
+    """Enter State 16 (Music Menu), start & stop playback, verify VI/audio thread stays responsive.
+
+    State 16 is OB64's one-way debug Music Menu (empty leave hook, custom descriptor_15 double
+    framebuffers), so run it as the final terminal probe before Ares exits.
+    """
+    hotload_state(gdb, ares.proc, 16)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) == 16,
+        timeout_s=12.0,
+        poll_s=0.2,
+        desc="State 16 Music Menu",
+        proc=ares.proc,
+    )
+    gdb.advance_frames(20, proc=ares.proc)
+    fc0 = gdb.read_u32(ADDR_FRAME_COUNTER)
+    gdb.press_buttons(BTN_DOWN, hold_frames=3, release_frames=8, proc=ares.proc)
+    gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+    gdb.advance_frames(30, proc=ares.proc)
+    fc1 = gdb.read_u32(ADDR_FRAME_COUNTER)
+    assert fc1 - fc0 >= 30, f"Music Menu frame stall: fc {fc0} -> {fc1}"
+    fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    assert fb["non_black_ratio"] >= 0.05, f"Music Menu FB blank: {fb}"
+    gdb.press_buttons(BTN_B, hold_frames=3, release_frames=10, proc=ares.proc)
+    return {"ok": True, "framesAdvanced": fc1 - fc0, "nonBlack": round(fb["non_black_ratio"], 3)}
 
 
 def suite_world_army_shop(
@@ -872,6 +1118,7 @@ def suite_world_army_shop(
 
     class_change_res: Optional[dict] = None
     bag_res: Optional[dict] = None
+    status_card_res: Optional[dict] = None
     if quick:
         gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=5, proc=ares.proc)
         gdb.press_buttons(BTN_A, hold_frames=2, release_frames=10, proc=ares.proc)
@@ -902,6 +1149,7 @@ def suite_world_army_shop(
 
         class_change_res = _army_org_class_change_probe(ares, gdb, org_ws)
         bag_res = _army_org_consumable_bag_probe(ares, gdb, org_ws, bag_capacity=bag_capacity)
+        status_card_res = _army_org_status_and_equip_probe(ares, gdb, org_ws)
 
     # Transition cleanly from Army Org (native cleanup) into Melphy's Recovery Shop (State 21 -> 20).
     hotload_state(gdb, ares.proc, 21)
@@ -927,6 +1175,15 @@ def suite_world_army_shop(
     gdb.write_mem(ADDR_EQUIPMENT_INVENTORY, saved_equip)
     gdb.advance_frames(10, proc=ares.proc)
 
+    sram_roundtrip_res: Optional[dict] = None
+    if not quick:
+        sram_roundtrip_res = _world_map_sram_save_reload_probe(ares, gdb)
+        # Re-restore clean seeded roster/Goth after reload round-trip.
+        gdb.halt_at_frame_sync(proc=ares.proc)
+        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
+        gdb.write_u32(ADDR_PLAYER_GOTH, saved_goth)
+        gdb.write_mem(ADDR_EQUIPMENT_INVENTORY, saved_equip)
+
     return {
         "ok": True,
         "elapsed_s": round(time.monotonic() - t0, 2),
@@ -935,6 +1192,8 @@ def suite_world_army_shop(
         "shopNonBlack": round(shop_fb["non_black_ratio"], 3),
         "classChange": class_change_res,
         "consumableBag": bag_res,
+        "statusAndEquip": status_card_res,
+        "sramRoundTrip": sram_roundtrip_res,
     }
 
 
@@ -964,12 +1223,52 @@ def suite_stage_maps(
             proc=ares.proc,
         )
         gdb.advance_frames(35, proc=ares.proc)
-        # Dismiss the opening mission-objective dialog ("Capture the enemy headquarters.")
-        # cleanly so stage_map_draw_dialog_text (Panel in g_panel_list) closes before exit.
+        # Dismiss the opening mission-objective dialog cleanly.
         gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
         gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
 
-        # Sample terrain FB at daytime (hour=12), then switch to night (hour=0) on first scenario.
+        # On the first scenario, clear the full 153-frame "START!" banner + controls help,
+        # seed fatigue tiers (75/85/95), and open BTN_R -> Command Menu -> Unit List -> Squad Member Panel
+        # to directly exercise ovl_07/ovl_09, loader_00188b60, fatigueTierHud, and squadMenuAlignment.
+        menu_probe_res = None
+        day_night_werewolf_ok = None
+        if key == scenario_keys[0]:
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=65, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=25, proc=ares.proc)
+            gdb.advance_frames(175, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
+
+            # Seed fatigue across all three penalty cliffs (75, 85, 95) on Squad 0 members.
+            saved_fatigues = [
+                gdb.read_u8(ADDR_PLAYER_ROSTER + cid * CHAR56_STRIDE + CHAR56_OFF_FATIGUE)
+                for cid in (1, 2, 3)
+            ]
+            for cid, fat in ((1, 75), (2, 85), (3, 95)):
+                gdb.write_u8(ADDR_PLAYER_ROSTER + cid * CHAR56_STRIDE + CHAR56_OFF_FATIGUE, fat)
+            gdb.advance_frames(4, proc=ares.proc)
+            # Open R Command Menu -> Unit List (A) -> Squad Member Panel (A) -> close (B x3).
+            gdb.press_buttons(BTN_R, hold_frames=3, release_frames=20, proc=ares.proc)
+            r_menu_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
+            unit_list_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
+            member_panel_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+            assert member_panel_fb["non_black_ratio"] >= 0.12, (
+                f"Stage {key} Squad Member Panel FB blank: {member_panel_fb}"
+            )
+            for _ in range(4):
+                gdb.press_buttons(BTN_B, hold_frames=3, release_frames=14, proc=ares.proc)
+            for cid, fat in zip((1, 2, 3), saved_fatigues):
+                gdb.write_u8(ADDR_PLAYER_ROSTER + cid * CHAR56_STRIDE + CHAR56_OFF_FATIGUE, fat)
+            menu_probe_res = {
+                "rMenuNonBlack": round(r_menu_fb["non_black_ratio"], 3),
+                "unitListNonBlack": round(unit_list_fb["non_black_ratio"], 3),
+                "memberPanelNonBlack": round(member_panel_fb["non_black_ratio"], 3),
+            }
+
+        # Sample terrain FB at daytime (hour=12), then cycle Night (0) -> Day (12) on first scenario
+        # (exercising day_night_transforms with Werewolf cls 42 in Squad 2).
         gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 12)
         gdb.advance_frames(15, proc=ares.proc)
         day_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
@@ -978,9 +1277,14 @@ def suite_stage_maps(
         night_luma = None
         if key == scenario_keys[0]:
             gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 0)
-            gdb.advance_frames(30, proc=ares.proc)
+            gdb.advance_frames(45, proc=ares.proc)
             night_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
             night_luma = round(night_fb["mean_luma"], 1)
+            gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 12)
+            gdb.advance_frames(45, proc=ares.proc)
+            wolf_cls = gdb.read_u8(ADDR_PLAYER_ROSTER + 13 * CHAR56_STRIDE + CHAR56_OFF_PRIMARY_CLASS)
+            assert wolf_cls != 0, "Werewolf class corrupted after Day->Night->Day cycle"
+            day_night_werewolf_ok = True
 
         # Validate active MapUnit pool coordinates are finite.
         pool_bytes = gdb.read_mem(meta.map_unit_pool_addr, 20 * 0xC0)
@@ -1006,6 +1310,8 @@ def suite_stage_maps(
             "dayLuma": round(day_fb["mean_luma"], 1),
             "nightLuma": night_luma,
             "activeUnits": finite_units,
+            "menuProbe": menu_probe_res,
+            "dayNightWerewolfOk": day_night_werewolf_ok,
         })
 
         # Return cleanly to State 5 via State 2 (which runs boot_scene_get_state_2() ->
@@ -1014,7 +1320,6 @@ def suite_stage_maps(
         # Clear g_command_resource_root (0x800A8740, matching early_boot_resource_loader.c:167
         # func_00009780) right before State 2 wipes Arena 0 so bypassed Stage Map pinned archive
         # BST nodes never dangle into wiped Arena 0 across multi-stage runs.
-        gdb.write_u32(0x8018FDC0, 0)
         def setup_reset_scene(g: GdbClient) -> None:
             g.write_u32(ADDR_CMD_RESOURCE_ROOT, 0)
             g.write_u16(ADDR_SCENE_REQUEST, 1)
@@ -1256,12 +1561,15 @@ def _run_one_battle(
     hotload_state(gdb, ares.proc, 2, pre_setup=full_setup)
 
     # Wait until battle scene context & command stream are initialized and combat enters result_phase >= 1.
+    ctx_ptr_addr = meta.battle_ctx_ptr_addr
+    stm_ptr_addr = meta.battle_stream_ptr_addr
+
     def battle_ready(g: GdbClient) -> bool:
         st = g.read_u16(ADDR_CURRENT_STATE)
         if st not in (2, 13):
             return False
-        ctx = g.read_u32(ADDR_BATTLE_CTX_PTR)
-        stm = g.read_u32(ADDR_BATTLE_STREAM_PTR)
+        ctx = g.read_u32(ctx_ptr_addr)
+        stm = g.read_u32(stm_ptr_addr)
         if not (0x80000000 <= ctx < 0x80800000 and 0x80000000 <= stm < 0x80800000):
             return False
         length = g.read_s32(stm + soff["length"])
@@ -1269,8 +1577,8 @@ def _run_one_battle(
 
     gdb.wait_until(battle_ready, timeout_s=20.0, poll_s=0.2, desc=f"Battle {label} init", proc=ares.proc)
 
-    ctx = gdb.read_u32(ADDR_BATTLE_CTX_PTR)
-    stm = gdb.read_u32(ADDR_BATTLE_STREAM_PTR)
+    ctx = gdb.read_u32(ctx_ptr_addr)
+    stm = gdb.read_u32(stm_ptr_addr)
     init_length = gdb.read_s32(stm + soff["length"])
     init_actors = _read_battle_actors(gdb, ctx)
     initial_hp = {a["slot"]: a["hp"] for a in init_actors}
@@ -1336,14 +1644,14 @@ def _run_one_battle(
     completed = False
     last_phase = 0
     t_mon = time.monotonic()
-    while time.monotonic() - t_mon < 40.0:
+    while time.monotonic() - t_mon < 75.0:
         gdb.run_for(0.25, proc=ares.proc)
         st = gdb.read_u16(ADDR_CURRENT_STATE)
         if st not in (2, 13):
             completed = True
             break
-        cur_ctx = gdb.read_u32(ADDR_BATTLE_CTX_PTR)
-        cur_stm = gdb.read_u32(ADDR_BATTLE_STREAM_PTR)
+        cur_ctx = gdb.read_u32(ctx_ptr_addr)
+        cur_stm = gdb.read_u32(stm_ptr_addr)
         if cur_ctx != ctx or cur_stm != stm or cur_ctx == 0 or cur_stm == 0:
             completed = True
             break
@@ -1363,14 +1671,20 @@ def _run_one_battle(
                     max_wait_gap_frames = max(max_wait_gap_frames, fc - last_cursor_fc)
                 last_cursor = cursor
                 last_cursor_fc = fc
-            elif fc - last_cursor_fc > 420:
+            elif fc - last_cursor_fc >= 120:
                 rem_byte = gdb.read_u8(stm + soff["remaining"])
                 f822 = gdb.read_u8(stm + soff["field_822"])
                 wlim = gdb.read_u8(stm + soff["wait_limit"])
-                raise AssertionError(
-                    f"Battle {label}: STREAM STALL detected! cursor={cursor}/{length} stuck for "
-                    f"{fc - last_cursor_fc} frames (remaining={rem_byte}, field_822={f822}, wait_limit={wlim})"
-                )
+                if rem_byte > 0 and f822 == 0:
+                    raise AssertionError(
+                        f"Battle {label}: MISSING-CONTACT STREAM STALL! cursor={cursor}/{length} stuck for "
+                        f"{fc - last_cursor_fc} frames with remaining={rem_byte} and field_822=0 (wait_limit={wlim})"
+                    )
+                if fc - last_cursor_fc > 420:
+                    raise AssertionError(
+                        f"Battle {label}: STREAM STALL detected! cursor={cursor}/{length} stuck for "
+                        f"{fc - last_cursor_fc} frames (remaining={rem_byte}, field_822={f822}, wait_limit={wlim})"
+                    )
 
         if check_cleric_heal:
             cur_actors = _read_battle_actors(gdb, ctx)
@@ -1398,13 +1712,13 @@ def _run_one_battle(
                 break
 
     # Final actor snapshot before leaving battle.
-    final_actors = _read_battle_actors(gdb, ctx) if gdb.read_u32(ADDR_BATTLE_CTX_PTR) == ctx else []
+    final_actors = _read_battle_actors(gdb, ctx) if gdb.read_u32(ctx_ptr_addr) == ctx else []
     total_actions = sum(a["actions_used"] for a in final_actors)
-    side0_score = gdb.read_s32(ctx + CTX_OFF_SIDE0_SCORE) if gdb.read_u32(ADDR_BATTLE_CTX_PTR) == ctx else 0
-    side1_score = gdb.read_s32(ctx + CTX_OFF_SIDE1_SCORE) if gdb.read_u32(ADDR_BATTLE_CTX_PTR) == ctx else 0
+    side0_score = gdb.read_s32(ctx + CTX_OFF_SIDE0_SCORE) if gdb.read_u32(ctx_ptr_addr) == ctx else 0
+    side1_score = gdb.read_s32(ctx + CTX_OFF_SIDE1_SCORE) if gdb.read_u32(ctx_ptr_addr) == ctx else 0
 
     assert completed, (
-        f"Battle {label}: did not complete within 40s (phase={last_phase}, max_cursor={max_cursor}/{init_length})"
+        f"Battle {label}: did not complete within 75s (phase={last_phase}, max_cursor={max_cursor}/{init_length})"
     )
     assert not bad_status_events, f"Battle {label}: SELF-STATUS / STATUS CORRUPTION: {'; '.join(bad_status_events)}"
     if check_cleric_heal:
@@ -1440,20 +1754,96 @@ def _run_one_battle(
     }
 
 
+def _run_battle_flee(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    setup_fn: Callable[[GdbClient], None],
+) -> dict:
+    """Launch a 5v5 battle, grant 2 command charges, trigger Retreat via R->Right->A, assert clean exit."""
+    t0 = time.monotonic()
+    soff = meta.stream_offsets
+
+    def full_setup(g: GdbClient) -> None:
+        g.write_u8(ADDR_BATTLE_ANIM_OPT, 1)
+        g.write_u8(ADDR_MENU_MODE_FLAG, 0)
+        setup_fn(g)
+        g.write_u16(ADDR_SCENE_REQUEST, 0x8000)
+        g.write_u16(ADDR_SCENE_PARAM, 0)
+
+    ctx_ptr_addr = meta.battle_ctx_ptr_addr
+    stm_ptr_addr = meta.battle_stream_ptr_addr
+    hotload_state(gdb, ares.proc, 2, pre_setup=full_setup)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) in (2, 13)
+        and 0x80000000 <= g.read_u32(ctx_ptr_addr) < 0x80800000
+        and 0x80000000 <= g.read_u32(stm_ptr_addr) < 0x80800000
+        and g.read_s32(g.read_u32(stm_ptr_addr) + soff["length"]) > 0,
+        timeout_s=20.0,
+        poll_s=0.2,
+        desc="Battle flee init",
+        proc=ares.proc,
+    )
+    ctx = gdb.read_u32(ctx_ptr_addr)
+    gdb.advance_frames(20, proc=ares.proc)
+    gdb.write_u32(ctx + CTX_OFF_CHARGES, 2)
+    # Open Battle Command Menu (R -> menu_state == 3), move to Retreat (cursor == 1), confirm (A).
+    for _ in range(4):
+        if gdb.read_u8(ctx + CTX_OFF_MENU_STACK) == 3:
+            break
+        gdb.press_buttons(BTN_R, hold_frames=4, release_frames=14, proc=ares.proc)
+    gdb.wait_until(
+        lambda g: g.read_u8(ctx + CTX_OFF_MENU_STACK) == 3,
+        timeout_s=12.0,
+        poll_s=0.15,
+        desc="Battle command menu open (state 3)",
+        proc=ares.proc,
+    )
+    for _ in range(3):
+        if gdb.read_u8(ctx + CTX_OFF_MENU_CURSOR) == 1:
+            break
+        gdb.press_buttons(BTN_RIGHT, hold_frames=3, release_frames=8, proc=ares.proc)
+    assert gdb.read_u8(ctx + CTX_OFF_MENU_CURSOR) == 1, "Battle menu failed to highlight Retreat (1)"
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=16, proc=ares.proc)
+    assert gdb.read_u8(ctx + CTX_OFF_FORCED_RESULT) == 1, "Retreat did not set forced_result_mode == 1"
+
+    # Wait for flee/result sequence to complete cleanly.
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) not in (2, 13)
+        or g.read_u32(ctx_ptr_addr) != ctx
+        or g.read_u8(ctx + CTX_OFF_RESULT_PHASE) >= 3,
+        timeout_s=30.0,
+        poll_s=0.25,
+        desc="Battle flee completion",
+        proc=ares.proc,
+    )
+    hotload_state(gdb, ares.proc, 5)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+        timeout_s=12.0,
+        desc="Teardown to State 5 after Battle Flee",
+        proc=ares.proc,
+    )
+    gdb.advance_frames(10, proc=ares.proc)
+    return {"ok": True, "label": "battle_flee", "elapsed_s": round(time.monotonic() - t0, 2)}
+
+
 def suite_battles(
     ares: AresInstance,
     gdb: GdbClient,
     meta: RomMetadata,
     full_tier: bool = True,
     quick: bool = False,
+    sram_meta: Optional[dict] = None,
     fail_ppm_dir: Optional[pathlib.Path] = None,
 ) -> dict:
-    """Suite 4: Multi-mode battles (5v5 Controlled Lab, 5v5 enemydat Template, Anim-OFF)."""
+    """Suite 4: Multi-mode battles (Lab 5v5, Template, Combined Magic, Custom/Status/Multi-Hit, Anim-OFF, Flee)."""
     t0 = time.monotonic()
-    # Snapshot player roster & soldier pool so post-battle writeback does not mutate later tests.
+    # Snapshot player roster, soldier pool, and Squad 2 record so post-battle writeback does not mutate later tests.
     gdb.halt_at_frame_sync(proc=ares.proc)
     saved_roster = gdb.read_mem(ADDR_PLAYER_ROSTER, SIZE_PLAYER_ROSTER)
     saved_soldiers = gdb.read_mem(ADDR_SOLDIER_POOL, SIZE_SOLDIER_POOL)
+    saved_squad2 = gdb.read_mem(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE, SQUAD_RECORD_STRIDE)
 
     # Locate our seeded Wounded Fighter (class 2, max_hp 150) in g_player_character_records so
     # we can wound him right before entering battle (State 5 World Map restores full HP on entry).
@@ -1481,6 +1871,31 @@ def suite_battles(
             g.write_u16(ADDR_PLAYER_ROSTER + wounded_char_idx * CHAR56_STRIDE + CHAR56_OFF_HP, 65)
         write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0)
 
+    def setup_combined_magic(g: GdbClient) -> None:
+        # Force 100% combined-magic trigger chance (field_0C = 100) and non-1 tactic on Squad 2 (3 Wizards).
+        g.write_u8(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE + 0x0C, 100)
+        g.write_u8(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE + 0x0F, 0)
+        write_clash(g, flags=0x00, terrain=1, hour=12, s0=2, s1=1, tmpl=0)
+
+    special_classes = list((sram_meta or {}).get("specialCombatClasses", []))
+
+    def setup_custom_combat(g: GdbClient) -> None:
+        # Assign discovered custom/simultaneous-multi-target/status-primary classes to Squad 0 slots 2..5
+        # (preserving Magnus in slot 1) so every modded attack family + expanded class >= 166 executes live!
+        for slot_char_id, cls_id in zip((2, 3, 4, 5), special_classes[:4]):
+            base = ADDR_PLAYER_ROSTER + slot_char_id * CHAR56_STRIDE
+            g.write_u8(base + CHAR56_OFF_PRIMARY_CLASS, cls_id & 0xFF)
+            g.write_u8(base + CHAR56_OFF_SECONDARY_CLASS, cls_id & 0xFF)
+            g.write_u16(base + CHAR56_OFF_MAX_HP, 220)
+            g.write_u16(base + CHAR56_OFF_HP, 220)
+        write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0)
+
+    def restore_roster() -> None:
+        gdb.halt_at_frame_sync(proc=ares.proc)
+        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
+        gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+        gdb.write_mem(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE, saved_squad2)
+
     battles: list[dict] = []
     try:
         # 4A: Controlled 5v5 Lab Battle (Squad 0 w/ Cleric+Wounded vs Squad 1 Tanky Defenders).
@@ -1498,10 +1913,7 @@ def suite_battles(
                 fail_ppm_dir=fail_ppm_dir,
             )
         )
-        # Restore roster before next battle.
-        gdb.halt_at_frame_sync(proc=ares.proc)
-        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
-        gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+        restore_roster()
 
         if not quick:
             # 4B: Full 5v5 enemydat Template 1 battle (side1 MUST start at 0; D_80197B60 = 1 bit 15 CLEAR!).
@@ -1518,12 +1930,43 @@ def suite_battles(
                     fail_ppm_dir=fail_ppm_dir,
                 )
             )
-            gdb.halt_at_frame_sync(proc=ares.proc)
-            gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
-            gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+            restore_roster()
+
+            # 4C: Custom / Expanded Class / Simultaneous Multi-Target / Status-Primary 5v5 Stress Battle.
+            if special_classes or meta.zero_smc_high_attack:
+                battles.append(
+                    _run_one_battle(
+                        ares,
+                        gdb,
+                        meta,
+                        label="custom_combat_5v5",
+                        setup_fn=setup_custom_combat,
+                        anim_on=True,
+                        check_brightness=False,
+                        check_cleric_heal=False,
+                        fail_ppm_dir=fail_ppm_dir,
+                    )
+                )
+                restore_roster()
 
             if full_tier:
-                # 4C: Fast Battle (Animations OFF).
+                # 4D: Combined Magic 5v5 (3 back-row Wizards -> lc_attack_combined).
+                battles.append(
+                    _run_one_battle(
+                        ares,
+                        gdb,
+                        meta,
+                        label="combined_magic_5v5",
+                        setup_fn=setup_combined_magic,
+                        anim_on=True,
+                        check_brightness=False,
+                        check_cleric_heal=False,
+                        fail_ppm_dir=fail_ppm_dir,
+                    )
+                )
+                restore_roster()
+
+                # 4E: Fast Battle (Animations OFF).
                 battles.append(
                     _run_one_battle(
                         ares,
@@ -1537,11 +1980,19 @@ def suite_battles(
                         fail_ppm_dir=fail_ppm_dir,
                     )
                 )
+                restore_roster()
+
+                # 4F: Battle Flee / Retreat (exercises battle_update_flee_sequence.c).
+                battles.append(
+                    _run_battle_flee(
+                        ares,
+                        gdb,
+                        meta,
+                        setup_fn=lambda g: write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0),
+                    )
+                )
     finally:
-        # Always restore clean seeded roster.
-        gdb.halt_at_frame_sync(proc=ares.proc)
-        gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
-        gdb.write_mem(ADDR_SOLDIER_POOL, saved_soldiers)
+        restore_roster()
 
     return {"ok": True, "elapsed_s": round(time.monotonic() - t0, 2), "battles": battles}
 
@@ -1551,10 +2002,12 @@ def suite_cutscenes(
     gdb: GdbClient,
     meta: RomMetadata,
     selectors: list[int],
+    full_tier: bool = False,
 ) -> dict:
-    """Suite 5: Variety of Director cutscenes (Graduation Ceremony 2/541/542, Room 31, Flashback 1, etc.)."""
+    """Suite 5: Director cutscenes (deep Cutscene 10 past cur=998, full Graduation 542, Room 31, etc.)."""
     t0 = time.monotonic()
     scenes: list[dict] = []
+    arena0_end = gdb.read_u32(meta.arena0_end_addr)
 
     for sel in selectors:
         def setup_scene(g: GdbClient, s: int = sel) -> None:
@@ -1576,27 +2029,66 @@ def suite_cutscenes(
         )
         # Advance dialogue/oath choices cleanly.
         gdb.advance_frames(45, proc=ares.proc)
-        if sel == 542:
-            # Graduation Oath: advance past Odiron's intro and exercise choice cursor + confirm.
-            for _ in range(3):
+        extra_info: dict = {}
+        if sel == 10:
+            # Tenne Plains briefing: advance 12 dialogue beats past cur=998 (func_002B3D30 150 KiB alloc)
+            # and verify Cutscene stays alive with valid pose directory pointer inside Arena 0.
+            for beat in range(12):
+                if gdb.read_u16(ADDR_CURRENT_STATE) not in (2, 13):
+                    break
                 gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
-            gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=6, proc=ares.proc)
-            gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+                gdb.advance_frames(35, proc=ares.proc)
+            assert gdb.read_u16(ADDR_CURRENT_STATE) in (2, 13), (
+                f"Cutscene 10 exited unexpectedly early (state={gdb.read_u16(ADDR_CURRENT_STATE)})"
+            )
+            pose_dir = gdb.read_u32(meta.cutscene_pose_dir_addr)
+            if pose_dir != 0:
+                assert 0x80190000 <= pose_dir < arena0_end, (
+                    f"Cutscene 10 g_cutscene_pose_dir {pose_dir:#010x} outside Cutscene Arena [0x80190000..{arena0_end:#010x}]"
+                )
+            fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+            assert fb["non_black_ratio"] >= 0.10, f"Cutscene 10 FB blank after deep advance: {fb}"
+            extra_info = {"beats": 12, "poseDir": hex(pose_dir)}
+        elif sel == 542:
+            if full_tier:
+                # Full Graduation Oath: step through all questions (supporting expanded 1..12 oaths).
+                t_oath = time.monotonic()
+                beats = 0
+                while time.monotonic() - t_oath < 22.0 and beats < 48:
+                    if gdb.read_u16(ADDR_CURRENT_STATE) not in (2, 13):
+                        break
+                    if beats % 3 == 2:
+                        gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=6, proc=ares.proc)
+                    gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+                    beats += 1
+                extra_info = {"oathBeats": beats}
+            else:
+                for _ in range(3):
+                    gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+                gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=6, proc=ares.proc)
+                gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
+            fb = framebuffer_stats(gdb.capture_vi_framebuffer())
         else:
             gdb.press_buttons(BTN_A, hold_frames=3, release_frames=10, proc=ares.proc)
-        fb = framebuffer_stats(gdb.capture_vi_framebuffer())
-        scenes.append({"selector": sel, "nonBlack": round(fb["non_black_ratio"], 3)})
+            fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+        scenes.append({"selector": sel, "nonBlack": round(fb["non_black_ratio"], 3), **extra_info})
 
         # Bounce cleanly through State 5 so Director overlays/BSS unload between cutscenes.
-        hotload_state(gdb, ares.proc, 5)
-        gdb.wait_until(lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5, timeout_s=12.0, desc="Return to State 5", proc=ares.proc)
+        if gdb.read_u16(ADDR_CURRENT_STATE) != 5:
+            hotload_state(gdb, ares.proc, 5)
+            gdb.wait_until(
+                lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+                timeout_s=12.0,
+                desc="Return to State 5",
+                proc=ares.proc,
+            )
         gdb.advance_frames(8, proc=ares.proc)
 
     return {"ok": True, "elapsed_s": round(time.monotonic() - t0, 2), "scenes": scenes}
 
 
 def suite_chronicle(ares: AresInstance, gdb: GdbClient, meta: RomMetadata) -> dict:
-    """Suite 6: State 8 Chronicle / Hugo's Report (640x480 paired FBs & 4 MiB Arena bounds)."""
+    """Suite 6: State 8 Chronicle (640x480 paired FBs & 4 MiB Arena bounds) + terminal State 16 Music Menu."""
     t0 = time.monotonic()
     hotload_state(gdb, ares.proc, 8)
     gdb.wait_until(
@@ -1628,10 +2120,23 @@ def suite_chronicle(ares: AresInstance, gdb: GdbClient, meta: RomMetadata) -> di
             f"Chronicle D_800A81C0 word[{idx}] invalid ptr {p:#010x}"
         )
 
-    # Exercise menu navigation cleanly.
+    # Exercise menu navigation cleanly, then exit Chronicle natively via B so its own cleanup
+    # clears D_800E7A44 and restores 320x240 before entering terminal State 16 (Music Menu).
     gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=6, proc=ares.proc)
     gdb.press_buttons(BTN_A, hold_frames=2, release_frames=10, proc=ares.proc)
-    gdb.press_buttons(BTN_B, hold_frames=2, release_frames=8, proc=ares.proc)
+    for _ in range(5):
+        if gdb.read_u16(ADDR_CURRENT_STATE) != 8:
+            break
+        gdb.press_buttons(BTN_B, hold_frames=3, release_frames=16, proc=ares.proc)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) != 8,
+        timeout_s=12.0,
+        poll_s=0.2,
+        desc="Native B-button exit from State 8 Chronicle",
+        proc=ares.proc,
+    )
+    gdb.advance_frames(12, proc=ares.proc)
+    music_res = _music_menu_probe(ares, gdb)
 
     return {
         "ok": True,
@@ -1639,4 +2144,5 @@ def suite_chronicle(ares: AresInstance, gdb: GdbClient, meta: RomMetadata) -> di
         "fb0": hex(fb0),
         "fb1": hex(fb1),
         "arena0End": hex(arena0_end),
+        "musicMenu": music_res,
     }

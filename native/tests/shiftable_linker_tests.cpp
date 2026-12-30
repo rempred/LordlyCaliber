@@ -887,6 +887,166 @@ class ShiftableLinkerTests final : public QObject {
             }
         });
     }
+    void fullRelinkAlignmentInvariants() {
+        checked([&] {
+            // 1. Force full-relink on ovl_07 (contains odd-sized unownedBss before D_801F3A38
+            //    and stage_map_textures_and_framebuffer.c; apply the standard D_801F0000 hygiene edit).
+            {
+                auto image = retail;
+                auto hygiene = edit("src/lib/stage_map_dispatch_unit_updates.c");
+                hygiene.source.replace("extern unsigned char D_801F0000[];", "extern unsigned char D_801F1039[];");
+                hygiene.source.replace("D_801F0000[siteStride + 0xE1A]", "D_801F0E18[siteStride + 2]");
+                hygiene.source.replace("D_801F0000[guardIdx + 0x1039]", "D_801F1039[guardIdx]");
+                const auto built = ShiftableLinker(tools).link(retail, image, {force("ovl_07"), hygiene});
+                QCOMPARE(built.layout.scopes.value("ovl_07").mode, QString("full-relink"));
+                bool foundF3A38 = false;
+                int checkedSyms = 0;
+                for (const auto &sym : built.layout.symbols) {
+                    if (sym.scope != "ovl_07" || sym.section == ".text" ||
+                        sym.binding == "COMMON" || !sym.retailVram)
+                        continue;
+                    QCOMPARE(sym.vram & 15U, sym.retailVram & 15U);
+                    if (sym.name == "D_801F3A38") {
+                        QCOMPARE(sym.vram & 3U, 0U);
+                        QCOMPARE(sym.vram & 15U, 8U);
+                        foundF3A38 = true;
+                    }
+                    ++checkedSyms;
+                }
+                QVERIFY(foundF3A38);
+                QVERIFY(checkedSyms > 0);
+                validateShiftedRomImage(image, built.layout);
+            }
+
+            // 2. Force full-relink on ovl_10 (contains battle_scene_state.c .data at 12 mod 16 with
+            //    10 8-byte aligned RSP display lists D_801CE930..D_801CEA98, battle_formation_panels.c
+            //    hasAuxiliaries .rodata, and battle_scene_scenery_and_terrain.c multi-part .rodata).
+            //    Shrink three tiny sound stubs in battle_scene_state.c so ovl_10 fits within its
+            //    zero-slack 0x801D0840 ceiling while remaining genuinely edited.
+            {
+                auto image = retail;
+                const QString unit = "src/overlays/descriptor_10/battle_scene_state.c";
+                auto stateEdit = edit(unit);
+                const auto bodies = shift::catalog().units.value(unit)["functionBodies"].toObject();
+                QVector<QPair<int, int>> spans;
+                for (const char *fn : {"battle_request_menu_sound_0", "battle_request_menu_sound_1",
+                                       "battle_request_menu_sound_2"}) {
+                    const auto sp = bodies[fn].toObject();
+                    spans.append({sp["start"].toInt(), sp["endExclusive"].toInt()});
+                }
+                std::sort(spans.begin(), spans.end(),
+                          [](const auto &a, const auto &b) { return a.first > b.first; });
+                for (const auto &[start, end] : spans) {
+                    QVERIFY(start > 0 && end > start);
+                    stateEdit.source.replace(start, end - start, "{ return; }");
+                }
+                const auto built = ShiftableLinker(tools).link(retail, image, {force("ovl_10"), stateEdit});
+                QCOMPARE(built.layout.scopes.value("ovl_10").mode, QString("full-relink"));
+                bool foundBase = false;
+                int foundDls = 0;
+                for (const auto &sym : built.layout.symbols) {
+                    if (sym.scope != "ovl_10") continue;
+                    if (sym.name == "D_801CE8EC") {
+                        QCOMPARE(sym.vram & 15U, 12U);
+                        foundBase = true;
+                    }
+                    if (sym.retailVram >= 0x801CE930U && sym.retailVram <= 0x801CEA98U &&
+                        sym.producer == unit &&
+                        sym.section == ".data" && (sym.retailVram & 7U) == 0U) {
+                        QCOMPARE(sym.vram & 7U, 0U);
+                        QCOMPARE(sym.vram & 15U, sym.retailVram & 15U);
+                        ++foundDls;
+                    }
+                }
+                QVERIFY(foundBase);
+                QVERIFY2(foundDls >= 10, qPrintable(QString("Expected >= 10 RSP DLs, got %1").arg(foundDls)));
+                validateShiftedRomImage(image, built.layout);
+            }
+        });
+    }
+    void spilledSectionPhaseAlignmentAndBssOnlyOverflow() {
+        checked([&] {
+            // 1. Selective overflow spill of a non-0-mod-16 .data section
+            //    (battle_effect_draw_and_updates.c, retail .data at 0x801E659C = phase 12 mod 16)
+            //    on both 8 MiB and Stock 4 MiB must preserve exact phase mod 16.
+            {
+                const QString unit = "src/battle/loader_00213b10/battle_effect_draw_and_updates.c";
+                auto dataEdit = edit(unit);
+                dataEdit.source +=
+                    "\nu32 lc_spill_pad_data[16] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};\n";
+                for (const bool target4mb : {false, true}) {
+                    auto image = retail;
+                    ShiftableFeatureConstraints features;
+                    features.allowOverflowArena = true;
+                    features.require4mbOverflow = target4mb;
+                    const auto built = ShiftableLinker(tools).link(retail, image, {dataEdit}, features);
+                    QCOMPARE(built.layout.scopes.value("slab:resource-loader-00213b10").mode, QString("in-place"));
+                    QVERIFY(built.layout.overflow.romStart != 0U);
+                    if (target4mb) QVERIFY(built.layout.overflow.arenaInitHookRom != 0U);
+                    bool foundPhase12 = false;
+                    bool foundPhase0 = false;
+                    for (const auto &sym : built.layout.symbols) {
+                        if (sym.producer != unit || sym.section != ".data" || sym.scope != "overflow:arena")
+                            continue;
+                        if (sym.name == "D_801E659C") {
+                            QCOMPARE(sym.vram & 15U, 12U);
+                            foundPhase12 = true;
+                        }
+                        if (sym.name == "D_801E65A0") {
+                            QCOMPARE(sym.vram & 15U, 0U);
+                            foundPhase0 = true;
+                        }
+                    }
+                    QVERIFY(foundPhase12);
+                    QVERIFY(foundPhase0);
+                    validateShiftedRomImage(image, built.layout);
+                }
+            }
+
+            // 2. BSS-only overflow (no overflow code/rodata/data, only new COMMON BSS) on 8 MiB and 4 MiB.
+            {
+                auto bssEdit = edit("src/overlays/descriptor_12/effect_task_scheduler.c");
+                bssEdit.source += "\nu8 lc_test_bss_only_ring[512];\n";
+                for (const bool target4mb : {false, true}) {
+                    auto image = retail;
+                    ShiftableFeatureConstraints features;
+                    features.allowOverflowArena = true;
+                    features.require4mbOverflow = target4mb;
+                    const auto built = ShiftableLinker(tools).link(retail, image, {bssEdit}, features);
+                    QCOMPARE(built.layout.scopes.value("ovl_12").mode, QString("in-place"));
+                    QVERIFY(built.layout.overflow.bssBytes >= 512U);
+                    QVERIFY(built.layout.overflow.bootHookRom != 0U);
+                    if (target4mb) {
+                        QVERIFY(built.layout.overflow.arenaInitHookRom != 0U);
+                        QVERIFY(built.layout.overflow.bssBase < 0x80400000U);
+                        QVERIFY(built.layout.overflow.bssBase + built.layout.overflow.bssBytes <= 0x80400000U);
+                    } else {
+                        QCOMPARE(built.layout.overflow.romStart, 0U);
+                        QCOMPARE(built.layout.overflow.romEnd, 0U);
+                        QVERIFY(built.layout.overflow.bssBase >= 0x80700000U);
+                    }
+                    bool foundRing = false;
+                    for (const auto &sym : built.layout.symbols) {
+                        if (sym.name == "lc_test_bss_only_ring") {
+                            QCOMPARE(sym.scope, QString("overflow:arena"));
+                            QCOMPARE(sym.section, QString(".bss"));
+                            QVERIFY(sym.vram >= built.layout.overflow.bssBase);
+                            QVERIFY(sym.vram + sym.size <=
+                                    built.layout.overflow.bssBase + built.layout.overflow.bssBytes);
+                            foundRing = true;
+                        }
+                    }
+                    QVERIFY(foundRing);
+                    const auto serialized = QJsonDocument(built.layout.toJson()).toJson(QJsonDocument::Compact);
+                    const auto roundTripped =
+                        LinkedLayout::fromJson(QJsonDocument::fromJson(serialized).object());
+                    QCOMPARE(roundTripped.overflow.bssBase, built.layout.overflow.bssBase);
+                    QCOMPARE(roundTripped.overflow.bssBytes, built.layout.overflow.bssBytes);
+                    validateShiftedRomImage(image, roundTripped);
+                }
+            }
+        });
+    }
 };
 QTEST_GUILESS_MAIN(ShiftableLinkerTests)
 #include "shiftable_linker_tests.moc"

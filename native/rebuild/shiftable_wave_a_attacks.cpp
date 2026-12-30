@@ -683,17 +683,104 @@ s32 func_00273180(u16 message, P07State73180 *state) {
               "extern u8 *g_battle_scene_context;\n"
               "extern void func_00262B68(void);\n"
               "static void *lc_visual_override_cb;\n"},
+             {"extern u8 D_80220DB8[];",
+              "extern u8 D_80220DB8[];\n"
+              "ResultRecord lc_effect_ring[16];\n"
+              "static s32 lc_last_ring_slot;"},
              {"void func_00263400(s16 code, u8 *first, u8 *second, u8 *third)",
               "void func_00263400(s16 code, u8 *first, u8 *second, u8 *third);\n"
               "static void lc_orig_func_00263400(s16 code, u8 *first, u8 *second, u8 *third)"}});
         addAtkTransform(
+            composer, "builtin:attacks:ovl12_ring_init", unit, "func_00263190",
+            {{"    bzero(D_80220DB8, 0x50);",
+              "    bzero(D_80220DB8, 0x50);\n"
+              "    bzero(lc_effect_ring, sizeof(lc_effect_ring));\n"
+              "    lc_last_ring_slot = -1;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_ring_tick", unit, "func_002631CC",
+            {{"    ResultRecord *record = (ResultRecord *)D_80220DB8;\n"
+              "    s32 slot = 0;\n"
+              "    s32 i;\n\n"
+              "    for (; slot < 4; slot++, record++) {",
+              "    ResultRecord *record = lc_effect_ring;\n"
+              "    s32 slot = 0;\n"
+              "    s32 i;\n\n"
+              "    for (; slot < 16; slot++, record++) {"},
+             {"                    record->state = 0;",
+              "                    if (record == D_80220E08) {\n"
+              "                        D_80220E08 = 0;\n"
+              "                    }\n"
+              "                    record->state = 0;"}});
+        addAtkTransform(
             composer, "builtin:attacks:ovl12_dispatch_cb", unit, "func_00263400",
-            {{"    result = func_00262910((void *)*entry, 0);\n"
+            {{"    s32 slot = D_80220DB0;\n"
+              "    s16 previousCode = 0;\n"
+              "    ResultRecord *record = (ResultRecord *)D_80220DB8 + slot;",
+              "    s32 slot = D_80220DB0 & 15;\n"
+              "    s16 previousCode = 0;\n"
+              "    ResultRecord *record = 0;"},
+             {"    D_80220DB0 = slot + 1;\n"
+              "    if (D_80220DB0 >= 4) {\n"
+              "        D_80220DB0 = 0;\n"
+              "    }\n"
+              "    if (record->state != 0) {\n"
+              "        for (;;) {\n"
+              "        }\n"
+              "    }",
+              "    for (i = 0; i < 16; i++) {\n"
+              "        s32 cand = (slot + i) & 15;\n"
+              "        if (lc_effect_ring[cand].state == 0) {\n"
+              "            slot = cand;\n"
+              "            record = &lc_effect_ring[cand];\n"
+              "            break;\n"
+              "        }\n"
+              "    }\n"
+              "    if (record == 0) {\n"
+              "        lc_last_ring_slot = -1;\n"
+              "        battle_call_callback_f3(first[0]);\n"
+              "        return;\n"
+              "    }\n"
+              "    D_80220DB0 = (slot + 1) & 15;\n"
+              "    lc_last_ring_slot = slot;"},
+             {"    result = func_00262910((void *)*entry, 0);\n"
               "    entryValue = (s32)*entry;",
               "    {\n"
               "        void *lc_cb = lc_visual_override_cb ? lc_visual_override_cb : (void *)*entry;\n"
               "        result = func_00262910(lc_cb, 0);\n"
+              "        if (result == 0) {\n"
+              "            record->state = 0;\n"
+              "            lc_last_ring_slot = -1;\n"
+              "            battle_call_callback_f3(first[0]);\n"
+              "            return;\n"
+              "        }\n"
               "        entryValue = (s32)lc_cb;\n"
+              "    }"},
+             {"    D_80220E08 = 0;\n"
+              "    i = D_80220DB0 - 1;\n"
+              "    if (i != D_80220DB0) {\n"
+              "        s32 stop = D_80220DB0;\n"
+              "        ResultRecord *base = (ResultRecord *)D_80220DB8;\n"
+              "        walk = base + i;\n"
+              "        do {\n"
+              "            if (walk->state != 0 && (walk->flags & 1)) {\n"
+              "                D_80220E08 = walk;\n"
+              "                return;\n"
+              "            }\n"
+              "            i--;\n"
+              "            walk--;\n"
+              "            if (i < 0) {\n"
+              "                walk = base + 3;\n"
+              "                i = 3;\n"
+              "            }\n"
+              "        } while (i != stop);\n"
+              "    }",
+              "    D_80220E08 = 0;\n"
+              "    for (i = 0; i < 16; i++) {\n"
+              "        walk = &lc_effect_ring[(slot + 16 - i) & 15];\n"
+              "        if (walk->state != 0 && (walk->flags & 1)) {\n"
+              "            D_80220E08 = walk;\n"
+              "            return;\n"
+              "        }\n"
               "    }"}});
 
         QByteArray visualCode;
@@ -950,8 +1037,8 @@ static void lc_visual_task(int state, void *data) {
             original = lc_projectile_cue;
         }
         task->callback_04 = (LcE03TaskCallback)original;
-        for (i = 0; i < 4; i++) {
-            ResultRecord *ring = (ResultRecord *)D_80220DB8 + i;
+        for (i = 0; i < 16; i++) {
+            ResultRecord *ring = &lc_effect_ring[i];
             if ((void *)ring->value04 == (void *)task)
                 ring->value08 = (s32)original;
         }
@@ -1091,9 +1178,8 @@ static u32 lc_native_covered_targets(int effect, int anchor) {
     return covered;
 }
 void func_00263400(s16 code, u8 *first, u8 *second, u8 *third) {
-    int i, donor, ringIndex, owner, repeated, imported;
+    int i, donor, owner, repeated, imported;
     LcEffectHeader *config = 0;
-    ResultRecord *ring;
     if (code >= 136 && code <= 254) {
         for (i = 1; i < 255; i++)
             if (lc_attack_settings[i].visual == code) {
@@ -1117,14 +1203,13 @@ void func_00263400(s16 code, u8 *first, u8 *second, u8 *third) {
             lc_attack_scratch.targets = second;
             lc_attack_scratch.extra = third;
             lc_attack_scratch.donor = (u32)donor;
-            ringIndex = D_80220DB0;
             lc_visual_override_cb = (void *)lc_repeat_visual;
             owner = lc_effect_push(config);
             lc_orig_func_00263400((s16)donor, first, second, third);
             lc_effect_pop(owner);
             lc_visual_override_cb = 0;
-            ring = (ResultRecord *)D_80220DB8 + ringIndex;
-            ring->flags |= 1;
+            if (lc_last_ring_slot >= 0)
+                lc_effect_ring[lc_last_ring_slot].flags |= 1;
             return;
         }
     }
@@ -1139,17 +1224,96 @@ void func_00263400(s16 code, u8 *first, u8 *second, u8 *third) {
     lc_attack_scratch.targets = second;
     lc_attack_scratch.extra = third;
     lc_attack_scratch.donor = (u32)donor;
-    ringIndex = D_80220DB0;
     lc_visual_override_cb = (void *)lc_visual_task;
     owner = lc_effect_push(config);
     lc_orig_func_00263400((s16)donor, first, second, third);
     lc_effect_pop(owner);
     lc_visual_override_cb = 0;
-    ring = (ResultRecord *)D_80220DB8 + ringIndex;
-    ring->flags |= 1;
+    if (lc_last_ring_slot >= 0)
+        lc_effect_ring[lc_last_ring_slot].flags |= 1;
 }
 )";
         addAtkAppendix(composer, "builtin:attacks:ovl12_dispatch_impl", unit, visualCode);
+    }
+
+    // Always expand E03Task pool (24 -> 64) and guard against NULL task handles in ovl_12
+    // so simultaneous multi-target physical hits and heavy AoE spells never deadlock in for(;;).
+    {
+        const QString taskUnit = "src/overlays/descriptor_12/effect_task_scheduler.c";
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_pool_init", taskUnit, "func_00262450",
+            {{"    D_80220D80 = 24;\n"
+              "    D_80220E8E = 0;\n"
+              "    D_80220D8C = 0;\n"
+              "    D_80220D88 = 0;\n"
+              "    D_80220FE8 = 0;\n"
+              "    D_80220D90 = 24;\n"
+              "    D_80220EDC = resource_alloc(0xF04);",
+              "    D_80220D80 = 64;\n"
+              "    D_80220E8E = 0;\n"
+              "    D_80220D8C = 0;\n"
+              "    D_80220D88 = 0;\n"
+              "    D_80220FE8 = 0;\n"
+              "    D_80220D90 = 64;\n"
+              "    D_80220EDC = resource_alloc(64 * sizeof(E03Task) + 65 * sizeof(E03Task *));"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_pool_alloc", taskUnit, "func_00262694",
+            {{"    } else {\n"
+              "        for (;;) {\n"
+              "        }\n"
+              "    }",
+              "    } else {\n"
+              "        return 0;\n"
+              "    }"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_pool_inline_alloc", taskUnit, {},
+            {{"static inline E03Task *e03AllocateTask(void)\n"
+              "{\n"
+              "    E03Task *task;\n\n"
+              "    if (D_80220E8E != 0xFFFF) {\n"
+              "        task = &D_80220D84[D_80220E8E];\n"
+              "        D_80220E8E = task->next_free_00;\n"
+              "    } else {\n"
+              "        for (;;) {\n"
+              "        }\n"
+              "    }\n"
+              "    return task;\n"
+              "}",
+              "static inline E03Task *e03AllocateTask(void)\n"
+              "{\n"
+              "    E03Task *task;\n\n"
+              "    if (D_80220E8E != 0xFFFF) {\n"
+              "        task = &D_80220D84[D_80220E8E];\n"
+              "        D_80220E8E = task->next_free_00;\n"
+              "    } else {\n"
+              "        return 0;\n"
+              "    }\n"
+              "    return task;\n"
+              "}"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_null_2626e4", taskUnit, "func_002626E4",
+            {{"{\n    E03Task *task = taskView;",
+              "{\n    E03Task *task = taskView;\n    if (task == 0) return;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_null_2627e0", taskUnit, "func_002627E0",
+            {{"{\n    E03Task *next;\n    E03Task *previous;",
+              "{\n    E03Task *next;\n    E03Task *previous;\n    if (task == 0) return;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_null_262840", taskUnit, "func_00262840",
+            {{"{\n    E03Task *task = taskView;",
+              "{\n    E03Task *task = taskView;\n    if (task == 0) return;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_null_26285c", taskUnit, "func_0026285C",
+            {{"    D_80220FE8 = task;\n    D_80220D94[--D_80220D90] = task;",
+              "    if (task == 0) return 0;\n    D_80220FE8 = task;\n    D_80220D94[--D_80220D90] = task;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_null_262ad4", taskUnit, "func_00262AD4",
+            {{"{\n    E03Task *next;\n    E03Task *previous;",
+              "{\n    E03Task *next;\n    E03Task *previous;\n    if (task == 0) return;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:ovl12_task_null_262c04", taskUnit, "func_00262C04",
+            {{"    E03Task *result;\n\n    task = parent->next_10;",
+              "    E03Task *result;\n\n    if (parent == 0) return 0;\n    task = parent->next_10;"}});
     }
 
     // Visual edits and/or custom audio hooks in ovl_12
@@ -1221,9 +1385,12 @@ void lc_effect_bind_current(void *p) {
     if (at >= 0) lc_effect_state.tasks[at] = lc_effect_state.active_id;
 }
 s32 func_0026285C(void *taskView, u16 command) {
-    int at = lc_ts_idx(taskView, D_80220D84, sizeof(E03Task));
-    u32 old = lc_effect_state.active_id;
+    int at;
+    u32 old;
     s32 res;
+    if (taskView == 0) return 0;
+    at = lc_ts_idx(taskView, D_80220D84, sizeof(E03Task));
+    old = lc_effect_state.active_id;
     if (at >= 0) {
         if (command == 256)
             lc_effect_state.tasks[at] = lc_effect_state.active_id;

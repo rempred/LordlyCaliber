@@ -248,6 +248,16 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
     for (const auto &s : linked.symbols) if (s.binding) exports.insert(s.name, s.value);
     const auto producer = cat.units.value(unit);
     const auto aliases = producer["aliases"].toObject();
+    const bool hasAux = producer["hasAuxiliaries"].toBool();
+    quint32 minAuxRodataOff = 0xffffffffU;
+    if (hasAux) {
+        for (const auto &v : producer["symbols"].toArray()) {
+            const auto sym = v.toObject();
+            if (sym["section"].toString() == ".rodata")
+                minAuxRodataOff = std::min(minAuxRodataOff, number(sym["offset"]));
+        }
+        if (minAuxRodataOff == 0xffffffffU) minAuxRodataOff = 0U;
+    }
     auto publish = [&](const QString &name, const QString &section, quint32 address, quint32 size,
                        const QString &binding, quint32 original) {
         if (binding != "LOCAL" && address != original) out.moved[name] = address;
@@ -280,10 +290,13 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
             const auto fallbackSlot = cat.inPlaceSlots.value(unit).value(s.section);
             const bool hasStart = startVal.isDouble() || (s.section != ".bss" && fallbackSlot.bytes != 0);
             const quint32 baseStart = startVal.isDouble() ? number(startVal) : fallbackSlot.vramStart;
+            const quint32 auxShift = (hasAux && s.section == ".rodata") ? minAuxRodataOff : 0U;
             for (const auto &v : producer["symbols"].toArray()) {
                 const auto sym = v.toObject();
-                if (hasStart && sym["name"] == s.name && sym["section"] == s.section)
-                    original = baseStart + number(sym["offset"]);
+                if (hasStart && sym["name"] == s.name && sym["section"] == s.section) {
+                    const quint32 off = number(sym["offset"]);
+                    original = baseStart + (off >= auxShift ? (off - auxShift) : off);
+                }
             }
             publish(s.name, s.section, address, s.size, "LOCAL", original);
             continue;
@@ -688,49 +701,313 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
     return true;
 }
 
-quint32 Build::reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit) {
-    const quint32 reqAlign = std::max(16U, align);
+quint32 Build::retailSectionPhase(const QString &unit, const QString &secName, bool *hasRetail) const {
+    if (hasRetail) *hasRetail = false;
+    if (secName == ".text" || unit.startsWith("retained:")) {
+        if (hasRetail) *hasRetail = true;
+        return 0U;
+    }
+    const auto p = cat.units.value(unit);
+    if (p.isEmpty()) return 0U;
+    if (secName == ".bss") {
+        const auto c = p["bssContract"].toObject();
+        if (c["staticBaseNumber"].isDouble() && c["staticBytes"].isDouble() && number(c["staticBytes"]) > 0U) {
+            if (hasRetail) *hasRetail = true;
+            return number(c["staticBaseNumber"]) & 15U;
+        }
+        return 0U;
+    }
+    const auto sl = p["slots"].toObject()[secName].toObject();
+    const bool hasAux = p["hasAuxiliaries"].toBool();
+    if (secName == ".data" || !hasAux) {
+        if (!sl.isEmpty() && number(sl["bytes"]) > 0U) {
+            if (hasRetail) *hasRetail = true;
+            return number(sl["vramStart"]) & 15U;
+        }
+        return 0U;
+    }
+    // For hasAuxiliaries .rodata, raw KMC compilation merges mid-function switch tables
+    // (.ro0..roK) with named consts (.rodata) into a single .rodata section, so
+    // slots[".rodata"].vramStart corresponds to raw offset minSymOff >= 0 rather than 0.
+    quint32 minSymOff = 0xffffffffU;
+    for (const auto &sv : p["symbols"].toArray()) {
+        const auto so = sv.toObject();
+        if (so["section"].toString() != ".rodata") continue;
+        const quint32 off = number(so["offset"]);
+        minSymOff = std::min(minSymOff, off);
+        const QString nm = so["name"].toString();
+        if (so["binding"].toInt() != 0 && cat.fallback.contains(nm)) {
+            if (hasRetail) *hasRetail = true;
+            return (cat.fallback.value(nm) - off) & 15U;
+        }
+    }
+    if (!sl.isEmpty() && number(sl["bytes"]) > 0U && minSymOff != 0xffffffffU) {
+        if (hasRetail) *hasRetail = true;
+        return (number(sl["vramStart"]) - minSymOff) & 15U;
+    }
+    const auto pc = p["projectedCaller"].toObject();
+    QMap<QString, quint32> partAddr0;
+    for (const auto &pv : pc["parts"].toArray()) {
+        const auto pt = pv.toObject();
+        const QString ps = pt["section"].toString();
+        if ((ps == ".rodata" || ps.contains(".ro")) && number(pt["offset"]) == 0U && !partAddr0.contains(ps))
+            partAddr0.insert(ps, number(pt["address"]));
+    }
+    for (const auto &dv : pc["directives"].toArray()) {
+        const auto arr = dv.toArray();
+        if (arr.size() < 2) continue;
+        const QString line = arr.at(1).toString().trimmed();
+        if (!line.startsWith(".section ")) continue;
+        const int comma = line.indexOf(',');
+        const QString sec = (comma > 9 ? line.mid(9, comma - 9) : line.mid(9)).trimmed();
+        if (partAddr0.contains(sec)) {
+            if (hasRetail) *hasRetail = true;
+            return partAddr0.value(sec) & 15U;
+        }
+    }
+    if (!partAddr0.isEmpty()) {
+        if (hasRetail) *hasRetail = true;
+        return partAddr0.constBegin().value() & 15U;
+    }
+    return 0U;
+}
+
+void Build::verifyLinkedSectionAlignments(const QString &scopeId, const QString &unit, const Elf &input,
+                                          const Elf &linked, const Addresses &secBase, bool edited) const {
+    Addresses linkedGlobals;
+    for (const auto &ls : std::as_const(linked.symbols))
+        if (ls.binding) linkedGlobals.insert(ls.name, ls.value);
+
+    const bool isRetained = unit.startsWith("retained:");
+    if (isRetained) {
+        for (const auto &s : std::as_const(input.symbols)) {
+            if (!s.binding || s.name.isEmpty() || s.section == "ABS" || s.section == ".text") continue;
+            const quint32 rv = cat.fallback.value(s.name);
+            if (!rv) continue;
+            const quint32 vram = linkedGlobals.value(s.name);
+            if ((vram & 15U) != (rv & 15U)) {
+                throw Error(QString("Alignment regression in %1 (%2) for retained symbol %3: "
+                                    "retail %4 (mod16=%5), linked %6 (mod16=%7)")
+                                .arg(scopeId, unit, s.name, hex(rv))
+                                .arg(rv & 15U)
+                                .arg(hex(vram))
+                                .arg(vram & 15U));
+            }
+        }
+        return;
+    }
+
+    const auto p = cat.units.value(unit);
+    const bool hasAux = p["hasAuxiliaries"].toBool();
+    const auto slotsObj = p["slots"].toObject();
+    const auto bssContract = p["bssContract"].toObject();
+    const quint32 bssStaticBase =
+        bssContract["staticBaseNumber"].isDouble() ? number(bssContract["staticBaseNumber"]) : 0U;
+
+    QMap<QPair<QString, QString>, quint32> retailOffsets;
+    QMap<QString, quint32> minAuxOff;
+    int rodataPartCount = 0;
+    if (hasAux) {
+        for (const auto &pv : p["projectedCaller"].toObject()["parts"].toArray()) {
+            const QString ps = pv.toObject()["section"].toString();
+            if (ps == ".rodata") ++rodataPartCount;
+        }
+    }
+    for (const auto &sv : p["symbols"].toArray()) {
+        const auto so = sv.toObject();
+        const QString sec = so["section"].toString();
+        if (sec != ".rodata" && sec != ".data" && sec != ".bss") continue;
+        const quint32 off = number(so["offset"]);
+        retailOffsets.insert({sec, so["name"].toString()}, off);
+        if (sec == ".rodata")
+            minAuxOff[sec] = minAuxOff.contains(sec) ? std::min(minAuxOff.value(sec), off) : off;
+    }
+
+    const auto checkAlign = [&](const QString &name, const QString &sec, quint32 rv, quint32 vram,
+                                quint32 symSize, quint32 symOff, quint32 secOrigAlign,
+                                bool shifted, bool multiPartAuxLocal) {
+        if (!rv) return;
+        if (!shifted) {
+            const quint32 mask = multiPartAuxLocal ? 7U : 15U;
+            if ((vram & mask) != (rv & mask)) {
+                throw Error(QString("Alignment regression in %1 (%2 %3) for %4: "
+                                    "retail %5 (mod%8=%6), linked %7 (mod%8=%9)")
+                                .arg(scopeId, unit, sec, name, hex(rv))
+                                .arg(rv & mask)
+                                .arg(hex(vram))
+                                .arg(mask + 1U)
+                                .arg(vram & mask));
+            }
+        } else {
+            const quint32 rvPow2 = rv & (0U - rv);
+            const quint32 cap = symSize >= 8U ? 8U : symSize >= 4U ? 4U : symSize >= 2U ? 2U : 1U;
+            const quint32 alignBound = std::max(1U, secOrigAlign);
+            const quint32 offPow2 = symOff ? (symOff & (0U - symOff)) : alignBound;
+            const quint32 req = std::min(std::min(rvPow2, cap), std::min(alignBound, offPow2));
+            if (req > 1U && (vram % req) != 0U) {
+                throw Error(QString("Shifted symbol alignment regression in %1 (%2 %3) for %4: "
+                                    "retail %5, linked %6 (requires %7-byte alignment)")
+                                .arg(scopeId, unit, sec, name, hex(rv), hex(vram))
+                                .arg(req));
+            }
+        }
+    };
+
+    QMap<QString, quint32> rawSecAlign;
+    if (edited && raw.contains(unit)) {
+        const Elf origElf(raw.value(unit));
+        for (const auto &secName : {QString(".rodata"), QString(".data"), QString(".bss")})
+            rawSecAlign.insert(secName, origElf.sections.value(secName).align);
+    }
+
+    for (const auto &s : std::as_const(input.symbols)) {
+        if (s.name.isEmpty() || s.name.startsWith("__lc_retail_")) continue;
+        if (s.section == "COMMON") {
+            const quint32 align = s.value ? s.value : 1U;
+            const quint32 vram = linkedGlobals.value(s.name);
+            if (vram && (vram % align) != 0U) {
+                throw Error(QString("COMMON alignment regression in %1 (%2) for %3: %4 not %5-byte aligned")
+                                .arg(scopeId, unit, s.name, hex(vram))
+                                .arg(align));
+            }
+            continue;
+        }
+        if (s.section != ".rodata" && s.section != ".data" && s.section != ".bss") continue;
+        if (!secBase.contains(s.section)) continue;
+        if (!s.binding && (!s.size || (s.type != 1 && s.type != 2))) continue;
+
+        const quint32 vram = s.binding ? linkedGlobals.value(s.name) : (secBase.value(s.section) + s.value);
+        if (!vram) continue;
+        const bool hasRetailOff = retailOffsets.contains({s.section, s.name});
+        const quint32 retailOff = retailOffsets.value({s.section, s.name}, 0U);
+        const bool shifted = edited && (!hasRetailOff || s.value != retailOff);
+        const quint32 origAlign = rawSecAlign.value(s.section, input.sections.value(s.section).align);
+
+        if (s.binding) {
+            const quint32 rv = cat.fallback.value(s.name);
+            if (rv) {
+                checkAlign(s.name, s.section, rv, vram, s.size, s.value, origAlign, shifted, false);
+            } else if (edited) {
+                const auto slotObj = slotsObj[s.section].toObject();
+                const quint32 retailSlotAlign =
+                    (s.section == ".bss" || !slotObj["align"].isDouble()) ? 4U : number(slotObj["align"]);
+                if (origAlign >= 8U && origAlign > retailSlotAlign &&
+                    s.size >= 8U && (s.value % 8U) == 0U && (vram % 8U) != 0U) {
+                    throw Error(QString("New 8-byte aligned symbol %1 in edited %2 (%3) landed at %4 "
+                                        "(section phase incompatible with 8-byte alignment)")
+                                    .arg(s.name, unit, s.section, hex(vram)));
+                }
+            }
+        } else if (hasRetailOff) {
+            quint32 rv = 0;
+            bool multiPartAuxLocal = false;
+            if (s.section == ".bss") {
+                if (bssStaticBase) rv = bssStaticBase + retailOff;
+            } else {
+                const auto sl = slotsObj[s.section].toObject();
+                if (!sl.isEmpty() && number(sl["bytes"]) > 0U) {
+                    const quint32 base = number(sl["vramStart"]);
+                    if (hasAux && s.section == ".rodata") {
+                        const quint32 mo = minAuxOff.value(".rodata", 0U);
+                        rv = base + (retailOff >= mo ? (retailOff - mo) : retailOff);
+                        multiPartAuxLocal = (rodataPartCount > 1);
+                    } else {
+                        rv = base + retailOff;
+                    }
+                }
+            }
+            if (rv) checkAlign(s.name, s.section, rv, vram, s.size, s.value, origAlign, shifted, multiPartAuxLocal);
+        } else if (edited) {
+            const auto slotObj = slotsObj[s.section].toObject();
+            const quint32 retailSlotAlign =
+                (s.section == ".bss" || !slotObj["align"].isDouble()) ? 4U : number(slotObj["align"]);
+            if (origAlign >= 8U && origAlign > retailSlotAlign &&
+                s.size >= 8U && (s.value % 8U) == 0U && (vram % 8U) != 0U) {
+                throw Error(QString("New local 8-byte aligned symbol %1 in edited %2 (%3) landed at %4 "
+                                    "(section phase incompatible with 8-byte alignment)")
+                                .arg(s.name, unit, s.section, hex(vram)));
+            }
+        }
+    }
+}
+
+quint32 Build::reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit,
+                                   quint32 phase) {
+    phase &= 15U;
+    const quint32 phasePow2 = phase ? (phase & (0U - phase)) : 16U;
+    const quint32 effAlign = phase ? std::min(std::max(1U, align), phasePow2) : std::max(16U, align);
     if (overflowCodeAllocs.contains(key)) {
         const auto prev = overflowCodeAllocs.value(key);
-        if (size <= prev.second && (prev.first % reqAlign) == 0)
+        if (size <= prev.second && (prev.first & 15U) == phase && (prev.first % effAlign) == 0U)
             return prev.first;
     }
-    const quint32 addr = aligned(overflowCodeCursor, reqAlign);
+    quint32 addr = phase ? aligned(overflowCodeCursor, effAlign) : aligned(overflowCodeCursor, std::max(16U, align));
+    if (phase) {
+        addr += (phase - (addr & 15U)) & 15U;
+    }
     const quint32 limit = overflowIn4mb ? overflowBssFloor : activeOverflowCodeLimit;
     if (quint64(addr) + size > limit) {
         if (overflowIn4mb)
             throw OverflowTierFull{unit, size};
         throw Error("Overflow code arena exhausted (> 1.47 MiB) while linking " + unit);
     }
-    const quint32 reserved = aligned(size, 16);
-    overflowCodeCursor = addr + reserved;
-    overflowCodeAllocs.insert(key, {addr, reserved});
+    const quint32 endCursor = aligned(addr + size, 16);
+    const quint32 capacity = endCursor - addr;
+    overflowCodeCursor = endCursor;
+    overflowCodeAllocs.insert(key, {addr, capacity});
     return addr;
 }
 
-quint32 Build::reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit) {
-    const quint32 alignVal = std::max(16U, align);
+quint32 Build::reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit,
+                                  quint32 phase) {
+    phase &= 15U;
+    const quint32 phasePow2 = phase ? (phase & (0U - phase)) : 16U;
+    const quint32 effAlign = phase ? std::min(std::max(1U, align), phasePow2) : std::max(16U, align);
     if (overflowBssAllocs.contains(key)) {
         const auto prev = overflowBssAllocs.value(key);
-        if (size <= prev.second && (prev.first % alignVal) == 0)
+        if (size <= prev.second && (prev.first & 15U) == phase && (prev.first % effAlign) == 0U)
             return prev.first;
     }
     quint32 addr = 0;
+    quint32 capacity = 0;
     const quint32 reserved = aligned(size, 16);
     if (overflowIn4mb) {
-        if (reserved > overflowBssFloor - activeOverflowRamBase)
-            throw OverflowTierFull{unit, reserved};
-        addr = (overflowBssFloor - reserved) & ~(alignVal - 1U);
-        if (addr < overflowCodeCursor)
-            throw OverflowTierFull{unit, reserved};
-        overflowBssFloor = addr;
+        const quint32 oldFloor = overflowBssFloor;
+        if (size > oldFloor - activeOverflowRamBase)
+            throw OverflowTierFull{unit, size};
+        if (phase) {
+            quint32 blockBase = (oldFloor - size) & ~15U;
+            addr = blockBase + phase;
+            if (addr + size > oldFloor) {
+                if (blockBase < activeOverflowRamBase + 16U)
+                    throw OverflowTierFull{unit, size};
+                blockBase -= 16U;
+                addr = blockBase + phase;
+            }
+            if (blockBase < overflowCodeCursor)
+                throw OverflowTierFull{unit, size};
+            overflowBssFloor = blockBase;
+            capacity = oldFloor - addr;
+        } else {
+            const quint32 alignVal = std::max(16U, align);
+            if (reserved > oldFloor - activeOverflowRamBase)
+                throw OverflowTierFull{unit, reserved};
+            addr = (oldFloor - reserved) & ~(alignVal - 1U);
+            if (addr < overflowCodeCursor)
+                throw OverflowTierFull{unit, reserved};
+            overflowBssFloor = addr;
+            capacity = oldFloor - addr;
+        }
     } else {
-        addr = aligned(overflowBssCursor, alignVal);
-        if (quint64(addr) + reserved > activeOverflowBssLimit)
+        addr = phase ? aligned(overflowBssCursor, effAlign) : aligned(overflowBssCursor, std::max(16U, align));
+        if (phase) addr += (phase - (addr & 15U)) & 15U;
+        const quint32 endCursor = aligned(addr + size, 16);
+        if (quint64(endCursor) > activeOverflowBssLimit)
             throw Error("Overflow BSS arena exhausted (> 64 KiB) while linking " + unit);
-        overflowBssCursor = addr + reserved;
+        capacity = endCursor - addr;
+        overflowBssCursor = endCursor;
     }
-    overflowBssAllocs.insert(key, {addr, reserved});
+    overflowBssAllocs.insert(key, {addr, capacity});
     return addr;
 }
 
@@ -1306,6 +1583,16 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     if (c != uw.unit)
                         throw Error("Overflow " + secLabel + " cannot move externally referenced symbol " + symName + " in " + uw.unit);
             };
+            auto clampSectionAlignForPhase = [&](const QString &secName, quint32 phase) {
+                if (!phase) return;
+                const auto sec = input.sections.value(secName);
+                const quint32 phasePow2 = phase & (0U - phase);
+                if (sec.header && sec.align > phasePow2) {
+                    put32(workBytes, sec.header + 32, phasePow2);
+                    input.sections[secName].align = phasePow2;
+                    put32(input.bytes, sec.header + 32, phasePow2);
+                }
+            };
             if (hasRodata) {
                 const auto s = input.sections.value(".rodata");
                 const auto slot = uw.unitSlots.value(".rodata");
@@ -1314,6 +1601,9 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     secBase[".rodata"] = slot.vramStart;
                     script += ".rodata " + hex(slot.vramStart) + " : { *(.rodata) }\n";
                 } else {
+                    const quint32 roPhase = retailSectionPhase(uw.unit, ".rodata");
+                    const quint32 roPhasePow2 = roPhase ? (roPhase & (0U - roPhase)) : 16U;
+                    clampSectionAlignForPhase(".rodata", roPhase);
                     bool allowRodataHole = true;
                     for (const auto &sym : std::as_const(input.symbols)) {
                         if (!sym.binding || sym.section != ".rodata" || !sym.size) continue;
@@ -1326,14 +1616,19 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                         }
                         if (!allowRodataHole) break;
                     }
-                    const quint32 reqAlign = std::max(4U, s.align);
+                    const quint32 reqAlign = roPhase ? std::min(std::max(1U, s.align), roPhasePow2) : std::max(16U, s.align);
                     const quint32 needed = aligned(s.size, 4);
+                    auto holePhasePad = [&](quint32 base) -> quint32 {
+                        quint32 a = aligned(base, reqAlign);
+                        if (roPhase) a += (roPhase - (a & 15U)) & 15U;
+                        return a - base;
+                    };
                     int bestHole = -1;
                     quint32 bestSlack = 0xffffffffU;
                     if (allowRodataHole && needed > 0) {
                         for (int hi = 0; hi < holes.size(); ++hi) {
                             const auto &h = holes.at(hi);
-                            const quint32 pad = aligned(h.vram, reqAlign) - h.vram;
+                            const quint32 pad = holePhasePad(h.vram);
                             if (pad + needed <= h.free) {
                                 const quint32 slack = h.free - (pad + needed);
                                 if (bestHole < 0 || slack < bestSlack) {
@@ -1345,7 +1640,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     }
                     if (bestHole >= 0) {
                         auto &h = holes[bestHole];
-                        const quint32 pad = aligned(h.vram, reqAlign) - h.vram;
+                        const quint32 pad = holePhasePad(h.vram);
                         const quint32 addr = h.vram + pad;
                         rodataRom = h.rom + pad;
                         rodataInDeadHole = true;
@@ -1356,7 +1651,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                         script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
                     } else {
                         overflowUsed = true;
-                        const quint32 addr = reserveOverflowCode(uw.unit + ":.rodata", s.size, s.align, uw.unit);
+                        const quint32 addr = reserveOverflowCode(uw.unit + ":.rodata", s.size, s.align, uw.unit, roPhase);
                         secBase[".rodata"] = addr;
                         rodataInOverflow = true;
                         script += ".rodata " + hex(addr) + " : { *(.rodata) }\n";
@@ -1379,8 +1674,10 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                             if (ai->toObject()["symbol"].toString() == sym.name)
                                 checkUnmovableDataOrBss(ai.key(), ".data");
                     }
+                    const quint32 dataPhase = retailSectionPhase(uw.unit, ".data");
+                    clampSectionAlignForPhase(".data", dataPhase);
                     overflowUsed = true;
-                    const quint32 addr = reserveOverflowCode(uw.unit + ":.data", s.size, s.align, uw.unit);
+                    const quint32 addr = reserveOverflowCode(uw.unit + ":.data", s.size, s.align, uw.unit, dataPhase);
                     secBase[".data"] = addr;
                     dataInOverflow = true;
                     script += ".data " + hex(addr) + " : { *(.data) }\n";
@@ -1399,8 +1696,10 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                             if (ai->toObject()["symbol"].toString() == sym.name)
                                 checkUnmovableDataOrBss(ai.key(), ".bss");
                     }
+                    const quint32 bssPhase = retailSectionPhase(uw.unit, ".bss");
+                    clampSectionAlignForPhase(".bss", bssPhase);
                     overflowUsed = true;
-                    const quint32 addr = reserveOverflowBss(uw.unit + ":.bss", s.size, s.align, uw.unit);
+                    const quint32 addr = reserveOverflowBss(uw.unit + ":.bss", s.size, s.align, uw.unit, bssPhase);
                     secBase[".bss"] = addr;
                     bssInOverflow = true;
                     script += ".bss " + hex(addr) + " (NOLOAD) : { *(.bss) }\n";
@@ -1420,6 +1719,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                 if (s.address != *i || s.size != input.sections.value(i.key()).size)
                     throw Error("Overflow section offset drift in " + uw.unit + " " + i.key());
             }
+            verifyLinkedSectionAlignments(id, uw.unit, input, linked, secBase, true);
 
             // Verify TryInPlace functions against protected live bytes (including abandoned shrunk tails).
             for (const int fi : uw.funcIndices) {
@@ -1993,9 +2293,10 @@ void Build::linkModScope(Output &out, const Addresses &external) {
             const auto s = e.sections.value(name);
             if (!s.size) continue;
             const auto sl = slotsObj[name].toObject();
+            const quint32 phase = retailSectionPhase(unit, name);
+            const quint32 phasePow2 = phase ? (phase & (0U - phase)) : 16U;
             if (!edited && (!hasAux || name == ".data") && !sl.isEmpty()) {
                 const quint32 retailBytes = number(sl["bytes"]);
-                const quint32 retailAlign = std::max(1U, number(sl["align"]));
                 if (retailBytes > 0 && retailBytes < s.size &&
                     e.payload(name).mid(retailBytes) == QByteArray(s.size - retailBytes, 0)) {
                     bool safe = true;
@@ -2007,51 +2308,44 @@ void Build::linkModScope(Output &out, const Addresses &external) {
                             safe = false;
                     if (safe) put32(bytes, s.header + 20, retailBytes);
                 }
-                if (s.align > retailAlign)
-                    put32(bytes, s.header + 32, retailAlign);
-            } else if (hasAux && name == ".rodata") {
-                const quint32 targetAlign = std::min(s.align, 8U);
-                if (s.align > targetAlign)
-                    put32(bytes, s.header + 32, targetAlign);
-                if (!edited) {
-                    quint32 partSum = 0;
-                    for (const auto &pv : cat.units.value(unit)["projectedCaller"].toObject()["parts"].toArray()) {
-                        const auto pt = pv.toObject();
-                        const auto ps = pt["section"].toString();
-                        if (ps == ".rodata" || ps.endsWith(".rodata") || ps.contains(".ro"))
-                            partSum += number(pt["size"]);
-                    }
-                    quint32 used = partSum;
-                    for (const auto &sym : std::as_const(e.symbols))
-                        if (sym.section == name) used = std::max(used, sym.value + (sym.size ? sym.size : 4U));
-                    for (const auto &rel : std::as_const(e.relocations))
-                        if (rel.section == name) used = std::max(used, rel.offset + 4U);
-                    used = aligned(used, targetAlign);
-                    if (used > 0 && used < s.size && e.payload(name).mid(used) == QByteArray(s.size - used, 0))
-                        put32(bytes, s.header + 20, used);
+            } else if (hasAux && name == ".rodata" && !edited) {
+                quint32 partSum = 0;
+                for (const auto &pv : cat.units.value(unit)["projectedCaller"].toObject()["parts"].toArray()) {
+                    const auto pt = pv.toObject();
+                    const auto ps = pt["section"].toString();
+                    if (ps == ".rodata" || ps.endsWith(".rodata") || ps.contains(".ro"))
+                        partSum += number(pt["size"]);
                 }
-            } else {
-                const quint32 retailAlign = sl.isEmpty() ? 8U : std::max(1U, number(sl["align"]));
-                const quint32 targetAlign = std::min(s.align, std::max(8U, retailAlign));
-                if (s.align > targetAlign)
-                    put32(bytes, s.header + 32, targetAlign);
+                quint32 used = partSum;
+                for (const auto &sym : std::as_const(e.symbols))
+                    if (sym.section == name) used = std::max(used, sym.value + (sym.size ? sym.size : 4U));
+                for (const auto &rel : std::as_const(e.relocations))
+                    if (rel.section == name) used = std::max(used, rel.offset + 4U);
+                used = aligned(used, std::min(s.align, 8U));
+                if (used > 0 && used < s.size && e.payload(name).mid(used) == QByteArray(s.size - used, 0))
+                    put32(bytes, s.header + 20, used);
             }
+            const quint32 ldAlign = std::min(s.align, phasePow2);
+            if (s.align > ldAlign)
+                put32(bytes, s.header + 32, ldAlign);
         }
-        if (const auto bss = e.sections.value(".bss"); bss.size && !edited) {
+        if (const auto bss = e.sections.value(".bss"); bss.size) {
             const auto contract = cat.units.value(unit)["bssContract"].toObject();
             const quint32 staticBytes = number(contract["staticBytes"]);
-            const quint32 staticBase = contract["staticBaseNumber"].isNull() ? 0U : number(contract["staticBaseNumber"]);
-            const quint32 maxAlign = staticBytes < 2 ? 1U : staticBytes < 4 ? 2U : staticBytes < 8 ? 4U : 8U;
-            const quint32 targetAlign = staticBase ? std::max(1U, std::min(maxAlign, staticBase & (0U - staticBase))) : maxAlign;
-            if (staticBytes > 0 && staticBytes < bss.size) {
+            if (!edited && staticBytes > 0 && staticBytes < bss.size) {
                 bool safe = true;
                 for (const auto &sym : std::as_const(e.symbols))
                     if (sym.section == ".bss" && (sym.value >= staticBytes || sym.value + sym.size > staticBytes))
                         safe = false;
                 if (safe) put32(bytes, bss.header + 20, staticBytes);
             }
-            if (bss.align > targetAlign)
-                put32(bytes, bss.header + 32, targetAlign);
+            // Clamp .bss sh_addralign for BOTH edited and unedited units so GNU ld honors
+            // the explicit per-object phase-mod-16 placement in linkModScope().
+            const quint32 phase = retailSectionPhase(unit, ".bss");
+            const quint32 phasePow2 = phase ? (phase & (0U - phase)) : 16U;
+            const quint32 ldAlign = std::min(bss.align, phasePow2);
+            if (bss.align > ldAlign)
+                put32(bytes, bss.header + 32, ldAlign);
         }
         return bytes;
     };
@@ -2107,9 +2401,66 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         units << "retained:" + s.id;
     }
     undefined.subtract(defined);
-    QString script = "OUTPUT_ARCH(mips)\nSECTIONS {\n.text " + hex(s.start) + " : { *(.text) }\n"
-        ". = ALIGN(16);\n.rodata : { *(.rodata) }\n. = ALIGN(16);\n.data : { *(.data) }\n"
-        ". = ALIGN(16);\n.bss (NOLOAD) : { *(.bss) *(.sbss) *(.scommon) *(COMMON) }\n}\n";
+
+    QVector<QMap<QString, quint32>> inputPhases(inputs.size());
+    QMap<QString, QVector<int>> sectionOrder;
+    auto buildPhaseSectionBody = [&](const QString &secName, const QString &tail) {
+        QVector<int> pending;
+        for (int i = 0; i < inputs.size(); ++i) {
+            const auto part = inputs.at(i).sections.value(secName);
+            if (!part.size) continue;
+            inputPhases[i][secName] = retailSectionPhase(units.at(i), secName);
+            pending.append(i);
+        }
+        QVector<int> orderedIdx;
+        orderedIdx.reserve(pending.size());
+        quint32 dot = 0;
+        while (!pending.isEmpty()) {
+            int bestPos = 0;
+            quint32 bestPad = (inputPhases.at(pending.at(0)).value(secName) - (dot & 15U)) & 15U;
+            for (int p = 1; p < pending.size(); ++p) {
+                const int idx = pending.at(p);
+                const quint32 candPad = (inputPhases.at(idx).value(secName) - (dot & 15U)) & 15U;
+                if (candPad < bestPad) {
+                    bestPad = candPad;
+                    bestPos = p;
+                }
+            }
+            const int chosen = pending.takeAt(bestPos);
+            orderedIdx.append(chosen);
+            const auto part = inputs.at(chosen).sections.value(secName);
+            dot = aligned(dot + bestPad, part.align) + part.size;
+        }
+        sectionOrder.insert(secName, orderedIdx);
+        QString body;
+        for (const int i : orderedIdx) {
+            const quint32 phase = inputPhases.at(i).value(secName, 0U);
+            body += QString("  . = . + ((%1 - (. & 15)) & 15);\n  u%2.o(%3)\n")
+                        .arg(phase)
+                        .arg(i)
+                        .arg(secName);
+        }
+        if (orderedIdx.isEmpty()) body = " *(" + secName + ") ";
+        if (!tail.isEmpty()) body += " " + tail + " ";
+        return body;
+    };
+
+    QString textBody;
+    QVector<int> textOrder;
+    for (int i = 0; i < inputs.size(); ++i) {
+        if (inputs.at(i).sections.value(".text").size) {
+            textOrder.append(i);
+            textBody += QString("  u%1.o(.text)\n").arg(i);
+        }
+    }
+    sectionOrder.insert(".text", textOrder);
+    if (textBody.isEmpty()) textBody = " *(.text) ";
+
+    QString script = "OUTPUT_ARCH(mips)\nSECTIONS {\n.text " + hex(s.start) + " : {\n" + textBody + "}\n"
+        ". = ALIGN(16);\n.rodata : {\n" + buildPhaseSectionBody(".rodata", {}) + "}\n"
+        ". = ALIGN(16);\n.data : {\n" + buildPhaseSectionBody(".data", {}) + "}\n"
+        ". = ALIGN(16);\n.bss (NOLOAD) : {\n" +
+        buildPhaseSectionBody(".bss", "*(.sbss) *(.scommon) *(COMMON)") + "}\n}\n";
     for (const auto &unit : std::as_const(units)) {
         const auto aliases = cat.units.value(unit)["aliases"].toObject();
         for (auto i = aliases.begin(); i != aliases.end(); ++i) {
@@ -2136,9 +2487,13 @@ void Build::linkModScope(Output &out, const Addresses &external) {
                              quint64(section.address) + section.size > 0x80400000ULL))
             throw Error("Unexpected full-link section address in " + s.id + name);
         quint32 address = section.address;
-        for (int i = 0; i < inputs.size(); ++i) {
+        for (const int i : sectionOrder.value(name)) {
             const auto part = inputs.at(i).sections.value(name);
             if (!part.size) continue;
+            if (name != ".text") {
+                const quint32 phase = inputPhases.at(i).value(name, 0U);
+                address += (phase - (address & 15U)) & 15U;
+            }
             address = aligned(address, part.align);
             bases[i][name] = address;
             address += part.size;
@@ -2155,7 +2510,11 @@ void Build::linkModScope(Output &out, const Addresses &external) {
         const auto section = linked.sections.value(name);
         if (section.size) out.payload.replace(section.address - s.start, section.size, linked.payload(name));
     }
-    for (int i = 0; i < inputs.size(); ++i) collect(out, inputs.at(i), linked, units.at(i), bases.at(i));
+    for (int i = 0; i < inputs.size(); ++i) {
+        verifyLinkedSectionAlignments(s.id, units.at(i), inputs.at(i), linked, bases.at(i),
+                                      edits.contains(units.at(i)));
+        collect(out, inputs.at(i), linked, units.at(i), bases.at(i));
+    }
     const auto boundaries = cat.metadata.value(s.id)["boundaries"].toObject();
     for (auto i = boundaries.begin(); i != boundaries.end(); ++i) {
         const auto kind = i->toObject()["kind"].toString();
