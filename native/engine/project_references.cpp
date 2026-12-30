@@ -1,4 +1,5 @@
 #include "engine/project_references.h"
+#include "engine/consumable_tree.h"
 #include "engine/new_campaign.h"
 #include "engine/event_context.h"
 #include "engine/event_flag_links.h"
@@ -472,6 +473,37 @@ QVector<ExportIssue> exportIssues(Project p) {
     if (!brokenItem) check({"items"}, [&] { p.validateItemReferences(); });
     check({"training"},[&] { if(p.training()) p.training()->validate(p.classData(),int(p.records(Table::Items).size())); });
     check({"scenarios"}, [&] { if (p.scenarios()) p.scenarios()->validateForExport(p.classData()); });
+    if (p.rom().revision() == 0 && p.scenarios() && p.hasClassData()) {
+        const auto classes = p.classData();
+        const auto &entries = classes.entries();
+        for (const auto &s : p.scenarios()->entries()) {
+            const auto &base = p.scenarios()->original(s.key);
+            if (s.squads == base.squads)
+                continue;
+            for (int row = 0; row < s.squads.size(); ++row) {
+                if (row < base.squads.size() && s.squads[row] == base.squads[row])
+                    continue;
+                const auto members = squadMembers(s.squads[row]);
+                if (members.isEmpty())
+                    continue;
+                const int leader = members.first().classId;
+                if (leader > 0 && leader < entries.size() && entries[leader].fieldSpriteSlot == 0) {
+                    const QString clsName = p.record(Table::Classes, leader).name;
+                    issues << ExportIssue{
+                        QString("Scenario %1 (%2), squad %3: leader class \"%4\" has no stage-map "
+                                "field sprite. On the stage map, the game will display a squadmate's "
+                                "sprite or a Knight marker unless you assign a field sprite or choose "
+                                "a leader-capable class.")
+                            .arg(s.key)
+                            .arg(s.name)
+                            .arg(row + 1)
+                            .arg(clsName),
+                        {"scenarios", s.key, row},
+                        false};
+                }
+            }
+        }
+    }
     check({"Neutral encounters"}, [&] { if (p.encounters()) p.encounters()->customSquads().validateFormations(p.classData()); });
     check({"Animation assignments"}, [&] { p.validateAnimationAssignments(); });
     check({"Cutscenes"}, [&] {
@@ -503,6 +535,13 @@ QVector<ExportIssue> exportIssues(Project p) {
         }
     });
     if (p.rom().revision() == 0) {
+        p.loadSceneEvents();
+        p.loadConsumableEffects();
+        p.loadPortalSpawner();
+        p.loadGraduationOath();
+        issues << reservedOathStoryFlagIssues(p);
+    }
+    if (p.rom().revision() == 0) {
         const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
         if (tools.hardwareTarget() == HardwareTarget::Stock4MiB) {
             const auto reqs = p.expansionPakRequirements();
@@ -513,6 +552,13 @@ QVector<ExportIssue> exportIssues(Project p) {
                         .arg(reqs.join(", ")),
                     {"tools"},
                     true};
+            } else {
+                const auto budget = p.estimate4MiBBudget();
+                if (budget.exceedsHardFloor) {
+                    issues << ExportIssue{budget.summary, {"tools"}, true};
+                } else if (budget.tightWarning) {
+                    issues << ExportIssue{budget.summary, {"tools"}, false};
+                }
             }
         }
     }
@@ -536,6 +582,93 @@ QVector<ExportIssue> exportIssues(Project p) {
                 }
             }
         });
+    }
+    return issues;
+}
+
+QVector<ExportIssue> reservedOathStoryFlagIssues(const Project &project) {
+    QVector<ExportIssue> issues;
+    if (project.rom().revision() != 0)
+        return issues;
+    const auto oath = project.graduationOath() ? *project.graduationOath()
+                                               : GraduationOath::load(project.rom());
+    if (!oath.available() || !oath.usesExpandedArchetypes())
+        return issues;
+    constexpr int firstReserved = GraduationOath::reservedArchetypeRankFlagStart;
+    if (project.sceneEvents()) {
+        for (const auto &v : project.sceneEvents()->customFlags()) {
+            const auto f = v.toObject();
+            const int id = f["id"].toInt(-1);
+            if (!f["deleted"].toBool() && id >= firstReserved) {
+                issues << ExportIssue{
+                    QString("Custom story flag %1 is in the reserved range %2..767 used by Graduation Oath "
+                            "extra archetype persistence. Move this custom flag to 256..%3.")
+                        .arg(id)
+                        .arg(firstReserved)
+                        .arg(firstReserved - 1),
+                    {"story-event", 1},
+                    true};
+            }
+        }
+    }
+    if (project.consumableEffects()) {
+        const auto &trees = project.consumableEffects()->trees();
+        for (auto it = trees.cbegin(); it != trees.cend(); ++it) {
+            const int itemId = it.key().toInt();
+            QSet<int> seen;
+            for (int flagId : ConsumableTree::referencedStoryFlags(it.value().toArray())) {
+                if (flagId >= firstReserved && !seen.contains(flagId)) {
+                    seen.insert(flagId);
+                    const QString itemName =
+                        (itemId > 0 && itemId < project.records(Table::Consumables).size())
+                            ? project.record(Table::Consumables, itemId).name.simplified()
+                            : QString("Consumable #%1").arg(itemId);
+                    issues << ExportIssue{
+                        QString("Consumable \"%1\" (ID %2) effect tree uses story flag %3, which is in the "
+                                "reserved range %4..767 used by Graduation Oath extra archetype persistence. "
+                                "Use a story flag below %4 instead.")
+                            .arg(itemName)
+                            .arg(itemId)
+                            .arg(flagId)
+                            .arg(firstReserved),
+                        {"consumables", itemId},
+                        true};
+                }
+            }
+        }
+    }
+    if (project.portalSpawner()) {
+        for (int i = 0; i < project.portalSpawner()->portals().size(); ++i) {
+            const auto &portal = project.portalSpawner()->portals()[i];
+            const QString pName =
+                portal.name.isEmpty() ? QString("Portal #%1").arg(i + 1) : portal.name;
+            if (portal.startCondition == PortalStartCondition::StoryFlagSet &&
+                portal.startParam >= firstReserved) {
+                issues << ExportIssue{
+                    QString("Scenario %1 portal \"%2\" start condition uses story flag %3, which is in the "
+                            "reserved range %4..767 used by Graduation Oath extra archetype persistence. "
+                            "Use a story flag below %4 instead.")
+                        .arg(portal.scenarioKey)
+                        .arg(pName)
+                        .arg(portal.startParam)
+                        .arg(firstReserved),
+                    {"map", portal.scenarioKey, i},
+                    true};
+            }
+            if (portal.stopCondition == PortalStopCondition::StoryFlagSet &&
+                portal.stopParam >= firstReserved) {
+                issues << ExportIssue{
+                    QString("Scenario %1 portal \"%2\" stop condition uses story flag %3, which is in the "
+                            "reserved range %4..767 used by Graduation Oath extra archetype persistence. "
+                            "Use a story flag below %4 instead.")
+                        .arg(portal.scenarioKey)
+                        .arg(pName)
+                        .arg(portal.stopParam)
+                        .arg(firstReserved),
+                    {"map", portal.scenarioKey, i},
+                    true};
+            }
+        }
     }
     return issues;
 }

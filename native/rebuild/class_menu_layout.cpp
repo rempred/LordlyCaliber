@@ -64,7 +64,7 @@ ClassMenuLayout ClassMenuLayout::build(const ClassDataLayout &classes,
                                        const PromotionData &promotion, bool familyTabs) {
     const auto count = classes.count;
     auto inRam = [](quint32 address, quint64 length) {
-        return address >= 0x80000000U && address < 0x80400000U && length <= 0x80400000ULL - address;
+        return address >= 0x80000000U && address < 0x80800000U && length <= 0x80800000ULL - address;
     };
     if (count < 165 || count > 256 || count != promotion.classCount || (classes.records & 3) ||
         quint64(classes.indexBase) + 72 != classes.records || !inRam(classes.indexBase, 72) ||

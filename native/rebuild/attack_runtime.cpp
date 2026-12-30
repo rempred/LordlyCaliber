@@ -270,7 +270,7 @@ void lc_attack_initialize_heap(u32 start, u32 size) {
     p.amountOriginal = 0;
     p.codeSize = quint32(p.address + quint32(bytes.size()) - p.code);
     p.size = quint32(bytes.size());
-    if (quint64(p.address) + p.size > 0x80400000)
+    if (quint64(p.address) + p.size > 0x80800000ULL)
         throw Error("Attack data exceeds permanent memory");
     return bytes;
 }

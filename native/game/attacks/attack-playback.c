@@ -177,6 +177,10 @@ u8 *lc_strike_flags(void);
 int lc_strike_result(void *, u32);
 void lc_strike_end(void);
 int lc_strike_round_mode(void);
+static u8 lc_phys_src[16][12];
+static u8 lc_phys_dst[16][20];
+static u8 lc_phys_flg[16][20];
+static u8 lc_phys_ring;
 void lc_attack_playback(void) {
     s16 interpolationOutput[4];
     s16 interpolationInput[9];
@@ -230,6 +234,9 @@ void lc_attack_playback(void) {
                 bcopy(command + 5, playback(source)->sources, 12);
                 bcopy(firstEnd + 1, playback(source)->targets, 12);
                 bcopy(secondEnd + 1, playback(source)->flags, 12);
+                playback(source)->sources[11] = 255;
+                playback(source)->targets[11] = 255;
+                playback(source)->flags[11] = 255;
                 if ((u32)(stream_tail()->mode - 0x2F) < 4u) {
                     int count = 1;
                     u32 sourceIndex;
@@ -357,6 +364,44 @@ void lc_attack_playback(void) {
                                 ((TerminalCommandChild *)other->primary_children[0])->payload;
                     }
                 }
+                goto advance_command;
+            }
+            case 0x42: {
+                u8 *firstEnd = command + 5;
+                u8 *secondEnd;
+                BattleRosterRecord *source;
+                u32 ring = lc_phys_ring++ & 15u;
+                u8 *srcBuf = lc_phys_src[ring];
+                u8 *dstBuf = lc_phys_dst[ring];
+                u8 *flgBuf = lc_phys_flg[ring];
+                int n = 0;
+                while (*firstEnd != 255) {
+                    if (n < 11) srcBuf[n++] = *firstEnd;
+                    firstEnd++;
+                }
+                srcBuf[n] = 255;
+                secondEnd = firstEnd + 1;
+                n = 0;
+                while (*secondEnd != 255) {
+                    if (n < 19) dstBuf[n++] = *secondEnd;
+                    secondEnd++;
+                }
+                dstBuf[n] = 255;
+                {
+                    u8 *flgSrc = secondEnd + 1;
+                    n = 0;
+                    while (*flgSrc != 255) {
+                        if (n < 19) flgBuf[n++] = *flgSrc;
+                        flgSrc++;
+                    }
+                    flgBuf[n] = 255;
+                }
+                source = battle_roster_lookup_actor(command[5]);
+                if (dstBuf[0] == 255 && source != 0) {
+                    dstBuf[0] = battle_actor_is_side_zero(source) ? 0x18 : 0x2A;
+                    dstBuf[1] = 255;
+                }
+                func_0025FC94(command[4], srcBuf, dstBuf, flgBuf);
                 goto advance_command;
             }
             case 0x17: { /* 21F174 */

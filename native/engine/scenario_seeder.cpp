@@ -59,28 +59,39 @@ SaveDocument ScenarioSeeder::expanded(SaveDocument source) {
     return source;
 }
 SaveDocument ScenarioSeeder::upgradeBatteryFormat(const Rom &rom, SaveDocument source,
-                                                  int targetFormat, int bagCapacity) {
+                                                  int targetFormat, int bagCapacity,
+                                                  int equipCapacity) {
     if (!source.battery() || source.isControllerPak())
         throw Error("Choose a battery save");
     const int wantedFormat =
-        targetFormat >= 7 ? 7 : targetFormat >= 4 ? 4 : targetFormat >= 1 ? 1 : 0;
+        targetFormat >= 10 ? 10 : targetFormat >= 7 ? 7 : targetFormat >= 4 ? 4 : targetFormat >= 1 ? 1 : 0;
     const int wantedCap = std::clamp(std::max(source.bagCapacity(), bagCapacity), 40, 254);
+    const int wantedEquipCap = std::clamp(std::max(source.equipCapacity(), equipCapacity), 278, 510);
     const bool needsFormatUpgrade = source.batteryFormat_ < wantedFormat;
     const bool needsCapUpdate =
         wantedFormat >= 7 && source.batteryFormat_ >= 7 && source.bagCapacity() < wantedCap;
-    if (!needsFormatUpgrade && !needsCapUpdate)
+    const bool needsEquipCapUpdate =
+        wantedFormat >= 10 && source.batteryFormat_ >= 10 && source.equipCapacity() < wantedEquipCap;
+    if (!needsFormatUpgrade && !needsCapUpdate && !needsEquipCapUpdate)
         return source;
     const int savedSlot = source.slot_;
     const bool wasSwapped = source.swapped_;
     const int classCount = source.classCount_;
     // Serialize to a physical 32 KiB SRAM image first so compressed suspend slots
-    // (LC06/LC08/LC10) stay valid across format upgrades.
+    // (LC06/LC08/LC10/LC13) stay valid across format upgrades.
     QByteArray raw = source.serialize();
     QByteArray physical = wasSwapped ? wordSwap(raw) : raw;
     if (physical.size() < int(LC_SAVE_IMAGE_BYTES))
         throw Error("Battery save image is truncated");
     if (needsFormatUpgrade) {
-        if (wantedFormat >= 7) {
+        if (wantedFormat >= 10) {
+            QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
+            if (!lc_save_upgrade_equip_image(reinterpret_cast<unsigned char *>(physical.data()),
+                                             unsigned(physical.size()),
+                                             reinterpret_cast<unsigned char *>(scratch.data()),
+                                             unsigned(scratch.size())))
+                throw Error("Cannot upgrade battery save to the expanded equipment layout");
+        } else if (wantedFormat >= 7) {
             QByteArray scratch(LC_SAVE_UPGRADE_WORK_BYTES, 0);
             if (!lc_save_upgrade_bag_image(reinterpret_cast<unsigned char *>(physical.data()),
                                            unsigned(physical.size()),
@@ -101,12 +112,15 @@ SaveDocument ScenarioSeeder::upgradeBatteryFormat(const Rom &rom, SaveDocument s
         }
     }
     if (wantedFormat >= 7) {
+        const unsigned fmt = wantedFormat >= 10 ? 10U : 7U;
+        const unsigned recSize = wantedFormat >= 10 ? LC_SAVE_EQUIP_NORMAL_BYTES : LC_SAVE_BAG_NORMAL_BYTES;
         for (int slot : {0, 1}) {
-            const int recOff = int(lc_save_record_offset(unsigned(slot), 7));
+            const int recOff = int(lc_save_record_offset(unsigned(slot), fmt));
             if (!lc_save_record_valid(
                     reinterpret_cast<const unsigned char *>(physical.constData() + recOff),
-                    LC_SAVE_BAG_NORMAL_BYTES, unsigned(slot), 7))
+                    recSize, unsigned(slot), fmt))
                 continue;
+            bool dirty = false;
             const int bagOff = recOff + int(LC_SAVE_BAG_OFFSET);
             const int existingCap =
                 u8(physical, bagOff + 123) == 1 ? int(u8(physical, bagOff + 124)) : 40;
@@ -114,11 +128,23 @@ SaveDocument ScenarioSeeder::upgradeBatteryFormat(const Rom &rom, SaveDocument s
             if (u8(physical, bagOff + 123) != 1 || existingCap != nextCap) {
                 put8(physical, bagOff + 123, 1);
                 put8(physical, bagOff + 124, quint8(nextCap));
-                if (!lc_save_record_seal(
-                        reinterpret_cast<unsigned char *>(physical.data() + recOff),
-                        LC_SAVE_BAG_NORMAL_BYTES, unsigned(slot), 7))
-                    throw Error("Cannot seal upgraded consumable-bag save slot");
+                dirty = true;
             }
+            if (wantedFormat >= 10) {
+                const int eqOff = recOff + int(LC_SAVE_EQUIP_OFFSET);
+                const int existingEq =
+                    u8(physical, eqOff) == 1 ? int(u16(physical, eqOff + 2)) : 278;
+                const int nextEq = std::clamp(std::max(existingEq, wantedEquipCap), 278, 510);
+                if (u8(physical, eqOff) != 1 || existingEq != nextEq) {
+                    put8(physical, eqOff, 1);
+                    put16(physical, eqOff + 2, quint16(nextEq));
+                    dirty = true;
+                }
+            }
+            if (dirty && !lc_save_record_seal(
+                    reinterpret_cast<unsigned char *>(physical.data() + recOff),
+                    recSize, unsigned(slot), fmt))
+                throw Error("Cannot seal upgraded save slot");
         }
     }
     auto reopened =
@@ -137,13 +163,25 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
     QSet<int> mapped;
     const int base = int(lc_save_record_offset(source.slot_, source.batteryFormat_));
     const bool bagFmt = source.slotFormat(source.slot_) >= 7;
+    const bool equipFmt = source.slotFormat(source.slot_) >= 10;
     const int bagCap = source.bagCapacity();
+    const int eqCap = source.equipCapacity();
     bool touchedBag = false;
+    bool touchedEquip = false;
     if (bagFmt && bagCap > 40) {
         for (int i = 0; i < (bagCap - 40) * 4; ++i) {
             const int addr = save_detail::extraBagOffset + i;
             if (memory[addr] != source.ram_[addr]) {
                 touchedBag = true;
+                mapped.insert(addr);
+            }
+        }
+    }
+    if (equipFmt && eqCap > 278) {
+        for (int i = 0; i < (eqCap - 278) * 4; ++i) {
+            const int addr = save_detail::extraEquipOffset + i;
+            if (memory[addr] != source.ram_[addr]) {
+                touchedEquip = true;
                 mapped.insert(addr);
             }
         }
@@ -196,6 +234,8 @@ SaveDocument ScenarioSeeder::patch(SaveDocument source, const QByteArray &memory
             throw Error("Requested seed field is not persisted by this ROM");
     if (bagFmt && touchedBag)
         source.encodeBagBank(source.data_, base, memory, bagCap);
+    if (equipFmt && touchedEquip)
+        source.encodeEquipBank(source.data_, base, memory, eqCap);
     source.syncPreviewHeader(source.data_, base, memory, source.ram_, false);
     if (!lc_save_record_seal(reinterpret_cast<unsigned char *>(source.data_.data() + base),
                              source.slotSize(source.slot_), source.slot_,
@@ -210,7 +250,8 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
         throw Error("Choose a battery save for the tester army");
     const int targetFormat = std::max(base.batteryFormat_, donor.batteryFormat_);
     const int targetBagCap = std::max(base.bagCapacity(), donor.bagCapacity());
-    base = upgradeBatteryFormat(rom_, std::move(base), targetFormat, targetBagCap);
+    const int targetEquipCap = std::max(base.equipCapacity(), donor.equipCapacity());
+    base = upgradeBatteryFormat(rom_, std::move(base), targetFormat, targetBagCap, targetEquipCap);
     if (base.selectedSlot() != 0)
         base.selectSlot(0);
     auto memory = base.memory();
@@ -253,11 +294,12 @@ SaveDocument ScenarioSeeder::withArmy(SaveDocument base, const SaveDocument &don
     };
     const auto old = assigned(base.memory()), next = assigned(army);
     for (int lane = 0; lane < 2; ++lane) {
-        const int count = lane ? base.bagCapacity() : 278;
+        const int count = lane ? base.bagCapacity() : base.equipCapacity();
         QMap<int, int> indexes;
         QVector<int> available;
         for (int i = 0; i < count; ++i) {
-            const int at = lane ? base.address(SaveTable::Consumables, i) : (0x196b00 + i * 4);
+            const int at = lane ? base.address(SaveTable::Consumables, i)
+                                : base.address(SaveTable::Equipment, i);
             const int item = u16(memory, at);
             if (item)
                 indexes[item] = at;

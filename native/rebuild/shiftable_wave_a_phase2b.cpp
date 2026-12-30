@@ -312,6 +312,8 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
             "    const u8 *spec;\n"
             "    int offset, member;\n"
             "    u8 cls, copy;\n"
+            "    if (record_index < 0)\n"
+            "        return;\n"
             "    record = (force_scenario_roster || source_index >= 30)\n"
             "                 ? &g_scenario_character_records[record_index]\n"
             "                 : &g_player_character_records[record_index].record;\n"

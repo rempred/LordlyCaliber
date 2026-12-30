@@ -1,6 +1,7 @@
 #include "engine/campaign_map.h"
 #include "engine/campaign_runtime.h"
 #include "engine/scene_images.h"
+#include "engine/shiftable_manifest.h"
 #include <QJsonArray>
 #include <QHash>
 #include <QLineF>
@@ -24,11 +25,20 @@ CampaignMap::CampaignMap(const Rom &rom, const StoryRoutes *cachedRoutes) {
     if (!cachedRoutes)
         ownedRoutes.emplace(rom);
     const StoryRoutes &routes = cachedRoutes ? *cachedRoutes : *ownedRoutes;
-    nodes_ = original_ = rom.bytes().mid(nodeOffset, nodeCount * 8);
-    roads_ = originalRoads_ = rom.bytes().mid(roadOffset, roadCount * 2);
-    originalDots_ = rom.bytes().mid(0x86040, roadCount * 28);
+    QByteArray restoredSlabBytes;
+    const auto shiftManifest = ShiftableManifest::read(rom);
+    const bool worldSlabShifted =
+        shiftManifest && shiftManifest->shiftedScopes.contains(QStringLiteral("slab:cold-boot-loader-00079730"));
+    if (worldSlabShifted) {
+        restoredSlabBytes = rom.bytes();
+        ShiftableManifest::restoreShiftedWrites(restoredSlabBytes, *shiftManifest);
+    }
+    const QByteArray &slabBytes = worldSlabShifted ? restoredSlabBytes : rom.bytes();
+    nodes_ = original_ = slabBytes.mid(nodeOffset, nodeCount * 8);
+    roads_ = originalRoads_ = slabBytes.mid(roadOffset, roadCount * 2);
+    originalDots_ = slabBytes.mid(0x86040, roadCount * 28);
     icons_=QByteArray(nodeCount,0);
-    for(const auto value:rom.bytes().mid(0x871a8,10)) {
+    for(const auto value:slabBytes.mid(0x871a8,10)) {
         const int id=quint8(value);
         if(id>=1 && id<=nodeCount)icons_[id-1]=1;
     }
@@ -48,7 +58,7 @@ CampaignMap::CampaignMap(const Rom &rom, const StoryRoutes *cachedRoutes) {
                 put16(nodes_, (id - 1) * 8 + 2, quint16(pt.y()));
                 const int lbl = placement->nodeLabels[id - 1];
                 if (lbl >= 1 && lbl <= 53) {
-                    const quint32 ptr = u32(rom.bytes(), nodeOffset + (lbl - 1) * 8 + 4);
+                    const quint32 ptr = u32(slabBytes, nodeOffset + (lbl - 1) * 8 + 4);
                     put32(nodes_, (id - 1) * 8 + 4, ptr);
                 }
             }
@@ -78,8 +88,12 @@ CampaignMap::CampaignMap(const Rom &rom, const StoryRoutes *cachedRoutes) {
     originalIcons_=icons_;
     worldEntry_ = routes.scripts[0];
     for (auto it = routes.nodes.cbegin(); it != routes.nodes.cend(); ++it) {
-        labels_[it.key()] = it->name;
-        pointers_[it.key()] = u32(rom.bytes(), nodeOffset + (it.key() - 1) * 8 + 4);
+        const quint32 ptr = u32(slabBytes, nodeOffset + (it.key() - 1) * 8 + 4);
+        const qint64 text = qint64(ptr) - 0x80121070LL;
+        if (ptr != 0U && text >= 0 && text < slabBytes.size() && u8(slabBytes, text) == 14) {
+            labels_[it.key()] = it->name;
+            pointers_[it.key()] = ptr;
+        }
     }
 }
 QPoint CampaignMap::position(int id) const {
@@ -89,6 +103,8 @@ QPoint CampaignMap::position(int id) const {
 int CampaignMap::label(int id) const {
     nodeId(id);
     const auto pointer = u32(nodes_, (id - 1) * 8 + 4);
+    if (pointer == 0U)
+        return -1;
     for (auto it = pointers_.cbegin(); it != pointers_.cend(); ++it)
         if (it.value() == pointer)
             return it.key();

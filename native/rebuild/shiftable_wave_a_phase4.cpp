@@ -199,16 +199,23 @@ void composeWaveAPhase4(const Project &project, ShiftableComposer &composer,
              {"D_8019367C[source_index]", "lc_capacity_drops_index[source_index]", true}});
     }
 
-    // 4b. stage_map_dispatch_unit_updates.c: D_8019367C drops_source_index
+    // 4b. stage_map_dispatch_unit_updates.c: D_8019367C drops_source_index (+ BF 3.6 Sleipnir 50->61 lift)
     {
         const QString u = "src/lib/stage_map_dispatch_unit_updates.c";
         addTransform(
             composer, "builtin:capacity:dispatch_drops_decl", u, {},
             {{"extern u8 D_8019367C[];",
               "extern u8 D_8019367C[];\nextern u16 lc_capacity_drops_index[];"}});
+        QVector<ShiftableAnchoredEdit> dispatchEdits{
+            {"((s16 *)D_8019367C)[unitIdx]", "((s16 *)lc_capacity_drops_index)[unitIdx]"}};
+        if (bf.isEnabled("allow_sleipnir_on_any_legion_squad")) {
+            dispatchEdits.append(ShiftableAnchoredEdit{
+                "if (memberUnitId < 50 && mainUnits[memberUnitId] != 0 &&",
+                "if (memberUnitId < 61 && mainUnits[memberUnitId] != 0 &&"});
+        }
         addTransform(
             composer, "builtin:capacity:dispatch_drops", u, "func_00105CC0",
-            {{"((s16 *)D_8019367C)[unitIdx]", "((s16 *)lc_capacity_drops_index)[unitIdx]"}});
+            std::move(dispatchEdits));
     }
 
     // 4c. stage_map_cursor_hits_contacts_and_event_checks.c: 6 bounds functions

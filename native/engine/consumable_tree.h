@@ -82,6 +82,7 @@ class ConsumableTree {
     static QPair<int, int> amountRange(const QString &type, bool percent);
     static QJsonObject condition(const QString &type);
     static bool usesCustomStoryFlags(const QJsonArray &tree);
+    static QVector<int> referencedStoryFlags(const QJsonArray &tree);
     static ConsumablePreviewOutcome simulate(const QJsonArray &tree, bool mapContext,
                                              const ConsumablePreviewTarget &target);
     static void validate(const QJsonArray &tree);

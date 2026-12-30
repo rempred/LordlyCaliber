@@ -6,6 +6,7 @@
 #include "rebuild/class_menu_layout.h"
 #include "rebuild/compiler.h"
 #include "rebuild/elf_linker.h"
+#include "rebuild/new_campaign_runtime.h"
 #include <QByteArray>
 #include <QJsonArray>
 #include <QString>
@@ -181,19 +182,24 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
             QByteArray body =
                 "{\n"
                 "    u8 mode = (u8)table_mode;\n"
-                "    CharacterRecord *record = mode ? &g_scenario_character_records[record_index]\n"
-                "                                   : &g_player_character_records[record_index].record;\n"
-                "    const char *fixed = lc_identity_names[record->primary_class_id];\n"
-                "    int attempts = 32;\n"
                 "    int count = mode ? " +
                 QByteArray(options.expandedArmies ? "256" : "100") +
                 " : PLAYER_CHARACTER_TABLE_COUNT;\n"
+                "    CharacterRecord *record;\n"
+                "    const char *fixed;\n"
+                "    int attempts = 32;\n"
+                "    if ((int)record_index >= count)\n"
+                "        return;\n"
+                "    record = mode ? &g_scenario_character_records[record_index]\n"
+                "                  : &g_player_character_records[record_index].record;\n"
+                "    fixed = lc_identity_names[record->primary_class_id];\n"
                 "    if (fixed) {\n"
                 "        strcpy_0002c950(record->name, (const u8 *)fixed);\n"
                 "        return;\n"
                 "    }\n"
                 "    while (attempts--) {\n"
-                "        u8 *pool = resource_load_decompressed(((const u32 *)&g_resident_names.resources)[record->gender]);\n"
+                "        u32 name_bank = record->gender < 3 ? (u32)record->gender : 0U;\n"
+                "        u8 *pool = resource_load_decompressed(((const u32 *)&g_resident_names.resources)[name_bank]);\n"
                 "        u8 *chosen = pool;\n"
                 "        int name_count = 256, skip, candidate;\n"
                 "        if (!pool[0]) {\n"
@@ -288,6 +294,127 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
             composer, "builtin:classes:field_sprites_145210",
             "src/overlays/descriptor_08/stage_map_marker_class_images.c", "func_00145210",
             {{"D_801FCE94[class_id]", "lc_field_sprites[class_id]"}});
+    }
+
+    // 1f-bis. ovl_08 Stage-Map Leader Sprite Safety: lift 0xAA cap to LC_CLASS_COUNT and
+    //         guarantee a non-NULL map marker sprite even for sprite-less leaders (Fighter/Amazon/
+    //         Soldier/custom classes) or non-legion classes leading a legion.
+    bool anyClassRecordModified = false;
+    for (const auto &rec : project.records(Table::Classes)) {
+        if (rec.bytes != rec.original) {
+            anyClassRecordModified = true;
+            break;
+        }
+    }
+    const auto priorOvl08Manifest = ShiftableManifest::read(project.rom());
+    const bool hasCampaignStart = options.campaignStart && !options.campaignStart->settings.isEmpty();
+    const bool needsOvl08MarkerSafety =
+        options.hasClassDialoguePortraits || options.expandedArmies || anyClassRecordModified ||
+        options.independentScenarioMembers || hasCampaignStart ||
+        (project.scenarios() && project.scenarios()->modified()) ||
+        (project.graduationOath() && project.graduationOath()->squadsModified()) ||
+        (priorOvl08Manifest && priorOvl08Manifest->ovl08MarkerSafety.value_or(false));
+    if (needsOvl08MarkerSafety) {
+        manifest.ovl08MarkerSafety = true;
+        const int classLimit = options.hasClassDialoguePortraits
+                                   ? std::clamp(options.classCount, 170, 256)
+                                   : 170;
+        const int spriteTableLimit = options.hasClassDialoguePortraits ? classLimit : 172;
+        addTransform(
+            composer, "builtin:ovl08:field_sprite_bounds",
+            "src/overlays/descriptor_08/stage_map_marker_class_images.c", "func_00145210",
+            {{"    } else {\n"
+              "        image = D_801FCD50[",
+              QString("    } else {\n"
+                      "        if (class_id < 0 || class_id >= %1) return -1;\n"
+                      "        image = D_801FCD50[")
+                  .arg(spriteTableLimit)
+                  .toLatin1()}});
+        const QString markerAnimUnit = "src/overlays/descriptor_08/stage_map_marker_animation.c";
+        if (options.expandedArmies) {
+            addTransform(
+                composer, "builtin:ovl08:marker_anim_cap_decl", markerAnimUnit, {},
+                {{"extern s32 D_801F3658;",
+                  "extern s32 D_801F3658;\n"
+                  "extern int lc_enemy_is_soldier(unsigned int handle);"}});
+        }
+        const QByteArray enemySoldierGuard =
+            options.expandedArmies ? QByteArray("lc_enemy_is_soldier(lc_mid)")
+                                   : QByteArray("lc_mid >= 100");
+        const QByteArray leaderSoldierGuard =
+            options.expandedArmies ? QByteArray("lc_enemy_is_soldier(member)")
+                                   : QByteArray("member >= 100");
+        const QByteArray body1460B8 =
+            QString("{\n"
+                    "    u8 group = unit->squad_index;\n"
+                    "    u8 member = D_801971F2[group].members[0];\n"
+                    "    s32 lc_is_player = ((unit->flags & MAP_UNIT_FLAG_PLAYER) != 0 && group < 30);\n"
+                    "    u8 primary = 0, fallback = 0, alternate;\n"
+                    "    s32 selected = 6;\n"
+                    "    if (member != 0) {\n"
+                    "        if (lc_is_player) {\n"
+                    "            if (member < 100) {\n"
+                    "                primary = g_player_character_records[member].record.primary_class_id;\n"
+                    "                fallback = g_player_character_records[member].record.secondary_class_id;\n"
+                    "            }\n"
+                    "        } else if (!(%2)) {\n"
+                    "            primary = g_scenario_character_records[member].primary_class_id;\n"
+                    "            fallback = g_scenario_character_records[member].secondary_class_id;\n"
+                    "        }\n"
+                    "    }\n"
+                    "    if (primary != 0 || fallback != 0) {\n"
+                    "        alternate = primary < %1 ? D_80187C59[primary][0] : 0;\n"
+                    "        if (alternate == 0) {\n"
+                    "            selected = primary;\n"
+                    "            if (selected != fallback)\n"
+                    "                selected = fallback;\n"
+                    "        } else {\n"
+                    "            selected = primary;\n"
+                    "            if (alternate != fallback)\n"
+                    "                selected = fallback;\n"
+                    "        }\n"
+                    "        if (selected >= %1)\n"
+                    "            selected = fallback;\n"
+                    "        if (func_00145210(selected, mode) == -1)\n"
+                    "            selected = fallback;\n"
+                    "    }\n"
+                    "    if (func_00145210(selected, mode) == -1 && (mode == 0 || func_00145210(selected, 0) == -1)) {\n"
+                    "        s32 lc_m;\n"
+                    "        selected = 6;\n"
+                    "        for (lc_m = 1; lc_m < 5; lc_m++) {\n"
+                    "            u8 lc_mid = D_801971F2[group].members[lc_m];\n"
+                    "            u8 lc_p = 0, lc_f = 0;\n"
+                    "            if (lc_mid == 0) continue;\n"
+                    "            if (lc_is_player) {\n"
+                    "                if (lc_mid >= 100) continue;\n"
+                    "                lc_p = g_player_character_records[lc_mid].record.primary_class_id;\n"
+                    "                lc_f = g_player_character_records[lc_mid].record.secondary_class_id;\n"
+                    "            } else {\n"
+                    "                if (%3) continue;\n"
+                    "                lc_p = g_scenario_character_records[lc_mid].primary_class_id;\n"
+                    "                lc_f = g_scenario_character_records[lc_mid].secondary_class_id;\n"
+                    "            }\n"
+                    "            if (lc_p < %1 && func_00145210(lc_p, mode) != -1) { selected = lc_p; break; }\n"
+                    "            if (lc_f < %1 && func_00145210(lc_f, mode) != -1) { selected = lc_f; break; }\n"
+                    "            if (mode != 0 && lc_p < %1 && func_00145210(lc_p, 0) != -1) { selected = lc_p; break; }\n"
+                    "            if (mode != 0 && lc_f < %1 && func_00145210(lc_f, 0) != -1) { selected = lc_f; break; }\n"
+                    "        }\n"
+                    "    }\n"
+                    "    return selected;\n"
+                    "}\n")
+                .arg(classLimit)
+                .arg(QString::fromLatin1(leaderSoldierGuard),
+                     QString::fromLatin1(enemySoldierGuard))
+                .toLatin1();
+        addBodyReplace(composer, "builtin:ovl08:marker_leader_fallback", markerAnimUnit,
+                       "func_001460B8", body1460B8);
+        addTransform(
+            composer, "builtin:ovl08:marker_pending_fallback", markerAnimUnit, {},
+            {{"buffer->image = func_00145210(anim->header.fields.class_id, anim->header.fields.mode);",
+              "{ s32 lc_img = func_00145210(anim->header.fields.class_id, anim->header.fields.mode); "
+              "if (lc_img == -1) lc_img = func_00145210(anim->header.fields.class_id, 0); "
+              "if (lc_img == -1) lc_img = 0x010; buffer->image = lc_img; }",
+              true}});
     }
 
     // 1g. Custom Story Flag Callbacks (sEventCallbacks[] in 00040e80/story_event_interpreter.c)

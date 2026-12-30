@@ -13,7 +13,9 @@ namespace {
 QByteArray read(const QString &name){QFile f(":/game/"+name);if(!f.open(QIODevice::ReadOnly))throw Error("Missing item tree source: "+name);return f.readAll();}
 void align(QByteArray &b){while(b.size()%16)b.append(char(0));}
 }
-ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,quint32 address,quint32 offset,const Compiler &compiler,const QString &directory,const std::function<quint32(quint32)> &relocate,quint32 customFlagsRam,int consumableCount,int bagCapacity){
+ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,quint32 address,quint32 offset,const Compiler &compiler,const QString &directory,const std::function<quint32(quint32)> &relocate,quint32 customFlagsRam,int consumableCount,int bagCapacity,quint32 nativeServicesRam,int equipmentInventoryCapacity){
+    if (!nativeServicesRam)
+        throw Error("Consumable trees require the LC05CLAS native service table");
     ConsumableTreePlacement p;p.address=address;p.offset=offset;p.model=input.effects.json();
     const auto capacity=CapacityPlacement::read(input.source);
     const auto sourceRom=capacity?capacity->canonical(input.source):input.source;
@@ -50,44 +52,40 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     }
     headers["game/army_org.h"] = read("accepted/library/include/game/army_org.h");
     headers["game/clock420.h"] = read("accepted/library/include/game/clock420.h");
+    headers["native-services.h"] = read("classes/native-services.h");
     QMap<QString,quint32> symbols;const auto base=ConsumableEffects::runtimeOwner()["symbols"].toObject();
-    for(auto it=base.begin();it!=base.end();++it)symbols[it.key()]=relocate?relocate(quint32(it->toInteger())):quint32(it->toInteger());
+    for(auto it=base.begin();it!=base.end();++it) {
+        if (it.key() == "character_apply_level_up") continue;
+        symbols[it.key()]=relocate?relocate(quint32(it->toInteger())):quint32(it->toInteger());
+    }
     symbols["g_squad_records"] = relocate ? relocate(0x801971f0) : 0x801971f0;
     symbols["g_legion_records"] = 0x801969b8;
     symbols["g_player_goth"] = 0x80196a6cU;
     symbols["g_chaos_frame"] = 0x801936a9U;
     symbols["g_stage_clock_hour"] = 0x80196a2cU;
-    symbols["event_flag_test"] = 0x8016fef4U;
-    symbols["event_flag_set"] = 0x8016fe78U;
-    symbols["g_equipment_inventory"] = 0x80196b00U;
+    symbols["g_equipment_inventory"] = relocate ? relocate(0x80196b00U) : 0x80196b00U;
     symbols["g_item_inventory"] = relocate ? relocate(0x80193ac0U) : 0x80193ac0U;
     symbols["D_8018E6CC"] = relocate ? relocate(0x8018e6ccU) : 0x8018e6ccU;
     symbols["D_8018E6D2"] = relocate ? relocate(0x8018e6d2U) : 0x8018e6d2U;
     symbols["D_80193AC2"] = relocate ? relocate(0x80193ac2U) : 0x80193ac2U;
     symbols["D_80193AC3"] = relocate ? relocate(0x80193ac3U) : 0x80193ac3U;
     symbols["g_class_records"] = relocate ? relocate(0x80187c14U) : 0x80187c14U;
-    symbols["inventory_find_equipment_index"] = 0x8016b6fcU;
-    symbols["equipment_get_rank"] = 0x8016f614U;
     symbols["g_army_org_workspace"] = 2149149432U;
-    symbols["D_8021E3C8"] = 0x8021e3c8;
-    symbols["D_8021E3C4"] = 0x8021e3c4;
-    symbols["lc_effect_parameters"]=params;symbols["lc_tree_index"]=address+32;symbols["lc_tree_state"]=state;symbols["func_00040FF4"]=0x8016b0f4;
+    symbols["lc_effect_parameters"]=params;symbols["lc_tree_index"]=address+32;symbols["lc_tree_state"]=state;
     symbols["lc_item_visual_index"] = visualIndex;
     symbols["lc_item_native_pixels"] = nativePixels;
     symbols["lc_item_native_palettes"] = nativePalettes;
-    symbols["D_80214A6C"] = 0x80214a6c;
-    symbols["D_80214EAC"] = 0x80214eac;
     symbols["osWritebackDCache"] = 0x80090140;
-    symbols["item_get_name"] = symbols["func_000453e0"] = 0x8016f4e0;
-    symbols["item_get_target_mode"] = symbols["func_00045440"] = 0x8016f540;
+    symbols["lc_native_services"] = nativeServicesRam;
     // Wave A owns func_00041098 and all 5 Army/Scenario menu hooks directly in shiftable C,
     // reclaiming ~19 KiB of permanent 4 MiB RAM from LCITEMD1. Only bytecode trees, visuals,
     // scratch state, effect parameters, and the compact tree.c evaluator live in LC05CLAS.
     const QByteArray treeSource =
-        QString("#define LC_TREE_WAVE_A 1\n#define LC_CUSTOM_STORY_FLAGS_ADDR 0x%1U\n#define LC_CONSUMABLE_COUNT %2\n#define LC_BAG_CAPACITY %3\n")
+        QString("#define LC_TREE_WAVE_A 1\n#define LC_CUSTOM_STORY_FLAGS_ADDR 0x%1U\n#define LC_CONSUMABLE_COUNT %2\n#define LC_BAG_CAPACITY %3\n#define LC_EQUIP_INV_CAPACITY %4\n")
             .arg(customFlagsRam, 0, 16)
             .arg(consumableCount)
             .arg(bagCapacity)
+            .arg(std::clamp(equipmentInventoryCapacity, 278, 510))
             .toLatin1() +
         read("consumables/tree.c");
     const auto runtime=compiler.compileModule(treeSource,directory,"item_tree_execute",address+data.size(),headers,symbols,true);data+=runtime.bytes;align(data);
@@ -111,7 +109,7 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     put32(data, 28, visualIndex);
     p.directory = 0;
     p.count = 0;
-    align(data);p.size=data.size();if(p.size>0x60000||quint64(address)+p.size>0x80400000)throw Error("Item effect trees exceed their allocated memory");return p;
+    align(data);p.size=data.size();if(p.size>0x60000||quint64(address)+p.size>0x80800000ULL)throw Error("Item effect trees exceed their allocated memory");return p;
 }
 QByteArray installConsumableTrees(const QByteArray &source,const ConsumableTreePlacement &p){
     auto image=source;const auto old=image.mid(p.descriptorOffset,p.descriptorSize);

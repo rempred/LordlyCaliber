@@ -32,7 +32,7 @@ class ScenarioSeeder {
   private:
     static SaveDocument expanded(SaveDocument);
     static SaveDocument upgradeBatteryFormat(const Rom &, SaveDocument, int targetFormat,
-                                             int bagCapacity = 40);
+                                             int bagCapacity = 40, int equipCapacity = 278);
     static SaveDocument patch(SaveDocument, const QByteArray &memory);
     SaveDocument withArmy(SaveDocument, const SaveDocument &,
                           const ClassData *projectClasses = nullptr) const;

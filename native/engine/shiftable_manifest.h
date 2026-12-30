@@ -79,6 +79,8 @@ struct ShiftableManifest {
     quint32 campaignDataSize = 0;
     int campaignVersion = 0;
     std::optional<bool> missionRuntime;
+    std::optional<bool> stageSiteBounds;
+    std::optional<bool> ovl08MarkerSafety;
     quint32 missionTitlesKey = 0;
     std::optional<bool> missionTables;
     std::optional<bool> battlefieldLoaders;

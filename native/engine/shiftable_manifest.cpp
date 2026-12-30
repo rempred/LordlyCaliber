@@ -36,6 +36,7 @@ bool ShiftableManifest::empty() const {
            graduationOath.isEmpty() && !eventGates.has_value() && !newCampaign.has_value() &&
            !newCampaignRom && !sceneLogic.has_value() && !expandedEventDirectory.has_value() &&
            !worldMapRuntime.has_value() && !campaignDataRom && !missionRuntime.has_value() &&
+           !stageSiteBounds.has_value() && !ovl08MarkerSafety.has_value() &&
            !missionTitlesKey && !missionTables.has_value() && !battlefieldLoaders.has_value() &&
            !promotionExpanded.has_value() && !promotionFamily.has_value() &&
            promotionMasks.isEmpty() && promotionFlags.isEmpty() &&
@@ -178,6 +179,10 @@ QJsonObject ShiftableManifest::toJson() const {
     }
     if (missionRuntime.has_value())
         obj["missionRuntime"] = *missionRuntime;
+    if (stageSiteBounds.has_value())
+        obj["stageSiteBounds"] = *stageSiteBounds;
+    if (ovl08MarkerSafety.has_value())
+        obj["ovl08MarkerSafety"] = *ovl08MarkerSafety;
     if (missionTitlesKey)
         obj["missionTitlesKey"] = qint64(missionTitlesKey);
     if (missionTables.has_value())
@@ -393,6 +398,10 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.campaignVersion = json["campaignVersion"].toInt();
     if (json.contains("missionRuntime"))
         out.missionRuntime = json["missionRuntime"].toBool();
+    if (json.contains("stageSiteBounds"))
+        out.stageSiteBounds = json["stageSiteBounds"].toBool();
+    if (json.contains("ovl08MarkerSafety"))
+        out.ovl08MarkerSafety = json["ovl08MarkerSafety"].toBool();
     if (json.contains("missionTitlesKey"))
         out.missionTitlesKey = quint32(json["missionTitlesKey"].toInteger());
     if (json.contains("missionTables"))

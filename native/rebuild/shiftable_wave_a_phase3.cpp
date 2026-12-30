@@ -44,7 +44,6 @@ void addAppendix(ShiftableComposer &composer, const QString &sourceId, const QSt
 
 void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
                         ShiftableManifest &manifest, const BuiltinShiftableOptions &options) {
-    (void)project;
 
     // -------------------------------------------------------------------------
     // 1. Expanded Event Directory (LC05SCPT v8 -> 00040e80/story_event_dispatch_and_army_actions.c)
@@ -150,6 +149,7 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
                 "extern u8 lc_campaign_squads[];\n"
                 "extern u8 lc_campaign_squad_order[];\n"
                 "extern u8 lc_campaign_items[];\n"
+                "extern u8 lc_campaign_equipment[];\n"
                 "extern void *resource_alloc(u32 size);\n"
                 "extern void func_000509f4(u8 *bytes, u8 *output);\n";
             if (options.customStoryFlags)
@@ -176,9 +176,14 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
                 "    lc_camp_copy((u8 *)0x801969b8U, army + 6480U, 110U);\n"
                 "    lc_camp_copy((u8 *)0x80193ab0U, army + 6590U, 6U);\n"
                 "    lc_camp_copy((u8 *)0x80190f80U, army + 6596U, 364U);\n"
-                "    lc_camp_copy((u8 *)0x80196b00U, army + 6960U, 1112U);\n"
+                "    lc_camp_copy(lc_campaign_equipment, army + 6960U, 1112U);\n"
                 "    lc_camp_copy(lc_campaign_items, army + 8072U, 160U);\n"
                 "    resource_free(army);\n";
+            if (options.equipmentInventoryCapacity > 278) {
+                appendix += QString("    lc_camp_clear(lc_campaign_equipment + 1112U, %1U);\n")
+                                .arg((std::clamp(options.equipmentInventoryCapacity, 279, 510) - 278) * 4)
+                                .toLatin1();
+            }
             if (options.bagCapacity > 40) {
                 appendix += QString("    lc_camp_clear(lc_campaign_items + 160U, %1U);\n")
                                 .arg((options.bagCapacity - 40) * 4)
@@ -1199,6 +1204,51 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
               "cutscene_load_archive_entry((u32)lc_bf_root_4,"}});
 
         manifest.battlefieldLoaders = true;
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Boss-less / Edited-Scenario Site Panel Safety Guard
+    //    When a New Campaign or edited scenario omits or moves unit 30 off a
+    //    stronghold, stage_site_find_boss_location() returns -1 (u16 0xFFFF).
+    //    Retail stage_site_dispatch_with_owner_faction() reads D_801951B0[0xFFFF]
+    //    OOB and retail stage_site_update_panel() marks slot 2 deleted without
+    //    returning, registering orphaned panels on a freed slot (TLB crash).
+    // -------------------------------------------------------------------------
+    const auto priorManifest = ShiftableManifest::read(project.rom());
+    if (hasCampaign || options.needsMissionRuntime || options.expandedArmies ||
+        options.independentScenarioMembers ||
+        (project.scenarios() && project.scenarios()->modified()) ||
+        (priorManifest && priorManifest->stageSiteBounds.value_or(false))) {
+        manifest.stageSiteBounds = true;
+        addTransform(
+            composer, "builtin:stage_site:dispatch_bounds",
+            "src/overlays/descriptor_07/stage_unit_and_site_services.c",
+            "stage_site_dispatch_with_owner_faction",
+            {{"    scenario = D_8018F481;\n    site_id = (u16)site;",
+              "    scenario = D_8018F481;\n"
+              "    site_id = (u16)site;\n"
+              "    if ((u32)site_id >= (u32)D_801F1070) {\n"
+              "        return;\n"
+              "    }"}});
+        addTransform(
+            composer, "builtin:stage_site:panel_uaf_guard",
+            "src/overlays/scenario/loader_00171ea0/stage_site_panel.c",
+            "stage_site_update_panel",
+            {{"    } else {\n"
+              "        D_800E7A30.flags2 |= 2;\n"
+              "    }",
+              "    } else {\n"
+              "        if (D_8021AA70->label_panel != 0) {\n"
+              "            func_00052284(D_8021AA70->label_panel);\n"
+              "            func_00052284(D_8021AA70->image_panel);\n"
+              "            D_8021AA70->label_panel = 0;\n"
+              "            D_8021AA70->image_panel = 0;\n"
+              "        }\n"
+              "        func_00172364();\n"
+              "        D_80214E84 = 0;\n"
+              "        D_800E7A30.flags2 |= 2;\n"
+              "        return;\n"
+              "    }"}});
     }
 }
 

@@ -73,7 +73,7 @@ std::optional<AttackPlacement> AttackPlacement::read(const Rom &rom) {
         p.audioInstallEntry = u32(h, 68);
     }
     if (p.romOffset < 0x2800000 || (p.romOffset & 15) || (p.address & 15) ||
-        p.address < 0x80243db0 || quint64(p.address) + p.size > 0x80400000 ||
+        p.address < 0x80243db0 || quint64(p.address) + p.size > 0x80800000ULL ||
         quint64(p.romOffset) + p.size > quint64(rom.bytes().size()) ||
         p.records != p.address + AttackData::recordOffset ||
         p.settings != p.address + AttackData::settingsOffset || p.count < AttackData::retailCount ||
@@ -414,7 +414,7 @@ QByteArray AttackData::build(quint32 address, quint32 romOffset) const {
         if (a.scaling) { put32(bytes, 8, 8); break; }
     bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
     put32(bytes, 16, quint32(bytes.size()));
-    if (address % 16 || address < 0x80243db0 || quint64(address) + bytes.size() > 0x80400000)
+    if (address % 16 || address < 0x80243db0 || quint64(address) + bytes.size() > 0x80800000ULL)
         throw Error("Attack data exceeds the permanent RAM allocation");
     return bytes;
 }

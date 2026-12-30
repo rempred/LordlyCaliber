@@ -19,6 +19,12 @@
 #define LC_SAVE_BAG_SUSPEND_BYTES (LC_SAVE_CUSTOM_SUSPEND_BYTES + LC_SAVE_BAG_BYTES)
 #define LC_SAVE_BAG_LARGE_SUSPEND_BYTES (LC_SAVE_CUSTOM_LARGE_SUSPEND_BYTES + LC_SAVE_BAG_BYTES)
 #define LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES (LC_SAVE_CUSTOM_CAPACITY_SUSPEND_BYTES + LC_SAVE_BAG_BYTES)
+#define LC_SAVE_EQUIP_BYTES 480U
+#define LC_SAVE_EQUIP_OFFSET 0x1AE0U
+#define LC_SAVE_EQUIP_NORMAL_BYTES 0x1CC0U
+#define LC_SAVE_EQUIP_SUSPEND_BYTES (LC_SAVE_BAG_SUSPEND_BYTES + LC_SAVE_EQUIP_BYTES)
+#define LC_SAVE_EQUIP_LARGE_SUSPEND_BYTES (LC_SAVE_BAG_LARGE_SUSPEND_BYTES + LC_SAVE_EQUIP_BYTES)
+#define LC_SAVE_EQUIP_CAPACITY_SUSPEND_BYTES (LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES + LC_SAVE_EQUIP_BYTES)
 #define LC_SAVE_CUSTOM_IMAGE_MARKER 0x7CB8U
 #define LC_SAVE_DISCOVERY_BYTES 32U
 #define LC_SAVE_LEGACY_DISCOVERY_BIT 43196U
@@ -51,6 +57,8 @@ int lc_save_upgrade_record(unsigned char *record, unsigned int capacity,
                            unsigned int slot, unsigned int old_format);
 int lc_save_upgrade_bag_record(unsigned char *record, unsigned int capacity,
                                unsigned int slot, unsigned int old_format);
+int lc_save_upgrade_equip_record(unsigned char *record, unsigned int capacity,
+                                 unsigned int slot, unsigned int old_format);
 /* Pak records use the same payload and signatures but checksum seeds are zero.
  * Decode accepts legacy or expanded data and reseals for the destination slot.
  * Failure does not modify the buffer; the caller supplies expanded capacity.

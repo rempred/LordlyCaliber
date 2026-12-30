@@ -26,6 +26,7 @@ struct BuiltinShiftableOptions {
     bool relocateConsumables = false;
     int consumableCount = 45;
     int bagCapacity = 40;
+    int equipmentInventoryCapacity = 278;
     bool relocateConsumableEffects = false;
     bool hasConsumableTrees = false;
     bool relocateShops = false;

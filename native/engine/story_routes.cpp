@@ -1,6 +1,7 @@
 #include "engine/story_routes.h"
 #include "engine/campaign_runtime.h"
 #include "engine/scene_events.h"
+#include "engine/shiftable_manifest.h"
 #include <algorithm>
 #include <array>
 namespace lordly {
@@ -38,13 +39,22 @@ StoryRoutes::StoryRoutes(const Rom &rom) {
     if (!scripts.contains(0))
         throw Error("Missing world-entry script");
     const auto campaign=CampaignPlacement::read(b);
+    QByteArray restoredSlabBytes;
+    const auto shiftManifest = ShiftableManifest::read(rom);
+    const bool worldSlabShifted =
+        shiftManifest && shiftManifest->shiftedScopes.contains(QStringLiteral("slab:cold-boot-loader-00079730"));
+    if (worldSlabShifted) {
+        restoredSlabBytes = b;
+        ShiftableManifest::restoreShiftedWrites(restoredSlabBytes, *shiftManifest);
+    }
+    const QByteArray &slabBytes = worldSlabShifted ? restoredSlabBytes : b;
     for (int node = 1; node < 54; ++node) {
         const int at = 0x864a0 + (node - 1) * 8;
         const bool waveANode = campaign && campaign->isWaveA && node <= 40 &&
                                campaign->nodePositions.size() == 40 &&
                                campaign->nodeLabels.size() == 40;
         const QPoint pos = waveANode ? campaign->nodePositions[node - 1]
-                                     : QPoint(qint16(u16(b, at)), qint16(u16(b, at + 2)));
+                                     : QPoint(qint16(u16(slabBytes, at)), qint16(u16(slabBytes, at + 2)));
         if(campaign && campaign->locationNames.contains(node)) {
             nodes[node]={campaign->locationNames[node], pos};
             continue;
@@ -54,18 +64,18 @@ StoryRoutes::StoryRoutes(const Rom &rom) {
                                   ? campaign->nodeLabels[node - 1]
                                   : node;
         const int labelAt = 0x864a0 + (labelNode - 1) * 8;
-        const qint64 text = qint64(u32(b, labelAt + 4)) - 0x80121070LL;
-        if (text < 0 || text >= b.size() || u8(b, text) != 14)
+        const qint64 text = qint64(u32(slabBytes, labelAt + 4)) - 0x80121070LL;
+        if (text < 0 || text >= slabBytes.size() || u8(slabBytes, text) != 14)
             continue;
-        const auto end = b.indexOf(char(15), text);
+        const auto end = slabBytes.indexOf(char(15), text);
         if (end < 0 || end - text > 256)
             throw Error("Unterminated map location name");
         nodes[node] = {
             QString::fromLatin1(
-                b.mid(text + 1, end - text - 1).replace(QByteArray::fromHex("1034"), " ")),
+                slabBytes.mid(text + 1, end - text - 1).replace(QByteArray::fromHex("1034"), " ")),
             pos};
     }
-    const auto roads = campaign ? campaign->roads : b.mid(0x858e4, 80);
+    const auto roads = campaign ? campaign->roads : slabBytes.mid(0x858e4, 80);
     for (int at = 0; at < roads.size(); at += 2) {
         const int a = u8(roads, at), c = u8(roads, at + 1);
         edges << qMakePair(a, c);

@@ -1,4 +1,5 @@
 #include "engine/capacity_placement.h"
+#include "engine/class_data.h"
 #include "engine/movement_runtime.h"
 #include "engine/promotion.h"
 #include "engine/shiftable_manifest.h"
@@ -35,7 +36,7 @@ std::optional<CapacityPlacement> CapacityPlacement::read(const Rom &rom) {
         if(rom.revision() || (version!=1U && version!=2U) || p.size<64 || p.size%16 ||
             quint64(at)+p.size>quint64(bytes.size()) || p.originalSize>p.offset ||
             p.offset-p.originalSize>15 || !validBase ||
-            p.codeAddress<p.base+0xad00 || p.codeAddress>=0x80400000 || payloadBytes>p.size-64 ||
+            p.codeAddress<p.base+0xad00 || p.codeAddress>=0x80800000U || payloadBytes>p.size-64 ||
             payloadBytes>1024*1024 || u32(header,60)!=crc32(header.first(60)) ||
             header.mid(44,16)!=QByteArray(16,0))
             throw Error("Damaged expanded-army placement record");
@@ -88,6 +89,11 @@ Rom CapacityPlacement::canonical(const Rom &rom) const {
             throw Error("Cannot restore an altered expanded-army owner");
         }
     }
+    if (bytes.size() >= ClassPlacement::descriptorRomOffset + ClassPlacement::descriptorSize &&
+        bytes.mid(ClassPlacement::descriptorRomOffset, 8) == "LC05CLAS") {
+        put32(bytes, ClassPlacement::descriptorRomOffset + 124,
+              crc32(bytes.mid(ClassPlacement::descriptorRomOffset, 124)));
+    }
     if(quint64(offset)+size==quint64(bytes.size()))bytes.resize(originalSize);
     else bytes.replace(offset,size,QByteArray(size,char(-1)));
     Rom::updateChecksum(bytes);
@@ -99,12 +105,17 @@ QByteArray CapacityPlacement::record(const QByteArray &before,const QByteArray &
         throw Error("Capacity patch record must preserve all resource allocations");
     QJsonArray patches;
     for(quint32 at=0;at<0x2800000;) {
-        // Cartridge CRCs describe the complete export, not this feature's
-        // ownership. Later exporters legitimately change them again.
+        // Cartridge CRCs and the LC05CLAS descriptor header CRC describe the
+        // complete export, not this feature's ownership. Later exporters
+        // (including shiftable-scopes resealing LcNativeServiceTable) legitimately
+        // recompute them again; canonical() recomputes both CRCs on restore.
         if(at==0x10){at=0x18;continue;}
+        if(at==quint32(ClassPlacement::descriptorRomOffset + 124)){at+=4;continue;}
         if(u32(before,at)==u32(after,at)){at+=4;continue;}
         const auto start=at;
-        do {at+=4;}while(at<0x2800000 && at!=0x10 && u32(before,at)!=u32(after,at));
+        do {at+=4;}while(at<0x2800000 && at!=0x10 &&
+                         at!=quint32(ClassPlacement::descriptorRomOffset + 124) &&
+                         u32(before,at)!=u32(after,at));
         patches.append(QJsonArray{double(start),QString::fromLatin1(before.mid(start,at-start).toHex()),
             QString::fromLatin1(after.mid(start,at-start).toHex())});
     }

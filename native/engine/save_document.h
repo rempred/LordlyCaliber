@@ -124,6 +124,7 @@ class SaveDocument {
     bool hasCustomFlags() const;
     bool hasConsumableBag() const;
     int bagCapacity() const;
+    int equipCapacity() const;
     int maxConsumableId() const {
         return (!battery() || hasConsumableBag()) ? 254 : 44;
     }
@@ -211,9 +212,13 @@ class SaveDocument {
     int slotSize(int slot) const;
     int slotFormat(int slot) const;
     int slotBagCapacity(int slot) const;
+    int slotEquipCapacity(int slot) const;
     bool isBagAddress(int at) const;
+    bool isEquipExtraAddress(int at) const;
     void encodeBagBank(QByteArray &buffer, int recordOffset, const QByteArray &ram,
                        int capacity) const;
+    void encodeEquipBank(QByteArray &buffer, int recordOffset, const QByteArray &ram,
+                         int capacity) const;
     bool sealSlot(QByteArray &buffer, int slot) const;
     bool validSlotRecord(const QByteArray &buffer, int slot) const;
     QVector<int> allSlotIds() const;
@@ -240,6 +245,9 @@ class SaveDocument {
     int bagBase_ = 0x193ac0;
     int romBagCapacity_ = 40;
     int ramBagCapacity_ = 40;
+    int equipBase_ = 0x196b00;
+    int romEquipCapacity_ = 278;
+    int ramEquipCapacity_ = 278;
     int sourceBase_ = 0x1971f0, activeSourceBase_ = 0x1977d8;
     int daysInMonth(unsigned year, unsigned month) const;
     SaveChange planBytes(int address, const QByteArray &replacement) const;

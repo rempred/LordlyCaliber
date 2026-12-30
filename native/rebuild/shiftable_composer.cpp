@@ -3,11 +3,33 @@
 #include "rebuild/shiftable_internal.h"
 #include "rebuild/user_patches.h"
 #include <QMap>
+#include <QRegularExpression>
 #include <algorithm>
 #include <utility>
 
 namespace lordly {
 namespace {
+
+// Accepted decomp TUs sometimes annotate `double`/`f64` constants with
+// `__attribute__((aligned(4)))` (paired with a 4-byte lead-in pad) to byte-match
+// retail `.rodata` sections that begin at `4 mod 8`. Once a TU is edited, any
+// `4 mod 8` rodata insertion shifts those constants off 8-byte alignment and causes
+// hardware `AdEL` faults on `ldc1`. Relaxing `aligned(4)` on edited TUs restores
+// natural 8-byte KMC alignment (`sh_addralign = 8`), which ShiftableLinker honors.
+void relaxAligned4Doubles(QByteArray &source) {
+    if (!source.contains("aligned"))
+        return;
+    static const QRegularExpression reAfter(
+        R"(\b((?:double|f64)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*\[[^\]]*\])?)\s*__attribute__\s*\(\s*\(\s*aligned\s*\(\s*4\s*\)\s*\)\s*\))");
+    static const QRegularExpression reBefore(
+        R"(__attribute__\s*\(\s*\(\s*aligned\s*\(\s*4\s*\)\s*\)\s*\)\s*((?:const\s+|static\s+)*(?:double|f64)\b))");
+    QString text = QString::fromLatin1(source);
+    const QString after1 = text.replace(reAfter, QStringLiteral("\\1"));
+    QString after2 = after1;
+    after2.replace(reBefore, QStringLiteral("\\1"));
+    if (after2.size() != source.size())
+        source = after2.toLatin1();
+}
 
 QString resolveCanonicalSymbol(const QJsonObject &producer, const QString &name) {
     if (name.isEmpty())
@@ -285,7 +307,9 @@ QVector<ShiftableOverride> ShiftableComposer::compose() const {
             const auto &w = list[wholeIdx];
             if (w.replacement.isEmpty() || w.replacement.contains('\0'))
                 throw Error("Invalid WholeUnit C source in " + w.sourceId);
-            overrides.append({unitPath, w.replacement, digest, w.forceScope});
+            QByteArray wholeSource = w.replacement;
+            relaxAligned4Doubles(wholeSource);
+            overrides.append({unitPath, wholeSource, digest, w.forceScope});
             continue;
         }
 
@@ -404,6 +428,7 @@ QVector<ShiftableOverride> ShiftableComposer::compose() const {
         for (const auto &seg : std::as_const(segments))
             composed += seg.text;
         composed += appendix;
+        relaxAligned4Doubles(composed);
         overrides.append({unitPath, composed, digest, unitForceScope});
     }
 

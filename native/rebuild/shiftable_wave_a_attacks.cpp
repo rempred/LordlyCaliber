@@ -1982,7 +1982,11 @@ void *func_00261DA8(void *value) {
                   "extern u8 *lc_strike_targets(void);\n"
                   "extern u8 *lc_strike_flags(void);\n"
                   "extern int lc_strike_result(void *, u32);\n"
-                  "extern void lc_strike_end(void);"}});
+                  "extern void lc_strike_end(void);\n"
+                  "static u8 lc_phys_src[16][12];\n"
+                  "static u8 lc_phys_dst[16][20];\n"
+                  "static u8 lc_phys_flg[16][20];\n"
+                  "static u8 lc_phys_ring;"}});
         addAtkTransform(
             composer, "builtin:attacks:playback_hooks", unit, "func_0021EBBC",
             {{"        case 0x16: { /* 21EC6C */\n"
@@ -1994,12 +1998,59 @@ void *func_00261DA8(void *value) {
               "            int slot;\n"
               "            int lc_repeated = lc_strike_command(command);\n"
               "            TerminalCommandRecord *source;"},
+             {"            bcopy(command + 5, source->bytesD2, 12);\n"
+              "            bcopy(firstEnd + 1, source->bytesDE, 12);\n"
+              "            bcopy(secondEnd + 1, source->bytesEA, 12);",
+              "            bcopy(command + 5, source->bytesD2, 12);\n"
+              "            bcopy(firstEnd + 1, source->bytesDE, 12);\n"
+              "            bcopy(secondEnd + 1, source->bytesEA, 12);\n"
+              "            source->bytesD2[11] = 255;\n"
+              "            source->bytesDE[11] = 255;\n"
+              "            source->bytesEA[11] = 255;"},
              {"            func_0025FC94(command[4], source->bytesD2, source->bytesDE, source->bytesEA);",
               "            func_0025FC94(command[4], source->bytesD2,\n"
               "                          lc_repeated ? lc_strike_targets() : source->bytesDE,\n"
               "                          lc_repeated ? lc_strike_flags() : source->bytesEA);"},
              {"        case 0x17: { /* 21F174 */\n"
               "            TerminalCommandRecord *source = battle_roster_lookup_actor(command[5]);",
+              "        case 0x42: {\n"
+              "            u8 *firstEnd = command + 5;\n"
+              "            u8 *secondEnd;\n"
+              "            TerminalCommandRecord *source;\n"
+              "            u32 ring = lc_phys_ring++ & 15u;\n"
+              "            u8 *srcBuf = lc_phys_src[ring];\n"
+              "            u8 *dstBuf = lc_phys_dst[ring];\n"
+              "            u8 *flgBuf = lc_phys_flg[ring];\n"
+              "            int n = 0;\n"
+              "            while (*firstEnd != 255) {\n"
+              "                if (n < 11) srcBuf[n++] = *firstEnd;\n"
+              "                firstEnd++;\n"
+              "            }\n"
+              "            srcBuf[n] = 255;\n"
+              "            secondEnd = firstEnd + 1;\n"
+              "            n = 0;\n"
+              "            while (*secondEnd != 255) {\n"
+              "                if (n < 19) dstBuf[n++] = *secondEnd;\n"
+              "                secondEnd++;\n"
+              "            }\n"
+              "            dstBuf[n] = 255;\n"
+              "            {\n"
+              "                u8 *flgSrc = secondEnd + 1;\n"
+              "                n = 0;\n"
+              "                while (*flgSrc != 255) {\n"
+              "                    if (n < 19) flgBuf[n++] = *flgSrc;\n"
+              "                    flgSrc++;\n"
+              "                }\n"
+              "                flgBuf[n] = 255;\n"
+              "            }\n"
+              "            source = battle_roster_lookup_actor(command[5]);\n"
+              "            if (dstBuf[0] == 255 && source != 0) {\n"
+              "                dstBuf[0] = battle_actor_is_side_zero(source) ? 0x18 : 0x2A;\n"
+              "                dstBuf[1] = 255;\n"
+              "            }\n"
+              "            func_0025FC94(command[4], srcBuf, dstBuf, flgBuf);\n"
+              "            goto advance_command;\n"
+              "        }\n"
               "        case 0x17: { /* 21F174 */\n"
               "            TerminalCommandRecord *source = battle_roster_lookup_actor(command[5]);\n"
               "            if (source == 0) goto advance_command;"},
@@ -2029,6 +2080,58 @@ void *func_00261DA8(void *value) {
               "        case 0x1F: { /* 220C18 */\n"
               "            if (lc_strike_result(record, g_battle_command_stream->cursor)) break;\n"
               "            for (i = 7; i >= 0; i--)"}});
+    }
+
+    // Dedicated non-blocking physical visual opcode 0x42 in battle command stream helpers
+    // (composes cleanly whether Zero-SMC High Attack is enabled or disabled, and fixes
+    // retail cmd_size length-byte encoding when preceding 0x1E delay pads are emitted).
+    {
+        const QString streamUnit =
+            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c";
+        addAtkTransform(
+            composer, "builtin:attacks:stream_0x42_next", streamUnit, "battle_command_next_offset",
+            {{"if (type == 0x16) {", "if (type == 0x16 || type == 0x42) {"}});
+        addAtkTransform(
+            composer, "builtin:attacks:stream_0x42_at_time", streamUnit,
+            "battle_command_offset_at_time",
+            {{"        case 0x16:\n"
+              "            cursor += context->commands[cursor + 3] + 4;",
+              "        case 0x16:\n"
+              "        case 0x42:\n"
+              "            cursor += context->commands[cursor + 3] + 4;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:stream_0x42_insert", streamUnit, "func_0021CBC4",
+            {{"    u32 cmd_size;", "    u32 cmd_size;\n    u32 lc_raw_cmd_size;"},
+             {"    case 0x16:\n"
+              "        /*\n"
+              "         * For 0x16 reserve",
+              "    case 0x16:\n"
+              "    case 0x42:\n"
+              "        /*\n"
+              "         * For 0x16 reserve"},
+             {"    fits_single_delay = delay_rem < 0xFF;",
+              "    lc_raw_cmd_size = cmd_size;\n"
+              "    fits_single_delay = delay_rem < 0xFF;"},
+             {"    case 0x16:\n"
+              "        /* This size uses the whole reservation, including any preceding delay records. */\n"
+              "        stream_entries[write_offset++] = cmd_size - 4;",
+              "    case 0x16:\n"
+              "    case 0x42:\n"
+              "        stream_entries[write_offset++] = lc_raw_cmd_size - 4;"}});
+        addAtkTransform(
+            composer, "builtin:attacks:stream_0x42_remove", streamUnit, "func_0021D374",
+            {{"    case 0x16:", "    case 0x16:\n    case 0x42:"}});
+        const QString phasesUnit =
+            "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c";
+        addAtkTransform(
+            composer, "builtin:attacks:phases_0x42_skip", phasesUnit, "func_002159D0",
+            {{"            case 0x16:\n"
+              "                /*\n"
+              "                 * Type 0x16 counts bytes after its four byte header. Type 0x38",
+              "            case 0x16:\n"
+              "            case 0x42:\n"
+              "                /*\n"
+              "                 * Type 0x16 counts bytes after its four byte header. Type 0x38"}});
     }
 
     {

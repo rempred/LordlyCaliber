@@ -6,6 +6,7 @@
 #include "engine/movement_types.h"
 #include "engine/portal_spawner.h"
 #include "engine/project.h"
+#include "engine/project_references.h"
 #include "engine/rom.h"
 #include "engine/scenario_seeder.h"
 #include "engine/shiftable_manifest.h"
@@ -1285,6 +1286,130 @@ class ShiftableComposerTests final : public QObject {
             QVERIFY(cap.has_value() && cap->waveA);
             QVERIFY((cap->base & 15U) == 0U);
             validateShiftedRomImage(built.image, *built.linkedLayout);
+        });
+    }
+
+    void wave3And4ValidationAndParityChecks() {
+        checked([&] {
+            const auto rom = Rom::fromBytes(retail);
+
+            // 1. Wave 4A: CustomMusicLibrary::romComparableJson strips midiSource/midiTweaks.
+            {
+                QByteArray dummySong(64, 0);
+                put32(dummySong, 0, 0x00000215U);
+                const auto withMeta = CustomMusicLibrary::importCompiledMidi(
+                    66, "Boss Theme", dummySong, 5000, true, 100, QByteArray("MThd\x00\x00\x00\x06", 8),
+                    QJsonObject{{"tempoScalePercent", 110}});
+                const auto withoutMeta = CustomMusicLibrary::importCompiledMidi(
+                    66, "Boss Theme", dummySong, 5000, true, 100);
+                QVERIFY(withMeta.json() != withoutMeta.json());
+                QCOMPARE(withMeta.romComparableJson(), withoutMeta.romComparableJson());
+            }
+
+            // 2. Wave 4B: CampaignMap unused node 10 (null label pointer) never steals node 1 label.
+            {
+                auto p = Project::fromRom(rom);
+                p.loadCampaignMap();
+                auto map = *p.campaignMap();
+                QVERIFY(map.label(10) < 0);
+                map.setName(1, "Renamed Starting Site");
+                QVERIFY(map.name(10) != "Renamed Starting Site");
+            }
+
+            // 3. Wave 3C: Graduation Oath expanded archetypes reject reserved flags 736..767 across
+            //    consumableEffects and portalSpawner.
+            {
+                auto p = Project::fromRom(rom);
+                p.loadGraduationOath();
+                p.loadConsumableEffects();
+                p.loadPortalSpawner();
+                auto oath = *p.graduationOath();
+                oath.addArchetype("Valkyrie");
+                p.setGraduationOath(oath.json());
+
+                auto ce = *p.consumableEffects();
+                ce.setTree(1, QJsonArray{QJsonObject{{"type", "setStoryFlag"}, {"minimum", 740}, {"maximum", 740}}});
+                p.setConsumableEffects(ce.json());
+                const auto ceIssues = reservedOathStoryFlagIssues(p);
+                QVERIFY(!ceIssues.isEmpty());
+                QVERIFY(ceIssues.first().message.contains("740"));
+
+                ce.restoreTree(1);
+                p.setConsumableEffects(ce.json());
+                QVERIFY(reservedOathStoryFlagIssues(p).isEmpty());
+
+                auto ps = *p.portalSpawner();
+                auto portal = PortalSpawner::defaultPortal(1, 100, 100, "OathFlagPortal", false);
+                portal.startCondition = PortalStartCondition::StoryFlagSet;
+                portal.startParam = 742;
+                ps.addPortal(portal, p.classData());
+                p.setPortalSpawner(ps.json());
+                const auto psIssues = reservedOathStoryFlagIssues(p);
+                QVERIFY(!psIssues.isEmpty());
+                QVERIFY(psIssues.first().message.contains("742"));
+            }
+
+            // 4. Wave 4C: Fast 4 MiB RAM preflight estimator approves healthy builds and rejects
+            //    oversubscribed B03-style combinations before invoking N64 compilation.
+            {
+                auto pHealthy = Project::fromRom(rom);
+                pHealthy.loadTools();
+                const auto b0 = pHealthy.estimate4MiBBudget();
+                QVERIFY(!b0.exceedsHardFloor);
+
+                auto pOver = Project::fromRom(rom);
+                pOver.loadTools();
+                pOver.loadScenarios();
+                pOver.loadAttacks();
+                pOver.loadTexts();
+                pOver.loadIconArtwork();
+                pOver.loadAnimationRoutes();
+                pOver.loadPromotion();
+                pOver.loadPortalSpawner();
+                pOver.loadGraduationOath();
+                for (int i = 0; i < 89; ++i) pOver.appendClass(5, QString("ExtraCls%1").arg(i));
+                for (int i = 0; i < 173; ++i) pOver.appendItem(1, QString("ExtraItm%1").arg(i));
+                for (int i = 0; i < 56; ++i) pOver.appendConsumable(1, QString("ExtraCon%1").arg(i));
+                for (int i = 0; i < 61; ++i) pOver.createAttack(QString("ExtraAtk%1").arg(i));
+                auto atkData = *pOver.attacks();
+                auto e159 = atkData.entry(159);
+                e159.visual.sizePercent = 125;
+                e159.visual.hue = 30;
+                AttackSound snd;
+                snd.name = "TestBoom";
+                snd.pcm = QByteArray(1600, 1);
+                e159.visual.audio.enabled = true;
+                e159.visual.audio.sounds.append(snd);
+                atkData.set(159, e159);
+                pOver.setAttacks(atkData.json());
+                pOver.createScenarioBattlefield(69, 1, "exact", "OverStage");
+                pOver.loadConsumableEffects();
+                auto ceOver = *pOver.consumableEffects();
+                ceOver.setTree(45, QJsonArray{QJsonObject{{"type", "heal"}, {"minimum", 50}, {"maximum", 50}}});
+                pOver.setConsumableEffects(ceOver.json());
+                pOver.createMovementType("ExtraMove", 1);
+                auto sc = *pOver.scenarios();
+                const auto cls = pOver.classData();
+                while (sc.scenario(1).squads.size() < 25) sc.addSquad(1, 0, cls);
+                pOver.setScenarios(sc.json());
+                auto ps = *pOver.portalSpawner();
+                ps.addPortal(PortalSpawner::defaultPortal(1, 100, 100, "OverPortal", false), cls);
+                pOver.setPortalSpawner(ps.json());
+                auto oath = *pOver.graduationOath();
+                oath.addArchetype("OverArch");
+                pOver.setGraduationOath(oath.json());
+                auto tj = pOver.tools()->json();
+                QJsonArray allBf;
+                for (const auto &d : BugfixPack::catalog()) allBf.append(d.id);
+                tj["bugfixes"] = allBf;
+                tj["highAttackStreamSplit"] = true;
+                auto gr = tj["gameRules"].toObject();
+                gr["consumableBagCapacity"] = 254;
+                tj["gameRules"] = gr;
+                pOver.setTools(tj);
+                const auto bOver = pOver.estimate4MiBBudget();
+                QVERIFY2(bOver.exceedsHardFloor, qPrintable(bOver.summary));
+            }
         });
     }
 };

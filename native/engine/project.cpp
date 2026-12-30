@@ -58,6 +58,159 @@ QStringList Project::expansionPakRequirements() const {
         reqs << "User Expansion Pak code patches";
     return reqs;
 }
+Stock4MiBBudgetEstimate Project::estimate4MiBBudget() const {
+    Stock4MiBBudgetEstimate est;
+    if (rom_.revision() != 0)
+        return est;
+
+    const auto currentTools = tools_ ? *tools_ : ToolSettings::load(rom_);
+    const auto priorClass = ClassPlacement::read(rom_);
+    const bool expArmies = expandedArmies();
+    const bool expClasses =
+        records(Table::Classes).size() > 165 ||
+        (promotion_ && promotion_->classCount() != 81) ||
+        (priorClass && (priorClass->waveAPromotion || !priorClass->runtimeInventory.isEmpty()));
+    const bool relItems =
+        itemNamesModified() || (priorClass && priorClass->layout.items);
+    const int itemCount = int(records(Table::Items).size());
+    const int eqCap = (relItems && itemCount > 278) ? std::clamp(itemCount, 279, 510) : 278;
+    const int bagCap =
+        std::clamp(currentTools.gameRules().value("consumableBagCapacity"), 40, 254);
+    const bool relConsumables =
+        records(Table::Consumables).size() > ConsumableData::retailCount ||
+        consumableNamesModified() ||
+        (priorClass && priorClass->layout.consumables);
+    const bool relAttacks =
+        (attacks_ && (attacks_->modified() || attacks_->entries().size() > AttackData::retailCount)) ||
+        AttackPlacement::read(rom_).has_value();
+    const bool relAffinity =
+        currentTools.leaderAffinity().modified() || currentTools.leaderAffinity().extended();
+    const bool hasCustomMusic = customMusic_ && !customMusic_->isEmpty();
+    const bool hasPortals = portalSpawner_ && portalSpawner_->needsGeneralizedRuntime();
+    const bool hasMovement = movementTypes_.requiresRuntime();
+    const bool hasGradOath = graduationOath_ && graduationOath_->available() && graduationOath_->modified();
+    const bool hasItemTrees =
+        consumableEffects_ &&
+        (consumableEffects_->hasTrees() || consumableEffects_->hasVisuals() ||
+         ((relConsumables || bagCap > 40) && consumableEffects_->needsCBuild()));
+    const bool hasCustomFlags =
+        (sceneEvents_ && sceneEvents_->hasCustomFlags()) ||
+        (portalSpawner_ && portalSpawner_->usesCustomStoryFlags()) ||
+        (graduationOath_ && graduationOath_->available() && graduationOath_->usesExpandedArchetypes()) ||
+        (priorClass && priorClass->layout.customFlags);
+    const bool hasCustomMissions = !scenarioBattlefields_.isEmpty();
+    const bool hasCustomSquads =
+        encounters_ &&
+        (encounters_->slotsPerPool() > Encounters::slotCount ||
+         !encounters_->customSquads().profiles().isEmpty());
+    const bool relClasses =
+        expArmies || expClasses || relItems || relConsumables || bagCap > 40 || relAttacks ||
+        relAffinity || hasMovement || hasItemTrees || hasCustomFlags || hasCustomMissions ||
+        hasCustomSquads || classNamesModified() || personalNamesModified() ||
+        (avatars_ && avatars_->modified()) ||
+        (army_ && !army_->routes().isEmpty()) ||
+        priorClass.has_value();
+
+    quint64 permBytes = 0;
+    if (relClasses) {
+        if (hasClassData())
+            permBytes += quint64(classData().build(0x80243db0U).bytes.size());
+        else
+            permBytes += 136ULL * 1024ULL;
+        permBytes += 4096ULL; // native services + loader glue
+        if (relItems && hasItemData())
+            permBytes += quint64(itemData().build(0x80243db0U).size());
+        if (eqCap > 278)
+            permBytes += quint64((eqCap * 4 + 15) & ~15);
+        if (relConsumables && hasConsumableData())
+            permBytes += quint64(consumableData().build(0x80243db0U).size());
+        if (relConsumables || bagCap > 40)
+            permBytes += quint64((bagCap * 4 + 15) & ~15);
+        if (relAttacks) {
+            if (attacks_)
+                permBytes += quint64(attacks_->build(0x80243db0U).size() + attacks_->waveAStorageEstimate());
+            else
+                permBytes += 52ULL * 1024ULL;
+        }
+        if (expArmies)
+            permBytes += 72ULL * 1024ULL; // capacity runtime tables + code + migration + 4 KiB page align
+        if (hasCustomFlags)
+            permBytes += 2048ULL;
+        if (relAffinity)
+            permBytes += 1024ULL;
+        if (hasItemTrees)
+            permBytes += 6144ULL;
+        if (hasMovement)
+            permBytes += 6144ULL;
+        if (hasCustomMissions)
+            permBytes += 4096ULL;
+        const bool needSaves =
+            expArmies || hasCustomFlags || expClasses || relConsumables || bagCap > 40 ||
+            eqCap > 278 || records(Table::Classes).size() > 165 ||
+            (priorClass && priorClass->saves.installed());
+        if (needSaves)
+            permBytes += 26ULL * 1024ULL;
+    }
+
+    // Calibrated conservative lower-bound Wave A code overflow estimate (never false-positives on
+    // healthy 4 MiB builds like B04 while catching impossible kitchen-sink combos like B03 pre-compile).
+    quint64 ovfBytes = 0;
+    const int bfCount = int(currentTools.bugfixes().enabled().size());
+    ovfBytes += quint64(bfCount) * 900ULL;
+    if (expArmies)
+        ovfBytes += 36ULL * 1024ULL;
+    if (relAttacks)
+        ovfBytes += 24ULL * 1024ULL;
+    if (currentTools.highAttack().enabled())
+        ovfBytes += 6ULL * 1024ULL;
+    if (expClasses)
+        ovfBytes += 18ULL * 1024ULL;
+    if (eqCap > 278)
+        ovfBytes += 10ULL * 1024ULL;
+    if (relConsumables || bagCap > 40)
+        ovfBytes += 8ULL * 1024ULL;
+    if (hasCustomMusic)
+        ovfBytes += 4ULL * 1024ULL;
+    if (hasMovement)
+        ovfBytes += 6ULL * 1024ULL;
+    if (hasPortals)
+        ovfBytes += 4ULL * 1024ULL;
+    if (hasGradOath)
+        ovfBytes += 6ULL * 1024ULL;
+
+    est.permanentKiB = int((permBytes + 1023ULL) / 1024ULL);
+    est.estimatedOverflowKiB = int((ovfBytes + 1023ULL) / 1024ULL);
+    est.projectedFreeHeapKiB =
+        std::max(0, Stock4MiBBudgetEstimate::arenaTotalKiB - est.permanentKiB - est.estimatedOverflowKiB);
+    est.exceedsHardFloor = est.projectedFreeHeapKiB < Stock4MiBBudgetEstimate::requiredFreeHeapKiB;
+    est.tightWarning =
+        !est.exceedsHardFloor && est.projectedFreeHeapKiB < Stock4MiBBudgetEstimate::tightHeapWarnKiB;
+    if (est.exceedsHardFloor) {
+        est.summary = QString(
+            "4 MiB Stock N64 RAM budget exceeded before compile: estimated permanent data (~%1 KiB) + "
+            "shiftable code overflow (~%2 KiB) leaves ~%3 KiB of Arena 0 heap (need at least %4 KiB). "
+            "Switch Target N64 Hardware to 8 MiB Expansion Pak or reduce enabled features.")
+                          .arg(est.permanentKiB)
+                          .arg(est.estimatedOverflowKiB)
+                          .arg(est.projectedFreeHeapKiB)
+                          .arg(Stock4MiBBudgetEstimate::requiredFreeHeapKiB);
+    } else if (est.tightWarning) {
+        est.summary = QString(
+            "4 MiB Stock N64 RAM headroom is tight: estimated permanent data (~%1 KiB) + shiftable "
+            "overflow (~%2 KiB) leaves ~%3 KiB of Arena 0 heap (floor is %4 KiB).")
+                          .arg(est.permanentKiB)
+                          .arg(est.estimatedOverflowKiB)
+                          .arg(est.projectedFreeHeapKiB)
+                          .arg(Stock4MiBBudgetEstimate::requiredFreeHeapKiB);
+    } else {
+        est.summary = QString(
+            "4 MiB Stock N64 RAM budget OK: ~%1 KiB permanent + ~%2 KiB estimated overflow -> ~%3 KiB free Arena 0 heap.")
+                          .arg(est.permanentKiB)
+                          .arg(est.estimatedOverflowKiB)
+                          .arg(est.projectedFreeHeapKiB);
+    }
+    return est;
+}
 Project Project::fromRawRom(Rom rom, const QJsonObject &catalog) {
     rom.requireSupported();
     Project p;

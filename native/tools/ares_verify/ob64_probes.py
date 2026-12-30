@@ -101,6 +101,8 @@ ADDR_STAGE_RESUME_FLAG = 0x80186FF0  # D_80186FF0 (0 = fresh init)
 ADDR_MENU_MODE_FLAG = 0x801936E0  # D_801936E0
 ADDR_MAP_UNIT_POOL = 0x801910F0  # suspend_records_801910F0 (50 * 0xC0)
 ADDR_STAGE_CLOCK_HOUR = 0x80196A2C  # stageHour (u16, 0..23)
+ADDR_STAGE_CLOCK_MINUTE = 0x80196A2E  # g_stage_clock_minute (u8, 0..59)
+ADDR_STAGE_CLOCK_SUBTICK = 0x80196A2F  # D_80196A2F (u8 sub-minute counter)
 
 # Battle & cutscene launch symbols.
 ADDR_BATTLE_CLASH_DESC = 0x801976D8  # g_battle_clash_descriptor (28 B)
@@ -173,6 +175,8 @@ class RomMetadata:
     battle_stream_ptr_addr: int = ADDR_BATTLE_STREAM_PTR
     battle_env_dim_addr: int = ADDR_BATTLE_ENV_DIM
     cutscene_pose_dir_addr: int = ADDR_CUTSCENE_POSE_DIR
+    equipment_inventory_addr: int = ADDR_EQUIPMENT_INVENTORY
+    equipment_inventory_capacity: int = 278
     custom_scenario_keys: list[int] = field(default_factory=list)
     manifest_json: dict = field(default_factory=dict)
 
@@ -228,6 +232,16 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
     meta = RomMetadata(rom_path=rom_path)
     if len(raw) >= 0x5DC88 and raw[0x5DC80:0x5DC88] == b"LC05CLAS":
         meta.has_lc05clas = True
+        if len(raw) >= 0x5DD00:
+            data_rom, data_len = struct.unpack_from(">II", raw, 0x5DC80 + 12)
+            if data_rom >= 0x2800000 and data_len >= 64 and data_rom + data_len <= len(raw):
+                tail = raw[data_rom + data_len - 128 : data_rom + data_len]
+                eq_pos = tail.find(b"LCEQINV1")
+                if eq_pos >= 0 and eq_pos + 16 <= len(tail):
+                    eq_addr, eq_cap = struct.unpack_from(">II", tail, eq_pos + 8)
+                    if 0x80200000 <= eq_addr < 0x80800000 and 279 <= eq_cap <= 510:
+                        meta.equipment_inventory_addr = eq_addr
+                        meta.equipment_inventory_capacity = eq_cap
 
     if len(raw) >= 0x27C5C60 and raw[0x27C5C00:0x27C5C08] == b"LCBF0001":
         hdr = raw[0x27C5C00:0x27C5C60]
@@ -738,11 +752,13 @@ def _army_org_class_change_probe(ares: AresInstance, gdb: GdbClient, org_ws: int
     gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
     t_cc = time.monotonic()
     new_class = old_class
-    while time.monotonic() - t_cc < 30.0:
+    mode11_retries = 0
+    while time.monotonic() - t_cc < 35.0:
         cur_mode = gdb.read_s16(org_ws + ORG_OFF_MODE)
         if cur_mode == 11:
-            gdb.advance_frames(20, proc=ares.proc)
-            gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+            mode11_retries += 1
+            gdb.advance_frames(24 if mode11_retries > 2 else 18, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=5, release_frames=16, proc=ares.proc)
         else:
             gdb.advance_frames(8, proc=ares.proc)
         new_class = gdb.read_u8(
@@ -1101,11 +1117,13 @@ def suite_world_army_shop(
     wm_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
     assert wm_fb["non_black_ratio"] >= 0.10, f"World Map FB appears blank: {wm_fb}"
 
-    # Snapshot roster, Goth, and retail equipment before Army Org transactions so we restore cleanly.
+    # Snapshot roster, Goth, and live equipment inventory (retail or relocated LC13) before Army Org transactions.
     gdb.halt_at_frame_sync(proc=ares.proc)
     saved_roster = gdb.read_mem(ADDR_PLAYER_ROSTER, SIZE_PLAYER_ROSTER)
     saved_goth = gdb.read_u32(ADDR_PLAYER_GOTH)
-    saved_equip = gdb.read_mem(ADDR_EQUIPMENT_INVENTORY, SIZE_EQUIPMENT_INVENTORY)
+    equip_addr = meta.equipment_inventory_addr
+    equip_size = meta.equipment_inventory_capacity * 4
+    saved_equip = gdb.read_mem(equip_addr, equip_size)
 
     # Transition cleanly from World Map (State 5 -> native cleanup) into Army Org (State 6).
     hotload_state(gdb, ares.proc, 6, pre_setup=lambda g: g.write_u8(ADDR_MENU_MODE_FLAG, 0))
@@ -1172,7 +1190,7 @@ def suite_world_army_shop(
     gdb.halt_at_frame_sync(proc=ares.proc)
     gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
     gdb.write_u32(ADDR_PLAYER_GOTH, saved_goth)
-    gdb.write_mem(ADDR_EQUIPMENT_INVENTORY, saved_equip)
+    gdb.write_mem(equip_addr, saved_equip)
     gdb.advance_frames(10, proc=ares.proc)
 
     sram_roundtrip_res: Optional[dict] = None
@@ -1182,7 +1200,7 @@ def suite_world_army_shop(
         gdb.halt_at_frame_sync(proc=ares.proc)
         gdb.write_mem(ADDR_PLAYER_ROSTER, saved_roster)
         gdb.write_u32(ADDR_PLAYER_GOTH, saved_goth)
-        gdb.write_mem(ADDR_EQUIPMENT_INVENTORY, saved_equip)
+        gdb.write_mem(equip_addr, saved_equip)
 
     return {
         "ok": True,
@@ -1209,6 +1227,12 @@ def suite_stage_maps(
 
     for key in scenario_keys:
         def setup_stage(g: GdbClient, k: int = key) -> None:
+            # Hotloading directly between stages skips Stage Victory cleanup, so clear
+            # retail scenario enemy tables between fresh stage loads (matching normal exit).
+            if not meta.capacity_base:
+                g.write_mem(0x801953F0, bytes(0x16C))
+                g.write_mem(0x80195560, bytes(0x1450))
+                g.write_mem(0x801974DE, bytes(0x1F4))
             g.write_u8(ADDR_REQ_SCENARIO_A, k)
             g.write_u8(ADDR_REQ_SCENARIO_B, k)
             g.write_u8(ADDR_STAGE_RESUME_FLAG, 0)
@@ -1346,6 +1370,10 @@ def suite_suspend_save_resume(
     marker_hour = 15
 
     def setup_stage(g: GdbClient) -> None:
+        if not meta.capacity_base:
+            g.write_mem(0x801953F0, bytes(0x16C))
+            g.write_mem(0x80195560, bytes(0x1450))
+            g.write_mem(0x801974DE, bytes(0x1F4))
         g.write_u8(ADDR_REQ_SCENARIO_A, scenario_key)
         g.write_u8(ADDR_REQ_SCENARIO_B, scenario_key)
         g.write_u8(ADDR_STAGE_RESUME_FLAG, 0)
@@ -1381,6 +1409,8 @@ def suite_suspend_save_resume(
     reached_title = False
     for _attempt in range(3):
         gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, marker_hour)
+        gdb.write_u8(ADDR_STAGE_CLOCK_MINUTE, 0)
+        gdb.write_u8(ADDR_STAGE_CLOCK_SUBTICK, 0)
         gdb.advance_frames(6, proc=ares.proc)
         gdb.press_buttons(BTN_R, hold_frames=3, release_frames=24, proc=ares.proc)
         gdb.press_buttons(BTN_LEFT, hold_frames=2, release_frames=10, proc=ares.proc)

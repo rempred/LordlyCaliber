@@ -35,7 +35,7 @@ Placement placement(const QByteArray &bytes) {
         quint64(offset) + allocationSize > quint64(bytes.size()) ||
         (runtime && (runtime % 16 ||
             !((runtime >= 0x80187f00 && runtime <= 0x8018aa70 - runtimeSize) ||
-              (runtime >= 0x80243db0 && runtime <= 0x80400000 - runtimeSize)))) ||
+              (runtime >= 0x80243db0 && runtime <= 0x80800000U - runtimeSize)))) ||
         u32(h, 20) != crc32(bytes.mid(offset, allocationSize)))
         throw Error("Extended mission tables differ from their recorded allocation");
     return {int(offset), runtime, ver};
@@ -311,7 +311,7 @@ QByteArray MissionTables::canonicalCode(const Rom &rom, int offset, int length) 
 void MissionTables::linkRuntime(QByteArray &bytes, quint32 address) {
     auto p = placement(bytes);
     if (!p.offset) return;
-    if (address < 0x80243db0 || address > 0x80400000 - runtimeSize || address % 16)
+    if (address < 0x80243db0 || address > 0x80800000U - runtimeSize || address % 16)
         throw Error("Extended mission tables exceed permanent storage");
     const auto rom = Rom::fromBytes(bytes);
     const auto data = runtimeData(rom);

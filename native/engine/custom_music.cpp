@@ -173,17 +173,22 @@ std::pair<quint8, quint8> rateToPtrTablesPitch(int sampleRate) {
 
 } // namespace
 
+QJsonObject CustomTrackEntry::romComparableJson() const {
+    return QJsonObject{
+        {"name", name},
+        {"kind", kind == CustomTrackKind::VadpcmStream ? "vadpcmStream" : "libmusMidi"},
+        {"volume", volume},
+        {"sampleRate", sampleRate},
+        {"stereo", stereo},
+        {"loop", loop},
+        {"loopStartMs", loopStartMs},
+        {"loopEndMs", loopEndMs},
+        {"durationMs", durationMs},
+        {"payload", QString::fromLatin1(payload.toBase64())}};
+}
+
 QJsonObject CustomTrackEntry::json() const {
-    QJsonObject obj{{"name", name},
-                    {"kind", kind == CustomTrackKind::VadpcmStream ? "vadpcmStream" : "libmusMidi"},
-                    {"volume", volume},
-                    {"sampleRate", sampleRate},
-                    {"stereo", stereo},
-                    {"loop", loop},
-                    {"loopStartMs", loopStartMs},
-                    {"loopEndMs", loopEndMs},
-                    {"durationMs", durationMs},
-                    {"payload", QString::fromLatin1(payload.toBase64())}};
+    auto obj = romComparableJson();
     if (kind == CustomTrackKind::LibmusMidi && !midiSource.isEmpty())
         obj["midiSource"] = QString::fromLatin1(midiSource.toBase64());
     if (kind == CustomTrackKind::LibmusMidi && !midiTweaks.isEmpty())
@@ -533,6 +538,13 @@ QJsonObject CustomMusicLibrary::json() const {
     QJsonObject tracksObj;
     for (auto it = tracks_.cbegin(); it != tracks_.cend(); ++it)
         tracksObj[QString::number(it.key())] = it.value().json();
+    return {{"version", 1}, {"tracks", tracksObj}};
+}
+
+QJsonObject CustomMusicLibrary::romComparableJson() const {
+    QJsonObject tracksObj;
+    for (auto it = tracks_.cbegin(); it != tracks_.cend(); ++it)
+        tracksObj[QString::number(it.key())] = it.value().romComparableJson();
     return {{"version", 1}, {"tracks", tracksObj}};
 }
 

@@ -69,7 +69,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   bool userExtension = false, bool fixPetrifiedLeader = false,
                   bool zeroSmcHighAttack = false, const QByteArray &customFlagDefaults = {},
                   const ConsumableData *consumables = nullptr, int bagCapacity = 40,
-                  quint32 sortNamesKey = 0, quint32 ramBase = 0);
+                  quint32 sortNamesKey = 0, quint32 ramBase = 0, quint32 ramCeiling = 0x80400000U);
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const QByteArray &expandedPromotionSlot = {});
 } // namespace lordly

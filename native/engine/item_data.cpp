@@ -82,8 +82,8 @@ QByteArray ItemData::build(quint32 base) const {
     }
     bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
     bytes += weaponTypes_.build(base + quint32(bytes.size()));
-    if (base % 16 || quint64(base) + bytes.size() > 0x80400000)
-        throw Error("Expanded items exceed the reserved 4 MB RAM allocation");
+    if (base % 16 || quint64(base) + bytes.size() > 0x80800000ULL)
+        throw Error("Expanded items exceed the permanent RDRAM allocation");
     return bytes;
 }
 qsizetype ItemData::weaponTypesOffset() const {

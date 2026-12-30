@@ -93,8 +93,8 @@ QByteArray ConsumableData::build(quint32 base) const {
     }
     while (bytes.size() % 16)
         bytes.append(char(0));
-    if (base % 16 || quint64(base) + quint64(bytes.size()) > 0x80400000ULL)
-        throw Error("Expanded consumables exceed the reserved 4 MB RAM allocation");
+    if (base % 16 || quint64(base) + quint64(bytes.size()) > 0x80800000ULL)
+        throw Error("Expanded consumables exceed the permanent RDRAM allocation");
     return bytes;
 }
 

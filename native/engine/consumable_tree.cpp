@@ -550,24 +550,31 @@ QString ConsumableTree::label(const QJsonObject &node) {
 }
 
 bool ConsumableTree::usesCustomStoryFlags(const QJsonArray &tree) {
-    bool found = false;
+    for (int id : referencedStoryFlags(tree))
+        if (id >= 256)
+            return true;
+    return false;
+}
+
+QVector<int> ConsumableTree::referencedStoryFlags(const QJsonArray &tree) {
+    QVector<int> flags;
     std::function<void(const QJsonArray &)> scan = [&](const QJsonArray &nodes) {
         for (const auto &v : nodes) {
             const auto o = v.toObject();
             const auto t = o["type"].toString();
             if (t == "if") {
                 const auto c = o["condition"].toObject();
-                if (c["type"] == "storyFlag" && c["value"].toInt() >= 256)
-                    found = true;
+                if (c["type"] == "storyFlag")
+                    flags.append(c["value"].toInt());
                 scan(o["then"].toArray());
                 scan(o["else"].toArray());
-            } else if (t == "setStoryFlag" && o["minimum"].toInt() >= 256) {
-                found = true;
+            } else if (t == "setStoryFlag") {
+                flags.append(o["minimum"].toInt());
             }
         }
     };
     scan(tree);
-    return found;
+    return flags;
 }
 
 ConsumablePreviewOutcome ConsumableTree::simulate(const QJsonArray &tree, bool mapContext,

@@ -12,6 +12,7 @@
 #include "engine/tool_artwork.h"
 #include "engine/weapon_status.h"
 #include "rebuild/accepted_rom.h"
+#include "rebuild/elf_linker.h"
 #include <QByteArray>
 #include <QStringList>
 #include <cmath>
@@ -146,25 +147,15 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
             "battle_command_next_offset",
             {{"record = (u8 *)context + offset;\n"
-              "        type = record[0x10];\n"
-              "        /* Byte 3 excludes four leading bytes for 0x16 and includes them for 0x38. */\n"
-              "        if (type == 0x16) {\n"
-              "            offset += record[0x13] + 4;\n"
-              "        } else if (type == 0x38) {\n"
-              "            offset += record[0x13];\n"
-              "        } else if (type == 0) {\n"
-              "            scan_base = (u8 *)context;\n"
+              "        type = record[0x10];",
+              "record = context->commands + offset;\n"
+              "        type = record[0];"},
+             {"record[0x13]", "record[3]", true},
+             {"scan_base = (u8 *)context;\n"
               "            do {\n"
               "                offset++;\n"
               "            } while (*(u8 *)((u32)scan_base + offset + 0x10) == 0);",
-              "record = context->commands + offset;\n"
-              "        type = record[0];\n"
-              "        if (type == 0x16) {\n"
-              "            offset += record[3] + 4;\n"
-              "        } else if (type == 0x38) {\n"
-              "            offset += record[3];\n"
-              "        } else if (type == 0) {\n"
-              "            scan_base = context->commands;\n"
+              "scan_base = context->commands;\n"
               "            do {\n"
               "                offset++;\n"
               "            } while (offset < (u32)context->length && scan_base[offset] == 0);"}});
@@ -177,24 +168,11 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "    /*\n"
               "     * Save the tag at +1 within the record. The delay at +2 is left out of this adjustment.\n"
               "     */\n"
-              "    adjustment = record[0x11];\n"
-              "    switch (type) {\n"
-              "    case 0x16:\n"
-              "        size = record[0x13] + 4;\n"
-              "        break;\n"
-              "    case 0x38:\n"
-              "        size = record[0x13];\n"
-              "        break;",
+              "    adjustment = record[0x11];",
               "record = initial_context->commands + offset;\n"
               "    type = record[0];\n"
-              "    adjustment = record[1];\n"
-              "    switch (type) {\n"
-              "    case 0x16:\n"
-              "        size = record[3] + 4;\n"
-              "        break;\n"
-              "    case 0x38:\n"
-              "        size = record[3];\n"
-              "        break;"}});
+              "    adjustment = record[1];"},
+             {"record[0x13]", "record[3]", true}});
         QVector<ShiftableAnchoredEdit> insertEdits;
         insertEdits.append(ShiftableAnchoredEdit{
             "insert_pos = stream_entries + write_offset;",
@@ -2809,6 +2787,488 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "scenario_grant_map_pickup_and_start_camera",
             {{"for (i = 0; i < 40; i++) {",
               "for (i = 0; i < " + capStr + "; i++) {"}});
+        // Wave 3B: lift hardcoded retail 40-slot bag bounds introduced by Layer-0 bugfixes 1.22 & 5.10.
+        if (tools.bugfixes().isEnabled("squad_pack_compaction_duplication")) {
+            addRuleTransform(
+                composer, "builtin:bag_cap:bf122_pack_compaction",
+                "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+                "army_org_update_squad_item_capacity",
+                {{"if (stock < 40 && g_item_inventory[stock].field02 != 0) {",
+                  "if (stock < " + capStr + " && g_item_inventory[stock].field02 != 0) {"}});
+        }
+        if (tools.bugfixes().isEnabled("defensive_bounds_and_type_guards")) {
+            addRuleTransform(
+                composer, "builtin:bag_cap:bf510_excess_trim",
+                "src/overlays/descriptor_07/stage_map_requests_and_battle_clashes.c",
+                "func_001191CC",
+                {{"if (index < 40 && D_80193AC2[index * 4] != 0) {",
+                  "if (index < " + capStr + " && D_80193AC2[index * 4] != 0) {"}});
+        }
+    }
+
+    // Wave 3A/3B: Relocated & expanded g_equipment_inventory (279..510 slots) + 0x1FF OOB guards.
+    {
+        const int eqCap = std::clamp(options.equipmentInventoryCapacity, 278, 510);
+        const auto &bf = tools.bugfixes();
+        const bool bf112 = bf.isEnabled("story_promotion_equipment_stock_fix");
+        const bool bf115 = bf.isEnabled("army_org_formation_class_panel_oob_reads");
+        const bool bf410 = bf.isEnabled("army_org_and_shop_display_polish");
+        const bool bf510 = bf.isEnabled("defensive_bounds_and_type_guards");
+        const bool guardEquipOob = options.relocateItems || eqCap > 278 || bf510;
+        const QByteArray eqCapStr = QByteArray::number(eqCap);
+        const QByteArray eqBytesStr = QByteArray::number(eqCap * 4);
+
+        if (eqCap > 278) {
+            QByteArray hdr = readBuildFile(
+                ":/game/accepted/library/include/game/character_equipment_preview.h");
+            hdr.replace("#define EQUIPMENT_INVENTORY_CAPACITY    0x116",
+                        "#define EQUIPMENT_INVENTORY_CAPACITY    " + eqCapStr);
+            hdr.replace("#define EQUIPMENT_INVENTORY_CHECK_LIMIT 0x117",
+                        "#define EQUIPMENT_INVENTORY_CHECK_LIMIT " + eqCapStr);
+            headerOverrides["include/game/character_equipment_preview.h"] = std::move(hdr);
+        }
+
+        if (guardEquipOob) {
+            // 1-2. inventory_and_roster.c: guard 0x1FF misses in inventory_recount_equipped & character_delete_record.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:recount_guard",
+                "src/engine/inventory_and_roster.c", "inventory_recount_equipped",
+                {{"equipment[index].equipped_count = g_equipment_inventory[index].equipped_count + 1;",
+                  "if (index < EQUIPMENT_INVENTORY_CAPACITY) equipment[index].equipped_count = g_equipment_inventory[index].equipped_count + 1;",
+                  true}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:delete_char_guard",
+                "src/engine/inventory_and_roster.c", "character_delete_record",
+                {{"            if (equipment_id != 0) {\n"
+                  "                inventory_index = find_entry(inventory, equipment_id, EQUIPMENT_INVENTORY_CAPACITY);\n"
+                  "                inventory[inventory_index].equipped_count =\n"
+                  "                    g_equipment_inventory[inventory_index].equipped_count - 1;\n"
+                  "            }",
+                  "            if (equipment_id != 0) {\n"
+                  "                inventory_index = find_entry(inventory, equipment_id, EQUIPMENT_INVENTORY_CAPACITY);\n"
+                  "                if (inventory_index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                    inventory[inventory_index].equipped_count =\n"
+                  "                        g_equipment_inventory[inventory_index].equipped_count - 1;\n"
+                  "                }\n"
+                  "            }"},
+                 {"                if (equipment_get_rank(equipment_id) == 0) {\n"
+                  "                    inventory[inventory_index].total_count =\n"
+                  "                        g_equipment_inventory[inventory_index].total_count - 1;\n"
+                  "                }\n"
+                  "                inventory[inventory_index].equipped_count =\n"
+                  "                    g_equipment_inventory[inventory_index].equipped_count - 1;\n"
+                  "                if (g_equipment_inventory[inventory_index].total_count == 0) {\n"
+                  "                    g_equipment_inventory[inventory_index].equipment_id = 0;\n"
+                  "                }",
+                  "                if (inventory_index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                    if (equipment_get_rank(equipment_id) == 0) {\n"
+                  "                        inventory[inventory_index].total_count =\n"
+                  "                            g_equipment_inventory[inventory_index].total_count - 1;\n"
+                  "                    }\n"
+                  "                    inventory[inventory_index].equipped_count =\n"
+                  "                        g_equipment_inventory[inventory_index].equipped_count - 1;\n"
+                  "                    if (g_equipment_inventory[inventory_index].total_count == 0) {\n"
+                  "                        g_equipment_inventory[inventory_index].equipment_id = 0;\n"
+                  "                    }\n"
+                  "                }"}});
+
+            // 3. story_event_dispatch_and_army_actions.c: guard remove_equipped & change_default (BF 1.12 already guards both).
+            if (!bf112) {
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:story_default_guard",
+                    "src/engine/story_event_dispatch_and_army_actions.c", {},
+                    {{"static inline void remove_equipped(u16 item)\n"
+                      "{\n"
+                      "    g_equipment_inventory[(u16)inventory_find_equipment_index(item)].equipped_count--;\n"
+                      "}",
+                      "static inline void remove_equipped(u16 item)\n"
+                      "{\n"
+                      "    u16 lc_i = (u16)inventory_find_equipment_index(item);\n"
+                      "    if (lc_i < EQUIPMENT_INVENTORY_CAPACITY)\n"
+                      "        g_equipment_inventory[lc_i].equipped_count--;\n"
+                      "}"},
+                     {"    entry = &g_equipment_inventory[index];\n"
+                      "    /*\n"
+                      "     * A stack already at 99 still gains an assignment, so available stock may\n"
+                      "     * decrease.\n"
+                      "     */\n"
+                      "    if (entry->total_count < 99) ++entry->total_count;\n"
+                      "    ++entry->equipped_count;",
+                      "    if (index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                      "        entry = &g_equipment_inventory[index];\n"
+                      "        if (entry->total_count < 99) ++entry->total_count;\n"
+                      "        ++entry->equipped_count;\n"
+                      "    }"}});
+            }
+
+            // 4. campaign_class_default_equipment.c: guard 0x1FF and lift 0x116.
+            {
+                QVector<ShiftableAnchoredEdit> edits{
+                    {"static inline void remove_equipped(u16 item)\n"
+                     "{\n"
+                     "    g_equipment_inventory[(u16)inventory_find_equipment_index(item)].equipped_count--;\n"
+                     "}",
+                     "static inline void remove_equipped(u16 item)\n"
+                     "{\n"
+                     "    u16 lc_i = (u16)inventory_find_equipment_index(item);\n"
+                     "    if (lc_i < EQUIPMENT_INVENTORY_CAPACITY)\n"
+                     "        g_equipment_inventory[lc_i].equipped_count--;\n"
+                     "}"},
+                    {"    entry = &g_equipment_inventory[index];\n"
+                     "    /* Even at the stack limit of 99 the next assignment still increments equipped_count. */\n"
+                     "    if (entry->total_count < 99) {\n"
+                     "        ++entry->total_count;\n"
+                     "    }\n"
+                     "    ++entry->equipped_count;",
+                     "    if (index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                     "        entry = &g_equipment_inventory[index];\n"
+                     "        if (entry->total_count < 99) {\n"
+                     "            ++entry->total_count;\n"
+                     "        }\n"
+                     "        ++entry->equipped_count;\n"
+                     "    }"}};
+                if (eqCap > 278) {
+                    edits.append(ShiftableAnchoredEdit{"for (slot = 0; slot < 0x116; ++slot) {",
+                                                       "for (slot = 0; slot < " + eqCapStr + "; ++slot) {"});
+                }
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:campaign_default_guard",
+                    "src/lib/loader_00079730/campaign_class_default_equipment.c", {},
+                    std::move(edits));
+            }
+
+            // 5. inventory_add_and_equip_equipment.c: guard full-table index == capacity.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:add_and_equip_guard",
+                "src/overlays/descriptor_07/inventory_add_and_equip_equipment.c",
+                "inventory_add_and_equip_equipment",
+                {{"        if (g_equipment_inventory[index].total_count >= EQUIPMENT_INVENTORY_STACK_LIMIT) {\n"
+                  "            g_equipment_inventory[index].total_count = EQUIPMENT_INVENTORY_MAX_STACK;\n"
+                  "        }\n"
+                  "        if (g_equipment_inventory[index].equipped_count >= EQUIPMENT_INVENTORY_STACK_LIMIT) {\n"
+                  "            g_equipment_inventory[index].equipped_count = EQUIPMENT_INVENTORY_MAX_STACK;\n"
+                  "        }",
+                  "        if (index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "            if (g_equipment_inventory[index].total_count >= EQUIPMENT_INVENTORY_STACK_LIMIT) {\n"
+                  "                g_equipment_inventory[index].total_count = EQUIPMENT_INVENTORY_MAX_STACK;\n"
+                  "            }\n"
+                  "            if (g_equipment_inventory[index].equipped_count >= EQUIPMENT_INVENTORY_STACK_LIMIT) {\n"
+                  "                g_equipment_inventory[index].equipped_count = EQUIPMENT_INVENTORY_MAX_STACK;\n"
+                  "            }\n"
+                  "        }"}});
+
+            // 6. campaign_menu_army_presets.c: guard 0x1FF slot write (+ lift 0x458 / 0x116 when eqCap > 278).
+            {
+                QVector<ShiftableAnchoredEdit> presetEdits{
+                    {"            /* There is no second check for 0x1FF or cap on either byte increment. */\n"
+                     "            g_equipment_inventory[slot].equipment_id = id;\n"
+                     "            g_equipment_inventory[slot].equipped_count++;\n"
+                     "            g_equipment_inventory[slot].total_count++;",
+                     "            if (slot < " + eqCapStr + ") {\n"
+                     "                g_equipment_inventory[slot].equipment_id = id;\n"
+                     "                g_equipment_inventory[slot].equipped_count++;\n"
+                     "                g_equipment_inventory[slot].total_count++;\n"
+                     "            }"}};
+                if (eqCap > 278) {
+                    presetEdits.append(ShiftableAnchoredEdit{"for (i = 0; i < 0x116; i++) {",
+                                                             "for (i = 0; i < " + eqCapStr + "; i++) {"});
+                }
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:preset_guard",
+                    "src/overlays/descriptor_17/campaign_menu_army_presets.c", {},
+                    std::move(presetEdits));
+                if (eqCap > 278) {
+                    addRuleTransform(
+                        composer, "builtin:equip_inv_cap:preset_clear",
+                        "src/overlays/descriptor_17/campaign_menu_army_presets.c",
+                        "campaign_menu_reset_army_and_campaign_data",
+                        {{"bzero(g_equipment_inventory, 0x458);",
+                          "bzero(g_equipment_inventory, " + eqBytesStr + ");"}});
+                }
+            }
+
+            // 7. scenario_item_use_and_map_rewards.c: guard full-table index & lift 278.
+            {
+                QVector<ShiftableAnchoredEdit> pickupEdits{
+                    {"if (g_equipment_inventory[i].field03 >= 100) g_equipment_inventory[i].field03 = 99;",
+                     "if (i < " + eqCapStr + " && g_equipment_inventory[i].field03 >= 100) g_equipment_inventory[i].field03 = 99;"}};
+                if (eqCap > 278) {
+                    pickupEdits.append(ShiftableAnchoredEdit{"for (i = 0; i < 278; i++) {",
+                                                             "for (i = 0; i < " + eqCapStr + "; i++) {"});
+                }
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:map_pickup_equip",
+                    "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+                    "scenario_grant_map_pickup_and_start_camera",
+                    std::move(pickupEdits));
+            }
+
+            // 8. scenario_end_results_and_transformations.c: guard unequip_item (+ lift BF 5.10 0x116).
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:scenario_end_unequip",
+                "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", {},
+                {{"        u16 index = inventory_find_equipment_index(item_id);\n"
+                  "        g_equipment_inventory[index].equipped_count--;\n"
+                  "        if (!equipment_get_rank(item_id))\n"
+                  "            g_equipment_inventory[index].total_count--;",
+                  "        u16 index = inventory_find_equipment_index(item_id);\n"
+                  "        if (index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "            g_equipment_inventory[index].equipped_count--;\n"
+                  "            if (!equipment_get_rank(item_id))\n"
+                  "                g_equipment_inventory[index].total_count--;\n"
+                  "        }"}});
+            if (eqCap > 278 && bf510) {
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:bf510_angel_knight",
+                    "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c",
+                    "scenario_end_has_spare_angel_knight_equipment",
+                    {{"if (inventory_index >= 0x116 ||",
+                      "if (inventory_index >= " + eqCapStr + " ||"}});
+            }
+
+            // 9. army_org_class_change_and_selection_rules.c: guard 0x1FF (when !bf115) & lift 0x116.
+            if (!bf115) {
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:class_avail_guard",
+                    "src/ui/dma_00087200/army_org_class_change_and_selection_rules.c",
+                    "army_org_count_class_change_availability",
+                    {{"            u8 inventory_index = inventory_find_equipment_index(item);\n"
+                      "            /* The difference is stored unsigned. Equipped counts above total would wrap. */\n"
+                      "            u32 count = g_equipment_inventory[inventory_index].total_count\n"
+                      "                      - g_equipment_inventory[inventory_index].equipped_count;",
+                      "            u16 inventory_index = (u16)inventory_find_equipment_index(item);\n"
+                      "            u32 count = (inventory_index < EQUIPMENT_INVENTORY_CAPACITY &&\n"
+                      "                g_equipment_inventory[inventory_index].total_count >\n"
+                      "                g_equipment_inventory[inventory_index].equipped_count)\n"
+                      "                ? (u32)(g_equipment_inventory[inventory_index].total_count -\n"
+                      "                        g_equipment_inventory[inventory_index].equipped_count)\n"
+                      "                : 0U;"}});
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:set_limit_guard",
+                    "src/ui/dma_00087200/army_org_class_change_and_selection_rules.c",
+                    "army_org_get_class_equipment_set_purchase_limit",
+                    {{"            room = EQUIPMENT_INVENTORY_MAX_STACK -\n"
+                      "                stock[(u16)inventory_find_equipment_index(equipment)].total_count;",
+                      "            {\n"
+                      "                u16 lc_i = (u16)inventory_find_equipment_index(equipment);\n"
+                      "                room = EQUIPMENT_INVENTORY_MAX_STACK -\n"
+                      "                    (lc_i < EQUIPMENT_INVENTORY_CAPACITY ? stock[lc_i].total_count : 0);\n"
+                      "            }"}});
+            }
+            if (eqCap > 278) {
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:find_empty_slot",
+                    "src/ui/dma_00087200/army_org_class_change_and_selection_rules.c",
+                    "army_org_find_empty_equipment_inventory_slot",
+                    {{"} while (count < 0x116);",
+                      "} while (count < " + eqCapStr + ");"}});
+            }
+
+            // 10. army_org_member_rename_and_equipment.c: guard 0x1FF on outgoing override release.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:rename_equip_guard",
+                "src/ui/dma_00087200/army_org_member_rename_and_equipment.c", {},
+                {{"                if (default_item != current_item) {\n"
+                  "                    g_equipment_inventory[index].equipped_count--;\n"
+                  "                }",
+                  "                if (default_item != current_item && index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                    g_equipment_inventory[index].equipped_count--;\n"
+                  "                }"}});
+
+            // 11. army_org_roster_and_equipment.c: guard 0x1FF on both unequip decrements.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:roster_equip_guard",
+                "src/ui/dma_00087200/army_org_roster_and_equipment.c", {},
+                {{"        if (id != 0) {\n"
+                  "            g_equipment_inventory[(u16)inventory_find_equipment_index(id)].equipped_count--;\n"
+                  "        }",
+                  "        if (id != 0) {\n"
+                  "            u16 lc_i = (u16)inventory_find_equipment_index(id);\n"
+                  "            if (lc_i < EQUIPMENT_INVENTORY_CAPACITY)\n"
+                  "                g_equipment_inventory[lc_i].equipped_count--;\n"
+                  "        }"},
+                 {"                        g_equipment_inventory[(u16)inventory_find_equipment_index(selected)].equipped_count--;",
+                  "                        {\n"
+                  "                            u16 lc_i = (u16)inventory_find_equipment_index(selected);\n"
+                  "                            if (lc_i < EQUIPMENT_INVENTORY_CAPACITY)\n"
+                  "                                g_equipment_inventory[lc_i].equipped_count--;\n"
+                  "                        }"}});
+
+            // 12. army_org_update_class_change_menu.c: guard 0x1FF and full-table slot allocation.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:class_change_menu_guard",
+                "src/lib/army_org_update_class_change_menu.c", {},
+                {{"                if (item) {\n"
+                  "                    inventory_index = inventory_find_equipment_index(item);\n"
+                  "                    g_equipment_inventory[inventory_index].equipped_count--;\n"
+                  "                }",
+                  "                if (item) {\n"
+                  "                    inventory_index = inventory_find_equipment_index(item);\n"
+                  "                    if (inventory_index < EQUIPMENT_INVENTORY_CAPACITY)\n"
+                  "                        g_equipment_inventory[inventory_index].equipped_count--;\n"
+                  "                }",
+                  true},
+                 {"                    if (inventory_index == EQUIPMENT_INVENTORY_NOT_FOUND) {\n"
+                  "                        inventory_index = army_org_find_empty_equipment_inventory_slot();\n"
+                  "                        entry = &g_equipment_inventory[inventory_index];\n"
+                  "                        entry->equipment_id = item;\n"
+                  "                        entry->equipped_count = 0;\n"
+                  "                        entry->total_count = 0;\n"
+                  "                    }\n"
+                  "                    entry = &g_equipment_inventory[inventory_index];\n"
+                  "                    if (entry->equipped_count < entry->total_count) {\n"
+                  "                        entry->equipped_count++;\n"
+                  "                    } else {\n"
+                  "                        entry->equipped_count++;\n"
+                  "                        entry->total_count++;\n"
+                  "                    }",
+                  "                    if (inventory_index == EQUIPMENT_INVENTORY_NOT_FOUND) {\n"
+                  "                        inventory_index = army_org_find_empty_equipment_inventory_slot();\n"
+                  "                        if (inventory_index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                            entry = &g_equipment_inventory[inventory_index];\n"
+                  "                            entry->equipment_id = item;\n"
+                  "                            entry->equipped_count = 0;\n"
+                  "                            entry->total_count = 0;\n"
+                  "                        }\n"
+                  "                    }\n"
+                  "                    if (inventory_index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                        entry = &g_equipment_inventory[inventory_index];\n"
+                  "                        if (entry->equipped_count < entry->total_count) {\n"
+                  "                            entry->equipped_count++;\n"
+                  "                        } else {\n"
+                  "                            entry->equipped_count++;\n"
+                  "                            entry->total_count++;\n"
+                  "                        }\n"
+                  "                    }"}});
+
+            // 13. army_org_buy_class_equipment_sets.c: guard full-table slot allocation.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:buy_sets_guard",
+                "src/lib/army_org_buy_class_equipment_sets.c", {},
+                {{"                        if (index == missing) {\n"
+                  "                            index = army_org_find_empty_equipment_inventory_slot();\n"
+                  "                            entry = inventory_entry(inventory, index);\n"
+                  "                            entry->equipment_id = item;\n"
+                  "                            entry->equipped_count = 0;\n"
+                  "                            entry->total_count = 0;\n"
+                  "                        }\n"
+                  "                        entry = inventory_entry(inventory, index);\n"
+                  "                        entry->total_count += amount;",
+                  "                        if (index == missing) {\n"
+                  "                            index = army_org_find_empty_equipment_inventory_slot();\n"
+                  "                            if (index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                                entry = inventory_entry(inventory, index);\n"
+                  "                                entry->equipment_id = item;\n"
+                  "                                entry->equipped_count = 0;\n"
+                  "                                entry->total_count = 0;\n"
+                  "                            }\n"
+                  "                        }\n"
+                  "                        if (index < EQUIPMENT_INVENTORY_CAPACITY) {\n"
+                  "                            entry = inventory_entry(inventory, index);\n"
+                  "                            entry->total_count += amount;\n"
+                  "                        }"}});
+        }
+
+        if (eqCap > 278) {
+            // 14-16. Lift bzero(g_equipment_inventory, 0x458) across campaign init, start menu, and stage setup.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:init_defaults_clear",
+                "src/lib/campaign_initialize_army_defaults.c", "func_0005ac70",
+                {{"bzero(g_equipment_inventory, 0x458);",
+                  "bzero(g_equipment_inventory, " + eqBytesStr + ");"}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:start_menu_clear",
+                "src/overlays/descriptor_15/campaign_start_menu_and_scene_resources.c",
+                "func_001D207C",
+                {{"bzero(g_equipment_inventory, 0x458);",
+                  "bzero(g_equipment_inventory, " + eqBytesStr + ");"}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:stage_setup_clear",
+                "src/overlays/scenario/loader_00195410/scenario_stage_setup.c",
+                "func_001960A8",
+                {{"bzero((void *)((u32)g_equipment_inventory), 0x458);",
+                  "bzero((void *)((u32)g_equipment_inventory), " + eqBytesStr + ");"}});
+
+            // 17-20. Lift hardcoded 0x116 / 278 / 0x117 limits in template creation, stage grant, shop add, battle recruitment & transfer.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:template_member",
+                "src/lib/army_create_template_member.c", {},
+                {{"0x116", eqCapStr, true}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:stage_grant",
+                "src/overlays/descriptor_07/stage_unit_and_site_services.c",
+                "func_00130E60",
+                {{"0x116", eqCapStr, true}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:shop_add",
+                "src/lib/shop_add_purchased_stock.c", "func_0019B4C4",
+                {{"for (index = 0; index < 278; index++) {",
+                  "for (index = 0; index < " + eqCapStr + "; index++) {"}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:battle_recruit",
+                "src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", {},
+                {{"INVENTORY_CAPACITY = 0x116,",
+                  "INVENTORY_CAPACITY = " + eqCapStr + ","},
+                 {"if (s >= 0x117) {",
+                  "if (s >= " + eqCapStr + ") {"}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:scenario_transfer",
+                "src/lib/scenario_transfer_squad_by_class_to_player.c", {},
+                {{"INVENTORY_CAPACITY = 0x116,",
+                  "INVENTORY_CAPACITY = " + eqCapStr + ","}});
+
+            // 21-22. Recompile TUs referencing EQUIPMENT_INVENTORY_CHECK_LIMIT from header override.
+            addUnitAppendix(
+                composer, "builtin:equip_inv_cap:battle_targets_recompile",
+                "src/battle/loader_0022a280/battle_action_targets_and_effects.c",
+                "/* Expanded equipment inventory capacity recompile */");
+            addUnitAppendix(
+                composer, "builtin:equip_inv_cap:post_battle_promo_recompile",
+                "src/lib/battle_find_post_battle_class_change.c",
+                "/* Expanded equipment inventory capacity recompile */");
+
+            // 23. ArmyOrgWorkspace list_entries[255] overflow guard (prevents stomping list_count_1DEC/field_1DED).
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:army_filtered_cap",
+                "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+                "army_org_build_filtered_inventory_list",
+                {{"        if (include_entry) {\n"
+                  "            /* KMC keeps the output cursor and count together in this block. */",
+                  "        if (include_entry && count < 254) {\n"
+                  "            /* KMC keeps the output cursor and count together in this block. */"}});
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:army_matching_cap",
+                "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+                "army_org_build_matching_equipment_list",
+                {{"equipment_get_category(g_equipment_inventory[slot].equipment_id) == category) {",
+                  "equipment_get_category(g_equipment_inventory[slot].equipment_id) == category && count < 254) {"}});
+
+            // 24. Widen u8 previous_index / previous_row in Army Org inventory menus (BF 4.10 already widens these).
+            if (!bf410) {
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:army_unequip_u16",
+                    "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+                    "army_org_update_inventory_unequip_menu",
+                    {{"    u8 previous_category, previous_index;",
+                      "    u8 previous_category;\n    u16 previous_index;"},
+                     {"        previous_index = (u8)ROW_INDEX(menu, SELECTION(menu));",
+                      "        previous_index = ROW_INDEX(menu, SELECTION(menu));"}});
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:army_swap_u16",
+                    "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+                    "army_org_update_inventory_swap_menu",
+                    {{"    u8 previous_category, previous_index;",
+                      "    u8 previous_category;\n    u16 previous_index;"},
+                     {"        previous_index = (u8)ROW_INDEX(menu, SELECTION(menu));",
+                      "        previous_index = ROW_INDEX(menu, SELECTION(menu));"}});
+                addRuleTransform(
+                    composer, "builtin:equip_inv_cap:army_sale_u16",
+                    "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+                    "army_org_update_inventory_sale_menu",
+                    {{"    u8 category, previous_row;",
+                      "    u8 category;\n    u16 previous_row;"}});
+            }
+        }
     }
 
     // When both Shops and relocated consumables / expanded bag are active, bring the 3 shop C

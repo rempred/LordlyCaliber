@@ -4,6 +4,7 @@
 #include "item-context.h"
 #include "game/army_org.h"
 #include "game/clock420.h"
+#include "native-services.h"
 
 #ifndef LC_CUSTOM_STORY_FLAGS_ADDR
 #define LC_CUSTOM_STORY_FLAGS_ADDR 0U
@@ -13,6 +14,9 @@
 #endif
 #ifndef LC_BAG_CAPACITY
 #define LC_BAG_CAPACITY 40
+#endif
+#ifndef LC_EQUIP_INV_CAPACITY
+#define LC_EQUIP_INV_CAPACITY 278
 #endif
 
 typedef struct {
@@ -33,13 +37,30 @@ extern s32 lc_base_effect(u8, s32, u16, u8);
 extern u32 g_player_goth;
 extern u8 g_chaos_frame;
 extern Clock420 g_stage_clock_hour;
-extern s32 event_flag_test(s16 flag);
-extern void event_flag_set(s32 flag, s32 value);
 extern LcEquipInv g_equipment_inventory[];
-extern s32 inventory_find_equipment_index(s32 equipment_id);
-extern u8 equipment_get_rank(u16 equipment_id);
-extern u8 item_get_target_mode(s32 item_id);
 extern u8 *g_army_org_workspace;
+
+static s32 lc_svc_event_flag_test(s16 flag) {
+    return ((s32 (*)(s16))lc_native_services[LC_NSVC_EVENT_FLAG_TEST])(flag);
+}
+static void lc_svc_event_flag_set(s32 flag, s32 value) {
+    ((void (*)(s32, s32))lc_native_services[LC_NSVC_EVENT_FLAG_SET])(flag, value);
+}
+static s32 lc_svc_find_equip_index(s32 equipment_id) {
+    return ((s32 (*)(s32))lc_native_services[LC_NSVC_FIND_EQUIP_INDEX])(equipment_id);
+}
+static u8 lc_svc_equip_get_rank(u16 equipment_id) {
+    return ((u8 (*)(u16))lc_native_services[LC_NSVC_EQUIP_GET_RANK])(equipment_id);
+}
+static s32 lc_svc_func_00040ff4(s32 a, s32 b) {
+    return ((s32 (*)(s32, s32))lc_native_services[LC_NSVC_FUNC_00040FF4])(a, b);
+}
+static u8 lc_svc_item_get_target_mode(s32 item_id) {
+    return ((u8 (*)(s32))lc_native_services[LC_NSVC_ITEM_GET_TARGET_MODE])(item_id);
+}
+static void lc_svc_char_apply_level_up(CharacterRecord *c) {
+    ((void (*)(CharacterRecord *))lc_native_services[LC_NSVC_CHAR_APPLY_LEVEL_UP])(c);
+}
 
 typedef struct {
     s32 amount;
@@ -100,7 +121,7 @@ static s32 limit(s32 id) {
     s32 n, cap;
     if (id < 100)
         return maximum(id);
-    n = func_00040FF4(0, id);
+    n = lc_svc_func_00040ff4(0, id);
     cap = maximum(id) / 3 * n;
     if (n == 3)
         cap += maximum(id) % 3;
@@ -165,7 +186,7 @@ static u16 *item_stat(CharacterRecord *row, unsigned index) {
 
 static int story_flag_read(int flag) {
     if (flag >= 0 && flag < 256)
-        return event_flag_test((s16)flag) != 0;
+        return lc_svc_event_flag_test((s16)flag) != 0;
     if (LC_CUSTOM_STORY_FLAGS_ADDR != 0U && flag >= 256 && flag < 768) {
         const u8 *cf = (const u8 *)LC_CUSTOM_STORY_FLAGS_ADDR;
         u32 idx = (u32)(flag - 256);
@@ -176,7 +197,7 @@ static int story_flag_read(int flag) {
 
 static void story_flag_write(int flag, int on) {
     if (flag >= 0 && flag < 256) {
-        event_flag_set(flag, on ? 1 : 0);
+        lc_svc_event_flag_set(flag, on ? 1 : 0);
         return;
     }
     if (LC_CUSTOM_STORY_FLAGS_ADDR != 0U && flag >= 256 && flag < 768) {
@@ -246,12 +267,12 @@ static void lc_unequip_item(u16 item_id) {
     s32 idx;
     if (!item_id)
         return;
-    idx = inventory_find_equipment_index((s32)item_id);
-    if (idx < 0 || idx >= 0x116)
+    idx = lc_svc_find_equip_index((s32)item_id);
+    if (idx < 0 || idx >= LC_EQUIP_INV_CAPACITY)
         return;
     if (g_equipment_inventory[idx].equipped_count > 0)
         g_equipment_inventory[idx].equipped_count--;
-    if (!equipment_get_rank(item_id) && g_equipment_inventory[idx].total_count > 0)
+    if (!lc_svc_equip_get_rank(item_id) && g_equipment_inventory[idx].total_count > 0)
         g_equipment_inventory[idx].total_count--;
     if (g_equipment_inventory[idx].total_count == 0)
         g_equipment_inventory[idx].equipment_id = 0;
@@ -261,15 +282,15 @@ static void lc_add_equip_item(u16 item_id) {
     s32 idx, i;
     if (!item_id)
         return;
-    idx = inventory_find_equipment_index((s32)item_id);
-    if (idx >= 0 && idx < 0x116) {
+    idx = lc_svc_find_equip_index((s32)item_id);
+    if (idx >= 0 && idx < LC_EQUIP_INV_CAPACITY) {
         if (g_equipment_inventory[idx].total_count < 99)
             g_equipment_inventory[idx].total_count++;
         if (g_equipment_inventory[idx].equipped_count < 99)
             g_equipment_inventory[idx].equipped_count++;
         return;
     }
-    for (i = 0; i < 0x116; i++) {
+    for (i = 0; i < LC_EQUIP_INV_CAPACITY; i++) {
         if (g_equipment_inventory[i].equipment_id == 0) {
             g_equipment_inventory[i].equipment_id = item_id;
             g_equipment_inventory[i].total_count = 1;
@@ -584,7 +605,7 @@ int lc_tree_prepare(int item, int id, int context, int query) {
     code = (const u8 *)lc_tree_index[item];
     if (!query)
         return tree_can_apply(code, 0, id, context, 0);
-    squad_mode = (item_get_target_mode(item) == 2);
+    squad_mode = (lc_svc_item_get_target_mode(item) == 2);
     if (!squad_mode || BATCH_STATE != 1 || BATCH_ITEM != (u32)item) {
         batch_clear();
         BATCH_STATE = 1;
@@ -787,7 +808,7 @@ static void apply_step(int id, Step *s) {
     }
     if (op == 30) {
         if (id >= 100 && hp(id) > 0 && hp(id) < g_player_soldier_pool.max_hp) {
-            s32 shortfall = 3 - func_00040FF4(0, id);
+            s32 shortfall = 3 - lc_svc_func_00040ff4(0, id);
             g_player_soldier_pool.hp[id - 100] = g_player_soldier_pool.max_hp;
             if (shortfall > 0) {
                 s32 tot = (s32)g_player_soldier_pool.total_count + shortfall;
@@ -830,7 +851,7 @@ static void apply_step(int id, Step *s) {
     }
     if (op == 5) {
         for (i = 0; i < n && c->level < 99; i++)
-            character_apply_level_up(c);
+            lc_svc_char_apply_level_up(c);
         return;
     }
     if (op == 17) {
@@ -844,7 +865,7 @@ static void apply_step(int id, Step *s) {
         xp = (s32)g_player_character_records[id].experience + n;
         while (xp >= 100 && c->level < 99) {
             xp -= 100;
-            character_apply_level_up(c);
+            lc_svc_char_apply_level_up(c);
         }
         g_player_character_records[id].experience = (u8)(c->level >= 99 ? 0 : xp);
         return;
@@ -946,7 +967,7 @@ s32 lc_tree_effect(u8 apply, s32 value, u16 item, u8 id) {
     if (!p->valid || p->item != item)
         return 0;
     p->valid = 0;
-    squad_mode = (item_get_target_mode(item) == 2);
+    squad_mode = (lc_svc_item_get_target_mode(item) == 2);
     if (BATCH_ITEM == (u32)item)
         BATCH_STATE = 2;
     for (i = 0; i < p->count; i++) {

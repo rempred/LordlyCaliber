@@ -137,6 +137,15 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             tools.hardwareTarget() == HardwareTarget::ExpansionPak8MiB ? "8mb" : "4mb";
         raw["situationBgm"] = tools.situationBgm().json();
         raw["expansionPakRequirements"] = QJsonArray::fromStringList(p.expansionPakRequirements());
+        const auto budget = p.estimate4MiBBudget();
+        raw["stock4mbBudget"] = QJsonObject{
+            {"permanentKiB", budget.permanentKiB},
+            {"estimatedOverflowKiB", budget.estimatedOverflowKiB},
+            {"projectedFreeHeapKiB", budget.projectedFreeHeapKiB},
+            {"requiredFreeHeapKiB", Stock4MiBBudgetEstimate::requiredFreeHeapKiB},
+            {"exceedsHardFloor", budget.exceedsHardFloor},
+            {"tightWarning", budget.tightWarning},
+            {"summary", budget.summary}};
         raw["available"] = tools.available();
         if (!tools.unavailableReason().isEmpty())
             raw["unavailableReason"] = tools.unavailableReason();
@@ -1029,6 +1038,7 @@ void registerRulesOperations(AgentRegistry &registry) {
                                  {"fatigueTierHud", type("boolean")},
                                  {"hardwareTarget", options({"4mb", "8mb"})},
                                  {"expansionPakRequirements", list(text())},
+                                 {"stock4mbBudget", object()},
                                  {"battleBgm", object()},
                                  {"situationBgm", object()},
                                  {"available", type("boolean")},

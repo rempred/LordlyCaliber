@@ -70,8 +70,8 @@ static quint32 address(const RuntimeDataReference &ref, const QMap<QString, quin
     if (!bases.contains(ref.group))
         throw Error("Missing class runtime data placement");
     const qint64 result = qint64(bases[ref.group]) + ref.addend;
-    if (result < 0x80000000LL || result >= 0x80400000LL)
-        throw Error("Class runtime reference leaves the 4 MB address range");
+    if (result < 0x80000000LL || result >= 0x80800000LL)
+        throw Error("Class runtime reference leaves the N64 RDRAM address range");
     return quint32(result);
 }
 static QByteArray transform(const RuntimeOwnerRecord &record, const QByteArray &code,

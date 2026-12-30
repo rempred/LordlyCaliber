@@ -29,6 +29,8 @@ struct CustomTrackEntry {
     bool hasMidiSource() const { return kind == CustomTrackKind::LibmusMidi && !midiSource.isEmpty(); }
     bool operator==(const CustomTrackEntry &) const = default;
     QJsonObject json() const;
+    // ROM-comparable projection omitting .lcproject-only authoring metadata (midiSource, midiTweaks).
+    QJsonObject romComparableJson() const;
     static CustomTrackEntry fromJson(int slot, const QJsonObject &obj);
 };
 
@@ -90,6 +92,7 @@ class CustomMusicLibrary {
 
     quint64 totalPayloadBytes() const;
     QJsonObject json() const;
+    QJsonObject romComparableJson() const;
     void apply(const QJsonObject &obj);
 
     // Appends all custom track blobs + the 128-entry LcBgmEntry[128] directory to image tail

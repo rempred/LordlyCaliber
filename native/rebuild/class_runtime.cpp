@@ -40,19 +40,56 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
                       const MovementInput *movement, bool sceneLogic, bool userExtension,
                       bool fixPetrifiedLeader, bool zeroSmcHighAttack,
                       const QByteArray &customFlagDefaults, const ConsumableData *consumables,
-                      int bagCapacity, quint32 sortNamesKey, quint32 ramBase, bool probeOnly,
-                      bool throwCeilingOverflow) {
-    if ((ramBase & 15U) || ramBase < 0x80243db0U || ramBase >= 0x80400000U)
-        throw Error("Class runtime RAM base is outside the 4 MiB permanent range");
+                      int bagCapacity, quint32 sortNamesKey, quint32 ramBase, quint32 ramCeiling,
+                      bool probeOnly, bool throwCeilingOverflow) {
+    if (ramCeiling != 0x80400000U && ramCeiling != 0x80800000U)
+        throw Error("Unsupported class runtime RAM ceiling");
+    const quint32 ramFloor = (!probeOnly && ramCeiling > 0x80400000U) ? 0x80740000U : 0x80243db0U;
+    if ((ramBase & 15U) || ramBase < ramFloor || ramBase >= ramCeiling)
+        throw Error("Class runtime RAM base is outside its permanent range");
     auto checkCeiling = [&](quint32 end, const char *message) {
-        if (end > 0x80400000U) {
+        if (end > ramCeiling) {
             if (throwCeilingOverflow)
                 throw ClassRamCeilingOverflow{};
             throw Error(message);
         }
     };
     ClassRuntimeBuild result;
-    result.data = classes.build(ramBase);
+    result.data = classes.build(ramBase, ramCeiling);
+    // Reserve an 80-byte shift-proof native service table (LC_NSVC_COUNT * 4) for
+    // slab:cold-boot-loader-00040e80 symbols called by pre-linker LC05CLAS modules.
+    // Initialized with retail defaults here and patched with ShiftableLinker's final
+    // linked VRAM addresses immediately after linkPatches().
+    {
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        result.data.layout.nativeServices =
+            result.data.layout.indexBase + quint32(result.data.bytes.size());
+        QByteArray svcTable(20 * 4, 0);
+        static constexpr quint32 kDefaultNativeServices[18] = {
+            0x8016fef4U, // 0: event_flag_test
+            0x8016fe78U, // 1: event_flag_set
+            0x8016b6fcU, // 2: inventory_find_equipment_index
+            0x8016f614U, // 3: equipment_get_rank
+            0x8016b0f4U, // 4: func_00040FF4
+            0x8016f540U, // 5: item_get_target_mode
+            0x8016cf64U, // 6: save_encode_player_roster
+            0x8016cd90U, // 7: save_reset_probe_bits
+            0x8016cdccU, // 8: save_load_probe_bits
+            0x8016cdf4U, // 9: save_store_probe_bits
+            0x801702f8U, // 10: event_flag_test_word_argument
+            0x8017049cU, // 11: event_flag_set_indexed
+            0x8016b774U, // 12: inventory_recount_equipped
+            0x8017aa18U, // 13: func_00050918
+            0x8017aaf4U, // 14: func_000509f4
+            0x8018f481U, // 15: D_8018F481 (data pointer)
+            0x80186210U, // 16: func_0005c110
+            0x8016eba4U, // 17: character_apply_level_up
+        };
+        for (int i = 0; i < 18; ++i)
+            put32(svcTable, i * 4, kDefaultNativeServices[i]);
+        result.data.bytes += svcTable;
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+    }
     if (items) {
         result.data.layout.items = result.data.layout.end;
         result.data.layout.itemCount = int(items->entries().size());
@@ -109,14 +146,27 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         result.data.bytes += QByteArray(invBytes, 0);
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
     }
+    const bool needsEquipInvRuntime = items != nullptr && items->entries().size() > 278;
+    if (needsEquipInvRuntime) {
+        const int eqCap = std::clamp(int(items->entries().size()), 279, 510);
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        result.data.layout.equipmentInventory = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        result.data.layout.equipmentInventoryCapacity = eqCap;
+        const int eqBytes = ((eqCap * 4) + 15) & ~15;
+        result.data.bytes += QByteArray(eqBytes, 0);
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+    }
     auto relocateRuntime = [&](quint32 at) -> quint32 {
         if (result.data.layout.consumables && at >= 0x8018e6ccU && at < 0x8018e6ccU + 45U * 12U)
             return result.data.layout.consumables + (at - 0x8018e6ccU);
         if (result.data.layout.itemInventory && at >= 0x80193ac0U && at < 0x80193ac0U + 40U * 4U)
             return result.data.layout.itemInventory + (at - 0x80193ac0U);
+        if (result.data.layout.equipmentInventory && at >= 0x80196b00U && at < 0x80196f58U)
+            return result.data.layout.equipmentInventory + (at - 0x80196b00U);
         return capacity ? capacity->relocated(at, result.data.layout) : at;
     };
-    if (capacity || expandedSaves || customStoryFlags || needsBagRuntime || result.data.layout.count > 165) {
+    if (capacity || expandedSaves || customStoryFlags || needsBagRuntime || needsEquipInvRuntime ||
+        result.data.layout.count > 165) {
         const quint32 codecAddress = (result.data.layout.end + 15U) & ~15U;
         result.data.bytes += QByteArray(codecAddress - result.data.layout.end, 0);
         const quint32 squadRam = capacity ? capacity->relocated(0x801971f0U, result.data.layout) : 0x801971f0U;
@@ -124,7 +174,9 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
                                         capacity != nullptr, result.data.layout.customFlags,
                                         result.data.layout.itemInventory,
                                         result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : 40,
-                                        squadRam);
+                                        squadRam, result.data.layout.nativeServices,
+                                        result.data.layout.equipmentInventory,
+                                        result.data.layout.equipmentInventory ? result.data.layout.equipmentInventoryCapacity : 278);
         result.data.bytes += result.saves->compression.bytes;
         while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
         if(capacity) {
@@ -172,7 +224,7 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
                 if (rel != a) return rel;
                 if (a >= 0x80187bcc && a < 0x8018aa70) return result.data.layout.indexBase + a - 0x80187bcc;
                 return a;
-            });
+            }, result.data.layout.nativeServices);
         result.data.bytes += result.movement->data;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
     }
@@ -202,7 +254,9 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
             relocateRuntime,
             result.data.layout.customFlags,
             result.data.layout.consumables ? result.data.layout.consumableCount : ConsumableData::retailCount,
-            result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : ConsumableData::retailBagCapacity);
+            result.data.layout.itemInventory ? result.data.layout.itemInventoryCapacity : ConsumableData::retailBagCapacity,
+            result.data.layout.nativeServices,
+            result.data.layout.equipmentInventory ? result.data.layout.equipmentInventoryCapacity : 278);
         result.data.bytes+=result.consumableTrees->data;
         result.data.layout.end=result.data.layout.indexBase+quint32(result.data.bytes.size());
     }
@@ -274,6 +328,17 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         result.data.bytes += bagMeta;
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
         checkCeiling(result.data.layout.end, "Expanded consumables and bag exceed permanent class storage");
+    }
+    if (needsEquipInvRuntime) {
+        while (result.data.bytes.size() % 16) result.data.bytes.append(char(0));
+        QByteArray eqMeta(32, 0);
+        eqMeta.replace(0, 8, "LCEQINV1");
+        put32(eqMeta, 8, result.data.layout.equipmentInventory);
+        put32(eqMeta, 12, quint32(result.data.layout.equipmentInventoryCapacity));
+        put32(eqMeta, 28, crc32(eqMeta.first(28)));
+        result.data.bytes += eqMeta;
+        result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
+        checkCeiling(result.data.layout.end, "Expanded equipment inventory exceeds permanent class storage");
     }
     if (probeOnly)
         return result;
@@ -366,7 +431,7 @@ probeClassRuntimeSizes(const ClassData &classes, const Compiler &compiler, const
         capCopy ? &*capCopy : nullptr, attacks, affinity, customStoryFlags, consumableTrees,
         missionTables, campaign, wideIdleHeight, movement, sceneLogic, userExtension,
         fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables, bagCapacity,
-        sortNamesKey, probeRamBase, true, false);
+        sortNamesKey, probeRamBase, 0x80800000U, true, false);
     ClassRuntimeSizeProbe out;
     out.totalBytes = quint32(probed.data.bytes.size());
     out.preCapacityBytes = probed.preCapacityBytes;
@@ -386,12 +451,15 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const MovementInput *movement, bool sceneLogic, bool userExtension,
                   bool fixPetrifiedLeader, bool zeroSmcHighAttack,
                   const QByteArray &customFlagDefaults, const ConsumableData *consumables,
-                  int bagCapacity, quint32 sortNamesKey, quint32 ramBase) {
+                  int bagCapacity, quint32 sortNamesKey, quint32 ramBase, quint32 ramCeiling) {
     if ((dataRomOffset & 15U) || dataRomOffset < 0x2800000U)
         throw Error("Class data needs an aligned allocation within the cartridge address range");
+    if (ramCeiling != 0x80400000U && ramCeiling != 0x80800000U)
+        throw Error("Unsupported class runtime RAM ceiling");
+    const quint32 ramFloor = (ramCeiling > 0x80400000U) ? 0x80740000U : 0x80243db0U;
     if (ramBase == 0) {
         if (capacity) {
-            ramBase = 0x80243db0U;
+            ramBase = ramFloor;
         } else {
             const auto probe = probeClassRuntimeSizes(
                 classes, compiler, directory, dataRomOffset, expandedSaves, items, nullptr,
@@ -399,13 +467,13 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                 wideIdleHeight, movement, sceneLogic, userExtension, fixPetrifiedLeader,
                 zeroSmcHighAttack, customFlagDefaults, consumables, bagCapacity, sortNamesKey,
                 0x80243db0U);
-            if (probe.totalBytes > 0x80400000U - 0x80243db0U)
-                throw Error("Permanent class runtime exceeds 4 MiB RAM");
+            if (probe.totalBytes > ramCeiling - ramFloor)
+                throw Error("Permanent class runtime exceeds available permanent RDRAM");
             const quint32 paddedBytes =
-                (probe.totalBytes + 64U <= 0x80400000U - 0x80243db0U) ? (probe.totalBytes + 64U) : probe.totalBytes;
-            quint32 targetBase = (0x80400000U - paddedBytes) & ~0xFFFU;
-            if (targetBase < 0x80243db0U)
-                throw Error("Permanent class runtime exceeds available 4 MiB RAM");
+                (probe.totalBytes + 64U <= ramCeiling - ramFloor) ? (probe.totalBytes + 64U) : probe.totalBytes;
+            quint32 targetBase = (ramCeiling - paddedBytes) & ~0xFFFU;
+            if (targetBase < ramFloor)
+                throw Error("Permanent class runtime exceeds available permanent RDRAM");
             for (int attempt = 0; attempt < 2; ++attempt) {
                 try {
                     return buildClassRuntimeImpl(
@@ -413,21 +481,21 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                         items, nullptr, attacks, affinity, customStoryFlags, consumableTrees,
                         missionTables, campaign, wideIdleHeight, movement, sceneLogic, userExtension,
                         fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables,
-                        bagCapacity, sortNamesKey, targetBase, false, attempt == 0);
+                        bagCapacity, sortNamesKey, targetBase, ramCeiling, false, attempt == 0);
                 } catch (const ClassRamCeilingOverflow &) {
-                    if (targetBase < 0x80243db0U + 0x1000U)
-                        throw Error("Permanent class runtime exceeds available 4 MiB RAM");
+                    if (targetBase < ramFloor + 0x1000U)
+                        throw Error("Permanent class runtime exceeds available permanent RDRAM");
                     targetBase -= 0x1000U;
                 }
             }
-            throw Error("Permanent class runtime exceeds 4 MiB RAM");
+            throw Error("Permanent class runtime exceeds available permanent RDRAM");
         }
     }
     return buildClassRuntimeImpl(
         classes, compiler, directory, dataRomOffset, expandedSaves, residentBuilder, items,
         capacity, attacks, affinity, customStoryFlags, consumableTrees, missionTables, campaign,
         wideIdleHeight, movement, sceneLogic, userExtension, fixPetrifiedLeader, zeroSmcHighAttack,
-        customFlagDefaults, consumables, bagCapacity, sortNamesKey, ramBase, false, false);
+        customFlagDefaults, consumables, bagCapacity, sortNamesKey, ramBase, ramCeiling, false, false);
 }
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const QByteArray &expandedPromotionSlot) {

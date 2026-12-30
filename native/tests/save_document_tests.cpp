@@ -4180,6 +4180,61 @@ class SaveDocumentTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void lc13EquipmentInventoryRoundTrip() {
+        try {
+            const auto path = qEnvironmentVariable("LORDLY_TEST_ROM");
+            if (path.isEmpty())
+                QSKIP("Private ROM required");
+            const auto rom = Rom::open(path);
+            auto project = Project::fromRom(rom);
+            project.loadTexts();
+            project.loadIconArtwork();
+            project.loadAnimationRoutes();
+            for (int i = 0; i < 32; ++i)
+                project.appendItem(1, QString("Relic Blade %1").arg(i));
+            QCOMPARE(project.records(Table::Items).size(), 310);
+
+            auto doc = SaveDocument::newArmy(project);
+            QVERIFY(doc.battery());
+            QCOMPARE(doc.equipCapacity(), 310);
+
+            // Populate 305 distinct equipment rows (including slots 278..304 and custom IDs 278..305).
+            for (int row = 0; row < 305; ++row) {
+                doc.apply(doc.planEdit(SaveTable::Equipment, row, "id", row + 1), true);
+                doc.apply(doc.planEdit(SaveTable::Equipment, row, "owned", (row % 7) + 1), true);
+            }
+            QCOMPARE(doc.rows(SaveTable::Equipment).size(), 306);
+            const auto sramOut = doc.serialize();
+            QCOMPARE(lc_save_image_version(
+                         reinterpret_cast<const unsigned char *>(sramOut.constData()),
+                         unsigned(sramOut.size())),
+                     6);
+
+            auto reopened = SaveDocument::open(rom, sramOut);
+            QCOMPARE(reopened.equipCapacity(), 310);
+            QCOMPARE(reopened.value(SaveTable::Equipment, 0, "id").toUInt(), 1U);
+            QCOMPARE(reopened.value(SaveTable::Equipment, 278, "id").toUInt(), 279U);
+            QCOMPARE(reopened.value(SaveTable::Equipment, 278, "owned").toUInt(), quint32((278 % 7) + 1));
+            QCOMPARE(reopened.value(SaveTable::Equipment, 304, "id").toUInt(), 305U);
+            QCOMPARE(reopened.value(SaveTable::Equipment, 304, "owned").toUInt(), quint32((304 % 7) + 1));
+
+            // Upgrade from retail (v0) SRAM image directly to LC13 (v6).
+            auto retailDoc = SaveDocument::newArmy(Project::fromRom(rom));
+            QByteArray upgradeBuf = retailDoc.serialize();
+            QByteArray scratch(int(LC_SAVE_UPGRADE_WORK_BYTES), 0);
+            QVERIFY(lc_save_upgrade_equip_image(
+                reinterpret_cast<unsigned char *>(upgradeBuf.data()), unsigned(upgradeBuf.size()),
+                reinterpret_cast<unsigned char *>(scratch.data()), unsigned(scratch.size())));
+            QCOMPARE(lc_save_image_version(
+                         reinterpret_cast<const unsigned char *>(upgradeBuf.constData()),
+                         unsigned(upgradeBuf.size())),
+                     6);
+            auto upgradedDoc = SaveDocument::open(rom, upgradeBuf);
+            QVERIFY(upgradedDoc.equipCapacity() >= 278);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
 };
 QTEST_GUILESS_MAIN(SaveDocumentTests)
 #include "save_document_tests.moc"

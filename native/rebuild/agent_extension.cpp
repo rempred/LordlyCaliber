@@ -194,7 +194,10 @@ QJsonObject agentExtensionOptions(const Project &project, const QString &tools,
     const quint32 classStart = classes ? classes->layout.indexBase : 0x80400000U;
     const quint32 classEnd = classes ? classes->layout.end : 0x80400000U;
     const quint32 arenaCeil =
-        (classes && classes->layout.indexBase > 0x80243db0U) ? classes->layout.indexBase : 0x80400000U;
+        (classes && classes->layout.indexBase > 0x80243db0U &&
+         classes->layout.indexBase < 0x80400000U)
+            ? classes->layout.indexBase
+            : 0x80400000U;
     const QJsonObject memoryMap{
         {"base4MiB",
          QJsonObject{

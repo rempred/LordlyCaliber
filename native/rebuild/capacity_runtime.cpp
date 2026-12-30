@@ -54,6 +54,8 @@ quint32 CapacityRuntimeBuild::relocated(quint32 a, const ClassDataLayout &classe
         return classes.consumables + (a - 0x8018e6ccU);
     if (classes.itemInventory && a >= 0x80193ac0U && a < 0x80193ac0U + 40U * 4U)
         return classes.itemInventory + (a - 0x80193ac0U);
+    if (classes.equipmentInventory && a >= 0x80196b00U && a < 0x80196f58U)
+        return classes.equipmentInventory + (a - 0x80196b00U);
     return a;
 }
 
@@ -61,7 +63,7 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
     rom.requireSupported();
     if (rom.revision() != 0)
         throw Error("Expanded armies require US revision zero");
-    if (base < 0x80243db0U || (base & 15U) || base + 0xad00U >= 0x80400000U)
+    if (base < 0x80243db0U || (base & 15U) || base + 0xad00U >= 0x80800000U)
         throw Error("Invalid permanent capacity storage allocation");
     if (u32(rom.bytes(), 0x3864c + 28 + 16) != 0x8016d068U ||
         u32(rom.bytes(), 0x3864c + 28 + 20) != 0x8016d100U ||
@@ -97,13 +99,15 @@ CapacityRuntimeBuild prepareCapacityRuntime(quint32 base, const Rom &rom) {
 void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
                             const ClassDataLayout &classes, const Compiler &compiler,
                             const QString &directory) {
-    (void)classes;
+    if (!classes.nativeServices)
+        throw Error("Capacity runtime requires the LC05CLAS native service table");
     if (!b.code.isEmpty() || (codeAddress & 15U) || codeAddress < b.base + quint32(b.storage.size()))
         throw Error("Invalid capacity code allocation");
     b.codeAddress = codeAddress;
     QMap<QString, QByteArray> headers{
         {"enemy-capacity.h", source("scenarios/enemy-capacity.h")},
         {"capacity-save.h", source("scenarios/capacity-save.h")},
+        {"native-services.h", source("classes/native-services.h")},
     };
     headers.insert(gameHeaders({"common/types.h", "game/army_records.h", "game/character_record.h",
                                 "game/battle_clash.h", "game/battle_roster_types.h"}));
@@ -118,8 +122,7 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
         {"lc_capacity_clear", 0x80093380U},
         {"lc_capacity_pack", 0x80074494U},
         {"lc_capacity_unpack", 0x800742f4U},
-        {"lc_capacity_name_encode", 0x8017aa18U},
-        {"lc_capacity_name_decode", 0x8017aaf4U},
+        {"lc_native_services", classes.nativeServices},
     });
     const QByteArray core =
         QByteArray("#define LC_CAPACITY_WAVE_A_CORE 1\n") +
@@ -133,8 +136,8 @@ void compileCapacityRuntime(CapacityRuntimeBuild &b, quint32 codeAddress,
     b.code = compiled.bytes;
     while (b.code.size() % 16)
         b.code.append(char(0));
-    if (quint64(b.codeAddress) + b.code.size() > 0x80400000ULL)
-        throw Error("Capacity runtime exceeds 4 MB RAM");
+    if (quint64(b.codeAddress) + b.code.size() > 0x80800000ULL)
+        throw Error("Capacity runtime exceeds permanent RDRAM");
     // Only the three early-boot quick-save table words are written here.
     // All overlay owners, loop bounds, and pool references compile natively in Wave A.
     word(b, 0x3864c + 28 + 16, 0x8016d068U, b.entries.value("lc_capacity_quick_load"));

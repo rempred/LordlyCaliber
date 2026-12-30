@@ -27,7 +27,10 @@ void align(QByteArray &b) {
 } // namespace
 MovementDataRuntime buildMovementDataRuntime(const MovementInput &input, quint32 address, quint32 offset,
                                              const Compiler &compiler, const QString &dir,
-                                             const std::function<quint32(quint32)> &relocate) {
+                                             const std::function<quint32(quint32)> &relocate,
+                                             quint32 nativeServicesRam) {
+    if (!nativeServicesRam)
+        throw Error("Movement runtime requires the LC05CLAS native service table");
     MovementDataRuntime r;
     r.address = address;
     r.offset = offset;
@@ -149,12 +152,12 @@ MovementDataRuntime buildMovementDataRuntime(const MovementInput &input, quint32
 
     const auto setup = compiler.compileModule(
         read("game/movement/setup.c"), dir, "movement_setup_wave_a", address + quint32(b.size()),
-        {{"movement_config.h", config}},
+        {{"movement_config.h", config},
+         {"native-services.h", read("game/classes/native-services.h")}},
         {{"lc_movement_initial", r.initialAddr},
          {"lc_movement_working", r.workingAddr},
-         {"lc_movement_scenario", 0x8018f481},
          {"lc_movement_copy", 0x80093060},
-         {"lc_movement_flag", 0x80186210}});
+         {"lc_native_services", nativeServicesRam}});
     r.setupEntry = setup.entries.value("lc_movement_setup");
     if (r.setupEntry < setup.address || r.setupEntry >= setup.address + quint32(setup.bytes.size()))
         throw Error("Missing Wave A movement setup entry");
@@ -163,7 +166,7 @@ MovementDataRuntime buildMovementDataRuntime(const MovementInput &input, quint32
     align(b);
 
     r.size = quint32(b.size());
-    if (quint64(address) + r.size > 0x80400000U || r.size > 0x80000U)
+    if (quint64(address) + r.size > 0x80800000U || r.size > 0x80000U)
         throw Error("Movement data runtime exceeds permanent game storage");
     return r;
 }

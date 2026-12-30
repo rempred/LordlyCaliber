@@ -988,7 +988,7 @@ int lc_attack_physical(BattleRosterRecord *source, int *time, int route) {
         visualIds[visualCount] = -1;
         visualFlags[visualCount] = -1;
         lc_attack_visual_targets(CTX->action, visualIds, visualFlags);
-        battle_command_insert_4_payload_words(0x16,
+        battle_command_insert_4_payload_words(0x42,
                                               shared ? group.impact : (*time > 0 ? *time - 1 : 0),
                                               0, visualSlot, visualSource, visualIds, visualFlags);
     }

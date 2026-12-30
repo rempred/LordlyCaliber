@@ -7,8 +7,10 @@ namespace lordly::save_detail {
 inline constexpr int roster = 0x193bc0;
 inline constexpr int stride = 56;
 // Virtual offset inside decoded 4 MiB RAM for battery/Pak bag slots 40..253
-// (214 * 4 = 856 bytes), safely disjoint from retail BSS and player roster.
+// (214 * 4 = 856 bytes) and expanded equipment slots 278..509 (232 * 4 = 928 bytes),
+// safely disjoint from retail BSS and player roster.
 inline constexpr int extraBagOffset = 0x3f8000;
+inline constexpr int extraEquipOffset = 0x3f9000;
 inline const QByteArray rzipMagic = QByteArray::fromHex("23525a4950760123");
 
 inline void bagPutBits(QByteArray &buf, int base, int bit, int count, quint32 value) {

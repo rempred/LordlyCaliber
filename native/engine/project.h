@@ -74,6 +74,18 @@ struct ProjectCapabilities {
     bool fullTextAndNames = false;
     bool fixedCapacityDescriptions = false;
 };
+struct Stock4MiBBudgetEstimate {
+    static constexpr int arenaTotalKiB = 1776;
+    static constexpr int requiredFreeHeapKiB = 1344;
+    static constexpr int tightHeapWarnKiB = 1420;
+
+    int permanentKiB = 0;
+    int estimatedOverflowKiB = 0;
+    int projectedFreeHeapKiB = arenaTotalKiB;
+    bool exceedsHardFloor = false;
+    bool tightWarning = false;
+    QString summary;
+};
 QString tableKey(Table table);
 const QVector<Field> &fields(Table table);
 class Project {
@@ -88,6 +100,7 @@ class Project {
     ProjectCapabilities capabilities() const;
     bool expandedArmies() const;
     QStringList expansionPakRequirements() const;
+    Stock4MiBBudgetEstimate estimate4MiBBudget() const;
     const QVector<Record> &records(Table table) const {
         return tables_.at(table);
     }

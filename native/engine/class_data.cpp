@@ -82,7 +82,8 @@ static void validatePlacement(const ClassPlacement &p) {
         (!l.items && l.itemCount))
         throw Error("Invalid expanded item allocation");
     const bool hasBag = l.consumables != 0 || l.itemInventory != 0;
-    const quint32 trailerBytes = (hasBag ? 32U : 0U) + (l.customFlags ? 32U : 0U);
+    const quint32 trailerBytes = (hasBag ? 32U : 0U) + (l.customFlags ? 32U : 0U) +
+                                 (l.equipmentInventory ? 32U : 0U);
     if ((l.consumables && (l.consumables % 16 || l.consumables < l.discovery + 32 ||
                            l.consumableCount < 45 || l.consumableCount > 255 ||
                            quint64(l.consumables) + quint64(l.consumableCount) * 12 >=
@@ -97,6 +98,14 @@ static void validatePlacement(const ClassPlacement &p) {
                                  quint64(l.end) - trailerBytes)) ||
         (!l.itemInventory && l.itemInventoryCapacity))
         throw Error("Invalid expanded consumable bag allocation");
+    if ((l.equipmentInventory &&
+         (!p.saves.installed() || p.saves.version < 9 || l.equipmentInventory % 16 ||
+          l.equipmentInventory < l.discovery + 32 || l.equipmentInventoryCapacity < 279 ||
+          l.equipmentInventoryCapacity > 510 ||
+          quint64(l.equipmentInventory) + quint64(l.equipmentInventoryCapacity) * 4 >
+              quint64(l.end) - trailerBytes)) ||
+        (!l.equipmentInventory && l.equipmentInventoryCapacity))
+        throw Error("Invalid expanded equipment inventory allocation");
     if (l.customFlags) {
         if (!p.saves.installed() || p.saves.version < 5 || l.customFlags % 16 ||
             l.customFlags < l.discovery + 32 || quint64(l.customFlags) + 64 > quint64(l.end) - trailerBytes)
@@ -110,7 +119,7 @@ static void validatePlacement(const ClassPlacement &p) {
     }
     if (l.count < 165 || l.count > 256 || l.indexBase < 0x80243db0 || l.indexBase % 16 ||
         l.records != l.indexBase + 72 || l.appearances % 16 || l.aliases % 16 || l.names % 16 ||
-        l.discovery % 16 || l.end % 16 || l.end > 0x80400000 ||
+        l.discovery % 16 || l.end % 16 || l.end > 0x80800000U ||
         l.appearances < quint64(l.records) + l.count * 72 ||
         l.aliases < quint64(l.appearances) + l.count * 6 ||
         l.names < quint64(l.aliases) + l.count || l.discovery <= l.names ||
@@ -190,7 +199,7 @@ std::optional<QPair<quint32, quint32>> ClassPlacement::readRamRange(const QByteA
     const quint32 indexBase = u32(header, 24);
     const quint32 end = u32(header, 48);
     if (indexBase < 0x80243db0U || (indexBase & 15U) || end <= indexBase ||
-        end > 0x80400000U || u32(header, 16) != end - indexBase)
+        end > 0x80800000U || u32(header, 16) != end - indexBase)
         throw Error("Relocated class descriptor has an invalid RAM range");
     return QPair<quint32, quint32>{indexBase, end};
 }
@@ -267,14 +276,26 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
     if (version == 6) {
         readCustomFlagsTrailer(l.end);
     } else if (version == 7 || version == 8) {
-        const bool hasTail32 =
-            l.end >= l.indexBase + 32 &&
-            quint64(result.dataRomOffset) + l.end - l.indexBase <= quint64(rom.bytes().size());
-        const QByteArray tail32 =
-            hasTail32 ? rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 32, 32)
-                      : QByteArray{};
+        auto readTail32 = [&](quint32 cursor) -> QByteArray {
+            if (cursor < l.indexBase + 32 ||
+                quint64(result.dataRomOffset) + cursor - l.indexBase > quint64(rom.bytes().size()))
+                return {};
+            return rom.bytes().mid(result.dataRomOffset + cursor - l.indexBase - 32, 32);
+        };
+        quint32 cursor = l.end;
+        QByteArray tail32 = readTail32(cursor);
+        if (version == 8 && tail32.startsWith("LCEQINV1")) {
+            if (u32(tail32, 28) != crc32(tail32.first(28)))
+                throw Error("Damaged equipment inventory metadata");
+            l.equipmentInventory = u32(tail32, 8);
+            l.equipmentInventoryCapacity = int(u32(tail32, 12));
+            if (!l.equipmentInventory || l.equipmentInventoryCapacity < 279)
+                throw Error("Empty equipment inventory metadata");
+            cursor -= 32;
+            tail32 = readTail32(cursor);
+        }
         if (version == 7 || tail32.startsWith("LCBAG001")) {
-            if (!hasTail32)
+            if (tail32.isEmpty())
                 throw Error("Missing consumable bag metadata");
             if (!tail32.startsWith("LCBAG001") || u32(tail32, 28) != crc32(tail32.first(28)))
                 throw Error("Damaged consumable bag metadata");
@@ -285,11 +306,11 @@ std::optional<ClassPlacement> ClassPlacement::read(const Rom &rom) {
             l.sortNamesKey = u32(tail32, 24);
             if (!l.consumables && !l.itemInventory)
                 throw Error("Empty consumable bag metadata");
-            if (l.end >= l.indexBase + 64 &&
-                rom.bytes().mid(result.dataRomOffset + l.end - l.indexBase - 64, 8) == "LCFLAGS1")
-                readCustomFlagsTrailer(l.end - 32);
-        } else if (tail32.startsWith("LCFLAGS1")) {
-            readCustomFlagsTrailer(l.end);
+            cursor -= 32;
+            tail32 = readTail32(cursor);
+        }
+        if (tail32.startsWith("LCFLAGS1")) {
+            readCustomFlagsTrailer(cursor);
         }
     }
     validatePlacement(result);
@@ -705,8 +726,8 @@ ClassDataImage ClassData::build(quint32 ramBase, quint32 ramEnd) const {
     if (entries_.size() < retailCount || entries_.size() > 256 || prefix_.size() != recordSize ||
         dialogueTail_.size() != (256 - retailCount) * appearanceSize)
         throw Error("Invalid class table");
-    if ((ramBase & 15) || ramBase < 0x80000000U || ramEnd > 0x80400000U || ramBase >= ramEnd)
-        throw Error("Class data needs an aligned allocation within 4 MB RDRAM");
+    if ((ramBase & 15) || ramBase < 0x80000000U || ramEnd > 0x80800000U || ramBase >= ramEnd)
+        throw Error("Class data needs an aligned allocation within N64 RDRAM");
     ClassDataImage result;
     auto &layout = result.layout;
     layout.indexBase = ramBase;

@@ -11,8 +11,11 @@ int SaveDocument::address(SaveTable table, int row) const {
     if (table == SaveTable::Characters && row >= 1 && row < 100 &&
         u8(ram_, save_detail::roster + row * save_detail::stride + 17))
         return save_detail::roster + row * save_detail::stride;
-    if (table == SaveTable::Equipment && row >= 0 && row < 278)
-        return 0x196b00 + row * 4;
+    if (table == SaveTable::Equipment && row >= 0 && row < equipCapacity()) {
+        if (!battery())
+            return equipBase_ + row * 4;
+        return row < 278 ? 0x196b00 + row * 4 : save_detail::extraEquipOffset + (row - 278) * 4;
+    }
     if (table == SaveTable::Consumables && row >= 0 && row < bagCapacity()) {
         if (!battery())
             return bagBase_ + row * 4;
@@ -31,7 +34,7 @@ QVector<int> SaveDocument::rows(SaveTable table) const {
     } else if (table == SaveTable::Game)
         result.append(0);
     else {
-        const int count = table == SaveTable::Consumables ? bagCapacity() : 278;
+        const int count = table == SaveTable::Consumables ? bagCapacity() : equipCapacity();
         for (int i = 0; i < count; ++i) {
             result.append(i);
             if (!u32(ram_, address(table, i)))
@@ -270,7 +273,7 @@ void SaveDocument::validateClassEdits(int count) const {
 void SaveDocument::validateEquipmentEdits(int count) const {
     if (count < 278 || count > 511)
         throw Error("Invalid save item catalog");
-    auto original = *this;
+    auto original = *this, current = *this;
     original.data_ = originalData_;
     auto check = [&](const QByteArray &before, const QByteArray &after) {
         auto field = [&](int at) {
@@ -280,13 +283,16 @@ void SaveDocument::validateEquipmentEdits(int count) const {
         for (int id = 1; id < 100; ++id)
             for (int at : {42, 44, 46, 48})
                 field(save_detail::roster + save_detail::stride * id + at);
-        for (int id = 0; id < 278; ++id)
-            field(0x196b00 + id * 4);
+        const int eqCap = current.equipCapacity();
+        for (int id = 0; id < eqCap; ++id)
+            field(current.address(SaveTable::Equipment, id));
     };
     if (battery()) {
         for (int slot : allSlotIds())
-            if (validSlot(slot))
+            if (validSlot(slot)) {
+                current.selectSlot(slot);
                 check(original.decode(slot), decode(slot));
+            }
     } else
         check(originalData_, data_);
 }

@@ -22,6 +22,7 @@
 #include "engine/mission_tables.h"
 #include "engine/pose_runtime.h"
 #include "engine/project.h"
+#include "engine/project_references.h"
 #include "engine/retail_event_gate.h"
 #include "engine/rom.h"
 #include "engine/shiftable_manifest.h"
@@ -229,6 +230,7 @@ class RebuildPipeline {
     bool relocatePersuasion = false, relocatePersuasionTable2 = false;
     quint32 campaignAction = 0, eventGateLookup = 0, sceneLogicEntry = 0;
     quint32 battlefieldModelAddress = 0, missionTableAddress = 0, bodyHeight = 0;
+    quint32 classNativeServicesRom = 0;
     quint32 affinityRomOffset = 0, affinityAddress = 0, affinitySize = 0;
     QByteArray affinitySha256;
     bool relocatePortraits = false;
@@ -457,9 +459,14 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                 }
             }
         }
+        const int equipInvCap =
+            (relocateItems && itemData && itemData->entries().size() > 278)
+                ? std::clamp(int(itemData->entries().size()), 279, 510)
+                : 278;
         const bool needExpandedSaves =
             expandedArmies || customStoryFlags || expandedClasses || relocateConsumables ||
-            bagCapacity > 40 || (priorClassPlacement && priorClassPlacement->saves.installed()) ||
+            bagCapacity > 40 || equipInvCap > 278 ||
+            (priorClassPlacement && priorClassPlacement->saves.installed()) ||
             p.records(Table::Classes).size() > 165;
         waveASaveRuntime = relocateClasses && needExpandedSaves;
         composeBuiltinShiftableFeatures(
@@ -468,7 +475,7 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
              expandedArmies, relocatePersuasionTable2, graduationTemplates,
              relocateConsumables,
              consumableData ? int(consumableData->entries().size()) : ConsumableData::retailCount,
-             bagCapacity, relocateConsumableEffects, itemTrees, relocateShops, shopCount, relocatePersuasion,
+             bagCapacity, equipInvCap, relocateConsumableEffects, itemTrees, relocateShops, shopCount, relocatePersuasion,
              rewardsActive, customPoolSlots, hasRelocatedIcons, expandedClasses, !missionTables.isEmpty(),
              independentScenarioMembers, independentTraining, relocateAffinity, relocateWeaponTypes,
              relocateItemText, relocateClassText, relocateConsumableText, relocateActionText,
@@ -490,7 +497,8 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
     }
     const auto overrides = shiftableComposer.empty() ? QVector<ShiftableOverride>{} : shiftableComposer.compose();
     const bool explicitShiftableLink =
-        !overrides.isEmpty() || relocateClasses || relocateConsumables || bagCapacity > 40;
+        !overrides.isEmpty() || relocateClasses || relocateConsumables || bagCapacity > 40 ||
+        (relocateItems && itemData && itemData->entries().size() > 278);
     const bool stock4mbClassCandidate =
         p.rom().revision() == 0 && relocateClasses &&
         (p.tools() ? p.tools()->hardwareTarget() : ToolSettings::load(p.rom()).hardwareTarget()) ==
@@ -566,15 +574,43 @@ void RebuildPipeline::run(QJsonArray *stepInventory, ShiftableFeatureConstraints
                 return ranges;
             });
         }
-        // Allow shiftable overflow boot loader to chain the cold-boot heap-init call.
-        exportPlan.compose("shiftable-scopes", "class-runtime", [](const QByteArray &image) {
+        // Allow shiftable overflow boot loader to chain the cold-boot heap-init call,
+        // and allow resealing the LcNativeServiceTable + LC05CLAS header CRCs when
+        // slab:cold-boot-loader-00040e80 shifts.
+        exportPlan.compose("shiftable-scopes", "class-runtime", [this](const QByteArray &image) {
             ExportPlan::Ranges ranges;
-            if (ClassPlacement::read(Rom::fromBytes(image)))
+            if (ClassPlacement::read(Rom::fromBytes(image))) {
                 ranges.append({0x25A8, 0x25AC});
+                if (classNativeServicesRom) {
+                    ranges.append({qsizetype(classNativeServicesRom),
+                                   qsizetype(classNativeServicesRom) + 80});
+                    ranges.append({ClassPlacement::descriptorRomOffset + 52,
+                                   ClassPlacement::descriptorRomOffset + 56});
+                    ranges.append({ClassPlacement::descriptorRomOffset + 124,
+                                   ClassPlacement::descriptorRomOffset + 128});
+                }
+            }
             return ranges;
         });
-        exportPlan.compose("shiftable-scopes", "mission-tables", [](const QByteArray &image) {
-            return MissionTables::referenceSites(image);
+        exportPlan.compose("shiftable-scopes", "mission-tables", [this](const QByteArray &image) {
+            auto ranges = MissionTables::referenceSites(image);
+            if (classNativeServicesRom && ClassPlacement::read(Rom::fromBytes(image))) {
+                ranges.append({ClassPlacement::descriptorRomOffset + 52,
+                               ClassPlacement::descriptorRomOffset + 56});
+                ranges.append({ClassPlacement::descriptorRomOffset + 124,
+                               ClassPlacement::descriptorRomOffset + 128});
+            }
+            return ranges;
+        });
+        exportPlan.compose("shiftable-scopes", "army-capacity", [this](const QByteArray &image) {
+            ExportPlan::Ranges ranges;
+            if (classNativeServicesRom && ClassPlacement::read(Rom::fromBytes(image))) {
+                ranges.append({ClassPlacement::descriptorRomOffset + 52,
+                               ClassPlacement::descriptorRomOffset + 56});
+                ranges.append({ClassPlacement::descriptorRomOffset + 124,
+                               ClassPlacement::descriptorRomOffset + 128});
+            }
+            return ranges;
         });
         {
             const ExportPlan::Ranges retailMissionRanges{
@@ -764,12 +800,17 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         const quint32 itemsRam = (classPlacement && classPlacement->layout.itemInventory)
                                      ? classPlacement->layout.itemInventory
                                      : 0x80193ac0U;
+        const quint32 equipRam = (classPlacement && classPlacement->layout.equipmentInventory)
+                                     ? classPlacement->layout.equipmentInventory
+                                     : 0x80196b00U;
         features.externalSymbols.append(
             {"lc_campaign_squads", squadsRam, "slab:cold-boot-loader-00040e80"});
         features.externalSymbols.append(
             {"lc_campaign_squad_order", squadOrderRam, "slab:cold-boot-loader-00040e80"});
         features.externalSymbols.append(
             {"lc_campaign_items", itemsRam, "slab:cold-boot-loader-00040e80"});
+        features.externalSymbols.append(
+            {"lc_campaign_equipment", equipRam, "slab:cold-boot-loader-00040e80"});
     }
     if (sceneLogic) {
         if (!classPlacement || !classPlacement->customFlagsGetter || !classPlacement->customFlagsSetter)
@@ -910,14 +951,19 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
     features.allowOverflowArena =
         !shiftableManifest.empty() || relocatedAnimKeys || !shiftableComposer.empty() ||
         persuasionInfo.offset != 0 || persuasionInfo.table2Offset != 0;
-    if (classPlacement && classPlacement->layout.indexBase > 0x80243DB0U) {
-        // Top-of-RAM permanent placement: Arena 0 runs unbroken from 0x80243DB0 up to
+    if (classPlacement && classPlacement->layout.indexBase > 0x80243DB0U &&
+        classPlacement->layout.indexBase < 0x80400000U) {
+        // Top-of-4-MiB permanent placement: Arena 0 runs unbroken from 0x80243DB0 up to
         // classPlacement->layout.indexBase, and 4 MiB shiftable overflow stacks below it.
         features.arenaFloor = 0x80243DB0U;
         features.arenaCeiling = classPlacement->layout.indexBase;
     } else {
-        features.arenaFloor = classPlacement ? std::max(0x80243DB0U, classPlacement->layout.end) : 0x80243DB0U;
-        if (capacityRuntime && capacityRuntime->codeAddress) {
+        features.arenaFloor =
+            (classPlacement && classPlacement->layout.end <= 0x80400000U)
+                ? std::max(0x80243DB0U, classPlacement->layout.end)
+                : 0x80243DB0U;
+        if (capacityRuntime && capacityRuntime->codeAddress &&
+            capacityRuntime->codeAddress < 0x80400000U) {
             features.arenaFloor = std::max(
                 features.arenaFloor,
                 capacityRuntime->codeAddress + quint32(capacityRuntime->code.size()));
@@ -1033,6 +1079,9 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             features.rebindExternalSymbols.append({"g_item_inventory", l.itemInventory, {}});
             features.rebindExternalSymbols.append({"D_80193AC2", l.itemInventory + 2U, {}});
             features.rebindExternalSymbols.append({"D_80193AC3", l.itemInventory + 3U, {}});
+        }
+        if (l.equipmentInventory) {
+            injectRebindSymbols(0x80196b00U, 0x80196f58U, l.equipmentInventory);
         }
         if (l.sortNamesKey) {
             features.externalSymbols.append(
@@ -1320,10 +1369,10 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
     if (hasBuiltinShift) {
         if (p.rom().revision() == 0) {
             const auto tools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
-            if (tools.hardwareTargetExplicit()) {
-                shiftableManifest.hardwareTarget =
-                    (tools.hardwareTarget() == HardwareTarget::ExpansionPak8MiB) ? QStringLiteral("8mb")
-                                                                                 : QStringLiteral("4mb");
+            if (tools.hardwareTarget() == HardwareTarget::ExpansionPak8MiB) {
+                shiftableManifest.hardwareTarget = QStringLiteral("8mb");
+            } else {
+                shiftableManifest.hardwareTarget.reset();
             }
         }
         if (linked.layout.overflow.romStart || linked.layout.overflow.bssBytes) {
@@ -1422,6 +1471,62 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         ShiftableManifest::write(image, shiftableManifest);
         result.report << QString("Wrote LCBF0001 shiftable manifest covering %1 scope(s)")
                              .arg(shiftedScopeNames.size());
+    }
+    if (classNativeServicesRom) {
+        static const QVector<QPair<QString, quint32>> kNativeServices = {
+            {"event_flag_test", 0x8016fef4U},
+            {"event_flag_set", 0x8016fe78U},
+            {"inventory_find_equipment_index", 0x8016b6fcU},
+            {"equipment_get_rank", 0x8016f614U},
+            {"func_00040FF4", 0x8016b0f4U},
+            {"item_get_target_mode", 0x8016f540U},
+            {"save_encode_player_roster", 0x8016cf64U},
+            {"save_reset_probe_bits", 0x8016cd90U},
+            {"save_load_probe_bits", 0x8016cdccU},
+            {"save_store_probe_bits", 0x8016cdf4U},
+            {"event_flag_test_word_argument", 0x801702f8U},
+            {"event_flag_set_indexed", 0x8017049cU},
+            {"inventory_recount_equipped", 0x8016b774U},
+            {"func_00050918", 0x8017aa18U},
+            {"func_000509f4", 0x8017aaf4U},
+            {"D_8018F481", 0x8018f481U},
+            {"func_0005c110", 0x80186210U},
+            {"character_apply_level_up", 0x8016eba4U},
+        };
+        QMap<QString, quint32> resolved;
+        for (const auto &sym : std::as_const(linked.layout.symbols)) {
+            if ((sym.scope == "slab:cold-boot-loader-00040e80" || sym.scope == "overflow:arena") &&
+                sym.binding != "LOCAL" && sym.vram) {
+                resolved.insert(sym.name, sym.vram);
+            }
+        }
+        bool patchedAny = false;
+        for (int i = 0; i < kNativeServices.size(); ++i) {
+            const quint32 target = resolved.value(kNativeServices[i].first, kNativeServices[i].second);
+            if (target < 0x80000000U || target >= 0x80800000U)
+                throw Error(QString("Resolved native service %1 has invalid VRAM 0x%2")
+                                .arg(kNativeServices[i].first)
+                                .arg(target, 8, 16, QChar('0')));
+            const qsizetype off = qsizetype(classNativeServicesRom) + i * 4;
+            if (off + 4 > image.size())
+                throw Error("Native service table lies outside ROM image");
+            if (u32(image, off) != target) {
+                put32(image, off, target);
+                patchedAny = true;
+            }
+        }
+        if (patchedAny) {
+            auto hdr = image.mid(ClassPlacement::descriptorRomOffset, ClassPlacement::descriptorSize);
+            if (!hdr.startsWith("LC05CLAS"))
+                throw Error("Missing LC05CLAS descriptor when resealing native service table");
+            const quint32 dataRom = u32(hdr, 12);
+            const quint32 dataBytes = u32(hdr, 16);
+            if (quint64(dataRom) + dataBytes > quint64(image.size()))
+                throw Error("LC05CLAS data range exceeds ROM image");
+            put32(hdr, 52, crc32(image.mid(qsizetype(dataRom), qsizetype(dataBytes))));
+            put32(hdr, 124, crc32(hdr.first(124)));
+            image.replace(ClassPlacement::descriptorRomOffset, ClassPlacement::descriptorSize, hdr);
+        }
     }
     result.linkedLayout = std::move(linked.layout);
 }
@@ -2199,14 +2304,10 @@ void RebuildPipeline::prepareRuntime() {
         p.setScenePrograms(syncedScenes.json());
     }
     const bool oathCustomFlags = gradOath.available() && gradOath.usesExpandedArchetypes();
-    if (oathCustomFlags && p.sceneEvents()) {
-        for (const auto &v : p.sceneEvents()->customFlags()) {
-            const auto f = v.toObject();
-            if (!f["deleted"].toBool() &&
-                f["id"].toInt(-1) >= GraduationOath::reservedArchetypeRankFlagStart)
-                throw Error(QString("Custom story flags %1..767 are reserved for Graduation Oath extra archetype persistence")
-                                .arg(GraduationOath::reservedArchetypeRankFlagStart));
-        }
+    if (oathCustomFlags) {
+        const auto flagConflicts = reservedOathStoryFlagIssues(p);
+        if (!flagConflicts.isEmpty())
+            throw Error(flagConflicts.first().message);
     }
     customStoryFlags = sceneLogic || portalCustomFlags || consumableCustomFlags || oathCustomFlags ||
                        (p.sceneEvents() && p.sceneEvents()->hasCustomFlags()) ||
@@ -2271,6 +2372,17 @@ void RebuildPipeline::prepareRuntime() {
     const auto pending = p.pendingLegacySections();
     if (!pending.isEmpty())
         throw Error("Imported sections still need native export support: " + pending.join(", "));
+    // Wave 4C: fast pre-compile Stock 4 MiB RAM budget gate (rejects impossible 4 MiB combos
+    // before launching the N64 compiler while leaving borderline/passing builds to the linker).
+    if (p.rom().revision() == 0) {
+        const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+        if (currentTools.hardwareTarget() == HardwareTarget::Stock4MiB &&
+            p.expansionPakRequirements().isEmpty()) {
+            const auto budget = p.estimate4MiBBudget();
+            if (budget.exceedsHardFloor)
+                throw Error(budget.summary);
+        }
+    }
     runtimeClasses = p.classData();
 }
 
@@ -2499,10 +2611,15 @@ void RebuildPipeline::addClassRuntime() {
                                               : quint32((image.size() + 15) & ~qsizetype(15));
             const auto &data = classData;
             const auto classImage = data.build(0x80243db0);
-            auto dataSize = classImage.bytes.size() +
+            const int equipInvCapEst =
+                (itemData && itemData->entries().size() > 278)
+                    ? std::clamp(int(itemData->entries().size()), 279, 510)
+                    : 278;
+            auto dataSize = classImage.bytes.size() + 80 +
                                   (itemData ? itemData->build(classImage.layout.end).size() : 0) +
                                   (consumableData ? consumableData->build(classImage.layout.end).size() : 0) +
-                                  ((relocateConsumables || bagCapacity > 40) ? ((bagCapacity * 4 + 15) & ~15) : 0);
+                                  ((relocateConsumables || bagCapacity > 40) ? ((bagCapacity * 4 + 15) & ~15) : 0) +
+                                  (equipInvCapEst > 278 ? ((equipInvCapEst * 4 + 15) & ~15) : 0);
             if (relocateAttacks)
                 dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize)).size() +
                             p.attacks()->waveAStorageEstimate();
@@ -2530,7 +2647,13 @@ void RebuildPipeline::addClassRuntime() {
                 p.sceneEvents() ? p.sceneEvents()->customFlagDefaultBytes() : QByteArray(64, 0);
             const bool needExpandedSaves =
                 customStoryFlags || expandedClasses || relocateConsumables || bagCapacity > 40 ||
+                equipInvCapEst > 278 ||
                 (priorClassPlacement && priorClassPlacement->saves.installed());
+            const auto activeTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
+            const bool placeClassRuntimeIn8mb =
+                (activeTools.hardwareTarget() == HardwareTarget::ExpansionPak8MiB);
+            const quint32 classRamCeiling = placeClassRuntimeIn8mb ? 0x80800000U : 0x80400000U;
+            const quint32 classRamFloor = placeClassRuntimeIn8mb ? 0x80740000U : 0x80243db0U;
             quint32 classRamBase = 0;
             if (expandedArmies) {
                 const auto probeCapBase = (classImage.layout.indexBase + quint32(dataSize) + 4095U) & ~15U;
@@ -2548,11 +2671,11 @@ void RebuildPipeline::addClassRuntime() {
                 const quint32 preCapSlot = (probe.preCapacityBytes + 64U + 15U) & ~15U;
                 const quint32 postCapSlot = probe.postCapacityBytes + 64U;
                 const quint32 totalNeeded = preCapSlot + postCapSlot;
-                if (totalNeeded > 0x80400000U - 0x80243db0U)
-                    throw Error("Expanded army and class permanent storage exceed 4 MiB RAM");
-                classRamBase = (0x80400000U - totalNeeded) & ~0xFFFU;
-                if (classRamBase < 0x80243db0U)
-                    throw Error("Expanded army and class permanent storage exceed available 4 MiB RAM");
+                if (totalNeeded > classRamCeiling - classRamFloor)
+                    throw Error("Expanded army and class permanent storage exceed available permanent RDRAM");
+                classRamBase = (classRamCeiling - totalNeeded) & ~0xFFFU;
+                if (classRamBase < classRamFloor)
+                    throw Error("Expanded army and class permanent storage exceed available permanent RDRAM");
                 const quint32 targetCapacityBase = (classRamBase + preCapSlot) & ~15U;
                 capacityRuntime = prepareArmy(targetCapacityBase);
             }
@@ -2613,7 +2736,7 @@ void RebuildPipeline::addClassRuntime() {
                 data, compiler, directory, offset, needExpandedSaves,
                 residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
                 relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase);
+                consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling);
             classRamBase = classes.data.layout.indexBase;
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
@@ -2628,7 +2751,7 @@ void RebuildPipeline::addClassRuntime() {
                     needExpandedSaves,residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
                     relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase);
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -2642,7 +2765,7 @@ void RebuildPipeline::addClassRuntime() {
                     needExpandedSaves,
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
                     relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase);
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling);
             }
             if (p.rom().revision() == 0) {
                 const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
@@ -2688,6 +2811,11 @@ void RebuildPipeline::addClassRuntime() {
                 expandedPromoSlot = ExpandedPromotionResource::encodeWaveA(*p.promotion(), tables);
             }
             image = linkClassRuntime(Rom::fromBytes(image), classes, expandedPromoSlot);
+            classNativeServicesRom =
+                classes.data.layout.nativeServices
+                    ? (classes.dataRomOffset +
+                       (classes.data.layout.nativeServices - classes.data.layout.indexBase))
+                    : 0U;
             bodyHeight = classes.bodyHeight;
             if (!expandedPromoSlot.isEmpty())
                 result.report
@@ -3248,7 +3376,8 @@ void RebuildPipeline::verifyReopenedImage(const QByteArray &candidateBytes) {
     }
     if (p.rom().revision() == 0 && p.customMusic() && !p.customMusic()->isEmpty()) {
         reopened.loadCustomMusic();
-        if (!reopened.customMusic() || reopened.customMusic()->json() != p.customMusic()->json())
+        if (!reopened.customMusic() ||
+            reopened.customMusic()->romComparableJson() != p.customMusic()->romComparableJson())
             throw Error("Exported custom music tracks differ from the project");
     }
     if (p.rom().revision() == 0 && p.graduationOath() && p.graduationOath()->modified()) {
@@ -3283,7 +3412,14 @@ void RebuildPipeline::verifyReopenedImage(const QByteArray &candidateBytes) {
         for (int id = 1; id <= CampaignMap::nodeCount; ++id)
             if (reopened.campaignMap()->position(id) != p.campaignMap()->position(id) ||
                 reopened.campaignMap()->name(id) != p.campaignMap()->name(id))
-                throw Error("Exported world-map node differs from the project");
+                throw Error(QString("Exported world-map node %1 differs from the project (got (%2,%3) '%4', expected (%5,%6) '%7')")
+                                .arg(id)
+                                .arg(reopened.campaignMap()->position(id).x())
+                                .arg(reopened.campaignMap()->position(id).y())
+                                .arg(reopened.campaignMap()->name(id))
+                                .arg(p.campaignMap()->position(id).x())
+                                .arg(p.campaignMap()->position(id).y())
+                                .arg(p.campaignMap()->name(id)));
         for (int id = 1; id <= p.campaignMap()->totalRoads(); ++id)
             if (reopened.campaignMap()->road(id) != p.campaignMap()->road(id) ||
                 reopened.campaignMap()->roadDots(id) != p.campaignMap()->roadDots(id))

@@ -10,13 +10,25 @@
 #include "game/character_record.h"
 #include "save_format.h"
 #include "save_compression.h"
+#include "native-services.h"
 #ifndef LC_SAVE_RUNTIME_FORMAT
 #define LC_SAVE_RUNTIME_FORMAT 1
 #endif
-#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8
+#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8 || LC_SAVE_RUNTIME_FORMAT == 11
 #include "capacity-save.h"
 #endif
+#ifdef LC_EQUIP_INV_EXPANDED
+#define LC_SAVE_NORMAL_FORMAT 10
+#define LC_SAVE_RUNTIME_NORMAL_BYTES LC_SAVE_EQUIP_NORMAL_BYTES
+#ifndef LC_EQUIP_INV_CAPACITY
+#define LC_EQUIP_INV_CAPACITY 278U
+#endif
 #ifdef LC_CONSUMABLE_BAG
+#ifndef LC_BAG_CAPACITY
+#define LC_BAG_CAPACITY 40U
+#endif
+#endif
+#elif defined(LC_CONSUMABLE_BAG)
 #define LC_SAVE_NORMAL_FORMAT 7
 #define LC_SAVE_RUNTIME_NORMAL_BYTES LC_SAVE_BAG_NORMAL_BYTES
 #ifndef LC_BAG_CAPACITY
@@ -62,17 +74,35 @@ typedef struct {
 } LcBagInventoryEntry;
 extern LcBagInventoryEntry lc_item_inventory[];
 extern SquadRecord lc_squad_records[SQUAD_RECORD_COUNT];
-void lc_inventory_recount_equipped(void);
+#endif
+#ifdef LC_EQUIP_INV_EXPANDED
+typedef struct {
+    u16 equipment_id;
+    u8 equipped_count;
+    u8 total_count;
+} LcEquipSaveEntry;
+extern LcEquipSaveEntry lc_equipment_inventory[];
 #endif
 void *lc_native_save_alloc(SaveWord size);
 void lc_native_sram_io(SaveWord offset, void *data, SaveWord size, SaveWord write);
-void save_encode_player_roster(SaveByte *data);
 void lc_native_save_free(void *data);
 void lc_native_save_cleanup(SaveWord commit);
-void save_reset_probe_bits(SaveByte *data);
-void save_load_probe_bits(SaveByte *data);
-void save_store_probe_bits(SaveByte *data);
 void lc_native_clear(void *data, SaveWord size);
+static void lc_svc_save_encode_player_roster(SaveByte *data) {
+    ((void (*)(SaveByte *))lc_native_services[LC_NSVC_SAVE_ENCODE_ROSTER])(data);
+}
+static void lc_svc_save_reset_probe_bits(SaveByte *data) {
+    ((void (*)(SaveByte *))lc_native_services[LC_NSVC_SAVE_RESET_PROBE])(data);
+}
+static void lc_svc_save_load_probe_bits(SaveByte *data) {
+    ((void (*)(SaveByte *))lc_native_services[LC_NSVC_SAVE_LOAD_PROBE])(data);
+}
+static void lc_svc_save_store_probe_bits(SaveByte *data) {
+    ((void (*)(SaveByte *))lc_native_services[LC_NSVC_SAVE_STORE_PROBE])(data);
+}
+static void lc_svc_inventory_recount_equipped(void) {
+    ((void (*)(void))lc_native_services[LC_NSVC_INV_RECOUNT_EQUIPPED])();
+}
 typedef void (*SaveCallback)(SaveByte *data);
 typedef struct SaveCallbacks {
     SaveCallback init, load, save;
@@ -90,7 +120,7 @@ static SaveByte *save_cache(void)
 {
     SaveWord offset;
     SaveByte *cache = lc_save_cache;
-#if defined(LC_CUSTOM_STORY_FLAGS) || defined(LC_CONSUMABLE_BAG)
+#if defined(LC_CUSTOM_STORY_FLAGS) || defined(LC_CONSUMABLE_BAG) || defined(LC_EQUIP_INV_EXPANDED)
     SaveByte *scratch;
     int upgraded;
 #endif
@@ -104,7 +134,16 @@ static SaveByte *save_cache(void)
     /* Reads normalize only the cached copy. The unchanged native flush routine
      * commits the whole image only after a game write sets its dirty flag.
      */
-#ifdef LC_CONSUMABLE_BAG
+#ifdef LC_EQUIP_INV_EXPANDED
+    if (lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES) < 6) {
+        scratch = (SaveByte *)lc_native_save_alloc(LC_SAVE_UPGRADE_WORK_BYTES);
+        if (!scratch) return 0;
+        upgraded = lc_save_upgrade_equip_image(cache, LC_SAVE_IMAGE_BYTES, scratch, LC_SAVE_UPGRADE_WORK_BYTES);
+        lc_native_save_free(scratch);
+        if (!upgraded) return 0;
+    }
+    if (lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES) < 6) return 0;
+#elif defined(LC_CONSUMABLE_BAG)
     if (lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES) < 5) {
         scratch = (SaveByte *)lc_native_save_alloc(LC_SAVE_UPGRADE_WORK_BYTES);
         if (!scratch) return 0;
@@ -136,15 +175,15 @@ static int read_save_record(SaveWord slot, SaveByte *record)
     cache = save_cache();
     if (!cache) return 0;
     version = lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES);
-    if (slot == SAVE_SUSPEND && (version == 2 || version == 4 || version == 5)) {
+    if (slot == SAVE_SUSPEND && (version == 2 || version == 4 || version == 5 || version == 6)) {
         decoded = lc_save_read_compressed(cache, LC_SAVE_IMAGE_BYTES, record, size);
-#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8
+#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8 || LC_SAVE_RUNTIME_FORMAT == 11
         if (decoded == lc_save_record_size(SAVE_SUSPEND, LC_SAVE_NORMAL_FORMAT))
             return lc_save_expand_capacity(record, size);
 #endif
         return decoded == size;
     }
-#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8
+#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8 || LC_SAVE_RUNTIME_FORMAT == 11
     if (slot == SAVE_SUSPEND) {
         copy_save_bytes(record, cache + lc_save_record_offset(slot, LC_SAVE_NORMAL_FORMAT), lc_save_record_size(SAVE_SUSPEND, LC_SAVE_NORMAL_FORMAT));
         return lc_save_expand_capacity(record, size);
@@ -305,13 +344,60 @@ void lc_consumable_bag_load(const SaveByte *record)
             lc_item_inventory[i].count = record[132 + (i - 40U) * 2U + 1U];
         }
     }
-    lc_inventory_recount_equipped();
+    lc_svc_inventory_recount_equipped();
+}
+#endif
+#ifdef LC_EQUIP_INV_EXPANDED
+void lc_equip_inv_init(SaveByte *record)
+{
+    SaveWord i;
+    for (i = 0; i < LC_SAVE_EQUIP_BYTES; ++i) record[i] = 0;
+    record[0] = 1;
+    record[2] = (SaveByte)((LC_EQUIP_INV_CAPACITY >> 8) & 0xFFU);
+    record[3] = (SaveByte)(LC_EQUIP_INV_CAPACITY & 0xFFU);
+}
+void lc_equip_inv_save(SaveByte *record)
+{
+    SaveWord i;
+    for (i = 0; i < LC_SAVE_EQUIP_BYTES; ++i) record[i] = 0;
+    record[0] = 1;
+    record[2] = (SaveByte)((LC_EQUIP_INV_CAPACITY >> 8) & 0xFFU);
+    record[3] = (SaveByte)(LC_EQUIP_INV_CAPACITY & 0xFFU);
+    for (i = 278; i < LC_EQUIP_INV_CAPACITY; ++i) {
+        SaveWord id = ((SaveWord)lc_equipment_inventory[i].equipment_id) & 0x1FFU;
+        SaveWord tot = ((SaveWord)lc_equipment_inventory[i].total_count) & 0x7FU;
+        SaveWord packed = (id << 7) | tot;
+        SaveWord pos = 8U + (i - 278U) * 2U;
+        record[pos] = (SaveByte)(packed >> 8);
+        record[pos + 1U] = (SaveByte)(packed & 0xFFU);
+    }
+}
+void lc_equip_inv_load(const SaveByte *record)
+{
+    SaveWord i, savedCap;
+    for (i = 278; i < LC_EQUIP_INV_CAPACITY; ++i) {
+        lc_equipment_inventory[i].equipment_id = 0;
+        lc_equipment_inventory[i].equipped_count = 0;
+        lc_equipment_inventory[i].total_count = 0;
+    }
+    if (record[0] == 1) {
+        savedCap = ((SaveWord)record[2] << 8) | record[3];
+        if (savedCap > LC_EQUIP_INV_CAPACITY) savedCap = LC_EQUIP_INV_CAPACITY;
+        for (i = 278; i < savedCap; ++i) {
+            SaveWord pos = 8U + (i - 278U) * 2U;
+            SaveWord packed = ((SaveWord)record[pos] << 8) | record[pos + 1U];
+            lc_equipment_inventory[i].equipment_id = (u16)(packed >> 7);
+            lc_equipment_inventory[i].equipped_count = 0;
+            lc_equipment_inventory[i].total_count = (u8)(packed & 0x7FU);
+        }
+    }
+    lc_svc_inventory_recount_equipped();
 }
 #endif
 void lc_save_main_payload(SaveByte *record)
 {
     copy_save_bytes(g_unlocked_class_flags, lc_discovery_flags, sizeof(g_unlocked_class_flags));
-    save_encode_player_roster(record);
+    lc_svc_save_encode_player_roster(record);
 }
 void lc_clear_game_state(void *data, SaveWord size)
 {
@@ -322,6 +408,9 @@ void lc_clear_game_state(void *data, SaveWord size)
 #endif
 #ifdef LC_CONSUMABLE_BAG
     lc_native_clear(lc_item_inventory, LC_BAG_CAPACITY * 4U);
+#endif
+#ifdef LC_EQUIP_INV_EXPANDED
+    lc_native_clear(lc_equipment_inventory, LC_EQUIP_INV_CAPACITY * 4U);
 #endif
     for (i = 0; i < LC_SAVE_DISCOVERY_BYTES; ++i) lc_discovery_flags[i] = 0;
 }
@@ -364,14 +453,16 @@ int lc_save_headers_missing(void)
     if (!cache) return 0; /* Damaged layout: all mutation remains blocked. */
     version = lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES);
     if (version == 2 || version == 4) return 0;
-    if (version == 5) {
-        if (save_word(cache + LC_SAVE_PACK_BAG_SUSPEND_OFFSET) == 0x4C433036U &&
-            save_word(cache + LC_SAVE_PACK_BAG_SUSPEND_OFFSET + 4) == 0x5A535631U) return 0;
+    if (version == 5 || version == 6) {
+        SaveWord suspOff = version == 6 ? LC_SAVE_PACK_EQUIP_SUSPEND_OFFSET : LC_SAVE_PACK_BAG_SUSPEND_OFFSET;
+        SaveWord expectSig = version == 6 ? 0x4C433133U : 0x4C433130U;
+        if (save_word(cache + suspOff) == 0x4C433036U &&
+            save_word(cache + suspOff + 4) == 0x5A535631U) return 0;
         for (i = 0; i < 3; ++i) {
             slot = i < 2 ? i : SAVE_OPTIONS;
             record = cache + lc_save_record_offset(slot, LC_SAVE_NORMAL_FORMAT);
             a = save_word(record + 4); b = save_word(record + 8);
-            if ((a == 0x4C433130U && b == 0x4F473321U) ||
+            if ((a == expectSig && b == 0x4F473321U) ||
                 (a == 0x51756573U && b == 0x744F4733U)) return 0;
         }
         return 1;
@@ -393,12 +484,13 @@ void lc_save_initialize_slot(SaveWord slot)
     if (!size || !(cache = save_cache())) return;
     version = lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES);
     if (slot == SAVE_SUSPEND) {
-        if (version == 2 || version == 4 || version == 5) {
+        if (version == 2 || version == 4 || version == 5 || version == 6) {
+            SaveWord suspOff = version == 6 ? LC_SAVE_PACK_EQUIP_SUSPEND_OFFSET : LC_SAVE_PACK_BAG_SUSPEND_OFFSET;
             record = (SaveByte *)lc_native_save_alloc(size);
             if (!record) return;
-            if (version == 5 &&
-                !(save_word(cache + LC_SAVE_PACK_BAG_SUSPEND_OFFSET) == 0x4C433036U &&
-                  save_word(cache + LC_SAVE_PACK_BAG_SUSPEND_OFFSET + 4) == 0x5A535631U)) {
+            if ((version == 5 || version == 6) &&
+                !(save_word(cache + suspOff) == 0x4C433036U &&
+                  save_word(cache + suspOff + 4) == 0x5A535631U)) {
                 clear_save_bytes(record, size);
                 lc_save_sign(SAVE_SUSPEND, record);
                 save_put_word(record, 0);
@@ -421,7 +513,7 @@ void lc_save_initialize_slot(SaveWord slot)
     record = (SaveByte *)lc_native_save_alloc(size);
     if (!record) return;
     clear_save_bytes(record, size);
-    if (slot == SAVE_OPTIONS) save_reset_probe_bits(record + SAVE_HEADER_BYTES);
+    if (slot == SAVE_OPTIONS) lc_svc_save_reset_probe_bits(record + SAVE_HEADER_BYTES);
     else dispatch_save_callbacks(record, 0, 0);
     lc_save_sign(slot, record);
     write_save_record(slot, record);
@@ -434,7 +526,7 @@ int lc_save_check_slot(SaveWord slot)
     int valid, version;
     if (!cache || !size) return 0;
     version = lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES);
-    if (slot == SAVE_SUSPEND && ((LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8) || version == 2 || version == 4 || version == 5)) {
+    if (slot == SAVE_SUSPEND && ((LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8 || LC_SAVE_RUNTIME_FORMAT == 11) || version == 2 || version == 4 || version == 5 || version == 6)) {
         record = (SaveByte *)lc_native_save_alloc(size);
         if (!record) return 0;
         valid = read_save_record(slot, record);
@@ -461,7 +553,7 @@ static int save_game_slot(SaveWord slot)
     record = (SaveByte *)lc_native_save_alloc(size);
     if (!record) return 0;
     clear_save_bytes(record, size);
-    if (slot == SAVE_OPTIONS) save_store_probe_bits(record + SAVE_HEADER_BYTES);
+    if (slot == SAVE_OPTIONS) lc_svc_save_store_probe_bits(record + SAVE_HEADER_BYTES);
     else {
         save_put_word(record + SAVE_HEADER_BYTES, counter);
         dispatch_save_callbacks(record, 2, 0);
@@ -480,7 +572,7 @@ static void load_game_slot(SaveWord slot)
     record = (SaveByte *)lc_native_save_alloc(size);
     if (!record) return;
     if (read_save_record(slot, record)) {
-        if (slot == SAVE_OPTIONS) save_load_probe_bits(record + SAVE_HEADER_BYTES);
+        if (slot == SAVE_OPTIONS) lc_svc_save_load_probe_bits(record + SAVE_HEADER_BYTES);
         else if (slot != SAVE_SUSPEND || save_word(record)) {
             dispatch_save_callbacks(record, 1, 0);
             if (slot == SAVE_SUSPEND) dispatch_save_callbacks(record, 1, 1);
@@ -512,7 +604,7 @@ SaveByte *lc_save_summary(SaveWord slot)
     if ((slot < SAVE_NORMAL_SLOTS || slot == SAVE_SUSPEND) && (cache = save_cache())) {
         int version = lc_save_image_version(cache, LC_SAVE_IMAGE_BYTES);
         record = cache + lc_save_record_offset(slot, LC_SAVE_NORMAL_FORMAT);
-        if (slot == SAVE_SUSPEND && ((LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8) || version == 2 || version == 4 || version == 5)) {
+        if (slot == SAVE_SUSPEND && ((LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || LC_SAVE_RUNTIME_FORMAT == 8 || LC_SAVE_RUNTIME_FORMAT == 11) || version == 2 || version == 4 || version == 5 || version == 6)) {
             temporary = (SaveByte *)lc_native_save_alloc(size);
             record = temporary;
             if (record && !read_save_record(slot, record)) { lc_native_save_free(record); record = 0; temporary = 0; }
@@ -529,7 +621,7 @@ SaveByte *lc_save_summary(SaveWord slot)
 int lc_pak_export(SaveWord slot, SaveByte *file, SaveWord capacity)
 {
     SaveByte *cache, *record;
-#ifdef LC_CONSUMABLE_BAG
+#if defined(LC_CONSUMABLE_BAG) || defined(LC_EQUIP_INV_EXPANDED)
     SaveByte *temp, *work;
     SaveWord packed;
     if (slot >= SAVE_NORMAL_SLOTS || !file || capacity < PAK_HEADER_BYTES + 64U) return 0;
@@ -543,18 +635,18 @@ int lc_pak_export(SaveWord slot, SaveByte *file, SaveWord capacity)
         lc_native_save_cleanup(SAVE_COMMIT); return 0;
     }
     clear_save_bytes(file, capacity);
-#ifdef LC_CONSUMABLE_BAG
-    temp = (SaveByte *)lc_native_save_alloc(LC_SAVE_BAG_NORMAL_BYTES);
-    work = (SaveByte *)lc_native_save_alloc(LC_SAVE_PACK_WORK_BYTES(LC_SAVE_BAG_NORMAL_BYTES));
+#if defined(LC_CONSUMABLE_BAG) || defined(LC_EQUIP_INV_EXPANDED)
+    temp = (SaveByte *)lc_native_save_alloc(LC_SAVE_RUNTIME_NORMAL_BYTES);
+    work = (SaveByte *)lc_native_save_alloc(LC_SAVE_PACK_WORK_BYTES(LC_SAVE_RUNTIME_NORMAL_BYTES));
     if (!temp || !work) {
         if (work) lc_native_save_free(work);
         if (temp) lc_native_save_free(temp);
         lc_native_save_cleanup(SAVE_COMMIT);
         return 0;
     }
-    copy_save_bytes(temp, record, LC_SAVE_BAG_NORMAL_BYTES);
-    packed = lc_save_pak_encode(temp, LC_SAVE_BAG_NORMAL_BYTES, slot)
-        ? lc_save_frame_encode(temp, LC_SAVE_BAG_NORMAL_BYTES, file + PAK_HEADER_BYTES,
+    copy_save_bytes(temp, record, LC_SAVE_RUNTIME_NORMAL_BYTES);
+    packed = lc_save_pak_encode(temp, LC_SAVE_RUNTIME_NORMAL_BYTES, slot)
+        ? lc_save_frame_encode(temp, LC_SAVE_RUNTIME_NORMAL_BYTES, file + PAK_HEADER_BYTES,
                                capacity - PAK_HEADER_BYTES, (unsigned short *)work)
         : 0U;
     lc_native_save_free(work);
@@ -580,11 +672,17 @@ int lc_pak_import(SaveWord slot, const SaveByte *file, SaveWord size)
     clear_save_bytes(record, LC_SAVE_RUNTIME_NORMAL_BYTES);
     if (save_word(file + PAK_HEADER_BYTES) == 0x4C433036U &&
         save_word(file + PAK_HEADER_BYTES + 4) == 0x5A535631U) {
-#ifdef LC_CONSUMABLE_BAG
+#if defined(LC_CONSUMABLE_BAG) || defined(LC_EQUIP_INV_EXPANDED)
         SaveWord decoded = lc_save_frame_decode(record, LC_SAVE_RUNTIME_NORMAL_BYTES,
                                                 file + PAK_HEADER_BYTES, bytes);
-        valid = decoded == LC_SAVE_BAG_NORMAL_BYTES &&
+        valid = (decoded == LC_SAVE_BAG_NORMAL_BYTES || decoded == LC_SAVE_EQUIP_NORMAL_BYTES) &&
                 lc_save_pak_decode(record, LC_SAVE_RUNTIME_NORMAL_BYTES, slot);
+#ifdef LC_EQUIP_INV_EXPANDED
+        if (valid && decoded == LC_SAVE_BAG_NORMAL_BYTES)
+            valid = lc_save_upgrade_equip_record(record, LC_SAVE_RUNTIME_NORMAL_BYTES, slot, 7);
+#else
+        if (decoded != LC_SAVE_BAG_NORMAL_BYTES) valid = 0;
+#endif
 #else
         valid = 0;
 #endif
@@ -596,7 +694,8 @@ int lc_pak_import(SaveWord slot, const SaveByte *file, SaveWord size)
         }
         if (bytes > LC_SAVE_RUNTIME_NORMAL_BYTES) bytes = LC_SAVE_RUNTIME_NORMAL_BYTES;
         /* A short expanded record must not be completed with fabricated zeroes. */
-        if ((save_word(file + PAK_HEADER_BYTES + 4) == 0x4C433130U && bytes < LC_SAVE_BAG_NORMAL_BYTES) ||
+        if ((save_word(file + PAK_HEADER_BYTES + 4) == 0x4C433133U && bytes < LC_SAVE_EQUIP_NORMAL_BYTES) ||
+            (save_word(file + PAK_HEADER_BYTES + 4) == 0x4C433130U && bytes < LC_SAVE_BAG_NORMAL_BYTES) ||
             (save_word(file + PAK_HEADER_BYTES + 4) == 0x4C433037U && bytes < LC_SAVE_CUSTOM_NORMAL_BYTES) ||
             (save_word(file + PAK_HEADER_BYTES + 4) == 0x4C433035U && bytes < LC_SAVE_EXPANDED_NORMAL_BYTES)) {
             lc_native_save_free(record);
@@ -605,7 +704,17 @@ int lc_pak_import(SaveWord slot, const SaveByte *file, SaveWord size)
         }
         copy_save_bytes(record, file + PAK_HEADER_BYTES, bytes);
         valid = lc_save_pak_decode(record, LC_SAVE_RUNTIME_NORMAL_BYTES, slot);
-#ifdef LC_CONSUMABLE_BAG
+#ifdef LC_EQUIP_INV_EXPANDED
+        if (valid) {
+            SaveWord sig = save_word(record + 4);
+            if (sig == 0x4C433035U)
+                valid = lc_save_upgrade_equip_record(record, LC_SAVE_RUNTIME_NORMAL_BYTES, slot, 1);
+            else if (sig == 0x4C433037U)
+                valid = lc_save_upgrade_equip_record(record, LC_SAVE_RUNTIME_NORMAL_BYTES, slot, 4);
+            else if (sig == 0x4C433130U)
+                valid = lc_save_upgrade_equip_record(record, LC_SAVE_RUNTIME_NORMAL_BYTES, slot, 7);
+        }
+#elif defined(LC_CONSUMABLE_BAG)
         if (valid) {
             SaveWord sig = save_word(record + 4);
             if (sig == 0x4C433035U)

@@ -22,7 +22,7 @@ struct ClassAsset {
 };
 struct ClassDataLayout {
     quint32 indexBase = 0, records = 0, appearances = 0, aliases = 0, names = 0;
-    quint32 discovery = 0, customFlags = 0, end = 0;
+    quint32 discovery = 0, customFlags = 0, nativeServices = 0, end = 0;
     int count = 0;
     quint32 items = 0;
     int itemCount = 0;
@@ -30,6 +30,8 @@ struct ClassDataLayout {
     int consumableCount = 0;
     quint32 itemInventory = 0;
     int itemInventoryCapacity = 0;
+    quint32 equipmentInventory = 0;
+    int equipmentInventoryCapacity = 0;
     quint32 sortNamesKey = 0;
     // New allocations reserve a byte-indexed dialogue table before aliases.
     // Older exports used the class table for both consumers.
@@ -123,7 +125,7 @@ class ClassData {
     int commandType(int primary, int secondary) const;
     int unitMovementType(const QVector<QPair<int, int>> &members, const QByteArray &priority) const;
     void setMovementPriority(const QByteArray &priority) { movementPriority_=priority; }
-    ClassDataImage build(quint32 ramBase, quint32 ramEnd = 0x80400000U) const;
+    ClassDataImage build(quint32 ramBase, quint32 ramEnd = 0x80800000U) const;
 
   private:
     // Resident equipment and attack getters share this exact pair test.

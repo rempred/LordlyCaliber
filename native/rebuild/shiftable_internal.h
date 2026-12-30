@@ -20,9 +20,9 @@ using Addresses = QMap<QString, quint32>;
 constexpr quint32 maxRom = 0x04000000;
 constexpr quint32 retailSize = 0x02800000;
 constexpr quint32 overflowRamBase = 0x80600000U;
-constexpr quint32 overflowCodeLimit = 0x80770000U;
-constexpr quint32 overflowBssBase = 0x80770000U;
-constexpr quint32 overflowBssLimit = 0x80780000U;
+constexpr quint32 overflowCodeLimit = 0x80730000U;
+constexpr quint32 overflowBssBase = 0x80730000U;
+constexpr quint32 overflowBssLimit = 0x80740000U;
 constexpr quint32 overflow4mbCeiling = 0x80400000U;
 constexpr quint32 overflow4mbMinHeapHeadroom = 0x00150000U; // 1,344 KiB above permanentRamEnd
 constexpr quint32 overflow4mbTiers[24] = {
@@ -181,7 +181,8 @@ class Build {
         const QVector<ExportRange> &preservedRelocRanges = {}) const;
     QByteArray compile(const QString &unit, bool caller, QByteArray *splitOut = nullptr) const;
     void prepare(const QStringList &units, bool caller);
-    QByteArray retained(const QString &scope, const QSet<QString> &defined) const;
+    QByteArray retained(const QString &scope, const QSet<QString> &defined,
+                        bool includeBss = true) const;
     QByteArray strip(const QString &dir, const QString &inName = QStringLiteral("source.o"),
                      const QString &outName = QStringLiteral("clean.o")) const;
     Elf linkObjects(const QVector<QByteArray> &objects, const QString &script) const;
@@ -192,6 +193,8 @@ class Build {
     quint32 retailSectionPhase(const QString &unit, const QString &secName, bool *hasRetail = nullptr) const;
     void verifyLinkedSectionAlignments(const QString &scopeId, const QString &unit, const Elf &input,
                                        const Elf &linked, const Addresses &secBase, bool edited) const;
+    void verifyLinked64BitLoads(const QString &scopeId, const QString &unit, const Elf &input,
+                                const Elf &linked, const Addresses &secBase) const;
     quint32 reserveOverflowCode(const QString &key, quint32 size, quint32 align, const QString &unit,
                                 quint32 phase = 0U);
     quint32 reserveOverflowBss(const QString &key, quint32 size, quint32 align, const QString &unit,
