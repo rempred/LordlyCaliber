@@ -613,6 +613,9 @@ ClassData ClassData::loadRetail(const Rom &rom) {
         entry.appearance = rom.bytes().mid(0x64be0 + id * appearanceSize, appearanceSize);
         entry.namedAlias = u8(rom.bytes(), 0xdbe18 + id);
         entry.fieldSpriteSlot = u8(rom.bytes(), 0x14e074 + id);
+        const qsizetype flagsAt = qsizetype(resourceBase + retailClassFlagsKey) + 4 + (id - 1);
+        entry.classFlags =
+            (id > 0 && flagsAt < rom.bytes().size()) ? u8(rom.bytes(), flagsAt) : quint8(0);
         const auto address = u32(entry.record, 0);
         if (address < nameRamStart || address >= nameRamEnd)
             throw Error("Class name pointer requires a different runtime layout");
@@ -657,6 +660,14 @@ ClassData ClassData::load(const Rom &rom) {
             entry.fieldSpriteSlot = u8(bytes, l.fieldSprites() - l.indexBase + id);
         else if (id < retailCount)
             entry.fieldSpriteSlot = u8(rom.bytes(), 0x14e074 + id);
+        if (id == 0) {
+            entry.classFlags = 0;
+        } else if (id < retailCount) {
+            const qsizetype flagsAt = qsizetype(resourceBase + retailClassFlagsKey) + 4 + (id - 1);
+            entry.classFlags = flagsAt < rom.bytes().size() ? u8(rom.bytes(), flagsAt) : quint8(0x30);
+        } else {
+            entry.classFlags = 0x30;
+        }
         const auto pointer = u32(entry.record, 0);
         if (pointer < l.names || pointer >= l.discovery)
             throw Error("Relocated class name pointer is outside the names allocation");
@@ -689,8 +700,8 @@ ClassData ClassData::fromRecords(const QVector<QByteArray> &records,
 int ClassData::append(int templateId, const QByteArray &encodedName) {
     if (templateId < 0 || templateId >= entries_.size())
         throw Error("Class template is outside the current table");
-    if (entries_.size() >= 256)
-        throw Error("Class IDs exceed the one-byte record format");
+    if (entries_.size() >= maximumCount)
+        throw Error("Class IDs 0–254 are available (255 is reserved as the empty slot sentinel)");
     auto entry = entries_[templateId];
     entry.name = encodedName;
     // Zero means that a character's secondary class defaults to its own ID.
@@ -791,5 +802,24 @@ ClassDataImage ClassData::build(quint32 ramBase, quint32 ramEnd) const {
     for (auto it = pointers.begin(); it != pointers.end(); ++it)
         result.bytes.replace(it.value() - ramBase, it.key().size(), it.key());
     return result;
+}
+QByteArray ClassData::buildClassFlags(const Rom &rom) const {
+    Q_UNUSED(rom);
+    const int count = int(entries_.size());
+    if (count <= 1)
+        throw Error("Class flags table requires at least one class");
+    // Uncompressed resource container [u32 payloadSize][payloadSize bytes], padded to 16 bytes.
+    // Round payloadSize up to a 4-byte multiple for safe N64 PI DMA alignment.
+    const int rawBytes = count - 1;
+    const int payloadSize = (rawBytes + 3) & ~3;
+    QByteArray payload(payloadSize, char(0));
+    for (int id = 1; id < count; ++id)
+        payload[id - 1] = char(entries_[id].classFlags);
+    QByteArray container(4, 0);
+    put32(container, 0, quint32(payloadSize));
+    container += payload;
+    while (container.size() % 16)
+        container.append(char(-1));
+    return container;
 }
 } // namespace lordly

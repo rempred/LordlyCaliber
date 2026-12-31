@@ -150,6 +150,7 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
                 "extern u8 lc_campaign_squad_order[];\n"
                 "extern u8 lc_campaign_items[];\n"
                 "extern u8 lc_campaign_equipment[];\n"
+                "extern u8 lc_campaign_discovery[];\n"
                 "extern void *resource_alloc(u32 size);\n"
                 "extern void func_000509f4(u8 *bytes, u8 *output);\n";
             if (options.customStoryFlags)
@@ -198,7 +199,24 @@ void composeWaveAPhase3(const Project &project, ShiftableComposer &composer,
                 "        packed[13] = 255U;\n"
                 "        lc_camp_clear(chr, 17U);\n"
                 "        func_000509f4(packed, chr);\n"
-                "    }\n"
+                "    }\n";
+            if (options.expandedClasses) {
+                const int clsCount = std::clamp(options.classCount, 165, 255);
+                appendix +=
+                    "    lc_camp_clear(lc_campaign_discovery, 32U);\n"
+                    "    lc_camp_copy(lc_campaign_discovery, (const u8 *)0x80196a76U, 11U);\n"
+                    "    for (n = 1U; n < 100U; ++n) {\n"
+                    "        u8 *chr = (u8 *)0x80193bc0U + n * 56U;\n"
+                    "        u8 p = chr[17], s = chr[18];\n"
+                    "        if (!p) continue;\n" +
+                    QString("        if (p < %1U) lc_campaign_discovery[p >> 3] |= (u8)(1U << (p & 7U));\n"
+                            "        if (s && s < %1U) lc_campaign_discovery[s >> 3] |= (u8)(1U << (s & 7U));\n")
+                        .arg(clsCount)
+                        .toLatin1() +
+                    "    }\n"
+                    "    lc_camp_copy((u8 *)0x80196a76U, lc_campaign_discovery, 11U);\n";
+            }
+            appendix +=
                 "}\n"
                 "static void lc_campaign_action(u16 *words, u32 operation) {\n"
                 "    u32 i;\n"

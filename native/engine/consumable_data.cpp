@@ -101,17 +101,38 @@ QByteArray ConsumableData::build(quint32 base) const {
 QByteArray ConsumableData::buildSortNames(const Rom &rom) const {
     const int count = int(entries_.size());
     QByteArray table(count * 8, 0);
-    // Preserve retail 8-byte sort-name prefix bytes for 0..44 when available.
+    // Preserve retail 8-byte sort-name prefix bytes for unrenamed 0..44 when available.
     const qsizetype retailAt = resourceBase + retailSortNamesKey;
+    int copyCount = 0;
     if (retailAt + 8 <= rom.bytes().size()) {
         const quint32 stored = u32(rom.bytes(), retailAt);
         if (stored >= 4 && retailAt + 4 + qsizetype(stored) <= rom.bytes().size()) {
             const auto retailDecoded = Resource::load(rom, retailAt, qsizetype(stored) + 4).decoded;
-            const int copyCount = std::min(count, int(retailDecoded.size() / 8));
+            copyCount = std::min(count, int(retailDecoded.size() / 8));
             if (copyCount > 0)
                 table.replace(0, copyCount * 8, retailDecoded.first(copyCount * 8));
         }
     }
+    const auto retailData = ConsumableData::load(rom);
+    // Populate 6-byte printable prefix for custom or renamed consumables and always NUL-terminate byte 6.
+    for (int id = 1; id < count; ++id) {
+        const bool renamed =
+            id >= copyCount || id >= retailData.entries().size() ||
+            entries_[id].name != retailData.entries()[id].name;
+        if (renamed) {
+            for (int k = 0; k < 7; ++k)
+                table[id * 8 + k] = char(0);
+            int dst = 0;
+            for (int k = 0; k < entries_[id].name.size() && dst < 6; ++k) {
+                const quint8 ch = quint8(entries_[id].name[k]);
+                if (ch >= 0x20U)
+                    table[id * 8 + dst++] = char(ch);
+            }
+        }
+        table[id * 8 + 6] = char(0);
+    }
+    if (count > 0)
+        table[6] = char(0);
     // Recompute alphabetical sort rank (0..count-1) stored in byte 7 of each 8-byte SortName.
     QVector<QString> keys(count);
     for (int id = 0; id < count; ++id) {

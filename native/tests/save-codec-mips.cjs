@@ -84,7 +84,7 @@ const pins = JSON.parse(fs.readFileSync(path.join(native,'rebuild/toolchain.json
 for (const [file,expected] of Object.entries(pins.tools))
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(tools,file))).digest('hex'),expected);
 const work = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lc-wave33-save-format-'));
-for (const file of ['save-format.c','save_format.h','save_checksums.h','save_compression.h'])
+for (const file of ['save-format.c','save_format.h','save_checksums.h','save_compression.h','native-services.h'])
   fs.copyFileSync(path.join(native,'game/classes',file),path.join(work,file));
 for(const file of ['save-compression.c','save-image.c','save-runtime.c'])
   fs.appendFileSync(path.join(work,'save-format.c'),'\n'+fs.readFileSync(path.join(native,'game/classes',file),'utf8'));
@@ -98,7 +98,7 @@ fs.writeFileSync(path.join(work,'save-format.ld'),
   'lc_native_sram_io = 0x8008A0F0; save_encode_player_roster = 0x8016CF64;\n'+
   'lc_native_save_free = 0x800712C4; lc_native_save_cleanup = 0x80074BF0; lc_save_callbacks = 0x800A824C;\n'+
   'save_reset_probe_bits = 0x8016CD90; save_load_probe_bits = 0x8016CDCC; save_store_probe_bits = 0x8016CDF4;\n'+
-  'lc_native_clear = 0x80093380;\n'+
+  'lc_native_clear = 0x80093380; lc_native_services = 0x8025F000;\n'+
   'SECTIONS { .text 0x80200000 : { *(.text) } }\n');
 run('mips-kmc-elf-ld.exe',['-EB','-T','save-format.ld','-o','save-format.elf','save-format.o']);
 run('mips-kmc-elf-objcopy.exe',['-O','binary',...['.data','.bss','.reginfo','.pdr','.mdebug','.comment'].map(x=>'--remove-section='+x),'save-format.elf','save-format.bin']);
@@ -117,6 +117,11 @@ for (let i=0;i<sectionCount;++i) {
 const code=fs.readFileSync(path.join(work,'save-format.bin'));
 m.load(0x80200000,code);
 m.load(0x800A8240,rom.subarray(0x38640,0x38648));
+[
+  0x8016fef4, 0x8016fe78, 0x8016b6fc, 0x8016f614, 0x8016b0f4, 0x8016f540,
+  0x8016cf64, 0x8016cd90, 0x8016cdcc, 0x8016cdf4, 0x801702f8, 0x8017049c,
+  0x8016b774, 0x8017aa18, 0x8017aaf4, 0x8018f481, 0x80186210, 0x8016eba4,
+].forEach((addr, idx) => m.w32(0x8025F000 + idx * 4, addr));
 m.trap(0x80093060,c=>c.load(c.get('a1'),Buffer.from(c.ram.slice(c.phys(c.get('a0')),c.phys(c.get('a0'))+c.get('a2')))));
 function call(name,...args) {
   args.forEach((value,i)=>m.set('a'+i,value));

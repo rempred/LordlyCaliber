@@ -234,6 +234,26 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
             addBodyReplace(composer, "builtin:classes:personal_names", invUnit,
                            "character_assign_name", std::move(body));
         }
+
+        // 1d-bis. CRIT-A4: ovl_14 cutscene_find_character_by_class reads g_unique_character_names[primary]
+        //         without bounds checking (for >= 184 hits reclaimed appearance RAM). Redirect to lc_identity_names.
+        {
+            const QString csHelperUnit = "src/overlays/descriptor_14/cutscene_scene_helpers.c";
+            const QByteArray clsCountStr = QByteArray::number(std::clamp(options.classCount, 165, 255));
+            addTransform(
+                composer, "builtin:classes:ovl14_identity_decl", csHelperUnit, {},
+                {{"#include \"game/cutscene_launch_buffers.h\"",
+                  "#include \"game/cutscene_launch_buffers.h\"\nextern char *lc_identity_names[];"}});
+            addTransform(
+                composer, "builtin:classes:ovl14_identity_lookup", csHelperUnit,
+                "cutscene_find_character_by_class",
+                {{"    if (primary_class_id >= 0x54) {\n"
+                  "        return g_unique_character_names[primary_class_id];\n"
+                  "    }",
+                  "    if ((u32)primary_class_id >= 0x54U && (u32)primary_class_id < " + clsCountStr + "U) {\n"
+                  "        return lc_identity_names[primary_class_id];\n"
+                  "    }"}});
+        }
     }
 
     // 1e. Trap B2: item_and_equipment_queries.c defines g_equipment_table[] and D_8018E6CC[].
@@ -294,6 +314,137 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
             composer, "builtin:classes:field_sprites_145210",
             "src/overlays/descriptor_08/stage_map_marker_class_images.c", "func_00145210",
             {{"D_801FCE94[class_id]", "lc_field_sprites[class_id]"}});
+
+        // CRIT-A1 & A2: Expanded class flags resource (0x3188AE, 164 bytes retail) for both
+        // stage-end Zombie/Angel Knight transformations (loader_001b2670) and battle status
+        // immunities (ovl_10). Guards class_id == 0 and >= classCount cleanly.
+        const int flagLimit = std::clamp(options.classCount, 165, 255) - 1;
+        const QByteArray flagLimitStr = QByteArray::number(flagLimit);
+        {
+            const QString endUnit =
+                "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c";
+            addTransform(
+                composer, "builtin:classes:end_class_flags_decl", endUnit, {},
+                {{"u8 *g_scenario_end_class_flags;",
+                  "extern unsigned char lc_class_flags_key[];\n"
+                  "u8 *g_scenario_end_class_flags;\n"
+                  "static inline u8 lc_end_class_flag(u8 cls) {\n"
+                  "    return (u32)(cls - 1U) < " + flagLimitStr + "U ? g_scenario_end_class_flags[(u32)cls - 1U] : 0;\n"
+                  "}"}});
+            addTransform(
+                composer, "builtin:classes:end_class_flags_prepare", endUnit,
+                "scenario_end_prepare_fallen_transformations",
+                {{"    g_scenario_end_class_flags = resource_alloc(resource_read_header_size(CLASS_FLAGS_RESOURCE_OFFSET));\n"
+                  "    resource_dma_read(g_scenario_end_class_flags, CLASS_FLAGS_RESOURCE_OFFSET);",
+                  "    g_scenario_end_class_flags = resource_alloc(resource_read_header_size((u32)lc_class_flags_key));\n"
+                  "    resource_dma_read(g_scenario_end_class_flags, (u32)lc_class_flags_key);"},
+                 {"            (g_scenario_end_class_flags[primary_class - 1] & CLASS_FLAG_TRANSFORM_ELIGIBLE) &&\n"
+                  "            (g_scenario_end_class_flags[secondary_class - 1] & CLASS_FLAG_TRANSFORM_ELIGIBLE)) {",
+                  "            (lc_end_class_flag(primary_class) & CLASS_FLAG_TRANSFORM_ELIGIBLE) &&\n"
+                  "            (lc_end_class_flag(secondary_class) & CLASS_FLAG_TRANSFORM_ELIGIBLE)) {"}});
+            addTransform(
+                composer, "builtin:classes:end_class_flags_update", endUnit,
+                "scenario_end_update_fallen_transformations",
+                {{"                if (!(g_scenario_end_class_flags[primary_class - 1] & CLASS_FLAG_TRANSFORM_ELIGIBLE) ||\n"
+                  "                    !(g_scenario_end_class_flags[base_class - 1] & CLASS_FLAG_TRANSFORM_ELIGIBLE))",
+                  "                if (!(lc_end_class_flag(primary_class) & CLASS_FLAG_TRANSFORM_ELIGIBLE) ||\n"
+                  "                    !(lc_end_class_flag(base_class) & CLASS_FLAG_TRANSFORM_ELIGIBLE))"},
+                 {"            if ((g_scenario_end_class_flags[original_class - 1] & CLASS_FLAG_TRANSFORM_REPLACE_PRIMARY) &&\n"
+                  "                (g_scenario_end_class_flags[secondary_class - 1] & CLASS_FLAG_TRANSFORM_REPLACE_PRIMARY))",
+                  "            if ((lc_end_class_flag(original_class) & CLASS_FLAG_TRANSFORM_REPLACE_PRIMARY) &&\n"
+                  "                (lc_end_class_flag(secondary_class) & CLASS_FLAG_TRANSFORM_REPLACE_PRIMARY))"}});
+        }
+        {
+            const QString btlLookupUnit =
+                "src/overlays/descriptor_10/battle_lookup_tables_and_utilities.c";
+            addTransform(
+                composer, "builtin:classes:battle_class_flags_decl", btlLookupUnit, {},
+                {{"int battle_class_has_status_immunity(",
+                  "extern unsigned char lc_class_flags_key[];\n"
+                  "static inline u8 lc_battle_class_flag(int cls) {\n"
+                  "    return (u32)(cls - 1) < " + flagLimitStr + "U ? g_battle_class_status_immunity_table[(u32)cls - 1U] : 0;\n"
+                  "}\n"
+                  "int battle_class_has_status_immunity("}});
+            addTransform(
+                composer, "builtin:classes:battle_class_flags_immunity", btlLookupUnit,
+                "battle_class_has_status_immunity",
+                {{"g_battle_class_status_immunity_table[(u32)first - 1u]", "lc_battle_class_flag(first)", true},
+                 {"g_battle_class_status_immunity_table[(u32)second - 1u]", "lc_battle_class_flag(second)", true}});
+            addTransform(
+                composer, "builtin:classes:battle_class_flags_load", btlLookupUnit,
+                "battle_load_lookup_tables",
+                {{"    g_battle_class_status_immunity_table = resource_alloc(resource_read_header_size(0x3188AE));\n"
+                  "    resource_dma_read(g_battle_class_status_immunity_table, 0x3188AE);",
+                  "    g_battle_class_status_immunity_table = resource_alloc(resource_read_header_size((u32)lc_class_flags_key));\n"
+                  "    resource_dma_read(g_battle_class_status_immunity_table, (u32)lc_class_flags_key);"}});
+        }
+
+        // CRIT-A3: Bank 0x1C farewell & Bank 0x1E class-change messages only cover retail uniques.
+        addTransform(
+            composer, "builtin:classes:release_bank1c_guard",
+            "src/lib/army_org_release_roster_member.c", "func_000D0380",
+            {{"        if (display_class < 0x54U) {\n            return;\n        }",
+              "        if ((u32)(display_class - 0x54U) >= (0xA5U - 0x54U)) {\n            return;\n        }"}});
+        addTransform(
+            composer, "builtin:classes:overflow_bank1c_guard",
+            "src/lib/army_org_resolve_roster_overflow.c", "func_000c71e0",
+            {{"        if (record->primary_class_id >= 0x54) {",
+              "        if ((u32)(record->primary_class_id - 0x54U) < (0xA5U - 0x54U)) {"}});
+        addTransform(
+            composer, "builtin:classes:change_menu_bank1e_guard",
+            "src/lib/army_org_update_class_change_menu.c", "func_000cddf0",
+            {{"                army_org_play_sound_effect(7);\n"
+              "                army_org_load_class_sprite((s32) record->primary_class_id, 0);\n"
+              "                army_org_show_message_at((record->primary_class_id - 0x51) | 0x1E0000, 1U);\n"
+              "                break;\n\n            case 5:",
+              "                if ((u32)(record->primary_class_id - 0x51U) >= 0x11U) {\n"
+              "                    first_message = 0x37;\n"
+              "                    break;\n"
+              "                }\n"
+              "                army_org_play_sound_effect(7);\n"
+              "                army_org_load_class_sprite((s32) record->primary_class_id, 0);\n"
+              "                army_org_show_message_at((record->primary_class_id - 0x51) | 0x1E0000, 1U);\n"
+              "                break;\n\n            case 5:"},
+             {"                case 3:\n"
+              "                    army_org_play_sound_effect(7);\n"
+              "                    army_org_load_class_sprite((s32) record->primary_class_id, 0);\n"
+              "                    army_org_show_message_at((record->primary_class_id - 0x51) | 0x1E0000, 1U);\n"
+              "                    break;",
+              "                case 3:\n"
+              "                    if ((u32)(record->primary_class_id - 0x51U) >= 0x11U) {\n"
+              "                        selection_message = 0x37;\n"
+              "                        break;\n"
+              "                    }\n"
+              "                    army_org_play_sound_effect(7);\n"
+              "                    army_org_load_class_sprite((s32) record->primary_class_id, 0);\n"
+              "                    army_org_show_message_at((record->primary_class_id - 0x51) | 0x1E0000, 1U);\n"
+              "                    break;"}});
+
+        // HIGH-A8: Bounds-guard D_801EE4F0[162][2] portrait offsets for custom classes >= 163.
+        addTransform(
+            composer, "builtin:classes:portrait_offset_guard",
+            "src/ui/dma_00087200/army_org_member_inspection_panels.c", {},
+            {{"                    portrait_oy = D_801EE4F0[secondary - 1][1];\n"
+              "                    portrait_ox = D_801EE4F0[secondary - 1][0];",
+              "                    portrait_oy = (u32)(secondary - 1U) < 162U ? D_801EE4F0[secondary - 1][1] : 0;\n"
+              "                    portrait_ox = (u32)(secondary - 1U) < 162U ? D_801EE4F0[secondary - 1][0] : 0;"},
+             {"                    s32 portrait_oy = D_801EE4F0[class_id - 1][1];\n"
+              "                    s32 portrait_ox = D_801EE4F0[class_id - 1][0];",
+              "                    s32 portrait_oy = (u32)(class_id - 1U) < 162U ? D_801EE4F0[class_id - 1][1] : 0;\n"
+              "                    s32 portrait_ox = (u32)(class_id - 1U) < 162U ? D_801EE4F0[class_id - 1][0] : 0;"}});
+
+        // HIGH-A10 & A11: Allow Rename Member & Love and Peace on custom classes >= 165.
+        addTransform(
+            composer, "builtin:classes:rename_custom_allow",
+            "src/ui/dma_00087200/army_org_lists_and_squad_properties.c", "func_000bcb90",
+            {{"character->record.primary_class_id >= 0x51",
+              "(u32)(character->record.primary_class_id - 0x51U) < 84U"}});
+        addTransform(
+            composer, "builtin:classes:love_and_peace_custom_allow",
+            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+            "func_001ADD4C",
+            {{"if ((class_id >= 81) | (slot == 0)) {",
+              "if (((u32)(class_id - 81U) < 84U) | (slot == 0)) {"}});
     }
 
     // 1f-bis. ovl_08 Stage-Map Leader Sprite Safety: lift 0xAA cap to LC_CLASS_COUNT and
@@ -415,6 +566,21 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
               "if (lc_img == -1) lc_img = func_00145210(anim->header.fields.class_id, 0); "
               "if (lc_img == -1) lc_img = 0x010; buffer->image = lc_img; }",
               true}});
+        // CRIT-A5: stage_map_clash_preview.c lifts 0xAA cap and guards -1 (0xFFFF) archive crash.
+        addTransform(
+            composer, "builtin:ovl08:clash_preview_fallback",
+            "src/overlays/scenario/loader_0017f9c0/stage_map_clash_preview.c",
+            "stage_map_load_clash_leader_portraits",
+            {{"        if (selected >= 0xAA) selected = fallback;",
+              QString("        if (selected >= %1) selected = fallback;").arg(classLimit).toLatin1()},
+             {"        index = func_00145210(selected, mode);\n"
+              "        /* Retry with the secondary class once. The next lookup assumes success. */\n"
+              "        if (index == -1) index = func_00145210(fallback, mode);",
+              "        index = func_00145210(selected, mode);\n"
+              "        if (index == -1) index = func_00145210(fallback, mode);\n"
+              "        if (index == -1 && mode != 0) index = func_00145210(selected, 0);\n"
+              "        if (index == -1 && mode != 0) index = func_00145210(fallback, 0);\n"
+              "        if (index == -1) index = 0x010;"}});
     }
 
     // 1g. Custom Story Flag Callbacks (sEventCallbacks[] in 00040e80/story_event_interpreter.c)
@@ -522,6 +688,21 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
                 {{"    bzero(D_80196A58, 0x94);",
                   "    lc_clear_game_state(D_80196A58, 0x94);"}});
         }
+        // 2b-bis. HIGH-A12: Preset army / tutorial clear in ovl_17 must also clear expanded discovery & custom flags.
+        {
+            const QString presetUnit =
+                "src/overlays/descriptor_17/campaign_menu_army_presets.c";
+            addTransform(
+                composer, "builtin:save_runtime:preset_clear_decl", presetUnit, {},
+                {{"void bzero(void *destination, unsigned int size);",
+                  "void bzero(void *destination, unsigned int size);\n"
+                  "extern void lc_clear_game_state(void *, s32);"}});
+            addTransform(
+                composer, "builtin:save_runtime:preset_clear_state", presetUnit,
+                "campaign_menu_reset_army_and_campaign_data",
+                {{"    bzero(D_80196A58, 0x94);",
+                  "    lc_clear_game_state(D_80196A58, 0x94);"}});
+        }
 
         // 2c. Suspend save menu guard (0xec6d4 in ovl_03/stage_map_controller_and_dialogue.c)
         {
@@ -623,16 +804,49 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
         addTransform(composer, "builtin:promotion:browse_config", browseUnit, {},
                      {{"#include \"common/bcopy.h\"",
                        "#include \"common/bcopy.h\"\n" + configPrelude}});
+        QVector<ShiftableAnchoredEdit> browseEdits{
+            {"0x01E39C4E", "LC_PROMOTION_KEY"},
+            {"menu->rows[list->position]", "CLASS_WORK->classes.ids[list->position]"},
+            {"WORK->rows[", "CLASS_WORK->classes.ids[", true},
+            {"WORK->categories[WORK->category_index]",
+             "CLASS_WORK->tabs.ids[CLASS_WORK->menu.category]", true},
+            {"WORK->categories[new_category]", "CLASS_WORK->tabs.ids[new_category]"},
+            {"(u16)army_org_get_class_change_family((u8)WORK->selected_class)",
+             "((u32)army_org_get_class_change_family((u8)CLASS_WORK->menu.selected) >> 16)"}};
+        if (expanded) {
+            browseEdits.append(ShiftableAnchoredEdit{
+                "            case 3: {\n"
+                "                u8 kind = record->secondary_class_id;\n"
+                "                if ((u32)(kind - 36) < 3 || (u32)(kind - 42) < 14) {\n"
+                "                    message_id = 55;\n"
+                "                } else {\n"
+                "                    show_class_message(record);\n"
+                "                }\n"
+                "                break;\n"
+                "            }",
+                "            case 3: {\n"
+                "                u8 kind = record->secondary_class_id;\n"
+                "                if ((u32)(kind - 36) < 3 || (u32)(kind - 42) < 14 ||\n"
+                "                    (u32)(record->primary_class_id - 81) >= 17) {\n"
+                "                    message_id = 55;\n"
+                "                } else {\n"
+                "                    show_class_message(record);\n"
+                "                }\n"
+                "                break;\n"
+                "            }"});
+            browseEdits.append(ShiftableAnchoredEdit{
+                "                if (index < 42) {\n"
+                "                    break;\n"
+                "                }\n"
+                "                if (!alternate || ((alternate != 0) & (alternate >= 42))) {",
+                "                if (index < 42 || index >= 165) {\n"
+                "                    break;\n"
+                "                }\n"
+                "                if (!alternate || ((alternate != 0) & ((u32)alternate - 42U < 123U))) {"});
+        }
         addTransform(
             composer, "builtin:promotion:browse_body", browseUnit, "func_000cc828",
-            {{"0x01E39C4E", "LC_PROMOTION_KEY"},
-             {"menu->rows[list->position]", "CLASS_WORK->classes.ids[list->position]"},
-             {"WORK->rows[", "CLASS_WORK->classes.ids[", true},
-             {"WORK->categories[WORK->category_index]",
-              "CLASS_WORK->tabs.ids[CLASS_WORK->menu.category]", true},
-             {"WORK->categories[new_category]", "CLASS_WORK->tabs.ids[new_category]"},
-             {"(u16)army_org_get_class_change_family((u8)WORK->selected_class)",
-              "((u32)army_org_get_class_change_family((u8)CLASS_WORK->menu.selected) >> 16)"}});
+            std::move(browseEdits));
     }
 
     // 3d. army_org_buy_class_equipment_sets.c (0xcd3e8)
@@ -656,9 +870,24 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
     // 3f. army_org_lists_and_squad_properties.c (0xbbd50, 0xbbd80, 0xbc0bc, 0xbbdac)
     if (familyMode || maskEdit) {
         const QString listsUnit = "src/ui/dma_00087200/army_org_lists_and_squad_properties.c";
-        addTransform(composer, "builtin:promotion:lists_config", listsUnit, {},
-                     {{"#include \"common/types.h\"",
-                       "#include \"common/types.h\"\nextern void bzero(void *, int);\n" + configPrelude}});
+        addTransform(
+            composer, "builtin:promotion:lists_config", listsUnit, {},
+            {{"#include \"common/types.h\"",
+              "#include \"common/types.h\"\nextern void bzero(void *, int);\n" + configPrelude}});
+        if (expanded) {
+            // HIGH-A6: Allow units in custom classes >= 165 to open Class Change.
+            addTransform(
+                composer, "builtin:promotion:mark_candidates_custom", listsUnit,
+                "army_org_mark_class_change_candidates",
+                {{"                    if (secondary - 0x24U < 3 ||\n"
+                  "                        (secondary >= 0x2A && EXCLUDED_RELATED_CLASS(related))) {",
+                  "                    if (secondary - 0x24U < 3 ||\n"
+                  "                        ((u32)secondary - 0x2AU < 123U && EXCLUDED_RELATED_CLASS(related))) {"},
+                 {"                } else if (secondary - 0x24U < 3 ||\n"
+                  "                           ((u8)secondary >= 0x2A && EXCLUDED_RELATED_CLASS(related))) {",
+                  "                } else if (secondary - 0x24U < 3 ||\n"
+                  "                           ((u32)(u8)secondary - 0x2AU < 123U && EXCLUDED_RELATED_CLASS(related))) {"}});
+        }
         if (familyMode) {
             addBodyReplace(
                 composer, "builtin:promotion:family_lookup", listsUnit,
@@ -880,7 +1109,7 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
                 "        if ((checks & 256) && mode == 9) {\n"
                 "            if (named && invalid)\n"
                 "                return 9;\n"
-                "            if (restricted || (u32)secondary - 42U < 7U || (secondary >= 42 && invalid))\n"
+                "            if (restricted || (u32)secondary - 42U < 7U || ((u32)secondary - 42U < 123U && invalid))\n"
                 "                return 10;\n"
                 "        }\n"
                 "        if ((checks & 4) && named && (restricted || invalid))\n"
@@ -943,8 +1172,20 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
                   "    }\n"
                   "    if (result >= 0) return result;",
                   memberSel},
-                 {"if (!mapped) mapped = D_80187C59[(u8)primary][0];",
-                  "if (!mapped) mapped = g_class_records[(u8)primary].related_class_id;"}});
+                 {"        case 6: {\n"
+                  "            u8 mapped = D_801EF3B8[(u8)primary];\n"
+                  "            if (!mapped) mapped = D_80187C59[(u8)primary][0];\n"
+                  "            if ((unsigned)(secondary - 36) < 3 || (unsigned)(secondary - 42) < 7 ||\n"
+                  "                (secondary >= 42U && (!mapped || (mapped != 0 && mapped >= 42)))) result = 9;\n"
+                  "            break;\n"
+                  "        }",
+                  "        case 6: {\n"
+                  "            u8 mapped = lc_named_class_map[(u8)primary];\n"
+                  "            if (!mapped) mapped = g_class_records[(u8)primary].related_class_id;\n"
+                  "            if ((unsigned)(secondary - 36) < 3 || (unsigned)(secondary - 42) < 7 ||\n"
+                  "                ((u32)secondary - 42U < 123U && (!mapped || (mapped != 0 && mapped >= 42)))) result = 9;\n"
+                  "            break;\n"
+                  "        }"}});
         }
     }
 
@@ -1010,12 +1251,21 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
             true);
     }
 
-    // 3i. army_org_class_change_preview.c (0xd0150)
+    // 3i. army_org_class_change_preview.c (0xd0150 + HIGH-A7 radar/alignment < LC_CLASS_COUNT)
     if (familyMode) {
         const QString previewUnit = "src/ui/dma_00087200/army_org_class_change_preview.c";
         addTransform(composer, "builtin:promotion:preview_config", previewUnit, {},
                      {{"#include \"game/army_org.h\"",
                        configPrelude + "#include \"game/army_org.h\""}});
+        if (expanded) {
+            addTransform(
+                composer, "builtin:promotion:preview_radar_expanded", previewUnit,
+                "army_org_build_class_requirement_chart",
+                {{"    can_preview = selected < 81;",
+                  "    can_preview = selected < LC_CLASS_COUNT;"},
+                 {"        if ((u16)active_menu->selected_class < 81) {",
+                  "        if ((u16)active_menu->selected_class < LC_CLASS_COUNT) {"}});
+        }
         addBodyReplace(
             composer, "builtin:promotion:d0150", previewUnit, "func_000d0150",
             "{\n"
@@ -1315,6 +1565,36 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
                 "                  14);\n"
                 "    {\n"
                 "        s32 visible = 0;\n"
+                "        u8 *state = g_army_org_workspace;\n"
+                "        row = 0;\n"
+                "        /*\n"
+                "         * The tab count is at 0x1DFF. Skip zero codes without leaving gaps between\n"
+                "         * images.\n"
+                "         */\n"
+                "        if (g_army_org_workspace[0x1DFF]) {\n"
+                "            do {\n"
+                "                u8 tab = (state + row)[0x1E00];\n"
+                "                if (tab) {\n"
+                "                    s32 left = (x + 4) + visible * 15;\n"
+                "                    u32 shade = state[0x9D] == row ? 255 : 96;\n"
+                "                    COMBAT_DRAW_PAIR(0xFA000000, (shade << 24) | (shade << 16) | (shade << 8) |\n"
+                "                                                     (u8)((s16 *)((u8 *)window + 0xE0))[page]);\n"
+                "                    PANEL_RECT(left, y + 7, left + 14, y + 21, ((state + row)[0x1E00] - 1) * 14, 0);\n"
+                "                    visible++;\n"
+                "                }\n"
+                "                state = g_army_org_workspace;\n"
+                "                row++;\n"
+                "            } while (row < (s32)state[0x1DFF]);\n"
+                "        }\n"
+                "    }",
+                "    load_panel_numbers();\n"
+                "    lc_category_tabs(x, y, alpha);"});
+            panelEdits.append(ShiftableAnchoredEdit{
+                "    load_panel_numbers();\n"
+                "    army_org_load_8bit_panel_texture(ARMY_ORG_PANEL_ASSETS->palette + 0x5E0, ARMY_ORG_PANEL_ASSETS->image + 0x5128, 112,\n"
+                "                  14);\n"
+                "    {\n"
+                "        s32 visible = 0;\n"
                 "        for (row = 0; row < g_army_org_workspace[0x1DFF]; row++) {\n"
                 "            /* Tab codes start at 1. The active shade uses the tab index at 0x9D. */\n"
                 "            u8 tab = (g_army_org_workspace + row)[0x1E00];\n"
@@ -1329,6 +1609,7 @@ void composeWaveAPhase3C(const Project &project, ShiftableComposer &composer,
                 "            }\n"
                 "        }\n"
                 "    }",
+                "    load_panel_numbers();\n"
                 "    lc_category_tabs(x, y, alpha);"});
         }
         addTransform(composer, "builtin:promotion:expanded_panels", panelsUnit, {},

@@ -4,8 +4,8 @@
 
 namespace lordly {
 ClassMenuLayout ClassMenuLayout::buildLayout(int count, bool familyTabs) {
-    if (count < 165 || count > 256)
-        throw Error("Expanded class menu layout requires 165–256 classes");
+    if (count < 165 || count > ClassData::maximumCount)
+        throw Error("Expanded class menu layout requires 165–255 classes");
     ClassMenuLayout result;
     result.count = count;
     result.capacity = count + 1;
@@ -66,7 +66,7 @@ ClassMenuLayout ClassMenuLayout::build(const ClassDataLayout &classes,
     auto inRam = [](quint32 address, quint64 length) {
         return address >= 0x80000000U && address < 0x80800000U && length <= 0x80800000ULL - address;
     };
-    if (count < 165 || count > 256 || count != promotion.classCount || (classes.records & 3) ||
+    if (count < 165 || count > ClassData::maximumCount || count != promotion.classCount || (classes.records & 3) ||
         quint64(classes.indexBase) + 72 != classes.records || !inRam(classes.indexBase, 72) ||
         !inRam(classes.records, count * 72) || !inRam(classes.aliases, count) ||
         !inRam(classes.discovery, 32) || classes.aliases < quint64(classes.records) + count * 72 ||

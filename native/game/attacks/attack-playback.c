@@ -229,7 +229,7 @@ void lc_attack_playback(void) {
                     secondEnd++;
                 stream_tail()->field_821 = command[5];
                 stream_tail()->field_822 = 1;
-                stream_tail()->mode = command[4];
+                stream_tail()->mode = command[4] < 136 ? command[4] : 135;
                 source = battle_roster_lookup_actor(stream_tail()->field_821);
                 bcopy(command + 5, playback(source)->sources, 12);
                 bcopy(firstEnd + 1, playback(source)->targets, 12);

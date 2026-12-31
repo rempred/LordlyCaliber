@@ -1417,11 +1417,13 @@ SaveSuspendSummary SaveDocument::suspendSummary() const {
                                        : int(LC_SAVE_NORMAL_BYTES);
     const int recStart = slotOffset(15);
     const int recSize = slotSize(15);
+    const int trailerBytes = fmt >= 7 ? int(LC_SAVE_ENEMY_BAG_BYTES) : 0;
+    const int bodySize = recSize - trailerBytes;
     // Standard SuspendPayload sits at +normalBytes + 0xECC and spans 0x23CC bytes.
-    // On expanded capacity/large suspends, locate it relative to record end if larger.
+    // On expanded capacity/large suspends, locate it relative to body end (before any enemy-bag trailer).
     int payloadAt = recStart + normalBytes + 0xECC;
-    if (recSize > normalBytes + 0xECC + 0x23CC)
-        payloadAt = recStart + recSize - 0x23CC;
+    if (bodySize > normalBytes + 0xECC + 0x23CC)
+        payloadAt = recStart + bodySize - 0x23CC;
     if (payloadAt < recStart || payloadAt + 0x23CC > data_.size())
         return out;
     out.present = true;

@@ -73,7 +73,7 @@ typedef struct {
     u8 count;
 } LcBagInventoryEntry;
 extern LcBagInventoryEntry lc_item_inventory[];
-extern SquadRecord lc_squad_records[SQUAD_RECORD_COUNT];
+extern SquadRecord lc_squad_records[];
 #endif
 #ifdef LC_EQUIP_INV_EXPANDED
 typedef struct {
@@ -345,6 +345,42 @@ void lc_consumable_bag_load(const SaveByte *record)
         }
     }
     lc_svc_inventory_recount_equipped();
+}
+#if LC_SAVE_RUNTIME_FORMAT == 3 || LC_SAVE_RUNTIME_FORMAT == 5 || \
+    LC_SAVE_RUNTIME_FORMAT == 8 || LC_SAVE_RUNTIME_FORMAT == 11
+#define LC_ENEMY_SQUAD_COUNT 30U
+#else
+#define LC_ENEMY_SQUAD_COUNT 20U
+#endif
+void lc_enemy_bag_quick_save(SaveByte *record)
+{
+    SaveWord i, s, j;
+    for (i = 0; i < LC_SAVE_ENEMY_BAG_BYTES; ++i) record[i] = 0;
+    record[0] = 'L'; record[1] = 'C'; record[2] = 'E'; record[3] = 'B';
+    record[4] = 1;
+    record[5] = LC_ENEMY_SQUAD_COUNT;
+    for (s = 0; s < LC_ENEMY_SQUAD_COUNT; ++s) {
+        for (j = 0; j < 10; ++j) {
+            SaveWord hi = ((SaveWord)lc_squad_records[30U + s].items[j] >> 5) & 7U;
+            if (hi) bag_put_bits(record + 6, (s * 10U + j) * 3U, 3U, hi);
+        }
+    }
+}
+void lc_enemy_bag_quick_load(const SaveByte *record)
+{
+    SaveWord s, j, count;
+    if (record[0] != 'L' || record[1] != 'C' || record[2] != 'E' || record[3] != 'B' ||
+        record[4] != 1)
+        return;
+    count = record[5];
+    if (count > LC_ENEMY_SQUAD_COUNT) count = LC_ENEMY_SQUAD_COUNT;
+    for (s = 0; s < count; ++s) {
+        for (j = 0; j < 10; ++j) {
+            SaveWord hi = bag_get_bits(record + 6, (s * 10U + j) * 3U, 3U);
+            lc_squad_records[30U + s].items[j] =
+                (u8)((lc_squad_records[30U + s].items[j] & 0x1FU) | (hi << 5));
+        }
+    }
 }
 #endif
 #ifdef LC_EQUIP_INV_EXPANDED

@@ -118,6 +118,7 @@ QJsonObject Project::manifest() const {
             {"appearance", QString::fromLatin1(asset.appearance.toHex())},
             {"fieldSpriteSlot", asset.fieldSpriteSlot},
             {"namedAlias", asset.namedAlias},
+            {"classFlags", asset.classFlags},
             {"name", QString::fromLatin1(asset.name.toHex())},
             {"description",
              QString::fromLatin1(
@@ -131,7 +132,7 @@ QJsonObject Project::manifest() const {
     else result["deletedContent"]=deletedContent_;
     QJsonObject replaced;
     for (auto it=replacedClassAssets_.begin();it!=replacedClassAssets_.end();++it)
-        replaced[QString::number(it.key())]=QJsonObject{{"name",QString::fromLatin1(it->name.toHex())},{"appearance",QString::fromLatin1(it->appearance.toHex())},{"fieldSpriteSlot",it->fieldSpriteSlot},{"namedAlias",it->namedAlias}};
+        replaced[QString::number(it.key())]=QJsonObject{{"name",QString::fromLatin1(it->name.toHex())},{"appearance",QString::fromLatin1(it->appearance.toHex())},{"fieldSpriteSlot",it->fieldSpriteSlot},{"namedAlias",it->namedAlias},{"classFlags",it->classFlags}};
     if (replaced.isEmpty()) result.remove("replacedClassAssets");else result["replacedClassAssets"]=replaced;
     if (personalNames_) result["personalNames"] = personalNames_->json();
     else result.remove("personalNames");
@@ -354,11 +355,26 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (row.contains("namedAlias") && (row["namedAlias"].toInt(-1) < 0 || alias > 255))
             throw Error("Invalid saved promotion class alias");
         asset.namedAlias = quint8(alias);
+        const bool hasSavedFlags = row.contains("classFlags");
+        if (hasSavedFlags) {
+            const int fl = row["classFlags"].toInt(-1);
+            if (fl < 0 || fl > 255)
+                throw Error("Invalid saved class flags");
+            asset.classFlags = quint8(fl);
+        }
         if (row.contains("fieldSpriteSlot")) {
             const int slot = row["fieldSpriteSlot"].toInt(-1);
             if (slot < 0 || slot > 80)
                 throw Error("Invalid saved squad leader sprite slot");
             asset.fieldSpriteSlot = quint8(slot);
+            if (!hasSavedFlags && asset.record.size() == 72) {
+                const auto &originals = candidate.originalClasses_->entries();
+                const int related = u8(asset.record, 69);
+                if (related >= 1 && related < originals.size())
+                    asset.classFlags = originals[related].classFlags;
+                else
+                    asset.classFlags = 0x30;
+            }
             return;
         }
         // Older copies retained the template's original name pointer, including
@@ -393,6 +409,12 @@ void Project::applyManifest(const QJsonObject &object, SourcePolicy sourcePolicy
         if (matches.size() == 1) {
             legacyClassTemplates[id] = matches.first();
             if (!row.contains("namedAlias")) asset.namedAlias = originals[matches.first()].namedAlias;
+            if (!hasSavedFlags) asset.classFlags = originals[matches.first()].classFlags;
+        } else if (!hasSavedFlags) {
+            const int related = u8(asset.record, 69);
+            asset.classFlags = (related >= 1 && related < originals.size())
+                                   ? originals[related].classFlags
+                                   : quint8(0x30);
         }
         if (spriteSlots.size() == 1)
             asset.fieldSpriteSlot = quint8(*spriteSlots.begin());

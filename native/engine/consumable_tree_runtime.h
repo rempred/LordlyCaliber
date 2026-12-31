@@ -15,6 +15,7 @@ struct ConsumableTreePlacement {
     quint32 treeAllowedEntry=0;
     quint32 treePrepareEntry=0;
     quint32 treeEffectEntry=0;
+    quint32 treeDisplayKindEntry=0;
     quint32 fixedHealEntry=0;
     quint32 visualSelectEntry=0;
     quint32 effectParamsAddress=0;

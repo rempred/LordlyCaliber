@@ -73,6 +73,21 @@ int lc_save_record_valid(const u8 *record, u32 capacity, u32 slot, u32 expanded)
     if (slot == 15 && get32(record) == 0) return 1;
     return get32(record) == checksums(record, length, lc_save_record_offset(slot, expanded));
 }
+int lc_save_upgrade_legacy_suspend(u8 *record, u32 capacity, u32 legacy_size, u32 format)
+{
+    u32 full_size = lc_save_record_size(15, format);
+    u32 i, cleared;
+    if (!record || format < 7 || full_size <= legacy_size || capacity < full_size) return 0;
+    if (full_size - legacy_size != LC_SAVE_ENEMY_BAG_BYTES) return 0;
+    if (get32(record + 4) != signature(15, format) || get32(record + 8) != 0x4F473321U) return 0;
+    cleared = get32(record) == 0;
+    if (!cleared && get32(record) != checksums(record, legacy_size, lc_save_record_offset(15, format)))
+        return 0;
+    for (i = legacy_size; i < full_size; ++i) record[i] = 0;
+    lc_save_record_seal(record, capacity, 15, format);
+    if (cleared) put32(record, 0);
+    return 1;
+}
 int lc_save_expand_record(u8 *record, u32 capacity, u32 slot)
 {
     u32 oldLength = lc_save_record_size(slot, 0), length = lc_save_record_size(slot, 1);
@@ -133,6 +148,7 @@ int lc_save_upgrade_bag_record(u8 *record, u32 capacity, u32 slot, u32 old_forma
     for (i = mid_size; i > LC_SAVE_BAG_OFFSET; --i)
         record[i - 1 + LC_SAVE_BAG_BYTES] = record[i - 1];
     for (i = 0; i < LC_SAVE_BAG_BYTES; ++i) record[LC_SAVE_BAG_OFFSET + i] = 0;
+    for (i = mid_size + LC_SAVE_BAG_BYTES; i < size; ++i) record[i] = 0;
     lc_save_record_seal(record, capacity, slot, target);
     if (cleared) put32(record, 0);
     return 1;

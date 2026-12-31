@@ -2382,24 +2382,24 @@ class EngineTests : public QObject {
             CustomSquad row;
             row.scenarioKey = 255;
             row.terrainSlot = 9;
-            while (classes.entries().size() < 256)
+            while (classes.entries().size() < ClassData::maximumCount)
                 classes.append(5, "Custom class");
-            row.members[0].classId = 255;
+            row.members[0].classId = 254;
             row.members[0].levelOffset = -128;
             row.members[0].equipment = {277, 1};
             row.members[1].classId = 165;
             row.members[1].levelOffset = 127;
             row.members[1].equipment = {1, 277};
             row.label = "123456789012345678901234";
-            row.bonuses = {{255, 100}, {165, 1}};
+            row.bonuses = {{254, 100}, {165, 1}};
             row.retreatHp = 100;
             row.rewards = {{0, 44, 0x8115}, {65535, 0, 65535}};
-            squads.set(row, 256);
+            squads.set(row, ClassData::maximumCount);
             squads.validateFormations(classes);
             QCOMPARE(squads.changedRows(), 1);
             const auto saved = squads.json();
             CustomSquads restored;
-            restored.apply(saved, 256);
+            restored.apply(saved, ClassData::maximumCount);
             QCOMPARE(restored.json(), saved);
             const auto data = squads.bytes(0x2800000), profile = row.bytes();
             QCOMPARE(u32(data, 2559 * 4), 0x2800000U + CustomPlacement::indexBytes);
@@ -2414,23 +2414,23 @@ class EngineTests : public QObject {
                 auto member = members[0].toObject();
                 member[field] = field == QString("equipment")
                                     ? QJsonValue(QJsonArray{0, 511})
-                                    : QJsonValue(field == QString("classId")       ? 256
+                                    : QJsonValue(field == QString("classId")       ? ClassData::maximumCount
                                                  : field == QString("levelOffset") ? 128
                                                                                    : 9);
                 members[0] = member;
                 bad["members"] = members;
-                QVERIFY_THROWS_EXCEPTION(Error, CustomSquad::parse(bad, 256));
+                QVERIFY_THROWS_EXCEPTION(Error, CustomSquad::parse(bad, ClassData::maximumCount));
             }
             QVERIFY_THROWS_EXCEPTION(Error, squads.set(row, 165));
             auto bad = row;
             bad.members[1].cell = bad.members[0].cell;
-            QVERIFY_THROWS_EXCEPTION(Error, squads.set(bad, 256));
+            QVERIFY_THROWS_EXCEPTION(Error, squads.set(bad, ClassData::maximumCount));
             bad = row;
-            bad.bonuses.append({255, 1});
-            QVERIFY_THROWS_EXCEPTION(Error, squads.set(bad, 256));
+            bad.bonuses.append({254, 1});
+            QVERIFY_THROWS_EXCEPTION(Error, squads.set(bad, ClassData::maximumCount));
             bad = row;
             bad.rewards.weights = {0, 0, 0};
-            QVERIFY_THROWS_EXCEPTION(Error, squads.set(bad, 256));
+            QVERIFY_THROWS_EXCEPTION(Error, squads.set(bad, ClassData::maximumCount));
             for (const auto &label :
                  {QString(), QString(25, 'A'), QString("Bad@text"), QString("Bad\"text"),
                   QString("Bad\\text"), QString::fromUtf8("Ã©")}) {
@@ -4583,17 +4583,17 @@ class EngineTests : public QObject {
         QCOMPARE(classes.append(90, "Sentinel"), 165);
         QCOMPARE(classes.entries()[165].namedAlias, classes.entries()[90].namedAlias);
         QCOMPARE(classes.entries()[90].namedAlias, quint8(24));
-        for (int id = 166; id < 256; ++id)
+        for (int id = 166; id < ClassData::maximumCount; ++id)
             QCOMPARE(classes.append(5, "Knight"), id);
         const auto built = classes.build(0x80243db0);
         const auto &layout = built.layout;
-        QCOMPARE(layout.count, 256);
+        QCOMPARE(layout.count, ClassData::maximumCount);
         QCOMPARE(built.bytes.first(72), bytes.mid(0x5dacc, 72));
         QCOMPARE(built.bytes.mid(layout.discovery - layout.indexBase, 32), QByteArray(32, 0));
         QVERIFY(layout.end <= 0x80400000);
         QCOMPARE(built.bytes.mid(layout.dialogueAppearances() - layout.indexBase, dialogueBytes),
                  bytes.mid(0x64be0, dialogueBytes));
-        for (int id = 0; id < 256; ++id) {
+        for (int id = 0; id < ClassData::maximumCount; ++id) {
             auto source = id < 165 ? id : id == 165 ? 90 : 5;
             const auto record = 72 + id * 72;
             QCOMPARE(built.bytes.mid(record + 4, 68), bytes.mid(0x5db14 + source * 72 + 4, 68));
@@ -4608,7 +4608,7 @@ class EngineTests : public QObject {
                      QByteArray(id == 165 ? "Sentinel" : "Knight"));
         }
         // Equal names share storage, including a freshly appended class.
-        QCOMPARE(u32(built.bytes, 72), u32(built.bytes, 72 + 255 * 72));
+        QCOMPARE(u32(built.bytes, 72), u32(built.bytes, 72 + 254 * 72));
         QVERIFY_THROWS_EXCEPTION(Error, classes.append(5, "Overflow"));
         QVERIFY_THROWS_EXCEPTION(Error, classes.build(0x80243db1));
         QVERIFY_THROWS_EXCEPTION(Error, classes.build(0x80243db0, 0x802441b0));
@@ -5506,7 +5506,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             loaded.applyManifest(Project::readProject(folder.path()));
             QCOMPARE(loaded.manifest(), project.manifest());
             QTemporaryDir build;
-            for (const int count : {166, 256, 256}) {
+            for (const int count : {166, 255, 255}) {
                 while (project.records(Table::Classes).size() < count)
                     project.appendClass(
                         5, QString("New class %1").arg(project.records(Table::Classes).size()));
@@ -5610,7 +5610,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
             QCOMPARE(project.promotion()->families["assignments"].toArray()[165].toInt(), family);
             project.setText("classes", 225, "Edited added description");
             project.setClassNameBytes(165, encodeClassName("Edited added class"));
-            for (int id = 166; id <= 255; ++id)
+            for (int id = 166; id <= 254; ++id)
                 QCOMPARE(project.appendClass(165, QString("Added class %1").arg(id)), id);
             const auto authored = project.manifest();
             QVERIFY_THROWS_EXCEPTION(Error, project.appendClass(5, "Too many"));

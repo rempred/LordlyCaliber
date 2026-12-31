@@ -86,6 +86,11 @@ ORG_OFF_ITEM_POS = 0x1BDA
 ORG_OFF_ROW_INDICES = 0x1BEE
 ORG_OFF_CLASS_COUNT = 0x1BFC
 ORG_OFF_ROW_COUNT = 0x1DED
+ORG_OFF_ACTIVE_TAB = 0x9D
+ORG_OFF_CATEGORY_COUNT = 0x1DFF
+ORG_OFF_CATEGORIES = 0x1E00
+ORG_OFF_SORT_PTR = 0x1E24
+ADDR_SORT_MENU_LISTS = 0x801939E9  # D_801939E9[8] (8 * 13 B MenuList)
 
 # Extended mission table ROM descriptor constants (MissionTables).
 MISSION_TABLE_DESCRIPTOR_OFF = 0x27C5600
@@ -654,6 +659,36 @@ def _wait_org_mode(
     )
 
 
+def _return_to_org_root_menu(ares: AresInstance, gdb: GdbClient, org_ws: int, desc: str) -> None:
+    """Reliably navigate back to Army Org root action menu (mode 4, phase 3, page_index 0)."""
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 25.0:
+        m = gdb.read_s16(org_ws + ORG_OFF_MODE)
+        p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
+        pidx = gdb.read_s32(org_ws + ORG_OFF_PAGE_INDEX)
+        if m == 4 and p == 3 and pidx == 0:
+            return
+        if m == 10:
+            # Window transition animation in progress; wait without injecting B.
+            gdb.advance_frames(8, proc=ares.proc)
+        elif m == 11:
+            gdb.advance_frames(12, proc=ares.proc)
+            gdb.press_buttons(BTN_B, hold_frames=3, release_frames=18, proc=ares.proc)
+        elif (m == 2 and p == 4) or m == 3:
+            # Backed all the way out to squad overview; press R to reopen root action menu.
+            gdb.press_buttons(BTN_R, hold_frames=4, release_frames=16, proc=ares.proc)
+        elif m == 2:
+            gdb.advance_frames(8, proc=ares.proc)
+        else:
+            gdb.press_buttons(BTN_B, hold_frames=3, release_frames=18, proc=ares.proc)
+    raise AssertionError(
+        f"Failed to return to Army Org root menu ({desc}): "
+        f"mode={gdb.read_s16(org_ws + ORG_OFF_MODE)} "
+        f"phase={gdb.read_s16(org_ws + ORG_OFF_PHASE)} "
+        f"pidx={gdb.read_s32(org_ws + ORG_OFF_PAGE_INDEX)}"
+    )
+
+
 def _army_org_class_change_probe(ares: AresInstance, gdb: GdbClient, org_ws: int) -> dict:
     """Drive real controller input in Army Org (State 6) to perform a genuine Class Change."""
     # Root action menu (mode == 4, phase == 3, page_index == 0) -> Characters (submenu == 4).
@@ -915,13 +950,7 @@ def _army_org_consumable_bag_probe(
         _ = slot0
 
     # Exit Use Item menu cleanly back to root menu.
-    for _ in range(8):
-        m = gdb.read_s16(org_ws + ORG_OFF_MODE)
-        p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
-        pidx = gdb.read_s32(org_ws + ORG_OFF_PAGE_INDEX)
-        if m == 4 and p == 3 and pidx == 0:
-            break
-        gdb.press_buttons(BTN_B, hold_frames=4, release_frames=12, proc=ares.proc)
+    _return_to_org_root_menu(ares, gdb, org_ws, "after Consumable Bag")
 
     return {
         "rowCount": row_count,
@@ -929,6 +958,180 @@ def _army_org_consumable_bag_probe(
         "maxSlotSeen": max_slot_seen,
         "consumedItemOk": consumed_ok,
         "nonBlack": round(bag_fb["non_black_ratio"], 3),
+    }
+
+
+def _maybe_save_ppm(capture_dir: Optional[pathlib.Path], filename: str, fb) -> None:
+    if capture_dir is not None and fb is not None:
+        capture_dir.mkdir(parents=True, exist_ok=True)
+        write_ppm_rgba5551(capture_dir / filename, fb)
+
+
+def _army_org_inventory_sort_probe(
+    ares: AresInstance,
+    gdb: GdbClient,
+    org_ws: int,
+    capture_dir: Optional[pathlib.Path] = None,
+) -> dict:
+    """Open Army Org Sort Inventory (submenu 5 -> action 28) and sort both Equipment & Consumables by Name.
+
+    Exercises relocated 0x01DC7AAC (equipment sort names / lc_compare_equip_names for IDs >= 278)
+    and 0x01DC80AE (consumable sort names for IDs >= 45) without crashing or corrupting stock.
+    """
+    _navigate_org_page_to(
+        gdb, ares.proc, org_ws, 0, lambda _a, sub: sub == 5, "Items submenu (5)"
+    )
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+    gdb.wait_until(
+        lambda g: g.read_s16(org_ws + ORG_OFF_MODE) == 4
+        and g.read_s16(org_ws + ORG_OFF_PHASE) == 3
+        and g.read_s32(org_ws + ORG_OFF_PAGE_INDEX) == 1,
+        timeout_s=10.0,
+        poll_s=0.15,
+        desc="Army Org Items submenu for Sort",
+        proc=ares.proc,
+    )
+
+    _navigate_org_page_to(
+        gdb, ares.proc, org_ws, 1, lambda act, _s: act == 28, "Sort Inventory action (28)"
+    )
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=14, proc=ares.proc)
+    _wait_org_mode(
+        gdb,
+        ares.proc,
+        org_ws,
+        lambda m, p, _s: m == 6 and p == 1 and gdb.read_s32(org_ws + ORG_OFF_ACTION) == 28,
+        "Sort Inventory open (mode 6, phase 1)",
+        timeout_s=12.0,
+    )
+
+    # Verify SortMenu struct and decompressed sort-name tables (0x1DC7AAC & 0x1DC80AE).
+    sort_ptr = gdb.read_u32(org_ws + ORG_OFF_SORT_PTR)
+    assert 0x80000000 <= sort_ptr < 0x80800000, f"Invalid SortMenu pointer {sort_ptr:#010x}"
+    eq_names_ptr = gdb.read_u32(sort_ptr + 0)
+    cons_names_ptr = gdb.read_u32(sort_ptr + 4)
+    assert 0x80000000 <= eq_names_ptr < 0x80800000, f"Invalid equipment sort-names ptr {eq_names_ptr:#010x}"
+    assert 0x80000000 <= cons_names_ptr < 0x80800000, f"Invalid consumable sort-names ptr {cons_names_ptr:#010x}"
+
+    # Temporarily force primary sort key = 5 (Name) across all 8 categories so pressing A
+    # exercises lc_compare_equip_names (equipment >= 278) and consumable sort names (>= 45).
+    saved_lists = gdb.read_mem(ADDR_SORT_MENU_LISTS, 8 * 13)
+    patched_lists = bytearray(saved_lists)
+    for cat in range(8):
+        patched_lists[cat * 13 + 0] = 5
+    gdb.write_mem(ADDR_SORT_MENU_LISTS, bytes(patched_lists))
+
+    sorted_equip = False
+    sorted_consumable = False
+    try:
+        cat_count = max(1, min(8, gdb.read_u8(org_ws + ORG_OFF_CATEGORY_COUNT)))
+        for step in range(cat_count):
+            tab = gdb.read_u8(org_ws + ORG_OFF_ACTIVE_TAB)
+            cat_id = gdb.read_u8(org_ws + ORG_OFF_CATEGORIES + (tab & 7))
+            if cat_id < 7 and not sorted_equip:
+                gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+                sorted_equip = True
+            elif cat_id >= 7 and not sorted_consumable:
+                gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+                sorted_consumable = True
+            if sorted_equip and sorted_consumable:
+                break
+            if step + 1 < cat_count:
+                gdb.press_buttons(BTN_RIGHT, hold_frames=4, release_frames=10, proc=ares.proc)
+        raw_sort_fb = gdb.capture_vi_framebuffer()
+        _maybe_save_ppm(capture_dir, "army_org_inventory_sort.ppm", raw_sort_fb)
+        sort_fb = framebuffer_stats(raw_sort_fb)
+        assert sort_fb["non_black_ratio"] >= 0.10, f"Inventory Sort FB blank: {sort_fb}"
+    finally:
+        gdb.write_mem(ADDR_SORT_MENU_LISTS, saved_lists)
+
+    # Back out cleanly to Army Org root action menu.
+    _return_to_org_root_menu(ares, gdb, org_ws, "after Inventory Sort")
+    return {
+        "sortedEquip": sorted_equip,
+        "sortedConsumable": sorted_consumable,
+        "nonBlack": round(sort_fb["non_black_ratio"], 3),
+    }
+
+
+def _army_org_class_catalog_probe(
+    ares: AresInstance,
+    gdb: GdbClient,
+    org_ws: int,
+    capture_dir: Optional[pathlib.Path] = None,
+) -> dict:
+    """Open Army Org Browse Class Counts (submenu 7/9 -> action 31) and cycle categories & rows.
+
+    Exercises func_000cc828, lc_category_tabs on draw_class_panel, and radar requirement chart
+    rendering (army_org_build_class_requirement_chart) across retail and expanded classes >= 172.
+    """
+    _navigate_org_page_to(
+        gdb, ares.proc, org_ws, 0, lambda _a, sub: sub in (7, 9), "Classes submenu (7/9)"
+    )
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
+    gdb.wait_until(
+        lambda g: g.read_s16(org_ws + ORG_OFF_MODE) == 4
+        and g.read_s16(org_ws + ORG_OFF_PHASE) == 3
+        and g.read_s32(org_ws + ORG_OFF_PAGE_INDEX) == 1,
+        timeout_s=10.0,
+        poll_s=0.15,
+        desc="Army Org Classes submenu",
+        proc=ares.proc,
+    )
+
+    _navigate_org_page_to(
+        gdb, ares.proc, org_ws, 1, lambda act, _s: act == 31, "Class Catalog action (31)"
+    )
+    gdb.press_buttons(BTN_A, hold_frames=4, release_frames=14, proc=ares.proc)
+    # Dismiss any first-time guide prompt (mode 11) cleanly once it opens, waiting for mode 11
+    # to close before polling again so we never double-tap A into phase 5 (member select).
+    t_enter = time.monotonic()
+    while time.monotonic() - t_enter < 25.0:
+        cur_m = gdb.read_s16(org_ws + ORG_OFF_MODE)
+        cur_p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
+        cur_act = gdb.read_s32(org_ws + ORG_OFF_ACTION)
+        if cur_m == 6 and cur_p == 3 and cur_act == 31:
+            break
+        if cur_m == 11:
+            gdb.advance_frames(18, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=2, release_frames=22, proc=ares.proc)
+        else:
+            gdb.advance_frames(6, proc=ares.proc)
+    _wait_org_mode(
+        gdb,
+        ares.proc,
+        org_ws,
+        lambda m, p, _s: m == 6 and p == 3 and gdb.read_s32(org_ws + ORG_OFF_ACTION) == 31,
+        f"Class Catalog ready (mode 6, phase 3; got m={gdb.read_s16(org_ws + ORG_OFF_MODE)} "
+        f"p={gdb.read_s16(org_ws + ORG_OFF_PHASE)} act={gdb.read_s32(org_ws + ORG_OFF_ACTION)})",
+        timeout_s=12.0,
+    )
+
+    seen_classes: list[int] = []
+    cat_count = max(1, min(8, gdb.read_u8(org_ws + ORG_OFF_CATEGORY_COUNT)))
+    for cat_step in range(min(cat_count, 4)):
+        sel_cls = gdb.read_u16(org_ws + ORG_OFF_SEL_CLASS)
+        if sel_cls > 0 and sel_cls not in seen_classes:
+            seen_classes.append(sel_cls)
+        for _ in range(3):
+            gdb.press_buttons(BTN_DOWN, hold_frames=3, release_frames=8, proc=ares.proc)
+            sel_cls = gdb.read_u16(org_ws + ORG_OFF_SEL_CLASS)
+            if sel_cls > 0 and sel_cls not in seen_classes:
+                seen_classes.append(sel_cls)
+        if cat_step + 1 < min(cat_count, 4):
+            gdb.press_buttons(BTN_RIGHT, hold_frames=4, release_frames=10, proc=ares.proc)
+
+    raw_cat_fb = gdb.capture_vi_framebuffer()
+    _maybe_save_ppm(capture_dir, "army_org_class_catalog.ppm", raw_cat_fb)
+    cat_fb = framebuffer_stats(raw_cat_fb)
+    assert cat_fb["non_black_ratio"] >= 0.10, f"Class Catalog FB blank: {cat_fb}"
+
+    # Back out cleanly to Army Org root action menu.
+    _return_to_org_root_menu(ares, gdb, org_ws, "after Class Catalog")
+    return {
+        "seenClasses": seen_classes[:12],
+        "categories": cat_count,
+        "nonBlack": round(cat_fb["non_black_ratio"], 3),
     }
 
 
@@ -1116,6 +1319,7 @@ def suite_world_army_shop(
     meta: RomMetadata,
     sram_meta: Optional[dict] = None,
     quick: bool = False,
+    capture_dir: Optional[pathlib.Path] = None,
 ) -> dict:
     """Suite 2: World Map (State 5), Army Org (State 6 + Class Change + Bag), and Recovery Shop (State 21->20)."""
     t0 = time.monotonic()
@@ -1132,7 +1336,9 @@ def suite_world_army_shop(
     assert world_mode == 1, f"Expected D_801977C8 == 1 on World Map, got {world_mode}"
     assert 0x80000000 <= world_ctx < 0x80800000, f"Invalid World Map ctx {world_ctx:#010x}"
     gdb.press_buttons(BTN_RIGHT, hold_frames=3, release_frames=6, proc=ares.proc)
-    wm_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+    raw_wm_fb = gdb.capture_vi_framebuffer()
+    _maybe_save_ppm(capture_dir, "world_map.ppm", raw_wm_fb)
+    wm_fb = framebuffer_stats(raw_wm_fb)
     assert wm_fb["non_black_ratio"] >= 0.10, f"World Map FB appears blank: {wm_fb}"
 
     # Snapshot roster, Goth, and live equipment inventory (retail or relocated LC13) before Army Org transactions.
@@ -1154,6 +1360,8 @@ def suite_world_army_shop(
 
     class_change_res: Optional[dict] = None
     bag_res: Optional[dict] = None
+    inv_sort_res: Optional[dict] = None
+    class_catalog_res: Optional[dict] = None
     status_card_res: Optional[dict] = None
     if quick:
         gdb.press_buttons(BTN_DOWN, hold_frames=2, release_frames=5, proc=ares.proc)
@@ -1185,6 +1393,8 @@ def suite_world_army_shop(
 
         class_change_res = _army_org_class_change_probe(ares, gdb, org_ws)
         bag_res = _army_org_consumable_bag_probe(ares, gdb, org_ws, bag_capacity=bag_capacity)
+        inv_sort_res = _army_org_inventory_sort_probe(ares, gdb, org_ws, capture_dir=capture_dir)
+        class_catalog_res = _army_org_class_catalog_probe(ares, gdb, org_ws, capture_dir=capture_dir)
         status_card_res = _army_org_status_and_equip_probe(ares, gdb, org_ws)
 
     # Transition cleanly from Army Org (native cleanup) into Melphy's Recovery Shop (State 21 -> 20).
@@ -1228,6 +1438,8 @@ def suite_world_army_shop(
         "shopNonBlack": round(shop_fb["non_black_ratio"], 3),
         "classChange": class_change_res,
         "consumableBag": bag_res,
+        "inventorySort": inv_sort_res,
+        "classCatalog": class_catalog_res,
         "statusAndEquip": status_card_res,
         "sramRoundTrip": sram_roundtrip_res,
     }
@@ -1238,6 +1450,7 @@ def suite_stage_maps(
     gdb: GdbClient,
     meta: RomMetadata,
     scenario_keys: list[int],
+    capture_dir: Optional[pathlib.Path] = None,
 ) -> dict:
     """Suite 3: Multi-scenario Stage Map loading, unit pool sanity, and Day/Night lighting."""
     t0 = time.monotonic()
@@ -1313,7 +1526,10 @@ def suite_stage_maps(
         # (exercising day_night_transforms with Werewolf cls 42 in Squad 2).
         gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 12)
         gdb.advance_frames(15, proc=ares.proc)
-        day_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+        raw_day_fb = gdb.capture_vi_framebuffer()
+        if key == scenario_keys[0]:
+            _maybe_save_ppm(capture_dir, f"stage_{key}_day.ppm", raw_day_fb)
+        day_fb = framebuffer_stats(raw_day_fb)
         assert day_fb["non_black_ratio"] >= 0.15, f"Stage {key} terrain FB blank: {day_fb}"
 
         # Custom Movement Type (>= 8) live Stage Map probe:
@@ -1645,6 +1861,7 @@ def _run_one_battle(
     check_cleric_heal: bool = False,
     quick: bool = False,
     fail_ppm_dir: Optional[pathlib.Path] = None,
+    capture_dir: Optional[pathlib.Path] = None,
 ) -> dict:
     """Launch a single battle via State 2 (0x8002), monitor stream/actors/brightness, assert invariants."""
     t0 = time.monotonic()
@@ -1701,6 +1918,7 @@ def _run_one_battle(
             dl_cmds = gdb.capture_completed_display_list()
             prims = _scan_sprite_prim_colors(dl_cmds)
         fb = gdb.capture_vi_framebuffer()
+        _maybe_save_ppm(capture_dir, f"battle_{label}.ppm", fb)
         fb_st = framebuffer_stats(fb)
         if prims:
             med_r = int(statistics.median(p[0] for p in prims))
@@ -2043,6 +2261,7 @@ def suite_battles(
     quick: bool = False,
     sram_meta: Optional[dict] = None,
     fail_ppm_dir: Optional[pathlib.Path] = None,
+    capture_dir: Optional[pathlib.Path] = None,
 ) -> dict:
     """Suite 4: Multi-mode battles (Lab 5v5, Template, Combined Magic, Custom/Status/Multi-Hit, Anim-OFF, Flee)."""
     t0 = time.monotonic()
@@ -2118,6 +2337,7 @@ def suite_battles(
                 check_cleric_heal=True,
                 quick=quick,
                 fail_ppm_dir=fail_ppm_dir,
+                capture_dir=capture_dir,
             )
         )
         restore_roster()
@@ -2223,6 +2443,7 @@ def suite_cutscenes(
     meta: RomMetadata,
     selectors: list[int],
     full_tier: bool = False,
+    capture_dir: Optional[pathlib.Path] = None,
 ) -> dict:
     """Suite 5: Director cutscenes (deep Cutscene 10 past cur=998, full Graduation 542, Room 31, etc.)."""
     t0 = time.monotonic()
@@ -2302,7 +2523,9 @@ def suite_cutscenes(
                 assert 0x80190000 <= pose_dir < arena0_end, (
                     f"Cutscene 10 g_cutscene_pose_dir {pose_dir:#010x} outside Cutscene Arena [0x80190000..{arena0_end:#010x}]"
                 )
-            fb = framebuffer_stats(gdb.capture_vi_framebuffer())
+            raw_cs10_fb = gdb.capture_vi_framebuffer()
+            _maybe_save_ppm(capture_dir, "cutscene_10.ppm", raw_cs10_fb)
+            fb = framebuffer_stats(raw_cs10_fb)
             assert fb["non_black_ratio"] >= 0.10, f"Cutscene 10 FB blank after deep advance: {fb}"
             extra_info = {
                 "beats": beats,

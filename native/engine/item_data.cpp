@@ -1,5 +1,10 @@
 #include "engine/item_data.h"
+#include "engine/archive.h"
 #include "engine/class_data.h"
+#include "engine/resource.h"
+#include "engine/text.h"
+#include <algorithm>
+#include <numeric>
 namespace lordly {
 static void validateItem(const ItemAsset &a) {
     if (a.record.size() != 32 || a.name.isEmpty() || a.name.size() > 128 ||
@@ -90,5 +95,65 @@ qsizetype ItemData::weaponTypesOffset() const {
     qsizetype size = 12 + entries_.size() * 32;
     for (const auto &entry : entries_) size += entry.name.size() + 1;
     return (size + 15) & ~qsizetype(15);
+}
+QByteArray ItemData::buildSortNames(const Rom &rom) const {
+    const int count = int(entries_.size());
+    QByteArray table(count * 8, 0);
+    // Preserve retail 8-byte sort-name prefix bytes for unrenamed 0..277 when available.
+    const qsizetype retailAt = qsizetype(resourceBase) + retailSortNamesKey;
+    int copyCount = 0;
+    if (retailAt + 8 <= rom.bytes().size()) {
+        const quint32 stored = u32(rom.bytes(), retailAt);
+        if (stored >= 4 && retailAt + 4 + qsizetype(stored) <= rom.bytes().size()) {
+            const auto retailDecoded = Resource::load(rom, retailAt, qsizetype(stored) + 4).decoded;
+            copyCount = std::min(count, int(retailDecoded.size() / 8));
+            if (copyCount > 0)
+                table.replace(0, copyCount * 8, retailDecoded.first(copyCount * 8));
+        }
+    }
+    const auto retailData = ItemData::load(rom);
+    for (int id = 1; id < count; ++id) {
+        const bool renamed =
+            id >= copyCount || id >= retailData.entries().size() ||
+            entries_[id].name != retailData.entries()[id].name;
+        if (renamed) {
+            for (int k = 0; k < 7; ++k)
+                table[id * 8 + k] = char(0);
+            int dst = 0;
+            for (int k = 0; k < entries_[id].name.size() && dst < 6; ++k) {
+                const quint8 ch = quint8(entries_[id].name[k]);
+                if (ch >= 0x20U)
+                    table[id * 8 + dst++] = char(ch);
+            }
+        }
+        table[id * 8 + 6] = char(0);
+    }
+    if (count > 0)
+        table[6] = char(0);
+    QVector<QString> keys(count);
+    for (int id = 0; id < count; ++id)
+        keys[id] = decodeText(entries_[id].name).simplified().toLower();
+    QVector<int> order(count);
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        if (a == 0 || b == 0)
+            return a < b;
+        if (keys[a] != keys[b])
+            return keys[a] < keys[b];
+        return a < b;
+    });
+    for (int rank = 0; rank < count; ++rank)
+        table[order[rank] * 8 + 7] = char(quint8(std::min(rank, 255)));
+
+    const auto encoded = encodeLzss(table);
+    if (decodeLzss(encoded, table.size()) != table)
+        throw Error("Equipment sort-names compression failed readback");
+    QByteArray container(8, 0);
+    put32(container, 0, quint32(encoded.size() + 4));
+    put32(container, 4, quint32(table.size()));
+    container += encoded;
+    while (container.size() % 16)
+        container.append(char(-1));
+    return container;
 }
 } // namespace lordly

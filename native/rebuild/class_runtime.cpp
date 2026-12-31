@@ -157,6 +157,8 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
         result.data.layout.end = result.data.layout.indexBase + quint32(result.data.bytes.size());
     }
     auto relocateRuntime = [&](quint32 at) -> quint32 {
+        if (at >= 0x80187bccU && at < 0x8018aa70U)
+            return result.data.layout.indexBase + (at - 0x80187bccU);
         if (result.data.layout.consumables && at >= 0x8018e6ccU && at < 0x8018e6ccU + 45U * 12U)
             return result.data.layout.consumables + (at - 0x8018e6ccU);
         if (result.data.layout.itemInventory && at >= 0x80193ac0U && at < 0x80193ac0U + 40U * 4U)

@@ -144,6 +144,32 @@ static s32 clamp_range(s32 v, s32 lo, s32 hi) {
 int lc_tree_has(int item) {
     return item > 0 && item < LC_CONSUMABLE_COUNT && lc_tree_index[item] != 0;
 }
+int lc_tree_display_kind(int item) {
+    const u8 *code;
+    int pc;
+    if (!lc_tree_has(item))
+        return 0;
+    code = (const u8 *)lc_tree_index[item];
+    for (pc = 0; pc < 64; pc++) {
+        const u8 *n = code + pc * 16;
+        int op = n[0];
+        if (!op)
+            break;
+        if (op == 1)
+            return 1;
+        if (op == 5)
+            return 9;
+        if (op == 6)
+            return 10;
+        if (op >= 7 && op <= 12)
+            return op + 4;
+        if (op == 13)
+            return *(const s16 *)(n + 4) < 0 ? 18 : 17;
+        if (op == 14)
+            return 19;
+    }
+    return 0;
+}
 void lc_tree_context(int context) {
     CONTEXT = context;
 }
@@ -892,7 +918,7 @@ static void apply_step(int id, Step *s) {
     }
     if (op == 21) {
         u8 old_sec = c->secondary_class_id;
-        u8 next_cls = (u8)clamp_range(n, 1, 255);
+        u8 next_cls = (u8)clamp_range(n, 1, 254);
         CharacterClassRecord *old_rec = &g_class_records[old_sec];
         CharacterClassRecord *new_rec = &g_class_records[next_cls];
         if (old_sec == next_cls)

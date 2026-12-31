@@ -19,6 +19,7 @@ struct ClassAsset {
     QByteArray record, appearance, name;
     quint8 namedAlias = 0;
     quint8 fieldSpriteSlot = 0;
+    quint8 classFlags = 0x30;
 };
 struct ClassDataLayout {
     quint32 indexBase = 0, records = 0, appearances = 0, aliases = 0, names = 0;
@@ -94,6 +95,9 @@ class ClassData {
   public:
     // Native records include the twelve-byte header. Modder B59 names the
     // final body byte, at full-record offset 71, not full-record offset 59.
+    static constexpr int maximumCount = 255; // IDs 0..254 (0xFF is ARMY_ORG_EMPTY_SLOT)
+    static constexpr quint32 retailClassFlagsKey = 0x3188AEU;
+    static constexpr quint32 resourceBase = 0x594280U;
     static constexpr int unitSizeOffset = 4, commandTypeOffset = 6, movementTypeOffset = 44,
                          itemCapacityOffset = 71;
     static ClassData load(const Rom &rom);
@@ -126,6 +130,7 @@ class ClassData {
     int unitMovementType(const QVector<QPair<int, int>> &members, const QByteArray &priority) const;
     void setMovementPriority(const QByteArray &priority) { movementPriority_=priority; }
     ClassDataImage build(quint32 ramBase, quint32 ramEnd = 0x80800000U) const;
+    QByteArray buildClassFlags(const Rom &rom) const;
 
   private:
     // Resident equipment and attack getters share this exact pair test.

@@ -8,6 +8,7 @@ struct SaveRuntimeBuild {
     CompiledModule capacityMigration;
     SavePlacement placement;
     QMap<quint32, QByteArray> pakFragments;
+    bool expandedArmies = false;
 };
 SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
                                   const QString &directory, quint32 compressionAddress,

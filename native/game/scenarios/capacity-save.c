@@ -49,6 +49,10 @@ int lc_save_expand_capacity(CapacityByte *record, CapacityWord capacity)
 
     /* Move every old mission byte, including unknown fields and padding, before
      * using its former storage for new character records and type metadata. */
+#if defined(LC_CONSUMABLE_BAG) || defined(LC_EQUIP_INV_EXPANDED)
+    capacity_move_bytes(record, LC_CAPACITY_MISSION_OFFSET + LC_CAPACITY_MISSION_BYTES,
+                        LC_CAPACITY_NORMAL_BYTES + 0x3298U, LC_SAVE_ENEMY_BAG_BYTES);
+#endif
     capacity_move_bytes(record, LC_CAPACITY_MISSION_OFFSET + 64U + 61U * 168U,
                         LC_CAPACITY_NORMAL_BYTES + 3788U + 40U + 50U * 168U, 724);
     capacity_move_bytes(record, LC_CAPACITY_MISSION_OFFSET + 64U,

@@ -96,12 +96,13 @@ ConsumableTreePlacement buildConsumableTrees(const ConsumableTreeInput &input,qu
     p.treeAllowedEntry = symbols.value("lc_tree_allowed");
     p.treePrepareEntry = symbols.value("lc_tree_prepare");
     p.treeEffectEntry = symbols.value("lc_tree_effect");
+    p.treeDisplayKindEntry = symbols.value("lc_tree_display_kind");
     p.fixedHealEntry = symbols.value("lc_fixed_heal");
     p.visualSelectEntry = symbols.value("lc_item_visual_select");
     p.effectParamsAddress = params;
     if (!p.treeHasEntry || !p.treeContextEntry || !p.treeAllowedEntry ||
-        !p.treePrepareEntry || !p.treeEffectEntry || !p.fixedHealEntry ||
-        !p.visualSelectEntry)
+        !p.treePrepareEntry || !p.treeEffectEntry || !p.treeDisplayKindEntry ||
+        !p.fixedHealEntry || !p.visualSelectEntry)
         throw Error("Missing compiled item tree evaluator entry point");
     put32(data, 16, 0U);
     put32(data, 20, 0U);

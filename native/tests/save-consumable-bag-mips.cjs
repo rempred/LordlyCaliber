@@ -30,7 +30,7 @@ for (const [file, expected] of Object.entries(pins.tools))
 
 function compileSaveRuntime(extraDefines, bagCapacity) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-save-bag-mips-'));
-  for (const file of ['save-format.c', 'save_format.h', 'save_checksums.h', 'save_compression.h'])
+  for (const file of ['save-format.c', 'save_format.h', 'save_checksums.h', 'save_compression.h', 'native-services.h'])
     fs.copyFileSync(path.join(native, 'game/classes', file), path.join(work, file));
   fs.copyFileSync(path.join(native, 'game/scenarios/capacity-save.h'), path.join(work, 'capacity-save.h'));
   for (const file of ['save-compression.c', 'save-image.c', 'save-runtime.c'])
@@ -54,7 +54,7 @@ function compileSaveRuntime(extraDefines, bagCapacity) {
     'lc_save_cache = 0x800A83B8; lc_save_dirty = 0x800A83BC; lc_discovery_flags = 0x80250000;\n' +
     'lc_custom_story_flags = 0x80250040; lc_custom_story_flags_defaults = 0x80250080;\n' +
     'lc_item_inventory = 0x80250200; lc_squad_records = 0x801971F0;\n' +
-    'lc_inventory_recount_equipped = 0x8025FFF0;\n' +
+    'lc_inventory_recount_equipped = 0x8025FFF0; lc_native_services = 0x8025F000;\n' +
     'g_unlocked_class_flags = 0x80196A76; lc_native_save_alloc = 0x80070F30;\n' +
     'lc_native_sram_io = 0x8008A0F0; save_encode_player_roster = 0x8016CF64;\n' +
     'lc_native_save_free = 0x800712C4; lc_native_save_cleanup = 0x80074BF0; lc_save_callbacks = 0x800A824C;\n' +
@@ -129,6 +129,13 @@ function makeMachine(code, entries) {
     }
   });
   m.trap(0x8025FFF0, () => { recountCalls++; });
+  // Populate shift-proof lc_native_services table (LC_NSVC_COUNT = 18)
+  const NSVC = 0x8025F000;
+  [
+    0x8016fef4, 0x8016fe78, 0x8016b6fc, 0x8016f614, 0x8016b0f4, 0x8016f540,
+    0x8016cf64, 0x8016cd90, 0x8016cdcc, 0x8016cdf4, 0x801702f8, 0x8017049c,
+    0x8025FFF0, 0x8017aa18, 0x8017aaf4, 0x8018f481, 0x80186210, 0x8016eba4,
+  ].forEach((addr, idx) => m.w32(NSVC + idx * 4, addr));
   // Probe bits stubs
   m.trap(0x8016CD90, () => {});
   m.trap(0x8016CDCC, () => {});
@@ -153,11 +160,14 @@ function makeMachine(code, entries) {
   m.w32(CB_BASE + 5 * 28 + 4, entries.lc_custom_flags_load);
   m.w32(CB_BASE + 5 * 28 + 8, entries.lc_custom_flags_save);
   m.w32(CB_BASE + 5 * 28 + 12, 0x1864);
-  // cb[6]: consumable bag at 0x18A4 (record + 0x18B0)
+  // cb[6]: consumable bag at 0x18A4 (record + 0x18B0) + quick enemy-squad bag extension
   m.w32(CB_BASE + 6 * 28 + 0, entries.lc_consumable_bag_init);
   m.w32(CB_BASE + 6 * 28 + 4, entries.lc_consumable_bag_load);
   m.w32(CB_BASE + 6 * 28 + 8, entries.lc_consumable_bag_save);
   m.w32(CB_BASE + 6 * 28 + 12, 0x18A4);
+  m.w32(CB_BASE + 6 * 28 + 16, entries.lc_enemy_bag_quick_load);
+  m.w32(CB_BASE + 6 * 28 + 20, entries.lc_enemy_bag_quick_save);
+  m.w32(CB_BASE + 6 * 28 + 24, entries.lc_capacity_save_quick_save ? 21000 : 0x3298);
 
   const resetCache = () => {
     const cache = m.r32(0x800A83B8);
@@ -414,8 +424,42 @@ for (const fillByte of [0x00, 0xFF]) {
     if (srcFmt >= 4) assert.equal(ctx.m.r8(imgBuf + 16 + 0x1870 + 20), 0xC3, `${label} custom flags preserved`);
     const decBuf = 0x80388000;
     const decSz = ctx.call('lc_save_read_compressed', imgBuf, 0x8000, decBuf, 0x8000);
-    assert.equal(decSz, 0x4B08 + 64 + 560, `${label} suspend decoded to LC10 size`);
+    assert.equal(decSz, 0x4B08 + 64 + 560 + 128, `${label} suspend decoded to LC10 size (+128 B enemy squad bags)`);
     assert.equal(ctx.m.r8(decBuf + 0x200), 0x30 + 15, `${label} suspend payload preserved`);
+    checks++;
+  }
+  // 1E. Enemy squad supply high-bits (IDs 1..254) round-trip in suspend (20 retail enemy squads;
+  //     slots 50..59 past retail g_squad_records[50] MUST stay untouched across lc_load_suspend!)
+  {
+    ctx.resetCache();
+    ctx.cartridge.fill(0);
+    for (const slot of [0, 1, 14, 15]) ctx.call('lc_save_initialize_slot', slot);
+    const enemyBase = 0x801971F0 + 30 * 25;
+    const pastRetailBase = 0x801971F0 + 50 * 25;
+    ctx.m.ram.fill(0, ctx.m.phys(enemyBase), ctx.m.phys(enemyBase) + 20 * 25);
+    const expectedEnemy = [];
+    for (let s = 0; s < 20; ++s) {
+      for (let j = 0; j < 10; ++j) {
+        const id = ((s * 23 + j * 37) % 254) + 1;
+        ctx.m.w8(enemyBase + s * 25 + 13 + j, id);
+        expectedEnemy.push(id);
+      }
+    }
+    // Seed resident globals past g_squad_records[50] (e.g. g_character_roster_order at 0x80197710)
+    // with one pattern before save and mutate them before load to prove zero OOB high-bit clobber!
+    ctx.m.ram.fill(0xAA, ctx.m.phys(pastRetailBase), ctx.m.phys(pastRetailBase) + 10 * 25);
+    assert.equal(ctx.call('lc_save_suspend'), 1);
+    ctx.call(0x80074BF0, 0x37081383);
+    for (let s = 0; s < 20; ++s)
+      for (let j = 0; j < 10; ++j)
+        ctx.m.w8(enemyBase + s * 25 + 13 + j, ctx.m.r8(enemyBase + s * 25 + 13 + j) & 0x1F);
+    const sentinel = Buffer.alloc(10 * 25, 0x55);
+    ctx.m.load(pastRetailBase, sentinel);
+    ctx.call('lc_load_suspend');
+    for (let s = 0; s < 20; ++s)
+      for (let j = 0; j < 10; ++j)
+        assert.equal(ctx.m.r8(enemyBase + s * 25 + 13 + j), expectedEnemy[s * 10 + j], `enemy squad ${s} slot ${j}`);
+    assert.deepEqual(ctx.read(pastRetailBase, 10 * 25), sentinel, 'retail !expandedArmies lc_load_suspend must not clobber RAM past g_squad_records[50]');
     checks++;
   }
 }
@@ -430,14 +474,30 @@ for (const fillByte of [0x00, 0xFF]) {
   for (const slot of [0, 1, 14, 15]) ctx.call('lc_save_initialize_slot', slot);
   ctx.m.w16(0x80250200 + 99 * 4, 240);
   ctx.m.w8(0x80250200 + 99 * 4 + 3, 55);
-  assert.equal(ctx.call('lc_save_suspend'), 1, 'LC11 27,880 B suspend must compress into 18,976 B');
+  const expEnemyBase = 0x801971F0 + 30 * 25;
+  ctx.m.ram.fill(0, ctx.m.phys(expEnemyBase), ctx.m.phys(expEnemyBase) + 30 * 25);
+  const expectedExpEnemy = [];
+  for (let s = 0; s < 30; ++s) {
+    for (let j = 0; j < 10; ++j) {
+      const id = ((s * 19 + j * 41) % 254) + 1;
+      ctx.m.w8(expEnemyBase + s * 25 + 13 + j, id);
+      expectedExpEnemy.push(id);
+    }
+  }
+  assert.equal(ctx.call('lc_save_suspend'), 1, 'LC11 28,008 B suspend must compress into 18,976 B');
   ctx.call(0x80074BF0, 0x37081383);
   assert.equal(ctx.call('lc_save_check_slot', 15), 1);
   ctx.m.w16(0x80250200 + 99 * 4, 0);
   ctx.m.w8(0x80250200 + 99 * 4 + 3, 0);
+  for (let s = 0; s < 30; ++s)
+    for (let j = 0; j < 10; ++j)
+      ctx.m.w8(expEnemyBase + s * 25 + 13 + j, ctx.m.r8(expEnemyBase + s * 25 + 13 + j) & 0x1F);
   ctx.call('lc_load_suspend');
   assert.equal(ctx.m.r16(0x80250200 + 99 * 4), 240);
   assert.equal(ctx.m.r8(0x80250200 + 99 * 4 + 3), 55);
+  for (let s = 0; s < 30; ++s)
+    for (let j = 0; j < 10; ++j)
+      assert.equal(ctx.m.r8(expEnemyBase + s * 25 + 13 + j), expectedExpEnemy[s * 10 + j], `expanded enemy squad ${s} slot ${j}`);
   checks++;
 }
 

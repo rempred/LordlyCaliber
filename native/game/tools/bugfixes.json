@@ -2141,6 +2141,13 @@
           "allOccurrences": false,
           "anchor": "        for (index = 0; index < ARMY_ORG_PLAYER_SQUAD_LIMIT; index++) {\n            ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[index];\n            if (squad->leader != ARMY_ORG_EMPTY_SLOT) {\n                if (squad->flags & ARMY_ORG_FLAG_LOCKED) squad->flags |= 0x80;\n                else squad->flags &= 0x7F;\n            }\n        }",
           "replacement": "        for (index = 0; index < ARMY_ORG_PLAYER_SQUAD_LIMIT; index++) {\n            ArmyOrgSquad *squad = &ARMY_ORG_WORKSPACE->squads[index];\n            if (squad->leader != ARMY_ORG_EMPTY_SLOT) {\n                s32 ok = !(squad->flags & ARMY_ORG_FLAG_LOCKED);\n                if (ok && item_id == 20) {\n                    ok = squad->field_1F < 100;\n                } else if (ok && (item_id == 3 || item_id == 4 || item_id == 5)) {\n                    s32 slot;\n                    ok = 0;\n                    for (slot = 0; slot < ARMY_ORG_SQUAD_FORMATION_SLOTS; slot++) {\n                        u8 m = squad->members[slot];\n                        if (m == ARMY_ORG_EMPTY_SLOT) continue;\n                        if (m >= PLAYER_CHARACTER_TABLE_COUNT) {\n                            if (item_id == 3 && !(D_80191010[m] & 4)) {\n                                u16 hp = g_player_soldier_hp_table[m];\n                                u16 maxhp = g_player_soldier_hp_table[99];\n                                u16 third = maxhp / 3U;\n                                if (hp != 0 && hp != maxhp && hp != third && hp != third * 2U) { ok = 1; break; }\n                            }\n                        } else {\n                            CharacterRecord *c = &g_player_character_records[m].record;\n                            if (c->hp != 0 && !(c->status_flags & CHARACTER_STATUS_PETRIFIED)) {\n                                if ((item_id == 3 && c->hp < c->max_hp) || (item_id != 3 && c->fatigue != 0)) { ok = 1; break; }\n                            }\n                        }\n                    }\n                }\n                if (!ok) squad->flags |= 0x80;\n                else squad->flags &= 0x7F;\n            }\n        }"
+        },
+        {
+          "unitPath": "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+          "symbol": "army_org_update_item_use_menu",
+          "allOccurrences": false,
+          "anchor": "                /* Here 0x80 is tested on the squad ID itself. The lock check reads squad flags. */\n                if (entry & 0x80) {",
+          "replacement": "                if (((ArmyOrgWorkspace *)confirm_base)->squads[entry].flags & 0x80) {"
         }
       ]
     },

@@ -202,6 +202,8 @@ class RebuildPipeline {
     bool relocateConsumables = false;
     int bagCapacity = 40;
     quint32 sortNamesKey = 0;
+    quint32 equipSortNamesKey = 0;
+    quint32 classFlagsKey = 0;
     bool hasUserExt = false, expandedArmies = false, expandedClasses = false;
     bool wideIdleHeight = false, customSquads = false, familyTabs = false;
     bool avatarEdits = false, armyRoutes = false, relocateAffinity = false;
@@ -735,6 +737,7 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         features.externalSymbols.append({"lc_tree_allowed", builtConsumableTrees->treeAllowedEntry, {}});
         features.externalSymbols.append({"lc_tree_prepare", builtConsumableTrees->treePrepareEntry, {}});
         features.externalSymbols.append({"lc_tree_effect", builtConsumableTrees->treeEffectEntry, {}});
+        features.externalSymbols.append({"lc_tree_display_kind", builtConsumableTrees->treeDisplayKindEntry, {}});
         features.externalSymbols.append({"lc_fixed_heal", builtConsumableTrees->fixedHealEntry, {}});
         features.externalSymbols.append({"lc_item_visual_select", builtConsumableTrees->visualSelectEntry, {}});
         features.externalSymbols.append({"lc_effect_parameters", builtConsumableTrees->effectParamsAddress, {}});
@@ -811,6 +814,10 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             {"lc_campaign_items", itemsRam, "slab:cold-boot-loader-00040e80"});
         features.externalSymbols.append(
             {"lc_campaign_equipment", equipRam, "slab:cold-boot-loader-00040e80"});
+        const quint32 discRam =
+            (expandedClasses && classPlacement) ? classPlacement->layout.discovery : 0x80196a76U;
+        features.externalSymbols.append(
+            {"lc_campaign_discovery", discRam, "slab:cold-boot-loader-00040e80"});
     }
     if (sceneLogic) {
         if (!classPlacement || !classPlacement->customFlagsGetter || !classPlacement->customFlagsSetter)
@@ -1014,8 +1021,7 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         features.externalSymbols.append({"lc_secondary_reset", classPlacement->secondaryEntry, {}});
         features.externalSymbols.append({"lc_heap_reset", classPlacement->heapEntry, {}});
         features.externalSymbols.append(
-            {"lc_identity_names", l.names + PersonalNames::pointerOffset,
-             "slab:cold-boot-loader-00040e80"});
+            {"lc_identity_names", l.names + PersonalNames::pointerOffset, {}});
         injectRebindSymbols(0x80187bccU, 0x8018aa70U, l.indexBase);
         injectRebindSymbols(0x8018ece0U, 0x8018f0beU, l.appearances);
         if (l.items) {
@@ -1064,8 +1070,7 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
                 {"lc_pak_export", saveRuntimeEntries.value("lc_pak_export"),
                  "slab:cold-boot-loader-00071280"});
             features.externalSymbols.append(
-                {"lc_clear_game_state", saveRuntimeEntries.value("lc_clear_game_state"),
-                 "slab:cold-boot-loader-00040e80"});
+                {"lc_clear_game_state", saveRuntimeEntries.value("lc_clear_game_state"), {}});
             features.externalSymbols.append(
                 {"lc_save_suspend_menu", saveRuntimeEntries.value("lc_save_suspend_menu"),
                  "ovl_03"});
@@ -1086,6 +1091,13 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         if (l.sortNamesKey) {
             features.externalSymbols.append(
                 {"lc_consumable_sort_names_key", l.sortNamesKey, "slab:loader-dma-00087200"});
+        }
+        if (equipSortNamesKey) {
+            features.externalSymbols.append(
+                {"lc_equipment_sort_names_key", equipSortNamesKey, "slab:loader-dma-00087200"});
+        }
+        if (classFlagsKey) {
+            features.externalSymbols.append({"lc_class_flags_key", classFlagsKey, {}});
         }
     }
     if (const auto attackPlacement = AttackPlacement::read(liveRom)) {
@@ -2583,6 +2595,32 @@ void RebuildPipeline::addClassRuntime() {
     exportPlan.add("class-runtime", {"portraits", "promotion", "automatic-promotion", "custom-rewards"}, [this](QByteArray &image) {
         if (relocateClasses) {
             auto &classData = runtimeClasses;
+            if (classData.entries().size() > 165) {
+                const QByteArray flagsContainer = classData.buildClassFlags(p.rom());
+                constexpr quint32 resourceBase = ClassData::resourceBase;
+                while (image.size() < 0x2800000)
+                    image.append(char(-1));
+                while (image.size() % 16)
+                    image.append(char(-1));
+                const quint32 flagsRom = quint32(image.size());
+                if (quint64(flagsRom) + flagsContainer.size() > 0x04000000ULL)
+                    throw Error("Expanded class flags resource exceeds 64 MiB cartridge ceiling");
+                image.append(flagsContainer);
+                classFlagsKey = flagsRom - resourceBase;
+            }
+            if (relocateItems && itemData) {
+                const QByteArray eqSortContainer = itemData->buildSortNames(p.rom());
+                constexpr quint32 resourceBase = ItemData::resourceBase;
+                while (image.size() < 0x2800000)
+                    image.append(char(-1));
+                while (image.size() % 16)
+                    image.append(char(-1));
+                const quint32 eqSortRom = quint32(image.size());
+                if (quint64(eqSortRom) + eqSortContainer.size() > 0x04000000ULL)
+                    throw Error("Equipment sort-name resource exceeds 64 MiB cartridge ceiling");
+                image.append(eqSortContainer);
+                equipSortNamesKey = eqSortRom - resourceBase;
+            }
             if (relocateConsumables && consumableData) {
                 const QByteArray sortContainer = consumableData->buildSortNames(p.rom());
                 constexpr quint32 resourceBase = 0x594280U;

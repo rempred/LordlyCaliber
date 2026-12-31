@@ -201,8 +201,8 @@ void PortalSpawner::validateHours(const std::array<int, legacyWaveCount> &hours)
 }
 
 void PortalSpawner::validatePortal(const ScenarioPortal &portal, const ClassData &classes) {
-    if (portal.scenarioKey < 1 || portal.scenarioKey > 66)
-        throw Error("Portal scenario key must be between 1 and 66");
+    if (portal.scenarioKey < 1 || portal.scenarioKey >= romDirectoryEntries)
+        throw Error("Portal scenario key must be between 1 and 132");
     if (portal.facing < 1 || portal.facing > 8)
         throw Error("Portal facing must be between 1 and 8");
     if (portal.maxActiveEnemies < 1 || portal.maxActiveEnemies > 30)
@@ -566,7 +566,7 @@ QByteArray PortalSpawner::buildRomTable() const {
         return {};
 
     // Layout (all sections and records 16-byte aligned for direct N64 PI DMA):
-    //   [0 .. 68*16) : LcPortalStageDir[68] (16 bytes each)
+    //   [0 .. 133*16) : LcPortalStageDir[133] (16 bytes each)
     //   Per active scenario:
     //     LcPortalDef[portal_count] (32 bytes each)
     //     LcPortalWave[total_stage_waves] (48 bytes each)

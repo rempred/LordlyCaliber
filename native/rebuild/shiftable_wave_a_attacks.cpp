@@ -410,10 +410,14 @@ int battle_art_get_action_pose_selector(int sourceArt, int ownerContext, int act
               "                          (const unsigned char *)panel->content->rows[0]) == 0) break;\n"
               "    }\n"
               "    palette = attack < 159 ? attack_get_effective_element((u8)attack, 0, 0, 0, 0) : 8;",
-              "    for (attack = 1; attack < 255; attack++) {\n"
-              "        if (g_attack_table[attack].name &&\n"
-              "            strcmp_0002c9e0((const unsigned char *)g_attack_table[attack].name,\n"
-              "                            (const unsigned char *)panel->content->rows[0]) == 0) break;\n"
+              "    if (lc_caption_state.active >= 2 && lc_caption_state.active - 1 < 255) {\n"
+              "        attack = (s32)(lc_caption_state.active - 1);\n"
+              "    } else {\n"
+              "        for (attack = 1; attack < 255; attack++) {\n"
+              "            if (g_attack_table[attack].name &&\n"
+              "                strcmp_0002c9e0((const unsigned char *)g_attack_table[attack].name,\n"
+              "                                (const unsigned char *)panel->content->rows[0]) == 0) break;\n"
+              "        }\n"
               "    }\n"
               "    palette = attack < 255 ? attack_get_effective_element((u8)attack, 0, 0, 0, 0) : 8;"},
              {"    func_001F913C((Size1F *)battle_scene_get_cached_attack_label(battle_get_attack_label_index(attack)), x, y + 1);",
@@ -1959,6 +1963,14 @@ void *func_00261DA8(void *value) {
 }
 )");
         }
+        // HIGH-C4: Guard D_801CECF0[96][2] resolution-table bounds for custom effect IDs >= 96.
+        addAtkTransform(
+            composer, "builtin:attacks:ovl10_resolution_bounds",
+            "src/overlays/descriptor_10/battle_art_tables.c", {},
+            {{"    return D_801CECF0[index & 0xFF][0];",
+              "    return (u32)(index & 0xFF) < 96U ? D_801CECF0[index & 0xFF][0] : 0;"},
+             {"    return D_801CECF0[index & 0xFF][1] & 0xF;",
+              "    return (u32)(index & 0xFF) < 96U ? (D_801CECF0[index & 0xFF][1] & 0xF) : 0;"}});
     }
 
     // =========================================================================
@@ -1972,7 +1984,28 @@ void *func_00261DA8(void *value) {
             composer, "builtin:attacks:playback_decls", unit, {},
             {{"extern void battle_show_attack_name_panel(void *, int);",
               QByteArray("extern void battle_show_attack_name_panel(void *, int);\n") +
+                  kAttackSettingsDecl +
                   kCaptionStateDecl +
+                  "static u8 lc_visual_donor(u8 code) {\n"
+                  "    int i;\n"
+                  "    if (code < 136) return code;\n"
+                  "    for (i = 1; i < 255; i++) {\n"
+                  "        if (lc_attack_settings[i].visual == code) {\n"
+                  "            const u8 *p = (const u8 *)lc_attack_settings[i].effect;\n"
+                  "            if (p) {\n"
+                  "                const u32 *w = (const u32 *)p;\n"
+                  "                if (w[0] == 0x4c434658U && w[1] == 0x30303033U)\n"
+                  "                    p += w[3];\n"
+                  "                {\n"
+                  "                    u16 donor = *(const u16 *)(p + 14);\n"
+                  "                    return donor < 136U ? (u8)donor : 135U;\n"
+                  "                }\n"
+                  "            }\n"
+                  "            break;\n"
+                  "        }\n"
+                  "    }\n"
+                  "    return 135U;\n"
+                  "}\n"
                   "void lc_attack_caption_name(int id, int side) {\n"
                   "    lc_caption_state.pending = (u32)(id + 1);\n"
                   "    battle_show_attack_name_panel((void *)attack_get_name(id), side);\n"
@@ -1998,6 +2031,8 @@ void *func_00261DA8(void *value) {
               "            int slot;\n"
               "            int lc_repeated = lc_strike_command(command);\n"
               "            TerminalCommandRecord *source;"},
+             {"            g_battle_command_stream->mode = command[4];",
+              "            g_battle_command_stream->mode = lc_visual_donor(command[4]);"},
              {"            bcopy(command + 5, source->bytesD2, 12);\n"
               "            bcopy(firstEnd + 1, source->bytesDE, 12);\n"
               "            bcopy(secondEnd + 1, source->bytesEA, 12);",
@@ -2783,12 +2818,19 @@ static int lc_scaled_kind(BattleRosterRecord *source) {
             if (bf29) {
                 replaceRequired(gMelee,
                                 "if (spBF == 2) {\n                spD7 = battle_find_triggered_class_change(temp_v0_169, 2);\n            }",
-                                "if (spBF == 2) {\n                spD7 = battle_find_triggered_class_change(temp_v0_169, 2);\n            } else if ((equipment_get_inflict_flags(battle_actor_find_weapon(sourceWords)) & 0xFF) == 4) {\n                spD7 = battle_find_triggered_class_change(temp_v0_169, 3);\n            }",
+                                "if (spBF == 2) {\n                spD7 = battle_find_triggered_class_change(temp_v0_169, 2);\n            } else if ((equipment_get_inflict_flags(battle_actor_find_weapon(sourceWords) & 0xFFFF) & 0xFF) == 8) {\n                spD7 = battle_find_triggered_class_change(temp_v0_169, 0);\n            }",
                                 "gmelee:bf29_a");
                 replaceRequired(gMelee,
                                 "temp_s3_301 = battle_compute_unblocked_weapon_inflict_mask(sourceWords, temp_v0_169);",
                                 "temp_s3_301 = spD7 == 0 ? battle_compute_unblocked_weapon_inflict_mask(sourceWords, temp_v0_169) : 0;",
                                 "gmelee:bf29_b");
+            }
+            if (bf421) {
+                replaceRequired(gMelee,
+                                "            temp_s3_301 += temp_s1_280;\n"
+                                "            temp_a1_889 = temp_s0_856 + temp_s3_301;",
+                                "            temp_a1_889 = temp_s0_856 + temp_s1_280;",
+                                "gmelee:bf421");
             }
 
             QByteArray gRanged = extractFunctionBody(

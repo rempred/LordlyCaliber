@@ -78,9 +78,15 @@ void SavePlacement::verify(const QByteArray &rom) const {
     if (version == 6 || version == 8 || (version >= 9 && u32(rom, table + 6 * 28) != 0)) {
         for (int i = 0; i < 3; ++i)
             entry(u32(rom, table + 6 * 28 + i * 4));
-        if (u32(rom, table + 6 * 28 + 12) != 0x18a4 ||
-            rom.mid(table + 6 * 28 + 16, 12) != QByteArray(12, 0))
+        if (u32(rom, table + 6 * 28 + 12) != 0x18a4)
             throw Error("Consumable bag callback has an invalid record allocation");
+        if (rom.mid(table + 6 * 28 + 16, 12) != QByteArray(12, 0)) {
+            entry(u32(rom, table + 6 * 28 + 16));
+            entry(u32(rom, table + 6 * 28 + 20));
+            const quint32 qoff = u32(rom, table + 6 * 28 + 24);
+            if (qoff != 0x3298U && qoff != 21000U)
+                throw Error("Consumable bag quick callback has an invalid record allocation");
+        }
     }
     if (version >= 9) {
         for (int i = 0; i < 3; ++i)

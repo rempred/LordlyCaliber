@@ -596,7 +596,7 @@ int Project::createClass(const QString &name) {
     const int id = candidate.nextContentId("classes", int(candidate.records(Table::Classes).size()));
     // The starter uses existing visuals, but no existing class's gameplay record.
     ClassAsset asset{QByteArray(72, 0), candidate.classData().entries()[5].appearance,
-                     encodeClassName(name), 0, candidate.classAsset(5).fieldSpriteSlot};
+                     encodeClassName(name), 0, candidate.classAsset(5).fieldSpriteSlot, 0x30};
     put8(asset.record, ClassData::unitSizeOffset, 1);
     put16(asset.record, 8, 1); // Nonzero starting HP and six base stats.
     for (int offset = 12; offset <= 32; offset += 4)

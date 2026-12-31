@@ -1110,9 +1110,9 @@ QWidget *MainWindow::createRecordWorkspace(Table table) {
             renameItem->setEnabled(*selected >= 0 &&
                                    (model->flags(model->index(*selected, 1)) & Qt::ItemIsEditable));
         if (newClass)
-            newClass->setEnabled(project_->nextContentId("classes", model->rowCount()) < 256);
+            newClass->setEnabled(project_->nextContentId("classes", model->rowCount()) < ClassData::maximumCount);
         if (addClass)
-            addClass->setEnabled(*selected >= 1 && project_->nextContentId("classes", model->rowCount()) < 256);
+            addClass->setEnabled(*selected >= 1 && project_->nextContentId("classes", model->rowCount()) < ClassData::maximumCount);
         if (promotion)
             promotion->selectClass(*selected);
         if (effects)

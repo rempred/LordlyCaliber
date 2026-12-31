@@ -42,6 +42,7 @@ def verify_rom(
     scenarios: Optional[list[int]] = None,
     cutscenes: Optional[list[int]] = None,
     fail_ppm_dir: Optional[pathlib.Path] = None,
+    capture_dir: Optional[pathlib.Path] = None,
     export_report: Optional[dict] = None,
 ) -> dict:
     """Run requested verification suites on a single ROM inside one persistent Ares session."""
@@ -104,7 +105,9 @@ def verify_rom(
                 if name == "boot":
                     res = suite_boot_and_load(ares, gdb, meta, sram_meta, quick=quick)
                 elif name == "world":
-                    res = suite_world_army_shop(ares, gdb, meta, sram_meta=sram_meta, quick=quick)
+                    res = suite_world_army_shop(
+                        ares, gdb, meta, sram_meta=sram_meta, quick=quick, capture_dir=capture_dir
+                    )
                 elif name == "stages":
                     if scenarios:
                         keys = list(scenarios)
@@ -114,7 +117,7 @@ def verify_rom(
                             keys.append(meta.custom_scenario_keys[0])
                     else:
                         keys = [1]
-                    res = suite_stage_maps(ares, gdb, meta, scenario_keys=keys)
+                    res = suite_stage_maps(ares, gdb, meta, scenario_keys=keys, capture_dir=capture_dir)
                 elif name == "suspend":
                     suspend_key = scenarios[0] if scenarios else 1
                     res = suite_suspend_save_resume(ares, gdb, meta, scenario_key=suspend_key)
@@ -127,6 +130,7 @@ def verify_rom(
                         quick=quick,
                         sram_meta=sram_meta,
                         fail_ppm_dir=fail_ppm_dir,
+                        capture_dir=capture_dir,
                     )
                 elif name == "cutscenes":
                     if cutscenes:
@@ -136,7 +140,12 @@ def verify_rom(
                     else:
                         sels = [542, 10, 31]
                     res = suite_cutscenes(
-                        ares, gdb, meta, selectors=sels, full_tier=(tier == "full" and not quick)
+                        ares,
+                        gdb,
+                        meta,
+                        selectors=sels,
+                        full_tier=(tier == "full" and not quick),
+                        capture_dir=capture_dir,
                     )
                 elif name == "chronicle":
                     res = suite_chronicle(ares, gdb, meta)
@@ -186,6 +195,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--cutscenes", nargs="+", type=int, default=None, help="Override Director cutscene selectors")
     parser.add_argument("--json-out", type=pathlib.Path, default=None, help="Write JSON report")
     parser.add_argument("--fail-ppm-dir", type=pathlib.Path, default=None, help="Save PPM on visual failure")
+    parser.add_argument("--capture-dir", type=pathlib.Path, default=None, help="Save key scene PPM screenshots")
     parser.add_argument(
         "--skip-if-unconfigured",
         action="store_true",
@@ -255,6 +265,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             scenarios=args.scenarios,
             cutscenes=args.cutscenes,
             fail_ppm_dir=args.fail_ppm_dir,
+            capture_dir=args.capture_dir,
             export_report=export_report,
         )
         if args.project is not None:

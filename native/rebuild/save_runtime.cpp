@@ -25,6 +25,7 @@ SaveRuntimeBuild buildSaveRuntime(quint32 discovery, const Compiler &compiler,
         return file.readAll();
     };
     SaveRuntimeBuild result;
+    result.expandedArmies = expandedArmies;
     QMap<QString,QByteArray> headers{{"save_format.h",source("save_format.h")},
         {"save_compression.h",source("save_compression.h")},{"save_checksums.h",source("save_checksums.h")},
         {"native-services.h",source("native-services.h")}};
@@ -186,6 +187,9 @@ SavePlacement installSaveRuntime(QByteArray &rom, const SaveRuntimeBuild &build,
         put32(rom, table + 6 * 28 + 4, entry("lc_consumable_bag_load"));
         put32(rom, table + 6 * 28 + 8, entry("lc_consumable_bag_save"));
         put32(rom, table + 6 * 28 + 12, 0x18a4);
+        put32(rom, table + 6 * 28 + 16, entry("lc_enemy_bag_quick_load"));
+        put32(rom, table + 6 * 28 + 20, entry("lc_enemy_bag_quick_save"));
+        put32(rom, table + 6 * 28 + 24, build.expandedArmies ? 21000U : 0x3298U);
     } else {
         rom.replace(table + 6 * 28, 28, QByteArray(28, 0));
     }

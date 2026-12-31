@@ -54,9 +54,16 @@ if(fixture.original) {
     consumableChecks+=2;
   }
 }
-m.w16(0x80196b00,last); m.w8(0x80196b03,12); m.w16(0x80193bf8+42,last);
+let equipInvAddr = 0x80196b00;
+{
+  const dataOff = header.readUInt32BE(12), dataLen = header.readUInt32BE(16);
+  const tail = rom.subarray(dataOff + Math.max(0, dataLen - 128), dataOff + dataLen);
+  const tag = tail.indexOf('LCEQINV1');
+  if (tag >= 0 && tag + 16 <= tail.length) equipInvAddr = tail.readUInt32BE(tag + 8);
+}
+m.w16(equipInvAddr,last); m.w8(equipInvAddr+3,12); m.w16(0x80193bf8+42,last);
 m.set('a0',payload); m.set('a1',descriptor); m.call(0x80074494,0x80000100,5000000);
-m.w16(0x80196b00,0); m.w16(0x80193bf8+42,0);
+m.w16(equipInvAddr,0); m.w16(0x80193bf8+42,0);
 m.set('a0',payload); m.set('a1',descriptor); m.call(0x800742f4,0x80000100,5000000);
-assert.equal(m.r16(0x80196b00),last); assert.equal(m.r8(0x80196b03),12); assert.equal(m.r16(0x80193bf8+42),last);
+assert.equal(m.r16(equipInvAddr),last); assert.equal(m.r8(equipInvAddr+3),12); assert.equal(m.r16(0x80193bf8+42),last);
 console.log(JSON.stringify({getters,consumableChecks,lastEquipment:last,loader:'PASS',descriptionRouting:'PASS',originalSaveRoundTrip:'PASS',ramBytes:0x400000}));

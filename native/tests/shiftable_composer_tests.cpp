@@ -1609,6 +1609,151 @@ class ShiftableComposerTests final : public QObject {
             }
         });
     }
+
+    void allFeaturesAndAllBugfixesComposeCleanly() {
+        checked([&] {
+            const auto rom = Rom::fromBytes(retail);
+            for (const bool withAllBugfixes : {false, true}) {
+                auto p = Project::fromRom(rom);
+                p.loadTools();
+                p.loadScenarios();
+                p.loadAttacks();
+                p.loadTexts();
+                p.loadPromotion();
+                p.loadPortalSpawner();
+                p.loadConsumableEffects();
+                p.loadGraduationOath();
+
+                p.appendClass(5, "StressKnight");
+                p.appendItem(1, "StressBlade");
+                p.appendConsumable(1, "StressPotion");
+                p.createAttack("StressSpell");
+                p.createMovementType("StressMove", 1);
+
+                auto ce = *p.consumableEffects();
+                ce.setTree(45, QJsonArray{QJsonObject{{"type", "heal"}, {"minimum", 40}, {"maximum", 40}}});
+                p.setConsumableEffects(ce.json());
+
+                auto ps = *p.portalSpawner();
+                ps.addPortal(PortalSpawner::defaultPortal(1, 100, 100, "StressPortal", false), p.classData());
+                p.setPortalSpawner(ps.json());
+
+                auto oath = *p.graduationOath();
+                oath.addArchetype("StressArch");
+                p.setGraduationOath(oath.json());
+
+                auto tj = p.tools()->json();
+                QJsonArray bfs;
+                if (withAllBugfixes) {
+                    for (const auto &d : BugfixPack::catalog())
+                        bfs.append(d.id);
+                }
+                tj["bugfixes"] = bfs;
+                tj["highAttackStreamSplit"] = true;
+                tj["chaosFrameCounter"] = true;
+                tj["characterCardLuck"] = true;
+                tj["squadMenuAlignment"] = true;
+                tj["fatigueTierHud"] = true;
+                auto gr = tj["gameRules"].toObject();
+                gr["consumableBagCapacity"] = 120;
+                tj["gameRules"] = gr;
+                p.setTools(tj);
+
+                ShiftableComposer composer;
+                ShiftableManifest manifest;
+                QMap<QString, QByteArray> headerOverrides;
+                if (withAllBugfixes)
+                    addBugfixContributions(p, composer, manifest, true, true, true, true);
+                BuiltinShiftableOptions opts;
+                opts.relocateAttacks = true;
+                opts.attackCustomVisuals = true;
+                opts.attackVisualEdits = true;
+                opts.attackCustomAudio = true;
+                opts.attackSharedPhysical = true;
+                opts.customSquads = true;
+                opts.expandedArmies = true;
+                opts.relocateConsumables = true;
+                opts.consumableCount = int(p.records(Table::Consumables).size());
+                opts.bagCapacity = 120;
+                opts.equipmentInventoryCapacity = int(p.records(Table::Items).size());
+                opts.relocateConsumableEffects = true;
+                opts.hasConsumableTrees = true;
+                opts.relocateShops = true;
+                opts.relocatePersuasion = true;
+                opts.rewardsActive = true;
+                opts.relocateIcons = true;
+                opts.expandedClasses = true;
+                opts.relocateMissionTables = true;
+                opts.independentScenarioMembers = true;
+                opts.independentTraining = true;
+                opts.relocateLeaderAffinity = true;
+                opts.relocateWeaponTypes = true;
+                opts.relocateItemText = true;
+                opts.relocateClassText = true;
+                opts.relocateConsumableText = true;
+                opts.relocateActionText = true;
+                opts.relocateLocationText = true;
+                opts.relocateCategoryIcons = true;
+                opts.relocatePortraits = true;
+                opts.relocateArmyArtwork = true;
+                opts.movementActive = true;
+                opts.movementRows = p.movementTypes().entries().lastKey() + 1;
+                opts.movementCount = int(p.movementTypes().entries().size());
+                opts.relocateClasses = true;
+                opts.bodyHeightWide = true;
+                opts.bodyMarkersWide = true;
+                opts.relocateAnimationRoutes = true;
+                opts.relocateDirectDescriptors = true;
+                opts.retailEventGates = true;
+                opts.customStoryFlags = true;
+                opts.sceneLogic = true;
+                opts.expandedEventDirectory = true;
+                opts.worldMapRuntime = true;
+                opts.needsMissionRuntime = true;
+                opts.customMissionVictory = true;
+                opts.relocatedBattlefieldRoots = true;
+                opts.relocateItems = true;
+                opts.hasClassDialoguePortraits = true;
+                opts.classCount = int(p.records(Table::Classes).size());
+                opts.familyTabs = true;
+                opts.waveASaveRuntime = true;
+
+                composeBuiltinShiftableFeatures(p, composer, manifest, headerOverrides, opts);
+                const auto overrides = composer.compose();
+                QVERIFY(overrides.size() > 80);
+
+                QMap<QString, QString> byUnit;
+                for (const auto &ov : overrides)
+                    byUnit.insert(ov.unit, QString::fromUtf8(ov.source));
+
+                // Spot-check key Track 2 boundary fixes composed cleanly in BOTH 0-bugfix & 88-bugfix modes.
+                QVERIFY(byUnit.value("src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c")
+                            .contains("lc_class_flags_key"));
+                QVERIFY(byUnit.value("src/overlays/descriptor_10/battle_lookup_tables_and_utilities.c")
+                            .contains("lc_battle_class_flag("));
+                QVERIFY(byUnit.value("src/overlays/descriptor_14/cutscene_scene_helpers.c")
+                            .contains("lc_identity_names[primary_class_id]"));
+                QVERIFY(byUnit.value("src/overlays/scenario/loader_0017f9c0/stage_map_clash_preview.c")
+                            .contains("if (index == -1) index = 0x010;"));
+                QVERIFY(byUnit.value("src/ui/dma_00087200/army_org_menu_input_and_inventory.c")
+                            .contains("lc_equipment_sort_names_key"));
+                QVERIFY(byUnit.value("src/ui/dma_00087200/army_org_menu_sort_and_preview.c")
+                            .contains("lc_compare_equip_names(second_id, first_id)"));
+                QVERIFY(byUnit.value("src/overlays/descriptor_10/battle_art_tables.c")
+                            .contains("(u32)(index & 0xFF) < 96U"));
+                QVERIFY(byUnit.value("src/battle/battle_command_playback.c")
+                            .contains("lc_visual_donor(command[4])"));
+                QVERIFY(byUnit.value("src/lib/shop_purchase_quantity_limit.c")
+                            .contains("if (!lc_free) return 0;"));
+                QVERIFY(byUnit.value("src/lib/stage_map_dispatch_unit_updates.c")
+                            .contains("if (limit > 60) limit = 60;"));
+                QVERIFY(byUnit.value("src/lib/loader_0023b220/class_demo_attack_sequence.c")
+                            .contains("u16 equipment[4];"));
+                QVERIFY(byUnit.value("src/overlays/descriptor_17/campaign_menu_army_presets.c")
+                            .contains("lc_clear_game_state(D_80196A58, 0x94);"));
+            }
+        });
+    }
 };
 
 QTEST_GUILESS_MAIN(ShiftableComposerTests)

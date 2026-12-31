@@ -40,6 +40,10 @@ function cpu() {
   loadScope(m, rom, layout, 'slab:loader-dma-00087200', 0x8019a7a0, 0x87200, 0xddf60);
   loadScope(m, rom, layout, 'slab:scenario-loader-001a9290', 0x80214f80, 0x1a9290, 0x1b2670);
   loadOverflow(m, rom, layout);
+  if (rom.subarray(0x5dc80, 0x5dc88).toString('ascii') === 'LC05CLAS') {
+    const cOff = rom.readUInt32BE(0x5dc8c), cLen = rom.readUInt32BE(0x5dc90), cRam = rom.readUInt32BE(0x5dc98);
+    m.load(cRam, rom.subarray(cOff, cOff + cLen));
+  }
   m.load(address, data);
   if (!layout) for (const [at, ram] of [[0x41098, 0x8016b198], [0xc9850, 0x801dcdf0], [0x1a9290, 0x80214f80]]) m.load(ram, rom.subarray(at, at + 8));
   m.set('sp', 0x805ff000);

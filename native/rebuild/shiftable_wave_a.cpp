@@ -877,20 +877,35 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                     "        return ((lc_custom_story_flags[idx >> 3] >> (idx & 7U)) & 1U) != 0;\n"
                     "    }\n";
             }
+            if (options.expandedArmies) {
+                portalCode +=
+                    "    return 0;\n"
+                    "}\n"
+                    "extern u8 lc_enemy_types[];\n"
+                    "static s32 lc_portal_has_roster_room(u8 need_chars, u8 need_soldiers) {\n"
+                    "    s32 i, free_slots = 0, need = (s32)need_chars + (s32)need_soldiers;\n"
+                    "    for (i = 1; i < 255 && free_slots < need; ++i) {\n"
+                    "        if (lc_enemy_types[i] == 0) ++free_slots;\n"
+                    "    }\n"
+                    "    return free_slots >= need;\n"
+                    "}\n";
+            } else {
+                portalCode +=
+                    "    return 0;\n"
+                    "}\n"
+                    "static s32 lc_portal_has_roster_room(u8 need_chars, u8 need_soldiers) {\n"
+                    "    s32 i, free_c = 0, free_s = 0;\n"
+                    "    for (i = 1; i < 100 && free_c < (s32)need_chars; ++i) {\n"
+                    "        if (g_scenario_character_records[i][0x12] == 0) ++free_c;\n"
+                    "    }\n"
+                    "    if (free_c < (s32)need_chars) return 0;\n"
+                    "    for (i = 0; i < 120 && free_s < (s32)need_soldiers; ++i) {\n"
+                    "        if (D_801953F4[i] == 0) ++free_s;\n"
+                    "    }\n"
+                    "    return free_s >= (s32)need_soldiers;\n"
+                    "}\n";
+            }
             portalCode +=
-                "    return 0;\n"
-                "}\n"
-                "static s32 lc_portal_has_roster_room(u8 need_chars, u8 need_soldiers) {\n"
-                "    s32 i, free_c = 0, free_s = 0;\n"
-                "    for (i = 1; i < 100 && free_c < (s32)need_chars; ++i) {\n"
-                "        if (g_scenario_character_records[i][0x12] == 0) ++free_c;\n"
-                "    }\n"
-                "    if (free_c < (s32)need_chars) return 0;\n"
-                "    for (i = 0; i < 120 && free_s < (s32)need_soldiers; ++i) {\n"
-                "        if (D_801953F4[i] == 0) ++free_s;\n"
-                "    }\n"
-                "    return free_s >= (s32)need_soldiers;\n"
-                "}\n"
                 "static void lc_tick_custom_portals(void) {\n"
                 "    u8 stage = D_8018F481;\n"
                 "    u8 hour;\n"
@@ -904,7 +919,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "        lc_portal_stage_key = stage;\n"
                 "        lc_portal_last_hour = 0xFF;\n"
                 "        lc_portal_backoff = 0;\n"
-                "        if (stage < 68U) {\n"
+                "        if (stage < 133U) {\n"
                 "            func_0002de50((u32)lc_portal_table_rom + ((u32)stage << 4), (u8 *)dir, 16U);\n"
                 "        } else {\n"
                 "            dir->portals_rel = 0;\n"
@@ -948,10 +963,11 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "        if (def->start_cond == 1 && !lc_portal_test_flag(def->start_param)) continue;\n"
                 "        if (def->stop_cond == 1 && lc_portal_test_flag(def->stop_param)) continue;\n"
                 "        if (def->stop_cond == 2 && def->stop_param < 20U && ((*(u16 *)&g_stage_site_records[def->stop_param][0]) & 2U)) continue;\n"
-                "        if (def->stop_cond == 3 && def->stop_param < (u16)g_map_unit_active_count && !(g_map_unit_ptrs[def->stop_param]->flags & 0x10U)) continue;\n"
+                "        limit = g_map_unit_active_count;\n"
+                "        if (limit > 60) limit = 60;\n"
+                "        if (def->stop_cond == 3 && def->stop_param < (u16)limit && !(g_map_unit_ptrs[def->stop_param]->flags & 0x10U)) continue;\n"
                 "        if (D_801F0FDE[0] >= def->max_active) continue;\n"
                 "        slot = -1;\n"
-                "        limit = g_map_unit_active_count;\n"
                 "        for (u = 32; u < limit; ++u) {\n"
                 "            if (!(g_map_unit_ptrs[u]->flags & 0x11U)) { slot = u; break; }\n"
                 "        }\n"
@@ -967,6 +983,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "            bzero(D_80217350_start, ((u32)D_80217350_end) - ((u32)D_80217350_start));\n"
                 "        }\n"
                 "        func_001957D0((const CharacterTemplate *)w->squad, slot & 0xFF);\n"
+                "        if (!(((u8 *)g_squad_records)[slot * 0x19 + 1] & 1U)) continue;\n"
                 "        ((u8 *)g_squad_records)[slot * 0x19 + 12] = w->alignment;\n"
                 "        ((u8 *)g_squad_records)[slot * 0x19 + 23] = w->strategy;\n"
                 "        map_unit_init_from_squad(slot);\n"
@@ -2689,25 +2706,8 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
 
     // 12. Custom Consumables (IDs 45..254) and Configurable Consumable Bag Capacity (40..254).
     //     Works on Stock 4 MiB N64 hardware alongside ShiftableLinker external symbol rebinding.
+    //     (Note: D_8018E6CC table getter redirection lives cleanly in composeWaveAPhase3C.)
     if (options.relocateConsumables) {
-        // Trap B: D_8018E6CC is defined in the same TU as the 5 getters, so bind the getters
-        // to an external symbol lc_consumable_table that ShiftableLinker resolves to l.consumables.
-        addRuleTransform(
-            composer, "builtin:consumables:table_getters",
-            "src/engine/item_and_equipment_queries.c", {},
-            {{"extern const ItemRecord D_8018E6CC[];",
-              "extern const ItemRecord D_8018E6CC[];\nextern const ItemRecord lc_consumable_table[];"},
-             {"return D_8018E6CC[(u16)item_id].name;",
-              "return lc_consumable_table[(u16)item_id].name;"},
-             {"return D_8018E6CC[(u16)item_id].field_04[0];",
-              "return lc_consumable_table[(u16)item_id].field_04[0];"},
-             {"return D_8018E6CC[(u16)item_id].field_04[1];",
-              "return lc_consumable_table[(u16)item_id].field_04[1];"},
-             {"return D_8018E6CC[(u16)item_id].field_08[0];",
-              "return lc_consumable_table[(u16)item_id].field_08[0];"},
-             {"return D_8018E6CC[(u16)item_id].field_08[1];",
-              "return lc_consumable_table[(u16)item_id].field_08[1];"}});
-
         // Relocated consumable alphabetical sort-name resource (0x1DC80AE).
         addRuleTransform(
             composer, "builtin:consumables:sort_names_decl",
@@ -2736,7 +2736,313 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 {{"                        (u8)entry >= 24 ||",
                   "                        ((u8)entry >= 24 && !((u8)entry >= 45 && lc_tree_has((u8)entry) && "
                   "(item_get_target_mode((u8)entry) == 1 || item_get_target_mode((u8)entry) == 2))) ||"}});
+        } else {
+            // HIGH-B10: Treeless custom consumables (>= 45) must mark all targets ineligible in Army Org.
+            addRuleTransform(
+                composer, "builtin:consumables:treeless_ineligible",
+                "src/ui/dma_00087200/army_org_selection_flags.c", "func_000c4650",
+                {{"    u8 capped;\n",
+                  "    u8 capped;\n"
+                  "    if (item_id >= 45) {\n"
+                  "        for (index = 0; index < ARMY_ORG_MEMBER_INIT_COUNT; index++)\n"
+                  "            ARMY_ORG_WORKSPACE->members[index].flags |= 0x80;\n"
+                  "        for (index = 0; index < ARMY_ORG_PLAYER_SQUAD_LIMIT; index++)\n"
+                  "            if (ARMY_ORG_WORKSPACE->squads[index].leader != ARMY_ORG_EMPTY_SLOT)\n"
+                  "                ARMY_ORG_WORKSPACE->squads[index].flags |= 0x80;\n"
+                  "        return 0;\n"
+                  "    }\n"}});
         }
+
+        // HIGH-B13: Category label width check on consumables must inspect item_get_category, not equipment_get_category.
+        if (!tools.bugfixes().isEnabled("army_org_and_shop_display_polish")) {
+            addRuleTransform(
+                composer, "builtin:consumables:category_label_width",
+                "src/ui/dma_00087200/army_org_inventory_trade_and_squad_panels.c", {},
+                {{"                    if ((u8)D_801EE404[equipment_get_category(id)][0] == 14) {\n"
+                  "                        bcopy(g_army_org_item_category_names[item_get_category(id)], label, 5);",
+                  "                    if ((u8)g_army_org_item_category_names[item_get_category(id)][0] == 14) {\n"
+                  "                        bcopy(g_army_org_item_category_names[item_get_category(id)], label, 5);"}});
+        }
+    }
+
+    // HIGH-B6 & B8: TMEM effect-label bounds/tree mapping + Army Org squad-flag 0x80 check.
+    if (options.relocateConsumables || options.hasConsumableTrees) {
+        if (options.hasConsumableTrees) {
+            addRuleTransform(
+                composer, "builtin:consumables:stage_effect_label_decl",
+                "src/overlays/scenario/loader_001a9290/scenario_item_effect_display.c", {},
+                {{"#include \"game/scenario_1a9290.h\"",
+                  "#include \"game/scenario_1a9290.h\"\nextern int lc_tree_display_kind(int);"}});
+            addRuleTransform(
+                composer, "builtin:consumables:army_effect_label_decl",
+                "src/ui/dma_00087200/army_org_squad_formation_draw.c", {},
+                {{"#include \"common/types.h\"",
+                  "#include \"common/types.h\"\nextern int lc_tree_display_kind(int);"}});
+        }
+        const QByteArray stageKindResolve =
+            options.hasConsumableTrees
+                ? QByteArray("    effect = D_80214ECE;\n    if (effect->enabled) {\n        item = effect->item;\n        if (item >= 45U) item = (u32)lc_tree_display_kind((int)item);")
+                : QByteArray("    effect = D_80214ECE;\n    if (effect->enabled) {\n        item = effect->item;\n        if (item >= 45U) item = 0;");
+        addRuleTransform(
+            composer, "builtin:consumables:stage_effect_label_bounds",
+            "src/overlays/scenario/loader_001a9290/scenario_item_effect_display.c",
+            "scenario_draw_item_effects",
+            {{"    effect = D_80214ECE;\n    if (effect->enabled) {\n        item = effect->item;", stageKindResolve},
+             {"        if (item < 4U) {", "        if (item >= 1U && item < 4U) {"},
+             {"        } else if (item >= 9U) {",
+              "        } else if (item >= 9U && item <= 19U) {"},
+             {"            } else if (D_80214ECE[0].value < 0) {",
+              "            } else if (D_80214ECE[0].value < 0 && item >= 18U && item <= 19U) {"}});
+        const QByteArray armyKindResolve =
+            options.hasConsumableTrees
+                ? QByteArray("            kind = overlay->kind;\n            if (kind >= 45) kind = lc_tree_display_kind(kind);")
+                : QByteArray("            kind = overlay->kind;\n            if (kind >= 45) kind = 0;");
+        addRuleTransform(
+            composer, "builtin:consumables:army_effect_label_bounds",
+            "src/ui/dma_00087200/army_org_squad_formation_draw.c", {},
+            {{"            kind = overlay->kind;\n            if (kind >= 9) {",
+              armyKindResolve + "\n            if (kind >= 9 && kind <= 19) {"},
+             {"                } else if (*(s32 *)(overlay_menu + 0x2500) < 0) {",
+              "                } else if (*(s32 *)(overlay_menu + 0x2500) < 0 && kind >= 18 && kind <= 19) {"}});
+        if (!tools.bugfixes().isEnabled("consumable_caps_and_dowsing_rod_rng")) {
+            addRuleTransform(
+                composer, "builtin:consumables:army_squad_flag_check",
+                "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+                "army_org_update_item_use_menu",
+                {{"                /* Here 0x80 is tested on the squad ID itself. The lock check reads squad flags. */\n"
+                  "                if (entry & 0x80) {",
+                  "                if (((ArmyOrgWorkspace *)confirm_base)->squads[entry].flags & 0x80) {"}});
+        }
+    }
+
+    // CRIT-B1, B3, B5 & HIGH-B7: Guard all 0x1FF consumable bag OOB writes/reads and zero-stock ghost slots.
+    if (options.relocateConsumables || options.bagCapacity > 40) {
+        const int bagCap = std::clamp(options.bagCapacity, 40, 254);
+        const QByteArray bagCapStr = QByteArray::number(bagCap);
+        const bool bf122 = tools.bugfixes().isEnabled("squad_pack_compaction_duplication");
+        const bool bf510 = tools.bugfixes().isEnabled("defensive_bounds_and_type_guards");
+
+        // CRIT-B1: inventory_recount_equipped guards 0x1FF miss on every save load.
+        addRuleTransform(
+            composer, "builtin:bag_guard:recount",
+            "src/engine/inventory_and_roster.c", "inventory_recount_equipped",
+            {{"                    items[index].field02 = g_item_inventory[index].field02 + 1;",
+              "                    if (index < " + bagCapStr + ") items[index].field02 = g_item_inventory[index].field02 + 1;"}});
+
+        // CRIT-B3: scenario_grant_map_pickup_and_start_camera guards full-bag i == bagCap.
+        addRuleTransform(
+            composer, "builtin:bag_guard:map_pickup",
+            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+            "scenario_grant_map_pickup_and_start_camera",
+            {{"            if (g_item_inventory[i].field03 >= 100) g_item_inventory[i].field03 = 99;",
+              "            if (i < " + bagCapStr + " && g_item_inventory[i].field03 >= 100) g_item_inventory[i].field03 = 99;"}});
+
+        // CRIT-B5 + HIGH-B7: scenario_item_use_and_map_rewards.c u16 inventory + bounds + clear ghost slot.
+        addRuleTransform(
+            composer, "builtin:bag_guard:stage_item_use",
+            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+            "scenario_update_item_use_menu",
+            {{"                    if (D_8021E3C3 != 0 || *item == 8) {\n"
+              "                        u8 inventory = inventory_find_item_index(*item);\n"
+              "                        if (D_8021E3C3 == 0) {\n"
+              "                            D_801971F2[D_8021E3B4].items[D_8021E3A0.field00] = 0;\n"
+              "                            g_item_inventory[inventory].field02--;\n"
+              "                        }\n"
+              "                        g_item_inventory[inventory].field03--;\n"
+              "                    }",
+              "                    if (D_8021E3C3 != 0 || *item == 8) {\n"
+              "                        u16 inventory = (u16)inventory_find_item_index(*item);\n"
+              "                        if (D_8021E3C3 == 0) {\n"
+              "                            D_801971F2[D_8021E3B4].items[D_8021E3A0.field00] = 0;\n"
+              "                            if (inventory < " + bagCapStr + " && g_item_inventory[inventory].field02 > 0)\n"
+              "                                g_item_inventory[inventory].field02--;\n"
+              "                        }\n"
+              "                        if (inventory < " + bagCapStr + " && g_item_inventory[inventory].field03 > 0) {\n"
+              "                            g_item_inventory[inventory].field03--;\n"
+              "                            if (g_item_inventory[inventory].field03 == 0)\n"
+              "                                g_item_inventory[inventory].field00 = 0;\n"
+              "                        }\n"
+              "                    }"},
+             {"                u8 inventory;\n"
+              "                /*\n"
+              "                 * Require the first label enable byte after the shared animation flag",
+              "                u16 inventory;\n"
+              "                /*\n"
+              "                 * Require the first label enable byte after the shared animation flag"},
+             {"                inventory = inventory_find_item_index(*item);\n"
+              "                if (D_8021E3C3 == 0) {\n"
+              "                    D_801971F2[D_8021E3B4].items[D_8021E3A0.field00] = 0;\n"
+              "                    g_item_inventory[inventory].field02--;\n"
+              "                }\n"
+              "                g_item_inventory[inventory].field03--;",
+              "                inventory = (u16)inventory_find_item_index(*item);\n"
+              "                if (D_8021E3C3 == 0) {\n"
+              "                    D_801971F2[D_8021E3B4].items[D_8021E3A0.field00] = 0;\n"
+              "                    if (inventory < " + bagCapStr + " && g_item_inventory[inventory].field02 > 0)\n"
+              "                        g_item_inventory[inventory].field02--;\n"
+              "                }\n"
+              "                if (inventory < " + bagCapStr + " && g_item_inventory[inventory].field03 > 0) {\n"
+              "                    g_item_inventory[inventory].field03--;\n"
+              "                    if (g_item_inventory[inventory].field03 == 0)\n"
+              "                        g_item_inventory[inventory].field00 = 0;\n"
+              "                }"}});
+        addRuleTransform(
+            composer, "builtin:bag_guard:stage_list_qty",
+            "src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c",
+            "scenario_draw_item_list_panel",
+            {{"                stage_map_draw_magnitude_digits(x + 128, y + i * 16 + 23, g_item_inventory[(u16)inventory_find_item_index(D_8021E3C0[row])].field03, 2);",
+              "                { u16 lc_ii = (u16)inventory_find_item_index(D_8021E3C0[row]);\n"
+              "                  stage_map_draw_magnitude_digits(x + 128, y + i * 16 + 23, lc_ii < " + bagCapStr + " ? g_item_inventory[lc_ii].field03 : 0, 2); }"}});
+        addRuleTransform(
+            composer, "builtin:bag_guard:edit_squad_pack",
+            "src/lib/army_org_edit_squad_pack.c", {},
+            {{"                    g_item_inventory[(u16)inventory_find_item_index(item)].field02--;",
+              "                    { u16 lc_ii = (u16)inventory_find_item_index(item); if (lc_ii < " + bagCapStr + " && g_item_inventory[lc_ii].field02 > 0) g_item_inventory[lc_ii].field02--; }",
+              true}});
+        addRuleTransform(
+            composer, "builtin:bag_guard:roster_unequip_item",
+            "src/ui/dma_00087200/army_org_roster_and_equipment.c", {},
+            {{"                    g_item_inventory[(u16)inventory_find_item_index(*item)].field02--;",
+              "                    { u16 lc_ii = (u16)inventory_find_item_index(*item); if (lc_ii < " + bagCapStr + " && g_item_inventory[lc_ii].field02 > 0) g_item_inventory[lc_ii].field02--; }"}});
+        addRuleTransform(
+            composer, "builtin:bag_guard:squad_disband_items",
+            "src/ui/dma_00087200/army_org_squad_workspace.c", {},
+            {{"            u16 inventory_index = inventory_find_item_index(squad->items[slot]);\n"
+              "            g_item_inventory[inventory_index].field02--;",
+              "            u16 inventory_index = (u16)inventory_find_item_index(squad->items[slot]);\n"
+              "            if (inventory_index < " + bagCapStr + " && g_item_inventory[inventory_index].field02 > 0)\n"
+              "                g_item_inventory[inventory_index].field02--;\n"}});
+        if (!bf122) {
+            addRuleTransform(
+                composer, "builtin:bag_guard:pack_capacity_trim",
+                "src/ui/dma_00087200/army_org_lists_and_squad_properties.c",
+                "army_org_update_squad_item_capacity",
+                {{"            u16 stock = inventory_find_item_index(item);\n"
+                  "            g_item_inventory[stock].field02--;",
+                  "            u16 stock = (u16)inventory_find_item_index(item);\n"
+                  "            if (stock < " + bagCapStr + " && g_item_inventory[stock].field02 != 0)\n"
+                  "                g_item_inventory[stock].field02--;\n"}});
+        }
+        if (!bf510) {
+            addRuleTransform(
+                composer, "builtin:bag_guard:stage_excess_trim",
+                "src/overlays/descriptor_07/stage_map_requests_and_battle_clashes.c",
+                "func_001191CC",
+                {{"                        u16 index = inventory_find_item_index(id);\n"
+                  "                        /* Existing aliases name byte02 of one four-byte row.\n"
+                  "                         * Separate spellings retain native load/store addresses. */\n"
+                  "                        g_item_inventory[index * 4 + 2] = D_80193AC2[index * 4] - 1;",
+                  "                        u16 index = (u16)inventory_find_item_index(id);\n"
+                  "                        if (index < " + bagCapStr + " && D_80193AC2[index * 4] != 0)\n"
+                  "                            g_item_inventory[index * 4 + 2] = D_80193AC2[index * 4] - 1;"}});
+        }
+
+        // HIGH-B7: Selling final copy of a consumable/equipment clears ID so zero-stock rows don't leak bag slots.
+        addRuleTransform(
+            composer, "builtin:bag_guard:sale_clear_ghost_slot",
+            "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+            "army_org_update_inventory_sale_menu",
+            {{"            if (!entry->total_count) {\n"
+              "                u16 last_index;\n"
+              "                u8 remaining;",
+              "            if (!entry->total_count) {\n"
+              "                u16 last_index;\n"
+              "                u8 remaining;\n"
+              "                entry->equipment_id = 0;"}});
+    }
+
+    // CRIT-B4 + M1: Shop purchase quantity limit guards divide-by-zero & full-bag / full-equip-inv,
+    // and shop squad-pack insertion guards full-bag miss.
+    if (options.relocateConsumables || options.bagCapacity > 40 ||
+        options.relocateItems || options.equipmentInventoryCapacity > 278) {
+        const int bagCap = std::clamp(options.bagCapacity, 40, 254);
+        const int eqCapShop = std::clamp(options.equipmentInventoryCapacity, 278, 510);
+        const QByteArray bagCapStr = QByteArray::number(bagCap);
+        const QByteArray eqCapShopStr = QByteArray::number(eqCapShop);
+        addRuleTransform(
+            composer, "builtin:shop_guard:purchase_limit_decl",
+            "src/lib/shop_purchase_quantity_limit.c", {},
+            {{"extern u8 D_80196B03[];",
+              "extern u8 D_80196B03[];\n"
+              "typedef struct { u16 id; u8 assigned; u8 total; } LcShopInvSlot;\n"
+              "extern LcShopInvSlot g_item_inventory[];\n"
+              "extern LcShopInvSlot g_equipment_inventory[];"}});
+        addRuleTransform(
+            composer, "builtin:shop_guard:purchase_limit",
+            "src/lib/shop_purchase_quantity_limit.c", "func_0019B26C",
+            {{"        quantity = g_player_goth / D_8018E6D2[item_id * 6];\n"
+              "        slot = inventory_find_item_index(item_id);\n"
+              "        if (slot == 0x1FF) {\n"
+              "            if (quantity >= 100) {\n"
+              "                quantity = 99;\n"
+              "            }\n"
+              "        } else {",
+              "        price = D_8018E6D2[item_id * 6];\n"
+              "        if (price == 0) {\n"
+              "            return 0;\n"
+              "        }\n"
+              "        quantity = g_player_goth / (u32)price;\n"
+              "        slot = inventory_find_item_index(item_id);\n"
+              "        if (slot == 0x1FF) {\n"
+              "            s32 lc_free = 0, lc_i;\n"
+              "            for (lc_i = 0; lc_i < " + bagCapStr + "; lc_i++) {\n"
+              "                if (g_item_inventory[lc_i].id == 0) { lc_free = 1; break; }\n"
+              "            }\n"
+              "            if (!lc_free) return 0;\n"
+              "            if (quantity >= 100) {\n"
+              "                quantity = 99;\n"
+              "            }\n"
+              "        } else {"},
+             {"        quantity = g_player_goth / (u32)price;\n"
+              "        slot = inventory_find_equipment_index(item_id);\n"
+              "        if (slot == 0x1FF) {\n"
+              "            if (quantity >= 100) {\n"
+              "                quantity = 99;\n"
+              "            }\n"
+              "        } else {",
+              "        if (price == 0) {\n"
+              "            return 0;\n"
+              "        }\n"
+              "        quantity = g_player_goth / (u32)price;\n"
+              "        slot = inventory_find_equipment_index(item_id);\n"
+              "        if (slot == 0x1FF) {\n"
+              "            s32 lc_free = 0, lc_i;\n"
+              "            for (lc_i = 0; lc_i < " + eqCapShopStr + "; lc_i++) {\n"
+              "                if (g_equipment_inventory[lc_i].id == 0) { lc_free = 1; break; }\n"
+              "            }\n"
+              "            if (!lc_free) return 0;\n"
+              "            if (quantity >= 100) {\n"
+              "                quantity = 99;\n"
+              "            }\n"
+              "        } else {"}});
+        addRuleTransform(
+            composer, "builtin:shop_guard:case12_pack_decl",
+            "src/lib/shop_update_purchase_menu.c", {},
+            {{"extern void func_0019B63C(",
+              "extern s32 inventory_find_item_index(s32);\nextern void func_0019B63C("}});
+        addRuleTransform(
+            composer, "builtin:shop_guard:case12_pack_guard",
+            "src/lib/shop_update_purchase_menu.c", "func_001977E0",
+            {{"                func_0019B63C((u16)D_80219F00.selected_id, remaining);\n"
+              "                    for (index = 0; index < 10 && (u8)remaining != 0;\n"
+              "                         index++) {\n"
+              "                        u8 *slot = &g_squad_records[D_801F3658].items[index];\n"
+              "                        if (*slot == 0) {\n"
+              "                            *slot = D_80219F08;\n"
+              "                            remaining--;\n"
+              "                        }\n"
+              "                    }",
+              "                if ((u16)inventory_find_item_index((u16)D_80219F00.selected_id) < " + bagCapStr + ") {\n"
+              "                    func_0019B63C((u16)D_80219F00.selected_id, remaining);\n"
+              "                    for (index = 0; index < 10 && (u8)remaining != 0;\n"
+              "                         index++) {\n"
+              "                        u8 *slot = &g_squad_records[D_801F3658].items[index];\n"
+              "                        if (*slot == 0) {\n"
+              "                            *slot = D_80219F08;\n"
+              "                            remaining--;\n"
+              "                        }\n"
+              "                    }\n"
+              "                }"}});
     }
 
     if (options.bagCapacity > 40) {
@@ -2889,6 +3195,53 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
         }
 
         if (guardEquipOob) {
+            // Carbon Pro Extra #1: func_000bf88c marks class equipment set unpurchasable when needed
+            // distinct new equipment slots (slot == 0x1FF) exceed free empty inventory slots.
+            addRuleTransform(
+                composer, "builtin:equip_inv_cap:set_free_slots_check",
+                "src/ui/dma_00087200/army_org_class_change_and_selection_rules.c",
+                "func_000bf88c",
+                {{"    s32 index;\n"
+                  "    s32 full;\n"
+                  "    for (index = 0, full = 0; index < 4; index++) {\n"
+                  "        u16 equipment = g_army_org_default_equipment_getters[index](class_id, class_id);\n"
+                  "        if (equipment != 0) {\n"
+                  "            u16 slot = inventory_find_equipment_index(equipment);\n"
+                  "            if (slot != 0x1FF && g_equipment_inventory[slot].total_count >= 99) {\n"
+                  "                full = 1;\n"
+                  "            }\n"
+                  "        }\n"
+                  "    }\n"
+                  "    return full;",
+                  "    s32 index, k, free_slots = 0, needed = 0;\n"
+                  "    u16 missing_ids[4];\n"
+                  "    for (index = 0; index < 4; index++) {\n"
+                  "        u16 equipment = g_army_org_default_equipment_getters[index](class_id, class_id);\n"
+                  "        if (equipment != 0) {\n"
+                  "            u16 slot = inventory_find_equipment_index(equipment);\n"
+                  "            if (slot != 0x1FF) {\n"
+                  "                if (slot < " + eqCapStr + " && g_equipment_inventory[slot].total_count >= 99) {\n"
+                  "                    return 1;\n"
+                  "                }\n"
+                  "            } else {\n"
+                  "                s32 dup = 0;\n"
+                  "                for (k = 0; k < needed; k++) {\n"
+                  "                    if (missing_ids[k] == equipment) { dup = 1; break; }\n"
+                  "                }\n"
+                  "                if (!dup) missing_ids[needed++] = equipment;\n"
+                  "            }\n"
+                  "        }\n"
+                  "    }\n"
+                  "    if (needed > 0) {\n"
+                  "        for (index = 0; index < " + eqCapStr + "; index++) {\n"
+                  "            if (g_equipment_inventory[index].equipment_id == 0) {\n"
+                  "                free_slots++;\n"
+                  "                if (free_slots >= needed) break;\n"
+                  "            }\n"
+                  "        }\n"
+                  "        if (free_slots < needed) return 1;\n"
+                  "    }\n"
+                  "    return 0;"}});
             // 1-2. inventory_and_roster.c: guard 0x1FF misses in inventory_recount_equipped & character_delete_record.
             addRuleTransform(
                 composer, "builtin:equip_inv_cap:recount_guard",
@@ -3277,7 +3630,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 {{"INVENTORY_CAPACITY = 0x116,",
                   "INVENTORY_CAPACITY = " + eqCapStr + ","}});
 
-            // 21-22. Recompile TUs referencing EQUIPMENT_INVENTORY_CHECK_LIMIT from header override.
+            // 21-22b. Recompile TUs referencing EQUIPMENT_INVENTORY_CAPACITY/CHECK_LIMIT from header override.
             addUnitAppendix(
                 composer, "builtin:equip_inv_cap:battle_targets_recompile",
                 "src/battle/loader_0022a280/battle_action_targets_and_effects.c",
@@ -3285,6 +3638,10 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             addUnitAppendix(
                 composer, "builtin:equip_inv_cap:post_battle_promo_recompile",
                 "src/lib/battle_find_post_battle_class_change.c",
+                "/* Expanded equipment inventory capacity recompile */");
+            addUnitAppendix(
+                composer, "builtin:equip_inv_cap:army_ctrl_recompile",
+                "src/ui/dma_00087200/army_org_menu_controller.c",
                 "/* Expanded equipment inventory capacity recompile */");
 
             // 23. ArmyOrgWorkspace list_entries[255] overflow guard (prevents stomping list_count_1DEC/field_1DED).
@@ -3328,6 +3685,57 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                     {{"    u8 category, previous_row;",
                       "    u8 category;\n    u16 previous_row;"}});
             }
+        }
+        if (options.relocateItems) {
+            // CRIT-C2: Relocated equipment sort-name resource (0x1DC7AAC) + direct string comparator
+            // in army_org_sort_inventory_entries (exact second - first sign, supports all 510 items).
+            addRuleTransform(
+                composer, "builtin:items:sort_names_decl",
+                "src/ui/dma_00087200/army_org_menu_input_and_inventory.c", {},
+                {{"#include \"common/bcopy.h\"",
+                  "extern unsigned char lc_equipment_sort_names_key[];\n#include \"common/bcopy.h\""}});
+            addRuleTransform(
+                composer, "builtin:items:sort_names_key",
+                "src/ui/dma_00087200/army_org_menu_input_and_inventory.c",
+                "army_org_update_inventory_sort_menu",
+                {{"allocation->resources[0] = resource_load_decompressed(0x1DC7AAC);",
+                  "allocation->resources[0] = resource_load_decompressed((u32)lc_equipment_sort_names_key);"}});
+            addRuleTransform(
+                composer, "builtin:items:sort_cmp_helper",
+                "src/ui/dma_00087200/army_org_menu_sort_and_preview.c", {},
+                {{"void army_org_sort_inventory_entries(void)",
+                  "static s32 lc_compare_equip_names(u16 second_id, u16 first_id)\n"
+                  "{\n"
+                  "    const u8 *a = (const u8 *)equipment_get_name((s32)second_id);\n"
+                  "    const u8 *b = (const u8 *)equipment_get_name((s32)first_id);\n"
+                  "    if (a && b) {\n"
+                  "        for (;;) {\n"
+                  "            u8 ca, cb;\n"
+                  "            while (*a && *a < 0x20U) a++;\n"
+                  "            while (*b && *b < 0x20U) b++;\n"
+                  "            ca = *a; cb = *b;\n"
+                  "            if (ca >= 'a' && ca <= 'z') ca = (u8)(ca - 32);\n"
+                  "            if (cb >= 'a' && cb <= 'z') cb = (u8)(cb - 32);\n"
+                  "            if (ca != cb) return (s32)ca - (s32)cb;\n"
+                  "            if (!ca) break;\n"
+                  "            a++; b++;\n"
+                  "        }\n"
+                  "    }\n"
+                  "    return (s32)second_id - (s32)first_id;\n"
+                  "}\n"
+                  "void army_org_sort_inventory_entries(void)"}});
+            addRuleTransform(
+                composer, "builtin:items:sort_cmp_key5",
+                "src/ui/dma_00087200/army_org_menu_sort_and_preview.c",
+                "army_org_sort_inventory_entries",
+                {{"                        comparison = MENU_ASSETS->sort_names->equipment[second_id].key -\n"
+                  "                                     MENU_ASSETS->sort_names->equipment[first_id].key;",
+                  "                        comparison = lc_compare_equip_names(second_id, first_id);"}});
+            // HIGH-C6: Widen u8 equipment[4] -> u16 equipment[4] in Class Demo so IDs >= 256 aren't truncated.
+            addRuleTransform(
+                composer, "builtin:items:class_demo_u16_equip",
+                "src/lib/loader_0023b220/class_demo_attack_sequence.c", "func_0023BFE4",
+                {{"    u8 equipment[4];", "    u16 equipment[4];"}});
         }
     }
 

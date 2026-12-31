@@ -107,7 +107,7 @@ struct ScenarioPortal {
 class PortalSpawner {
   public:
     static constexpr int legacyWaveCount = 4;
-    static constexpr int romDirectoryEntries = 68;
+    static constexpr int romDirectoryEntries = 133;
     static constexpr quint32 placementRomOffset = 0x13ccc0U;
     static constexpr quint32 templateRomOffset = 0x13cce0U;
     static constexpr std::array<int, legacyWaveCount> defaultHours{3, 9, 15, 21};

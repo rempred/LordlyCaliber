@@ -79,9 +79,23 @@ ImageWord lc_save_read_compressed(const ImageByte *image, ImageWord capacity,
     offset = version == 6 ? LC_SAVE_PACK_EQUIP_SUSPEND_OFFSET : version == 5 ? LC_SAVE_PACK_BAG_SUSPEND_OFFSET : version == 4 ? LC_SAVE_PACK_CUSTOM_SUSPEND_OFFSET : LC_SAVE_PACK_SUSPEND_OFFSET;
     size = lc_save_frame_decode(output, output_capacity, image + offset, LC_SAVE_PACK_IMAGE_MARKER - offset);
     if (version == 6) {
+        if (size == LC_SAVE_EQUIP_SUSPEND_LEGACY_BYTES || size == LC_SAVE_EQUIP_LARGE_SUSPEND_LEGACY_BYTES ||
+            size == LC_SAVE_EQUIP_CAPACITY_SUSPEND_LEGACY_BYTES) {
+            format = size == LC_SAVE_EQUIP_CAPACITY_SUSPEND_LEGACY_BYTES ? 11
+                   : size == LC_SAVE_EQUIP_LARGE_SUSPEND_LEGACY_BYTES ? 12 : 10;
+            return lc_save_upgrade_legacy_suspend(output, output_capacity, size, format)
+                ? lc_save_record_size(15, format) : 0;
+        }
         if (size != LC_SAVE_EQUIP_SUSPEND_BYTES && size != LC_SAVE_EQUIP_LARGE_SUSPEND_BYTES && size != LC_SAVE_EQUIP_CAPACITY_SUSPEND_BYTES) return 0;
         format = size == LC_SAVE_EQUIP_CAPACITY_SUSPEND_BYTES ? 11 : size == LC_SAVE_EQUIP_LARGE_SUSPEND_BYTES ? 12 : 10;
     } else if (version == 5) {
+        if (size == LC_SAVE_BAG_SUSPEND_LEGACY_BYTES || size == LC_SAVE_BAG_LARGE_SUSPEND_LEGACY_BYTES ||
+            size == LC_SAVE_BAG_CAPACITY_SUSPEND_LEGACY_BYTES) {
+            format = size == LC_SAVE_BAG_CAPACITY_SUSPEND_LEGACY_BYTES ? 8
+                   : size == LC_SAVE_BAG_LARGE_SUSPEND_LEGACY_BYTES ? 9 : 7;
+            return lc_save_upgrade_legacy_suspend(output, output_capacity, size, format)
+                ? lc_save_record_size(15, format) : 0;
+        }
         if (size != LC_SAVE_BAG_SUSPEND_BYTES && size != LC_SAVE_BAG_LARGE_SUSPEND_BYTES && size != LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES) return 0;
         format = size == LC_SAVE_BAG_CAPACITY_SUSPEND_BYTES ? 8 : size == LC_SAVE_BAG_LARGE_SUSPEND_BYTES ? 9 : 7;
     } else if (version == 4) {
