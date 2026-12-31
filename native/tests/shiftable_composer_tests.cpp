@@ -17,6 +17,7 @@
 #include "rebuild/shiftable_composer.h"
 #include "rebuild/shiftable_internal.h"
 #include "rebuild/shiftable_linker.h"
+#include "rebuild/shiftable_wave_a.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -1410,6 +1411,48 @@ class ShiftableComposerTests final : public QObject {
                 const auto bOver = pOver.estimate4MiBBudget();
                 QVERIFY2(bOver.exceedsHardFloor, qPrintable(bOver.summary));
             }
+        });
+    }
+
+    void arena4mbDualEndPoseInvariant() {
+        checked([&] {
+            ShiftableComposer composer;
+            ShiftableManifest manifest;
+            addArena4mbLifetimeRules(composer, manifest);
+            QVERIFY(manifest.arena4mbLifetime.value_or(false));
+            const auto overrides = composer.compose();
+
+            QString cutscenePoseSrc;
+            QString battlePoseSrc;
+            for (const auto &ov : overrides) {
+                if (ov.unit == "src/lib/loader_0029a4c0/cutscene_pose_resource_cache.c")
+                    cutscenePoseSrc = QString::fromUtf8(ov.source);
+                else if (ov.unit == "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c")
+                    battlePoseSrc = QString::fromUtf8(ov.source);
+            }
+            QVERIFY(!cutscenePoseSrc.isEmpty());
+            QVERIFY(!battlePoseSrc.isEmpty());
+
+            // Extract func_002A2718 body and verify dual-end segregation:
+            // bottom-allocated input (resource_load_decompressed) paired with flag | 0x80.
+            const qsizetype csPos = cutscenePoseSrc.indexOf("void *func_002A2718(");
+            const qsizetype csEnd = cutscenePoseSrc.indexOf("void func_002A2964(", csPos);
+            QVERIFY(csPos > 0 && csEnd > csPos);
+            const QString csBody = cutscenePoseSrc.mid(csPos, csEnd - csPos);
+            QVERIFY(csBody.contains("image = resource_load_decompressed(entry->resources[index + 4]);"));
+            QVERIFY(csBody.contains("flag | 0x80"));
+            QVERIFY2(!csBody.contains("resource_alloc_tree_scan"),
+                     "func_002A2718 must not allocate input top-down while passing | 0x80");
+
+            // Extract func_00206340 body and verify kind < 2 also allocates bottom-up.
+            const qsizetype bPos = battlePoseSrc.indexOf("func_00206340(");
+            const qsizetype bEnd = battlePoseSrc.indexOf("#define RESOLVE_SLOT", bPos);
+            QVERIFY(bPos > 0 && bEnd > bPos);
+            const QString bBody = battlePoseSrc.mid(bPos, bEnd - bPos);
+            QVERIFY(bBody.contains("| 0x80U"));
+            QVERIFY2(!bBody.contains("func_0002e348("),
+                     "func_00206340 must not allocate input via top-down func_0002e348 while passing | 0x80U");
+            QCOMPARE(bBody.count("decoded = resource_load_decompressed(record->field_08[originalIndex + 4]);"), 2);
         });
     }
 };

@@ -4604,12 +4604,22 @@ void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &ma
 
         // 15.4 Battle / Recovery Shop (State 20) / Cutscene pose decode lifetime:
         // func_00204A70 / func_002043E0 call func_00203664(input, ...) which allocates an
-        // independent copy `source`, then never read `input` again before allocating the
-        // large output sprite sheet (up to 312.2 KiB). Vanilla callers hold `input`
-        // (~208.1 KiB) alive across that allocation and free it immediately on return.
+        // independent top-down copy `source` via resource_alloc_tree_scan, then never read
+        // `input` again before allocating the persistent output sprite sheet (up to 312.2 KiB)
+        // via best-fit resource_alloc. Vanilla callers hold `input` (~208.1 KiB) alive across
+        // that allocation and free it immediately on return.
         // Option bit 0x80 transfers ownership so `input` is freed right after func_00203664,
         // cutting peak Arena 0 usage in State 20, Battles, and Cutscenes by ~208 KiB while
         // keeping callers that do not set bit 0x80 100% vanilla-compatible.
+        //
+        // CRITICAL DUAL-END ARENA INVARIANT: Every caller passing bit 0x80 MUST allocate
+        // `input` from the bottom via resource_load_decompressed (resource_alloc), NEVER from
+        // the top via func_0002e348 / resource_alloc_tree_scan. If `input` sits at the top of
+        // Arena 0 above top-allocated `source`, freeing `input` while `source` is still live
+        // creates a detached free hole above `source`; best-fit resource_alloc then plants the
+        // persistent `result` sprite at the bottom of that detached hole, splintering Arena 0
+        // into non-contiguous shards until large allocations (e.g. Cutscene 10's 150 KiB map
+        // transition snapshot in func_002B3D30) fail with NULL despite >340 KiB total free RAM.
         addRuleTransform(
             composer, "builtin:arena4mb:pose_free_input_rgba16",
             "src/lib/image_decode_rgba16_with_alpha_plane.c", "func_00204A70",
@@ -4651,7 +4661,9 @@ void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &ma
         addRuleTransform(
             composer, "builtin:arena4mb:pose_callers_6340",
             "src/overlays/descriptor_10/battle_pose_resources_and_image_masks.c", "func_00206340",
-            {{"                result = func_00204A70(decoded, selected < decoded[2] ? selected : 0,\n"
+            {{"            decoded = func_0002e348(record->field_08[originalIndex + 4]);",
+              "            decoded = resource_load_decompressed(record->field_08[originalIndex + 4]);"},
+             {"                result = func_00204A70(decoded, selected < decoded[2] ? selected : 0,\n"
               "                                      table, &record->field_58[originalIndex], (u8)flags);",
               "                result = func_00204A70(decoded, selected < decoded[2] ? selected : 0,\n"
               "                                      table, &record->field_58[originalIndex], (u8)flags | 0x80U);"},
@@ -4716,21 +4728,41 @@ void addArena4mbLifetimeRules(ShiftableComposer &composer, ShiftableManifest &ma
         addRuleTransform(
             composer, "builtin:arena4mb:pose_caller_cutscene",
             "src/lib/loader_0029a4c0/cutscene_pose_resource_cache.c", "func_002A2718",
-            {{"                result = func_00204A70(image, kind < image[2] ? kind : 0, (u16 *)palette,\n"
+            {{"    u8 *raw;\n"
+              "    u8 *image;\n"
+              "    u8 *palette;\n"
+              "    void *result;\n"
+              "    s32 flag;\n"
+              "    u32 size;",
+              "    u8 *image;\n"
+              "    u8 *palette;\n"
+              "    void *result;\n"
+              "    s32 flag;"},
+             {"            raw = resource_alloc_tree_scan(resource_read_header_size(entry->resources[index + 4]));\n"
+              "            resource_dma_read(raw, entry->resources[index + 4]);\n"
+              "            image = resource_alloc_tree_scan(func_0000ABE0(raw));\n"
+              "            boot_lzss_decompress(image, raw);\n"
+              "            resource_free(raw);",
+              "            image = resource_load_decompressed(entry->resources[index + 4]);"},
+             {"                result = func_00204A70(image, kind < image[2] ? kind : 0, (u16 *)palette,\n"
               "                                        entry->palette_indices + index, flag);\n"
               "                resource_free(image);",
               "                result = func_00204A70(image, kind < image[2] ? kind : 0, (u16 *)palette,\n"
               "                                        entry->palette_indices + index, flag | 0x80);"},
-             {"                result = resource_alloc(size);\n"
-              "                memcpy_aligned(result, image, size);\n"
-              "            } else {\n"
-              "                goto done;",
+             {"            } else if (((SingleImageHeader *)(result = image))->magic == 0x3634) {\n"
+              "                SingleImageHeader *header = result;\n"
+              "                size = func_00201E38(header->size_code, header->width) * header->height + sizeof(*header);\n"
               "                result = resource_alloc(size);\n"
               "                memcpy_aligned(result, image, size);\n"
-              "                resource_free(image);\n"
+              "            } else {\n"
+              "                goto done;\n"
+              "            }",
+              "            } else if (((SingleImageHeader *)(result = image))->magic == 0x3634) {\n"
+              "                result = image;\n"
               "            } else {\n"
               "                resource_free(image);\n"
-              "                goto done;"}});
+              "                goto done;\n"
+              "            }"}});
 }
 
 QString waveARuleScope(const QString &name) {

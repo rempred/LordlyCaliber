@@ -113,6 +113,7 @@ ADDR_SCENE_PARAM = 0x8018F1A4  # D_8018F1A4
 ADDR_BATTLE_CTX_PTR = 0x801CE8BC  # g_battle_scene_context
 ADDR_BATTLE_STREAM_PTR = 0x801CE8C0  # g_battle_command_stream
 ADDR_BATTLE_ENV_DIM = 0x801CEAA8  # D_801CEAA8..B (spell dim bytes)
+ADDR_CUTSCENE_SCRIPT_CURSOR = 0x8022A950  # ovl_14 script cursor (u32)
 ADDR_CUTSCENE_ACTIVE_SEL = 0x8022A994  # D_8022A994 (u16 active selector)
 
 # State 8 Chronicle symbols.
@@ -175,6 +176,7 @@ class RomMetadata:
     battle_stream_ptr_addr: int = ADDR_BATTLE_STREAM_PTR
     battle_env_dim_addr: int = ADDR_BATTLE_ENV_DIM
     cutscene_pose_dir_addr: int = ADDR_CUTSCENE_POSE_DIR
+    cutscene_script_cursor_addr: int = ADDR_CUTSCENE_SCRIPT_CURSOR
     equipment_inventory_addr: int = ADDR_EQUIPMENT_INVENTORY
     equipment_inventory_capacity: int = 278
     custom_scenario_keys: list[int] = field(default_factory=list)
@@ -316,6 +318,8 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                     meta.battle_env_dim_addr = vram
                 elif nm == "g_cutscene_pose_dir":
                     meta.cutscene_pose_dir_addr = vram
+                elif nm == "zero_fill_00286920":
+                    meta.cutscene_script_cursor_addr = vram
         except Exception:
             pass
     return meta
@@ -2061,15 +2065,51 @@ def suite_cutscenes(
         gdb.advance_frames(45, proc=ares.proc)
         extra_info: dict = {}
         if sel == 10:
-            # Tenne Plains briefing: advance 12 dialogue beats past cur=998 (func_002B3D30 150 KiB alloc)
-            # and verify Cutscene stays alive with valid pose directory pointer inside Arena 0.
-            for beat in range(12):
+            # Tenne Plains briefing: advance dialogue beats until past cur=998 (func_002B3D30
+            # 150 KiB framebuffer snapshot & war-room -> Tenne Plains map zoom-in transition)
+            # and verify Cutscene stays alive with valid pose directory and contiguous Arena 0.
+            def _arena0_largest_free_kib() -> float:
+                hdr_va = meta.arena0_end_addr - 4
+                base = gdb.read_u32(hdr_va)
+                end = gdb.read_u32(hdr_va + 4)
+                node = gdb.read_u32(hdr_va + 8)
+                largest = 0
+                hops = 0
+                while base <= node < end and hops < 128:
+                    avail = gdb.read_u32(node + 0x18)
+                    if avail > largest:
+                        largest = avail
+                    node = gdb.read_u32(node + 0x10)
+                    hops += 1
+                return round(largest / 1024.0, 1)
+
+            beats = 0
+            max_cur = 0
+            pre_998_max_free_kib: Optional[float] = None
+            while beats < 75:
                 if gdb.read_u16(ADDR_CURRENT_STATE) not in (2, 13):
                     break
-                gdb.press_buttons(BTN_A, hold_frames=3, release_frames=12, proc=ares.proc)
-                gdb.advance_frames(35, proc=ares.proc)
+                cur = gdb.read_u32(meta.cutscene_script_cursor_addr)
+                if cur > max_cur:
+                    max_cur = cur
+                if 940 <= cur < 998 and pre_998_max_free_kib is None:
+                    pre_998_max_free_kib = _arena0_largest_free_kib()
+                if cur >= 1030:
+                    break
+                gdb.press_buttons(BTN_A, hold_frames=3, release_frames=10, proc=ares.proc)
+                gdb.advance_frames(15, proc=ares.proc)
+                beats += 1
+            cur = gdb.read_u32(meta.cutscene_script_cursor_addr)
+            if cur > max_cur:
+                max_cur = cur
+            post_max_free_kib = _arena0_largest_free_kib()
             assert gdb.read_u16(ADDR_CURRENT_STATE) in (2, 13), (
-                f"Cutscene 10 exited unexpectedly early (state={gdb.read_u16(ADDR_CURRENT_STATE)})"
+                f"Cutscene 10 exited unexpectedly early at cur={max_cur} "
+                f"(state={gdb.read_u16(ADDR_CURRENT_STATE)})"
+            )
+            assert max_cur >= 1020, (
+                f"Cutscene 10 failed to cross cur=998 map zoom-in transition "
+                f"(reached cur={max_cur} after {beats} beats)"
             )
             pose_dir = gdb.read_u32(meta.cutscene_pose_dir_addr)
             if pose_dir != 0:
@@ -2078,7 +2118,13 @@ def suite_cutscenes(
                 )
             fb = framebuffer_stats(gdb.capture_vi_framebuffer())
             assert fb["non_black_ratio"] >= 0.10, f"Cutscene 10 FB blank after deep advance: {fb}"
-            extra_info = {"beats": 12, "poseDir": hex(pose_dir)}
+            extra_info = {
+                "beats": beats,
+                "maxCursor": max_cur,
+                "poseDir": hex(pose_dir),
+                "pre998MaxFreeKiB": pre_998_max_free_kib,
+                "postMaxFreeKiB": post_max_free_kib,
+            }
         elif sel == 542:
             if full_tier:
                 # Full Graduation Oath: step through all questions (supporting expanded 1..12 oaths).
