@@ -118,10 +118,93 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"resource_free(g_battle_scene_context);",
               "lc_free_battle_stream(g_battle_scene_context);"}});
 
-        // 1b. battle_scene_scenery_and_terrain.c (ovl_10): recompile with reordered header.
-        addUnitAppendix(composer, "builtin:high_attack:scenery_recompile",
-                        "src/overlays/descriptor_10/battle_scene_scenery_and_terrain.c",
-                        "/* Zero-SMC High Attack recompile */");
+        // 1b. battle_scene_scenery_and_terrain.c (ovl_10): recompile with reordered header and
+        //     host lc_alloc_battle_stream / lc_free_battle_stream / lc_clear_battle_stream in ovl_10
+        //     (the authoritative owner of g_battle_scene_context & g_battle_command_stream), because
+        //     pre-battle cutscenes (002a8d20/002ae3c0) and Recovery Shop (ovl_16) allocate/free
+        //     BattleSceneContext while slab:resource-loader-00213b10 is NOT loaded!
+        addUnitAppendix(
+            composer, "builtin:high_attack:stream_helpers",
+            "src/overlays/descriptor_10/battle_scene_scenery_and_terrain.c",
+            "void lc_alloc_battle_stream(void) {\n"
+            "    BattleCommandStream *stream;\n"
+            "    g_battle_scene_context = resource_alloc(sizeof(*g_battle_scene_context));\n"
+            "    bzero(g_battle_scene_context, (int)sizeof(*g_battle_scene_context));\n"
+            "    if (*(volatile u32 *)0x80000318U >= 0x00800000U) {\n"
+            "        stream = (BattleCommandStream *)0x80450000U;\n"
+            "        bzero(stream, 0xF000);\n"
+            "    } else {\n"
+            "        stream = (BattleCommandStream *)resource_alloc(sizeof(*stream));\n"
+            "        bzero(stream, (int)sizeof(*stream));\n"
+            "    }\n"
+            "    g_battle_command_stream = stream;\n"
+            "}\n"
+            "void lc_free_battle_stream(BattleSceneContext *ctx) {\n"
+            "    if (g_battle_command_stream != 0 && (u32)g_battle_command_stream < 0x80400000U &&\n"
+            "        (ctx == 0 || (u8 *)g_battle_command_stream != ctx->field_57E0)) {\n"
+            "        resource_free(g_battle_command_stream);\n"
+            "    }\n"
+            "    g_battle_command_stream = 0;\n"
+            "    if (ctx != 0) {\n"
+            "        resource_free(ctx);\n"
+            "    }\n"
+            "}\n"
+            "void lc_clear_battle_stream(BattleCommandStream *stream) {\n"
+            "    bzero(stream->commands, ((u32)stream >= 0x80400000U) ? 0xEF9C : (int)sizeof(stream->commands));\n"
+            "}\n");
+
+        // 1b2. Route ALL remaining BattleSceneContext init/teardown sites through ovl_10's
+        //      lc_alloc_battle_stream / lc_free_battle_stream so pre-battle cutscenes (e.g.
+        //      Tenne Plains Cutscene 14 -> 0xD7 handoff), cutscene roster setups, and Recovery
+        //      Shop never leave g_battle_command_stream aliased to the 0x864-byte field_57E0 slot.
+        addRuleTransform(
+            composer, "builtin:high_attack:cutscene_battle_init",
+            "src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
+            "cutscene_init_battle_context",
+            {{"    g_battle_scene_context = resource_alloc(sizeof(*g_battle_scene_context));\n"
+              "    bzero(g_battle_scene_context, sizeof(*g_battle_scene_context));\n"
+              "    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;",
+              "    lc_alloc_battle_stream();"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:cutscene_battle_free",
+            "src/lib/dispatcher_002a8d20/cutscene_battle_fade_and_actor_helpers.c",
+            "cutscene_release_battle_context",
+            {{"        resource_free(g_battle_scene_context);",
+              "        lc_free_battle_stream(g_battle_scene_context);"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:cutscene_roster_init",
+            "src/lib/dispatcher_002ae3c0/cutscene_roster_actor_setup.c",
+            "func_002B8610",
+            {{"    BattleSceneContext *context;\n"
+              "    battle_art_load_scene_tables();\n"
+              "    context = resource_alloc(sizeof(*context));\n"
+              "    g_battle_scene_context = context;\n"
+              "    bzero(context, sizeof(*context));\n"
+              "    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;",
+              "    battle_art_load_scene_tables();\n"
+              "    lc_alloc_battle_stream();"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:cutscene_roster_free",
+            "src/lib/dispatcher_002ae3c0/cutscene_actor_projection_and_scene_draw.c",
+            "func_002AE510",
+            {{"    resource_free(g_battle_scene_context);",
+              "    lc_free_battle_stream(g_battle_scene_context);"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:shop_recovery_init",
+            "src/overlays/descriptor_16/shop_recovery_scene.c",
+            "shop_recovery_init_scene",
+            {{"    BattleSceneContext *buf;\n", ""},
+             {"    buf = resource_alloc(sizeof(*buf));\n"
+              "    g_battle_scene_context = buf;\n"
+              "    bzero(buf, sizeof(*buf));\n"
+              "    g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;",
+              "    lc_alloc_battle_stream();"}});
+        addRuleTransform(
+            composer, "builtin:high_attack:shop_recovery_free",
+            "src/overlays/descriptor_16/shop_recovery_scene.c",
+            "shop_recovery_release_scene",
+            {{"        resource_free(g_battle_scene_context);",
+              "        lc_free_battle_stream(g_battle_scene_context);"}});
 
         // 1c. battle_command_playback.c (00213b10): composes natively with Wave A Attacks.
         {
@@ -188,36 +271,6 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             composer, "builtin:high_attack:insert_cmd",
             "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
             "func_0021CBC4", std::move(insertEdits));
-        addUnitAppendix(
-            composer, "builtin:high_attack:stream_helpers",
-            "src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c",
-            "extern void bzero(void *, int);\n"
-            "extern void *resource_alloc(u32);\n"
-            "extern void resource_free(void *);\n"
-            "void lc_alloc_battle_stream(void) {\n"
-            "    BattleCommandStream *stream;\n"
-            "    g_battle_scene_context = resource_alloc(sizeof(*g_battle_scene_context));\n"
-            "    bzero(g_battle_scene_context, (int)sizeof(*g_battle_scene_context));\n"
-            "    if (*(volatile u32 *)0x80000318U >= 0x00800000U) {\n"
-            "        stream = (BattleCommandStream *)0x80450000U;\n"
-            "        bzero(stream, 0xF000);\n"
-            "    } else {\n"
-            "        stream = (BattleCommandStream *)resource_alloc(sizeof(*stream));\n"
-            "        bzero(stream, (int)sizeof(*stream));\n"
-            "    }\n"
-            "    g_battle_command_stream = stream;\n"
-            "}\n"
-            "void lc_free_battle_stream(BattleSceneContext *ctx) {\n"
-            "    if (g_battle_command_stream != 0 && (u32)g_battle_command_stream < 0x80400000U &&\n"
-            "        (u8 *)g_battle_command_stream != ctx->field_57E0) {\n"
-            "        resource_free(g_battle_command_stream);\n"
-            "    }\n"
-            "    g_battle_command_stream = 0;\n"
-            "    resource_free(ctx);\n"
-            "}\n"
-            "void lc_clear_battle_stream(BattleCommandStream *stream) {\n"
-            "    bzero(stream->commands, ((u32)stream >= 0x80400000U) ? 0xEF9C : (int)sizeof(stream->commands));\n"
-            "}\n");
 
         // 1f. battle_phases_menu_and_recruitment.c (00213b10): remove hardcoded +0x836/+0x84F/[0x205] offsets.
         addRuleTransform(

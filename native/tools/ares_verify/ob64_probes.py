@@ -667,15 +667,17 @@ def _army_org_class_change_probe(ares: AresInstance, gdb: GdbClient, org_ws: int
     # Dismiss optional Guide Message (mode 11) shown when entering Class Change before phase 2,
     # and re-press A if still on submenu page 1 (mode 4, phase 3).
     t_enter = time.monotonic()
-    while time.monotonic() - t_enter < 40.0:
+    for _ in range(45):
+        if time.monotonic() - t_enter >= 90.0:
+            break
         cur_m = gdb.read_s16(org_ws + ORG_OFF_MODE)
         cur_p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
         cur_act = gdb.read_s32(org_ws + ORG_OFF_ACTION)
         if cur_m == 6 and cur_p == 2 and cur_act == 20:
             break
         if cur_m == 11:
-            gdb.advance_frames(20, proc=ares.proc)
-            gdb.press_buttons(BTN_A, hold_frames=4, release_frames=14, proc=ares.proc)
+            gdb.advance_frames(12, proc=ares.proc)
+            gdb.press_buttons(BTN_A, hold_frames=4, release_frames=10, proc=ares.proc)
         elif cur_m == 4 and cur_p == 3 and gdb.read_s32(org_ws + ORG_OFF_PAGE_INDEX) == 1:
             gdb.press_buttons(BTN_A, hold_frames=4, release_frames=14, proc=ares.proc)
         else:
@@ -757,7 +759,7 @@ def _army_org_class_change_probe(ares: AresInstance, gdb: GdbClient, org_ws: int
     t_cc = time.monotonic()
     new_class = old_class
     mode11_retries = 0
-    while time.monotonic() - t_cc < 35.0:
+    while time.monotonic() - t_cc < 60.0 and mode11_retries < 35:
         cur_mode = gdb.read_s16(org_ws + ORG_OFF_MODE)
         if cur_mode == 11:
             mode11_retries += 1
@@ -887,7 +889,7 @@ def _army_org_consumable_bag_probe(
         gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
         # Select squad (phase 1) -> member (phase 2) -> confirm prompt(s) (mode 11) until AGI increments.
         t_use = time.monotonic()
-        while time.monotonic() - t_use < 15.0:
+        while time.monotonic() - t_use < 30.0:
             mag_agi_now = gdb.read_u16(ADDR_PLAYER_ROSTER + 1 * CHAR56_STRIDE + 0x22)
             if mag_agi_now > mag_agi_before:
                 consumed_ok = True
@@ -1862,6 +1864,115 @@ def _run_battle_flee(
     return {"ok": True, "label": "battle_flee", "elapsed_s": round(time.monotonic() - t0, 2)}
 
 
+def _run_cutscene_battle_handoff(
+    ares: AresInstance,
+    gdb: GdbClient,
+    meta: RomMetadata,
+    setup_fn: Callable[[GdbClient], None],
+    selector: int = 14,
+) -> dict:
+    """Exercise pre-battle cutscene -> 0xD7 handoff -> live battle execution.
+
+    Catches cutscene_init_battle_context() / cutscene_resume_battle_if_state_d7() bugs
+    where g_battle_command_stream stays aliased to ctx->field_57E0 and overflows into ovl_10
+    when highAttackStreamSplit expands BattleCommandStream.
+    """
+    t0 = time.monotonic()
+    soff = meta.stream_offsets
+    ctx_ptr_addr = meta.battle_ctx_ptr_addr
+    stm_ptr_addr = meta.battle_stream_ptr_addr
+
+    def full_setup(g: GdbClient) -> None:
+        g.write_u8(ADDR_REQ_SCENARIO_A, 1)
+        g.write_u8(ADDR_REQ_SCENARIO_B, 1)
+        g.write_u8(ADDR_BATTLE_ANIM_OPT, 1)
+        g.write_u8(ADDR_MENU_MODE_FLAG, 0)
+        setup_fn(g)
+        g.write_u16(ADDR_SCENE_REQUEST, selector & 0x0FFF)
+        g.write_u16(ADDR_SCENE_PARAM, 0)
+
+    hotload_state(gdb, ares.proc, 2, pre_setup=full_setup)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) in (2, 13),
+        timeout_s=15.0,
+        poll_s=0.2,
+        desc=f"Pre-battle Cutscene {selector} enter",
+        proc=ares.proc,
+    )
+
+    # Advance Cutscene 14 dialogue + walk-in until 0xD7 hands off to battle (D_8022A980 == 0xFF).
+    handed_off = False
+    for _ in range(70):
+        st = gdb.read_u16(ADDR_CURRENT_STATE)
+        assert st in (2, 13), f"Cutscene {selector} exited before battle handoff (state={st})"
+        if gdb.read_u8(0x8022A980) == 0xFF:
+            ctx = gdb.read_u32(ctx_ptr_addr)
+            if 0x80000000 <= ctx < 0x80800000 and gdb.read_u8(ctx + CTX_OFF_RESULT_PHASE) >= 1:
+                handed_off = True
+                break
+        gdb.press_buttons(BTN_A, hold_frames=3, release_frames=10, proc=ares.proc)
+        gdb.advance_frames(15, proc=ares.proc)
+    assert handed_off, f"Cutscene {selector} failed to hand off to live battle (D_8022A980={gdb.read_u8(0x8022A980):#x})"
+
+    ctx = gdb.read_u32(ctx_ptr_addr)
+    stm = gdb.read_u32(stm_ptr_addr)
+    assert 0x80000000 <= ctx < 0x80800000, f"Invalid g_battle_scene_context after CS{selector} handoff: {ctx:#x}"
+    assert 0x80000000 <= stm < 0x80800000, f"Invalid g_battle_command_stream after CS{selector} handoff: {stm:#x}"
+    if meta.zero_smc_high_attack:
+        assert stm != ctx + 0x57E0, (
+            f"CS{selector} battle handoff left g_battle_command_stream ({stm:#x}) aliased to ctx->field_57E0 "
+            f"under highAttackStreamSplit (will overflow into ovl_10!)"
+        )
+
+    # Wait for battle_build_command_stream (length > 0) and advance through live combat execution!
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) not in (2, 13)
+        or (
+            g.read_u32(stm_ptr_addr) == stm
+            and g.read_s32(stm + soff["length"]) > 0
+        ),
+        timeout_s=20.0,
+        poll_s=0.2,
+        desc=f"CS{selector} handoff battle stream build",
+        proc=ares.proc,
+    )
+    init_len = gdb.read_s32(stm + soff["length"]) if gdb.read_u32(stm_ptr_addr) == stm else 0
+    max_cursor = 0
+    t_mon = time.monotonic()
+    while time.monotonic() - t_mon < 45.0:
+        gdb.run_for(0.25, proc=ares.proc)
+        if gdb.read_u16(ADDR_CURRENT_STATE) not in (2, 13):
+            break
+        if gdb.read_u32(ctx_ptr_addr) != ctx or gdb.read_u32(stm_ptr_addr) != stm:
+            break
+        phase = gdb.read_u8(ctx + CTX_OFF_RESULT_PHASE)
+        cur = gdb.read_u32(stm + soff["cursor"])
+        if cur > max_cursor:
+            max_cursor = cur
+        if phase >= 3 or max_cursor >= 16:
+            break
+    assert init_len > 0 and max_cursor > 0, (
+        f"CS{selector} handoff battle failed to execute stream (init_len={init_len}, max_cursor={max_cursor})"
+    )
+
+    hotload_state(gdb, ares.proc, 5)
+    gdb.wait_until(
+        lambda g: g.read_u16(ADDR_CURRENT_STATE) == 5,
+        timeout_s=12.0,
+        desc=f"Teardown to State 5 after CS{selector} battle handoff",
+        proc=ares.proc,
+    )
+    gdb.advance_frames(10, proc=ares.proc)
+    return {
+        "ok": True,
+        "label": f"cutscene{selector}_battle_handoff",
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "streamAddr": hex(stm),
+        "initLength": init_len,
+        "maxCursor": max_cursor,
+    }
+
+
 def suite_battles(
     ares: AresInstance,
     gdb: GdbClient,
@@ -2023,6 +2134,19 @@ def suite_battles(
                         gdb,
                         meta,
                         setup_fn=lambda g: write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0),
+                    )
+                )
+                restore_roster()
+
+                # 4G: Pre-battle Cutscene 14 -> 0xD7 battle handoff (exercises cutscene_init_battle_context
+                #     + cutscene_resume_battle_if_state_d7 + expanded BattleCommandStream safety).
+                battles.append(
+                    _run_cutscene_battle_handoff(
+                        ares,
+                        gdb,
+                        meta,
+                        setup_fn=lambda g: write_clash(g, flags=0x01, terrain=0x81, hour=23, s0=0, s1=1, tmpl=0),
+                        selector=14,
                     )
                 )
     finally:

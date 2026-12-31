@@ -1455,6 +1455,64 @@ class ShiftableComposerTests final : public QObject {
             QCOMPARE(bBody.count("decoded = resource_load_decompressed(record->field_08[originalIndex + 4]);"), 2);
         });
     }
+
+    void highAttackAllBattleStreamSitesWired() {
+        checked([&] {
+            auto p = Project::fromRom(Rom::open(romPath));
+            p.loadTools();
+            auto s = p.tools()->json();
+            s["highAttackStreamSplit"] = true;
+            p.setTools(s);
+
+            ShiftableComposer composer;
+            ShiftableManifest manifest;
+            QMap<QString, QByteArray> headerOverrides;
+            composeBuiltinShiftableFeatures(p, composer, manifest, headerOverrides, {});
+            QVERIFY(manifest.highAttack.value_or(false));
+            const auto overrides = composer.compose();
+
+            QMap<QString, QString> byUnit;
+            for (const auto &ov : overrides)
+                byUnit.insert(ov.unit, QString::fromUtf8(ov.source));
+
+            // Helpers must live in always-resident ovl_10 (battle_scene_scenery_and_terrain.c),
+            // NOT in slab:resource-loader-00213b10 which is unloaded during cutscenes/shop!
+            QVERIFY(byUnit.contains("src/overlays/descriptor_10/battle_scene_scenery_and_terrain.c"));
+            const QString scenery = byUnit.value("src/overlays/descriptor_10/battle_scene_scenery_and_terrain.c");
+            QVERIFY(scenery.contains("void lc_alloc_battle_stream(void)"));
+            QVERIFY(scenery.contains("void lc_free_battle_stream(BattleSceneContext *ctx)"));
+            QVERIFY(scenery.contains("void lc_clear_battle_stream(BattleCommandStream *stream)"));
+            QVERIFY(!byUnit.value("src/battle/loader_00213b10/battle_command_stream_and_stat_modifiers.c")
+                         .contains("void lc_alloc_battle_stream(void)"));
+
+            // Every BattleSceneContext allocator & teardown site must delegate to lc_alloc/lc_free
+            // and ZERO sites may alias g_battle_command_stream to field_57E0!
+            const QStringList allocUnits = {
+                "src/overlays/descriptor_10/battle_scene_state.c",
+                "src/lib/dispatcher_002a8d20/cutscene_battle_roster_and_draw.c",
+                "src/lib/dispatcher_002ae3c0/cutscene_roster_actor_setup.c",
+                "src/overlays/descriptor_16/shop_recovery_scene.c",
+            };
+            for (const auto &u : allocUnits) {
+                QVERIFY2(byUnit.contains(u), qPrintable("Missing alloc override for " + u));
+                QVERIFY2(byUnit.value(u).contains("lc_alloc_battle_stream();"),
+                         qPrintable("Missing lc_alloc_battle_stream() in " + u));
+                QVERIFY2(!byUnit.value(u).contains("g_battle_command_stream = (BattleCommandStream *)g_battle_scene_context->field_57E0;"),
+                         qPrintable("Legacy field_57E0 alias still present in " + u));
+            }
+            const QStringList freeUnits = {
+                "src/overlays/descriptor_10/battle_scene_state.c",
+                "src/lib/dispatcher_002a8d20/cutscene_battle_fade_and_actor_helpers.c",
+                "src/lib/dispatcher_002ae3c0/cutscene_actor_projection_and_scene_draw.c",
+                "src/overlays/descriptor_16/shop_recovery_scene.c",
+            };
+            for (const auto &u : freeUnits) {
+                QVERIFY2(byUnit.contains(u), qPrintable("Missing free override for " + u));
+                QVERIFY2(byUnit.value(u).contains("lc_free_battle_stream(g_battle_scene_context);"),
+                         qPrintable("Missing lc_free_battle_stream() in " + u));
+            }
+        });
+    }
 };
 
 QTEST_GUILESS_MAIN(ShiftableComposerTests)
