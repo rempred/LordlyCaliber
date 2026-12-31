@@ -1277,12 +1277,13 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         preLinkArKey = AnimationRoutes::resourceKey(preLinkRom);
         preLinkDdKey = DirectDescriptors::resourceKey(preLinkRom);
     }
-    // The final checksum belongs to verifyExport, after any compatible fixed and tail patches.
+    // The final checksum and image validation belong to verifyExport, after any compatible fixed and tail patches.
     auto linked = ShiftableLinker(compiler.toolsRoot()).link(
         p.rom().bytes(), image, overrides, features, false,
         [this](const QString &activity, int completed, int total) {
             reporter.activity(activity, completed, total);
-        });
+        },
+        false);
     if (features.require4mbOverflow && !shiftableManifest.arena4mbLifetime.value_or(false)) {
         const quint32 effectiveCeiling =
             (linked.layout.overflow.romStart && linked.layout.overflow.arenaInitHookRom)
@@ -1296,7 +1297,8 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                 p.rom().bytes(), image, retryOverrides, features, false,
                 [this](const QString &activity, int completed, int total) {
                     reporter.activity(activity, completed, total);
-                });
+                },
+                false);
         }
     }
     result.invalidatedRetailSpans = linked.invalidatedRetailSpans;
@@ -1448,10 +1450,8 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                 // Record any bytes inside the write span that are not covered by accepted-rom.bin
                 // (e.g., unclaimed overlay padding or pre-existing Wave C bytes) so restoreShiftedWrites
                 // can reconstruct the exact pre-shiftable ROM image.
-                QByteArray probe = image.mid(qsizetype(w.offset), w.bytes.size());
-                QByteArray simulated = image;
-                restoreAcceptedRomRange(simulated, w.offset, quint32(w.bytes.size()));
-                const QByteArray afterRestore = simulated.mid(qsizetype(w.offset), w.bytes.size());
+                QByteArray afterRestore = image.mid(qsizetype(w.offset), w.bytes.size());
+                restoreAcceptedRomSlice(afterRestore, w.offset);
                 const QByteArray preBytes = before.mid(qsizetype(w.offset), w.bytes.size());
                 int pos = 0;
                 while (pos < preBytes.size()) {
@@ -3513,7 +3513,7 @@ void RebuildPipeline::verifyExport() {
     Rom::updateChecksum(result.image);
     if (result.linkedLayout) {
         result.linkedLayout->candidateSha256 = sha256(result.image);
-        validateShiftedRomImage(result.image, *result.linkedLayout);
+        validateShiftedRomImage(result.image, *result.linkedLayout, &result.linkedLayout->candidateSha256);
     }
     // Populate structured build telemetry for CLI & automated gates.
     {

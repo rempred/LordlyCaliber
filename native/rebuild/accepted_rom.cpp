@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QVector>
 #include <algorithm>
+#include <cstring>
 namespace lordly {
 namespace {
 struct Region {
@@ -81,6 +82,33 @@ void restoreAcceptedRomRange(QByteArray &image, quint32 offset, quint32 size) {
         if (hi > lo)
             image.replace(qsizetype(lo), qsizetype(hi - lo),
                           it->bytes.mid(qsizetype(lo - rStart), qsizetype(hi - lo)));
+    }
+}
+void restoreAcceptedRomSlice(QByteArray &slice, quint32 romOffset) {
+    if (slice.isEmpty())
+        return;
+    const quint64 rangeStart = romOffset;
+    const quint64 rangeEnd = rangeStart + quint64(slice.size());
+    const auto &regions = acceptedRegions();
+    auto it = std::upper_bound(regions.cbegin(), regions.cend(), romOffset,
+                               [](quint32 at, const Region &r) { return at < r.start; });
+    if (it != regions.cbegin())
+        --it;
+    char *dst = nullptr;
+    for (; it != regions.cend() && quint64(it->start) < rangeEnd; ++it) {
+        const quint64 rStart = it->start;
+        const quint64 rEnd = rStart + quint64(it->bytes.size());
+        if (rEnd <= rangeStart)
+            continue;
+        const quint64 lo = std::max(rangeStart, rStart);
+        const quint64 hi = std::min(rangeEnd, rEnd);
+        if (hi > lo) {
+            if (!dst)
+                dst = slice.data();
+            std::memcpy(dst + qsizetype(lo - rangeStart),
+                        it->bytes.constData() + qsizetype(lo - rStart),
+                        size_t(hi - lo));
+        }
     }
 }
 AcceptedRomCoverage applyAcceptedRom(QByteArray &image) {

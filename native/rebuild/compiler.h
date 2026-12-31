@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
+#include <QProcessEnvironment>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -103,6 +104,7 @@ class Compiler {
                                quint32 retailRomStart = 0) const;
     void run(const QString &tool, const QStringList &args, const QString &directory) const;
     QString root_, nativeRoot_;
+    QProcessEnvironment cleanEnv_;
     mutable QJsonObject producerPlans_;
     mutable QMap<QByteArray, QByteArray> linkedProducers_;
     std::function<void(const QString &, int, int)> activity_;

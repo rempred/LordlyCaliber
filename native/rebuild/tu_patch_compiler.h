@@ -13,6 +13,7 @@ namespace lordly {
 // Both forms select one authenticated physical member and its TU bindings.
 QByteArray battlePatch(quint32 start);
 QMap<QString, QByteArray> gameHeaders(const QStringList &names);
+QByteArray acceptedTuHeadersDigest(const QString &tuIncludes);
 
 struct VerifiedTuMember {
     QJsonArray tables;

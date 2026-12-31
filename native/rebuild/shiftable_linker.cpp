@@ -2,17 +2,13 @@
 #include "rebuild/accepted_rom.h"
 #include "engine/rom.h"
 #include "engine/shiftable_manifest.h"
+#include <QDir>
+#include <QThread>
 #include <algorithm>
 #include <utility>
 
 namespace lordly::shift {
 namespace {
-bool byteInRanges(qsizetype offset, const QVector<ExportRange> &ranges) {
-    for (const auto &r : ranges)
-        if (offset >= r.begin && offset < r.end)
-            return true;
-    return false;
-}
 QByteArray canonicalRetailBytes(const QByteArray &source, const QByteArray &expectedSha,
                                 bool allowExportedSource) {
     if (source.size() < retailSize || Rom::fromBytes(source).revision() != 0)
@@ -70,7 +66,40 @@ QByteArray buildArenaInit4mbStub(quint32 ceiling) {
 
 Build::Build(const QString &tools, const QByteArray &source, bool allowExportedSource)
     : retail(canonicalRetailBytes(source, cat.romSha256, allowExportedSource)), compiler(tools),
-      placements(cat.retail) {}
+      placements(cat.retail) {
+    pool_.setMaxThreadCount(std::clamp(QThread::idealThreadCount(), 1, 12));
+    unclaimedWordIndex.reserve(4096);
+    for (const auto &u : std::as_const(cat.unclaimedSpans)) {
+        const quint32 firstOff = aligned(u.vramStart, 4U) - u.vramStart;
+        for (quint32 i = firstOff; i + 4U <= u.bytes; i += 4U) {
+            const quint32 romOff = u.romStart + i;
+            if (romOff + 4U <= quint32(retail.size()))
+                unclaimedWordIndex.append({u32(retail, romOff), romOff});
+        }
+    }
+    std::sort(unclaimedWordIndex.begin(), unclaimedWordIndex.end());
+}
+
+QString Build::nextWorkSubdir() const {
+    if (!workRoot_.isValid())
+        throw Error("Cannot stage shiftable build workspace");
+    const QString sub = workRoot_.path() + "/j" + QString::number(jobSeq_.fetch_add(1, std::memory_order_relaxed));
+    if (!QDir().mkdir(sub))
+        throw Error("Cannot create shiftable job directory");
+    return sub;
+}
+
+std::optional<quint32> Build::findUnclaimedPointerInto(quint32 vramStart, quint32 vramEnd) const {
+    auto it = std::lower_bound(
+        unclaimedWordIndex.cbegin(), unclaimedWordIndex.cend(), QPair<quint32, quint32>{vramStart, 0U},
+        [](const QPair<quint32, quint32> &e, const QPair<quint32, quint32> &k) { return e.first < k.first; });
+    if (it == unclaimedWordIndex.cend() || it->first >= vramEnd)
+        return std::nullopt;
+    quint32 minRom = it->second;
+    for (++it; it != unclaimedWordIndex.cend() && it->first < vramEnd; ++it)
+        if (it->second < minRom) minRom = it->second;
+    return minRom;
+}
 
 Addresses Build::waveCExternalForScope(const QString &scope) const {
     Addresses result;
@@ -83,45 +112,27 @@ Addresses Build::waveCExternalForScope(const QString &scope) const {
 }
 
 bool Build::isSupersedableByte(qsizetype romPos) const {
-    return byteInRanges(romPos, supersedableRanges);
+    return supersedableIndex.containsByte(romPos);
 }
 
 bool Build::isFixedRomWriteByte(qsizetype romPos) const {
-    return byteInRanges(romPos, fixedRomWriteRanges);
+    return fixedRomWriteIndex.containsByte(romPos);
 }
 
 bool Build::isUserPatchRange(qsizetype romStart, quint32 bytes) const {
-    for (quint32 b = 0; b < bytes; ++b)
-        if (byteInRanges(romStart + qsizetype(b), userPatchRanges))
-            return true;
-    return false;
+    return userPatchIndex.overlapsRange(romStart, bytes);
 }
 
 bool Build::isProtectedLiveByte(qsizetype romPos) const {
-    if (romPos < 0 || isSupersedableByte(romPos))
-        return false;
-    if (isFixedRomWriteByte(romPos))
-        return true;
-    return liveImage && romPos < retail.size() && romPos < liveImage->size() &&
-           liveImage->at(romPos) != retail.at(romPos);
+    return protectedLiveIndex.containsByte(romPos);
 }
 
 bool Build::isProtectedLiveRange(qsizetype romStart, quint32 bytes) const {
-    for (quint32 b = 0; b < bytes; ++b)
-        if (isProtectedLiveByte(romStart + qsizetype(b)))
-            return true;
-    return false;
+    return protectedLiveIndex.overlapsRange(romStart, bytes);
 }
 
 bool Build::hasLiveModifiedRange(qsizetype romStart, quint32 bytes) const {
-    if (!liveImage || romStart < 0) return false;
-    for (quint32 b = 0; b < bytes; ++b) {
-        const qsizetype pos = romStart + qsizetype(b);
-        if (pos >= retail.size() || pos >= liveImage->size()) break;
-        if (!isSupersedableByte(pos) && liveImage->at(pos) != retail.at(pos))
-            return true;
-    }
-    return false;
+    return liveImage && liveModifiedNonSupersededIndex.overlapsRange(romStart, bytes);
 }
 
 void Build::checkEdits() {
@@ -185,17 +196,8 @@ void Build::checkMoved() const {
         const auto &id = out.scope.id;
         if (out.moved.isEmpty() && out.scope.mode != "full-relink") continue;
         const auto r = cat.retail.value(id);
-        for (const auto &m : cat.metadata) {
-            for (const auto &v : m["unclaimed"].toArray()) {
-                const auto row = v.toObject();
-                const auto start = number(row["romStart"]), size = number(row["bytes"]);
-                for (auto i = aligned(number(row["vramStart"]), 4) - number(row["vramStart"]); i + 4 <= size; i += 4) {
-                    const auto address = u32(retail, start + i);
-                    if (address >= r.start && address < r.bssEnd)
-                        throw Error("Unrelocated ASM pointer at " + hex(start + i) + " into " + id);
-                }
-            }
-        }
+        if (const auto hit = findUnclaimedPointerInto(r.start, r.bssEnd))
+            throw Error("Unrelocated ASM pointer at " + hex(*hit) + " into " + id);
         if (out.scope.mode != "full-relink") continue;
         Addresses defined;
         for (const auto &sym : out.symbols) defined.insert(sym.name, sym.vram);
@@ -243,6 +245,18 @@ void Build::converge() {
                             .arg(overflow4mbTiers[0] / 1024U));
         }
     }
+
+    struct PureScopeKey {
+        QString id;
+        quint32 start = 0;
+        Addresses external;
+        bool operator<(const PureScopeKey &o) const {
+            if (id != o.id) return id < o.id;
+            if (start != o.start) return start < o.start;
+            return external < o.external;
+        }
+    };
+    QMap<PureScopeKey, Output> pureInPlaceCache;
 
     QSet<QString> persistedNoFullRelink;
     OverflowTierFull exhaustedInfo;
@@ -390,14 +404,22 @@ void Build::converge() {
                         Output next;
                         next.scope = scope;
                         bool inPlaceOk = false;
-                        try {
-                            inPlaceOk = tryLinkScopeInPlace(next, external, false);
-                        } catch (const Error &) {
-                            if (banFullRelinkFeeders()) {
-                                restart = true;
-                                break;
+                        const PureScopeKey cacheKey{id, scope.start, external};
+                        if (auto cit = pureInPlaceCache.constFind(cacheKey); cit != pureInPlaceCache.cend()) {
+                            next = cit.value();
+                            inPlaceOk = true;
+                        } else {
+                            try {
+                                inPlaceOk = tryLinkScopeInPlace(next, external, false);
+                            } catch (const Error &) {
+                                if (banFullRelinkFeeders()) {
+                                    restart = true;
+                                    break;
+                                }
+                                throw;
                             }
-                            throw;
+                            if (inPlaceOk)
+                                pureInPlaceCache.insert(cacheKey, next);
                         }
                         if (!inPlaceOk) {
                             const bool preferFullRelink =
@@ -441,21 +463,8 @@ void Build::converge() {
                                         }
                                         if (fits) {
                                             const auto r = cat.retail.value(id);
-                                            for (const auto &m : cat.metadata) {
-                                                if (!fits) break;
-                                                for (const auto &v : m["unclaimed"].toArray()) {
-                                                    const auto row = v.toObject();
-                                                    const auto start = number(row["romStart"]), size = number(row["bytes"]);
-                                                    for (auto i = aligned(number(row["vramStart"]), 4) - number(row["vramStart"]); i + 4 <= size; i += 4) {
-                                                        const auto address = u32(retail, start + i);
-                                                        if (address >= r.start && address < r.bssEnd) {
-                                                            fits = false;
-                                                            break;
-                                                        }
-                                                    }
-                                                    if (!fits) break;
-                                                }
-                                            }
+                                            if (findUnclaimedPointerInto(r.start, r.bssEnd).has_value())
+                                                fits = false;
                                         }
                                     }
                                     linkedFull = fits;
@@ -640,7 +649,8 @@ void Build::converge() {
 
 ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverride> &overrides,
                                const ShiftableFeatureConstraints &features, bool finalizeChecksum,
-                               const ShiftableProgressCallback &progressCallback) {
+                               const ShiftableProgressCallback &progressCallback,
+                               bool validateOutput) {
     if (image.size() < retailSize || image.size() > maxRom) throw Error("Invalid live image size or 64 MiB overflow");
     liveImage = &image;
     progress = progressCallback;
@@ -651,6 +661,30 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     supersedableRanges = features.supersedableFixedWrites;
     fixedRomWriteRanges = features.fixedRomWrites;
     userPatchRanges = features.userPatchRanges;
+    supersedableIndex = RangeIndex::fromRanges(supersedableRanges);
+    fixedRomWriteIndex = RangeIndex::fromRanges(fixedRomWriteRanges);
+    userPatchIndex = RangeIndex::fromRanges(userPatchRanges);
+    {
+        const qsizetype common = std::min(retail.size(), image.size());
+        QVector<ExportRange> liveDiffs;
+        if (common > 0) {
+            auto rawDiffs = RomWriter::changedRanges(retail, image);
+            for (auto r : rawDiffs) {
+                if (r.begin >= common) continue;
+                r.end = std::min(r.end, common);
+                if (r.end > r.begin) liveDiffs.append(r);
+            }
+        }
+        liveModifiedNonSupersededIndex = RangeIndex::fromRanges(
+            RomWriter::subtractRanges(liveDiffs, supersedableIndex.ranges));
+        QVector<ExportRange> protSource = liveDiffs;
+        for (auto r : std::as_const(fixedRomWriteIndex.ranges)) {
+            if (r.begin < 0) r.begin = 0;
+            if (r.end > r.begin) protSource.append(r);
+        }
+        protectedLiveIndex = RangeIndex::fromRanges(
+            RomWriter::subtractRanges(protSource, supersedableIndex.ranges));
+    }
     headerOverrides = features.headerOverrides;
     allowOverflowArena = features.allowOverflowArena;
     require4mbOverflow = features.require4mbOverflow;
@@ -707,6 +741,32 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
     if (!dirty.isEmpty()) {
         compiler.authenticate();
         checkEdits();
+        // Pre-batch all guaranteed in-place unedited callers for rebindSymbolOverrides
+        // in one parallel prepare() pass instead of serializing 1-2 units per scope.
+        if (!rebindSymbolOverrides.isEmpty()) {
+            QSet<QString> editedScopes;
+            for (auto it = edits.cbegin(); it != edits.cend(); ++it)
+                editedScopes.insert(cat.unitScope.value(it.key()));
+            QStringList initialCallers;
+            QSet<QString> seenCaller;
+            for (const auto &sym : std::as_const(rebindSymbolOverrides)) {
+                for (const auto &unit : callers.value(sym.name)) {
+                    if (edits.contains(unit) || seenCaller.contains(unit)) continue;
+                    const QString sc = cat.unitScope.value(unit);
+                    if (sc.isEmpty() || !dirty.contains(sc) || forced.contains(sc)) continue;
+                    if (!sym.coexistWithScope.isEmpty() && !cat.coexist(sc, sym.coexistWithScope)) continue;
+                    const bool guaranteedInPlace =
+                        !editedScopes.contains(sc) || cat.retail.value(sc).overlayId < 0 ||
+                        fixedRamPinnedScopes.contains(sc) || fixedRomPinnedScopes.contains(sc);
+                    if (guaranteedInPlace) {
+                        seenCaller.insert(unit);
+                        initialCallers.append(unit);
+                    }
+                }
+            }
+            if (!initialCallers.isEmpty())
+                prepare(initialCallers, true);
+        }
         converge();
     }
 
@@ -755,19 +815,18 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             }
         }
         placements[s.id] = s;
-        auto overlapsOutWrites = [&](quint32 romStart, quint32 bytes) {
-            if (!bytes) return false;
-            const quint64 end = quint64(romStart) + bytes;
-            for (const auto &w : std::as_const(out.writes)) {
-                const quint64 wEnd = quint64(w.offset) + quint64(w.bytes.size());
-                if (romStart < wEnd && w.offset < end) return true;
-            }
-            return false;
-        };
+        QVector<ExportRange> outWriteSpans;
+        if (s.mode == "in-place") {
+            outWriteSpans.reserve(out.writes.size());
+            for (const auto &w : std::as_const(out.writes))
+                if (!w.bytes.isEmpty())
+                    outWriteSpans.append({qsizetype(w.offset), qsizetype(w.offset) + w.bytes.size()});
+        }
+        const RangeIndex outWriteIndex = RangeIndex::fromRanges(std::move(outWriteSpans));
         for (auto it = out.words.cbegin(); it != out.words.cend(); ++it) {
             if (it.key() < s.start || quint64(it.key()) + 4 > s.dataEnd) throw Error("Relocation outside DMA range");
             const quint32 romAt = s.romStart + (it.key() - s.start);
-            if (s.mode == "in-place" && !overlapsOutWrites(romAt, 4)) continue;
+            if (s.mode == "in-place" && !outWriteIndex.overlapsRange(qsizetype(romAt), 4U)) continue;
             layout.relocationWords[romAt] = *it;
         }
         for (auto sym : std::as_const(out.symbols)) {
@@ -777,7 +836,7 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             if (s.mode == "in-place") {
                 if (sym.section != ".bss") {
                     const quint32 symRom = s.romStart + (sym.vram - s.start);
-                    if (sym.vram == sym.retailVram && !overlapsOutWrites(symRom, sym.size)) continue;
+                    if (sym.vram == sym.retailVram && !outWriteIndex.overlapsRange(qsizetype(symRom), sym.size)) continue;
                 }
             }
             if (sym.section != ".bss") sym.romOffset = s.romStart + (sym.vram - s.start);
@@ -932,17 +991,17 @@ ShiftableLinkResult Build::run(QByteArray &image, const QVector<ShiftableOverrid
             throw Error("Live ROM conflict at " + hex(write.offset));
         if (write.offset < retailSize) {
             const auto checkEnd = std::min<qsizetype>(end, retailSize);
-            for (qsizetype pos = write.offset; pos < checkEnd; ++pos) {
-                if (isProtectedLiveByte(pos))
-                    throw Error("Live ROM conflict at " + hex(quint32(pos)));
-            }
+            if (const auto hit = protectedLiveIndex.firstOverlapByte(qsizetype(write.offset), checkEnd))
+                throw Error("Live ROM conflict at " + hex(quint32(*hit)));
         }
         candidate.replace(write.offset, write.bytes.size(), write.bytes);
     }
     if (finalizeChecksum) Rom::updateChecksum(candidate);
     if (candidate.mid(16,8) != image.mid(16,8)) result.writes.append({16,candidate.mid(16,8)});
-    layout.candidateSha256 = sha256(candidate);
-    validateShiftedRomImage(candidate,layout);
+    if (validateOutput) {
+        layout.candidateSha256 = sha256(candidate);
+        validateShiftedRomImage(candidate, layout, &layout.candidateSha256);
+    }
     result.cacheHits = compiler.reusedUnits();
     result.cacheMisses = compiler.compiledUnits();
     image = std::move(candidate);
@@ -954,8 +1013,8 @@ namespace lordly {
 ShiftableLinkResult ShiftableLinker::link(const QByteArray &normalizedRetail, QByteArray &image,
                                          const QVector<ShiftableOverride> &edits,
                                          const ShiftableFeatureConstraints &constraints, bool finalizeChecksum,
-                                         const ShiftableProgressCallback &progress) const {
+                                         const ShiftableProgressCallback &progress, bool validateOutput) const {
     return shift::Build(toolsRoot_, normalizedRetail, constraints.allowOverflowArena)
-        .run(image, edits, constraints, finalizeChecksum, progress);
+        .run(image, edits, constraints, finalizeChecksum, progress, validateOutput);
 }
 } // namespace lordly

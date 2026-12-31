@@ -23,7 +23,7 @@ target_sources(lordly_engine PRIVATE
   rebuild/shiftable_composer.cpp rebuild/shiftable_composer.h
   rebuild/shiftable_wave_a.cpp rebuild/shiftable_wave_a_attacks.cpp rebuild/shiftable_wave_a_phase2.cpp rebuild/shiftable_wave_a_phase2b.cpp rebuild/shiftable_wave_a_phase3.cpp rebuild/shiftable_wave_a_phase3c.cpp rebuild/shiftable_wave_a_phase4.cpp rebuild/shiftable_wave_a.h
   rebuild/shiftable_linker.cpp rebuild/shiftable_linker.h rebuild/shiftable_internal.h
-  rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
+  rebuild/shiftable_patches.cpp rebuild/shiftable_elf.cpp rebuild/shiftable_inprocess_linker.cpp rebuild/shiftable_inprocess_linker.h rebuild/shiftable_layout.cpp rebuild/shiftable_objects.cpp
   rebuild/elf_linker.cpp rebuild/elf_linker.h
   rebuild/tu_patch_compiler.cpp rebuild/tu_patch_compiler.h
   rebuild/rebuild_pipeline.cpp rebuild/rebuild_pipeline.h)

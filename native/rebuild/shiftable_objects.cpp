@@ -1,9 +1,15 @@
 #include "rebuild/shiftable_internal.h"
+#include "rebuild/shiftable_inprocess_linker.h"
 #include "rebuild/elf_linker.h"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QRunnable>
 #include <QThreadPool>
+#include <QWaitCondition>
 #include <QtConcurrent/QtConcurrentMap>
 #include <algorithm>
 #include <exception>
@@ -169,21 +175,21 @@ QByteArray Build::compile(const QString &unit, bool caller, QByteArray *splitOut
     }
     const bool miss = object.isEmpty() || (!caller && splitObject.isEmpty());
     if (miss) {
-        QTemporaryDir dir;
-        if (!dir.isValid()) throw Error("Cannot stage " + unit);
+        const QString dirPath = nextWorkSubdir();
+        QDir dir(dirPath);
         for (auto i = headers.cbegin(); i != headers.cend(); ++i) {
             const auto file = dir.filePath(i.key());
             if (!QDir().mkpath(QFileInfo(file).absolutePath())) throw Error("Cannot stage header " + i.key());
-            atomicWrite(file, *i);
+            writeTempFile(file, *i);
         }
-        atomicWrite(dir.filePath("source.c"), source);
+        writeTempFile(dir.filePath("source.c"), source);
         if (caller) {
-            object = compiler.buildProducerObject(dir.path(), plan, true);
+            object = compiler.buildProducerObject(dirPath, plan, true);
         } else {
             QByteArray rawSplit;
-            compiler.buildProducerObjects(dir.path(), plan, false, &rawSplit);
-            object = strip(dir.path(), QStringLiteral("source.o"), QStringLiteral("clean.o"));
-            splitObject = strip(dir.path(), QStringLiteral("split.o"), QStringLiteral("clean_split.o"));
+            compiler.buildProducerObjects(dirPath, plan, false, &rawSplit);
+            object = strip(dirPath, QStringLiteral("source.o"), QStringLiteral("clean.o"));
+            splitObject = strip(dirPath, QStringLiteral("split.o"), QStringLiteral("clean_split.o"));
         }
     }
     if (caller && sha256(object) != plan["objectSha256"].toString().toLower().toLatin1())
@@ -209,30 +215,54 @@ void Build::prepare(const QStringList &units, bool caller) {
     auto &objects = caller ? projected : raw;
     struct Job { QString unit; QByteArray bytes; QByteArray splitBytes; std::exception_ptr error; };
     std::vector<Job> jobs;
-    for (const auto &unit : units)
-        if (!objects.contains(unit) || (!caller && !splitRaw.contains(unit)))
+    QSet<QString> seen;
+    for (const auto &unit : units) {
+        if (seen.contains(unit)) continue;
+        if (!objects.contains(unit) || (!caller && !splitRaw.contains(unit))) {
+            seen.insert(unit);
             jobs.push_back({unit, {}, {}, {}});
+        }
+    }
     if (jobs.empty()) return;
-    QThreadPool pool;
-    const int threads = std::clamp(pool.maxThreadCount(), 1, 12);
-    pool.setMaxThreadCount(threads);
     const int total = int(jobs.size());
-    int completed = 0;
     if (progress)
         progress(QString("Compiling %1 shiftable C unit(s)").arg(total), 0, total);
-    for (int start = 0; start < total; start += threads) {
-        const int end = std::min(total, start + threads);
-        std::vector<Job *> batch;
-        batch.reserve(size_t(end - start));
-        for (int i = start; i < end; ++i) batch.push_back(&jobs[size_t(i)]);
-        QtConcurrent::blockingMap(&pool, batch, [&](Job *job) {
-            try { job->bytes = compile(job->unit, caller, caller ? nullptr : &job->splitBytes); }
-            catch (...) { job->error = std::current_exception(); }
+
+    QMutex doneMtx;
+    QWaitCondition doneCond;
+    int doneCount = 0;
+
+    for (int i = 0; i < total; ++i) {
+        Job *job = &jobs[size_t(i)];
+        pool_.start([this, job, caller, &doneMtx, &doneCond, &doneCount]() {
+            try {
+                job->bytes = compile(job->unit, caller, caller ? nullptr : &job->splitBytes);
+            } catch (...) {
+                job->error = std::current_exception();
+            }
+            QMutexLocker lock(&doneMtx);
+            ++doneCount;
+            doneCond.wakeOne();
         });
-        completed = end;
-        if (progress)
-            progress(QString("Compiled %1 of %2 shiftable C unit(s)").arg(completed).arg(total), completed, total);
     }
+
+    int lastReported = 0;
+    while (true) {
+        int currentDone = 0;
+        {
+            QMutexLocker lock(&doneMtx);
+            while (doneCount == lastReported && doneCount < total)
+                doneCond.wait(&doneMtx);
+            currentDone = doneCount;
+        }
+        if (progress && currentDone > lastReported)
+            progress(QString("Compiled %1 of %2 shiftable C unit(s)").arg(currentDone).arg(total), currentDone, total);
+        lastReported = currentDone;
+        if (currentDone >= total)
+            break;
+    }
+    pool_.waitForDone();
+
     for (const auto &job : jobs) {
         if (job.error) std::rethrow_exception(job.error);
         objects.insert(job.unit, job.bytes);
@@ -243,31 +273,80 @@ void Build::prepare(const QStringList &units, bool caller) {
 }
 
 Elf Build::linkObjects(const QVector<QByteArray> &objects, const QString &script) const {
-    QTemporaryDir dir;
-    if (!dir.isValid()) throw Error("Cannot stage MIPS link");
-    QStringList args{"-EB","-m","elf32bmip","-T","scope.ld","-o","scope.elf"};
-    int index = 0;
+    QCryptographicHash keyHash(QCryptographicHash::Sha256);
+    const quint32 count = quint32(objects.size());
+    keyHash.addData(QByteArrayView(reinterpret_cast<const char *>(&count), sizeof(count)));
     for (const auto &bytes : objects) {
-        const auto path = "u" + QString::number(index++) + ".o";
-        atomicWrite(dir.filePath(path), bytes);
-        args << path;
+        const quint64 sz = quint64(bytes.size());
+        keyHash.addData(QByteArrayView(reinterpret_cast<const char *>(&sz), sizeof(sz)));
+        keyHash.addData(bytes);
     }
-    atomicWrite(dir.filePath("scope.ld"), script.toLatin1());
-    compiler.run("mips-kmc-elf-ld.exe", args, dir.path());
-    return Elf(readBuildFile(dir.filePath("scope.elf")), true, true);
+    const QByteArray scriptUtf8 = script.toUtf8();
+    const quint64 ssz = quint64(scriptUtf8.size());
+    keyHash.addData(QByteArrayView(reinterpret_cast<const char *>(&ssz), sizeof(ssz)));
+    keyHash.addData(scriptUtf8);
+    const QByteArray cacheKey = keyHash.result();
+
+    {
+        QMutexLocker lock(&linkCacheMutex_);
+        auto it = linkCache_.constFind(cacheKey);
+        if (it != linkCache_.cend())
+            return it.value();
+    }
+
+    auto runGnuLd = [&]() -> Elf {
+        const QString dirPath = nextWorkSubdir();
+        QDir dir(dirPath);
+        QStringList args{"-EB","-m","elf32bmip","-T","scope.ld","-o","scope.elf"};
+        int index = 0;
+        for (const auto &bytes : objects) {
+            const auto path = "u" + QString::number(index++) + ".o";
+            writeTempFile(dir.filePath(path), bytes);
+            args << path;
+        }
+        writeTempFile(dir.filePath("scope.ld"), scriptUtf8);
+        compiler.run("mips-kmc-elf-ld.exe", args, dirPath);
+        return Elf(readBuildFile(dir.filePath("scope.elf")), true, true);
+    };
+
+    const bool disableInProc = qEnvironmentVariableIntValue("LORDLY_DISABLE_INPROCESS_LINKER") != 0;
+    const bool verifyParity = qEnvironmentVariableIntValue("LORDLY_VERIFY_INPROCESS_LINKER") != 0;
+
+    std::optional<Elf> result;
+    if (!disableInProc) {
+        result = tryLinkObjectsInProcess(objects, script);
+        if (result.has_value() && verifyParity) {
+            const Elf refLd = runGnuLd();
+            verifyInProcessLinkParity(*result, refLd,
+                                      QString("%1 object(s)").arg(objects.size()));
+        }
+    }
+    if (!result.has_value())
+        result = runGnuLd();
+
+    {
+        QMutexLocker lock(&linkCacheMutex_);
+        linkCache_.insert(cacheKey, *result);
+    }
+    return *result;
 }
 
-QString Build::assignments(Output &out, const QSet<QString> &undefined, const Addresses &external,
-                           const QJsonObject &bindings) const {
+QString Build::assignmentsOnly(Addresses &importsOut, const QSet<QString> &undefined,
+                               const Addresses &external, const QJsonObject &bindings) const {
     QString script;
     for (const auto &name : ordered(undefined)) {
         const auto value = external.value(name, bindings.contains(name) ? number(bindings[name]) : cat.fallback.value(name));
         if (!value && !cat.fallback.contains(name) && !external.contains(name))
             throw Error("Unresolved MIPS symbol " + name);
         script += name + " = " + hex(value) + ";\n";
-        out.imports[name] = value;
+        importsOut[name] = value;
     }
     return script;
+}
+
+QString Build::assignments(Output &out, const QSet<QString> &undefined, const Addresses &external,
+                           const QJsonObject &bindings) const {
+    return assignmentsOnly(out.imports, undefined, external, bindings);
 }
 
 void Build::collect(Output &out, const Elf &input, const Elf &linked, const QString &unit, const Addresses &base,
@@ -357,8 +436,10 @@ void Build::collect(Output &out, const Elf &input, const Elf &linked, const QStr
 // Reuse only the authenticated caller's section placements and metadata.
 // GNU ld applies REL arithmetic. Each changed word must have a matching
 // undefined-symbol relocation to an address that actually changed.
-void Build::rebind(Output &out, const QString &unit, const Addresses &movedExternal,
-                   const Addresses &waveCExternal) {
+Build::RebindUnitResult Build::computeRebind(const QString &scopeId, const QString &unit,
+                                             const Addresses &movedExternal,
+                                             const Addresses &waveCExternal) const {
+    RebindUnitResult res;
     const auto p = cat.units.value(unit), plan = p["projectedCaller"].toObject();
     auto bytes = projected.value(unit);
     const Elf input(bytes, false, true);
@@ -369,7 +450,8 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
     Addresses combined = waveCExternal;
     for (auto it = movedExternal.cbegin(); it != movedExternal.cend(); ++it)
         combined[it.key()] = it.value();
-    const auto linked = linkObjects({bytes}, assignments(out, input.refs, combined, p["bindings"].toObject()) + script.mid(split));
+    const auto linked = linkObjects(
+        {bytes}, assignmentsOnly(res.imports, input.refs, combined, p["bindings"].toObject()) + script.mid(split));
     const auto addresses = plan["sections"].toObject();
     const QString mixedRodataSection =
         addresses.contains(".rodata") ? QStringLiteral(".rodata") : resolveProjectedRodataSection(script);
@@ -393,7 +475,7 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
             slot.symbol = r.symbol;
         }
     }
-    const auto retailScope = cat.retail.value(out.scope.id);
+    const auto retailScope = cat.retail.value(scopeId);
     QVector<ExportRange> protectedWaveCFunctions;
     if (liveImage) {
         for (const auto &sym : linked.symbols) {
@@ -449,11 +531,11 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
                             if ((op == 0x35U || op == 0x3DU || op == 0x37U || op == 0x3FU) &&
                                 (word & 7U) != 0U) {
                                 throw Error(QString("Misaligned 64-bit load/store in rebind %1 (%2) at %3: word %4 (symbol %5)")
-                                                .arg(out.scope.id, unit, hex(number(part["address"]) + i),
+                                                .arg(scopeId, unit, hex(number(part["address"]) + i),
                                                      hex(word), entry.symbol));
                             }
                         }
-                        out.words[number(part["address"]) + i] = word;
+                        res.words[number(part["address"]) + i] = word;
                         unitWrites.append({romAt, block.mid(i, 4)});
                     }
                 } else if (liveImage && word != u32(*liveImage, romAt)) {
@@ -466,11 +548,11 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
                             if ((op == 0x35U || op == 0x3DU || op == 0x37U || op == 0x3FU) &&
                                 (word & 7U) != 0U) {
                                 throw Error(QString("Misaligned 64-bit load/store in rebind %1 (%2) at %3: word %4 (symbol %5)")
-                                                .arg(out.scope.id, unit, hex(number(part["address"]) + i),
+                                                .arg(scopeId, unit, hex(number(part["address"]) + i),
                                                      hex(word), entry.symbol));
                             }
                         }
-                        out.words[number(part["address"]) + i] = word;
+                        res.words[number(part["address"]) + i] = word;
                         unitWrites.append({romAt, block.mid(i, 4)});
                     }
                 }
@@ -483,7 +565,7 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
     }
     for (const auto &remaining : std::as_const(permitted))
         if (!remaining.isEmpty()) throw Error("Unmapped projected caller relocation in " + unit);
-    out.writes += unitWrites;
+    res.writes = unitWrites;
 
     for (const auto &sym : linked.symbols) {
         if (!sym.binding || !sym.size || !input.defined.contains(sym.name) || sym.section == "ABS") continue;
@@ -493,7 +575,7 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
             throw Error("Unexpected projected symbol position for " + sym.name);
         const QString canonicalSection =
             isRodataPartName(sym.section) ? QStringLiteral(".rodata") : sym.section;
-        LinkedSymbol outSym{out.scope.id, unit, sym.name, "GLOBAL", canonicalSection,
+        LinkedSymbol outSym{scopeId, unit, sym.name, "GLOBAL", canonicalSection,
                             permission(canonicalSection), sym.value, sym.value, 0, sym.size, {}};
         if (canonicalSection != ".bss") {
             const QByteArray linkedBytes =
@@ -501,8 +583,62 @@ void Build::rebind(Output &out, const QString &unit, const Addresses &movedExter
             outSym.sha256 = composeInPlaceSymbolDigest(
                 retailScope, outSym, linkedBytes, unitWrites, true, activeRelocRanges, preservedRelocRanges);
         }
-        out.symbols.append(std::move(outSym));
+        res.symbols.append(std::move(outSym));
     }
+    std::sort(res.symbols.begin(), res.symbols.end(), [](const LinkedSymbol &a, const LinkedSymbol &b) {
+        if (a.section != b.section) return a.section < b.section;
+        if (a.vram != b.vram) return a.vram < b.vram;
+        return a.name < b.name;
+    });
+    return res;
+}
+
+void Build::rebindBatch(Output &out, const QStringList &units, const Addresses &movedExternal,
+                        const Addresses &waveCExternal) {
+    if (units.isEmpty()) return;
+    if (units.size() == 1) {
+        rebind(out, units.first(), movedExternal, waveCExternal);
+        return;
+    }
+    struct Job {
+        QString unit;
+        RebindUnitResult result;
+        std::exception_ptr error;
+    };
+    std::vector<Job> jobs;
+    jobs.reserve(size_t(units.size()));
+    for (const auto &u : units) jobs.push_back({u, {}, {}});
+    std::vector<Job *> ptrs;
+    ptrs.reserve(jobs.size());
+    for (auto &j : jobs) ptrs.push_back(&j);
+    const QString scopeId = out.scope.id;
+    QtConcurrent::blockingMap(&pool_, ptrs, [&](Job *job) {
+        try {
+            job->result = computeRebind(scopeId, job->unit, movedExternal, waveCExternal);
+        } catch (...) {
+            job->error = std::current_exception();
+        }
+    });
+    for (auto &j : jobs) {
+        if (j.error) std::rethrow_exception(j.error);
+        for (auto it = j.result.imports.cbegin(); it != j.result.imports.cend(); ++it)
+            out.imports[it.key()] = it.value();
+        for (auto it = j.result.words.cbegin(); it != j.result.words.cend(); ++it)
+            out.words[it.key()] = it.value();
+        out.writes += j.result.writes;
+        out.symbols += j.result.symbols;
+    }
+}
+
+void Build::rebind(Output &out, const QString &unit, const Addresses &movedExternal,
+                   const Addresses &waveCExternal) {
+    auto res = computeRebind(out.scope.id, unit, movedExternal, waveCExternal);
+    for (auto it = res.imports.cbegin(); it != res.imports.cend(); ++it)
+        out.imports[it.key()] = it.value();
+    for (auto it = res.words.cbegin(); it != res.words.cend(); ++it)
+        out.words[it.key()] = it.value();
+    out.writes += res.writes;
+    out.symbols += res.symbols;
 }
 
 bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, bool useOverflow) {
@@ -743,7 +879,7 @@ bool Build::tryLinkScopeInPlace(Output &out, const Addresses &movedExternal, boo
         }
     }
     prepare(callersToBuild, true);
-    for (const auto &unit : callersToBuild) rebind(out, unit, rebindMoved, waveC);
+    rebindBatch(out, callersToBuild, rebindMoved, waveC);
     out.scope.mode = "in-place";
     return true;
 }
@@ -1665,15 +1801,17 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     if (c != uw.unit)
                         throw Error("Overflow " + secLabel + " cannot move externally referenced symbol " + symName + " in " + uw.unit);
             };
+            auto clampSectionAlignTo = [&](const QString &secName, quint32 maxAlign) {
+                const auto sec = input.sections.value(secName);
+                if (sec.header && sec.align > maxAlign) {
+                    put32(workBytes, sec.header + 32, maxAlign);
+                    input.sections[secName].align = maxAlign;
+                    put32(input.bytes, sec.header + 32, maxAlign);
+                }
+            };
             auto clampSectionAlignForPhase = [&](const QString &secName, quint32 phase) {
                 if (!phase) return;
-                const auto sec = input.sections.value(secName);
-                const quint32 phasePow2 = phase & (0U - phase);
-                if (sec.header && sec.align > phasePow2) {
-                    put32(workBytes, sec.header + 32, phasePow2);
-                    input.sections[secName].align = phasePow2;
-                    put32(input.bytes, sec.header + 32, phasePow2);
-                }
+                clampSectionAlignTo(secName, phase & (0U - phase));
             };
             if (hasRodata) {
                 const auto s = input.sections.value(".rodata");
@@ -1689,7 +1827,10 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
                     const quint32 rawRoPhase = retailSectionPhase(uw.unit, ".rodata");
                     const quint32 roPhase = roNeeds8 ? (rawRoPhase & ~7U) : rawRoPhase;
                     const quint32 roPhasePow2 = roPhase ? (roPhase & (0U - roPhase)) : 16U;
-                    clampSectionAlignForPhase(".rodata", roPhase);
+                    if (roPhase)
+                        clampSectionAlignForPhase(".rodata", roPhase);
+                    else if (roNeeds8)
+                        clampSectionAlignTo(".rodata", 8U);
                     bool allowRodataHole = true;
                     for (const auto &sym : std::as_const(input.symbols)) {
                         if (!sym.binding || sym.section != ".rodata" || !sym.size) continue;
@@ -2352,8 +2493,7 @@ void Build::linkScopeOverflowSelective(Output &out, const Addresses &movedExtern
         }
     }
     prepare(callersToBuild, true);
-    for (const auto &unit : std::as_const(callersToBuild))
-        rebind(out, unit, rebindMoved, waveC);
+    rebindBatch(out, callersToBuild, rebindMoved, waveC);
 }
 
 void Build::linkModScope(Output &out, const Addresses &external) {
@@ -2686,20 +2826,23 @@ void Build::linkModScope(Output &out, const Addresses &external) {
             prevEnd = off + inputs.at(idx).sections.value(".bss").size;
         }
         if (prevEnd < retailBssBytes) {
-            // Ensure GNU ld emits a real SHT_NOBITS .bss section spanning the full retail
-            // [retailBssStart..retailBssEnd) frame even when retail .bss holds only unowned
-            // slices or COMMON symbols (e.g. ovl_00, ovl_08) and has no static .bss objects.
-            QTemporaryDir padDir;
-            if (!padDir.isValid()) throw Error("Cannot stage monolithic .bss spacer");
-            const QString padAsm = QString(".section .bss,\"aw\",@nobits\n.balign 1\n.space %1\n")
-                                       .arg(retailBssBytes - prevEnd);
-            atomicWrite(padDir.filePath("source.s"), padAsm.toLatin1());
-            compiler.run("mips-kmc-elf-as.exe",
-                         {"-G", "0", "-mips3", "-mabi=32", "-force-n64align", "-EB",
-                          "-o", "source.o", "source.s"},
-                         padDir.path());
+            // Ensure GNU ld / in-process linker emits a real SHT_NOBITS .bss section spanning
+            // the full retail [retailBssStart..retailBssEnd) frame even when retail .bss holds
+            // only unowned slices or COMMON symbols (e.g. ovl_00, ovl_08).
             const int padIdx = int(objects.size());
-            objects.append(strip(padDir.path()));
+            if (qEnvironmentVariableIntValue("LORDLY_DISABLE_INPROCESS_LINKER") == 0) {
+                objects.append(synthesizeBssSpacerElf(retailBssBytes - prevEnd));
+            } else {
+                const QString padDir = nextWorkSubdir();
+                const QString padAsm = QString(".section .bss,\"aw\",@nobits\n.balign 1\n.space %1\n")
+                                           .arg(retailBssBytes - prevEnd);
+                writeTempFile(padDir + "/source.s", padAsm.toLatin1());
+                compiler.run("mips-kmc-elf-as.exe",
+                             {"-G", "0", "-mips3", "-mabi=32", "-force-n64align", "-EB",
+                              "-o", "source.o", "source.s"},
+                             padDir);
+                objects.append(strip(padDir));
+            }
             bssBody += QString("  u%1.o(.bss)\n").arg(padIdx);
         }
         for (const int idx : std::as_const(appendedBssUnits)) {

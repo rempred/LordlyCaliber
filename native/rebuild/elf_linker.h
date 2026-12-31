@@ -9,6 +9,7 @@ namespace lordly {
 struct CompiledModule;
 
 QByteArray readBuildFile(const QString &path);
+void writeTempFile(const QString &path, const QByteArray &bytes);
 int elfSectionHeader(const QByteArray &elf, const QByteArray &name);
 QByteArray elfSectionBytes(const QByteArray &elf, const QByteArray &name);
 void projectTuObject(QByteArray &object, const QJsonObject &plan);

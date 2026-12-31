@@ -93,7 +93,8 @@ struct ShiftableLinkResult {
 };
 
 // Throws Error on any failed readback, including bytes outside linker writes.
-void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout);
+void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout,
+                             const QByteArray *precomputedImageSha = nullptr);
 
 class ShiftableLinker {
   public:
@@ -103,7 +104,8 @@ class ShiftableLinker {
                              const QVector<ShiftableOverride> &edits,
                              const ShiftableFeatureConstraints &constraints = {},
                              bool finalizeChecksum = true,
-                             const ShiftableProgressCallback &progress = {}) const;
+                             const ShiftableProgressCallback &progress = {},
+                             bool validateOutput = true) const;
   private:
     QString toolsRoot_;
 };

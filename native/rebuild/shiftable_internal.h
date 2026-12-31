@@ -2,14 +2,21 @@
 #include "rebuild/shiftable_linker.h"
 #include "rebuild/compiler.h"
 #include "engine/rom.h"
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
+#include <QMutex>
 #include <QSet>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QVector>
 #include <QtTypes>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <optional>
 
 namespace lordly {
 QByteArray splitAssemblyFunctions(const QByteArray &asmBytes);
@@ -72,12 +79,72 @@ struct Relocation {
 struct InPlaceSlot {
     quint32 romStart = 0, vramStart = 0, bytes = 0, align = 1;
 };
+struct RangeIndex {
+    QVector<ExportRange> ranges;
+
+    static RangeIndex fromRanges(QVector<ExportRange> raw) {
+        RangeIndex idx;
+        raw.erase(std::remove_if(raw.begin(), raw.end(),
+                                 [](ExportRange r) { return r.end <= r.begin; }),
+                  raw.end());
+        if (raw.isEmpty()) return idx;
+        std::sort(raw.begin(), raw.end(), [](ExportRange a, ExportRange b) {
+            return a.begin == b.begin ? a.end < b.end : a.begin < b.begin;
+        });
+        idx.ranges.reserve(raw.size());
+        for (const auto r : raw) {
+            if (!idx.ranges.isEmpty() && idx.ranges.last().end >= r.begin)
+                idx.ranges.last().end = std::max(idx.ranges.last().end, r.end);
+            else
+                idx.ranges.append(r);
+        }
+        return idx;
+    }
+
+    bool empty() const { return ranges.isEmpty(); }
+
+    bool containsByte(qsizetype pos) const {
+        if (ranges.isEmpty() || pos < 0) return false;
+        auto it = std::upper_bound(ranges.cbegin(), ranges.cend(), pos,
+                                   [](qsizetype p, ExportRange r) { return p < r.begin; });
+        return it != ranges.cbegin() && std::prev(it)->end > pos;
+    }
+
+    bool overlapsRange(qsizetype start, quint32 bytes) const {
+        if (ranges.isEmpty() || !bytes || start < 0) return false;
+        const qsizetype end = start + qsizetype(bytes);
+        auto it = std::upper_bound(ranges.cbegin(), ranges.cend(), start,
+                                   [](qsizetype p, ExportRange r) { return p < r.end; });
+        return it != ranges.cend() && it->begin < end;
+    }
+
+    std::optional<qsizetype> firstOverlapByte(qsizetype start, qsizetype end) const {
+        if (ranges.isEmpty() || end <= start) return std::nullopt;
+        const qsizetype clampedStart = std::max<qsizetype>(0, start);
+        if (end <= clampedStart) return std::nullopt;
+        auto it = std::upper_bound(ranges.cbegin(), ranges.cend(), clampedStart,
+                                   [](qsizetype p, ExportRange r) { return p < r.end; });
+        if (it != ranges.cend() && it->begin < end)
+            return std::max(clampedStart, it->begin);
+        return std::nullopt;
+    }
+
+    bool coversRange(ExportRange target) const {
+        if (target.end <= target.begin) return true;
+        if (ranges.isEmpty()) return false;
+        auto it = std::upper_bound(ranges.cbegin(), ranges.cend(), target.begin,
+                                   [](qsizetype p, ExportRange r) { return p < r.begin; });
+        return it != ranges.cbegin() && std::prev(it)->end >= target.end;
+    }
+};
+
 struct Elf {
     QByteArray bytes;
     QMap<QString, Section> sections;
     QVector<Symbol> symbols;
     QVector<Relocation> relocations;
     QSet<QString> defined, refs;
+    Elf() = default;
     explicit Elf(QByteArray data, bool linked = false, bool projected = false,
                  bool allowSplitText = false);
     QByteArray payload(const QString &name) const;
@@ -88,7 +155,16 @@ struct Elf {
 };
 void truncateFunctionSectionForPreservedLive(QByteArray &elfBytes, const QString &secName);
 struct Catalog {
+    struct UnclaimedSpan {
+        quint32 romStart = 0, vramStart = 0, bytes = 0;
+    };
     QMap<QString, QJsonObject> units, metadata;
+    QHash<QString, QString> unitScope;
+    QHash<QString, int> scopeIndex;
+    std::array<quint64, 64> coexistMask{};
+    QVector<QPair<quint32, QString>> retailRomSorted;
+    QVector<UnclaimedSpan> unclaimedSpans;
+    QHash<QString, QHash<QPair<QString, QString>, quint32>> unitSymbolRetailSizes;
     QMap<QString, QMap<QString, InPlaceSlot>> inPlaceSlots;
     QMap<QString, QStringList> byScope;
     QMap<QString, LinkedScope> retail;
@@ -126,18 +202,32 @@ class Build {
     Build(const QString &tools, const QByteArray &source, bool allowExportedSource = false);
     ShiftableLinkResult run(QByteArray &image, const QVector<ShiftableOverride> &edits,
                             const ShiftableFeatureConstraints &features, bool finalizeChecksum,
-                            const ShiftableProgressCallback &progress = {});
+                            const ShiftableProgressCallback &progress = {},
+                            bool validateOutput = true);
   private:
     const Catalog &cat = catalog();
     QByteArray retail;
     const QByteArray *liveImage = nullptr;
     Compiler compiler;
     ShiftableProgressCallback progress;
+    mutable QThreadPool pool_;
+    mutable QTemporaryDir workRoot_;
+    mutable std::atomic<quint64> jobSeq_{0};
+    mutable QMutex linkCacheMutex_;
+    mutable QHash<QByteArray, Elf> linkCache_;
+    mutable QMutex retainedCacheMutex_;
+    mutable QHash<QByteArray, QByteArray> retainedCache_;
     QVector<ShiftableFeatureConstraints::ExternalSymbol> externalSymbolOverrides;
     QVector<ShiftableFeatureConstraints::ExternalSymbol> rebindSymbolOverrides;
     QVector<ExportRange> supersedableRanges;
     QVector<ExportRange> fixedRomWriteRanges;
     QVector<ExportRange> userPatchRanges;
+    RangeIndex supersedableIndex;
+    RangeIndex fixedRomWriteIndex;
+    RangeIndex userPatchIndex;
+    RangeIndex liveModifiedNonSupersededIndex;
+    RangeIndex protectedLiveIndex;
+    QVector<QPair<quint32, quint32>> unclaimedWordIndex; // sorted by wordVal -> (wordVal, romOffset)
     QMap<QString, QByteArray> headerOverrides;
     bool allowOverflowArena = false;
     bool require4mbOverflow = false;
@@ -167,6 +257,15 @@ class Build {
     QMap<QString, LinkedScope> placements;
     QMap<QString, QByteArray> producerHashes;
 
+    struct RebindUnitResult {
+        Addresses imports;
+        QMap<quint32, quint32> words;
+        QVector<ShiftableLinkResult::Write> writes;
+        QVector<LinkedSymbol> symbols;
+    };
+
+    QString nextWorkSubdir() const;
+    std::optional<quint32> findUnclaimedPointerInto(quint32 vramStart, quint32 vramEnd) const;
     Addresses waveCExternalForScope(const QString &scope) const;
     bool isSupersedableByte(qsizetype romPos) const;
     bool isFixedRomWriteByte(qsizetype romPos) const;
@@ -201,10 +300,17 @@ class Build {
                                quint32 phase = 0U);
     void linkScopeOverflowSelective(Output &out, const Addresses &movedExternal);
     void linkModScope(Output &out, const Addresses &external);
+    RebindUnitResult computeRebind(const QString &scopeId, const QString &unit,
+                                   const Addresses &movedExternal,
+                                   const Addresses &waveCExternal) const;
+    void rebindBatch(Output &out, const QStringList &units, const Addresses &movedExternal,
+                     const Addresses &waveCExternal);
     void rebind(Output &out, const QString &unit, const Addresses &movedExternal,
                 const Addresses &waveCExternal);
     void collect(Output &out, const Elf &input, const Elf &linked, const QString &unit,
                  const Addresses &base, bool rodataInOverflow = false);
+    QString assignmentsOnly(Addresses &importsOut, const QSet<QString> &undefined,
+                            const Addresses &external, const QJsonObject &bindings = {}) const;
     QString assignments(Output &out, const QSet<QString> &undefined, const Addresses &external,
                         const QJsonObject &bindings = {}) const;
 };

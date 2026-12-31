@@ -8,18 +8,22 @@ namespace {
 bool intersects(ExportRange a, ExportRange b) {
     return a.begin < b.end && b.begin < a.end;
 }
-bool covered(ExportRange wanted, RomWriter::Ranges ranges) {
-    std::sort(ranges.begin(), ranges.end(), [](auto a, auto b) { return a.begin < b.begin; });
-    for (auto range : ranges) {
-        if (range.begin > wanted.begin) break;
-        if (range.end > wanted.begin) wanted.begin = range.end;
-        if (wanted.begin >= wanted.end) return true;
-    }
-    return false;
+bool coveredByMerged(ExportRange wanted, const RomWriter::Ranges &mergedRanges) {
+    if (mergedRanges.isEmpty()) return false;
+    auto it = std::upper_bound(mergedRanges.cbegin(), mergedRanges.cend(), wanted.begin,
+                               [](qsizetype pos, ExportRange r) { return pos < r.begin; });
+    return it != mergedRanges.cbegin() && std::prev(it)->end >= wanted.end;
+}
+bool overlapsMerged(ExportRange target, const RomWriter::Ranges &mergedRanges) {
+    if (mergedRanges.isEmpty()) return false;
+    auto it = std::upper_bound(mergedRanges.cbegin(), mergedRanges.cend(), target.begin,
+                               [](qsizetype pos, ExportRange r) { return pos < r.end; });
+    return it != mergedRanges.cend() && it->begin < target.end;
 }
 RomWriter::Ranges merged(RomWriter::Ranges ranges) {
     std::sort(ranges.begin(), ranges.end(), [](auto a, auto b) { return a.begin < b.begin; });
     RomWriter::Ranges result;
+    result.reserve(ranges.size());
     for (auto range : ranges) {
         if (!result.isEmpty() && result.last().end >= range.begin)
             result.last().end = std::max(result.last().end, range.end);
@@ -28,7 +32,11 @@ RomWriter::Ranges merged(RomWriter::Ranges ranges) {
     return result;
 }
 RomWriter::Ranges subtract(const RomWriter::Ranges &source, const RomWriter::Ranges &removed) {
+    if (source.isEmpty() || removed.isEmpty()) return source;
+    if (source.last().end <= removed.first().begin || removed.last().end <= source.first().begin)
+        return source;
     RomWriter::Ranges result;
+    result.reserve(source.size());
     qsizetype i = 0;
     for (auto range : source) {
         while (i < removed.size() && removed[i].end <= range.begin) ++i;
@@ -42,6 +50,18 @@ RomWriter::Ranges subtract(const RomWriter::Ranges &source, const RomWriter::Ran
     return result;
 }
 }
+const RomWriter::Ranges &RomWriter::mergedPermission(const QString &later, const QString &earlier) const {
+    static const Ranges empty;
+    auto lit = permissions_.find(later);
+    if (lit == permissions_.end()) return empty;
+    auto eit = lit->find(earlier);
+    if (eit == lit->end()) return empty;
+    if (!eit->normalized) {
+        eit->ranges = merged(std::move(eit->ranges));
+        eit->normalized = true;
+    }
+    return eit->ranges;
+}
 void RomWriter::validateRange(ExportRange range) {
     if (range.begin < 0 || range.end <= range.begin || range.end > 0x4000000)
         throw Error("Invalid export ownership range");
@@ -52,22 +72,23 @@ RomWriter::Ranges RomWriter::subtractRanges(const Ranges &source, const Ranges &
     return subtract(merged(source), merged(removed));
 }
 RomWriter::Ranges RomWriter::nonPermittedClaimsFor(const QString &owner) const {
-    const auto permissions = permissions_.value(owner);
     Ranges result;
     for (const auto &prior : claims_) {
         if (prior.owner == owner || prior.ranges.isEmpty()) continue;
-        const auto allowed = permissions.value(prior.owner);
+        const auto &allowed = mergedPermission(owner, prior.owner);
         if (allowed.isEmpty())
             result += prior.ranges;
         else
-            result += subtract(prior.ranges, merged(allowed));
+            result += subtract(prior.ranges, allowed);
     }
     return merged(std::move(result));
 }
 void RomWriter::allow(const QString &later, const QString &earlier, Ranges ranges) {
     if (later.isEmpty() || earlier.isEmpty()) throw Error("Unnamed ROM writer");
     for (auto range : ranges) validateRange(range);
-    permissions_[later][earlier] += ranges;
+    auto &entry = permissions_[later][earlier];
+    entry.ranges += ranges;
+    entry.normalized = false;
 }
 void RomWriter::derived(Ranges ranges) {
     for (auto range : ranges) validateRange(range);
@@ -133,26 +154,29 @@ void RomWriter::commit(const QString &owner, QByteArray candidate, Ranges writes
     writes=subtract(merged(std::move(writes)),derived_);
     auto owned=writes;
     for(auto range:completeOwners)
-        if(std::any_of(writes.begin(),writes.end(),[&](auto write){return intersects(range,write);}))
+        if(overlapsMerged(range,writes))
             owned.append(range);
     owned=merged(std::move(owned));
-    const auto permissions=permissions_.value(owner);
-    for(const auto &prior:claims_) {
-        if(prior.owner==owner) continue;
-        qsizetype a=0,b=0;
-        while(a<owned.size() && b<prior.ranges.size()) {
-            const auto range=owned[a], previous=prior.ranges[b];
-            if(intersects(range,previous)) {
-                const ExportRange overlap{std::max(range.begin,previous.begin),std::min(range.end,previous.end)};
-                if(!covered(overlap,permissions.value(prior.owner)))
-                    throw Error(QString("Export conflict: %1 overwrites %2 at z64 0x%3..0x%4")
-                        .arg(owner,prior.owner).arg(overlap.begin,0,16).arg(overlap.end,0,16));
+    if(!owned.isEmpty()) {
+        for(const auto &prior:claims_) {
+            if(prior.owner==owner || prior.ranges.isEmpty()) continue;
+            if(prior.ranges.last().end<=owned.first().begin || owned.last().end<=prior.ranges.first().begin) continue;
+            const auto &allowed=mergedPermission(owner,prior.owner);
+            qsizetype a=0,b=0;
+            while(a<owned.size() && b<prior.ranges.size()) {
+                const auto range=owned[a], previous=prior.ranges[b];
+                if(intersects(range,previous)) {
+                    const ExportRange overlap{std::max(range.begin,previous.begin),std::min(range.end,previous.end)};
+                    if(!coveredByMerged(overlap,allowed))
+                        throw Error(QString("Export conflict: %1 overwrites %2 at z64 0x%3..0x%4")
+                            .arg(owner,prior.owner).arg(overlap.begin,0,16).arg(overlap.end,0,16));
+                }
+                if(range.end<=previous.end) ++a; else ++b;
             }
-            if(range.end<=previous.end) ++a; else ++b;
         }
+        for(auto &prior:claims_) prior.ranges=subtract(prior.ranges,owned);
+        claims_.append({owner,owned}); changes_.append({owner,writes});
     }
-    for(auto &prior:claims_) prior.ranges=subtract(prior.ranges,owned);
-    if(!owned.isEmpty()) { claims_.append({owner,owned}); changes_.append({owner,writes}); }
     image_=std::move(candidate);
 }
 }

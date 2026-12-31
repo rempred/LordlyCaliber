@@ -34,10 +34,15 @@ class RomWriter {
     static Ranges subtractRanges(const Ranges &source, const Ranges &removed);
     static void validateRange(ExportRange range);
   private:
+    struct PermissionRanges {
+        Ranges ranges;
+        bool normalized = true;
+    };
+    const Ranges &mergedPermission(const QString &later, const QString &earlier) const;
     void commit(const QString &owner, QByteArray candidate, Ranges writes, Ranges completeOwners);
     QByteArray image_;
     QVector<Change> claims_, changes_;
-    QMap<QString, QMap<QString, Ranges>> permissions_;
+    mutable QMap<QString, QMap<QString, PermissionRanges>> permissions_;
     Ranges derived_;
     bool restored_ = false;
 };

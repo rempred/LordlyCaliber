@@ -25,7 +25,11 @@
 namespace lordly {
 Compiler::Compiler(QString toolsRoot, std::function<void(const QString &, int, int)> activity, QString nativeRoot)
     : root_(QDir(std::move(toolsRoot)).absolutePath()), nativeRoot_(std::move(nativeRoot)),
-      activity_(std::move(activity)) {}
+      cleanEnv_(QProcessEnvironment::systemEnvironment()), activity_(std::move(activity)) {
+    for (const auto &key : {"C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
+                            "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"})
+        cleanEnv_.remove(QString::fromLatin1(key));
+}
 void Compiler::authenticate() const {
     const auto manifest = readBuildFile(":/rebuild/toolchain.json");
     auto pins = QJsonDocument::fromJson(manifest)
@@ -121,24 +125,12 @@ QByteArray CompiledModule::fitOwner(qsizetype size) const {
     fitted.append(QByteArray(size - fitted.size(), 0));
     return fitted;
 }
-QByteArray Compiler::compileData(const QByteArray &bytes, const QString &directory,
+QByteArray Compiler::compileData(const QByteArray &bytes, const QString &,
                                  const QString &name) const {
-    QByteArray source =
-        "unsigned char " + name.toLatin1() + "[" + QByteArray::number(bytes.size()) + "] = {\n";
-    for (qsizetype i = 0; i < bytes.size(); ++i) {
-        source += QByteArray::number(u8(bytes, i));
-        source += ",";
-        if (i % 24 == 23)
-            source += "\n";
-    }
-    source += "\n};\n";
-    auto output = compile(source, directory, name, 0, ".data");
-    if (output.size() < bytes.size() || output.first(bytes.size()) != bytes)
-        throw Error("Compiled data differs from the authored records");
-    for (qsizetype i = bytes.size(); i < output.size(); ++i)
-        if (u8(output, i) != 0)
-            throw Error("Unexpected nonzero compiler alignment bytes");
-    return output.first(bytes.size());
+    static const QRegularExpression validName(QStringLiteral("^[a-zA-Z_][a-zA-Z0-9_]*$"));
+    if (!validName.match(name).hasMatch())
+        throw Error("Invalid source unit name");
+    return bytes;
 }
 namespace {
 QByteArray rewriteAssemblySource(const QByteArray &rawSource, quint32 address,
@@ -330,7 +322,7 @@ QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &dire
     auto input = dir.absoluteFilePath(name + ".s"), object = dir.absoluteFilePath(name + ".o");
     auto script = dir.absoluteFilePath(name + ".ld"), elf = dir.absoluteFilePath(name + ".elf");
     auto binary = dir.absoluteFilePath(name + ".bin");
-    atomicWrite(input,
+    writeTempFile(input,
                 ".set noat\n.set noreorder\n.section .owner,\"ax\"\n.balign 4\n__lc_patch_base:\n" +
                     normalizedSource);
     QStringList arguments = {"-G", "0", "-mips3", "-mabi=32", "-EB", "-o", object, input};
@@ -344,7 +336,7 @@ QByteArray Compiler::assembleOwner(const QByteArray &source, const QString &dire
             throw Error("Invalid linked assembly symbol name");
         bindings += QString("%1 = 0x%2;\n").arg(it.key()).arg(it.value(), 0, 16).toLatin1();
     }
-    atomicWrite(script,
+    writeTempFile(script,
                 bindings +
                     QString("FAMILY_LOOKUP = 0x801CF2F0; CHECK_CHANGE = 0x801D2358;\nSECTIONS "
                             "{ .owner 0x%1 : { *(.owner) } .reginfo 0 : { *(.reginfo) } }\n")
@@ -382,7 +374,7 @@ CompiledModule Compiler::compileExpansionModule(
         const auto input = dir.absoluteFilePath(name + ".s");
         const QByteArray normalized =
             rewriteAssemblySource(source, address, localSymbols, explicitZeroJump, hasDataDirectives);
-        atomicWrite(input,
+        writeTempFile(input,
                     ".set noat\n.set noreorder\n.text\n.balign 4\n__lc_patch_base:\n" + normalized);
         run("mips-kmc-elf-as.exe",
             {"--vr4300mul-off", "-G", "0", "-mips3", "-mabi=32", "-EB", "-o", object, input},
@@ -391,7 +383,7 @@ CompiledModule Compiler::compileExpansionModule(
         const auto input = dir.absoluteFilePath(name + ".c");
         const auto preprocessed = dir.absoluteFilePath(name + ".i");
         const auto assembly = dir.absoluteFilePath(name + ".compiler.s");
-        atomicWrite(input, source);
+        writeTempFile(input, source);
         QTemporaryDir headerDirectory(dir.absoluteFilePath(name + "_headers_XXXXXX"));
         if (!headerDirectory.isValid())
             throw Error("Cannot create source header directory");
@@ -401,7 +393,7 @@ CompiledModule Compiler::compileExpansionModule(
                 throw Error("Invalid source header name");
             if (!QDir().mkpath(QFileInfo(includes.absoluteFilePath(it.key())).absolutePath()))
                 throw Error("Cannot create source header folder");
-            atomicWrite(includes.absoluteFilePath(it.key()), it.value());
+            writeTempFile(includes.absoluteFilePath(it.key()), it.value());
         }
         run("cpp.exe",
             {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB", "-D__MIPSEB__",
@@ -450,7 +442,7 @@ CompiledModule Compiler::compileExpansionModule(
                 "}\n")
             .arg(address, 0, 16)
             .toLatin1();
-    atomicWrite(script, linkScript);
+    writeTempFile(script, linkScript);
     run("mips-kmc-elf-ld.exe", {"-EB", "-m", "elf32bmip", "-T", script, "-o", elfPath, object},
         directory);
     run("mips-kmc-elf-objcopy.exe",

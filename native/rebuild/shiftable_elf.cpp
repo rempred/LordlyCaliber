@@ -1,5 +1,8 @@
 #include "rebuild/shiftable_internal.h"
+#include "rebuild/shiftable_inprocess_linker.h"
 #include "rebuild/elf_linker.h"
+#include <QCryptographicHash>
+#include <QMutexLocker>
 #include <QRegularExpression>
 #include <algorithm>
 #include <utility>
@@ -242,19 +245,44 @@ QByteArray Build::strip(const QString &dir, const QString &inName, const QString
 
 QByteArray Build::retained(const QString &scope, const QSet<QString> &defined, bool includeBss) const {
     const auto meta = cat.metadata.value(scope);
-    QStringList lines;
     Addresses exports;
     for (const auto &name : cat.fixed)
         if (!defined.contains(name) && !cat.boundaries.contains(name)) exports[name] = cat.fallback.value(name);
     for (auto it = callers.cbegin(); it != callers.cend(); ++it) {
         if (defined.contains(it.key()) || cat.boundaries.contains(it.key())) continue;
         for (const auto &caller : it.value()) {
-            if (cat.coexist(scope, cat.units.value(caller)["scope"].toString())) {
+            if (cat.coexist(scope, cat.unitScope.value(caller))) {
                 exports.insert(it.key(), cat.fallback.value(it.key()));
                 break;
             }
         }
     }
+
+    QCryptographicHash keyHash(QCryptographicHash::Sha256);
+    keyHash.addData(scope.toUtf8());
+    keyHash.addData(QByteArrayView(includeBss ? "\1" : "\0", 1));
+    for (auto it = exports.cbegin(); it != exports.cend(); ++it) {
+        keyHash.addData(it.key().toUtf8());
+        keyHash.addData(QByteArrayView("=", 1));
+        const quint32 v = it.value();
+        keyHash.addData(QByteArrayView(reinterpret_cast<const char *>(&v), sizeof(v)));
+    }
+    const QByteArray cacheKey = keyHash.result();
+    {
+        QMutexLocker lock(&retainedCacheMutex_);
+        auto it = retainedCache_.constFind(cacheKey);
+        if (it != retainedCache_.cend())
+            return it.value();
+    }
+
+    QByteArray dataBytes;
+    quint32 bssBytes = 0U;
+    QVector<RetainedElfSymbol> elfSymbols;
+    QStringList lines;
+    const bool disableInProc = qEnvironmentVariableIntValue("LORDLY_DISABLE_INPROCESS_LINKER") != 0;
+    const bool verifyParity = qEnvironmentVariableIntValue("LORDLY_VERIFY_INPROCESS_LINKER") != 0;
+    const bool buildAsm = disableInProc || verifyParity;
+
     int serial = 0;
     for (bool bss : {false, true}) {
         if (bss && !includeBss) continue;
@@ -282,6 +310,7 @@ QByteArray Build::retained(const QString &scope, const QSet<QString> &defined, b
             }
             pending.append({begin, size, bss ? 0U : number(r["romStart"]), std::move(rangeExports)});
         }
+        if (pending.isEmpty()) continue;
         // Preserve strictly ascending retail VRAM order (never reorder slices out of order)
         // while keeping exact retail phase modulo 16 for every slice and interior symbol.
         std::sort(pending.begin(), pending.end(),
@@ -291,36 +320,77 @@ QByteArray Build::retained(const QString &scope, const QSet<QString> &defined, b
         for (const auto &slice : std::as_const(pending)) {
             const quint32 pad = (slice.begin - dot) & 15U;
             const auto label = ".Lret" + QString::number(serial++);
-            if (pad) sectionLines << ".space " + QString::number(pad);
-            sectionLines << label + ":";
+            if (pad) {
+                if (buildAsm) sectionLines << ".space " + QString::number(pad);
+                if (!bss) dataBytes.append(QByteArray(qsizetype(pad), '\0'));
+            }
+            const quint32 sliceBase = dot + pad;
+            if (buildAsm) sectionLines << label + ":";
             for (const auto &[name, offset] : std::as_const(slice.rangeExports)) {
                 require(validName(name), "retained label");
-                sectionLines << ".globl " + name << ".type " + name + ",@object"
-                             << ".set " + name + ", " + label + " + " + QString::number(offset);
-            }
-            if (bss) {
-                sectionLines << ".space " + QString::number(slice.size);
-            } else {
-                const auto pos = slice.romStart;
-                for (quint32 i = 0; i < slice.size; i += 16) {
-                    QStringList bytes;
-                    for (auto j = i; j < std::min(slice.size, i + 16); ++j) bytes << hex(u8(retail, pos + j));
-                    sectionLines << ".byte " + bytes.join(',');
+                elfSymbols.append({name, bss, sliceBase + offset});
+                if (buildAsm) {
+                    sectionLines << ".globl " + name << ".type " + name + ",@object"
+                                 << ".set " + name + ", " + label + " + " + QString::number(offset);
                 }
             }
-            dot += pad + slice.size;
+            if (bss) {
+                if (buildAsm) sectionLines << ".space " + QString::number(slice.size);
+            } else {
+                const auto pos = slice.romStart;
+                dataBytes.append(retail.constData() + pos, qsizetype(slice.size));
+                if (buildAsm) {
+                    for (quint32 i = 0; i < slice.size; i += 16) {
+                        QStringList bytes;
+                        for (auto j = i; j < std::min(slice.size, i + 16); ++j) bytes << hex(u8(retail, pos + j));
+                        sectionLines << ".byte " + bytes.join(',');
+                    }
+                }
+            }
+            dot = sliceBase + slice.size;
         }
-        if (!sectionLines.isEmpty()) {
+        if (bss) bssBytes = dot;
+        if (buildAsm && !sectionLines.isEmpty()) {
             lines << (bss ? ".section .bss,\"aw\",@nobits" : ".data") << ".balign 16";
             lines << sectionLines;
         }
     }
-    if (lines.isEmpty()) return {};
-    QTemporaryDir dir;
-    if (!dir.isValid()) throw Error("Cannot stage retained storage");
-    atomicWrite(dir.filePath("source.s"), (lines.join('\n') + '\n').toLatin1());
-    compiler.run("mips-kmc-elf-as.exe", {"-G","0","-mips3","-mabi=32","-force-n64align","-EB",
-                                         "-o","source.o","source.s"}, dir.path());
-    return strip(dir.path());
+
+    QByteArray out;
+    if (!dataBytes.isEmpty() || bssBytes > 0U || !elfSymbols.isEmpty()) {
+        if (!disableInProc) {
+            out = synthesizeRetainedElf(dataBytes, bssBytes, elfSymbols);
+            if (verifyParity) {
+                const QString dir = nextWorkSubdir();
+                writeTempFile(dir + "/source.s", (lines.join('\n') + '\n').toLatin1());
+                compiler.run("mips-kmc-elf-as.exe", {"-G","0","-mips3","-mabi=32","-force-n64align","-EB",
+                                                     "-o","source.o","source.s"}, dir);
+                const QByteArray ref = strip(dir);
+                const Elf synElf(out), refElf(ref);
+                if (synElf.payload(".data") != refElf.payload(".data") ||
+                    synElf.sections.value(".bss").size != refElf.sections.value(".bss").size)
+                    throw Error("Synthesized retained() section mismatch in " + scope);
+                QHash<QString, QPair<QString, quint32>> synSyms;
+                for (const auto &s : synElf.symbols)
+                    if (s.binding) synSyms.insert(s.name, {s.section, s.value});
+                for (const auto &s : refElf.symbols) {
+                    if (!s.binding) continue;
+                    const auto got = synSyms.value(s.name);
+                    if (got.first != s.section || got.second != s.value)
+                        throw Error("Synthesized retained() symbol mismatch in " + scope + ": " + s.name);
+                }
+            }
+        } else {
+            const QString dir = nextWorkSubdir();
+            writeTempFile(dir + "/source.s", (lines.join('\n') + '\n').toLatin1());
+            compiler.run("mips-kmc-elf-as.exe", {"-G","0","-mips3","-mabi=32","-force-n64align","-EB",
+                                                 "-o","source.o","source.s"}, dir);
+            out = strip(dir);
+        }
+    }
+
+    QMutexLocker lock(&retainedCacheMutex_);
+    retainedCache_.insert(cacheKey, out);
+    return out;
 }
 } // namespace lordly::shift

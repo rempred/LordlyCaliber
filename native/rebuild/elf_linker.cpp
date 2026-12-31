@@ -1,10 +1,12 @@
 #include "rebuild/elf_linker.h"
 #include "rebuild/compiler.h"
 #include "rebuild/elf_references.h"
+#include "rebuild/tu_patch_compiler.h"
 #include "engine/project.h"
 #include "engine/rom.h"
 #include "engine/user_extension.h"
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -32,15 +34,17 @@ QByteArray readBuildFile(const QString &path) {
     return result;
 }
 
+void writeTempFile(const QString &path, const QByteArray &bytes) {
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(bytes) != bytes.size())
+        throw Error("Cannot write " + path + ": " + file.errorString());
+}
+
 void Compiler::run(const QString &tool, const QStringList &args, const QString &directory) const {
     QProcess p;
     p.setWorkingDirectory(directory);
     p.setProcessChannelMode(QProcess::MergedChannels);
-    auto environment = QProcessEnvironment::systemEnvironment();
-    for (const auto &key : {"C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "OBJC_INCLUDE_PATH",
-                            "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"})
-        environment.remove(QString::fromLatin1(key));
-    p.setProcessEnvironment(environment);
+    p.setProcessEnvironment(cleanEnv_);
     p.start(QDir(root_).filePath(tool), args);
     if (!p.waitForStarted(10000))
         throw Error("Cannot start " + tool + ": " + p.errorString());
@@ -130,55 +134,41 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
         if (activity_) activity_("Compiling " + name, completed, fixedLayout.isEmpty() ? 5 : 4);
     };
     step(0);
-    if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(name).hasMatch())
+    static const QRegularExpression validName(QStringLiteral("^[a-zA-Z_][a-zA-Z0-9_]*$"));
+    static const QRegularExpression validHeaderName(QStringLiteral("^[a-zA-Z_][a-zA-Z0-9_/-]*\\.h$"));
+    if (!validName.match(name).hasMatch())
         throw Error("Invalid source unit name");
     if (section != ".text" && section != ".data")
         throw Error("Unsupported compiler output section");
     if (inlineReadOnlyData && section != ".text")
         throw Error("Inline constants require an executable module");
+    for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
+        if (!validHeaderName.match(it.key()).hasMatch())
+            throw Error("Invalid source header name");
+    }
+    QByteArray bindings;
+    for (auto it = symbols.cbegin(); it != symbols.cend(); ++it) {
+        if (!validName.match(it.key()).hasMatch())
+            throw Error("Invalid linked symbol name");
+        bindings += QString("%1 = 0x%2;\n").arg(it.key()).arg(it.value(), 0, 16).toLatin1();
+    }
     if (!QDir().mkpath(directory))
         throw Error("Cannot create build directory");
     QDir dir(directory);
-    auto input = dir.absoluteFilePath(name + ".c");
-    auto preprocessed = dir.absoluteFilePath(name + ".i");
-    auto assembly = dir.absoluteFilePath(name + ".compiler.s");
-    auto object = dir.absoluteFilePath(name + ".o");
-    auto script = dir.absoluteFilePath(name + ".ld");
-    auto elf = dir.absoluteFilePath(name + ".elf");
-    auto binary = dir.absoluteFilePath(name + ".bin");
-    atomicWrite(input, source);
-    QTemporaryDir headerDirectory(dir.absoluteFilePath(name + "_headers_XXXXXX"));
-    if (!headerDirectory.isValid())
-        throw Error("Cannot create source header directory");
-    QDir includes(headerDirectory.path());
-    for (auto it = headers.begin(); it != headers.end(); ++it) {
-        if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_/-]*\\.h$").match(it.key()).hasMatch())
-            throw Error("Invalid source header name");
-        if (!QDir().mkpath(QFileInfo(includes.absoluteFilePath(it.key())).absolutePath()))
-            throw Error("Cannot create source header folder");
-        atomicWrite(includes.absoluteFilePath(it.key()), it.value());
-    }
-    // The executable runs on Windows; its input describes the N64 target.
-    // Suppress host include paths and host predefined platform macros.
-    QStringList cpp = {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
-                       "-D__MIPSEB__", "-I-", "-I", includes.absolutePath()};
-    if (!tuIncludes.isEmpty())
-        cpp << "-I" << tuIncludes + "/include" << "-I" << tuIncludes + "/include/game"
-            << "-I" << tuIncludes;
-    run("cpp.exe", cpp << input << preprocessed, directory);
-    step(1);
+    const auto input = dir.absoluteFilePath(name + ".c");
+    const auto preprocessed = dir.absoluteFilePath(name + ".i");
+    const auto assembly = dir.absoluteFilePath(name + ".compiler.s");
+    const auto object = dir.absoluteFilePath(name + ".o");
+    const auto script = dir.absoluteFilePath(name + ".ld");
+    const auto elf = dir.absoluteFilePath(name + ".elf");
+    const auto binary = dir.absoluteFilePath(name + ".bin");
+
     QStringList flags = {
         "-quiet",     "-O2", "-meb",     "-mips3",        "-mgp32",       "-mfp32",
         "-G",         "0",   "-fno-PIC", "-mno-abicalls", "-fno-builtin", "-funsigned-char",
         preprocessed, "-o",  assembly};
     const QStringList assemble = {
         "-G", "0", "-mips3", "-mabi=32", "-force-n64align", "-EB", "-o", object, assembly};
-    QByteArray bindings;
-    for (auto it = symbols.begin(); it != symbols.end(); ++it) {
-        if (!QRegularExpression("^[a-zA-Z_][a-zA-Z0-9_]*$").match(it.key()).hasMatch())
-            throw Error("Invalid linked symbol name");
-        bindings += QString("%1 = 0x%2;\n").arg(it.key()).arg(it.value(), 0, 16).toLatin1();
-    }
     QByteArray constants;
     const auto tables = fixedLayout["tables"].toArray();
     if (!tables.isEmpty())
@@ -195,7 +185,6 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
                                        .arg(QString::fromLatin1(constants))
                                        .arg(bss)
                                        .toLatin1();
-    atomicWrite(script, linkScript);
     const QStringList link = {"-EB", "-m", "elf32bmip", "-T", script, "-o", elf, object};
     QStringList extract = {"-O", "binary"};
     // GNU 2.6 predates --only-section.
@@ -218,21 +207,97 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
         {"script", QString::fromLatin1(linkScript)}, {"fixedLayout", fixedLayout},
         {"textAlign", wordAligned ? 4 : 16}
     }).toJson(QJsonDocument::Compact);
-    const auto resolvedSource = readBuildFile(preprocessed);
-    // Preprocessing always runs: header changes, external includes and __FILE__ /
-    // __TIME__ are resolved before reuse. Inline assembler file dependencies are
-    // not represented in that output, so such units compile normally.
-    const auto cacheKey = (resolvedSource.contains(".incbin") || resolvedSource.contains(".include"))
-        ? QByteArray{} : cache_.key(resolvedSource, recipe);
+
     QStringList artifacts = {".compiler.s", ".o", ".elf"};
     if (fixedLayout.isEmpty()) artifacts << ".bin";
-    const auto cached = cache_.load(cacheKey, artifacts);
+
+    auto hasDynamicCppTokens = [](const QByteArray &text) {
+        if (text.contains("__DATE__") || text.contains("__TIME__") ||
+            text.contains("__TIMESTAMP__") || text.contains("__FILE__") ||
+            text.contains(".incbin") || text.contains(".include"))
+            return true;
+        static const QRegularExpression unsafeInclude(
+            QStringLiteral("#\\s*include\\s*[\"<](?:[^\">]*\\.\\.|[A-Za-z]:|/|\\\\)"));
+        return text.contains("include") && unsafeInclude.match(QString::fromLatin1(text)).hasMatch();
+    };
+    QByteArray tuDigest;
+    bool canUseRawKey = true;
+    if (!tuIncludes.isEmpty()) {
+        tuDigest = acceptedTuHeadersDigest(tuIncludes);
+        if (tuDigest.isEmpty())
+            canUseRawKey = false;
+    }
+    if (canUseRawKey && hasDynamicCppTokens(source))
+        canUseRawKey = false;
+    if (canUseRawKey) {
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
+            if (hasDynamicCppTokens(it.value())) {
+                canUseRawKey = false;
+                break;
+            }
+        }
+    }
+
+    auto runPreprocess = [&]() -> QByteArray {
+        writeTempFile(input, source);
+        QTemporaryDir headerDirectory(dir.absoluteFilePath(name + "_headers_XXXXXX"));
+        if (!headerDirectory.isValid())
+            throw Error("Cannot create source header directory");
+        QDir includes(headerDirectory.path());
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
+            if (!QDir().mkpath(QFileInfo(includes.absoluteFilePath(it.key())).absolutePath()))
+                throw Error("Cannot create source header folder");
+            writeTempFile(includes.absoluteFilePath(it.key()), it.value());
+        }
+        // The executable runs on Windows; its input describes the N64 target.
+        // Suppress host include paths and host predefined platform macros.
+        QStringList cpp = {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB",
+                           "-D__MIPSEB__", "-I-", "-I", includes.absolutePath()};
+        if (!tuIncludes.isEmpty())
+            cpp << "-I" << tuIncludes + "/include" << "-I" << tuIncludes + "/include/game"
+                << "-I" << tuIncludes;
+        run("cpp.exe", cpp << input << preprocessed, directory);
+        step(1);
+        return readBuildFile(preprocessed);
+    };
+
+    QByteArray cacheKey;
+    QMap<QString, QByteArray> cached;
+    if (canUseRawKey) {
+        QCryptographicHash rawHash(QCryptographicHash::Sha256);
+        rawHash.addData(QByteArrayView("LCRAWCPP1\0", 10));
+        rawHash.addData(QByteArray::number(source.size()) + ":");
+        rawHash.addData(source);
+        rawHash.addData("\0HDRS:" + QByteArray::number(headers.size()) + "\0");
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
+            const QByteArray k = it.key().toUtf8();
+            rawHash.addData(QByteArray::number(k.size()) + ":" + k + "=");
+            rawHash.addData(QByteArray::number(it.value().size()) + ":");
+            rawHash.addData(it.value());
+            rawHash.addData(QByteArrayView("\0", 1));
+        }
+        rawHash.addData("\0TU:" + tuDigest);
+        cacheKey = cache_.key(rawHash.result(), recipe);
+        cached = cache_.load(cacheKey, artifacts);
+    } else {
+        const auto resolvedSource = runPreprocess();
+        cacheKey = (resolvedSource.contains(".incbin") || resolvedSource.contains(".include"))
+            ? QByteArray{} : cache_.key(resolvedSource, recipe);
+        cached = cache_.load(cacheKey, artifacts);
+    }
+
     const bool reused = !cached.isEmpty();
     if (reused) {
-        for (auto it = cached.begin(); it != cached.end(); ++it)
-            atomicWrite(dir.absoluteFilePath(name + it.key()), it.value());
+        for (auto it = cached.cbegin(); it != cached.cend(); ++it)
+            writeTempFile(dir.absoluteFilePath(name + it.key()), it.value());
         if (activity_) activity_("Reusing unchanged " + name, 4, fixedLayout.isEmpty() ? 5 : 4);
     } else {
+        if (canUseRawKey) {
+            const auto resolvedSource = runPreprocess();
+            if (resolvedSource.contains(".incbin") || resolvedSource.contains(".include"))
+                cacheKey.clear();
+        }
+        writeTempFile(script, linkScript);
         run("cc1.exe", flags, directory);
         step(2);
         if (name.startsWith("lc_user_")) {
@@ -254,7 +319,7 @@ QByteArray Compiler::compileAtLayout(const QByteArray &source, const QString &di
                 put32(bytes, rodata + 8, 2);
                 put32(bytes, rodata + 32, 4);
             }
-            atomicWrite(object, bytes);
+            writeTempFile(object, bytes);
         }
         run("mips-kmc-elf-ld.exe", link, directory);
     }
@@ -408,7 +473,7 @@ CompiledModule Compiler::compileMultiPartModule(
     const auto script = dir.absoluteFilePath(name + ".ld");
     const auto elfPath = dir.absoluteFilePath(name + ".elf");
     const auto binary = dir.absoluteFilePath(name + ".bin");
-    atomicWrite(input, source);
+    writeTempFile(input, source);
     QTemporaryDir headerDirectory(dir.absoluteFilePath(name + "_headers_XXXXXX"));
     if (!headerDirectory.isValid())
         throw Error("Cannot create source header directory");
@@ -418,7 +483,7 @@ CompiledModule Compiler::compileMultiPartModule(
             throw Error("Invalid source header name");
         if (!QDir().mkpath(QFileInfo(includes.absoluteFilePath(it.key())).absolutePath()))
             throw Error("Cannot create source header folder");
-        atomicWrite(includes.absoluteFilePath(it.key()), it.value());
+        writeTempFile(includes.absoluteFilePath(it.key()), it.value());
     }
     run("cpp.exe",
         {"-P", "-undef", "-nostdinc", "-D__mips=3", "-D__mips__", "-D_MIPSEB", "-D__MIPSEB__",
@@ -450,7 +515,7 @@ CompiledModule Compiler::compileMultiPartModule(
                 put32(objBytes, secHdr + 32, 4);
             }
         }
-        atomicWrite(object, objBytes);
+        writeTempFile(object, objBytes);
     }
     QByteArray bindings;
     for (auto it = symbols.begin(); it != symbols.end(); ++it) {
@@ -475,14 +540,14 @@ CompiledModule Compiler::compileMultiPartModule(
             .arg(address, 0, 16)
             .arg(extraSections)
             .toLatin1();
-    atomicWrite(script, linkScript);
+    writeTempFile(script, linkScript);
     run("mips-kmc-elf-ld.exe", {"-EB", "-m", "elf32bmip", "-T", script, "-o", elfPath, object},
         directory);
     const auto elf = readBuildFile(elfPath);
     CompiledModule result;
     result.address = address;
     result.bytes = elfSectionBytes(elf, ".text");
-    atomicWrite(binary, result.bytes);
+    writeTempFile(binary, result.bytes);
 
     const quint32 sectionOffset = u32(elf, 32);
     const auto count = u16(elf, 48), nameIndex = u16(elf, 50);

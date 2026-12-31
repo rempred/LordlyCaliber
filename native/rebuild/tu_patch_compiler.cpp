@@ -27,9 +27,11 @@ namespace {
 struct PatchLibrary {
     QJsonArray sources;
     QTemporaryDir headers;
+    QByteArray catalogSha256;
 
     PatchLibrary() {
         const auto catalog = readBuildFile(":/game/accepted/rom-owners.json");
+        catalogSha256 = sha256(catalog);
         sources = QJsonDocument::fromJson(catalog).object()["sources"].toArray();
         if (sources.isEmpty() || !headers.isValid())
             throw Error("Cannot prepare the accepted C patch library");
@@ -46,7 +48,7 @@ struct PatchLibrary {
                 const auto file = headers.filePath(path);
                 if (!QDir().mkpath(QFileInfo(file).absolutePath()))
                     throw Error("Cannot stage accepted header: " + path);
-                atomicWrite(file, bytes);
+                writeTempFile(file, bytes);
                 staged.insert(path);
             }
         }
@@ -168,6 +170,13 @@ bool availableRam(quint32 address, quint32 size) {
            (end <= UserExtensionPlacement::ramBase || address >= UserExtensionPlacement::ramEnd);
 }
 } // namespace
+
+QByteArray acceptedTuHeadersDigest(const QString &tuIncludes) {
+    if (tuIncludes.isEmpty())
+        return {};
+    const auto &lib = patchLibrary();
+    return (tuIncludes == lib.headers.path()) ? lib.catalogSha256 : QByteArray{};
+}
 
 VerifiedTuMember verifiedTuMember(const QString &symbol) {
     return findMember(patchLibrary().sources, symbol, true);
@@ -443,7 +452,7 @@ QByteArray Compiler::buildProducerObjects(const QString &dir, const QJsonObject 
             if (index < 0 || index >= lines.size()) throw Error("Invalid TU directive");
             lines[index] = row.at(1).toString().toLatin1();
         }
-        atomicWrite(assemblyPath, lines.join('\n'));
+        writeTempFile(assemblyPath, lines.join('\n'));
     }
     const auto assembleArgs = plan["assemble"].toVariant().toStringList();
     run("mips-kmc-elf-as.exe", assembleArgs, dir);
@@ -453,7 +462,7 @@ QByteArray Compiler::buildProducerObjects(const QString &dir, const QJsonObject 
         throw Error("Unexpected compiler object for " + dir);
     if (!projected && splitObjectOut) {
         const QByteArray splitAsm = splitAssemblyFunctions(readBuildFile(assemblyPath));
-        atomicWrite(QDir(dir).filePath("split.s"), splitAsm);
+        writeTempFile(QDir(dir).filePath("split.s"), splitAsm);
         QStringList splitArgs = assembleArgs;
         for (auto &arg : splitArgs) {
             if (arg == "source.s")
@@ -518,14 +527,14 @@ CompiledOwner Compiler::compileTuOwner(const QJsonObject &owner, const QString &
         for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
             const auto file = work.filePath(it.key());
             if (!QDir().mkpath(QFileInfo(file).absolutePath())) throw Error("Cannot stage producer header");
-            atomicWrite(file, it.value());
+            writeTempFile(file, it.value());
         }
-        atomicWrite(work.filePath("source.c"), source);
+        writeTempFile(work.filePath("source.c"), source);
         auto object = buildProducerObject(work.path(), plan, true);
         const auto objectPath = work.filePath("source.o");
         projectTuObject(object, plan);
-        atomicWrite(objectPath, object);
-        atomicWrite(work.filePath("source.ld"), plan["script"].toString().toLatin1());
+        writeTempFile(objectPath, object);
+        writeTempFile(work.filePath("source.ld"), plan["script"].toString().toLatin1());
         run("mips-kmc-elf-ld.exe", {"-EB", "-m", "elf32bmip", "-T", "source.ld", "-o",
                                    "source.elf", "source.o"}, work.path());
         linked = readBuildFile(work.filePath("source.elf"));
