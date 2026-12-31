@@ -179,6 +179,12 @@ def _build_regression_preset(
                 "reply": "I fight with @%0.",
             },
         },
+        # Add 4 custom movement types (IDs 8..11) so Stage Map exercises custom movement >= 10
+        # (where unpatched D_801EB2F0[10+] reads 0xFFFFFFFF NaN and triggers VR4300 Exc=15 FPE!).
+        {"op": "create", "table": "movementTypes", "template": 2, "name": "StressPlainCav"},
+        {"op": "create", "table": "movementTypes", "template": 6, "name": "StressMarshCav"},
+        {"op": "create", "table": "movementTypes", "template": 3, "name": "StressForestCav"},
+        {"op": "create", "table": "movementTypes", "template": 5, "name": "StressSnowCav"},
         {
             "op": "rules.set",
             "hardwareTarget": "4mb",

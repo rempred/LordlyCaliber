@@ -12,6 +12,7 @@
 #include "engine/shiftable_manifest.h"
 #include "engine/shop_runtime.h"
 #include "engine/shops.h"
+#include "rebuild/bugfix_transforms.h"
 #include "rebuild/elf_linker.h"
 #include "rebuild/rebuild_pipeline.h"
 #include "rebuild/shiftable_composer.h"
@@ -1510,6 +1511,101 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY2(byUnit.contains(u), qPrintable("Missing free override for " + u));
                 QVERIFY2(byUnit.value(u).contains("lc_free_battle_stream(g_battle_scene_context);"),
                          qPrintable("Missing lc_free_battle_stream() in " + u));
+            }
+        });
+    }
+
+    void customMovementAllConsumersWired() {
+        checked([&] {
+            auto p = Project::fromRom(Rom::open(romPath));
+            auto mv = p.movementTypes();
+            const int id8 = mv.create("PlainCav", 2);
+            const int id9 = mv.create("MarshCav", 6);
+            const int id10 = mv.create("ForestCav", 3);
+            const int id11 = mv.create("SnowCav", 5);
+            QCOMPARE(id8, 8);
+            QCOMPARE(id9, 9);
+            QCOMPARE(id10, 10);
+            QCOMPARE(id11, 11);
+            p.setMovementTypes(mv.json());
+
+            for (bool withAllBugfixes : {false, true}) {
+                if (withAllBugfixes) {
+                    auto tools = ToolSettings::load(p.rom());
+                    auto tj = tools.json();
+                    QJsonArray allIds;
+                    for (const auto &def : BugfixPack::catalog())
+                        allIds.append(def.id);
+                    tj["bugfixes"] = allIds;
+                    p.setTools(tj);
+                }
+
+                ShiftableComposer composer;
+                ShiftableManifest manifest;
+                QMap<QString, QByteArray> headerOverrides;
+                if (withAllBugfixes)
+                    addBugfixContributions(p, composer, manifest, false, false, false, false);
+                BuiltinShiftableOptions opts;
+                opts.movementActive = true;
+                opts.movementCount = int(mv.entries().size());
+                opts.movementRows = mv.entries().lastKey() + 1;
+                composeBuiltinShiftableFeatures(p, composer, manifest, headerOverrides, opts);
+                const auto overrides = composer.compose();
+
+                QMap<QString, QString> byUnit;
+                for (const auto &ov : overrides)
+                    byUnit.insert(ov.unit, QString::fromUtf8(ov.source));
+
+                // Detection-radius table D_801EB2F0 has only 8 floats (0..7); indices >= 10 are NaN.
+                // Every consumer in ovl_07 must normalize via lc_movement_kind().
+                const QString cursorHits = byUnit.value("src/lib/stage_map_cursor_hits_contacts_and_event_checks.c");
+                QVERIFY(!cursorHits.isEmpty());
+                QVERIFY2(!cursorHits.contains("D_801EB2F0[unit->field_70]"),
+                         "Raw D_801EB2F0[unit->field_70] read remains (FPE crash on custom movement >= 10)");
+                QCOMPARE(cursorHits.count("D_801EB2F0[(unit->field_70 == 0) ? 0 : lc_movement_kind(unit->field_70)]"), 2);
+                QVERIFY(cursorHits.contains("lc_movement_rule((*member_slot)->field_70, 1)"));
+
+                const QString ringDraw = byUnit.value("src/overlays/descriptor_07/func_00113C8C.c");
+                QVERIFY(!ringDraw.isEmpty());
+                QVERIFY2(!ringDraw.contains("D_801EB2F0[selected->unit_kind]") &&
+                             !ringDraw.contains("D_801EB2F0[(unit)->unit_kind]"),
+                         "Raw D_801EB2F0[unit_kind] read remains (FPE crash when selecting unit)");
+                if (withAllBugfixes)
+                    QVERIFY(ringDraw.contains("D_801EB2F0[((unit)->unit_kind == 0) ? 0 : lc_movement_kind((unit)->unit_kind)]"));
+                else
+                    QVERIFY(ringDraw.contains("D_801EB2F0[(selected->unit_kind == 0) ? 0 : lc_movement_kind(selected->unit_kind)]"));
+
+                // Both 7-icon movement sheets must normalize custom movement IDs via lc_movement_kind().
+                QVERIFY(byUnit.value("src/overlays/descriptor_09/stage_map_squad_summary.c")
+                            .contains("lc_movement_kind((u32)movement + 1U)"));
+                QVERIFY(byUnit.value("src/ui/dma_00087200/army_org_roster_rows_and_panel_widgets.c")
+                            .contains("lc_movement_kind(index)"));
+
+                // Remaining flight / immobile / cross-region / raw-resolver sites must all be wired.
+                QVERIFY(byUnit.value("src/overlays/descriptor_07/map_unit_avoidance_and_idle_pursuit.c")
+                            .contains("lc_movement_rule(unit_kind, 1)"));
+                const QString cmdHandlers = byUnit.value("src/overlays/descriptor_07/stage_map_command_handlers.c");
+                QCOMPARE(cmdHandlers.count("!lc_movement_rule(unit->unit_kind, 0)"), withAllBugfixes ? 2 : 1);
+                QVERIFY(!cmdHandlers.contains("unit->unit_kind == 7"));
+                const QString passability = byUnit.value("src/overlays/descriptor_07/stage_map_hit_tests_and_passability.c");
+                QVERIFY(passability.contains(withAllBugfixes ? "!lc_movement_rule(raw_kind, 2)"
+                                                             : "!lc_movement_rule(unit->unit_kind, 2)"));
+                QVERIFY(byUnit.value("src/lib/stage_map_update_waypoint_labels.c")
+                            .contains("lc_movement_rule(selected_unit->unit_kind, 1)"));
+                QVERIFY(byUnit.value("src/overlays/scenario/loader_00165fc0/stage_map_unit_facing_selection.c")
+                            .contains("lc_movement_rule(unit->unit_kind, 0)"));
+                QCOMPARE(byUnit.value("src/overlays/descriptor_08/stage_map_marker_animation.c")
+                             .count("lc_movement_rule("), 5); // 1 extern decl + 4 call sites
+                QVERIFY(!byUnit.value("src/overlays/descriptor_08/stage_map_marker_animation.c")
+                             .contains("unit_kind == 1"));
+                QVERIFY(byUnit.value("src/overlays/descriptor_08/stage_map_marker_state_handlers.c")
+                            .contains("lc_movement_rule(marker->unit->unit_kind, 1)"));
+                QCOMPARE(byUnit.value("src/overlays/scenario/loader_0017f9c0/stage_map_clash_preview.c")
+                             .count("lc_movement_rule(unit->unit_kind, 1)"), 2);
+                QVERIFY(byUnit.value("src/lib/army_org_preview_squad_edit_stats.c").contains("lc_movement_raw("));
+                QVERIFY(byUnit.value("src/lib/army_resolve_template_squad_movement.c").contains("lc_movement_raw("));
+                QVERIFY(byUnit.value("src/overlays/descriptor_17/campaign_menu_army_presets.c").contains("lc_movement_raw("));
+                QVERIFY(byUnit.value("src/ui/dma_00087200/army_org_squad_formation_menus.c").contains("lc_movement_raw("));
             }
         });
     }

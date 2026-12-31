@@ -1033,6 +1033,13 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
                 "        lc_portal_backoff = 14;\n"
                 "    }\n"
                 "}\n";
+            if (options.movementActive) {
+                portalCode.replace(
+                    "static void lc_tick_custom_portals(void) {",
+                    "extern int lc_movement_rule(unsigned int, unsigned int);\n"
+                    "static void lc_tick_custom_portals(void) {");
+                portalCode.replace("(su->unit_kind == 1)", "lc_movement_rule(su->unit_kind, 1)");
+            }
 
             addRuleTransform(
                 composer, "builtin:custom_portals:decl",
@@ -3632,12 +3639,13 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             {{"            if (unit->unit_kind == 1)",
               "            if (lc_movement_rule(unit->unit_kind, 1))"}});
 
-        // 14.13 map_unit_avoidance_and_idle_pursuit.c: avoidance step speed factor.
+        // 14.13 map_unit_avoidance_and_idle_pursuit.c: avoidance step speed factor & mapFlight height.
         addRuleTransform(
             composer, "builtin:movement:avoidance_decl",
             "src/overlays/descriptor_07/map_unit_avoidance_and_idle_pursuit.c", {},
             {{"extern void func_00106CE0(f32 *angle, f32 *field94, f32 step);",
               "extern void func_00106CE0(f32 *angle, f32 *field94, f32 step);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);\n"
               "extern float lc_movement_factor(unsigned int, float, int);"}});
         addRuleTransform(
             composer, "builtin:movement:avoidance_speed",
@@ -3645,6 +3653,12 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "func_001284C4",
             {{"step_x = sine_x * ((19.0f - query) * numeric_value / (f32)(adjustment + 17));",
               "step_x = sine_x * (lc_movement_factor((u32)unit->unit_kind, query + 16.0f, 0) * numeric_value / (f32)(adjustment + 17));"}});
+        addRuleTransform(
+            composer, "builtin:movement:avoidance_flight",
+            "src/overlays/descriptor_07/map_unit_avoidance_and_idle_pursuit.c",
+            "func_001289BC",
+            {{"        if (unit_kind == 1) {",
+              "        if (lc_movement_rule(unit_kind, 1)) {"}});
 
         // 14.14 map_unit_legion_movement.c: legion step speed factor & cap (+ Bugfix 2.21 flight rule).
         addRuleTransform(
@@ -3725,7 +3739,7 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
               "    if (gStageMapClock.hour.value < 6 || gStageMapClock.hour.value >= 18) {\n"
               "        record->half_b6 += (u16)lc_movement_rule(record->unit_kind, 8);"}});
 
-        // 14.16 stage_map_marker_animation.c (ovl_08): mapFlight (1) rule.
+        // 14.16 stage_map_marker_animation.c & stage_map_marker_state_handlers.c (ovl_08): mapFlight (1) rule.
         addRuleTransform(
             composer, "builtin:movement:marker_anim_decl",
             "src/overlays/descriptor_08/stage_map_marker_animation.c", {},
@@ -3737,6 +3751,32 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "src/overlays/descriptor_08/stage_map_marker_animation.c", "func_00146094",
             {{"    if (((MapUnit *)record)->unit_kind == 1) {",
               "    if (lc_movement_rule(((MapUnit *)record)->unit_kind, 1)) {"}});
+        addRuleTransform(
+            composer, "builtin:movement:marker_anim_750c",
+            "src/overlays/descriptor_08/stage_map_marker_animation.c", "func_0014750C",
+            {{"        if (marker->unit->unit_kind == 1) {",
+              "        if (lc_movement_rule(marker->unit->unit_kind, 1)) {"}});
+        addRuleTransform(
+            composer, "builtin:movement:marker_anim_7720",
+            "src/overlays/descriptor_08/stage_map_marker_animation.c", "func_00147720",
+            {{"    if (marker->unit->unit_kind == 1) {",
+              "    if (lc_movement_rule(marker->unit->unit_kind, 1)) {"}});
+        addRuleTransform(
+            composer, "builtin:movement:marker_anim_79d0",
+            "src/overlays/descriptor_08/stage_map_marker_animation.c", "func_001479D0",
+            {{"    if (unit->unit_kind == 1) {",
+              "    if (lc_movement_rule(unit->unit_kind, 1)) {"}});
+        addRuleTransform(
+            composer, "builtin:movement:marker_state_decl",
+            "src/overlays/descriptor_08/stage_map_marker_state_handlers.c", {},
+            {{"void func_00147FA8(void);",
+              "void func_00147FA8(void);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:marker_state_9a10",
+            "src/overlays/descriptor_08/stage_map_marker_state_handlers.c", "func_00149A10",
+            {{"        if (marker->unit->unit_kind == 1) {",
+              "        if (lc_movement_rule(marker->unit->unit_kind, 1)) {"}});
 
         // 14.17 scenario_stage_setup.c: mapFlight (1) initial placement height.
         addRuleTransform(
@@ -3776,6 +3816,214 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
             "src/battle/battle_child_return_motion.c", "func_0021E50C",
             {{"        selector = state->actor->secondary_class_id.word;",
               "        selector = lc_movement_profile_selector(lc_movement_raw(state->actor->primary_class_id.word, state->actor->secondary_class_id.word), state->actor->secondary_class_id.word);"}});
+
+        // 14.19 stage_map_cursor_hits_contacts_and_event_checks.c (ovl_07):
+        //       D_801EB2F0 is a fixed 8-float detection-radius table (0..7); indices 10+ hold
+        //       0xFFFFFFFF (NaN) from D_801EB318 and trigger a VR4300 Exc=15 FPE crash on any
+        //       custom movement type >= 8. Map nonzero IDs via lc_movement_kind() and wire
+        //       mapFlight height in func_00108C1C.
+        addRuleTransform(
+            composer, "builtin:movement:cursor_hits_decl",
+            "src/lib/stage_map_cursor_hits_contacts_and_event_checks.c", {},
+            {{"extern f32 D_801EB2F0[];",
+              "extern f32 D_801EB2F0[];\n"
+              "extern int lc_movement_kind(unsigned int);\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:cursor_hits_height",
+            "src/lib/stage_map_cursor_hits_contacts_and_event_checks.c", "func_00108C1C",
+            {{"if ((*member_slot)->field_70 == 1) {",
+              "if (lc_movement_rule((*member_slot)->field_70, 1)) {"}});
+        addRuleTransform(
+            composer, "builtin:movement:cursor_hits_radius_94bc",
+            "src/lib/stage_map_cursor_hits_contacts_and_event_checks.c", "func_001094BC",
+            {{"radius = D_801F3A38 * D_801EB2F0[unit->field_70];",
+              "radius = D_801F3A38 * D_801EB2F0[(unit->field_70 == 0) ? 0 : lc_movement_kind(unit->field_70)];"}});
+        addRuleTransform(
+            composer, "builtin:movement:cursor_hits_radius_a128",
+            "src/lib/stage_map_cursor_hits_contacts_and_event_checks.c", "func_0010A128",
+            {{"radius = D_801F3A38 * D_801EB2F0[unit->field_70];",
+              "radius = D_801F3A38 * D_801EB2F0[(unit->field_70 == 0) ? 0 : lc_movement_kind(unit->field_70)];"}});
+
+        // 14.20 func_00113C8C.c (ovl_07): selected-unit detection ring scale (D_801EB2F0[unit_kind]).
+        //       Composes with bugfix `stage_map_ui_sparkle_and_fog_visuals` which fixes `selected->unit_kind` to `(unit)->unit_kind`.
+        {
+            const bool ringFix = tools.bugfixes().isEnabled("stage_map_ui_sparkle_and_fog_visuals");
+            const QByteArray kindExpr = ringFix ? QByteArray("(unit)->unit_kind") : QByteArray("selected->unit_kind");
+            addRuleTransform(
+                composer, "builtin:movement:ring_radius",
+                "src/overlays/descriptor_07/func_00113C8C.c", {},
+                {{"extern float D_801F39A4, D_801F3A38, D_801EAC58, D_801EB2F0[];",
+                  "extern float D_801F39A4, D_801F3A38, D_801EAC58, D_801EB2F0[];\n"
+                  "extern int lc_movement_kind(unsigned int);"},
+                 {"scale = D_801F3A38 * D_801EB2F0[" + kindExpr + "] / D_801F39A4 * (D_801F39A4 / 1.45f);",
+                  "scale = D_801F3A38 * D_801EB2F0[(" + kindExpr + " == 0) ? 0 : lc_movement_kind(" + kindExpr + ")] / D_801F39A4 * (D_801F39A4 / 1.45f);"}});
+        }
+
+        // 14.21 stage_map_squad_summary.c (ovl_09): normalize custom movement IDs onto the 7-icon sheet.
+        addRuleTransform(
+            composer, "builtin:movement:stage_icon_decl",
+            "src/overlays/descriptor_09/stage_map_squad_summary.c", {},
+            {{"#include \"game/unit_record_lookup.h\"",
+              "#include \"game/unit_record_lookup.h\"\n"
+              "extern int lc_movement_kind(unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:stage_icon_body",
+            "src/overlays/descriptor_09/stage_map_squad_summary.c", "stage_map_draw_movement_type",
+            {{"        row = movement / 3U;",
+              "        movement = (u8)(lc_movement_kind((u32)movement + 1U) - 1);\n"
+              "        row = movement / 3U;"}});
+
+        // 14.22 army_org_roster_rows_and_panel_widgets.c (dma_00087200): normalize custom IDs onto 7-icon sheet.
+        addRuleTransform(
+            composer, "builtin:movement:army_org_icon_decl",
+            "src/ui/dma_00087200/army_org_roster_rows_and_panel_widgets.c", {},
+            {{"#include \"game/scenario_item_views.h\"",
+              "#include \"game/scenario_item_views.h\"\n"
+              "extern int lc_movement_kind(unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:army_org_icon_body",
+            "src/ui/dma_00087200/army_org_roster_rows_and_panel_widgets.c",
+            "army_org_draw_movement_type_icon",
+            {{"    s32 frame = index - 1;",
+              "    s32 frame = (index != 0 && index != 0xFF) ? (lc_movement_kind(index) - 1) : ((s32)index - 1);"}});
+
+        // 14.23 stage_map_command_handlers.c (ovl_07): canMove (0) rule for waypoint & facing commands.
+        addRuleTransform(
+            composer, "builtin:movement:cmd_handlers_decl",
+            "src/overlays/descriptor_07/stage_map_command_handlers.c", {},
+            {{"#include \"game/unit_record_lookup.h\"",
+              "#include \"game/unit_record_lookup.h\"\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:cmd_handlers_immobile",
+            "src/overlays/descriptor_07/stage_map_command_handlers.c",
+            "stage_map_cmd_begin_waypoint_edit",
+            {{"    } else if (unit->unit_kind == 7) {",
+              "    } else if (!lc_movement_rule(unit->unit_kind, 0)) {"}});
+        if (tools.bugfixes().isEnabled("stage_and_world_map_rule_leaks")) {
+            addRuleTransform(
+                composer, "builtin:movement:cmd_handlers_facing_immobile",
+                "src/overlays/descriptor_07/stage_map_command_handlers.c",
+                "stage_map_cmd_begin_facing_selection",
+                {{"    } else if (unit->unit_kind == 7) {",
+                  "    } else if (!lc_movement_rule(unit->unit_kind, 0)) {"}});
+        }
+
+        // 14.24 stage_map_hit_tests_and_passability.c (ovl_07): mapFlight (1) & crossRegions (2) rules.
+        //       Composes with bugfix `legion_move_type_flight_passability_regroup` which rewrites `unit->unit_kind != 1` to `raw_kind != 1`.
+        addRuleTransform(
+            composer, "builtin:movement:passability_decl",
+            "src/overlays/descriptor_07/stage_map_hit_tests_and_passability.c", {},
+            {{"extern u8 D_800E7AC5;",
+              "extern u8 D_800E7AC5;\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        {
+            const bool legFix = tools.bugfixes().isEnabled("legion_move_type_flight_passability_regroup");
+            const QByteArray crossExpr = legFix ? QByteArray("raw_kind") : QByteArray("unit->unit_kind");
+            addRuleTransform(
+                composer, "builtin:movement:passability_body",
+                "src/overlays/descriptor_07/stage_map_hit_tests_and_passability.c",
+                "stage_map_check_cell_passable",
+                {{"    if (kind == 1)\n"
+                  "        kind = 2;",
+                  "    if (lc_movement_rule(kind, 1))\n"
+                  "        kind = 2;"},
+                 {"    if (D_801F361C && " + crossExpr + " != 1) {",
+                  "    if (D_801F361C && !lc_movement_rule(" + crossExpr + ", 2)) {"}});
+        }
+
+        // 14.25 stage_map_update_waypoint_labels.c (loader_00165fc0): mapFlight (1) height label check.
+        addRuleTransform(
+            composer, "builtin:movement:waypoint_labels_decl",
+            "src/lib/stage_map_update_waypoint_labels.c", {},
+            {{"extern u8 D_800E7AB9[];",
+              "extern u8 D_800E7AB9[];\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:waypoint_labels_flight",
+            "src/lib/stage_map_update_waypoint_labels.c", "func_00165FC0",
+            {{"if (selected_unit->unit_kind == 1 &&",
+              "if (lc_movement_rule(selected_unit->unit_kind, 1) &&"}});
+
+        // 14.26 stage_map_unit_facing_selection.c (loader_00165fc0): canMove (0) facing guard.
+        addRuleTransform(
+            composer, "builtin:movement:facing_decl",
+            "src/overlays/scenario/loader_00165fc0/stage_map_unit_facing_selection.c", {},
+            {{"#include \"game/unit_record_lookup.h\"",
+              "#include \"game/unit_record_lookup.h\"\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:facing_immobile",
+            "src/overlays/scenario/loader_00165fc0/stage_map_unit_facing_selection.c", "func_0016E868",
+            {{"if (func_0012DA10(unit) && unit->unit_kind != 7) {",
+              "if (func_0012DA10(unit) && lc_movement_rule(unit->unit_kind, 0)) {"}});
+
+        // 14.27 stage_map_clash_preview.c (loader_0017f9c0): mapFlight (1) portrait mode.
+        addRuleTransform(
+            composer, "builtin:movement:clash_preview_decl",
+            "src/overlays/scenario/loader_0017f9c0/stage_map_clash_preview.c", {},
+            {{"extern u8 D_80214A68;",
+              "extern u8 D_80214A68;\n"
+              "extern int lc_movement_rule(unsigned int, unsigned int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:clash_preview_flight",
+            "src/overlays/scenario/loader_0017f9c0/stage_map_clash_preview.c",
+            "stage_map_load_clash_leader_portraits",
+            {{"mode = unit->unit_kind == 1 && !(unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER);",
+              "mode = lc_movement_rule(unit->unit_kind, 1) && !(unit->flags & MAP_UNIT_FLAG_LEGION_FOLLOWER);", true}});
+
+        // 14.28 Preserve raw custom movement IDs in squad-movement resolvers so custom types >= 8
+        //       are not collapsed back to 1..7 by class_get_movement_type().
+        addRuleTransform(
+            composer, "builtin:movement:preview_stats_decl",
+            "src/lib/army_org_preview_squad_edit_stats.c", {},
+            {{"s32 army_resolve_squad_movement_type(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);",
+              "s32 army_resolve_squad_movement_type(u8 first, u8 second, u8 third, u8 fourth, u8 fifth);\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:preview_stats_body",
+            "src/lib/army_org_preview_squad_edit_stats.c", "func_000C0EDC",
+            {{"class_get_movement_type(record->primary_class_id, record->secondary_class_id);",
+              "lc_movement_raw(record->primary_class_id, record->secondary_class_id);"},
+             {"movement_type = class_get_movement_type(primary, secondary);",
+              "movement_type = lc_movement_raw(primary, secondary);"}});
+        addRuleTransform(
+            composer, "builtin:movement:template_move_decl",
+            "src/lib/army_resolve_template_squad_movement.c", {},
+            {{"unsigned char class_get_movement_type(int, int);",
+              "unsigned char class_get_movement_type(int, int);\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:template_move_body",
+            "src/lib/army_resolve_template_squad_movement.c", "func_002487E0",
+            {{"v[i] = class_get_movement_type(record->primary_class_id, record->secondary_class_id);",
+              "v[i] = lc_movement_raw(record->primary_class_id, record->secondary_class_id);"}});
+        addRuleTransform(
+            composer, "builtin:movement:campaign_presets_decl",
+            "src/overlays/descriptor_17/campaign_menu_army_presets.c", {},
+            {{"#include \"game/class_field_lookups.h\"",
+              "#include \"game/class_field_lookups.h\"\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:campaign_presets_body",
+            "src/overlays/descriptor_17/campaign_menu_army_presets.c", "campaign_menu_init_squads",
+            {{"movement[slot] = class_get_movement_type(character->primary_class_id, character->secondary_class_id);",
+              "movement[slot] = lc_movement_raw(character->primary_class_id, character->secondary_class_id);"}});
+        addRuleTransform(
+            composer, "builtin:movement:squad_creation_decl",
+            "src/ui/dma_00087200/army_org_squad_formation_menus.c", {},
+            {{"#include \"game/class_field_lookups.h\"",
+              "#include \"game/class_field_lookups.h\"\n"
+              "extern unsigned char lc_movement_raw(int, int);"}});
+        addRuleTransform(
+            composer, "builtin:movement:squad_creation_body",
+            "src/ui/dma_00087200/army_org_squad_formation_menus.c",
+            "army_org_update_squad_creation_menu",
+            {{"squad->field_1D = class_get_movement_type(character->record.primary_class_id,\n"
+              "                    character->record.secondary_class_id);",
+              "squad->field_1D = lc_movement_raw(character->record.primary_class_id,\n"
+              "                    character->record.secondary_class_id);"}});
     }
 
     // 15. Body & Sprite Wave A systems (body-height, body-markers, pose-runtime, body-selection,

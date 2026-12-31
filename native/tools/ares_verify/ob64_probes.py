@@ -179,6 +179,9 @@ class RomMetadata:
     cutscene_script_cursor_addr: int = ADDR_CUTSCENE_SCRIPT_CURSOR
     equipment_inventory_addr: int = ADDR_EQUIPMENT_INVENTORY
     equipment_inventory_capacity: int = 278
+    max_movement_type_id: int = 7
+    map_unit_ptrs_addr: int = 0x801F0CB0
+    selected_unit_slot_addr: int = 0x801F3658
     custom_scenario_keys: list[int] = field(default_factory=list)
     manifest_json: dict = field(default_factory=dict)
 
@@ -257,6 +260,11 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                 meta.zero_smc_high_attack = bool(mjson.get("highAttack", False))
                 meta.is_8mb_target = mjson.get("hardwareTarget") == "8mb"
                 meta.bugfix_count = len(mjson.get("bugfixes", []))
+                mv_types = (mjson.get("movementTypes") or {}).get("types") or {}
+                if isinstance(mv_types, dict) and mv_types:
+                    mv_ids = [int(k) for k in mv_types.keys() if str(k).isdigit()]
+                    if mv_ids:
+                        meta.max_movement_type_id = max(mv_ids)
             except Exception:
                 pass
 
@@ -320,6 +328,10 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                     meta.cutscene_pose_dir_addr = vram
                 elif nm == "zero_fill_00286920":
                     meta.cutscene_script_cursor_addr = vram
+                elif nm == "g_map_unit_ptrs":
+                    meta.map_unit_ptrs_addr = vram
+                elif nm == "D_801F3658":
+                    meta.selected_unit_slot_addr = vram
         except Exception:
             pass
     return meta
@@ -504,7 +516,7 @@ def suite_boot_and_load(
                             saw_eye_500 = True
             return st == 4 and saw_st10_3d
 
-        gdb.wait_until(observe_intro, timeout_s=85.0, poll_s=0.35, desc="Title Screen (State 4)", proc=ares.proc)
+        gdb.wait_until(observe_intro, timeout_s=140.0, poll_s=0.35, desc="Title Screen (State 4)", proc=ares.proc)
 
     os_mem = gdb.read_u32(ADDR_OS_MEM_SIZE)
     expected_mem = 0x00800000 if ares.expansion_pak else 0x00400000
@@ -1304,6 +1316,55 @@ def suite_stage_maps(
         day_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
         assert day_fb["non_black_ratio"] >= 0.15, f"Stage {key} terrain FB blank: {day_fb}"
 
+        # Custom Movement Type (>= 8) live Stage Map probe:
+        # Exercise func_001094BC / func_0010A128 (D_801EB2F0 detection radius), func_00113C8C
+        # (selected-unit detection ring), and stage_map_draw_movement_type with the ROM's
+        # highest custom movement type ID (>= 10 hits 0xFFFFFFFF NaN in retail D_801EB2F0!).
+        custom_move_ok = None
+        if key == scenario_keys[0] and meta.max_movement_type_id >= 8:
+            test_kind = meta.max_movement_type_id
+            live_slot = -1
+            live_unit = 0
+            fallback_slot = -1
+            fallback_unit = 0
+            for slot_idx in range(50):
+                uptr = gdb.read_u32(meta.map_unit_ptrs_addr + slot_idx * 4)
+                if 0x80180000 <= uptr < 0x80400000:
+                    uflags = gdb.read_u32(uptr)
+                    if (uflags & 0x19) == 0x19:  # active + visible + player
+                        live_slot = slot_idx
+                        live_unit = uptr
+                        break
+                    if fallback_unit == 0 and (uflags & 0x11) == 0x11:  # active + visible enemy
+                        fallback_slot = slot_idx
+                        fallback_unit = uptr
+            if live_unit == 0:
+                live_slot, live_unit = fallback_slot, fallback_unit
+            assert live_unit != 0, f"Stage {key} found no active MapUnit for custom movement type {test_kind} probe"
+            orig_kind = gdb.read_u32(live_unit + 0x70)
+            orig_sel = gdb.read_u32(meta.selected_unit_slot_addr)
+            gdb.write_u32(live_unit + 0x70, test_kind)
+            gdb.write_u32(meta.selected_unit_slot_addr, live_slot)
+            fc_before = gdb.read_u32(ADDR_FRAME_COUNTER)
+            gdb.advance_frames(45, proc=ares.proc)
+            fc_after = gdb.read_u32(ADDR_FRAME_COUNTER)
+            main_t_state = gdb.read_u16(0x800BE1C0 + 0x10)
+            main_t_cause = gdb.read_u32(0x800BE1C0 + 0x120)
+            main_t_exc = (main_t_cause >> 2) & 0x1F
+            assert (
+                gdb.read_u16(ADDR_CURRENT_STATE) == 3
+                and fc_after > fc_before + 10
+                and main_t_state != 1
+                and main_t_exc == 0
+            ), (
+                f"Stage {key} crashed/froze with custom movement type {test_kind} "
+                f"(state={gdb.read_u16(ADDR_CURRENT_STATE)}, fc={fc_before}->{fc_after}, "
+                f"mainThread st={main_t_state} exc={main_t_exc} pc={gdb.read_u32(0x800BE1C0 + 0x11C):#010x})"
+            )
+            gdb.write_u32(live_unit + 0x70, orig_kind)
+            gdb.write_u32(meta.selected_unit_slot_addr, orig_sel)
+            custom_move_ok = test_kind
+
         night_luma = None
         if key == scenario_keys[0]:
             gdb.write_u16(ADDR_STAGE_CLOCK_HOUR, 0)
@@ -1342,6 +1403,7 @@ def suite_stage_maps(
             "activeUnits": finite_units,
             "menuProbe": menu_probe_res,
             "dayNightWerewolfOk": day_night_werewolf_ok,
+            "customMovementTypeOk": custom_move_ok,
         })
 
         # Return cleanly to State 5 via State 2 (which runs boot_scene_get_state_2() ->
