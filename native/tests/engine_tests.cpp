@@ -5835,8 +5835,8 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                         work.path(), "menu_config", 0, ".data",
                         configHeaders, layout.dataSymbols);
                     QCOMPARE(configData.first(36),
-                             QByteArray::fromHex("0000010000002528000027300000294000002b50802508000"
-                                                 "000080000000c0000000d00"));
+                             QByteArray::fromHex("000000ff00002528000027300000293000002b30802508000"
+                                                 "00007f800000bf400000cf3"));
                 }
             }
         }
