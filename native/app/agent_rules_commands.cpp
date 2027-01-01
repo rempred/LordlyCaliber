@@ -143,6 +143,8 @@ QJsonValue rules(AgentExecutionContext &ctx, const QJsonObject &o) {
             {"estimatedOverflowKiB", budget.estimatedOverflowKiB},
             {"projectedFreeHeapKiB", budget.projectedFreeHeapKiB},
             {"requiredFreeHeapKiB", Stock4MiBBudgetEstimate::requiredFreeHeapKiB},
+            {"tightHeapWarnKiB", Stock4MiBBudgetEstimate::tightHeapWarnKiB},
+            {"advisory", true},
             {"exceedsHardFloor", budget.exceedsHardFloor},
             {"tightWarning", budget.tightWarning},
             {"summary", budget.summary}};

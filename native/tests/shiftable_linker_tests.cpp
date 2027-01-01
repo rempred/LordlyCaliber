@@ -1007,6 +1007,14 @@ class ShiftableLinkerTests final : public QObject {
             {
                 auto bssEdit = edit("src/overlays/descriptor_12/effect_task_scheduler.c");
                 bssEdit.source += "\nu8 lc_test_bss_only_ring[512];\n";
+                ShiftableFeatureConstraints tight;
+                tight.allowOverflowArena = tight.require4mbOverflow = true;
+                tight.arenaCeiling = 0x803a8000U;
+                auto noSpill = retail;
+                const auto linked = ShiftableLinker(tools).link(retail, noSpill, {force("ovl_00")}, tight);
+                QCOMPARE(linked.layout.overflow.romStart, 0U);
+                QCOMPARE(linked.layout.overflow.bssBytes, 0U);
+                rejected({bssEdit}, "heap headroom", tight);
                 for (const bool target4mb : {false, true}) {
                     auto image = retail;
                     ShiftableFeatureConstraints features;

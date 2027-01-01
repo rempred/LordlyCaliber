@@ -44,6 +44,7 @@ def verify_rom(
     fail_ppm_dir: Optional[pathlib.Path] = None,
     capture_dir: Optional[pathlib.Path] = None,
     export_report: Optional[dict] = None,
+    fixture: str = "",
 ) -> dict:
     """Run requested verification suites on a single ROM inside one persistent Ares session."""
     t_all = time.monotonic()
@@ -51,6 +52,7 @@ def verify_rom(
     ares_path = find_ares_executable(str(ares_exe) if ares_exe else None)
     cli_path = find_cli_executable(str(cli_exe) if cli_exe else None)
     meta = inspect_rom_metadata(rom_path)
+    meta.fixture = fixture
     use_exp_pak = meta.is_8mb_target if expansion_pak is None else expansion_pak
     if suites:
         selected = list(suites)
@@ -61,6 +63,8 @@ def verify_rom(
     if "boot" not in selected:
         selected.insert(0, "boot")
 
+    if not __debug__:
+        raise RuntimeError("ares_verify requires Python assertions enabled (do not run with -O)")
     if fail_ppm_dir is not None:
         fail_ppm_dir.mkdir(parents=True, exist_ok=True)
 
@@ -69,6 +73,7 @@ def verify_rom(
     report: dict = {
         "rom": str(rom_path),
         "romName": rom_path.name,
+        "fixture": fixture,
         "expansionPak": use_exp_pak,
         "forceInterpreter": force_interpreter,
         "tier": tier,
@@ -117,6 +122,8 @@ def verify_rom(
                             keys.append(meta.custom_scenario_keys[0])
                     else:
                         keys = [1]
+                    if fixture == "gwc" and 2 not in keys:
+                        keys.append(2)
                     res = suite_stage_maps(ares, gdb, meta, scenario_keys=keys, capture_dir=capture_dir)
                 elif name == "suspend":
                     suspend_key = scenarios[0] if scenarios else 1
@@ -184,6 +191,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--toolchain", type=pathlib.Path, default=None, help="N64 MIPS compiler directory for --project export")
     parser.add_argument("--ares", type=pathlib.Path, default=None, help="Path to ares.exe")
     parser.add_argument("--cli", type=pathlib.Path, default=None, help="Path to LordlyCaliber-cli.exe")
+    parser.add_argument("--fixture", choices=("gwc",), default="")
     parser.add_argument("--exp-pak", action="store_true", default=None, help="Force 8 MiB Expansion Pak")
     parser.add_argument("--stock-4mb", action="store_true", help="Force 4 MiB Stock N64")
     parser.add_argument("--interpreter", action="store_true", help="Force Ares CPU interpreter mode")
@@ -267,6 +275,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             fail_ppm_dir=args.fail_ppm_dir,
             capture_dir=args.capture_dir,
             export_report=export_report,
+            fixture=args.fixture,
         )
         if args.project is not None:
             report["project"] = str(args.project.resolve())

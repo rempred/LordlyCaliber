@@ -76,8 +76,8 @@ struct ProjectCapabilities {
 };
 struct Stock4MiBBudgetEstimate {
     static constexpr int arenaTotalKiB = 1776;
-    static constexpr int requiredFreeHeapKiB = 1344;
-    static constexpr int tightHeapWarnKiB = 1420;
+    static constexpr int requiredFreeHeapKiB = 1424;
+    static constexpr int tightHeapWarnKiB = 1488;
 
     int permanentKiB = 0;
     int estimatedOverflowKiB = 0;

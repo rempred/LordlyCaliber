@@ -219,6 +219,8 @@ def _run_entry(
         ares_exe=ares_exe,
         cli_exe=cli_exe,
         expansion_pak=entry.get("expansionPak"),
+        fixture=entry.get("fixture", entry.get("name", "")),
+        capture_dir=entry.get("captureDir"),
         force_interpreter=bool(entry.get("interpreter", False)),
         port=base_port + idx,
         tier=tier,
@@ -234,6 +236,8 @@ def _run_entry(
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Run parallel Ares v148 verification matrix")
+    parser.add_argument("--gwc", type=pathlib.Path, help="Run the same Stock GWC export on 4 and 8 MiB installed RAM")
+    parser.add_argument("--capture-dir", type=pathlib.Path)
     parser.add_argument("--roms", nargs="+", default=None, help="ROM specs: path[:4mb|:8mb]")
     parser.add_argument(
         "--preset",
@@ -255,8 +259,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--json-out", type=pathlib.Path, default=None)
     args = parser.parse_args(argv)
 
-    if not args.roms and not args.preset:
-        parser.error("Provide --roms or --preset regression")
+    if not args.roms and not args.preset and not args.gwc:
+        parser.error("Provide --roms, --gwc or --preset regression")
 
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="lc_ares_matrix_") as tmpdir:
@@ -274,6 +278,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"=== Building 4-archetype regression matrix onto {base_rom.name} ===", flush=True)
             entries.extend(_build_regression_preset(base_rom, pathlib.Path(tmpdir), cli_path, tc_path))
 
+        if args.gwc:
+            for expansion in (False, True):
+                entries.append({"name": "gwc_stock_8mb" if expansion else "gwc_stock_4mb",
+                                "fixture": "gwc", "rom": str(args.gwc), "expansionPak": expansion})
         for spec in (args.roms or []):
             exp_pak: Optional[bool] = None
             rom_str = spec
@@ -285,6 +293,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                 exp_pak = True
             entries.append({"rom": rom_str, "expansionPak": exp_pak})
 
+        if args.capture_dir:
+            for idx, entry in enumerate(entries):
+                entry["captureDir"] = args.capture_dir / entry.get("name", str(idx))
         results: list[dict] = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(args.workers, len(entries))) as pool:
             futs = [

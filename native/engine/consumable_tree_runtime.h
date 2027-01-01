@@ -5,7 +5,9 @@
 namespace lordly {
 struct ConsumableTreePlacement {
     static constexpr int descriptorOffset=0x27c5400, descriptorSize=64;
-    quint32 version = 2;
+    static constexpr int stateBytes = 2240;
+    quint32 version = 3;
+    quint32 romTailOffset = 0, romTailSize = 0, romTailCrc = 0, jsonOffsetInTail = 0, jsonLength = 0;
     quint32 offset=0,address=0,size=0;
     QByteArray data;
     QJsonObject model;
@@ -13,7 +15,7 @@ struct ConsumableTreePlacement {
     quint32 treeHasEntry=0;
     quint32 treeContextEntry=0;
     quint32 treeAllowedEntry=0;
-    quint32 treePrepareEntry=0;
+    quint32 treeBeginEntry=0, treePrepareEntry=0;
     quint32 treeEffectEntry=0;
     quint32 treeDisplayKindEntry=0;
     quint32 fixedHealEntry=0;

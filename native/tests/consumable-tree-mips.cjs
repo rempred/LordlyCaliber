@@ -39,16 +39,28 @@ for(const canUse of [true,false]){
  m.w32(0x80196af8,ui);m.set('a0',1);m.call(0x801d7bf0);assert.equal((m.r8(ui+0x1872+2)&128)===0,canUse);
 }
 console.log('Exported item trees: both branches, combined effects, one-time random rolls, single commit and revival passed.');
-// Group eligibility and independent member plans, including the Soldier HP cap.
-{
+// Army Org batches every non-character mode, including custom mode 3.
+for(const mode of [2,3]){
  const m=cpu(),base=characters+56;let groups=0x801971f2;
+ if(mode===3)m.trap(layout.sym(0x8016f540),c=>c.set('v0',3));
  for(let at=rom.indexOf('LC07CAPA',0x2800000);at>=0;at=rom.indexOf('LC07CAPA',at+8))if(at%16===0&&rom.readUInt32BE(at+12)===at){groups=rom.readUInt32BE(at+24)+0x3802;break;}
  m.w8(groups,1);m.w8(groups+1,100);m.w8(base+0x12,5);m.w16(base+0x16,200);m.w16(base+0x18,100);m.w8(base+0x32,20);m.w16(0x80190f82,900);m.w16(0x80190ebc+200,450);
  m.set('a0',3);m.set('a1',0);m.set('a2',0);m.call(0x802195bc);assert.equal(m.get('v0'),1);
  run(m,3,1,0);run(m,3,100,0);run(m,3,1,1);run(m,3,100,1);
  assert.equal(m.r16(base+0x18),190);assert.equal(m.r8(base+0x32),15);assert.equal(m.r16(0x80190ebc+200),540);
 }
-console.log('Squad targets and Soldier limits passed.');
+{
+ const m=cpu();
+ m.trap(layout.sym(0x8016f540),c=>c.set('v0',1));
+ for(const id of [1,2]){
+  m.w16(characters+id*56+0x16,200);m.w16(characters+id*56+0x18,100);
+  run(m,10,id,0);
+ }
+ run(m,10,1,1);run(m,10,2,1);
+ assert.equal(m.r16(characters+56+0x18),100,'new single use invalidates the abandoned plan');
+ assert.equal(m.r16(characters+112+0x18),137);
+}
+console.log('Character transaction reset, squad targets and Soldier limits passed.');
 // Retail Heal Pack internally probes Heal Leaf. That probe must remain native
 // even when Heal Leaf has an independently authored tree.
 for(const injured of [true,false]){

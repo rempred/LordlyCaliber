@@ -396,7 +396,7 @@ void ToolsEditor::refresh() {
             hardwareTargetStatus_->setStyleSheet("QLabel { color:#2f6b2f; }");
             hardwareTargetStatus_->setText(
                 "Compatible with stock 4 MiB N64 hardware (flash carts and unexpanded consoles). "
-                "Shifted code packs into the top of 4 MiB RAM (up to 384 KiB dynamically, keeping at least 1,344 KiB free for game heap) "
+                "Shifted code packs into the top of 4 MiB RAM (up to 352 KiB in 4 KiB steps, keeping at least 1,424 KiB free for game heap) "
                 "and never silently requires an Expansion Pak.");
         } else {
             hardwareTargetStatus_->setStyleSheet({});
@@ -430,7 +430,7 @@ void ToolsEditor::refresh() {
                     "Chaos Frame counter, Show Luck, Show average Alignment, Reserve XP, Expanded Army / Enemy Capacity, "
                     "Animation Overrides, Bug Fixes, High Attack Counts (8x battle stream on 4 MiB, 30x automatically with an Expansion Pak), "
                     "Portal Spawner, Custom Consumables & Bag Capacity, Custom Consumable Effects, Fatigue Tier HUD, Terrain and Map Edits, Classes, Attacks, "
-                    "Items, Shops, Audio, and Story Events (up to the automatic 4 MiB shifted-code budget, keeping at least 1,344 KiB free for game heap; if combined patches exceed 4 MiB headroom, switch to 8 MiB).</p>";
+                    "Items, Shops, Audio, and Story Events (up to the automatic 4 MiB shifted-code budget, keeping at least 1,424 KiB free for game heap; if combined patches exceed 4 MiB headroom, switch to 8 MiB).</p>";
             hardwareTargetFeatures_->setText(html);
         }
     }

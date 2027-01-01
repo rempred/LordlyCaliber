@@ -9,7 +9,23 @@ const h=new AttackPlaybackMachine(process.argv[2]),m=h.m;
 h.reset({action:25,retail:true,single:true,identity:73,current:73});
 for(const pc of [romSymbols.battle_show_attack_name_panel,romSymbols.battle_effect_id_to_attack_id])m.traps.delete(pc);
 const base=h.rom.readUInt32BE(0x27c5310),table=m.r32(base+20);
-assert(table,'caption allocation present');
+assert.equal(m.r32(base+8),9);
+const tail=m.r32(table), cache=h.owner+0xc0, transfers=new Map();
+function record(id) {
+ const slot=m.r8(table+12+id);
+ return slot ? tail+(slot-1)*736 : 0;
+}
+m.trap(0x8009da50,c=>{
+ const src=c.get('a0'),dst=c.get('a1'),len=c.get('a2');
+ assert.equal(len,736);assert.equal((src|dst)&15,0);
+ assert(!transfers.has(src),'repeated draws hit the label cache');
+ c.load(dst,h.rom.subarray(src,src+len));transfers.set(src,dst);
+});
+function check(id) {
+ const src=record(id),dst=drawn.at(-1);
+ assert.ok(dst);assert.equal(dst,transfers.get(src));
+ assert.deepEqual(Buffer.from(Array.from({length:736},(_,i)=>m.r8(dst+i))),h.rom.subarray(src,src+736));
+}
 let heap=0x80600000,reuse=0,windows=[],drawn=[];
 m.w8(0x800e9c0f,1);m.w32(romSymbols.g_display_list_cursor,0x80500000);m.w32(romSymbols.D_801D0830,0x80520000);
 m.trap(romSymbols.resource_alloc,c=>{const p=heap;heap+=(c.get('a0')+15)&~15;c.load(p,new Uint8Array(c.get('a0')));c.set('v0',p);});
@@ -25,18 +41,18 @@ let fallback=[];m.trap(h.e.lc_original_caption_image,c=>{fallback.push(c.get('a0
 const count=m.r32(base+12),ids=[15,25,...Array.from({length:count-159},(_,i)=>159+i)];
 let n=0;
 for(const side of [0,1])for(const id of ids) {
- const expected=m.r32(table+id*4);if(!expected)continue;
+ const expected=record(id);if(!expected)continue;
  h.call('lc_attack_caption_name',[id,side]);const node=windows.at(-1);
- drawn=[];selectedElements=[];h.call(romSymbols.lc_caption_draw,[node]);assert.equal(selectedElements.at(-1),id,'palette uses actual action');assert.equal(drawn.at(-1),expected,`image for action ${id}, side ${side}`);
+ drawn=[];selectedElements=[];h.call(romSymbols.lc_caption_draw,[node]);assert.equal(selectedElements.at(-1),id,'palette uses actual action');check(id);
  assert.equal(m.r16(drawn[0]+4),90);assert.equal(m.r16(drawn[0]+6),15);n++;
 }
 // Keep both side labels alive and interleave drawing, including identical names.
 if(count>160) {
 h.call('lc_attack_caption_name',[159,0]);const left=windows.at(-1);
 h.call('lc_attack_caption_name',[160,1]);const right=windows.at(-1);
-for(const [node,id] of [[left,159],[right,160],[left,159]]) {drawn=[];selectedElements=[];h.call(romSymbols.lc_caption_draw,[node]);assert.equal(drawn[0],m.r32(table+id*4));assert.equal(selectedElements.at(-1),id);}
-assert.notEqual(m.r32(table+159*4),m.r32(table+160*4));
-reuse=right;h.call('lc_attack_caption_name',[159,0]);drawn=[];h.call(romSymbols.lc_caption_draw,[right]);assert.equal(drawn[0],m.r32(table+159*4),'recycled opposite-side window');
+for(const [node,id] of [[left,159],[right,160],[left,159]]) {drawn=[];selectedElements=[];h.call(romSymbols.lc_caption_draw,[node]);check(id);assert.equal(selectedElements.at(-1),id);}
+assert.notEqual(record(159),record(160));
+reuse=right;h.call('lc_attack_caption_name',[159,0]);drawn=[];h.call(romSymbols.lc_caption_draw,[right]);check(159);
 }
 // Unedited attacks retain the native art lookup; captions are not globally replaced.
 h.call('lc_attack_caption_name',[55,1]);fallback=[];h.call(romSymbols.lc_caption_draw,[windows.at(-1)]);assert.equal(fallback.length,1);
@@ -44,7 +60,7 @@ h.call('lc_attack_caption_name',[55,1]);fallback=[];h.call(romSymbols.lc_caption
 const long=0x80530000;m.load(long,Buffer.from('A'.repeat(120)+'\0'));
 m.w32(h.records+25*16,long);m.w8(h.owner+0x5704,0x42);
 h.call('lc_attack_caption_name',[25,1]);assert.equal(m.r8(h.owner+0x5704),0x42);
-drawn=[];h.call(romSymbols.lc_caption_draw,[windows.at(-1)]);assert.equal(drawn[0],m.r32(table+25*4));
+drawn=[];h.call(romSymbols.lc_caption_draw,[windows.at(-1)]);check(25);
 // Animations-off action entries bypass the animated caption window. Execute
 // the separate original log frame, including its palette/index/image lookups.
 const logEntry=0x80540000;
@@ -53,12 +69,26 @@ for(const side of [0,1])for(const id of [...ids,55]) {
  m.w8(logEntry+0x27,id);m.w8(logEntry+0x2c,255);
  drawn=[];fallback=[];selectedElements=[];
  h.call(romSymbols.lc_caption_log_draw,[logEntry,180,100]);
- const expected=m.r32(table+id*4);
- if(expected)assert.equal(drawn.at(-1),expected,`animations-off artwork for attack ${id}, side ${side}`);
+ const expected=record(id);
+ if(expected)check(id);
  else assert.equal(fallback.length,1,'unedited log artwork retains native lookup');
  assert.equal(selectedElements.at(-1),id,'log palette uses its queued attack');
  n++;
 }
+h.call('lc_attack_caption_name',[25,1]);
+m.w8(logEntry+0x27,25);
+for(const full of [true,false]) {
+ for(let i=0;i<16;i++){m.w32(cache+i*12,full?border:0);m.w32(cache+i*12+4,i);}
+ let attempts=0;
+ m.trap(romSymbols.resource_alloc,c=>{assert.equal(c.get('a0'),736);attempts++;c.set('v0',0);});
+ drawn=[];m.w32(h.e.lc_caption_state+4,7);
+ h.call(romSymbols.lc_caption_draw,[windows.at(-1)]);
+ assert.equal(m.r32(h.e.lc_caption_state+4),7);
+ h.call(romSymbols.lc_caption_log_draw,[logEntry,180,100]);
+ assert.equal(m.r32(h.e.lc_caption_state+4),7);
+ assert.equal(attempts,full?0:2);assert.deepEqual(drawn,[]);
+}
+m.w32(h.e.lc_caption_state+4,0);
 // The shared element getter must retain the native five-argument ABI outside
 // caption drawing, including the halfword equipment argument on the stack.
 let forwarded;

@@ -30,7 +30,9 @@ const nativePixels = Buffer.from(fixture.pixels, 'hex'), nativePalettes = Buffer
 const descriptor = 0x27c5400, offset = rom.readUInt32BE(descriptor + 12), address = rom.readUInt32BE(descriptor + 16), size = rom.readUInt32BE(descriptor + 20);
 const data = rom.subarray(offset, offset + size), entry = data.readUInt32BE(24);
 assert.ok(entry >= address && entry < address + size);
-const model = JSON.parse(data.subarray(data.readUInt32BE(8), data.readUInt32BE(8) + data.readUInt32BE(12)));
+assert.equal(rom.readUInt32BE(descriptor + 8), 3);
+const tail = rom.readUInt32BE(descriptor + 28), json = tail + rom.readUInt32BE(descriptor + 40);
+const model = JSON.parse(rom.subarray(json, json + rom.readUInt32BE(descriptor + 44)));
 const pixels = 0x80510000, palettes = 0x80512000, resourcePointers = 0x80513000, ui = 0x80520000;
 assert.ok(address + size < pixels, 'test buffers do not overlap the runtime');
 function cpu() {
@@ -48,26 +50,47 @@ function cpu() {
   if (!layout) for (const [at, ram] of [[0x41098, 0x8016b198], [0xc9850, 0x801dcdf0], [0x1a9290, 0x80214f80]]) m.load(ram, rom.subarray(at, at + 8));
   m.set('sp', 0x805ff000);
   m.load(pixels, Buffer.alloc(2872, 0x55)); m.load(palettes, nativePalettes);
+  m.load(pixels, nativePixels);
+  m.dmas = [];
+  m.trap(0x8009da50, c => {
+    const src = c.get('a0'), dst = c.get('a1'), length = c.get('a2');
+    assert.equal((src | dst | length) & 15, 0);
+    assert.ok(src >= tail && src + length <= json);
+    c.dmas.push([dst, length]);
+    c.load(dst, rom.subarray(src, src + length));
+  });
   m.flushes = []; m.trap(0x80090140, c => c.flushes.push([c.get('a0'), c.get('a1')]));
   return m;
 }
 function bytes(m, at, length) { return Buffer.from(Array.from({ length }, (_, n) => m.r8(at + n))); }
-function expected(m, id) {
+function expected(m, id, pixelsAt = pixels, palettesAt = palettes) {
   const visual = model.visuals[id];
-  assert.deepEqual(bytes(m, pixels, 2048), visual ? Buffer.from(visual.pixels, 'base64') : nativePixels);
+  assert.deepEqual(bytes(m, pixelsAt, 2048), visual ? Buffer.from(visual.pixels, 'base64') : nativePixels);
   const palette = Buffer.from(nativePalettes);
   if (visual) { Buffer.from(visual.palette, 'base64').copy(palette, 0); Buffer.from(visual.palette, 'base64').copy(palette, 96); }
-  assert.deepEqual(bytes(m, palettes, 128), palette);
-  assert.deepEqual(bytes(m, pixels + 2048, 824), Buffer.alloc(824, 0x55), 'result artwork is untouched');
-  assert.deepEqual(m.flushes.slice(-2), [[pixels, 2048], [palettes, 128]], 'updated textures are visible to the graphics hardware');
+  assert.deepEqual(bytes(m, palettesAt, 128), palette);
+  assert.deepEqual(bytes(m, pixelsAt + 2048, 824), Buffer.alloc(824, 0x55), 'result artwork is untouched');
 }
-{
-  const m = cpu();
-  for (const id of [2, 3, 1, 2, 8]) {
-    m.set('a0', id); m.set('a1', pixels); m.set('a2', palettes); m.call(entry);
-    expected(m, id);
+for (const [p, pal] of [[pixels, palettes], [pixels + 1, palettes], [pixels, palettes + 3]]) {
+  const m = cpu(), direct = p === pixels && pal === palettes;
+  m.load(p, Buffer.alloc(2872, 0x55)); m.load(p, nativePixels); m.load(pal, nativePalettes);
+  let dirty = false;
+  for (const id of [1, 2, 3, 1, 8]) {
+    m.dmas = []; m.flushes = [];
+    m.set('a0', id); m.set('a1', p); m.set('a2', pal); m.call(entry);
+    expected(m, id, p, pal);
+    const custom = !!model.visuals[id];
+    if (!custom && !dirty) {
+      assert.equal(m.dmas.length, 0);
+      assert.equal(m.flushes.length, 0);
+    } else {
+      assert.equal(m.dmas.length, (direct ? 2 : 34) + Number(custom));
+      if (direct) assert.deepEqual(m.dmas.slice(0, 2), [[p, 2048], [pal, 128]]);
+      assert.deepEqual(m.flushes, direct ? (custom ? [[pal, 128]] : []) : [[p, 2048], [pal, 128]]);
+    }
+    dirty = custom;
   }
-  assert.deepEqual(bytes(m, address, size), data, 'assigned visual data remains independent and immutable');
+  assert.deepEqual(bytes(m, address, size), data);
 }
 // Army Management: confirm a single-target or squad item. Calls the full generated
 // C9850 owner, while unrelated sound/UI routines are isolated as traps.

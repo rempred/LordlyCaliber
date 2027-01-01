@@ -28,6 +28,7 @@ class ConsumableEffects {
     QJsonArray tree(int item) const;
     void setTree(int item, const QJsonArray &tree);
     void restoreTree(int item);
+    qsizetype treeDataBytes(int consumableCount) const;
     bool hasTrees() const { return !trees_.isEmpty(); }
     const QJsonObject &trees() const { return trees_; }
     const QJsonObject &visuals() const { return visuals_; }

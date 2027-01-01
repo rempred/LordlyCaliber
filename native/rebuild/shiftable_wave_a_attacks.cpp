@@ -111,6 +111,11 @@ typedef struct LcCaptionDirectory {
     u32 version, count, reserved;
     void **images;
 } LcCaptionDirectory;
+typedef struct LcCaptionRomDir {
+    u32 rom_base, rom_size, rom_crc;
+    u8 slots[256];
+    u32 pad;
+} LcCaptionRomDir;
 typedef struct LcCaptionSlot {
     void *node;
     u32 identity;
@@ -460,7 +465,34 @@ void battle_show_attack_name_panel(void *text, s32 right) {
 }
 u8 *battle_scene_get_cached_attack_label(u32 key) {
     u32 id = lc_caption_state.active;
-    if (id && id <= lc_caption_data.count && lc_caption_data.version >= 7) {
+    if (id && id <= lc_caption_data.count && lc_caption_data.version >= 9) {
+        const LcCaptionRomDir *dir = (const LcCaptionRomDir *)lc_caption_data.images;
+        u32 slot = dir->slots[id - 1];
+        if (slot) {
+            extern void func_0002de50(u32, u8 *, u32);
+            u32 customKey = 0x80000000U | (slot - 1U);
+            Slot1F *cache = (Slot1F *)g_battle_scene_context + 16;
+            Slot1F *empty = 0;
+            u8 *output;
+            int i;
+            for (i = 0; i < 16; i++) {
+                if (!cache[i].data) {
+                    if (!empty) empty = &cache[i];
+                } else if ((u32)cache[i].ttl == customKey) {
+                    cache[i].id = 15;
+                    return cache[i].data;
+                }
+            }
+            if (!empty) return 0;
+            output = resource_alloc(736);
+            if (!output) return 0;
+            func_0002de50(dir->rom_base + (slot - 1U) * 736, output, 736);
+            empty->data = output;
+            empty->ttl = customKey;
+            empty->id = 15;
+            return output;
+        }
+    } else if (id && id <= lc_caption_data.count && lc_caption_data.version >= 7) {
         void **table = lc_caption_data.images;
         if (table && table[id - 1])
             return (u8 *)table[id - 1];

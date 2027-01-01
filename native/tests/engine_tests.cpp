@@ -5732,7 +5732,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
         const auto base = syntheticPromotion();
         // Every supported class count gets independent, terminated buffers;
         // a mismatch with either runtime table must fail before compilation.
-        for (int count = 165; count <= 256; ++count) {
+        for (int count = 165; count <= 255; ++count) {
             auto promotion = base;
             promotion.growToClassCount(count);
             const auto payload = promotion.buildExpandedData();
@@ -5762,7 +5762,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                 QCOMPARE(layout.ownerBytes, quint32(0x2a70));
             }
             const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
-            if (!tools.isEmpty() && (count == 166 || count == 255 || count == 256)) {
+            if (!tools.isEmpty() && (count == 166 || count == 255)) {
                 Compiler compiler(tools);
                 compiler.authenticate();
                 QTemporaryDir work;
@@ -5799,11 +5799,11 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                                          ExpandedPromotionResource::encodeWaveA(
                                              promotion, tableBytes.first(100)));
             }
-            if (count == 256) {
+            if (count == 255) {
                 QCOMPARE(layout.categoryClasses, quint32(0x2730));
-                QCOMPARE(layout.currentCounts, quint32(0x2940));
-                QCOMPARE(layout.eligibleCounts, quint32(0x2b50));
-                QCOMPARE(layout.ownerBytes, quint32(0x2d60));
+                QCOMPARE(layout.currentCounts, quint32(0x2930));
+                QCOMPARE(layout.eligibleCounts, quint32(0x2b30));
+                QCOMPARE(layout.ownerBytes, quint32(0x2d30));
                 auto mismatched = payload;
                 --mismatched.classCount;
                 QVERIFY_THROWS_EXCEPTION(Error, ClassMenuLayout::build(classes, mismatched));
@@ -5811,7 +5811,7 @@ unsigned char result[] = { LC_TWICE(21), sizeof(void *), sizeof(long), sizeof("/
                 ++mismatched.maskOffset;
                 QVERIFY_THROWS_EXCEPTION(Error, ClassMenuLayout::build(classes, mismatched));
                 auto invalid = classes;
-                invalid.discovery = 0x803ffff0;
+                invalid.discovery = 0x807ffff0;
                 QVERIFY_THROWS_EXCEPTION(Error, ClassMenuLayout::build(invalid, payload));
                 invalid = classes;
                 invalid.aliases = classes.records + 16;

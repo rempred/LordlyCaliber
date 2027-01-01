@@ -166,8 +166,8 @@ now compiles directly from canonical accepted C through `ShiftableComposer` and
   item, attack, save, consumable, and `LC07CAPA` v2 (`capacity_core`, ~2.2 KiB)
   allocations pack against `0x80400000` with 4 KiB class-base alignment and
   16-byte capacity-base alignment. 4 MiB shiftable code overflow stacks directly
-  beneath permanent RAM in 16 KiB tiers (with shrunk-tail dead-hole donation)
-  while preserving at least 1,344 KiB of contiguous Arena 0 heap above
+  beneath permanent RAM in 4 KiB tiers up to 352 KiB
+  while preserving at least 1,424 KiB of contiguous Arena 0 heap above
   `0x80243DB0`.
 - **Zero-Silent-Skip invariant:** `ShiftableLinker` refuses to silently skip a
   Wave A edited function that collides with an unexpected protected live ROM

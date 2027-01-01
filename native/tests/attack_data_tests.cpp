@@ -66,6 +66,10 @@ class AttackDataTests : public QObject {
             QVERIFY(data.captionPixels(25)!=loaded);
             const auto generated=data.captionPixels(25);
             const int first=data.duplicate(25,"Twin caption"),second=data.duplicate(25,"Twin caption");
+            QByteArray indices;
+            const auto records = data.captionRom(&indices);
+            QCOMPARE(u8(indices, first), u8(indices, second));
+            QCOMPARE(records.size(), 3 * 736);
             auto edited=data.entry(first);edited.caption.fill(char(3));data.set(first,edited);
             QVERIFY(data.captionPixels(first)!=data.captionPixels(second));
             auto copy=AttackData::load(source());copy.apply(data.json());QCOMPARE(copy.json(),data.json());
@@ -1038,6 +1042,15 @@ class AttackDataTests : public QObject {
             QFAIL(e.what());
         }
     }
+    void scalingWithoutCaptions() {
+        auto data = AttackData::loadRetail(source());
+        auto slash = data.entry(4);
+        slash.scaling = 2;
+        data.set(4, slash);
+        const auto bytes = data.build(0x80243db0U, 0x2800000U, 0x2900000U);
+        QCOMPARE(u32(bytes, 8), 8U);
+        QCOMPARE(u32(bytes, 20), 0U);
+    }
     void attackTypeAndStatScaling() {
         try {
             const auto tools = qEnvironmentVariable("LORDLY_N64_TOOLCHAIN");
@@ -1103,7 +1116,7 @@ class AttackDataTests : public QObject {
             loadedLegacy.apply(legacy);
             QCOMPARE(loadedLegacy.entry(4).scaling, 0);
 
-            // Export ROM, verify LCATDATA v8, reopen, deterministic rebuild, and run real compiled MIPS.
+            // Export ROM, verify LCATDATA v9, reopen, deterministic rebuild, and run real compiled MIPS.
             project.setAttacks(data.json());
             QTemporaryDir output(QFileInfo(qEnvironmentVariable("LORDLY_TEST_ROM"))
                                      .absoluteDir()
@@ -1120,7 +1133,17 @@ class AttackDataTests : public QObject {
             const auto rom = Rom::fromBytes(built.image);
             const auto placement = AttackPlacement::read(rom);
             QVERIFY(placement);
-            QCOMPARE(u32(built.image, placement->romOffset + 8), 8u);
+            QCOMPARE(u32(built.image, placement->romOffset + 8), 9u);
+            QCOMPARE(placement->captionRomSize, 736U);
+            auto broken = built.image;
+            broken[placement->captionRomOffset] = 0;
+            QVERIFY_THROWS_EXCEPTION(Error, AttackData::load(Rom::fromBytes(broken)));
+            broken = built.image;
+            const auto dir = placement->romOffset + u32(broken, placement->romOffset + 20) - placement->address;
+            put8(broken, dir + 12 + 159, 2);
+            const auto desc = placement->descriptor(broken.mid(placement->romOffset, placement->size));
+            broken.replace(AttackPlacement::descriptorOffset, desc.size(), desc);
+            QVERIFY_THROWS_EXCEPTION(Error, AttackData::load(Rom::fromBytes(broken)));
             auto reopened = Project::fromRom(rom);
             reopened.loadAttacks();
             QCOMPARE(reopened.attacks()->json(), data.json());

@@ -425,7 +425,7 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY_THROWS_EXCEPTION(Error, rebuild(pBlock, tools, wb.path()));
             }
 
-            // 2. 4 MiB standalone High Attack links into Tier 1 (0x803FC000, 16 KiB arena clamp).
+            // 2. Standalone High Attack reserves only the pages its linked payload needs.
             {
                 auto pHa = Project::fromRom(Rom::open(romPath));
                 pHa.loadTools();
@@ -438,7 +438,8 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(wh.isValid());
                 const auto built = rebuild(pHa, tools, wh.path());
                 QVERIFY(built.linkedLayout.has_value());
-                QCOMPARE(built.linkedLayout->overflow.ramBase, 0x803FC000U);
+                const auto &ov = built.linkedLayout->overflow;
+                QCOMPARE(0x80400000U - ov.ramBase, (ov.romEnd - ov.romStart + ov.bssBytes + 4095U) & ~4095U);
                 QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
                 auto reopened = Project::fromRom(Rom::fromBytes(built.image));
                 reopened.loadTools();
@@ -463,7 +464,7 @@ class ShiftableComposerTests final : public QObject {
                 p.setSceneEvents(ev.json());
 
                 // Add 26 custom portals across 10 scenarios (6 on Scenario 1, 8 cycling waves, 6 trigger hours)
-                // to prove uncapped portals/waves stream per stage from ROM while staying in 4 MiB Tier 1 RAM!
+                // to prove uncapped portals/waves stream per stage from ROM while staying in stock RAM.
                 p.loadPortalSpawner();
                 p.loadMapEdits();
                 auto ps = *p.portalSpawner();
@@ -539,8 +540,8 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(cp.has_value() && cp->layout.customFlags != 0U);
                 QVERIFY(cp->layout.indexBase > 0x80243DB0U && (cp->layout.indexBase & 0xFFFU) == 0U &&
                         cp->layout.end <= 0x80400000U);
-                // Even with 26 custom portals + 113 waves across 10 stages, RAM overflow must stay in 4 MiB Tier 1 (16 KiB) directly beneath top-of-RAM LC05CLAS!
-                QCOMPARE(built.linkedLayout->overflow.ramBase, cp->layout.indexBase - 0x4000U);
+                const auto &ov = built.linkedLayout->overflow;
+                QCOMPARE(cp->layout.indexBase - ov.ramBase, (ov.romEnd - ov.romStart + ov.bssBytes + 4095U) & ~4095U);
                 QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
                 const qsizetype bankAt =
                     cp->dataRomOffset + cp->layout.customFlags - cp->layout.indexBase;
@@ -623,8 +624,8 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(built.linkedLayout->overflow.ramBase >= 0x80240000U &&
                         built.linkedLayout->overflow.ramBase < 0x80400000U);
                 QCOMPARE(built.linkedLayout->overflow.arenaInitHookRom, 0x1060U);
-                // Enforce the 1,344 KiB (0x150000) heap guardrail.
-                QVERIFY(constraints.arenaFloor + 0x150000U <= built.linkedLayout->overflow.ramBase);
+                // Enforce the 1,424 KiB (0x164000) heap guardrail.
+                QVERIFY(constraints.arenaFloor + 0x164000U <= built.linkedLayout->overflow.ramBase);
                 QVERIFY(built.linkedLayout->overflow.ramBase < constraints.arenaCeiling);
 
                 // Verify MIPS behavior of all 5 shiftable 4 MiB routines + zero legacy 8 MiB caves.
@@ -681,7 +682,7 @@ class ShiftableComposerTests final : public QObject {
                 ShiftableFeatureConstraints capConstraints;
                 const auto capBuilt = rebuild(pCap, tools, wk.path(), {}, nullptr, nullptr, &capConstraints);
                 QVERIFY(capBuilt.linkedLayout.has_value());
-                QVERIFY(capConstraints.arenaFloor + 0x150000U <= capBuilt.linkedLayout->overflow.ramBase);
+                QVERIFY(capConstraints.arenaFloor + 0x164000U <= capBuilt.linkedLayout->overflow.ramBase);
                 QVERIFY(capBuilt.linkedLayout->overflow.ramBase < capConstraints.arenaCeiling);
                 QCOMPARE(capBuilt.image.mid(0x27C3000, 4096), QByteArray(4096, char(-1)));
                 auto capReopened = Project::fromRom(Rom::fromBytes(capBuilt.image));
@@ -781,7 +782,7 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(built.linkedLayout.has_value());
                 QVERIFY(built.linkedLayout->overflow.ramBase >= 0x80240000U &&
                         built.linkedLayout->overflow.ramBase < 0x80400000U);
-                QVERIFY(constraints.arenaFloor + 0x150000U <= built.linkedLayout->overflow.ramBase);
+                QVERIFY(constraints.arenaFloor + 0x164000U <= built.linkedLayout->overflow.ramBase);
                 QVERIFY(built.linkedLayout->overflow.ramBase < constraints.arenaCeiling);
 
                 auto reopened = Project::fromRom(Rom::fromBytes(built.image));
@@ -1277,7 +1278,7 @@ class ShiftableComposerTests final : public QObject {
             const auto built = rebuild(p, tools, wk.path(), {}, nullptr, nullptr, &active);
             QVERIFY(built.linkedLayout.has_value());
             QVERIFY(built.telemetry.skippedSymbols.isEmpty());
-            QVERIFY2(built.telemetry.free4mbHeapKiB >= 1344U,
+            QVERIFY2(built.telemetry.free4mbHeapKiB >= 1424U,
                      qPrintable(QString("Free 4 MiB heap too low: %1 KiB").arg(built.telemetry.free4mbHeapKiB)));
             // Zero-SMC invariant: no legacy OBHS payload at 0x27a0000.
             QVERIFY(built.image.mid(0x27a0000, 4) != "OBHS");
@@ -1351,7 +1352,7 @@ class ShiftableComposerTests final : public QObject {
                 QVERIFY(psIssues.first().message.contains("742"));
             }
 
-            // 4. Wave 4C: Fast 4 MiB RAM preflight estimator approves healthy builds and rejects
+            // 4. Wave 4C: Fast 4 MiB RAM preflight estimator distinguishes healthy builds from
             //    oversubscribed B03-style combinations before invoking N64 compilation.
             {
                 auto pHealthy = Project::fromRom(rom);

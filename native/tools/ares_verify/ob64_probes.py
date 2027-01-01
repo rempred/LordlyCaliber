@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import pathlib
@@ -19,7 +20,6 @@ from gdb_client import (
     ADDR_CURRENT_STATE,
     ADDR_FRAME_COUNTER,
     ADDR_FRAME_STRUCTS,
-    ADDR_LC05_ARENA0_END,
     ADDR_OS_MEM_SIZE,
     ADDR_STATE_SLOT_STATUS,
     ADDR_VANILLA_ARENA0_END,
@@ -171,6 +171,11 @@ CTX_OFF_FORCED_RESULT = 0x6087
 class RomMetadata:
     rom_path: pathlib.Path
     has_lc05clas: bool = False
+    arena_directory: int = ADDR_VANILLA_ARENA0_END - 4
+    arena_capacity: int = 4
+    class_base: int = 0
+    fixture: str = ""
+    stage_symbols: dict[str, int] = field(default_factory=dict)
     zero_smc_high_attack: bool = False
     is_8mb_target: bool = False
     overflow_ram_base: int = 0
@@ -192,7 +197,7 @@ class RomMetadata:
 
     @property
     def arena0_end_addr(self) -> int:
-        return ADDR_LC05_ARENA0_END if self.has_lc05clas else ADDR_VANILLA_ARENA0_END
+        return self.arena_directory + 4
 
     @property
     def map_unit_pool_addr(self) -> int:
@@ -243,6 +248,14 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
     if len(raw) >= 0x5DC88 and raw[0x5DC80:0x5DC88] == b"LC05CLAS":
         meta.has_lc05clas = True
         if len(raw) >= 0x5DD00:
+            header = raw[0x5DC80:0x5DD00]
+            if zlib.crc32(header[:124]) != struct.unpack_from(">I", header, 124)[0]:
+                raise ValueError("Invalid LC05CLAS checksum")
+            meta.class_base = struct.unpack_from(">I", header, 24)[0]
+            meta.arena_directory, meta.arena_capacity = struct.unpack_from(">II", header, 72)
+            if not (0x80000000 <= meta.arena_directory <= 0x80400000 - 12 * meta.arena_capacity
+                    and meta.arena_directory % 4 == 0 and 1 <= meta.arena_capacity <= 10):
+                raise ValueError("Invalid LC05CLAS arena directory")
             data_rom, data_len = struct.unpack_from(">II", raw, 0x5DC80 + 12)
             if data_rom >= 0x2800000 and data_len >= 64 and data_rom + data_len <= len(raw):
                 tail = raw[data_rom + data_len - 128 : data_rom + data_len]
@@ -264,14 +277,16 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                 meta.manifest_json = mjson
                 meta.zero_smc_high_attack = bool(mjson.get("highAttack", False))
                 meta.is_8mb_target = mjson.get("hardwareTarget") == "8mb"
+                meta.overflow_ram_base = int(mjson.get("overflowRamBase", 0))
+                meta.overflow_is_4mb = 0x80243DB0 < meta.overflow_ram_base < 0x80400000
                 meta.bugfix_count = len(mjson.get("bugfixes", []))
                 mv_types = (mjson.get("movementTypes") or {}).get("types") or {}
                 if isinstance(mv_types, dict) and mv_types:
                     mv_ids = [int(k) for k in mv_types.keys() if str(k).isdigit()]
                     if mv_ids:
                         meta.max_movement_type_id = max(mv_ids)
-            except Exception:
-                pass
+            except Exception as exc:
+                raise ValueError(f"Failed to parse LCBF0001 manifest in {rom_path}: {exc}") from exc
 
     # Detect authored custom scenarios (keys 69..132) from LCMSTBL1 descriptor.
     if len(raw) >= MISSION_TABLE_DESCRIPTOR_OFF + 64 and raw[MISSION_TABLE_DESCRIPTOR_OFF : MISSION_TABLE_DESCRIPTOR_OFF + 8] == b"LCMSTBL1":
@@ -306,6 +321,7 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
         chdr_crc = struct.unpack_from(">I", chdr, 60)[0]
         if cver in (1, 2) and coff == idx and (zlib.crc32(chdr[:60]) & 0xFFFFFFFF) == chdr_crc:
             meta.capacity_base = cbase
+            meta.map_unit_ptrs_addr = cbase + 0x6C00
             break
 
     sidecar = pathlib.Path(str(rom_path) + ".layout.json")
@@ -323,6 +339,8 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                     continue
                 nm = sym[2]
                 vram = int(sym[7])
+                if sym[0] == "ovl_07":
+                    meta.stage_symbols[nm] = vram
                 if nm == "g_battle_scene_context":
                     meta.battle_ctx_ptr_addr = vram
                 elif nm == "g_battle_command_stream":
@@ -337,9 +355,32 @@ def inspect_rom_metadata(rom_path: pathlib.Path) -> RomMetadata:
                     meta.map_unit_ptrs_addr = vram
                 elif nm == "D_801F3658":
                     meta.selected_unit_slot_addr = vram
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ValueError(f"Failed to parse layout sidecar {sidecar}: {exc}") from exc
     return meta
+
+
+def inspect_arenas(gdb: GdbClient, meta: RomMetadata) -> dict:
+    count, mode = struct.unpack(">HH", gdb.read_mem(0x800AEDE0, 4))
+    assert 1 <= count <= meta.arena_capacity, f"Invalid active arena count {count}"
+    records = gdb.read_mem(meta.arena_directory, count * 12)
+    arenas = []
+    for base, end, _ in struct.iter_unpack(">III", records):
+        assert 0x80000000 <= base < end <= 0x80800000 and not (base | end) & 15
+        node = base
+        total = largest = 0
+        while node < end:
+            header = gdb.read_mem(node, 32)
+            nxt, used, available = struct.unpack_from(">4xI12xII", header)
+            assert node + 32 + used + available == nxt <= end and not nxt & 15, (
+                f"Invalid arena node {node:#x} -> {nxt:#x}, used={used}, free={available}"
+            )
+            total += available
+            largest = max(largest, available)
+            node = nxt
+        arenas.append({"base": hex(base), "end": hex(end), "totalRawFreeBytes": total,
+                       "largestRawBlock": largest, "largestPayload": max(0, largest - 32) & ~15})
+    return {"arenaMode": mode, "activeCount": count, "arenas": arenas}
 
 
 def hotload_state(
@@ -528,12 +569,13 @@ def suite_boot_and_load(
     assert os_mem == expected_mem, f"osMemSize={os_mem:#010x}, expected {expected_mem:#010x}"
 
     arena0_end = gdb.read_u32(meta.arena0_end_addr)
-    if not ares.expansion_pak:
-        assert 0x80350000 <= arena0_end <= 0x80400000, f"Unexpected 4 MiB Arena 0 end: {arena0_end:#010x}"
-        if meta.overflow_is_4mb and meta.overflow_ram_base:
-            assert arena0_end == meta.overflow_ram_base, (
-                f"Arena 0 end {arena0_end:#010x} != 4 MiB overflow.ramBase {meta.overflow_ram_base:#010x}"
-            )
+    if meta.fixture == "gwc":
+        assert not meta.is_8mb_target and meta.has_lc05clas, "GWC matrix requires a Stock 4 MiB build"
+    if not meta.is_8mb_target:
+        ceiling = meta.overflow_ram_base if meta.overflow_is_4mb else meta.class_base
+        if ceiling <= 0x80243DB0:
+            ceiling = 0x80400000
+        assert arena0_end == ceiling, f"Stock Arena 0 ends at {arena0_end:#010x}, expected {ceiling:#010x}"
 
     # Transition from Title (State 4) to Load Menu (State 18) and load Slot 0 via virtual A press.
     hotload_state(gdb, ares.proc, 18)
@@ -591,6 +633,7 @@ def suite_boot_and_load(
         "elapsed_s": round(time.monotonic() - t0, 2),
         "osMemSize": hex(os_mem),
         "arena0End": hex(arena0_end),
+        "allocator": inspect_arenas(gdb, meta),
         "st9": saw_st9,
         "st10_still": saw_st10_still,
         "st10_3d": saw_st10_3d,
@@ -921,33 +964,54 @@ def _army_org_consumable_bag_probe(
     bag_fb = framebuffer_stats(gdb.capture_vi_framebuffer())
     assert bag_fb["non_black_ratio"] >= 0.10, f"Consumable Bag FB appears blank: {bag_fb}"
 
-    # Actually USE the top usable stat consumable (Stone of Quickness, ID 15, row 0) on Magnus
-    # to verify Army Org consumable execution & inventory decrement work end-to-end.
+    # Actually USE the top usable stat consumable (Stone of Quickness, ID 15, row 0) on a character
+    # to verify Army Org consumable execution works end-to-end.
     consumed_ok = False
+    consumed_target = 0
+    consumed_delta = 0
+    seen_states: list[tuple[int, int, int]] = []
     for _ in range(row_count + 2):
         if gdb.read_s16(org_ws + ORG_OFF_ITEM_POS) == 0:
             break
         gdb.press_buttons(BTN_UP, hold_frames=4, release_frames=6, proc=ares.proc)
     if gdb.read_s16(org_ws + ORG_OFF_ITEM_POS) == 0:
         slot0 = gdb.read_u16(org_ws + ORG_OFF_ROW_INDICES)
-        # Retail g_item_inventory is at 0x80193AC0 (4 B/entry: u16 id, u8 count, u8 pad); on LC10
-        # expanded bag it lives in permanent RAM, so track Magnus's AGI (+0x22) as a shift-proof check!
-        mag_agi_before = gdb.read_u16(ADDR_PLAYER_ROSTER + 1 * CHAR56_STRIDE + 0x22)
+        # Retail g_item_inventory is at 0x80193AC0; on expanded bag it lives in permanent RAM,
+        # so track roster Agility (+0x24) across characters 1..20 as a shift-proof check.
+        agi_before = {
+            cid: gdb.read_u16(ADDR_PLAYER_ROSTER + cid * CHAR56_STRIDE + 0x24)
+            for cid in range(1, 21)
+        }
         gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
-        # Select squad (phase 1) -> member (phase 2) -> confirm prompt(s) (mode 11) until AGI increments.
+        # Select member (phase 2) -> confirm preview (phase 3) -> sparkle/apply (phases 4..5).
         t_use = time.monotonic()
-        while time.monotonic() - t_use < 30.0:
-            mag_agi_now = gdb.read_u16(ADDR_PLAYER_ROSTER + 1 * CHAR56_STRIDE + 0x22)
-            if mag_agi_now > mag_agi_before:
-                consumed_ok = True
+        while time.monotonic() - t_use < 25.0:
+            for cid, before_val in agi_before.items():
+                now_val = gdb.read_u16(ADDR_PLAYER_ROSTER + cid * CHAR56_STRIDE + 0x24)
+                if now_val > before_val:
+                    consumed_ok = True
+                    consumed_target = cid
+                    consumed_delta = now_val - before_val
+                    break
+            if consumed_ok:
                 break
             cur_m = gdb.read_s16(org_ws + ORG_OFF_MODE)
             cur_p = gdb.read_s16(org_ws + ORG_OFF_PHASE)
-            if cur_m == 11 or (cur_m == 6 and cur_p in (1, 2, 3, 4)):
+            sel_mem = gdb.read_u8(org_ws + 0x18B)
+            st_key = (cur_m, cur_p, sel_mem)
+            if not seen_states or seen_states[-1] != st_key:
+                seen_states.append(st_key)
+            if cur_m == 6 and cur_p == 2 and sel_mem == 255:
+                gdb.press_buttons(BTN_RIGHT, hold_frames=4, release_frames=8, proc=ares.proc)
+            elif cur_m == 11 or (cur_m == 6 and cur_p in (1, 2, 3)):
                 gdb.press_buttons(BTN_A, hold_frames=4, release_frames=12, proc=ares.proc)
             else:
                 gdb.advance_frames(8, proc=ares.proc)
         _ = slot0
+    assert consumed_ok, (
+        f"Army Org consumable execution failed: Stone of Quickness (ID 15) did not increment any character's Agility (+0x24) "
+        f"(states={seen_states[-12:]})"
+    )
 
     # Exit Use Item menu cleanly back to root menu.
     _return_to_org_root_menu(ares, gdb, org_ws, "after Consumable Bag")
@@ -1445,6 +1509,142 @@ def suite_world_army_shop(
     }
 
 
+def probe_mylesia(ares: AresInstance, gdb: GdbClient, meta: RomMetadata,
+                  capture_dir: Optional[pathlib.Path]) -> dict:
+    def addr(retail: int) -> int:
+        return meta.stage_symbols.get(f"D_{retail:08X}", retail)
+
+    def arena_call(entry: int, arg: int) -> int:
+        # Call the game's allocator between frames. Restore the interrupted register file.
+        saved = gdb.cmd("g")
+        assert saved and len(saved) >= 38 * 16
+        regs = [saved[i:i + 16] for i in range(0, len(saved), 16)]
+        regs[4] = f"{arg | (0xFFFFFFFF00000000 if arg & 0x80000000 else 0):016x}"
+        regs[31] = regs[37]
+        regs[37] = f"{entry | 0xFFFFFFFF00000000:016x}"
+        if gdb.cmd("G" + "".join(regs)) != "OK":
+            raise RuntimeError("Ares refused allocator call")
+        result = gdb._continue_until_bp(int(regs[31], 16) & 0xFFFFFFFF, proc=ares.proc)
+        if gdb.cmd("G" + saved) != "OK":
+            raise RuntimeError("Ares refused register restore")
+        return result["v0"] & 0xFFFFFFFF
+
+    def inventory(item: int) -> int:
+        raw = gdb.read_mem(meta.equipment_inventory_addr, meta.equipment_inventory_capacity * 4)
+        return sum(owned for code, _, owned in struct.iter_unpack(">HBB", raw) if code == item)
+
+    state, flags = addr(0x801F0DE0), addr(0x801F365D)
+    selector, icon = addr(0x801F36A2), addr(0x801EB28C)
+    timer = addr(0x801E7D60)
+    assert gdb.read_u8(ADDR_ACTIVE_SCENARIO_KEY) == 2
+    # Stage 2 has a multi-page site overview before the first idle map frame.
+    for _ in range(42):
+        if gdb.read_u32(state) == 0:
+            break
+        gdb.press_buttons(BTN_A, hold_frames=3, release_frames=18, proc=ares.proc)
+    rewards = struct.unpack(">16H", gdb.read_mem(addr(0x801F0FE4), 32))
+    assert 0x8071 in rewards, f"Stage 2 treasure 0x8071 absent: {rewards}"
+    index = rewards.index(0x8071)
+    event = gdb.read_u8(addr(0x801F1024) + index)
+    event_addr, mask = 0x80196A38 + event // 8, 1 << (event % 8)
+    before = inventory(113)
+    event_before = gdb.read_u8(event_addr)
+    assert not event_before & mask and before < 99, "Treasure already collected or inventory full"
+    assert gdb.read_u32(state) == 0 and not gdb.read_u32(icon), (
+        f"Stage controls not idle: state={gdb.read_u32(state):#x}, flags={gdb.read_u8(flags):#x}, "
+        f"icon={gdb.read_u32(icon):#x}, request={gdb.read_u32(state+28):#x}"
+    )
+    unit = gdb.read_u32(meta.map_unit_ptrs_addr)
+    assert 0x80000000 <= unit < 0x80400000 and gdb.read_u8(unit + 4) == 0, f"Invalid squad 0 {unit:#x}"
+    pending = gdb.read_u32(unit + 0x78)
+    assert not pending and not gdb.read_u32(state + 0x1C), "Pending map request"
+    report = {"treasureIndex": index, "event": event, "before": before, "allocatorBefore": inspect_arenas(gdb, meta)}
+    # The native pending-request dispatcher consumes bit 22 and starts camera action 0x2D.
+    gdb.write_u8(0x800E9C16, 2)
+    gdb.write_u32(unit + 0x7C, index)
+    gdb.write_u32(unit + 0x78, 0x400000)
+    gdb.wait_until(lambda g: g.read_u32(state) == 0x1E and g.read_u8(flags) & 4,
+                   timeout_s=10, poll_s=0.04, desc="Mylesia deferred reward", proc=ares.proc)
+    assert gdb.read_u32(addr(0x801F0CA4)) == 0x2D and not gdb.read_u32(unit + 0x78) & 0x400000
+    assert gdb.read_u16(selector) == 0x8071 and not gdb.read_u32(icon)
+    assert gdb.read_u8(event_addr) == event_before | mask and inventory(113) == before + 1
+    gdb.advance_frames(8, proc=ares.proc)
+    assert gdb.read_u8(flags) & 12 == 12, "Deferred dialog did not open"
+    # A fresh mission has fewer live resources than the suspended Mylesia game.
+    # Hold the excess in native allocations until the panel closes.
+    reservations = []
+    pressure = inspect_arenas(gdb, meta)
+    while pressure["arenas"][0]["largestRawBlock"] > 79248:
+        largest = pressure["arenas"][0]["largestRawBlock"]
+        keep = 79248 if not reservations else 0x4000
+        ptr = arena_call(0x80071C04, largest - keep - 0x20)  # resource_alloc_tree_scan
+        assert 0x80243DB0 <= ptr < gdb.read_u32(meta.arena0_end_addr)
+        reservations.append(ptr)
+        pressure = inspect_arenas(gdb, meta)
+        assert len(reservations) <= 16
+    assert pressure["arenaMode"] == 3 and pressure["arenas"][0]["largestRawBlock"] == 79248, pressure
+    report["allocatorDeferred"] = pressure
+    for _ in range(20):
+        if gdb.read_u32(icon):
+            break
+        gdb.press_buttons(BTN_A, hold_frames=2, release_frames=5, proc=ares.proc)
+    gdb.wait_until(lambda g: g.read_u8(timer) == 15, timeout_s=6, poll_s=0.05,
+                   desc="Mylesia item input wait", proc=ares.proc)
+    pointer = gdb.read_u32(icon)
+    assert gdb.read_u32(state) == 0x1E and gdb.read_u16(addr(0x801F0B50)) == 0x8071
+    assert 0x80000000 <= pointer <= 0x80400000 - 0x300 and not pointer & 15
+    assert gdb.read_u32(pointer - 12) == 0x300 and gdb.read_u32(pointer - 28), "Invalid live icon block"
+    digest = hashlib.sha256(gdb.read_mem(pointer, 0x300)).hexdigest()
+    if meta.fixture == "gwc":
+        assert digest == "d5854482dcad903f2c76d311e4025214be14e1d4bd6f68c782c76af434fa23f0", digest
+    report.update(iconSha256=digest, allocatorOpen=inspect_arenas(gdb, meta))
+    _maybe_save_ppm(capture_dir, "mylesia_reward.ppm", gdb.capture_vi_framebuffer())
+    gdb.press_buttons(BTN_A, hold_frames=3, release_frames=4, proc=ares.proc)
+    gdb.wait_until(lambda g: g.read_u32(state) == 0 and not g.read_u32(icon), timeout_s=6,
+                   desc="Mylesia panel release", proc=ares.proc)
+    assert not gdb.read_u32(addr(0x801EB288)) and not gdb.read_u8(timer)
+    gdb.halt_at_frame_sync(proc=ares.proc)
+    assert gdb.read_mem(pointer - 0x20, 8) == bytes(8), "Reward icon still linked in the arena"
+    report["allocatorClosed"] = inspect_arenas(gdb, meta)
+    for ptr in reversed(reservations):
+        arena_call(0x800712C4, ptr)  # resource_free
+    gdb.advance_frames(10, proc=ares.proc)
+    gdb.press_buttons(BTN_R, hold_frames=3, release_frames=20, proc=ares.proc)
+    assert gdb.read_u32(state) != 0, "Command menu did not open"
+    gdb.press_buttons(BTN_B, hold_frames=3, release_frames=25, proc=ares.proc)
+    assert gdb.read_u32(state) == 0 and gdb.read_u16(ADDR_CURRENT_STATE) == 3
+    assert inventory(113) == before + 1 and gdb.read_u8(event_addr) & mask
+    return dict(report, after=before + 1, iconFreed=True, secondInteraction=True)
+
+
+def _validate_live_map_units(gdb: GdbClient, meta: RomMetadata, label: str) -> int:
+    """Validate live MapUnit objects through g_map_unit_ptrs (not the suspend-save backup)."""
+    ptrs_raw = gdb.read_mem(meta.map_unit_ptrs_addr, 50 * 4)
+    seen: set[int] = set()
+    finite_units = 0
+    for slot_idx in range(50):
+        uptr = struct.unpack_from(">I", ptrs_raw, slot_idx * 4)[0]
+        if not (0x80180000 <= uptr < 0x80800000) or uptr in seen:
+            continue
+        seen.add(uptr)
+        hdr = gdb.read_mem(uptr, 0x14)
+        flags = struct.unpack_from(">I", hdr, 0x00)[0]
+        if (flags & 1) == 0:
+            continue
+        x, y, z = struct.unpack_from(">fff", hdr, 0x08)
+        assert math.isfinite(x) and math.isfinite(y) and math.isfinite(z), (
+            f"{label} MapUnit slot {slot_idx} ({uptr:#010x}) has non-finite coords ({x},{y},{z})"
+        )
+        assert abs(x) < 1e6 and abs(y) < 1e6 and abs(z) < 1e6, (
+            f"{label} MapUnit slot {slot_idx} ({uptr:#010x}) coords out of range ({x},{y},{z})"
+        )
+        finite_units += 1
+    assert finite_units > 0, (
+        f"{label}: expected > 0 live active MapUnits via g_map_unit_ptrs ({meta.map_unit_ptrs_addr:#010x}), saw 0"
+    )
+    return finite_units
+
+
 def suite_stage_maps(
     ares: AresInstance,
     gdb: GdbClient,
@@ -1487,13 +1687,19 @@ def suite_stage_maps(
         # to directly exercise ovl_07/ovl_09, loader_00188b60, fatigueTierHud, and squadMenuAlignment.
         menu_probe_res = None
         day_night_werewolf_ok = None
-        if key == scenario_keys[0]:
+        mylesia = key == 2 and meta.fixture == "gwc"
+        reward = None
+        if key == scenario_keys[0] or mylesia:
             gdb.press_buttons(BTN_A, hold_frames=3, release_frames=65, proc=ares.proc)
             gdb.press_buttons(BTN_A, hold_frames=3, release_frames=25, proc=ares.proc)
             gdb.advance_frames(175, proc=ares.proc)
             gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
             gdb.press_buttons(BTN_A, hold_frames=3, release_frames=20, proc=ares.proc)
 
+            if mylesia:
+                reward = probe_mylesia(ares, gdb, meta, capture_dir)
+
+        if key == scenario_keys[0]:
             # Seed fatigue across all three penalty cliffs (75, 85, 95) on Squad 0 members.
             saved_fatigues = [
                 gdb.read_u8(ADDR_PLAYER_ROSTER + cid * CHAR56_STRIDE + CHAR56_OFF_FATIGUE)
@@ -1593,23 +1799,8 @@ def suite_stage_maps(
             assert wolf_cls != 0, "Werewolf class corrupted after Day->Night->Day cycle"
             day_night_werewolf_ok = True
 
-        # Validate active MapUnit pool coordinates are finite.
-        pool_bytes = gdb.read_mem(meta.map_unit_pool_addr, 20 * 0xC0)
-        finite_units = 0
-        for i in range(20):
-            rec = pool_bytes[i * 0xC0 : (i + 1) * 0xC0]
-            if len(rec) < 0x40:
-                break
-            x, y, z = struct.unpack_from(">fff", rec, 0x08)
-            flags = struct.unpack_from(">H", rec, 0x04)[0]
-            if flags != 0:
-                assert math.isfinite(x) and math.isfinite(y) and math.isfinite(z), (
-                    f"Stage {key} MapUnit {i} has non-finite coords ({x},{y},{z})"
-                )
-                assert abs(x) < 1e6 and abs(y) < 1e6 and abs(z) < 1e6, (
-                    f"Stage {key} MapUnit {i} coords out of range ({x},{y},{z})"
-                )
-                finite_units += 1
+        # Validate live active MapUnit coordinates via g_map_unit_ptrs (not the suspend-save backup).
+        finite_units = _validate_live_map_units(gdb, meta, f"Stage {key}")
 
         results.append({
             "key": key,
@@ -1618,6 +1809,7 @@ def suite_stage_maps(
             "nightLuma": night_luma,
             "activeUnits": finite_units,
             "menuProbe": menu_probe_res,
+            "mylesia": reward,
             "dayNightWerewolfOk": day_night_werewolf_ok,
             "customMovementTypeOk": custom_move_ok,
         })
@@ -1767,22 +1959,7 @@ def suite_suspend_save_resume(
         fb = framebuffer_stats(gdb.capture_vi_framebuffer())
     assert fb["non_black_ratio"] >= 0.15, f"Resumed Stage Map FB appears blank: {fb}"
 
-    pool_bytes = gdb.read_mem(meta.map_unit_pool_addr, 20 * 0xC0)
-    finite_units = 0
-    for i in range(20):
-        rec = pool_bytes[i * 0xC0 : (i + 1) * 0xC0]
-        if len(rec) < 0x40:
-            break
-        x, y, z = struct.unpack_from(">fff", rec, 0x08)
-        flags = struct.unpack_from(">H", rec, 0x04)[0]
-        if flags != 0:
-            assert math.isfinite(x) and math.isfinite(y) and math.isfinite(z), (
-                f"Resumed Stage {scenario_key} MapUnit {i} has non-finite coords ({x},{y},{z})"
-            )
-            assert abs(x) < 1e6 and abs(y) < 1e6 and abs(z) < 1e6, (
-                f"Resumed Stage {scenario_key} MapUnit {i} coords out of range ({x},{y},{z})"
-            )
-            finite_units += 1
+    finite_units = _validate_live_map_units(gdb, meta, f"Resumed Stage {scenario_key}")
 
     # Cleanly exit resumed Stage Map back to State 5 via State 2 arena reset.
     gdb.write_u32(0x8018FDC0, 0)
@@ -1894,6 +2071,12 @@ def _run_one_battle(
 
     ctx = gdb.read_u32(ctx_ptr_addr)
     stm = gdb.read_u32(stm_ptr_addr)
+    if meta.zero_smc_high_attack:
+        if ares.expansion_pak:
+            assert stm == 0x80450000, f"Unexpected Expansion Pak battle stream {stm:#x}"
+        else:
+            assert stm != ctx + 0x57E0 and 0x80000020 <= stm < 0x80400000
+            assert gdb.read_u32(stm - 12) == 0x4070, "Expected aligned 0x4064 battle stream allocation"
     init_length = gdb.read_s32(stm + soff["length"])
     init_actors = _read_battle_actors(gdb, ctx)
     initial_hp = {a["slot"]: a["hp"] for a in init_actors}
@@ -1948,6 +2131,10 @@ def _run_one_battle(
         assert min(med_r, med_g, med_b) >= 150, (
             f"Battle {label}: DARKENED SPRITES detected! Median G_SETPRIMCOLOR RGB=({med_r},{med_g},{med_b}) < 150 "
             f"(count={len(prims)}, fb_mean_luma={fb_st['mean_luma']:.1f})"
+        )
+        assert fb_st["non_black_ratio"] >= 0.15 and fb_st["mean_luma"] >= 15.0, (
+            f"Battle {label}: rendered framebuffer appears dark/blank (non_black={fb_st['non_black_ratio']:.3f}, "
+            f"mean_luma={fb_st['mean_luma']:.1f})"
         )
 
     # Monitor command stream to completion, checking bounds, stalled waits, healing, and status corruption.
@@ -2293,14 +2480,21 @@ def suite_battles(
         g.write_u16(ADDR_BATTLE_TEMPLATE_ID, tmpl & 0xFFFF)
 
     def setup_lab_with_wounded(g: GdbClient) -> None:
+        if meta.fixture == "gwc":
+            # GWC Phalanxes use Bash (50% paralysis). Use Knights for the no-status Heal check.
+            for member in (6, 7, 8):
+                base = ADDR_PLAYER_ROSTER + member * CHAR56_STRIDE
+                assert g.read_u8(base + CHAR56_OFF_PRIMARY_CLASS) == 8, "Unexpected GWC defender"
+                g.write_u8(base + CHAR56_OFF_PRIMARY_CLASS, 5)
+                g.write_u8(base + CHAR56_OFF_SECONDARY_CLASS, 5)
         if wounded_char_idx >= 0:
             g.write_u16(ADDR_PLAYER_ROSTER + wounded_char_idx * CHAR56_STRIDE + CHAR56_OFF_HP, 65)
         write_clash(g, flags=0x00, terrain=1, hour=12, s0=0, s1=1, tmpl=0)
 
     def setup_combined_magic(g: GdbClient) -> None:
-        # Force 100% combined-magic trigger chance (field_0C = 100) and non-1 tactic on Squad 2 (3 Wizards).
+        # Force 100% combined-magic trigger chance (field_0C = 100) and non-1 tactic (+0x17) on Squad 2 (3 Wizards).
         g.write_u8(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE + 0x0C, 100)
-        g.write_u8(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE + 0x0F, 0)
+        g.write_u8(ADDR_SQUAD_RECORDS + 2 * SQUAD_RECORD_STRIDE + 0x17, 0)
         write_clash(g, flags=0x00, terrain=1, hour=12, s0=2, s1=1, tmpl=0)
 
     special_classes = list((sram_meta or {}).get("specialCombatClasses", []))
@@ -2476,19 +2670,7 @@ def suite_cutscenes(
             # 150 KiB framebuffer snapshot & war-room -> Tenne Plains map zoom-in transition)
             # and verify Cutscene stays alive with valid pose directory and contiguous Arena 0.
             def _arena0_largest_free_kib() -> float:
-                hdr_va = meta.arena0_end_addr - 4
-                base = gdb.read_u32(hdr_va)
-                end = gdb.read_u32(hdr_va + 4)
-                node = gdb.read_u32(hdr_va + 8)
-                largest = 0
-                hops = 0
-                while base <= node < end and hops < 128:
-                    avail = gdb.read_u32(node + 0x18)
-                    if avail > largest:
-                        largest = avail
-                    node = gdb.read_u32(node + 0x10)
-                    hops += 1
-                return round(largest / 1024.0, 1)
+                return round(inspect_arenas(gdb, meta)["arenas"][0]["largestRawBlock"] / 1024.0, 1)
 
             beats = 0
             max_cur = 0

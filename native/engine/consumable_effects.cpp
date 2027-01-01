@@ -8,6 +8,14 @@
 #include <QSet>
 #include <cmath>
 namespace lordly {
+qsizetype ConsumableEffects::treeDataBytes(int consumableCount) const {
+    // Header, aligned visual index and transaction state. Code is measured by the class probe.
+    qsizetype bytes = (consumableCount > 45 ? 1056 + 1024 : 256 + 192) + ConsumableTreePlacement::stateBytes;
+    for (auto it = trees_.begin(); it != trees_.end(); ++it)
+        bytes += ConsumableTree::compile(it->toArray()).size();
+    return bytes;
+}
+
 QJsonObject ConsumableEffects::json() const {
     QJsonObject result{{"version", !visuals_.isEmpty()?3:trees_.isEmpty()?1:2}, {"models", models_}};
     if(!trees_.isEmpty())result["trees"]=trees_;

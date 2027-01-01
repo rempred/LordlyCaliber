@@ -87,6 +87,26 @@ std::optional<AttackPlacement> AttackPlacement::read(const Rom &rom) {
         throw Error("Attack allocation is outside its declared bounds");
     if (u32(h, 24) != crc32(rom.bytes().mid(p.romOffset, p.size)))
         throw Error("Attack allocation checksum mismatch");
+    const auto &image = rom.bytes();
+    if (p.size >= 24 && u32(image, p.romOffset + 8) == 9) {
+        const auto dir = u32(image, p.romOffset + 20) - p.address;
+        if (dir < AttackData::namesOffset || (dir & 15) || quint64(dir) + 272 > u32(image, p.romOffset + 16) ||
+            quint64(dir) + 272 > p.size)
+            throw Error("Invalid battle caption directory");
+        const auto at = p.romOffset + dir;
+        p.captionRomOffset = u32(image, at);
+        p.captionRomSize = u32(image, at + 4);
+        if (p.captionRomOffset < 0x2800000 || (p.captionRomOffset & 15) || !p.captionRomSize ||
+            p.captionRomSize % 736 || p.captionRomSize > 254 * 736 ||
+            quint64(p.captionRomOffset) + p.captionRomSize > quint64(image.size()) ||
+            crc32(image.mid(p.captionRomOffset, p.captionRomSize)) != u32(image, at + 8))
+            throw Error("Damaged battle caption ROM data");
+        for (int id = 0; id < 256; ++id) {
+            const auto slot = u8(image, at + 12 + id);
+            if (slot && (!id || id >= p.count || slot > p.captionRomSize / 736))
+                throw Error("Invalid battle caption slot");
+        }
+    }
     if (p.waveA) {
         auto inCode = [&](quint32 addr, quint32 bytes) {
             return addr >= p.code && quint64(addr) + bytes <= quint64(p.code) + p.codeSize && !(addr & 3);
@@ -212,7 +232,7 @@ AttackData AttackData::load(const Rom &rom) {
         return result;
     const auto bytes = rom.bytes().mid(p->romOffset, p->size);
     if (!bytes.startsWith("LCATDATA") || bytes.size() < 64 ||
-        (u32(bytes, 8) < 2 || u32(bytes, 8) > 8) || u32(bytes, 12) != quint32(p->count))
+        (u32(bytes, 8) < 2 || u32(bytes, 8) > 9) || u32(bytes, 12) != quint32(p->count))
         throw Error("Unrecognized attack data");
     const auto size = u32(bytes, 16);
     if (size < namesOffset || size > quint32(bytes.size()))
@@ -271,23 +291,30 @@ AttackData AttackData::load(const Rom &rom) {
             }
             validateEffectArtwork(rom, a.visual);
         }
-        if (u32(bytes, 8) >= 7) {
-            const auto table = u32(bytes, 20);
-            if (table || u32(bytes, 8) == 7) {
-                if (table < p->address + namesOffset || quint64(table-p->address)+1024 > size)
-                    throw Error("Battle caption table lies outside its allocation");
-                const auto image = u32(bytes, table-p->address+id*4);
-                if (image) {
-                    if (image < table+1024 || quint64(image-p->address)+728 > size ||
-                        bytes.mid(image-p->address,8) != QByteArray::fromHex("36340200005a000f"))
-                        throw Error("Invalid battle caption image");
-                    a.caption = QByteArray(1350,0);
-                    for(int y=0;y<15;++y) for(int x=0;x<90;++x) {
-                        const auto pixel=(u8(bytes,image-p->address+8+y*48+x/2)>>(x&1?0:4))&15;
-                        if(pixel>3) throw Error("Invalid battle caption color");
-                        a.caption[y*90+x]=char(pixel);
-                    }
-                }
+        const auto version = u32(bytes, 8), table = u32(bytes, 20);
+        QByteArray image;
+        if (version == 9) {
+            const auto slot = u8(bytes, table - p->address + 12 + id);
+            if (slot)
+                image = rom.bytes().mid(p->captionRomOffset + (slot - 1) * 736, 728);
+        } else if (version == 7 || (version == 8 && table)) {
+            if (table < p->address + namesOffset || quint64(table - p->address) + 1024 > size)
+                throw Error("Battle caption table lies outside its allocation");
+            const auto ptr = u32(bytes, table - p->address + id * 4);
+            if (ptr) {
+                if (ptr < table + 1024 || quint64(ptr - p->address) + 728 > size)
+                    throw Error("Invalid battle caption image");
+                image = bytes.mid(ptr - p->address, 728);
+            }
+        }
+        if (!image.isEmpty()) {
+            if (!image.startsWith(QByteArray::fromHex("36340200005a000f")))
+                throw Error("Invalid battle caption header");
+            a.caption = QByteArray(1350, 0);
+            for (int y = 0; y < 15; ++y) for (int x = 0; x < 90; ++x) {
+                const auto pixel = (u8(image, 8 + y * 48 + x / 2) >> (x & 1 ? 0 : 4)) & 15;
+                if (pixel > 3) throw Error("Invalid battle caption color");
+                a.caption[y * 90 + x] = char(pixel);
             }
         }
         const auto pointer = u32(bytes, recordOffset + id * 16);
@@ -309,13 +336,37 @@ AttackData AttackData::load(const Rom &rom) {
         result.entries_ << a;
     }
     result.apply(result.json()); // Validate name sharing as well as individual rows.
-    const auto expected = result.build(p->address,p->romOffset);
+    const auto expected = result.build(p->address, p->romOffset, p->captionRomOffset);
     if (bytes.first(expected.size()) != expected)
         throw Error("Attack records disagree with their metadata");
     result.original_ = result.entries_;
     return result;
 }
-QByteArray AttackData::build(quint32 address, quint32 romOffset) const {
+QByteArray AttackData::captionRom(QByteArray *indices) const {
+    QByteArray records;
+    QHash<QByteArray, int> unique;
+    if (indices) *indices = QByteArray(256, 0);
+    for (int id = 1; id < entries_.size(); ++id) {
+        const auto &pixels = entries_[id].caption;
+        if (pixels.isEmpty()) continue;
+        int slot = unique.value(pixels);
+        if (!slot) {
+            QByteArray image(736, 0);
+            image.replace(0, 8, QByteArray::fromHex("36340200005a000f"));
+            for (int y = 0; y < 15; ++y) for (int x = 0; x < 90; x += 2) {
+                const int i = y * 90 + x;
+                put8(image, 8 + y * 48 + x / 2, (u8(pixels, i) << 4) | u8(pixels, i + 1));
+            }
+            records += image;
+            slot = int(records.size() / 736);
+            unique.insert(pixels, slot);
+        }
+        if (indices) (*indices)[id] = char(slot);
+    }
+    return records;
+}
+
+QByteArray AttackData::build(quint32 address, quint32 romOffset, quint32 captionRomOffset) const {
     validateSpellLinks(entries_);
     QByteArray bytes(namesOffset, 0);
     bytes.replace(0, 8, "LCATDATA");
@@ -392,26 +443,33 @@ QByteArray AttackData::build(quint32 address, quint32 romOffset) const {
     }
     for (const auto &attack : entries_)
         if (attack.playback) put32(bytes, 8, qMax(5u, u32(bytes, 8)));
-    bool captions=false;
-    for(const auto &a:entries_) captions |= !a.caption.isEmpty();
-    if(captions) {
-        bytes += QByteArray((16-bytes.size()%16)%16,0);
-        const auto table=bytes.size();
-        put32(bytes,20,address+quint32(table));
-        bytes += QByteArray(1024,0);
-        for(int id=1;id<entries_.size();++id) if(!entries_[id].caption.isEmpty()) {
-            put32(bytes,table+id*4,address+quint32(bytes.size()));
-            QByteArray image(728,0);image.replace(0,8,QByteArray::fromHex("36340200005a000f"));
-            for(int y=0;y<15;++y) for(int x=0;x<90;++x) {
-                const int at=8+y*48+x/2;
-                put8(image,at,u8(image,at)|(u8(entries_[id].caption,y*90+x)<<(x&1?0:4)));
-            }
-            bytes += image;
-        }
-        put32(bytes,8,7);
-    }
     for (const auto &a : entries_)
         if (a.scaling) { put32(bytes, 8, 8); break; }
+    QByteArray indices;
+    const auto records = captionRom(&indices);
+    if (!records.isEmpty()) {
+        bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
+        const auto table = bytes.size();
+        put32(bytes, 20, address + quint32(table));
+        if (captionRomOffset) {
+            if (captionRomOffset & 15) throw Error("Unaligned battle caption ROM data");
+            put32(bytes, 8, 9);
+            bytes += QByteArray(272, 0);
+            put32(bytes, table, captionRomOffset);
+            put32(bytes, table + 4, quint32(records.size()));
+            put32(bytes, table + 8, crc32(records));
+            bytes.replace(table + 12, 256, indices);
+        } else {
+            put32(bytes, 8, qMax(7U, u32(bytes, 8)));
+            bytes += QByteArray(1024, 0);
+            for (int id = 1; id < entries_.size(); ++id) {
+                const auto slot = u8(indices, id);
+                if (!slot) continue;
+                put32(bytes, table + id * 4, address + quint32(bytes.size()));
+                bytes += records.mid((slot - 1) * 736, 728);
+            }
+        }
+    }
     bytes += QByteArray((16 - bytes.size() % 16) % 16, 0);
     put32(bytes, 16, quint32(bytes.size()));
     if (address % 16 || address < 0x80243db0 || quint64(address) + bytes.size() > 0x80800000ULL)

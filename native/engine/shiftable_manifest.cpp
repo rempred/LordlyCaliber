@@ -37,7 +37,7 @@ bool ShiftableManifest::empty() const {
            !newCampaignRom && !sceneLogic.has_value() && !expandedEventDirectory.has_value() &&
            !worldMapRuntime.has_value() && !campaignDataRom && !missionRuntime.has_value() &&
            !stageSiteBounds.has_value() && !ovl08MarkerSafety.has_value() &&
-           !missionTitlesKey && !missionTables.has_value() && !battlefieldLoaders.has_value() &&
+           !classFlagsKey && !equipSortNamesKey && !missionTitlesKey && !missionTables.has_value() && !battlefieldLoaders.has_value() &&
            !promotionExpanded.has_value() && !promotionFamily.has_value() &&
            promotionMasks.isEmpty() && promotionFlags.isEmpty() &&
            !classRuntime.has_value() && !saveRuntime.has_value() && !customStoryFlags.has_value() &&
@@ -183,6 +183,8 @@ QJsonObject ShiftableManifest::toJson() const {
         obj["stageSiteBounds"] = *stageSiteBounds;
     if (ovl08MarkerSafety.has_value())
         obj["ovl08MarkerSafety"] = *ovl08MarkerSafety;
+    if (classFlagsKey) obj["classFlagsKey"] = qint64(classFlagsKey);
+    if (equipSortNamesKey) obj["equipSortNamesKey"] = qint64(equipSortNamesKey);
     if (missionTitlesKey)
         obj["missionTitlesKey"] = qint64(missionTitlesKey);
     if (missionTables.has_value())
@@ -402,6 +404,8 @@ ShiftableManifest ShiftableManifest::fromJson(const QJsonObject &json) {
         out.stageSiteBounds = json["stageSiteBounds"].toBool();
     if (json.contains("ovl08MarkerSafety"))
         out.ovl08MarkerSafety = json["ovl08MarkerSafety"].toBool();
+    out.classFlagsKey = quint32(json["classFlagsKey"].toInteger());
+    out.equipSortNamesKey = quint32(json["equipSortNamesKey"].toInteger());
     if (json.contains("missionTitlesKey"))
         out.missionTitlesKey = quint32(json["missionTitlesKey"].toInteger());
     if (json.contains("missionTables"))

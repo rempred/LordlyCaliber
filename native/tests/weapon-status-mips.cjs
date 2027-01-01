@@ -20,8 +20,8 @@ function machine(image, layout, actualAttributes=false) {
   m.sym = sym;
   loadScope(m, image, layout, 'slab:resource-loader-0022a280', 0x801e6fb0, 0x22a280, 0x23a3a0);
   loadOverflow(m, image, layout);
-  m.load(0x801c8e30, original.subarray(0x20c2c0, 0x20c364)); // actual status predicates
-  m.trap(0x801c8fe8, c => c.set('v0', record + c.get('a0') * 0x100));
+  loadScope(m, image, layout, 'ovl_10', 0x801ad5a0, 0x1f0a30, 0x213b10);
+  m.trap(sym(0x801c8fe8, 'ovl_10'), c => c.set('v0', record + c.get('a0') * 0x100));
   for (const [address, count] of [[0x801d9f30,3], [0x801d9f60,4], [0x801d9f8c,5], [0x801d9fbc,6], [0x801d9ff0,7]])
     m.trap(sym(address, 'slab:resource-loader-00213b10'), c => {
       const args = ['a0','a1','a2','a3'].slice(0, Math.min(count,4)).map(r => c.get(r));
@@ -44,7 +44,6 @@ function machine(image, layout, actualAttributes=false) {
   if(actualAttributes) {
     loadScope(m, image, layout, 'slab:resource-loader-00213b10', 0x801d0840, 0x213b10, 0x22a280);
     loadOverflow(m, image, layout);
-    m.load(0x801c8b68,original.subarray(0x20bff8,0x20c050)); // side predicates
     for(const address of [addrPowUp,addrPowDn,addrPoison])m.traps.delete(address);
     const execute=m.exec.bind(m);
     m.exec=(pc,next)=>{
@@ -57,20 +56,20 @@ function machine(image, layout, actualAttributes=false) {
     m.trap(0x801e34d8,c=>c.displayed.push(c.get('a1')));
     m.trap(0x801ddf10,c=>c.set('ra',0x80000100));
   }
-  m.trap(0x801c8c74, c => c.set('v0', c.soldiers));
-  m.trap(0x801c9fb4, c => c.set('v0', Math.ceil(c.get('a0') / c.get('a1'))));
+  m.trap(sym(0x801c8c74, 'ovl_10'), c => c.set('v0', c.soldiers));
+  m.trap(sym(0x801c9fb4, 'ovl_10'), c => c.set('v0', Math.ceil(c.get('a0') / c.get('a1'))));
   m.trap(sym(0x801e6fb0, 'slab:resource-loader-0022a280'), c => { c.killed++; c.w16(record+0x20,0); });
   m.trap(sym(0x801e7144, 'slab:resource-loader-0022a280'), () => { throw Error('Unexpected damage adjust path'); });
-  m.trap(0x801c8fb8, c => c.set('v0', c.weapon));
+  m.trap(sym(0x801c8fb8, 'ovl_10'), c => c.set('v0', c.weapon));
   m.trap(sym(0x8016f580, 'slab:cold-boot-loader-00040e80'), c => c.set('v0', c.weaponFlags));
   m.trap(sym(0x8016f598, 'slab:cold-boot-loader-00040e80'), c => c.set('v0', c.equipmentImmunity[c.get('a0')] || 0));
-  m.trap(0x801cd19c, c => c.set('v0', (c.classImmunity & c.get('a2')) ? 1 : 0));
+  m.trap(sym(0x801cd19c, 'ovl_10'), c => c.set('v0', (c.classImmunity & c.get('a2')) ? 1 : 0));
   return m;
 }
 function setup(m, status=0, luck=0, scan=0, end=0) {
   m.r.fill(0); m.set('sp', stack);
   m.ram.fill(0, m.phys(record), m.phys(record)+0x2000);
-  m.w32(0x801ce8bc, context); m.w16(context+0x606a, 0);
+  m.w32(m.sym(0x801ce8bc, 'ovl_10'), context); m.w16(context+0x606a, 0);
   for (let i=0; i<20; i++) {
     const p=record+i*0x100;
     m.w32(p,0x80720000); m.w32(p+0x40, i ? (i%3 ? 0:1) : status);

@@ -30,6 +30,7 @@ extern u8 lc_tree_state[];
 extern u32 lc_item_visual_index[];
 extern u8 lc_item_native_pixels[], lc_item_native_palettes[];
 extern s32 rand(void);
+extern void func_0002de50(u32, u8 *, u32);
 extern void osWritebackDCache(void *, s32);
 #ifndef LC_TREE_WAVE_A
 extern s32 lc_base_effect(u8, s32, u16, u8);
@@ -67,28 +68,38 @@ typedef struct {
     u8 op, flags, step_pc, pad;
 } Step;
 typedef struct {
-    u16 item;
+    u16 item, char_id;
     u8 count, valid;
     Step steps[16];
-} Plan;
-#define PLANS ((Plan *)lc_tree_state)
-#define CONTEXT (*(s32 *)(lc_tree_state + 30000))
-/* Squad-wide (targetMode == 2) once-per-use deduplication for squad/campaign-level opcodes.
- * State: 0 = idle, 1 = preparing squad batch, 2 = applying squad batch.
- * Masks cover 160 compiled tree nodes (5 x 32 bits), well above the 140-step execution cap. */
-#define BATCH_STATE (*(u32 *)(lc_tree_state + 30004))
-#define BATCH_ITEM (*(u32 *)(lc_tree_state + 30008))
-#define BATCH_PREP_MASK ((u32 *)(lc_tree_state + 30016))
-#define BATCH_DONE_MASK ((u32 *)(lc_tree_state + 30036))
+} PlanSlot;
+#define PLANS ((PlanSlot *)(lc_tree_state + 64))
+#define CONTEXT (*(s32 *)lc_tree_state)
+#define BATCH_STATE (*(u32 *)(lc_tree_state + 4))
+#define BATCH_ITEM (*(u32 *)(lc_tree_state + 8))
+#define VISUAL_DIRTY (*(u32 *)(lc_tree_state + 12))
+#define BATCH_PREP_MASK ((u32 *)(lc_tree_state + 16))
+#define BATCH_DONE_MASK ((u32 *)(lc_tree_state + 36))
 
-static void batch_clear(void) {
+void lc_tree_begin(void) {
     int i;
     BATCH_STATE = 0;
     BATCH_ITEM = 0;
+    for (i = 0; i < 16; i++)
+        PLANS[i].valid = 0;
     for (i = 0; i < 5; i++) {
         BATCH_PREP_MASK[i] = 0;
         BATCH_DONE_MASK[i] = 0;
     }
+}
+
+static PlanSlot *find_plan(int item, int id) {
+    int i;
+    for (i = 0; i < 16; i++) {
+        PlanSlot *slot = &PLANS[i];
+        if (slot->valid && slot->char_id == id && slot->item == item)
+            return slot;
+    }
+    return 0;
 }
 
 static int is_squad_once_op(int op) {
@@ -173,27 +184,46 @@ int lc_tree_display_kind(int item) {
 void lc_tree_context(int context) {
     CONTEXT = context;
 }
-/* Copy into the menu's own resource buffers. Keep their ownership/lifetime and
- * every icon beyond the four sparkle frames. Both colour variants receive the
- * selected palette; the two result-icon palettes remain native. Selecting an
- * untouched item restores the original sheet, so custom artwork cannot leak. */
+static void visual_copy(u32 rom, u8 *dst, int size) {
+    u8 raw[80];
+    u8 *chunk = (u8 *)(((u32)raw + 15) & ~15U);
+    int i, j;
+    for (i = 0; i < size; i += 64) {
+        func_0002de50(rom + i, chunk, 64);
+        for (j = 0; j < 64; j++)
+            dst[i + j] = chunk[j];
+    }
+}
+
 void lc_item_visual_select(int item, u8 *pixels, u8 *palettes) {
-    const u8 *custom = 0;
-    int i;
-    batch_clear();
+    u32 custom_rom = 0, source;
+    int i, aligned;
     if (!pixels || !palettes)
         return;
     if (item > 0 && item < LC_CONSUMABLE_COUNT)
-        custom = (const u8 *)lc_item_visual_index[item];
-    for (i = 0; i < 2048; i++)
-        pixels[i] = custom ? custom[i] : lc_item_native_pixels[i];
-    for (i = 0; i < 128; i++)
-        palettes[i] = lc_item_native_palettes[i];
-    if (custom)
+        custom_rom = lc_item_visual_index[item];
+    if (!custom_rom && !VISUAL_DIRTY)
+        return;
+    source = custom_rom ? custom_rom : (u32)lc_item_native_pixels;
+    aligned = ((u32)pixels & 15U) == 0 && ((u32)palettes & 15U) == 0;
+    if (aligned) {
+        func_0002de50(source, pixels, 2048);
+        func_0002de50((u32)lc_item_native_palettes, palettes, 128);
+    } else {
+        visual_copy(source, pixels, 2048);
+        visual_copy((u32)lc_item_native_palettes, palettes, 128);
+        osWritebackDCache(pixels, 2048);
+    }
+    if (custom_rom) {
+        u8 raw[48];
+        u8 *palette = (u8 *)(((u32)raw + 15) & ~15U);
+        func_0002de50(custom_rom + 2048, palette, 32);
         for (i = 0; i < 32; i++)
-            palettes[i] = palettes[96 + i] = custom[2048 + i];
-    osWritebackDCache(pixels, 2048);
-    osWritebackDCache(palettes, 128);
+            palettes[i] = palettes[96 + i] = palette[i];
+    }
+    if (!aligned || custom_rom)
+        osWritebackDCache(palettes, 128);
+    VISUAL_DIRTY = custom_rom != 0;
 }
 
 static u16 *item_stat(CharacterRecord *row, unsigned index) {
@@ -625,19 +655,27 @@ int lc_tree_prepare(int item, int id, int context, int query) {
     const u8 *n;
     int pc = 0, steps = 0, count = 0, op, lo, hi, value, first = 0, shown = 0;
     int squad_mode;
-    Plan *plan;
+    PlanSlot *plan;
+    int slot;
     if (id <= 0 || id >= 220 || !lc_tree_has(item))
         return 0;
     code = (const u8 *)lc_tree_index[item];
     if (!query)
         return tree_can_apply(code, 0, id, context, 0);
-    squad_mode = (lc_svc_item_get_target_mode(item) == 2);
+    squad_mode = (lc_svc_item_get_target_mode(item) != 1);
     if (!squad_mode || BATCH_STATE != 1 || BATCH_ITEM != (u32)item) {
-        batch_clear();
+        lc_tree_begin();
         BATCH_STATE = 1;
         BATCH_ITEM = (u32)item;
     }
-    plan = &PLANS[id];
+    plan = find_plan(item, id);
+    if (!plan) {
+        for (slot = 0; slot < 16 && PLANS[slot].valid; slot++) {}
+        if (slot == 16)
+            return 0;
+        plan = &PLANS[slot];
+    }
+    plan->char_id = id;
     plan->item = item;
     plan->count = 0;
     plan->valid = 1;
@@ -977,7 +1015,7 @@ static void apply_step(int id, Step *s) {
 }
 
 s32 lc_tree_effect(u8 apply, s32 value, u16 item, u8 id) {
-    Plan *p;
+    PlanSlot *p;
     int i, squad_mode;
     if (!lc_tree_has(item))
 #ifdef LC_TREE_WAVE_A
@@ -989,11 +1027,11 @@ s32 lc_tree_effect(u8 apply, s32 value, u16 item, u8 id) {
         return 0;
     if (!apply)
         return lc_tree_prepare(item, id, CONTEXT, 1);
-    p = &PLANS[id];
-    if (!p->valid || p->item != item)
+    p = find_plan(item, id);
+    if (!p)
         return 0;
     p->valid = 0;
-    squad_mode = (lc_svc_item_get_target_mode(item) == 2);
+    squad_mode = (lc_svc_item_get_target_mode(item) != 1);
     if (BATCH_ITEM == (u32)item)
         BATCH_STATE = 2;
     for (i = 0; i < p->count; i++) {

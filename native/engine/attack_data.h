@@ -14,6 +14,7 @@ struct AttackPlacement {
     quint32 waveAFlags = 0;
     quint32 romOffset = 0, address = 0, size = 0;
     quint32 records = 0, settings = 0, code = 0, codeSize = 0;
+    quint32 captionRomOffset = 0, captionRomSize = 0;
     quint32 captionState = 0, strikeState = 0, effectState = 0, audioState = 0;
     quint32 spellIndexEntry = 0, amountEntry = 0, amountOriginal = 0;
     quint32 hooks = 0, hookCount = 0;
@@ -49,7 +50,8 @@ class AttackData {
     static constexpr quint32 retailBase = 0x8018aa7c, retailOffset = 0x6097c;
     static AttackData loadRetail(const Rom &);
     static AttackData load(const Rom &);
-    QByteArray build(quint32 address, quint32 romOffset = 0) const;
+    QByteArray build(quint32 address, quint32 romOffset = 0, quint32 captionRomOffset = 0) const;
+    QByteArray captionRom(QByteArray *indices = nullptr) const;
     static constexpr quint32 recordOffset = 64, settingsOffset = recordOffset + 256 * 16;
     static constexpr quint32 scratchOffset = settingsOffset + 256 * 32;
     static constexpr quint32 namesOffset = scratchOffset + 128;

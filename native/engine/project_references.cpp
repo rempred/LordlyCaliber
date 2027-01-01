@@ -554,9 +554,7 @@ QVector<ExportIssue> exportIssues(Project p) {
                     true};
             } else {
                 const auto budget = p.estimate4MiBBudget();
-                if (budget.exceedsHardFloor) {
-                    issues << ExportIssue{budget.summary, {"tools"}, true};
-                } else if (budget.tightWarning) {
+                if (budget.exceedsHardFloor || budget.tightWarning) {
                     issues << ExportIssue{budget.summary, {"tools"}, false};
                 }
             }

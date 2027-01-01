@@ -332,7 +332,7 @@ class GdbClient:
         self.drain_pending_packets()
         return pkt
 
-    def read_mem(self, addr: int, size: int) -> bytes:
+    def read_mem(self, addr: int, size: int, exact: bool = True) -> bytes:
         if size <= 0:
             return b""
         out = bytearray()
@@ -344,16 +344,20 @@ class GdbClient:
             resp = self.cmd(f"m{pos:x},{n:x}", timeout=5.0)
             self._last_mem_resp = resp
             if not resp or (len(resp) == 3 and resp[0] == "E"):
-                return bytes(out)
+                break
             try:
                 part = bytes.fromhex(resp)
             except ValueError:
-                return bytes(out)
+                break
             if not part:
                 break
             out.extend(part)
             pos = (pos + len(part)) & 0xFFFFFFFF
             rem -= len(part)
+        if exact and len(out) != size:
+            raise RuntimeError(
+                f"Short read_mem at {addr:#010x}: got {len(out)}/{size} B (last_resp={self._last_mem_resp!r})"
+            )
         return bytes(out)
 
     def write_mem(self, addr: int, data: bytes) -> None:
@@ -426,7 +430,7 @@ class GdbClient:
         if len(resp) >= 38 * 16:
             regs = [int(resp[i * 16 : (i + 1) * 16], 16) for i in range(38)]
         elif len(resp) >= 38 * 8:
-            regs = [int(resp[i * 8 : (i + 8) * 8], 16) for i in range(38)]
+            regs = [int(resp[i * 8 : (i + 1) * 8], 16) for i in range(38)]
         else:
             raise RuntimeError(f"Unexpected GDB register packet length: {len(resp)}")
         return {
@@ -761,7 +765,7 @@ class GdbClient:
         offset = 0
         chunk_bytes = 4096
         while offset < max_bytes:
-            raw = self.read_mem(dl_ptr + offset, chunk_bytes)
+            raw = self.read_mem(dl_ptr + offset, chunk_bytes, exact=False)
             if len(raw) < 8:
                 break
             count = len(raw) // 8
@@ -810,9 +814,9 @@ class GdbClient:
         return lumas
 
 
-def framebuffer_stats(fb_bytes: bytes) -> dict:
+def framebuffer_stats(fb_bytes: bytes, expected_bytes: int = 320 * 240 * 2) -> dict:
     """Compute non-black pixel ratio and mean luminance for an RGBA5551 framebuffer."""
-    if len(fb_bytes) < 2:
+    if len(fb_bytes) < expected_bytes:
         return {"pixels": 0, "non_black_ratio": 0.0, "mean_luma": 0.0}
     total = len(fb_bytes) // 2
     # Sample every 4th pixel for fast (~2ms) whole-frame stats.

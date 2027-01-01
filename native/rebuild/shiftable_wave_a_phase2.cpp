@@ -1423,8 +1423,70 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
     }
 
     // -------------------------------------------------------------------------
-    // 9. Item Icons (all 8 TUs across 7 scopes -> unconditional Wave A)
+    // 9. Single-icon rewards and shared icon packs
     // -------------------------------------------------------------------------
+    if (options.relocateIcons || options.relocateClasses || composer.touchedScopes().contains("ovl_07") ||
+        composer.touchedScopes().contains("slab:scenario-loader-001b2670")) {
+        const QByteArray loader = R"(
+extern u8 lc_equip_icon_view_rom[], lc_equip_icon_count[];
+extern void func_0002de50(u32, u8 *, u32);
+static int lc_valid_equipment(u32 selector) {
+    u32 id = selector & 0x7FFF;
+    return id && id <= (u32)lc_equip_icon_count;
+}
+static u8 *lc_reward_icon(u32 selector) {
+    u8 *palette;
+    u32 rom = (u32)lc_equip_icon_view_rom;
+    if (!lc_valid_equipment(selector)) return 0;
+    palette = resource_alloc(0x300);
+    if (!palette) return 0;
+    func_0002de50(rom, palette, 0x200);
+    func_0002de50(rom + 0x100 + ((selector & 0x7FFF) << 8), palette + 0x200, 0x100);
+    return palette;
+}
+)";
+        addTransform(composer, "builtin:icons:map_reward",
+            "src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c", {},
+            {{"extern void *resource_alloc(unsigned int);", "extern void *resource_alloc(unsigned int);"+loader},
+             {R"(        u8 *resource = resource_load_decompressed(0x01DEE82C);
+        u8 *palette = resource_alloc(0x300);
+        /*
+         * Retain 0x200 palette bytes followed by one 0x100 byte icon.
+         * The source uses the same 0x100 stride as the ordinary icon bank.
+         */
+        bcopy(resource, palette, 0x200);
+        bcopy(resource + (((selector & 0x7FFF) << 8) + 0x100), palette + 0x200, 0x100);
+        resource_free(resource);
+        D_801EB28C = palette;)", "        D_801EB28C = lc_reward_icon(selector);"},
+             {"    if (selector & 0x8000) {\n        LOAD_ICON",
+              "    if (!(selector & 0x8000) || D_801EB28C) {\n    if (selector & 0x8000) {\n        LOAD_ICON"},
+             {"    RECT(x, y);\n    PAIR(0xE7000000, 0);\n    PAIR",
+              "    RECT(x, y);\n    }\n    PAIR(0xE7000000, 0);\n    PAIR"},
+             {"    if (label_id) {", "    if (label_id && (!(label_id & 0x8000) || lc_valid_equipment(label_id))) {"}});
+        addTransform(composer, "builtin:icons:results_reward",
+            "src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", {},
+            {{"void *resource_alloc(u32);", "void *resource_alloc(u32);"+loader},
+             {R"(        if (*sel & 0x8000) {
+            u8 *pal = resource_load_decompressed(0x1DEE82C);
+            u8 *b = resource_alloc(0x300);
+            /*
+             * Copy the 0x200 byte palette and one 0x100 byte image
+             * indexed by the low 15 bits.
+             */
+            bcopy(pal, b, 0x200);
+            bcopy(pal + ((*sel & 0x7FFF) * 256 + 0x100), b + 0x200, 0x100);
+            resource_free(pal);
+            D_8021C9A8 = b;
+        })", "        D_8021C9A8 = (*sel & 0x8000) ? lc_reward_icon(*sel) : 0;"},
+             {"        if (sel->value & 0x8000) {",
+              "        if (!(sel->value & 0x8000) || D_8021C990_resources.buffer[1]) {\n"
+              "        if (sel->value & 0x8000) {"},
+             {"    }\n    stage_map_draw_icon(x + 74, y + 69, 0x1B);",
+              "        stage_map_draw_icon(x + 74, y + 69, 0x1B);\n        }\n    }"},
+             {"    func_0004ef34(*selection & 0x8000",
+              "    if (!(*selection & 0x8000) || lc_valid_equipment(*selection))\n"
+              "        func_0004ef34(*selection & 0x8000"}});
+    }
     if (options.relocateIcons) {
         struct IconTu {
             const char *unit;
@@ -1434,11 +1496,9 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
         };
         static constexpr IconTu iconTus[] = {
             {"src/ui/dma_00087200/army_org_menu_controller.c", "#include \"common/bcopy.h\"", true, true},
-            {"src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c", "#include \"common/bcopy.h\"", true, false},
             {"src/lib/stage_map_initialize_and_resume.c", "#include \"game/ovl09_draw.h\"", false, true},
             {"src/lib/shop_load_icons_and_class_sprite.c", "#include \"common/bcopy.h\"", true, false},
             {"src/overlays/scenario/loader_001a9290/scenario_item_use_and_map_rewards.c", "#include \"common/bcopy.h\"", false, true},
-            {"src/overlays/scenario/loader_001b2670/scenario_end_results_and_transformations.c", "#include \"common/bcopy.h\"", true, false},
             {"src/battle/loader_00213b10/battle_phases_menu_and_recruitment.c", "#include \"common/bcopy.h\"", false, true},
             {"src/lib/loader_0029a4c0/cutscene_opening_choices_and_equipment.c", "#include \"common/bcopy.h\"", true, true},
         };
@@ -1457,9 +1517,7 @@ void composeWaveAPhase2A(const Project &project, ShiftableComposer &composer,
                 else if (unit.endsWith("cutscene_opening_choices_and_equipment.c")) {
                     edits.push_back(ShiftableAnchoredEdit{"0x01DEE82C", "(u32)lc_equipment_icon_key", true});
                     edits.push_back(ShiftableAnchoredEdit{"0x1DEE82C", "(u32)lc_equipment_icon_key", true});
-                } else if (unit.endsWith("scenario_end_results_and_transformations.c"))
-                    edits.push_back(ShiftableAnchoredEdit{"0x1DEE82C", "(u32)lc_equipment_icon_key"});
-                else
+                } else
                     edits.push_back(ShiftableAnchoredEdit{"0x01DEE82C", "(u32)lc_equipment_icon_key"});
             }
             if (tu.hasCon) {

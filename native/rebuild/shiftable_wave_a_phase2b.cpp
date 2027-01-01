@@ -1087,7 +1087,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                          {{"s32 func_00041098(u8 apply_effect, s32 effect_value, u16 item_id, u8 target_index);",
                            "s32 func_00041098(u8 apply_effect, s32 effect_value, u16 item_id, u8 target_index);\n"
                            "extern int lc_tree_has(int);\n"
-                           "extern int lc_tree_prepare(int, int, int, int);\n"
+                           "extern void lc_tree_begin(void);\nextern int lc_tree_prepare(int, int, int, int);\n"
                            "extern void lc_item_visual_select(int, u8 *, u8 *);"}});
             addTransform(
                 composer, "builtin:consumable_tree:000c9850", armyInvUnit,
@@ -1097,7 +1097,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                   "            result = func_00041098(0, 0, item, item_state[0x18B]);"},
                  {"        entry = ROW_INDEX(initial, selection->position);\n\n        item = g_item_inventory[entry].field00;\n",
                   "        entry = ROW_INDEX(initial, selection->position);\n\n        item = g_item_inventory[entry].field00;\n"
-                  "        lc_item_visual_select(item, (u8 *)INVENTORY(g_army_org_workspace)->resources[0], (u8 *)INVENTORY(g_army_org_workspace)->resources[1]);\n"},
+                  "        lc_tree_begin();\n        lc_item_visual_select(item, (u8 *)INVENTORY(g_army_org_workspace)->resources[0], (u8 *)INVENTORY(g_army_org_workspace)->resources[1]);\n"},
                  {"                        s32 result = func_00041098(0, 0, item, members[0x18B]);\n"
                   "                        u8 *result_base = g_army_org_workspace;",
                   "                        s32 result;\n"
@@ -1124,7 +1124,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                   "extern int lc_tree_has(int);\n"
                   "extern void lc_tree_context(int);\n"
                   "extern int lc_tree_allowed(int, int, int);\n"
-                  "extern int lc_tree_prepare(int, int, int, int);\n"
+                  "extern void lc_tree_begin(void);\nextern int lc_tree_prepare(int, int, int, int);\n"
                   "extern int lc_fixed_heal(int, int);\n"
                   "extern void lc_item_visual_select(int, u8 *, u8 *);\n"
                   "extern const u16 lc_effect_parameters[];\n"
@@ -1140,7 +1140,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                   "    lc_tree_context(1);\n"
                   "    if (item != 0xFFFFU && lc_tree_has(item)) {\n"
                   "        int i;\n"
-                  "        if (item_get_target_mode(item) == 2) {\n"
+                  "        if (item_get_target_mode(item) != 1) {\n"
                   "            for (i = 0; i < 5; i++)\n"
                   "                if (lc_tree_allowed(item, D_801971F2[group].members[i], 1))\n"
                   "                    return 1;\n"
@@ -1202,7 +1202,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                 "                        if (item_value < 4) {",
                 "                        D_8021E364 = 0;\n"
                 "                        if (lc_tree_has(item_value)) {\n"
-                "                            if (item_get_target_mode(item_value) == 2) {\n"
+                "                            lc_tree_begin();\n                            if (item_get_target_mode(item_value) != 1) {\n"
                 "                                for (i = 0; i < 5; i++) {\n"
                 "                                    int id = D_801971F2[D_8021E3B4].members[i];\n"
                 "                                    int amount = lc_tree_prepare(item_value, id, 1, 1);\n"
@@ -1222,7 +1222,7 @@ void composeWaveAPhase2B(const Project &project, ShiftableComposer &composer,
                 "                    u8 leader = D_801971F2[D_8021E3B4].members[0];\n"
                 "                    u16 beforeHp = leader < PLAYER_CHARACTER_TABLE_COUNT ? g_player_character_records[leader].record.hp : g_player_soldier_hp_table[leader];\n"
                 "                    u8 beforeStone = (leader < PLAYER_CHARACTER_TABLE_COUNT ? g_player_character_records[leader].record.status_flags : POOL_FLAG(leader)) & 4;\n"
-                "                    if (item_get_target_mode(*item) == 2) {\n"
+                "                    if (item_get_target_mode(*item) != 1) {\n"
                 "                        for (i = 0; i < 5; i++)\n"
                 "                            func_00041098(1, 0, *item, D_801971F2[D_8021E3B4].members[i]);\n"
                 "                    } else {\n"

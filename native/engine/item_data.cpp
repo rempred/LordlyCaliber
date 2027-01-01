@@ -96,11 +96,11 @@ qsizetype ItemData::weaponTypesOffset() const {
     for (const auto &entry : entries_) size += entry.name.size() + 1;
     return (size + 15) & ~qsizetype(15);
 }
-QByteArray ItemData::buildSortNames(const Rom &rom) const {
+QByteArray ItemData::buildSortNames(const Rom &rom, quint32 priorKey) const {
     const int count = int(entries_.size());
     QByteArray table(count * 8, 0);
     // Preserve retail 8-byte sort-name prefix bytes for unrenamed 0..277 when available.
-    const qsizetype retailAt = qsizetype(resourceBase) + retailSortNamesKey;
+    const qsizetype retailAt = qsizetype(resourceBase) + (priorKey ? priorKey : retailSortNamesKey);
     int copyCount = 0;
     if (retailAt + 8 <= rom.bytes().size()) {
         const quint32 stored = u32(rom.bytes(), retailAt);

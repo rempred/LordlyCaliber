@@ -542,7 +542,7 @@ void validateShiftedRomImage(const QByteArray &image, const LinkedLayout &layout
                 (classRange && classRange->first > 0x80243DB0U) ? classRange->first : shift::overflow4mbCeiling;
             const quint32 bssStart = ov.bssBytes ? ov.bssBase : ceiling;
             const quint32 minRamBase =
-                shift::aligned(quint64(0x80243DB0U) + shift::overflow4mbMinHeapHeadroom, 0x1000U);
+                shift::aligned(quint64(0x80243DB0U) + 0x00150000U, 0x1000U); // Historical 1,344 KiB layouts remain readable.
             const bool legacyOverlap =
                 classRange && classRange->first == 0x80243DB0U && classRange->second > ov.ramBase;
             if (ov.ramBase < minRamBase || ov.ramBase >= ceiling || (ov.ramBase & 0xFFFU) != 0 ||

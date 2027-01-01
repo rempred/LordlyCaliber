@@ -202,8 +202,6 @@ class RebuildPipeline {
     bool relocateConsumables = false;
     int bagCapacity = 40;
     quint32 sortNamesKey = 0;
-    quint32 equipSortNamesKey = 0;
-    quint32 classFlagsKey = 0;
     bool hasUserExt = false, expandedArmies = false, expandedClasses = false;
     bool wideIdleHeight = false, customSquads = false, familyTabs = false;
     bool avatarEdits = false, armyRoutes = false, relocateAffinity = false;
@@ -222,6 +220,8 @@ class RebuildPipeline {
     std::optional<ConsumableTreePlacement> builtConsumableTrees;
     std::optional<MovementInput> movementInput;
     std::optional<ConsumableTreeInput> itemTreeInput;
+    std::optional<ConsumableTreePlacement> priorItemTrees;
+    std::optional<AttackPlacement> priorAttacks;
     std::optional<AnimationRoutes> exportAnimationRoutes;
     std::optional<ResolvedGraduationTemplates> graduationTemplates;
     QByteArray graduationEnemies;
@@ -735,6 +735,7 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
         features.externalSymbols.append({"lc_tree_has", builtConsumableTrees->treeHasEntry, {}});
         features.externalSymbols.append({"lc_tree_context", builtConsumableTrees->treeContextEntry, {}});
         features.externalSymbols.append({"lc_tree_allowed", builtConsumableTrees->treeAllowedEntry, {}});
+        features.externalSymbols.append({"lc_tree_begin", builtConsumableTrees->treeBeginEntry, {}});
         features.externalSymbols.append({"lc_tree_prepare", builtConsumableTrees->treePrepareEntry, {}});
         features.externalSymbols.append({"lc_tree_effect", builtConsumableTrees->treeEffectEntry, {}});
         features.externalSymbols.append({"lc_tree_display_kind", builtConsumableTrees->treeDisplayKindEntry, {}});
@@ -1092,12 +1093,12 @@ ShiftableFeatureConstraints RebuildPipeline::featureConstraints(const QByteArray
             features.externalSymbols.append(
                 {"lc_consumable_sort_names_key", l.sortNamesKey, "slab:loader-dma-00087200"});
         }
-        if (equipSortNamesKey) {
+        if (shiftableManifest.equipSortNamesKey) {
             features.externalSymbols.append(
-                {"lc_equipment_sort_names_key", equipSortNamesKey, "slab:loader-dma-00087200"});
+                {"lc_equipment_sort_names_key", shiftableManifest.equipSortNamesKey, "slab:loader-dma-00087200"});
         }
-        if (classFlagsKey) {
-            features.externalSymbols.append({"lc_class_flags_key", classFlagsKey, {}});
+        if (shiftableManifest.classFlagsKey) {
+            features.externalSymbols.append({"lc_class_flags_key", shiftableManifest.classFlagsKey, {}});
         }
     }
     if (const auto attackPlacement = AttackPlacement::read(liveRom)) {
@@ -1279,6 +1280,19 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
                                  .arg(customMusicLayout.totalSpanStart, 0, 16);
         }
     }
+    const auto viewStart = quint32(image.size());
+    if (shiftableComposer.touchedUnits().contains("src/overlays/descriptor_07/stage_map_timed_indicator_and_item_panel.c")) {
+        p.loadIconArtwork();
+        const auto pack = p.iconArtwork()->decodedPacks()[0];
+        const quint32 count = quint32((pack.size() - 512) / 256);
+        if (count < 1 || count > 510 || pack.size() != 512 + count * 256)
+            throw Error("Invalid equipment icon view size");
+        while (image.size() % 16) image.append(char(-1));
+        features.externalSymbols.append({"lc_equip_icon_view_rom", quint32(image.size()), {}});
+        features.externalSymbols.append({"lc_equip_icon_count", count, {}});
+        image += pack;
+    }
+    const auto viewBytes = quint32(image.size()) - viewStart;
     if (activeFeatures)
         *activeFeatures = features;
     const auto before = image;
@@ -1328,9 +1342,6 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         for (const auto &span : std::as_const(result.invalidatedRetailSpans))
             if (range.begin < span.end && span.begin < range.end)
                 throw Error("Fixed user patch writes into an abandoned retail overlay slot");
-    for (const auto &w : std::as_const(linked.writes))
-        if (w.offset < before.size())
-            preUserPatchSnapshots.append({w.offset, before.mid(w.offset, w.bytes.size())});
     QMap<QString, QJsonArray> targets;
     for (const auto &v : p.codePatches()) {
         const auto patch = v.toObject();
@@ -1406,6 +1417,8 @@ void RebuildPipeline::linkPatches(QByteArray &image, const QVector<ShiftableOver
         }
         shiftableManifest.shiftedScopes = shiftedScopeNames;
         shiftableManifest.shiftedWriteSpans.clear();
+        if (viewBytes)
+            shiftableManifest.shiftedWriteSpans.append({viewStart, viewBytes});
         if (newCampaignRom && newCampaignSize) {
             shiftableManifest.newCampaignRom = newCampaignRom;
             shiftableManifest.newCampaignSize = newCampaignSize;
@@ -1580,16 +1593,16 @@ void RebuildPipeline::prepareProject() {
     exportPlan.restore("remove-weapon-types", [this](QByteArray &image) {
         image = removeWeaponTypes(Rom::fromBytes(image), compiler, directory);
     });
-    const auto priorItemTrees = ConsumableTreePlacement::read(p.rom());
+    priorItemTrees = ConsumableTreePlacement::read(p.rom());
     if (priorItemTrees ||
         (priorShiftableManifest && !priorShiftableManifest->consumableEffects.isEmpty()) ||
         p.rom().bytes().mid(ConsumableEffects::romOffset + 1300, 8) == "LCCONS01")
         p.loadConsumableEffects();
-    exportPlan.restore("remove-item-trees", [priorItemTrees](QByteArray &image) {
+    exportPlan.restore("remove-item-trees", [this](QByteArray &image) {
         if (priorItemTrees)
             image = priorItemTrees->remove(Rom::fromBytes(image));
     });
-    const auto priorAttacks = AttackPlacement::read(p.rom());
+    priorAttacks = AttackPlacement::read(p.rom());
     if (priorAttacks)
         p.loadAttacks();
     relocateAttacks = p.attacks() && (p.attacks()->modified() || priorAttacks.has_value());
@@ -2306,7 +2319,9 @@ void RebuildPipeline::prepareRuntime() {
     }
     const auto gradOath =
         p.graduationOath() ? *p.graduationOath() : GraduationOath::load(p.rom());
-    if (gradOath.available() && gradOath.sceneOrDialogueModified()) {
+    // Reopening an exported oath already includes its extra replies in the dialogue archive.
+    if (gradOath.available() && gradOath.sceneOrDialogueModified() &&
+        (!priorShiftableManifest || priorShiftableManifest->graduationOath != gradOath.json())) {
         p.loadDialogues();
         p.loadScenePrograms();
         auto syncedDlgs = *p.dialogues();
@@ -2384,17 +2399,6 @@ void RebuildPipeline::prepareRuntime() {
     const auto pending = p.pendingLegacySections();
     if (!pending.isEmpty())
         throw Error("Imported sections still need native export support: " + pending.join(", "));
-    // Wave 4C: fast pre-compile Stock 4 MiB RAM budget gate (rejects impossible 4 MiB combos
-    // before launching the N64 compiler while leaving borderline/passing builds to the linker).
-    if (p.rom().revision() == 0) {
-        const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
-        if (currentTools.hardwareTarget() == HardwareTarget::Stock4MiB &&
-            p.expansionPakRequirements().isEmpty()) {
-            const auto budget = p.estimate4MiBBudget();
-            if (budget.exceedsHardFloor)
-                throw Error(budget.summary);
-        }
-    }
     runtimeClasses = p.classData();
 }
 
@@ -2533,7 +2537,6 @@ void RebuildPipeline::addItemsAndPromotion() {
         }
     }, exportOwners("shops"));
     exportPlan.add("promotion", {"consumable-effects", "shops"}, [this](QByteArray &image) {
-        if(itemTrees)itemTreeInput=ConsumableTreeInput{*p.consumableEffects(),Rom::fromBytes(image)};
         if (!expandedClasses && p.promotion() && p.promotion()->modified()) {
             const auto &promotion = *p.promotion();
             if (promotion.classCount() != 81)
@@ -2595,56 +2598,63 @@ void RebuildPipeline::addClassRuntime() {
     exportPlan.add("class-runtime", {"portraits", "promotion", "automatic-promotion", "custom-rewards"}, [this](QByteArray &image) {
         if (relocateClasses) {
             auto &classData = runtimeClasses;
+            auto placeResource = [&](const QByteArray &bytes, quint32 priorKey) {
+                constexpr auto base = ItemData::resourceBase;
+                const auto offset = qsizetype(base) + priorKey;
+                if (offset >= 0x2800000 && image.mid(offset, bytes.size()) == bytes)
+                    return priorKey;
+                while (image.size() % 16) image.append(char(-1));
+                const auto at = quint32(image.size());
+                if (at + bytes.size() > 0x04000000)
+                    throw Error("Class flags or sort names exceed 64 MiB cartridge ceiling");
+                image += bytes;
+                return at - base;
+            };
             if (classData.entries().size() > 165) {
-                const QByteArray flagsContainer = classData.buildClassFlags(p.rom());
-                constexpr quint32 resourceBase = ClassData::resourceBase;
-                while (image.size() < 0x2800000)
-                    image.append(char(-1));
-                while (image.size() % 16)
-                    image.append(char(-1));
-                const quint32 flagsRom = quint32(image.size());
-                if (quint64(flagsRom) + flagsContainer.size() > 0x04000000ULL)
-                    throw Error("Expanded class flags resource exceeds 64 MiB cartridge ceiling");
-                image.append(flagsContainer);
-                classFlagsKey = flagsRom - resourceBase;
+                shiftableManifest.classFlagsKey = placeResource(classData.buildClassFlags(p.rom()),
+                    priorShiftableManifest ? priorShiftableManifest->classFlagsKey : 0);
             }
             if (relocateItems && itemData) {
-                const QByteArray eqSortContainer = itemData->buildSortNames(p.rom());
-                constexpr quint32 resourceBase = ItemData::resourceBase;
-                while (image.size() < 0x2800000)
-                    image.append(char(-1));
-                while (image.size() % 16)
-                    image.append(char(-1));
-                const quint32 eqSortRom = quint32(image.size());
-                if (quint64(eqSortRom) + eqSortContainer.size() > 0x04000000ULL)
-                    throw Error("Equipment sort-name resource exceeds 64 MiB cartridge ceiling");
-                image.append(eqSortContainer);
-                equipSortNamesKey = eqSortRom - resourceBase;
+                const auto prior = priorShiftableManifest ? priorShiftableManifest->equipSortNamesKey : 0;
+                shiftableManifest.equipSortNamesKey = placeResource(itemData->buildSortNames(p.rom(), prior), prior);
             }
             if (relocateConsumables && consumableData) {
-                const QByteArray sortContainer = consumableData->buildSortNames(p.rom());
-                constexpr quint32 resourceBase = 0x594280U;
-                bool reused = false;
-                if (priorClassPlacement && priorClassPlacement->layout.sortNamesKey) {
-                    const qsizetype prevAt = qsizetype(resourceBase) + priorClassPlacement->layout.sortNamesKey;
-                    if (prevAt >= 0x2800000 && prevAt + sortContainer.size() <= image.size() &&
-                        image.mid(prevAt, sortContainer.size()) == sortContainer) {
-                        sortNamesKey = priorClassPlacement->layout.sortNamesKey;
-                        reused = true;
-                    }
-                }
-                if (!reused) {
-                    while (image.size() < 0x2800000)
-                        image.append(char(-1));
-                    while (image.size() % 16)
-                        image.append(char(-1));
-                    const quint32 sortRom = quint32(image.size());
-                    if (quint64(sortRom) + sortContainer.size() > 0x04000000ULL)
-                        throw Error("Consumable sort-name resource exceeds 64 MiB cartridge ceiling");
-                    image.append(sortContainer);
-                    sortNamesKey = sortRom - resourceBase;
-                }
+                sortNamesKey = placeResource(consumableData->buildSortNames(p.rom()),
+                    priorClassPlacement ? priorClassPlacement->layout.sortNamesKey : 0);
             }
+            auto placeTail = [&](const QByteArray &bytes, quint32 old, quint32 size) -> quint32 {
+                if (size) {
+                    if (quint64(old) + size > quint64(image.size()))
+                        throw Error("Invalid prior ROM tail extent");
+                    if (bytes.size() <= size) {
+                        image.replace(old, size, bytes + QByteArray(size - bytes.size(), char(-1)));
+                        return bytes.isEmpty() ? 0U : old;
+                    }
+                    if (old + size == image.size())
+                        image.truncate(old);
+                    else
+                        image.replace(old, size, QByteArray(size, char(-1)));
+                }
+                if (bytes.isEmpty()) return 0;
+                while (image.size() % 16) image.append(char(-1));
+                const auto start = quint32(image.size());
+                if (start + bytes.size() > 0x4000000)
+                    throw Error("Streamed artwork and item trees exceed the 64 MiB cartridge ceiling");
+                image += bytes;
+                return start;
+            };
+            const auto captionRomOffset = placeTail(
+                relocateAttacks ? p.attacks()->captionRom() : QByteArray{},
+                priorAttacks ? priorAttacks->captionRomOffset : 0, priorAttacks ? priorAttacks->captionRomSize : 0);
+            QByteArray itemTreeRomTail;
+            if (itemTrees) {
+                itemTreeInput.emplace();
+                itemTreeInput->effects = *p.consumableEffects();
+                itemTreeRomTail = itemTreeInput->buildRomTail(Rom::fromBytes(image));
+            }
+            const auto treeOffset = placeTail(itemTreeRomTail, priorItemTrees ? priorItemTrees->romTailOffset : 0,
+                                              priorItemTrees ? priorItemTrees->romTailSize : 0);
+            if (itemTreeInput) itemTreeInput->romTailOffset = treeOffset;
             auto offset = priorClassPlacement ? priorClassPlacement->dataRomOffset
                                               : quint32((image.size() + 15) & ~qsizetype(15));
             const auto &data = classData;
@@ -2659,8 +2669,10 @@ void RebuildPipeline::addClassRuntime() {
                                   ((relocateConsumables || bagCapacity > 40) ? ((bagCapacity * 4 + 15) & ~15) : 0) +
                                   (equipInvCapEst > 278 ? ((equipInvCapEst * 4 + 15) & ~15) : 0);
             if (relocateAttacks)
-                dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize)).size() +
+                dataSize += p.attacks()->build(classImage.layout.indexBase + quint32(dataSize), 0, captionRomOffset).size() +
                             p.attacks()->waveAStorageEstimate();
+            if (itemTreeInput)
+                dataSize += itemTreeInput->effects.treeDataBytes(consumableData ? int(consumableData->entries().size()) : 45);
             // Capacity authenticates the whole member panel. Its attack table
             // reference and any prior shiftable writes may be present on a repeat export.
             QByteArray armyBytes = p.rom().bytes();
@@ -2705,7 +2717,7 @@ void RebuildPipeline::addClassRuntime() {
                     wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic,
                     hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
                     consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey,
-                    0x80243db0U);
+                    0x80243db0U, captionRomOffset);
                 const quint32 preCapSlot = (probe.preCapacityBytes + 64U + 15U) & ~15U;
                 const quint32 postCapSlot = probe.postCapacityBytes + 64U;
                 const quint32 totalNeeded = preCapSlot + postCapSlot;
@@ -2774,7 +2786,7 @@ void RebuildPipeline::addClassRuntime() {
                 data, compiler, directory, offset, needExpandedSaves,
                 residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
                 relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling);
+                consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling, captionRomOffset);
             classRamBase = classes.data.layout.indexBase;
             // Codec/adapters can grow independently of the class records. Once the
             // complete linked size is known, move a growing non-tail allocation as
@@ -2789,7 +2801,7 @@ void RebuildPipeline::addClassRuntime() {
                     needExpandedSaves,residentBuilder,
                     itemData?&*itemData:nullptr,capacityRuntime?&*capacityRuntime:nullptr,
                     relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling);
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling, captionRomOffset);
             }
             // The save codec/adapters also grow a newly appended class allocation.
             // Reserve the squad library after the complete linked data, not just
@@ -2803,19 +2815,20 @@ void RebuildPipeline::addClassRuntime() {
                     needExpandedSaves,
                     residentBuilder, itemData ? &*itemData : nullptr, capacityRuntime ? &*capacityRuntime : nullptr,
                     relocateAttacks ? &*p.attacks() : nullptr, relocateAffinity ? &affinity : nullptr, customStoryFlags, itemTreeInput ? &*itemTreeInput : nullptr, missionTables, &campaignStart, wideIdleHeight, movementInput ? &*movementInput : nullptr, sceneLogic, hasUserExt, fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults,
-                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling);
+                    consumableData ? &*consumableData : nullptr, bagCapacity, sortNamesKey, classRamBase, classRamCeiling, captionRomOffset);
             }
             if (p.rom().revision() == 0) {
                 const auto currentTools = p.tools() ? *p.tools() : ToolSettings::load(p.rom());
                 if (currentTools.hardwareTarget() == HardwareTarget::Stock4MiB &&
                     p.expansionPakRequirements().isEmpty() &&
-                    classes.data.layout.indexBase < 0x80243DB0U + 0x00150000U) {
+                    classes.data.layout.indexBase < 0x80243DB0U + shift::overflow4mbMinHeapHeadroom) {
                     throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
                                         "(permanent class/item/attack/save data anchored at 0x%1 leaves %2 KiB "
-                                        "above 0x80243db0; need at least 1344 KiB). Switch Target N64 Hardware "
+                                        "above 0x80243db0; need at least %3 KiB). Switch Target N64 Hardware "
                                         "to 8 MiB Expansion Pak or reduce permanent features.")
                                     .arg(classes.data.layout.indexBase, 0, 16)
-                                    .arg((classes.data.layout.indexBase - 0x80243DB0U) / 1024U));
+                                    .arg((classes.data.layout.indexBase - 0x80243DB0U) / 1024U)
+                                    .arg(Stock4MiBBudgetEstimate::requiredFreeHeapKiB));
                 }
             }
             if(custom && custom->indexRomOffset >= offset && quint64(offset)+classes.data.bytes.size()>custom->indexRomOffset)
@@ -3577,9 +3590,14 @@ void RebuildPipeline::verifyExport() {
         if (t.overflowRamBase > 0x80243DB0U && t.overflowRamBase < 0x80400000U)
             effectiveCeiling = std::min(effectiveCeiling, t.overflowRamBase);
         t.free4mbHeapKiB = effectiveCeiling > heapFloor ? (effectiveCeiling - heapFloor) / 1024U : 0U;
+        if (p.rom().revision() == 0 && t.free4mbHeapKiB < Stock4MiBBudgetEstimate::requiredFreeHeapKiB &&
+            (p.tools() ? *p.tools() : ToolSettings::load(p.rom())).hardwareTarget() == HardwareTarget::Stock4MiB &&
+            p.expansionPakRequirements().isEmpty())
+            throw Error(QString("4 MiB Stock N64 layout leaves %1 KiB of Arena 0 heap. At least %2 KiB required.")
+                            .arg(t.free4mbHeapKiB).arg(Stock4MiBBudgetEstimate::requiredFreeHeapKiB));
     }
     const auto userRanges = enabledUserPatchRanges(p.codePatches());
-    if (userRanges.isEmpty() && preUserPatchSnapshots.isEmpty()) {
+    if (userRanges.isEmpty()) {
         verifyReopenedImage(result.image);
     } else {
         try {

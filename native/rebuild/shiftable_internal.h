@@ -1,6 +1,7 @@
 #pragma once
 #include "rebuild/shiftable_linker.h"
 #include "rebuild/compiler.h"
+#include "engine/project.h"
 #include "engine/rom.h"
 #include <QHash>
 #include <QJsonArray>
@@ -31,14 +32,12 @@ constexpr quint32 overflowCodeLimit = 0x80730000U;
 constexpr quint32 overflowBssBase = 0x80730000U;
 constexpr quint32 overflowBssLimit = 0x80740000U;
 constexpr quint32 overflow4mbCeiling = 0x80400000U;
-constexpr quint32 overflow4mbMinHeapHeadroom = 0x00150000U; // 1,344 KiB above permanentRamEnd
-constexpr quint32 overflow4mbTiers[24] = {
-    0x00004000U, 0x00008000U, 0x0000C000U, 0x00010000U,
-    0x00014000U, 0x00018000U, 0x0001C000U, 0x00020000U,
-    0x00024000U, 0x00028000U, 0x0002C000U, 0x00030000U,
-    0x00034000U, 0x00038000U, 0x0003C000U, 0x00040000U,
-    0x00044000U, 0x00048000U, 0x0004C000U, 0x00050000U,
-    0x00054000U, 0x00058000U, 0x0005C000U, 0x00060000U}; // 16..384 KiB in 16 KiB steps (gated by 1,344 KiB heap floor)
+constexpr quint32 overflow4mbMinHeapHeadroom = Stock4MiBBudgetEstimate::requiredFreeHeapKiB * 1024U;
+constexpr auto overflow4mbTiers = [] {
+    std::array<quint32, 88> tiers{};
+    for (quint32 i = 0; i < tiers.size(); ++i) tiers[i] = (i + 1) * 0x1000U;
+    return tiers;
+}();
 constexpr quint32 overflow4mbArenaStubBytes = 0x40U; // 64-byte lc_arena_init_4mb trampoline
 constexpr quint32 resourceArenaInitRom = 0x00001060U;
 constexpr quint32 resourceArenaInitRam = 0x80070C60U;

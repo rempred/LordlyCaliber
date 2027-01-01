@@ -751,6 +751,20 @@ class ConsumableTreeTests : public QObject {
         QCOMPARE(reopened.consumableEffects()->json(), p.consumableEffects()->json());
         const auto placement = ConsumableTreePlacement::read(reopened.rom());
         QVERIFY(placement.has_value());
+        QCOMPARE(placement->version, 3U);
+        QCOMPARE(placement->jsonOffsetInTail, 2176U + 2 * 2080U);
+        QCOMPARE(u32(placement->data, 8), 0U);
+        auto corrupt = built.image;
+        corrupt[placement->romTailOffset] = char(u8(corrupt, placement->romTailOffset) ^ 1);
+        QVERIFY_THROWS_EXCEPTION(Error, ConsumableTreePlacement::read(Rom::fromBytes(corrupt)));
+        if (authoredTrees) {
+            auto bad = *placement;
+            bad.data[u32(bad.data, 36) - bad.address] ^= 1;
+            corrupt = built.image;
+            corrupt.replace(bad.offset, bad.size, bad.data);
+            corrupt.replace(bad.descriptorOffset, bad.descriptorSize, bad.descriptor());
+            QVERIFY_THROWS_EXCEPTION(Error, ConsumableTreePlacement::read(Rom::fromBytes(corrupt)));
+        }
         auto target = qEnvironmentVariable("LORDLY_TREE_TEST_OUTPUT", work.filePath("tree.z64"));
         if (expanded || !authoredTrees)
             target = QFileInfo(target).absoluteDir().filePath(

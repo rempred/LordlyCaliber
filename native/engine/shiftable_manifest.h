@@ -82,6 +82,7 @@ struct ShiftableManifest {
     std::optional<bool> stageSiteBounds;
     std::optional<bool> ovl08MarkerSafety;
     quint32 missionTitlesKey = 0;
+    quint32 classFlagsKey = 0, equipSortNamesKey = 0;
     std::optional<bool> missionTables;
     std::optional<bool> battlefieldLoaders;
     std::optional<bool> promotionExpanded;

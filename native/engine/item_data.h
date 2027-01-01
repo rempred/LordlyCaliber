@@ -22,7 +22,7 @@ class ItemData {
     int append(int source, const QByteArray &name);
     void set(int id, const ItemAsset &);
     QByteArray build(quint32 base) const;
-    QByteArray buildSortNames(const Rom &rom) const;
+    QByteArray buildSortNames(const Rom &rom, quint32 priorKey = 0) const;
     QByteArray recordsWithPrefix() const;
     const WeaponTypes &weaponTypes() const { return weaponTypes_; }
     void setWeaponTypes(const WeaponTypes &types) { weaponTypes_ = types; }

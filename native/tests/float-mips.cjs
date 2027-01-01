@@ -17,6 +17,7 @@ class FloatMips extends Mips {
   if(op===0&&fn===19){this.lo=this.r[rs];return advance();}
   // Big-endian unaligned word pairs used by compiled fixed-size struct copies.
   if([34,38,42,46].includes(op)){
+   this.checkMem(pc,address,1,op);
    const left=op===34||op===42,load=op===34||op===38,n=address&3;
    const count=left?4-n:n+1,start=left?address:(address&~3)>>>0;
    let value=this.r[rt];
@@ -27,10 +28,10 @@ class FloatMips extends Mips {
    }
    if(load&&rt)this.r[rt]=value;return advance();
   }
-  if(op===49){this.fp[rt]=this.r32(address);return advance();}
-  if(op===57){this.w32(address,this.fp[rt]);return advance();}
-  if(op===53){this.fp[rt+1]=this.r32(address);this.fp[rt]=this.r32(address+4);return advance();}
-  if(op===61){this.w32(address,this.fp[rt+1]);this.w32(address+4,this.fp[rt]);return advance();}
+  if(op===49){this.fp[rt]=this.r32(this.checkMem(pc,address,4,op));return advance();}
+  if(op===57){this.w32(this.checkMem(pc,address,4,op),this.fp[rt]);return advance();}
+  if(op===53){const a=this.checkMem(pc,address,8,op);this.fp[rt+1]=this.r32(a);this.fp[rt]=this.r32(a+4);return advance();}
+  if(op===61){const a=this.checkMem(pc,address,8,op);this.w32(a,this.fp[rt+1]);this.w32(a+4,this.fp[rt]);return advance();}
   if(op!==17)return super.exec(pc,next);
   if(rs===0){if(rt)this.r[rt]=this.fp[fs];return advance();}
   if(rs===4){this.fp[fs]=this.r[rt];return advance();}

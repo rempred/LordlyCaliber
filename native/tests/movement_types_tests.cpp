@@ -237,7 +237,7 @@ class MovementTypesTests : public QObject {
             if (result.linkedLayout->overflow.romStart) {
                 QVERIFY(clsPlacement->layout.end <= 0x80400000U);
                 QVERIFY(result.linkedLayout->overflow.ramBase <= clsPlacement->layout.indexBase);
-                QVERIFY(0x80243db0U + 0x150000U <= result.linkedLayout->overflow.ramBase);
+                QVERIFY(0x80243db0U + 0x164000U <= result.linkedLayout->overflow.ramBase);
             }
             auto open = Project::fromRom(Rom::fromBytes(result.image), catalog());
             QCOMPARE(open.movementTypes().json(), p.movementTypes().json());

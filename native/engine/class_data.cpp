@@ -643,6 +643,11 @@ ClassData ClassData::load(const Rom &rom) {
                           (256 - retailCount) * appearanceSize)
         : bytes.mid(l.dialogueAppearances() - l.indexBase + retailCount * appearanceSize,
                     (256 - retailCount) * appearanceSize);
+    const auto manifest = ShiftableManifest::read(rom);
+    const auto flags = manifest && manifest->classFlagsKey ? qsizetype(resourceBase) + manifest->classFlagsKey : 0;
+    if (flags && (flags < 0x2800000 || flags + 4 + l.count - 1 > rom.bytes().size() ||
+                  u32(rom.bytes(), flags) != quint32((l.count + 2) & ~3)))
+        throw Error("Invalid expanded class flags resource");
     const auto namesOffset = l.names - l.indexBase;
     if (bytes.mid(namesOffset, 8) == "LCNAMES1") {
         const auto size = u32(bytes, namesOffset + 8);
@@ -662,6 +667,8 @@ ClassData ClassData::load(const Rom &rom) {
             entry.fieldSpriteSlot = u8(rom.bytes(), 0x14e074 + id);
         if (id == 0) {
             entry.classFlags = 0;
+        } else if (flags) {
+            entry.classFlags = u8(rom.bytes(), flags + 4 + id - 1);
         } else if (id < retailCount) {
             const qsizetype flagsAt = qsizetype(resourceBase + retailClassFlagsKey) + 4 + (id - 1);
             entry.classFlags = flagsAt < rom.bytes().size() ? u8(rom.bytes(), flagsAt) : quint8(0x30);

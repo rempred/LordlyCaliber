@@ -20,6 +20,14 @@ class Mips {
     this.steps = 0;
   }
 
+  checkMem(pc, address, align, op) {
+    const a = address >>> 0;
+    if (a < 0x80000000 || a >= 0xC0000000)
+      throw new Error(`Invalid CPU virtual address 0x${a.toString(16)} (op ${op}) at 0x${pc.toString(16)}`);
+    if (align > 1 && (a & (align - 1)) !== 0)
+      throw new Error(`Misaligned ${align}-byte access 0x${a.toString(16)} (op ${op}) at 0x${pc.toString(16)}`);
+    return a;
+  }
   phys(address) {
     const a = (address >>> 0) & 0x1FFFFFFF;
     if (a + 4 > this.ram.length) throw new Error('RDRAM access out of range 0x' + (address >>> 0).toString(16));
@@ -133,14 +141,14 @@ class Mips {
       case 13: setr(rt, r[rs] | imm); break;
       case 14: setr(rt, r[rs] ^ imm); break;
       case 15: setr(rt, imm << 16); break;
-      case 32: setr(rt, (this.r8(r[rs] + simm) << 24) >> 24); break;
-      case 33: setr(rt, (this.r16(r[rs] + simm) << 16) >> 16); break;
-      case 35: setr(rt, this.r32(r[rs] + simm)); break;
-      case 36: setr(rt, this.r8(r[rs] + simm)); break;
-      case 37: setr(rt, this.r16(r[rs] + simm)); break;
-      case 40: this.w8(r[rs] + simm, r[rt]); break;
-      case 41: this.w16(r[rs] + simm, r[rt]); break;
-      case 43: this.w32(r[rs] + simm, r[rt]); break;
+      case 32: setr(rt, (this.r8(this.checkMem(pc, r[rs] + simm, 1, op)) << 24) >> 24); break;
+      case 33: setr(rt, (this.r16(this.checkMem(pc, r[rs] + simm, 2, op)) << 16) >> 16); break;
+      case 35: setr(rt, this.r32(this.checkMem(pc, r[rs] + simm, 4, op))); break;
+      case 36: setr(rt, this.r8(this.checkMem(pc, r[rs] + simm, 1, op))); break;
+      case 37: setr(rt, this.r16(this.checkMem(pc, r[rs] + simm, 2, op))); break;
+      case 40: this.w8(this.checkMem(pc, r[rs] + simm, 1, op), r[rt]); break;
+      case 41: this.w16(this.checkMem(pc, r[rs] + simm, 2, op), r[rt]); break;
+      case 43: this.w32(this.checkMem(pc, r[rs] + simm, 4, op), r[rt]); break;
       case 47: break; // cache
       default: throw new Error('opcode ' + op + ' at 0x' + pc.toString(16));
     }

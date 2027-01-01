@@ -41,7 +41,7 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
                       bool fixPetrifiedLeader, bool zeroSmcHighAttack,
                       const QByteArray &customFlagDefaults, const ConsumableData *consumables,
                       int bagCapacity, quint32 sortNamesKey, quint32 ramBase, quint32 ramCeiling,
-                      bool probeOnly, bool throwCeilingOverflow) {
+                      bool probeOnly, bool throwCeilingOverflow, quint32 captionRomOffset) {
     if (ramCeiling != 0x80400000U && ramCeiling != 0x80800000U)
         throw Error("Unsupported class runtime RAM ceiling");
     const quint32 ramFloor = (!probeOnly && ramCeiling > 0x80400000U) ? 0x80740000U : 0x80243db0U;
@@ -99,6 +99,7 @@ buildClassRuntimeImpl(const ClassData &classes, const Compiler &compiler, const 
     if (attacks) {
         AttackPlacement placed;
         placed.address = result.data.layout.end;
+        placed.captionRomOffset = captionRomOffset;
         placed.romOffset = dataRomOffset + quint32(result.data.bytes.size());
         placed.records = placed.address + AttackData::recordOffset;
         placed.settings = placed.address + AttackData::settingsOffset;
@@ -425,7 +426,7 @@ probeClassRuntimeSizes(const ClassData &classes, const Compiler &compiler, const
                        const MovementInput *movement, bool sceneLogic, bool userExtension,
                        bool fixPetrifiedLeader, bool zeroSmcHighAttack,
                        const QByteArray &customFlagDefaults, const ConsumableData *consumables,
-                       int bagCapacity, quint32 sortNamesKey, quint32 probeRamBase) {
+                       int bagCapacity, quint32 sortNamesKey, quint32 probeRamBase, quint32 captionRomOffset) {
     std::optional<CapacityRuntimeBuild> capCopy;
     if (capacity) capCopy = *capacity;
     const auto probed = buildClassRuntimeImpl(
@@ -433,7 +434,7 @@ probeClassRuntimeSizes(const ClassData &classes, const Compiler &compiler, const
         capCopy ? &*capCopy : nullptr, attacks, affinity, customStoryFlags, consumableTrees,
         missionTables, campaign, wideIdleHeight, movement, sceneLogic, userExtension,
         fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables, bagCapacity,
-        sortNamesKey, probeRamBase, 0x80800000U, true, false);
+        sortNamesKey, probeRamBase, 0x80800000U, true, false, captionRomOffset);
     ClassRuntimeSizeProbe out;
     out.totalBytes = quint32(probed.data.bytes.size());
     out.preCapacityBytes = probed.preCapacityBytes;
@@ -453,7 +454,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   const MovementInput *movement, bool sceneLogic, bool userExtension,
                   bool fixPetrifiedLeader, bool zeroSmcHighAttack,
                   const QByteArray &customFlagDefaults, const ConsumableData *consumables,
-                  int bagCapacity, quint32 sortNamesKey, quint32 ramBase, quint32 ramCeiling) {
+                  int bagCapacity, quint32 sortNamesKey, quint32 ramBase, quint32 ramCeiling,
+                  quint32 captionRomOffset) {
     if ((dataRomOffset & 15U) || dataRomOffset < 0x2800000U)
         throw Error("Class data needs an aligned allocation within the cartridge address range");
     if (ramCeiling != 0x80400000U && ramCeiling != 0x80800000U)
@@ -468,7 +470,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                 attacks, affinity, customStoryFlags, consumableTrees, missionTables, campaign,
                 wideIdleHeight, movement, sceneLogic, userExtension, fixPetrifiedLeader,
                 zeroSmcHighAttack, customFlagDefaults, consumables, bagCapacity, sortNamesKey,
-                0x80243db0U);
+                0x80243db0U, captionRomOffset);
             if (probe.totalBytes > ramCeiling - ramFloor)
                 throw Error("Permanent class runtime exceeds available permanent RDRAM");
             const quint32 paddedBytes =
@@ -483,7 +485,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                         items, nullptr, attacks, affinity, customStoryFlags, consumableTrees,
                         missionTables, campaign, wideIdleHeight, movement, sceneLogic, userExtension,
                         fixPetrifiedLeader, zeroSmcHighAttack, customFlagDefaults, consumables,
-                        bagCapacity, sortNamesKey, targetBase, ramCeiling, false, attempt == 0);
+                        bagCapacity, sortNamesKey, targetBase, ramCeiling, false, attempt == 0, captionRomOffset);
                 } catch (const ClassRamCeilingOverflow &) {
                     if (targetBase < ramFloor + 0x1000U)
                         throw Error("Permanent class runtime exceeds available permanent RDRAM");
@@ -497,7 +499,7 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
         classes, compiler, directory, dataRomOffset, expandedSaves, residentBuilder, items,
         capacity, attacks, affinity, customStoryFlags, consumableTrees, missionTables, campaign,
         wideIdleHeight, movement, sceneLogic, userExtension, fixPetrifiedLeader, zeroSmcHighAttack,
-        customFlagDefaults, consumables, bagCapacity, sortNamesKey, ramBase, ramCeiling, false, false);
+        customFlagDefaults, consumables, bagCapacity, sortNamesKey, ramBase, ramCeiling, false, false, captionRomOffset);
 }
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const QByteArray &expandedPromotionSlot) {

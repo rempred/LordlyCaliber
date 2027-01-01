@@ -225,7 +225,7 @@ void Build::converge() {
 
     // 2-pass exact-sizing for 4 MiB tiers: link once at the largest headroom-valid tier
     // to measure exact overflow consumption, then re-link once at the tightest matching
-    // 16 KiB tier (reusing noFullRelink decisions) instead of stepping linearly +16 KiB.
+    // 4 KiB tier (reusing noFullRelink decisions).
     int maxFitTier = 0;
     if (require4mbOverflow) {
         maxFitTier = -1;
@@ -236,13 +236,13 @@ void Build::converge() {
                 maxFitTier = t;
             }
         }
-        if (maxFitTier < 0) {
+        if (quint64(arenaFloor) + overflow4mbMinHeapHeadroom > active4mbCeiling) {
             throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
-                                "(heap starts at %1, ceiling %2, slice needs %3 KiB). "
+                                "(heap starts at %1, ceiling %2, heap needs %3 KiB). "
                                 "Switch Target N64 Hardware to 8 MiB Expansion Pak or disable some features.")
                             .arg(hex(arenaFloor))
                             .arg(hex(active4mbCeiling))
-                            .arg(overflow4mbTiers[0] / 1024U));
+                            .arg(overflow4mbMinHeapHeadroom / 1024U));
         }
     }
 
@@ -606,14 +606,16 @@ void Build::converge() {
         return;
     }
 
-    if (!runTier(maxFitTier)) {
+    // Even a single page can be too much. Measure before rejecting a zero-spill link.
+    if (!runTier(std::max(0, maxFitTier)) ||
+        (maxFitTier < 0 && (!overflowCodePayload.isEmpty() || overflowBssFloor < active4mbCeiling))) {
         if (maxFitTier + 1 < tierCount) {
             throw Error(QString("4 MiB Stock N64 target has insufficient free Arena 0 heap headroom "
                                 "(heap starts at %1, ceiling %2, slice needs >%3 KiB). "
                                 "Switch Target N64 Hardware to 8 MiB Expansion Pak or disable some features.")
                             .arg(hex(arenaFloor))
                             .arg(hex(active4mbCeiling))
-                            .arg(overflow4mbTiers[maxFitTier] / 1024U));
+                            .arg(maxFitTier < 0 ? 0U : overflow4mbTiers[maxFitTier] / 1024U));
         }
         const quint32 usedBytes =
             (overflowCodeCursor - activeOverflowRamBase) + (active4mbCeiling - overflowBssFloor);
@@ -629,7 +631,7 @@ void Build::converge() {
                         .arg(exhaustedInfo.needed)
                         .arg(exhaustedInfo.unit, allocSummary.join(", ")));
     }
-    if (!overflowUsed)
+    if (overflowCodePayload.isEmpty() && overflowBssFloor == active4mbCeiling)
         return;
 
     const quint32 measuredBytes =

@@ -5102,6 +5102,32 @@ void composeBuiltinShiftableFeatures(const Project &project, ShiftableComposer &
     composeWaveAPhase3C(project, composer, manifest, options);
     composeWaveAPhase4(project, composer, manifest, options);
 
+    if (composer.touchedScopes().contains("ovl_10")) {
+        const QString scene = "src/overlays/descriptor_10/battle_scene_state.c";
+        addRuleTransform(composer, "builtin:labels:release", scene, "battle_scene_release_cached_resources",
+            {{"while (index < 0x10);", "while (index < 0x20);"},
+             {"bzero(g_battle_scene_context, 0xC0);", "bzero(g_battle_scene_context, 0x180);"}});
+        addRuleTransform(composer, "builtin:labels:teardown", scene, "battle_scene_teardown",
+            {{"while (cleanup_index < 0x10);", "while (cleanup_index < 0x20);"},
+             {"bzero(g_battle_scene_context, 0xC0);", "bzero(g_battle_scene_context, 0x180);"}});
+        addRuleTransform(composer, "builtin:labels:decode", scene, "battle_scene_get_cached_attack_label",
+            {{"            output = resource_alloc(func_00201E08(0, 90, 15) + 8);",
+              "            if (!source) return 0;\n"
+              "            output = resource_alloc(func_00201E08(0, 90, 15) + 8);\n"
+              "            if (!output) return 0;"}});
+        addRuleTransform(composer, "builtin:labels:draw", scene, "func_001F265C",
+            {{"    func_001F913C((Size1F *)battle_scene_get_cached_attack_label(battle_get_attack_label_index(attack)), x, y + 1);",
+              "    frame = (Size1F *)battle_scene_get_cached_attack_label(battle_get_attack_label_index(attack));\n"
+              "    if (frame) func_001F913C(frame, x, y + 1);"}});
+        addRuleTransform(composer, "builtin:labels:log",
+            "src/battle/loader_00213b10/battle_effect_pool_and_animations.c", "battle_effect_draw_attack_label",
+            {{"    func_001F913C((Size1F *)battle_scene_get_cached_attack_label(battle_get_attack_label_index(state->image_key)), x, y);",
+              "    {\n"
+              "        Size1F *label = (Size1F *)battle_scene_get_cached_attack_label(battle_get_attack_label_index(state->image_key));\n"
+              "        if (label) func_001F913C(label, x, y);\n"
+              "    }"}});
+    }
+
     // 15d. Shiftability hygiene: stage_map_dispatch_unit_updates.c uses a synthetic hi-16
     //      base symbol D_801F0000 to address ovl_07 unowned BSS symbols D_801F0E18+2 and
     //      D_801F1039. Rewrite to the real relocatable symbols whenever ovl_07 is touched.

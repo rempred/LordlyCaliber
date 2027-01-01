@@ -128,7 +128,7 @@ Stock4MiBBudgetEstimate Project::estimate4MiBBudget() const {
             permBytes += quint64((bagCap * 4 + 15) & ~15);
         if (relAttacks) {
             if (attacks_)
-                permBytes += quint64(attacks_->build(0x80243db0U).size() + attacks_->waveAStorageEstimate());
+                permBytes += quint64(attacks_->build(0x80243db0U, 0, 0x2800000U).size() + attacks_->waveAStorageEstimate());
             else
                 permBytes += 52ULL * 1024ULL;
         }
@@ -139,7 +139,7 @@ Stock4MiBBudgetEstimate Project::estimate4MiBBudget() const {
         if (relAffinity)
             permBytes += 1024ULL;
         if (hasItemTrees)
-            permBytes += 6144ULL;
+            permBytes += consumableEffects_->treeDataBytes(int(records(Table::Consumables).size())) + 12 * 1024;
         if (hasMovement)
             permBytes += 6144ULL;
         if (hasCustomMissions)
@@ -152,8 +152,7 @@ Stock4MiBBudgetEstimate Project::estimate4MiBBudget() const {
             permBytes += 26ULL * 1024ULL;
     }
 
-    // Calibrated conservative lower-bound Wave A code overflow estimate (never false-positives on
-    // healthy 4 MiB builds like B04 while catching impossible kitchen-sink combos like B03 pre-compile).
+    // Advisory only. The linker measures the actual spill.
     quint64 ovfBytes = 0;
     const int bfCount = int(currentTools.bugfixes().enabled().size());
     ovfBytes += quint64(bfCount) * 900ULL;
@@ -179,7 +178,7 @@ Stock4MiBBudgetEstimate Project::estimate4MiBBudget() const {
         ovfBytes += 6ULL * 1024ULL;
 
     est.permanentKiB = int((permBytes + 1023ULL) / 1024ULL);
-    est.estimatedOverflowKiB = int((ovfBytes + 1023ULL) / 1024ULL);
+    est.estimatedOverflowKiB = int((ovfBytes + 4095ULL) / 4096ULL) * 4;
     est.projectedFreeHeapKiB =
         std::max(0, Stock4MiBBudgetEstimate::arenaTotalKiB - est.permanentKiB - est.estimatedOverflowKiB);
     est.exceedsHardFloor = est.projectedFreeHeapKiB < Stock4MiBBudgetEstimate::requiredFreeHeapKiB;
@@ -187,9 +186,9 @@ Stock4MiBBudgetEstimate Project::estimate4MiBBudget() const {
         !est.exceedsHardFloor && est.projectedFreeHeapKiB < Stock4MiBBudgetEstimate::tightHeapWarnKiB;
     if (est.exceedsHardFloor) {
         est.summary = QString(
-            "4 MiB Stock N64 RAM budget exceeded before compile: estimated permanent data (~%1 KiB) + "
+            "4 MiB Stock N64 RAM budget estimate is tight: permanent data (~%1 KiB) + "
             "shiftable code overflow (~%2 KiB) leaves ~%3 KiB of Arena 0 heap (need at least %4 KiB). "
-            "Switch Target N64 Hardware to 8 MiB Expansion Pak or reduce enabled features.")
+            "Export checks the exact layout after linking.")
                           .arg(est.permanentKiB)
                           .arg(est.estimatedOverflowKiB)
                           .arg(est.projectedFreeHeapKiB)

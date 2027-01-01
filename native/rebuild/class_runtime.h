@@ -51,11 +51,12 @@ probeClassRuntimeSizes(const ClassData &classes, const Compiler &compiler, const
                        bool fixPetrifiedLeader = false, bool zeroSmcHighAttack = false,
                        const QByteArray &customFlagDefaults = {},
                        const ConsumableData *consumables = nullptr, int bagCapacity = 40,
-                       quint32 sortNamesKey = 0, quint32 probeRamBase = 0x80243db0U);
+                       quint32 sortNamesKey = 0, quint32 probeRamBase = 0x80243db0U,
+                       quint32 captionRomOffset = 0);
 // Compile the data and its initialization/reset functions. This does not install
 // runtime references or produce a playable ROM on its own.
 // When ramBase == 0 and capacity == nullptr, the payload is automatically anchored
-// flush at the top of 4 MiB RDRAM on a 16 KiB boundary.
+// flush at the top of 4 MiB RDRAM on a 4 KiB boundary.
 ClassRuntimeBuild
 buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QString &directory,
                   quint32 dataRomOffset, bool expandedSaves = false,
@@ -69,7 +70,8 @@ buildClassRuntime(const ClassData &classes, const Compiler &compiler, const QStr
                   bool userExtension = false, bool fixPetrifiedLeader = false,
                   bool zeroSmcHighAttack = false, const QByteArray &customFlagDefaults = {},
                   const ConsumableData *consumables = nullptr, int bagCapacity = 40,
-                  quint32 sortNamesKey = 0, quint32 ramBase = 0, quint32 ramCeiling = 0x80400000U);
+                  quint32 sortNamesKey = 0, quint32 ramBase = 0, quint32 ramCeiling = 0x80400000U,
+                  quint32 captionRomOffset = 0);
 QByteArray linkClassRuntime(const Rom &rom, const ClassRuntimeBuild &build,
                             const QByteArray &expandedPromotionSlot = {});
 } // namespace lordly

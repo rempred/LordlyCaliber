@@ -166,7 +166,7 @@ QByteArray compileAttackRuntime(const AttackData &attacks, AttackPlacement &p,
                                 const Compiler &compiler, const QString &directory,
                                 const std::function<quint32(quint32)> &relocateNative,
                                 bool zeroSmcHighAttack) {
-    auto bytes = attacks.build(p.address, p.romOffset);
+    auto bytes = attacks.build(p.address, p.romOffset, p.captionRomOffset);
     p.code = p.address + quint32(bytes.size());
     const auto config = QJsonDocument::fromJson(resource("hooks.json")).object();
     const auto sites = config["hooks"].toArray();
